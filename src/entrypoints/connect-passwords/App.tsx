@@ -1,12 +1,11 @@
 import { CheckIcon } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useEffect } from "react"
 import keywardIcon from "@/assets/icon.svg"
 import { useAppearance } from "@/components/keyward/appearance"
 import { BrandIcon } from "@/components/keyward/brand-icon"
 import { useLanguage } from "@/components/keyward/language"
 import { FADE_IN } from "@/components/keyward/loading"
 import { RemovalDetails } from "@/components/keyward/passwords-setup"
-import { pageBrowser } from "@/components/keyward/setup-commands"
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { SetUpStep, type SetupStatus, useSetupStatus } from "./setup-step"
@@ -40,7 +39,6 @@ export function App() {
  */
 function ConnectPasswords() {
   const { status, message, check } = useSetupStatus()
-  const [targetBrowser, setTargetBrowser] = useState(pageBrowser)
   const link = linkOf(status)
 
   return (
@@ -65,8 +63,6 @@ function ConnectPasswords() {
             <SetUpStep
               status={status}
               message={message}
-              targetBrowser={targetBrowser}
-              onBrowserChange={setTargetBrowser}
               onCheckAgain={() => void check()}
             />
           )}

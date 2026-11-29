@@ -1,19 +1,19 @@
-import { ChevronRightIcon } from "lucide-react"
+import { CheckIcon, ChevronRightIcon, CopyIcon } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
 import { callBackground } from "@/background/api"
-import {
-  BrowserSelect,
-  CommandBox,
-  pageBrowser,
-} from "@/components/keyward/setup-commands"
+import { Button } from "@/components/ui/button"
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible"
+import {
+  COPIED_FEEDBACK_MS,
+  useTransientValue,
+} from "@/hooks/use-transient-value"
 import { t } from "@/lib/i18n"
 import { isSetupProblem } from "@/lib/providers/apple/helper-port"
-import { removalCommand } from "@/lib/providers/apple/setup-command"
+import { REMOVAL_COMMAND } from "@/lib/providers/apple/setup-command"
 import { cn } from "@/lib/utils"
 
 /** Whether the browser runs on macOS, the only system that comes with the Passwords helper. */
@@ -96,17 +96,46 @@ export function Details({
   )
 }
 
+/** A command to paste into Terminal, with a button that copies it. */
+export function CommandBox({ command }: { command: string }) {
+  const [copied, showCopied] = useTransientValue<true>(COPIED_FEEDBACK_MS)
+  const label = copied
+    ? t("options.passwordsSetup.copied")
+    : t("options.passwordsSetup.copy")
+  const copy = () =>
+    navigator.clipboard.writeText(command).then(
+      () => showCopied(true),
+      // The command can still be selected and copied by hand.
+      () => {},
+    )
+
+  return (
+    <div className="flex items-start gap-2 rounded-lg border border-border/60 bg-muted/70 py-1.5 pr-1.5 pl-3">
+      <code className="min-w-0 flex-1 py-1 font-mono text-xs leading-5 break-all select-all">
+        {command}
+      </code>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        aria-label={label}
+        title={label}
+        onClick={() => void copy()}
+      >
+        {copied ? <CheckIcon /> : <CopyIcon />}
+      </Button>
+    </div>
+  )
+}
+
 /** The command that takes the setup away again, folded until asked for. */
 export function RemovalDetails() {
-  const [targetBrowser, setTargetBrowser] = useState(pageBrowser)
   return (
     <Details title={t("options.vaults.apple.removal.title")}>
       <div className="flex flex-col gap-3 pt-2">
         <p className="text-sm text-muted-foreground">
           {t("options.vaults.apple.removal.description")}
         </p>
-        <BrowserSelect value={targetBrowser} onChange={setTargetBrowser} />
-        <CommandBox command={removalCommand(targetBrowser)} />
+        <CommandBox command={REMOVAL_COMMAND} />
       </div>
     </Details>
   )

@@ -19,7 +19,7 @@ export const en = {
   "options.vaults.apple.setUp": "Set up",
   "options.vaults.apple.removal.title": "Remove the setup",
   "options.vaults.apple.removal.description":
-    "Run this command in Terminal. Keyward in the chosen browser then can no longer reach Passwords.",
+    "Run this command in Terminal. Keyward can then no longer reach Passwords.",
   "options.vaults.bitwarden.signedInDescription":
     "You can sign in to several accounts at once, and their items are shown together. When locked, unlock each account with its master password in the popup.",
   "options.vaults.bitwarden.signedOutDescription":
@@ -197,8 +197,7 @@ export const en = {
 
   "options.passwordsSetup.title": "Connect Passwords",
   "options.passwordsSetup.setUp.description":
-    "Run this command in Terminal once, for the browser you use. It needs no administrator password and installs nothing.",
-  "options.passwordsSetup.browser": "Browser",
+    "Run this command in Terminal once. It needs no administrator password and installs nothing.",
   "options.passwordsSetup.copy": "Copy command",
   "options.passwordsSetup.copied": "Copied",
   "options.passwordsSetup.terminal":
@@ -212,7 +211,7 @@ export const en = {
   "options.passwordsSetup.notMac": "Passwords is only available on macOS.",
   "options.passwordsSetup.details": "What the command does",
   "options.passwordsSetup.detailsText":
-    "It finds the Passwords helper that comes with macOS and writes keyward.passwords.json into the NativeMessagingHosts folder of the chosen browser. The file lets only this extension start the helper. The Vaults settings show how to remove it.",
+    "It finds the Passwords helper that comes with macOS and writes keyward.passwords.json into the NativeMessagingHosts folder of each supported browser on this Mac. The file lets only this extension start the helper. The Vaults settings show how to remove it.",
   "options.passwordsSetup.viewScript": "View the script",
   "options.passwordsSetup.connected":
     "Passwords is on. The first time you use it, Keyward asks for the six-digit code your Mac shows. You can close this page.",
@@ -308,7 +307,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.vaults.apple.setUp": "设置",
   "options.vaults.apple.removal.title": "移除本机设置",
   "options.vaults.apple.removal.description":
-    "在终端运行下面的命令。之后所选浏览器里的 Keyward 就不能再连接 Passwords。",
+    "在终端运行下面的命令。之后 Keyward 就不能再连接 Passwords。",
   "options.vaults.bitwarden.signedInDescription":
     "可以同时登录多个账号，条目一起显示。锁定后在弹窗里逐个输入主密码解锁。",
   "options.vaults.bitwarden.signedOutDescription":
@@ -478,8 +477,7 @@ export const zhCN: Record<keyof typeof en, string> = {
 
   "options.passwordsSetup.title": "连接 Passwords",
   "options.passwordsSetup.setUp.description":
-    "在终端里为你在用的浏览器运行一次这条命令。不需要管理员密码，也不安装任何程序。",
-  "options.passwordsSetup.browser": "浏览器",
+    "在终端里运行一次这条命令。不需要管理员密码，也不安装任何程序。",
   "options.passwordsSetup.copy": "复制命令",
   "options.passwordsSetup.copied": "已复制",
   "options.passwordsSetup.terminal":
@@ -493,7 +491,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.passwordsSetup.notMac": "Passwords 只能在 macOS 上使用。",
   "options.passwordsSetup.details": "命令会做什么",
   "options.passwordsSetup.detailsText":
-    "它找到 macOS 自带的 Passwords 组件，把 keyward.passwords.json 写进所选浏览器的 NativeMessagingHosts 文件夹。这个文件只允许本插件启动该组件。移除方法在设置的密码库页里。",
+    "它找到 macOS 自带的 Passwords 组件，把 keyward.passwords.json 写进这台 Mac 上受支持浏览器的 NativeMessagingHosts 文件夹。这个文件只允许本插件启动该组件。移除方法在设置的密码库页里。",
   "options.passwordsSetup.viewScript": "查看脚本",
   "options.passwordsSetup.connected":
     "Passwords 已打开。第一次使用时，Keyward 会请你输入 Mac 上显示的六位验证码。现在可以关闭这个页面了。",

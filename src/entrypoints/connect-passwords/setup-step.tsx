@@ -3,15 +3,17 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
 import { errorMessage } from "@/components/keyward/errors"
 import { FormError } from "@/components/keyward/form-field"
-import { Details, runsOnMac } from "@/components/keyward/passwords-setup"
-import { BrowserSelect, CommandBox } from "@/components/keyward/setup-commands"
+import {
+  CommandBox,
+  Details,
+  runsOnMac,
+} from "@/components/keyward/passwords-setup"
 import { Button } from "@/components/ui/button"
 import { t } from "@/lib/i18n"
 import type { HelperCheck } from "@/lib/providers/apple/helper-port"
 import {
+  SETUP_COMMAND,
   SETUP_SCRIPT_PAGE,
-  type SetupBrowser,
-  setupCommand,
 } from "@/lib/providers/apple/setup-command"
 import { getSettings, updateSettings } from "@/lib/settings"
 
@@ -107,20 +109,15 @@ export function useSetupStatus() {
 }
 
 /**
- * The Terminal command that sets up this Mac for the chosen browser, and where checking it stands.
+ * The Terminal command that sets up this Mac, and where checking it stands.
  */
 export function SetUpStep({
   status,
   message,
-  targetBrowser,
-  onBrowserChange,
   onCheckAgain,
 }: {
   status: SetupStatus
   message: string | null
-  /** The browser the command sets up. */
-  targetBrowser: SetupBrowser
-  onBrowserChange: (browser: SetupBrowser) => void
   onCheckAgain: () => void
 }) {
   if (status === "notMac") {
@@ -144,8 +141,7 @@ export function SetUpStep({
       <p className="text-sm text-muted-foreground">
         {t("options.passwordsSetup.setUp.description")}
       </p>
-      <BrowserSelect value={targetBrowser} onChange={onBrowserChange} />
-      <CommandBox command={setupCommand(browser.runtime.id, targetBrowser)} />
+      <CommandBox command={SETUP_COMMAND} />
       <p className="text-sm text-muted-foreground">
         {t("options.passwordsSetup.terminal")}
       </p>
