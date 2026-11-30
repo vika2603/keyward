@@ -2,6 +2,8 @@
 
 A browser extension for filling, generating, and saving passwords with macOS **Passwords** and **Bitwarden**.
 
+[Install from the Chrome Web Store](https://chromewebstore.google.com/detail/keyward/cogidagilmngdlihdjjccknibagpjimh)
+
 ![The Keyward menu under a sign-in field, listing logins from Passwords and Bitwarden](store/en/screenshot-1-fill.png)
 
 <p>
