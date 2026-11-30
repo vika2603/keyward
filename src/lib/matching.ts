@@ -1,7 +1,10 @@
 import { MatchType, type SiteRule } from "./settings"
 import {
+  compileGlobHost,
   hostOfSavedUri,
   isHostOrSubdomain,
+  normalizeGlobHost,
+  parseRegexDomainEntry,
   parseUrl,
   siteDomainOf,
   withScheme,
@@ -25,34 +28,91 @@ interface MatchOptions {
   equivalentDomains: string[][]
 }
 
-/**
- * Equivalence groups as registrable domains, parsed once per groups array, since a listing matches
- * every saved address against the same groups. Settings are replaced, never changed in place, so
- * an array's groups stay the same.
- */
-const siteGroupsCache = new WeakMap<string[][], string[][]>()
-
-/** A group entry may be any host of its site, such as www.example.com; it stands for the whole site. */
-function siteGroupsOf(groups: string[][]): string[][] {
-  let siteGroups = siteGroupsCache.get(groups)
-  if (!siteGroups) {
-    siteGroups = groups.map((group) =>
-      group
-        .map((entry) => entry.trim().toLowerCase())
-        .filter(Boolean)
-        .map(siteDomainOf),
-    )
-    siteGroupsCache.set(groups, siteGroups)
-  }
-  return siteGroups
+interface CompiledDomainGroup {
+  /** Concrete registrable domains in the group. */
+  domains: string[]
+  /** Compiled case-insensitive host regexes in the group. */
+  regexes: RegExp[]
 }
 
-/** Registrable domains treated as the same site as `domain`, including itself. */
-function equivalentsOf(domain: string, groups: string[][]): Set<string> {
+/**
+ * Compiled equivalence groups cached per groups array, since a listing matches every saved address
+ * against the same groups. Settings are replaced, never changed in place.
+ */
+const compiledGroupsCache = new WeakMap<string[][], CompiledDomainGroup[]>()
+
+/** A plain group entry may be any host of its site, such as www.example.com; `/.../` entries compile as host regexes. */
+function compiledGroupsOf(groups: string[][]): CompiledDomainGroup[] {
+  let compiled = compiledGroupsCache.get(groups)
+  if (!compiled) {
+    compiled = groups.map((group) => {
+      const domains: string[] = []
+      const regexes: RegExp[] = []
+      for (const raw of group) {
+        const trimmed = raw.trim()
+        if (!trimmed) continue
+        const pattern = parseRegexDomainEntry(trimmed)
+        if (pattern !== null) {
+          regexes.push(new RegExp(pattern, "i"))
+          continue
+        }
+        const glob = normalizeGlobHost(trimmed)
+        if (glob !== null) {
+          regexes.push(compileGlobHost(glob))
+          continue
+        }
+        domains.push(siteDomainOf(trimmed.toLowerCase()))
+      }
+      return { domains, regexes }
+    })
+    compiledGroupsCache.set(groups, compiled)
+  }
+  return compiled
+}
+
+function groupMatchesHost(
+  group: CompiledDomainGroup,
+  host: string,
+  registrableDomain: string,
+): boolean {
+  return (
+    group.domains.includes(registrableDomain) ||
+    group.regexes.some((regex) => regex.test(host))
+  )
+}
+
+/** Whether two hostnames belong to the same site directly or via any equivalent-domain group (including regexes). */
+function hostsAreEquivalent(
+  pageHost: string,
+  savedHost: string,
+  groups: string[][],
+): boolean {
+  const pageDomain = siteDomainOf(pageHost)
+  const savedDomain = siteDomainOf(savedHost)
+  if (pageDomain === savedDomain) return true
+  for (const group of compiledGroupsOf(groups)) {
+    if (
+      groupMatchesHost(group, pageHost, pageDomain) &&
+      groupMatchesHost(group, savedHost, savedDomain)
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+/** Concrete registrable domains treated as equivalent to `host` via settings groups (including regex matches). */
+function equivalentConcreteDomainsOf(
+  host: string,
+  groups: string[][],
+): Set<string> {
+  const domain = siteDomainOf(host)
   const result = new Set([domain])
-  for (const siteGroup of siteGroupsOf(groups))
-    if (siteGroup.includes(domain))
-      for (const member of siteGroup) result.add(member)
+  for (const group of compiledGroupsOf(groups)) {
+    if (groupMatchesHost(group, host, domain)) {
+      for (const member of group.domains) result.add(member)
+    }
+  }
   return result
 }
 
@@ -87,7 +147,7 @@ export function equivalentDomainsOf(
   groups: string[][],
 ): string[] {
   const domain = siteDomainOf(host)
-  const fromSettings = [...equivalentsOf(domain, groups)].filter(
+  const fromSettings = [...equivalentConcreteDomainsOf(host, groups)].filter(
     (member) => member !== domain,
   )
   const fromList = sharedSourcesOf(host).filter(
@@ -116,11 +176,9 @@ export function uriMatches(
     case MatchType.Domain: {
       const host = hostOfSavedUri(saved)
       if (!host) return false
-      const pageDomain = siteDomainOf(page.hostname)
       return (
-        equivalentsOf(pageDomain, options.equivalentDomains).has(
-          siteDomainOf(host),
-        ) || covers(sharedSourcesOf(page.hostname), host)
+        hostsAreEquivalent(page.hostname, host, options.equivalentDomains) ||
+        covers(sharedSourcesOf(page.hostname), host)
       )
     }
     case MatchType.Host: {
@@ -142,12 +200,30 @@ export function uriMatches(
   }
 }
 
-/** The most specific site rule for a host: the one with the longest host that covers it. */
+/**
+ * The most specific site rule for a host: exact/subdomain host rules match first by longest host,
+ * then wildcard glob rules, and finally regex rules in saved order.
+ */
 export function ruleForHost(rules: SiteRule[], host: string): SiteRule | null {
-  let best: SiteRule | null = null
+  let bestHost: SiteRule | null = null
   for (const rule of rules) {
+    if (rule.isRegex || normalizeGlobHost(rule.host) !== null) continue
     if (!isHostOrSubdomain(host, rule.host)) continue
-    if (!best || rule.host.length > best.host.length) best = rule
+    if (!bestHost || rule.host.length > bestHost.host.length) bestHost = rule
   }
-  return best
+  if (bestHost) return bestHost
+  for (const rule of rules) {
+    if (rule.isRegex) continue
+    const glob = normalizeGlobHost(rule.host)
+    if (glob !== null && compileGlobHost(glob).test(host)) return rule
+  }
+  for (const rule of rules) {
+    if (!rule.isRegex || !rule.host.trim()) continue
+    try {
+      if (new RegExp(rule.host, "i").test(host)) return rule
+    } catch {
+      // Ignore malformed stored regex rules instead of breaking page matching.
+    }
+  }
+  return null
 }

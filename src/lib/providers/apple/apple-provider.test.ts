@@ -204,3 +204,28 @@ describe("AppleProvider.save", () => {
     expect(await saveOutcome(apple, "me")).toBe("apple.notSaved")
   })
 })
+
+describe("AppleProvider.details", () => {
+  it("marks public sites as supporting password updates and local sites as not", async () => {
+    const { apple } = providerListing((host) =>
+      host === "github.com"
+        ? listing(["alice", "github.com"])
+        : listing(["alice", "nas.local"]),
+    )
+    const [publicLogin] = await apple.logins(
+      "apple",
+      new URL("https://github.com/"),
+    )
+    const [localLogin] = await apple.logins(
+      "apple",
+      new URL("https://nas.local/"),
+    )
+    if (!publicLogin || !localLogin) throw new Error("Expected test logins")
+
+    const publicDetails = await apple.details("apple", publicLogin.id, null)
+    const localDetails = await apple.details("apple", localLogin.id, null)
+    expect(publicDetails.editable).toBe(false)
+    expect(publicDetails.canUpdatePassword).toBe(true)
+    expect(localDetails.canUpdatePassword).toBe(false)
+  })
+})

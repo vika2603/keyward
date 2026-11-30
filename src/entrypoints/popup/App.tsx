@@ -32,6 +32,7 @@ import {
   takePoppedView,
 } from "./pop-out"
 import { SecurityView } from "./security-view"
+import { TransferNoteView, TransferView } from "./transfer-view"
 import {
   clearViewCache,
   deserializeListPlace,
@@ -47,7 +48,9 @@ import type { View } from "./views"
 const STAYS_IN_POPUP: ReadonlySet<View["name"]> = new Set([
   "add",
   "edit",
+  "transfer",
   "editNote",
+  "transferNote",
   "connect",
   "codeSetup",
   "httpAuth",
@@ -69,11 +72,13 @@ function parentViewOf(view: View): View | null {
     case "security":
       return { name: "main" }
     case "edit":
+    case "transfer":
     case "passwordHistory": {
       const { name: _ignored, ...rest } = view
       return { name: "detail", ...rest }
     }
     case "editNote":
+    case "transferNote":
       return { name: "note", vault: view.vault, note: view.note }
     case "history":
       return { name: "generator" }
@@ -167,6 +172,13 @@ function CurrentView({
           onEdit={() =>
             onNavigate({ name: "edit", vault: view.vault, login: view.login })
           }
+          onTransfer={() =>
+            onNavigate({
+              name: "transfer",
+              vault: view.vault,
+              login: view.login,
+            })
+          }
           onPasswordHistory={() =>
             onNavigate({ ...view, name: "passwordHistory" })
           }
@@ -183,10 +195,26 @@ function CurrentView({
           onEdit={() =>
             onNavigate({ name: "editNote", vault: view.vault, note: view.note })
           }
+          onTransfer={() =>
+            onNavigate({
+              name: "transferNote",
+              vault: view.vault,
+              note: view.note,
+            })
+          }
         />
       )
     case "editNote":
       return <EditNoteView vault={view.vault} note={view.note} onBack={back} />
+    case "transferNote":
+      return (
+        <TransferNoteView
+          vault={view.vault}
+          note={view.note}
+          onBack={back}
+          onMoved={() => onNavigate({ name: "main" })}
+        />
+      )
     case "passwordHistory":
       return (
         <PasswordHistoryView
@@ -197,6 +225,15 @@ function CurrentView({
       )
     case "edit":
       return <EditView vault={view.vault} login={view.login} onDone={back} />
+    case "transfer":
+      return (
+        <TransferView
+          vault={view.vault}
+          login={view.login}
+          onBack={back}
+          onMoved={() => onNavigate({ name: "main" })}
+        />
+      )
     case "generator":
       return (
         <GeneratorView

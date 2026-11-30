@@ -61,6 +61,38 @@ export function keyLabel(key: string): { issuer?: string; account?: string } {
 }
 
 /**
+ * Normalizes a Bitwarden authenticator key into a standard `otpauth://totp/` URI suitable for
+ * importing into Apple Passwords; returns null for Steam keys or invalid secrets.
+ */
+export function otpauthUriOf(
+  key: string,
+  meta: { issuer?: string; account?: string } = {},
+): string | null {
+  const trimmed = key.trim()
+  if (!trimmed || /^steam:\/\//i.test(trimmed)) return null
+  if (/^otpauth:\/\//i.test(trimmed)) {
+    try {
+      totpOfUri(trimmed)
+      return trimmed
+    } catch {
+      return null
+    }
+  }
+  try {
+    const issuer = meta.issuer?.trim() || "Keyward"
+    const account = meta.account?.trim() || ""
+    const totp = new TOTP({
+      issuer,
+      label: account || issuer,
+      secret: secretOf(trimmed),
+    })
+    return totp.toString()
+  } catch {
+    return null
+  }
+}
+
+/**
  * The current code for a saved authenticator key, which Bitwarden stores as an `otpauth://`
  * URI, a `steam://` key or a bare base32 secret.
  */

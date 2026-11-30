@@ -928,6 +928,7 @@ export class BitwardenProvider implements VaultProvider {
             username: login.username,
             password: login.password,
             uri: login.url.origin,
+            uris: details?.uris,
             notes: details?.notes,
             totp,
             customFields: details?.customFields,

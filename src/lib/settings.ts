@@ -1,5 +1,9 @@
 import { storage } from "wxt/utils/storage"
-import { hostOfSavedUri } from "./site"
+import {
+  hostOfSavedUri,
+  normalizeGlobHost,
+  parseRegexDomainEntry,
+} from "./site"
 
 /** How an entry's saved web address is compared with the page. Values follow Bitwarden's URI match types. */
 export const MatchType = {
@@ -42,8 +46,10 @@ export type AutoLockMinutes = (typeof AUTO_LOCK_MINUTES)[number]
 
 export interface SiteRule {
   id: string
-  /** A host name; the rule also covers its subdomains. */
+  /** A host name (covers its subdomains) or, when `isRegex` is true, a JS regex matched against the host. */
   host: string
+  /** When true, `host` is compiled as a case-insensitive regular expression against the page's hostname. */
+  isRegex?: boolean
   /** Overrides the default match type for Bitwarden entries; null keeps the default. */
   match: MatchType | null
   provider: RuleProvider
@@ -192,28 +198,54 @@ function oneOf<T>(values: readonly T[]) {
 
 const isMatchType = oneOf(Object.values(MatchType))
 
+function isValidRegex(pattern: string): boolean {
+  if (!pattern.trim()) return false
+  try {
+    new RegExp(pattern, "i")
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** A rule from a file is taken only when every field has a value the options page could have set. */
 function isSiteRule(value: unknown): value is SiteRule {
   if (!isRecord(value)) return false
+  if (value.isRegex !== undefined && typeof value.isRegex !== "boolean")
+    return false
+  const validPattern =
+    typeof value.host === "string" &&
+    (value.isRegex === true
+      ? isValidRegex(value.host)
+      : hostOfSavedUri(value.host) === value.host ||
+        normalizeGlobHost(value.host) === value.host)
   return (
     typeof value.id === "string" &&
-    typeof value.host === "string" &&
-    hostOfSavedUri(value.host) === value.host &&
+    validPattern &&
     (value.match === null || isMatchType(value.match)) &&
     oneOf(RULE_PROVIDERS)(value.provider) &&
     oneOf(SITE_BEHAVIORS)(value.behavior)
   )
 }
 
-function isDomainGroup(value: unknown): value is string[] {
+function isPatternDomainEntry(entry: string): boolean {
   return (
-    Array.isArray(value) &&
-    value.length >= 2 &&
-    value.every(
-      (domain) =>
-        typeof domain === "string" && hostOfSavedUri(domain) === domain,
-    )
+    parseRegexDomainEntry(entry) !== null || normalizeGlobHost(entry) === entry
   )
+}
+
+function isDomainGroup(value: unknown): value is string[] {
+  if (!Array.isArray(value) || value.length === 0) return false
+  const validEntries = value.every(
+    (entry) =>
+      typeof entry === "string" &&
+      (hostOfSavedUri(entry) === entry || isPatternDomainEntry(entry)),
+  )
+  if (!validEntries) return false
+  const hasPattern = value.some(
+    (entry) => typeof entry === "string" && isPatternDomainEntry(entry),
+  )
+  return value.length >= 2 || hasPattern
 }
 
 /**

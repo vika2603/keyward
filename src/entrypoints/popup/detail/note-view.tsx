@@ -38,6 +38,7 @@ export function NoteView({
   archived,
   onBack,
   onEdit,
+  onTransfer,
 }: {
   vault: VaultInfo
   note: NoteSummary
@@ -46,6 +47,7 @@ export function NoteView({
   /** Also where the view goes once the note was deleted or restored. */
   onBack: () => void
   onEdit: () => void
+  onTransfer: () => void
 }) {
   const ids = useMemo(
     () => ({ vaultId: vault.id, noteId: note.id }),
@@ -71,6 +73,15 @@ export function NoteView({
       return true
     })) === true
 
+  const { data: transferInfo } = useBackgroundQuery(
+    "popup.transferNoteTargets",
+    ids,
+    {
+      enabled: !trashed && !archived && details !== null && !details.withheld,
+    },
+  )
+  const canTransfer = (transferInfo?.targets.length ?? 0) > 0
+
   const name = details?.name || note.name
   const text = details?.text ?? ""
   const clone = () => cloneVaultItem(vault.id, note.id, name, onBack)
@@ -88,6 +99,7 @@ export function NoteView({
         onBack={onBack}
         onEdit={onEdit}
         onClone={!trashed && !archived ? clone : undefined}
+        onTransfer={canTransfer ? onTransfer : undefined}
       />
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-canvas p-3">
         <ItemTitle

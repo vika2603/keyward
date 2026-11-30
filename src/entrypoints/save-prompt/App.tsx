@@ -19,6 +19,7 @@ import { SecretInput } from "@/components/keyward/secret-input"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { VaultSelect } from "@/components/keyward/vault-select"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -42,6 +43,13 @@ function promptTitle(mode: PromptState["mode"]): string {
   return t("overlay.prompt.saveTitle")
 }
 
+function updateVaultsOf(state: PromptState | null): PromptState["targets"] {
+  if (!state) return []
+  if (state.updateVaults && state.updateVaults.length > 0)
+    return state.updateVaults
+  return state.updateVault ? [state.updateVault] : []
+}
+
 /** Asks to save or update a login after the user signed in; shown at the top right of the page. */
 export function App() {
   useAppearance()
@@ -50,6 +58,8 @@ export function App() {
   const card = useRef<HTMLFormElement>(null)
   const [state, setState] = useState<PromptState | null>(null)
   const [target, setTarget] = useState<string | null>(null)
+  const [selectedSaveIds, setSelectedSaveIds] = useState<string[]>([])
+  const [selectedUpdateIds, setSelectedUpdateIds] = useState<string[]>([])
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [masterPassword, setMasterPassword] = useState("")
@@ -89,11 +99,14 @@ export function App() {
           setUsername(next.username)
           setPassword(next.password)
         }
-        setTarget(
+        const initialTarget =
           next.mode === "locked"
             ? (next.lockedVaults[0]?.id ?? null)
-            : next.defaultTarget,
-        )
+            : next.defaultTarget
+        setTarget(initialTarget)
+        const initialSaveId = next.defaultTarget ?? next.targets[0]?.id ?? null
+        setSelectedSaveIds(initialSaveId ? [initialSaveId] : [])
+        setSelectedUpdateIds(updateVaultsOf(next).map((vault) => vault.id))
       },
       () => void callOverlay("prompt.close", {}).catch(() => {}),
     )
@@ -125,17 +138,51 @@ export function App() {
 
   const update = state?.mode === "update"
   const locked = state?.mode === "locked"
-  const vaultChoices = locked
-    ? (state?.lockedVaults ?? [])
-    : (state?.targets ?? [])
-  const selectedVault = vaultChoices.find((vault) => vault.id === target)
-  const targetKind = selectedVault?.kind
-  const appleTarget = update
-    ? state?.updateVault?.kind === "apple"
-    : targetKind === "apple"
+  const updateVaults = updateVaultsOf(state)
+  const selectedUpdateVaults = updateVaults.filter((vault) =>
+    selectedUpdateIds.includes(vault.id),
+  )
+  const saveTargets = state?.targets ?? []
+  const multiSave = !update && !locked && saveTargets.length > 1
+  const selectedSaveVaults = multiSave
+    ? saveTargets.filter((vault) => selectedSaveIds.includes(vault.id))
+    : saveTargets.filter((vault) => vault.id === target)
+  const selectedSaveBitwarden = selectedSaveVaults.filter(
+    (vault) => vault.kind === "bitwarden",
+  )
+  const singleSaveBitwardenId =
+    selectedSaveBitwarden.length === 1
+      ? (selectedSaveBitwarden[0]?.id ?? null)
+      : null
+  const vaultChoices = locked ? (state?.lockedVaults ?? []) : saveTargets
+  const selectedLockedVault = locked
+    ? vaultChoices.find((vault) => vault.id === target)
+    : undefined
+  const appleTarget = (() => {
+    if (update)
+      return selectedUpdateVaults.some((vault) => vault.kind === "apple")
+    if (locked) return selectedLockedVault?.kind === "apple"
+    return selectedSaveVaults.some((vault) => vault.kind === "apple")
+  })()
   // A Bitwarden login keeps a name and a folder of its own; Apple names logins after their site.
-  const bitwardenTarget = !update && !locked && targetKind === "bitwarden"
-  const lockedBitwarden = locked && targetKind === "bitwarden"
+  const bitwardenTarget = !update && !locked && selectedSaveBitwarden.length > 0
+  const lockedBitwarden = locked && selectedLockedVault?.kind === "bitwarden"
+
+  const toggleSaveVault = (vaultId: string) => {
+    setSelectedSaveIds((current) =>
+      current.includes(vaultId)
+        ? current.filter((id) => id !== vaultId)
+        : [...current, vaultId],
+    )
+  }
+
+  const toggleUpdateVault = (vaultId: string) => {
+    setSelectedUpdateIds((current) =>
+      current.includes(vaultId)
+        ? current.filter((id) => id !== vaultId)
+        : [...current, vaultId],
+    )
+  }
 
   const confirm = async () => {
     setBusy(true)
@@ -156,12 +203,16 @@ export function App() {
         if (!completed) setBusy(false)
         return
       }
+      const chosenIds = update
+        ? selectedUpdateIds
+        : selectedSaveVaults.map((vault) => vault.id)
       await callOverlay("prompt.confirm", {
-        targetId: target,
+        targetId: chosenIds[0] ?? target,
+        targetIds: chosenIds.length > 0 ? chosenIds : undefined,
         username,
         password,
         name: bitwardenTarget ? name : "",
-        folderId: bitwardenTarget ? folderId : null,
+        folderId: singleSaveBitwardenId ? folderId : null,
       })
     } catch (error) {
       showNotice(errorMessage(error))
@@ -172,9 +223,9 @@ export function App() {
   useEffect(() => {
     setFolders([])
     setFolderId(null)
-    if (!bitwardenTarget || !target) return
+    if (!singleSaveBitwardenId) return
     let current = true
-    callOverlay("prompt.folders", { vaultId: target }).then(
+    callOverlay("prompt.folders", { vaultId: singleSaveBitwardenId }).then(
       (found) => current && setFolders(found),
       (error) => {
         // Without its folders the login is saved outside every folder.
@@ -185,7 +236,7 @@ export function App() {
     return () => {
       current = false
     }
-  }, [bitwardenTarget, target])
+  }, [singleSaveBitwardenId])
 
   const folderChoices = [
     { value: NO_FOLDER, label: t("overlay.prompt.noFolder") },
@@ -204,10 +255,13 @@ export function App() {
     return t("overlay.prompt.save")
   })()
 
+  const hasUpdateSelection = update && selectedUpdateVaults.length > 0
+  const hasSaveSelection = !update && !locked && selectedSaveVaults.length > 0
+  const hasLockedSelection = locked && Boolean(target)
   const canSubmit =
     !busy &&
     Boolean(password) &&
-    (update || Boolean(target)) &&
+    (hasUpdateSelection || hasSaveSelection || hasLockedSelection) &&
     (!lockedBitwarden || Boolean(masterPassword))
 
   return (
@@ -270,15 +324,46 @@ export function App() {
                 />
               </div>
             </div>
-            {update && state.updateVault && (
+            {update && updateVaults.length === 1 && updateVaults[0] && (
               <p className="flex items-center gap-2 text-sm text-muted-foreground">
-                <BrandIcon kind={state.updateVault.kind} />
+                <BrandIcon kind={updateVaults[0].kind} />
                 <span className="min-w-0">
                   {t("overlay.prompt.willUpdate", {
-                    vault: vaultLabel(state.updateVault),
+                    vault: vaultLabel(updateVaults[0]),
                   })}
                 </span>
               </p>
+            )}
+            {update && updateVaults.length > 1 && (
+              <div className="flex flex-col gap-1.5">
+                <span className="text-xs font-medium text-muted-foreground">
+                  {t("overlay.prompt.updateIn")}
+                </span>
+                <div className="flex flex-col overflow-hidden rounded-lg border border-border/80 bg-card">
+                  {updateVaults.map((vault) => {
+                    const checked = selectedUpdateIds.includes(vault.id)
+                    return (
+                      <label
+                        key={vault.id}
+                        className="flex cursor-pointer items-center gap-2.5 border-t px-2.5 py-2 text-sm first:border-t-0 hover:bg-muted/50"
+                      >
+                        <Checkbox
+                          checked={checked}
+                          disabled={busy}
+                          onCheckedChange={() => toggleUpdateVault(vault.id)}
+                        />
+                        <BrandIcon
+                          kind={vault.kind}
+                          className="size-3.5 shrink-0"
+                        />
+                        <span className="min-w-0 flex-1 truncate">
+                          {vaultLabel(vault)}
+                        </span>
+                      </label>
+                    )
+                  })}
+                </div>
+              </div>
             )}
             {locked && (
               <div className="flex flex-col gap-2.5">
@@ -329,14 +414,41 @@ export function App() {
                   <span className="text-xs font-medium text-muted-foreground">
                     {t("overlay.prompt.saveTo")}
                   </span>
-                  <VaultSelect
-                    vaults={state.targets}
-                    value={target}
-                    onChange={setTarget}
-                    label={t("overlay.prompt.saveTo")}
-                    alignItemWithTrigger={false}
-                    onOpenChange={setVaultSelectOpen}
-                  />
+                  {multiSave ? (
+                    <div className="flex flex-col overflow-hidden rounded-lg border border-border/80 bg-card">
+                      {saveTargets.map((vault) => {
+                        const checked = selectedSaveIds.includes(vault.id)
+                        return (
+                          <label
+                            key={vault.id}
+                            className="flex cursor-pointer items-center gap-2.5 border-t px-2.5 py-2 text-sm first:border-t-0 hover:bg-muted/50"
+                          >
+                            <Checkbox
+                              checked={checked}
+                              disabled={busy}
+                              onCheckedChange={() => toggleSaveVault(vault.id)}
+                            />
+                            <BrandIcon
+                              kind={vault.kind}
+                              className="size-3.5 shrink-0"
+                            />
+                            <span className="min-w-0 flex-1 truncate">
+                              {vaultLabel(vault)}
+                            </span>
+                          </label>
+                        )
+                      })}
+                    </div>
+                  ) : (
+                    <VaultSelect
+                      vaults={saveTargets}
+                      value={target}
+                      onChange={setTarget}
+                      label={t("overlay.prompt.saveTo")}
+                      alignItemWithTrigger={false}
+                      onOpenChange={setVaultSelectOpen}
+                    />
+                  )}
                 </div>
                 {bitwardenTarget && supportsNameAndFolder && (
                   <label className="flex flex-col gap-2">

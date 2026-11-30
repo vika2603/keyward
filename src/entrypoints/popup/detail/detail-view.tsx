@@ -81,6 +81,7 @@ export function DetailView({
   archived,
   onBack,
   onEdit,
+  onTransfer,
   onPasswordHistory,
 }: {
   vault: VaultInfo
@@ -90,6 +91,7 @@ export function DetailView({
   /** Also where the view goes once the login was deleted or restored. */
   onBack: () => void
   onEdit: () => void
+  onTransfer: () => void
   onPasswordHistory: () => void
 }) {
   const ids = useMemo(
@@ -120,6 +122,16 @@ export function DetailView({
       return true
     })) === true
 
+  const { data: transferInfo } = useBackgroundQuery(
+    "popup.transferTargets",
+    ids,
+    {
+      enabled:
+        !trashed && !archived && details !== null && !details.secretsWithheld,
+    },
+  )
+  const canTransfer = (transferInfo?.targets.length ?? 0) > 0
+
   const name = details?.name || login.title
   const pastPasswordCount = details?.pastPasswordCount ?? 0
   const clone = () => cloneVaultItem(vault.id, login.id, name, onBack)
@@ -137,6 +149,7 @@ export function DetailView({
         onBack={onBack}
         onEdit={onEdit}
         onClone={!trashed && !archived ? clone : undefined}
+        onTransfer={canTransfer ? onTransfer : undefined}
       />
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-canvas p-3">
         <ItemTitle
@@ -184,6 +197,13 @@ export function DetailView({
                   <PasswordField
                     ids={ids}
                     apple={apple}
+                    canUpdate={
+                      !trashed &&
+                      !archived &&
+                      !details.editable &&
+                      details.canUpdatePassword === true
+                    }
+                    site={login.host ?? details.uris[0] ?? ""}
                     onPendingChange={setPasswordPending}
                   />
                   {details.hasCode && (

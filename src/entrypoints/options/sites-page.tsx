@@ -12,7 +12,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Field } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
   Table,
@@ -30,7 +29,11 @@ import type {
   SiteBehavior,
   SiteRule,
 } from "@/lib/settings"
-import { hostOfSavedUri, siteDomainOf } from "@/lib/site"
+import { hostOfSavedUri, normalizeGlobHost } from "@/lib/site"
+import {
+  EquivalentDomainsCard,
+  type EquivalentDomainsEditing,
+} from "./equivalent-domains-card"
 import {
   Card,
   ChoiceSelect,
@@ -40,6 +43,7 @@ import {
   Section,
   useDialogOpening,
 } from "./parts"
+import { isRegexPatternValid, PatternInput } from "./pattern-input"
 
 function providerNames(): [RuleProvider, string][] {
   return [
@@ -48,6 +52,7 @@ function providerNames(): [RuleProvider, string][] {
     ["bitwarden", providerName("bitwarden")],
   ]
 }
+
 function behaviorNames(): [SiteBehavior, string][] {
   return [
     ["default", t("options.sites.behavior.default")],
@@ -63,14 +68,18 @@ export function SitesPage() {
   const [settings, update] = useSettings()
   /** The rule the dialog shows, `rule: null` for a new one; null while the dialog is closed. */
   const [ruleDialog, setRuleDialog] = useState<RuleEditing | null>(null)
-  /** The domain group the dialog shows, `index: null` for a new one; null while it is closed. */
-  const [groupDialog, setGroupDialog] = useState<GroupEditing | null>(null)
+  /** Active inline editor for an equivalent-domain group; null when viewing only. */
+  const [domainEditing, setDomainEditing] =
+    useState<EquivalentDomainsEditing | null>(null)
   if (!settings) return null
 
-  /** Saves a rule in place of the one with its ID; a site keeps one rule, so another for its host goes. */
+  /** Saves a rule in place of the one with its ID; matching mode + pattern stays unique. */
   const saveRule = (rule: SiteRule) => {
     const kept = settings.siteRules.filter(
-      (saved) => saved.id === rule.id || saved.host !== rule.host,
+      (saved) =>
+        saved.id === rule.id ||
+        saved.host !== rule.host ||
+        Boolean(saved.isRegex) !== Boolean(rule.isRegex),
     )
     const isSaved = kept.some((saved) => saved.id === rule.id)
     update({
@@ -79,16 +88,6 @@ export function SitesPage() {
         : [...kept, rule],
     })
   }
-
-  const saveGroup = (index: number | null, group: string[]) =>
-    update({
-      equivalentDomains:
-        index === null
-          ? [...settings.equivalentDomains, group]
-          : settings.equivalentDomains.map((saved, position) =>
-              position === index ? group : saved,
-            ),
-    })
 
   const ruleMatch = (rule: SiteRule) => {
     if (rule.provider === "apple")
@@ -161,49 +160,73 @@ export function SitesPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {settings.siteRules.map((rule) => (
-                  <TableRow key={rule.id}>
-                    <TableCell className="px-4">{rule.host}</TableCell>
-                    <TableCell className="px-4">{ruleMatch(rule)}</TableCell>
-                    <TableCell className="px-4">
-                      {nameOf(providerNames(), rule.provider)}
-                    </TableCell>
-                    <TableCell className="px-4">
-                      {nameOf(behaviorNames(), rule.behavior)}
-                    </TableCell>
-                    <TableCell className="px-4 text-right whitespace-nowrap">
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t("options.sites.rules.edit", {
-                          host: rule.host,
-                        })}
-                        title={t("options.sites.rules.edit", {
-                          host: rule.host,
-                        })}
-                        onClick={() => setRuleDialog({ rule })}
-                      >
-                        <PencilIcon />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t("options.sites.rules.delete", {
-                          host: rule.host,
-                        })}
-                        onClick={() =>
-                          update({
-                            siteRules: settings.siteRules.filter(
-                              (saved) => saved.id !== rule.id,
-                            ),
-                          })
-                        }
-                      >
-                        <Trash2Icon />
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
+                {settings.siteRules.map((rule) => {
+                  const isGlob =
+                    !rule.isRegex && normalizeGlobHost(rule.host) !== null
+                  return (
+                    <TableRow key={rule.id}>
+                      <TableCell className="px-4">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span
+                            className={
+                              rule.isRegex || isGlob ? "font-mono text-xs" : ""
+                            }
+                          >
+                            {rule.host}
+                          </span>
+                          {rule.isRegex && (
+                            <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                              {t("options.sites.rules.regexBadge")}
+                            </span>
+                          )}
+                          {isGlob && (
+                            <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                              {t("options.sites.rules.globBadge")}
+                            </span>
+                          )}
+                        </span>
+                      </TableCell>
+                      <TableCell className="px-4">{ruleMatch(rule)}</TableCell>
+                      <TableCell className="px-4">
+                        {nameOf(providerNames(), rule.provider)}
+                      </TableCell>
+                      <TableCell className="px-4">
+                        {nameOf(behaviorNames(), rule.behavior)}
+                      </TableCell>
+                      <TableCell className="px-4 text-right whitespace-nowrap">
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={t("options.sites.rules.edit", {
+                            host: rule.host,
+                          })}
+                          title={t("options.sites.rules.edit", {
+                            host: rule.host,
+                          })}
+                          onClick={() => setRuleDialog({ rule })}
+                        >
+                          <PencilIcon />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          aria-label={t("options.sites.rules.delete", {
+                            host: rule.host,
+                          })}
+                          onClick={() =>
+                            update({
+                              siteRules: settings.siteRules.filter(
+                                (saved) => saved.id !== rule.id,
+                              ),
+                            })
+                          }
+                        >
+                          <Trash2Icon />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
               </TableBody>
             </Table>
           ) : (
@@ -219,7 +242,7 @@ export function SitesPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => setGroupDialog({ index: null, domains: [] })}
+            onClick={() => setDomainEditing({ target: "new", chipIndex: null })}
           >
             <PlusIcon />
             {t("options.sites.domains.add")}
@@ -229,57 +252,18 @@ export function SitesPage() {
         <p className="text-sm text-muted-foreground">
           {t("options.sites.domains.description")}
         </p>
-        <Card>
-          {settings.equivalentDomains.length ? (
-            settings.equivalentDomains.map((group, index) => (
-              <Option
-                key={group.join(",")}
-                name={group.join(t("options.sites.domains.separator"))}
-              >
-                <div className="flex gap-0.5">
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={t("options.sites.domains.edit")}
-                    title={t("options.sites.domains.edit")}
-                    onClick={() => setGroupDialog({ index, domains: group })}
-                  >
-                    <PencilIcon />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={t("options.sites.domains.delete")}
-                    title={t("options.sites.domains.delete")}
-                    onClick={() =>
-                      update({
-                        equivalentDomains: settings.equivalentDomains.filter(
-                          (_, position) => position !== index,
-                        ),
-                      })
-                    }
-                  >
-                    <Trash2Icon />
-                  </Button>
-                </div>
-              </Option>
-            ))
-          ) : (
-            <p className="px-4 py-3 text-sm text-muted-foreground">
-              {t("options.sites.domains.empty")}
-            </p>
-          )}
-        </Card>
+        <EquivalentDomainsCard
+          groups={settings.equivalentDomains}
+          editing={domainEditing}
+          onStartEdit={setDomainEditing}
+          onCloseEdit={() => setDomainEditing(null)}
+          onChange={(equivalentDomains) => update({ equivalentDomains })}
+        />
       </Section>
       <RuleDialog
         editing={ruleDialog}
         onClose={() => setRuleDialog(null)}
         onSave={saveRule}
-      />
-      <DomainGroupDialog
-        editing={groupDialog}
-        onClose={() => setGroupDialog(null)}
-        onSave={(group) => saveGroup(groupDialog?.index ?? null, group)}
       />
     </>
   )
@@ -287,11 +271,6 @@ export function SitesPage() {
 
 interface RuleEditing {
   rule: SiteRule | null
-}
-
-interface GroupEditing {
-  index: number | null
-  domains: string[]
 }
 
 /** Adds a site rule, or changes the one in `editing`. */
@@ -305,16 +284,25 @@ function RuleDialog({
   onSave: (rule: SiteRule) => void
 }) {
   const [site, setSite] = useState("")
+  const [isRegex, setIsRegex] = useState(false)
   const [match, setMatch] = useState<MatchType | "default">("default")
   const [provider, setProvider] = useState<RuleProvider>("all")
   const [behavior, setBehavior] = useState<SiteBehavior>("default")
   const opened = useDialogOpening(editing, ({ rule }) => {
     setSite(rule?.host ?? "")
+    setIsRegex(rule?.isRegex === true)
     setMatch(rule?.match ?? "default")
     setProvider(rule?.provider ?? "all")
     setBehavior(rule?.behavior ?? "default")
   })
-  const host = hostOfSavedUri(site)
+  const trimmed = site.trim()
+  const parsedNormal = isRegex
+    ? null
+    : (normalizeGlobHost(trimmed) ?? hostOfSavedUri(trimmed))
+  const regexValid = isRegex && isRegexPatternValid(trimmed)
+  const regexInvalid = isRegex && trimmed.length > 0 && !regexValid
+  let validPattern: string | null = parsedNormal
+  if (isRegex) validPattern = regexValid ? trimmed : null
   const saved = opened?.rule ?? null
   const ids = useId()
 
@@ -325,10 +313,11 @@ function RuleDialog({
           className="flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault()
-            if (!host) return
+            if (!validPattern) return
             onSave({
               id: saved?.id ?? crypto.randomUUID(),
-              host,
+              host: validPattern,
+              ...(isRegex ? { isRegex: true } : {}),
               match: match === "default" ? null : match,
               provider,
               behavior,
@@ -343,20 +332,36 @@ function RuleDialog({
                 : t("options.sites.rules.add")}
             </DialogTitle>
             <DialogDescription>
-              {t("options.sites.ruleDialog.description")}
+              {isRegex
+                ? t("options.sites.ruleDialog.regexDescription")
+                : t("options.sites.ruleDialog.description")}
             </DialogDescription>
           </DialogHeader>
           <Field>
             <Label htmlFor={`${ids}-site`}>
-              {t("options.sites.rules.site")}
+              {isRegex
+                ? t("options.sites.ruleDialog.regexLabel")
+                : t("options.sites.rules.site")}
             </Label>
-            <Input
+            <PatternInput
               id={`${ids}-site`}
               value={site}
+              isRegex={isRegex}
+              onRegexChange={setIsRegex}
               onChange={(event) => setSite(event.target.value)}
-              placeholder="example.com"
+              placeholder={
+                isRegex
+                  ? t("options.sites.ruleDialog.regexPlaceholder")
+                  : "example.com"
+              }
+              aria-invalid={regexInvalid || undefined}
               autoFocus
             />
+            {regexInvalid && (
+              <p className="text-xs text-destructive">
+                {t("options.sites.ruleDialog.invalidRegex")}
+              </p>
+            )}
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field>
@@ -406,80 +411,10 @@ function RuleDialog({
             <Button type="button" variant="outline" onClick={onClose}>
               {t("options.sites.dialog.cancel")}
             </Button>
-            <Button type="submit" disabled={!host}>
+            <Button type="submit" disabled={!validPattern}>
               {saved
                 ? t("options.sites.dialog.save")
                 : t("options.sites.dialog.add")}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-/** Adds a group of equivalent domains, or changes the one in `editing`. */
-function DomainGroupDialog({
-  editing,
-  onClose,
-  onSave,
-}: {
-  editing: GroupEditing | null
-  onClose: () => void
-  onSave: (group: string[]) => void
-}) {
-  const [text, setText] = useState("")
-  const opened = useDialogOpening(editing, (opening) =>
-    setText(opening.domains.join(", ")),
-  )
-  const isNew = opened?.index === null
-  const domains = [
-    ...new Set(
-      text
-        .split(/[\s,，、]+/)
-        .map((entry) => hostOfSavedUri(entry))
-        .filter((host) => host !== null)
-        .map(siteDomainOf),
-    ),
-  ]
-
-  return (
-    <Dialog open={editing !== null} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent>
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (domains.length < 2) return
-            onSave(domains)
-            onClose()
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>
-              {isNew
-                ? t("options.sites.domainDialog.title")
-                : t("options.sites.domainDialog.editTitle")}
-            </DialogTitle>
-            <DialogDescription>
-              {t("options.sites.domainDialog.description")}
-            </DialogDescription>
-          </DialogHeader>
-          <Input
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-            placeholder="example.com, example.net"
-            aria-label={t("options.sites.domainDialog.input")}
-            autoFocus
-          />
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
-              {t("options.sites.dialog.cancel")}
-            </Button>
-            <Button type="submit" disabled={domains.length < 2}>
-              {isNew
-                ? t("options.sites.dialog.add")
-                : t("options.sites.dialog.save")}
             </Button>
           </DialogFooter>
         </form>

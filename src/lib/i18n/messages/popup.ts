@@ -294,6 +294,49 @@ export const en = {
   "popup.passkey.attachToLogin": "Add to {name}",
   "popup.passkey.useSystem": "Use system / Passwords passkey",
   "popup.passkey.gone": "The site is no longer waiting for a passkey.",
+  "popup.detail.updatePassword": "Update password",
+  "popup.detail.newPassword": "New password",
+  "popup.detail.updatePasswordAppleHint":
+    "macOS will ask you to confirm updating this password.",
+  "popup.detail.passwordUpdated": "Password updated",
+  "popup.detail.transfer": "Transfer to another vault",
+  "popup.transfer.title": "Transfer login",
+  "popup.transfer.destination": "Destination vault",
+  "popup.transfer.existingTitle": "Already saved in destination",
+  "popup.transfer.existingUpdate": "Update existing password",
+  "popup.transfer.existingCreate": "Save as a new copy",
+  "popup.transfer.existingAppleHint":
+    "Passwords already has this username for this site; transferring updates its password.",
+  "popup.transfer.existingReadOnlyHint":
+    "The existing item is read-only; transferring will save a new copy.",
+  "popup.transfer.moveLabel": "Remove original after transfer",
+  "popup.transfer.moveHint":
+    "Moves the original login to the trash once saved.",
+  "popup.transfer.moveNoteHint":
+    "Moves the original note to the trash once saved.",
+  "popup.transfer.importTotpLabel": "Also import verification code",
+  "popup.transfer.importTotpHint":
+    "Opens the Passwords app after saving so you can attach the verification code.",
+  "popup.transfer.noteTitle": "Transfer secure note",
+  "popup.transfer.noNoteTargets":
+    "No other unlocked vault can store this secure note.",
+  "popup.transfer.appleTouchIdHint":
+    "Touch ID will be requested to read the password from Passwords.",
+  "popup.transfer.appleConfirmHint":
+    "Confirm saving in the window on your Mac.",
+  "popup.transfer.omittedNotice": "Not transferred: {fields}.",
+  "popup.transfer.omitted.notes": "notes",
+  "popup.transfer.omitted.customFields": "custom fields",
+  "popup.transfer.omitted.extraUris": "extra websites",
+  "popup.transfer.omitted.totp": "verification code key",
+  "popup.transfer.omitted.passkeys": "passkeys",
+  "popup.transfer.copyAction": "Copy to {vault}",
+  "popup.transfer.updateAction": "Update in {vault}",
+  "popup.transfer.moveAction": "Move to {vault}",
+  "popup.transfer.copied": "Copied to {vault}",
+  "popup.transfer.updated": "Updated in {vault}",
+  "popup.transfer.moved": "Moved to {vault}",
+  "popup.transfer.noTargets": "No other unlocked vault can store this login.",
 } as const
 
 export const zhCN: Record<keyof typeof en, string> = {
@@ -584,4 +627,41 @@ export const zhCN: Record<keyof typeof en, string> = {
   "popup.passkey.attachToLogin": "添加到 {name}",
   "popup.passkey.useSystem": "使用系统 / 密码 App 通行密钥",
   "popup.passkey.gone": "网站已不再等待通行密钥。",
+  "popup.detail.updatePassword": "更新密码",
+  "popup.detail.newPassword": "新密码",
+  "popup.detail.updatePasswordAppleHint": "macOS 将弹出确认框以更新密码。",
+  "popup.detail.passwordUpdated": "密码已更新",
+  "popup.detail.transfer": "转存到其他密码库",
+  "popup.transfer.title": "转存登录",
+  "popup.transfer.destination": "目标密码库",
+  "popup.transfer.existingTitle": "目标密码库已有相同账号",
+  "popup.transfer.existingUpdate": "覆盖更新已有密码",
+  "popup.transfer.existingCreate": "另存为新条目",
+  "popup.transfer.existingAppleHint":
+    "Passwords 中已有此站点的同名账号，转存将覆盖更新其密码。",
+  "popup.transfer.existingReadOnlyHint": "已有条目为只读，转存将另存为新条目。",
+  "popup.transfer.moveLabel": "转存后移除原条目",
+  "popup.transfer.moveHint": "写入成功后将原密码库中的条目移入回收站。",
+  "popup.transfer.moveNoteHint": "写入成功后将原密码库中的笔记移入回收站。",
+  "popup.transfer.importTotpLabel": "同时导入验证码",
+  "popup.transfer.importTotpHint":
+    "保存密码后自动打开 Passwords App，便于关联该条目的动态验证码。",
+  "popup.transfer.noteTitle": "转存安全笔记",
+  "popup.transfer.noNoteTargets": "没有其他可保存安全笔记的已解锁密码库。",
+  "popup.transfer.appleTouchIdHint":
+    "需要触控 ID 验证以从 Passwords 读取密码。",
+  "popup.transfer.appleConfirmHint": "请在 Mac 弹出的窗口中确认保存。",
+  "popup.transfer.omittedNotice": "以下内容不会随同转存：{fields}。",
+  "popup.transfer.omitted.notes": "备注",
+  "popup.transfer.omitted.customFields": "自定义字段",
+  "popup.transfer.omitted.extraUris": "其他网址",
+  "popup.transfer.omitted.totp": "验证码密钥",
+  "popup.transfer.omitted.passkeys": "通行密钥",
+  "popup.transfer.copyAction": "复制到 {vault}",
+  "popup.transfer.updateAction": "更新到 {vault}",
+  "popup.transfer.moveAction": "移动到 {vault}",
+  "popup.transfer.copied": "已复制到 {vault}",
+  "popup.transfer.updated": "已更新到 {vault}",
+  "popup.transfer.moved": "已移动到 {vault}",
+  "popup.transfer.noTargets": "没有其他可写入的已解锁密码库。",
 }

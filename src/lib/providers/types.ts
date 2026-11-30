@@ -77,6 +77,8 @@ export interface LoginDetails {
   secretsWithheld: boolean
   /** Whether Keyward can edit and delete the login. */
   editable: boolean
+  /** Whether Keyward can replace this login's password even when full editing is unavailable (e.g. Apple Passwords). */
+  canUpdatePassword?: boolean
   /** Fields the user added to the login, in their saved order. */
   customFields?: CustomField[]
   /** Whether the user starred the login; left out by providers without favorites. */
@@ -187,6 +189,8 @@ export interface NewLoginDetails {
   reprompt?: boolean
   organizationId?: string | null
   collectionIds?: string[]
+  /** Optional full list of websites with match types; overrides the single `url` when creating a login. */
+  uris?: Website[]
 }
 
 /** A login or note in the provider's archive. */

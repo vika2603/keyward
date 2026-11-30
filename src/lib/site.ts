@@ -84,3 +84,52 @@ export function normalizeSiteInput(input: string): URL | null {
     return null
   return url
 }
+
+/**
+ * Extracts the inner regex pattern from an equivalent-domain regex entry (`/.../`), returning null
+ * for plain domains or syntactically invalid regular expressions.
+ */
+export function parseRegexDomainEntry(entry: string): string | null {
+  const trimmed = entry.trim()
+  if (trimmed.length < 3 || !trimmed.startsWith("/") || !trimmed.endsWith("/"))
+    return null
+  const pattern = trimmed.slice(1, -1)
+  if (!pattern.trim()) return null
+  try {
+    new RegExp(pattern, "i")
+    return pattern
+  } catch {
+    return null
+  }
+}
+
+/** Formats a validated regex pattern into the canonical `/pattern/` equivalent-domain entry. */
+export function formatRegexDomainEntry(pattern: string): string {
+  return `/${pattern.trim()}/`
+}
+
+/**
+ * Normalizes a wildcard hostname pattern containing `*` or `?` (e.g. `*-staging.example.com` or
+ * `10.0.*.*`), returning null for plain hosts, overly broad patterns (`*`, `*.*`), or invalid syntax.
+ */
+export function normalizeGlobHost(input: string): string | null {
+  let text = input.trim().toLowerCase()
+  if (!text || !/[*?]/.test(text)) return null
+  text = text.replace(/^https?:\/\//, "").split(/[/?#]/, 1)[0] ?? ""
+  if (!text || !/[*?]/.test(text)) return null
+  if (!/^[a-z0-9.*?-]+$/.test(text)) return null
+  // Require a dot and at least one literal host character so `*` or `*.*` cannot match every site.
+  if (!text.includes(".") || !/[a-z0-9]/.test(text)) return null
+  if (text.startsWith(".") || text.endsWith(".") || text.includes(".."))
+    return null
+  return text
+}
+
+/** Compiles a normalized wildcard host pattern (`*` -> `.*`, `?` -> `.`) into a full-host regex. */
+export function compileGlobHost(glob: string): RegExp {
+  const escaped = glob
+    .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+    .replaceAll("*", ".*")
+    .replaceAll("?", ".")
+  return new RegExp(`^${escaped}$`, "i")
+}

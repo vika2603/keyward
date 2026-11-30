@@ -47,7 +47,7 @@ interface StoredLogin {
 /** How the ready vaults hold a submitted login, which decides what the prompt offers. */
 type Holding =
   | { kind: "unchanged" }
-  | { kind: "changed"; login: StoredLogin }
+  | { kind: "changed"; logins: StoredLogin[] }
   | { kind: "missing" }
 
 /** The username of the site's only saved account, for a change-password form that does not name it. */
@@ -121,7 +121,7 @@ async function holdingOf(
   isNewPassword: boolean,
 ): Promise<Holding> {
   const site = siteDomainOf(page.hostname)
-  let changed: StoredLogin | null = null
+  const changed: StoredLogin[] = []
   let keptUnchangeable = false
   for (const vault of vaults) {
     const existing = await providers
@@ -145,9 +145,9 @@ async function holdingOf(
       keptUnchangeable = true
       continue
     }
-    changed ??= { vaultId: vault.id, loginId: existing.loginId }
+    changed.push({ vaultId: vault.id, loginId: existing.loginId })
   }
-  if (changed) return { kind: "changed", login: changed }
+  if (changed.length > 0) return { kind: "changed", logins: changed }
   return keptUnchangeable ? { kind: "unchanged" } : { kind: "missing" }
 }
 
@@ -156,6 +156,7 @@ interface ReadyDecision {
   username: string
   password: string
   update: StoredLogin | null
+  updates: StoredLogin[]
 }
 
 /**
@@ -216,9 +217,10 @@ async function evaluateReadySubmission(
     effectiveNewPassword,
   )
   if (holding.kind === "unchanged") return null
-  let update: StoredLogin | null = null
-  if (holding.kind === "changed") update = holding.login
-  else if (effectiveNewPassword) update = directUpdate
+  let updates: StoredLogin[] = []
+  if (holding.kind === "changed") updates = holding.logins
+  else if (effectiveNewPassword && directUpdate) updates = [directUpdate]
+  const update = updates[0] ?? null
   const userWantsPrompt = update ? settings.askUpdate : settings.askSave
   if (!userWantsPrompt) return null
   if (!update && !(await promptTargets(providers, page)).length) return null
@@ -228,6 +230,7 @@ async function evaluateReadySubmission(
     username: account,
     password,
     update,
+    updates,
   }
 }
 
@@ -287,6 +290,7 @@ export async function onSubmitted(
     username: string
     password: string
     update: StoredLogin | null
+    updates?: StoredLogin[]
   }) => {
     await promptSessions.set({
       tabId,
@@ -300,6 +304,7 @@ export async function onSubmitted(
       newPassword: isNewPassword,
       currentPassword: currentPassword || undefined,
       update: session.update,
+      updates: session.updates,
       pendingAutoSave: null,
       createdAt: Date.now(),
     })
@@ -379,9 +384,16 @@ export async function promptState(
             providers.providerOf(vault.id).canSave(page),
         )
       : []
-  const updateVault = session.update
-    ? await providers.vault(session.update.vaultId).catch(() => null)
-    : null
+  const sessionUpdates =
+    session.updates ?? (session.update ? [session.update] : [])
+  const resolvedUpdateVaults = (
+    await Promise.all(
+      sessionUpdates.map((item) =>
+        providers.vault(item.vaultId).catch(() => null),
+      ),
+    )
+  ).filter((vault): vault is VaultInfo => vault !== null)
+  const updateVault = resolvedUpdateVaults[0] ?? null
   return {
     mode: session.mode,
     username: session.username,
@@ -391,6 +403,7 @@ export async function promptState(
     defaultTarget: await defaultTarget(targets),
     lockedVaults,
     updateVault,
+    updateVaults: resolvedUpdateVaults,
   }
 }
 
@@ -425,6 +438,20 @@ function editedCredentials(
   return { username, password }
 }
 
+/** Runs non-Apple updates first so Bitwarden saves finish before macOS takes focus for a confirmation alert. */
+function orderedUpdates(
+  providers: Providers,
+  updates: readonly StoredLogin[],
+): StoredLogin[] {
+  const nonApple: StoredLogin[] = []
+  const apple: StoredLogin[] = []
+  for (const item of updates) {
+    if (providers.providerOf(item.vaultId).kind === "apple") apple.push(item)
+    else nonApple.push(item)
+  }
+  return [...nonApple, ...apple]
+}
+
 export async function confirmPrompt(
   providers: Providers,
   session: PromptSession,
@@ -434,6 +461,7 @@ export async function confirmPrompt(
     folderId: string | null
     username?: string
     password?: string
+    targetIds?: string[]
   } = {
     name: "",
     folderId: null,
@@ -453,15 +481,69 @@ export async function confirmPrompt(
       customFields: [],
     },
   }
-  if (session.update) {
-    const { vaultId, loginId } = session.update
-    await providers.providerOf(vaultId).update(vaultId, loginId, login)
+  const sessionUpdates =
+    session.updates ?? (session.update ? [session.update] : [])
+  if (sessionUpdates.length > 0) {
+    const selectedIds = choices.targetIds
+      ? new Set(choices.targetIds)
+      : new Set(sessionUpdates.map((item) => item.vaultId))
+    const chosen = orderedUpdates(
+      providers,
+      sessionUpdates.filter((item) => selectedIds.has(item.vaultId)),
+    )
+    if (!chosen.length)
+      throw new VaultError("The chosen place is not available", "unknownVault")
+    const succeeded = new Set<string>()
+    try {
+      for (const { vaultId, loginId } of chosen) {
+        await providers.providerOf(vaultId).update(vaultId, loginId, login)
+        succeeded.add(vaultId)
+      }
+    } catch (error) {
+      if (succeeded.size > 0) {
+        const remaining = sessionUpdates.filter(
+          (item) => !succeeded.has(item.vaultId),
+        )
+        await promptSessions.set({
+          ...session,
+          username,
+          password,
+          update: remaining[0] ?? null,
+          updates: remaining,
+        })
+      }
+      throw error
+    }
   } else {
     const targets = await promptTargets(providers, url)
-    const target = targets.find((candidate) => candidate.id === targetId)
-    if (!target)
+    let wantedIds: string[] = []
+    if (choices.targetIds?.length) wantedIds = choices.targetIds
+    else if (targetId) wantedIds = [targetId]
+    const uniqueIds = [...new Set(wantedIds)]
+    const chosenTargets = uniqueIds
+      .map((id) => targets.find((candidate) => candidate.id === id))
+      .filter((vault): vault is VaultInfo => vault !== undefined)
+    if (!chosenTargets.length)
       throw new VaultError("The chosen place is not available", "unknownVault")
-    await providers.providerOf(target.id).save(target.id, login)
+    const nonApple = chosenTargets.filter((vault) => vault.kind !== "apple")
+    const apple = chosenTargets.filter((vault) => vault.kind === "apple")
+    const ordered = [...nonApple, ...apple]
+    for (const target of ordered) {
+      const targetLogin: NewLogin =
+        target.kind === "bitwarden"
+          ? {
+              ...login,
+              details: {
+                name: choices.name,
+                folderId: nonApple.length === 1 ? choices.folderId : null,
+                notes: "",
+                totp: "",
+                customFields: [],
+              },
+            }
+          : login
+      await providers.providerOf(target.id).save(target.id, targetLogin)
+    }
   }
   await forgetGenerated(session.tabId)
   await closePrompt(session.tabId)
@@ -503,10 +585,15 @@ async function completeDeferredSave(
     password: decision.password,
     details: { name, folderId: null, notes: "", totp: "", customFields: [] },
   }
-  if (decision.update) {
-    await providers
-      .providerOf(decision.update.vaultId)
-      .update(decision.update.vaultId, decision.update.loginId, login)
+  if (decision.updates.length > 0) {
+    for (const { vaultId: updateVaultId, loginId } of orderedUpdates(
+      providers,
+      decision.updates,
+    )) {
+      await providers
+        .providerOf(updateVaultId)
+        .update(updateVaultId, loginId, login)
+    }
   } else {
     const targets = await promptTargets(providers, page)
     const chosen =

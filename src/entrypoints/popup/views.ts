@@ -31,6 +31,7 @@ export type View =
       archived?: ArchiveInfo
     }
   | { name: "edit"; vault: VaultInfo; login: LoginSummary }
+  | { name: "transfer"; vault: VaultInfo; login: LoginSummary }
   | {
       name: "passwordHistory"
       vault: VaultInfo
@@ -46,3 +47,4 @@ export type View =
       archived?: ArchiveInfo
     }
   | { name: "editNote"; vault: VaultInfo; note: NoteSummary }
+  | { name: "transferNote"; vault: VaultInfo; note: NoteSummary }

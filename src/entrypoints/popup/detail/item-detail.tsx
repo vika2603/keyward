@@ -1,4 +1,9 @@
-import { ArchiveIcon, CopyPlusIcon, PencilIcon } from "lucide-react"
+import {
+  ArchiveIcon,
+  ArrowRightLeftIcon,
+  CopyPlusIcon,
+  PencilIcon,
+} from "lucide-react"
 import { type ReactNode, useState } from "react"
 import { callBackground } from "@/background/api"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
@@ -48,6 +53,7 @@ export function ItemDetailHeader({
   onBack,
   onEdit,
   onClone,
+  onTransfer,
 }: {
   title: string
   vaultId: string
@@ -57,6 +63,7 @@ export function ItemDetailHeader({
   onBack: () => void
   onEdit: () => void
   onClone?: () => void
+  onTransfer?: () => void
 }) {
   return (
     <BackHeader title={title} onBack={onBack}>
@@ -67,6 +74,11 @@ export function ItemDetailHeader({
           favorite={details.favorite}
           onChange={onFavoriteChange}
         />
+      )}
+      {onTransfer && (
+        <IconButton label={t("popup.detail.transfer")} onClick={onTransfer}>
+          <ArrowRightLeftIcon />
+        </IconButton>
       )}
       {details?.editable && onClone && (
         <IconButton label={t("popup.detail.clone")} onClick={onClone}>

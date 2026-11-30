@@ -5,13 +5,22 @@ import type { BackgroundApi } from "../api"
 import { finishSetup, pendingSetup } from "../code-setup"
 import type { Providers } from "../providers"
 import { defaultTarget, saveTargets } from "../save-targets"
+import {
+  transferLogin,
+  transferNote,
+  transferNoteTargets,
+  transferTargets,
+} from "../transfer"
 import { namedVault, namedVaultWith } from "./capabilities"
 import { popupOnly } from "./request-context"
 import {
   newLoginDetailsInput,
+  optionalFolderId,
   optionalText,
+  requireBoolean,
   requireText,
   siteInput,
+  transferConflict,
 } from "./validation"
 
 export function popupSaveHandlers(providers: Providers) {
@@ -57,6 +66,75 @@ export function popupSaveHandlers(providers: Providers) {
           details: newLoginDetailsInput(details),
         })
         return null
+      },
+    },
+    "popup.transferTargets": {
+      allow: popupOnly,
+      handle: async ({ vaultId, loginId }) => {
+        const vault = namedVault(providers, vaultId)
+        return transferTargets(
+          providers,
+          vault.vaultId,
+          requireText(loginId, "loginId"),
+        )
+      },
+    },
+    "popup.transferLogin": {
+      allow: popupOnly,
+      handle: async ({
+        sourceVaultId,
+        loginId,
+        targetVaultId,
+        conflict,
+        move,
+        folderId,
+        importTotp,
+      }) => {
+        const source = namedVault(providers, sourceVaultId)
+        const target = namedVault(providers, targetVaultId)
+        return transferLogin(providers, {
+          sourceVaultId: source.vaultId,
+          loginId: requireText(loginId, "loginId"),
+          targetVaultId: target.vaultId,
+          conflict: transferConflict(conflict),
+          move: requireBoolean(move, "move"),
+          folderId: optionalFolderId(folderId),
+          importTotp:
+            importTotp === undefined
+              ? false
+              : requireBoolean(importTotp, "importTotp"),
+        })
+      },
+    },
+    "popup.transferNoteTargets": {
+      allow: popupOnly,
+      handle: async ({ vaultId, noteId }) => {
+        const vault = namedVault(providers, vaultId)
+        return transferNoteTargets(
+          providers,
+          vault.vaultId,
+          requireText(noteId, "noteId"),
+        )
+      },
+    },
+    "popup.transferNote": {
+      allow: popupOnly,
+      handle: async ({
+        sourceVaultId,
+        noteId,
+        targetVaultId,
+        move,
+        folderId,
+      }) => {
+        const source = namedVault(providers, sourceVaultId)
+        const target = namedVault(providers, targetVaultId)
+        return transferNote(providers, {
+          sourceVaultId: source.vaultId,
+          noteId: requireText(noteId, "noteId"),
+          targetVaultId: target.vaultId,
+          move: requireBoolean(move, "move"),
+          folderId: optionalFolderId(folderId),
+        })
       },
     },
     "popup.codeSetup": {

@@ -23,6 +23,8 @@ export interface NewLoginFields {
   username: string
   password: string
   uri: string
+  /** Full website list with match types; replaces single `uri` when provided. */
+  uris?: Website[]
   notes?: string
   /** An authenticator key, already checked. */
   totp?: string
@@ -117,6 +119,20 @@ function keyForOwner(
   return orgKey
 }
 
+function newLoginUris(
+  login: NewLoginFields,
+  keys: VaultKeys,
+  key: Uint8Array,
+): Record<string, unknown>[] {
+  if (login.uris !== undefined) {
+    return login.uris
+      .filter((website) => website.uri !== "")
+      .map(({ uri, match }) => ({ uri: keys.encrypt(uri, key), match }))
+  }
+  if (!login.uri) return []
+  return [{ uri: keys.encrypt(login.uri, key), match: null }]
+}
+
 /** The request body for a new login item, encrypted with the account or organization key. */
 export function newLoginRequest(
   login: NewLoginFields,
@@ -141,9 +157,7 @@ export function newLoginRequest(
     login: {
       username: keys.encrypt(login.username, key),
       password: keys.encrypt(login.password, key),
-      uris: login.uri
-        ? [{ uri: keys.encrypt(login.uri, key), match: null }]
-        : [],
+      uris: newLoginUris(login, keys, key),
       totp: keys.encrypt(login.totp ?? "", key),
       ...(login.fido2Credentials?.length
         ? {

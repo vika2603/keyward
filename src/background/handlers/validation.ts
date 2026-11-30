@@ -85,6 +85,23 @@ export function optionalFolderId(value: unknown): string | null {
   return optionalText(value, "folderId", MAX_FOLDER_ID_LENGTH)
 }
 
+/** Optional list of vault IDs for multi-vault prompt updates. */
+export function optionalStringList(
+  value: unknown,
+  name: string,
+  maxItems = 20,
+): string[] | undefined {
+  if (value === undefined || value === null) return undefined
+  if (!Array.isArray(value) || value.length > maxItems) throw invalid(name)
+  return value.map((item) => requireText(item, name))
+}
+
+/** Conflict handling mode for cross-vault login transfer. */
+export function transferConflict(value: unknown): "create" | "update" {
+  if (value === "create" || value === "update") return value
+  throw invalid("conflict")
+}
+
 /** Checks a self-hosted server's separate endpoints; none given leaves them to follow its address. */
 export function customEndpointsOf(value: unknown): CustomEndpoints | undefined {
   if (value === undefined || value === null) return undefined

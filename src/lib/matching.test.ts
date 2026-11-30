@@ -43,6 +43,47 @@ describe("uriMatches", () => {
     ).toEqual(["example.org"])
   })
 
+  it("supports regex entries in equivalent domain groups for both matching and concrete lookup", () => {
+    const grouped = {
+      ...options,
+      equivalentDomains: [
+        ["example.com", "/^app-\\d+\\.internal\\.net$/"],
+        ["/^preview-[a-z0-9]+\\.dev\\d+\\.example$/"],
+      ],
+    }
+    const stagingPage = new URL("https://app-42.internal.net/login")
+    expect(uriMatches("https://example.com", null, stagingPage, grouped)).toBe(
+      true,
+    )
+    expect(
+      uriMatches(
+        "https://app-99.internal.net",
+        null,
+        new URL("https://example.com/login"),
+        grouped,
+      ),
+    ).toBe(true)
+    expect(
+      equivalentDomainsOf("app-42.internal.net", grouped.equivalentDomains),
+    ).toEqual(["example.com"])
+    expect(
+      uriMatches(
+        "https://preview-abc.dev1.example",
+        null,
+        new URL("https://preview-xyz.dev2.example/"),
+        grouped,
+      ),
+    ).toBe(true)
+    expect(
+      uriMatches(
+        "https://preview-abc.dev1.example",
+        null,
+        new URL("https://other.dev2.example/"),
+        grouped,
+      ),
+    ).toBe(false)
+  })
+
   it("shares logins among the sites Apple's list groups, both ways", () => {
     const aliexpress = new URL("https://www.aliexpress.com/")
     expect(
@@ -184,5 +225,61 @@ describe("ruleForHost", () => {
     expect(ruleForHost(rules, "www.example.com")?.host).toBe("example.com")
     expect(ruleForHost(rules, "example.org")).toBeNull()
     expect(ruleForHost(rules, "notexample.com")).toBeNull()
+  })
+
+  it("supports glob wildcards in equivalent domain groups and site rules", () => {
+    const grouped = {
+      ...options,
+      equivalentDomains: [
+        ["example.com", "*-staging.internal.net"],
+        ["10.0.*.*"],
+      ],
+    }
+    expect(
+      uriMatches(
+        "https://example.com",
+        null,
+        new URL("https://api-staging.internal.net/login"),
+        grouped,
+      ),
+    ).toBe(true)
+    expect(
+      equivalentDomainsOf(
+        "web-staging.internal.net",
+        grouped.equivalentDomains,
+      ),
+    ).toEqual(["example.com"])
+    expect(
+      uriMatches(
+        "http://10.0.1.5",
+        null,
+        new URL("http://10.0.99.12/login"),
+        grouped,
+      ),
+    ).toBe(true)
+    expect(
+      uriMatches(
+        "http://10.0.1.5",
+        null,
+        new URL("http://10.1.1.5/login"),
+        grouped,
+      ),
+    ).toBe(false)
+  })
+
+  it("matches regex site rules while letting explicit host rules take precedence", () => {
+    const rules: SiteRule[] = [
+      { ...rule("^.*-staging\\.example\\.com$"), isRegex: true },
+      rule("*-staging.example.com"),
+      { ...rule("("), isRegex: true },
+      rule("special-staging.example.com"),
+    ]
+    expect(ruleForHost(rules, "api-staging.example.com")?.host).toBe(
+      "*-staging.example.com",
+    )
+    expect(ruleForHost(rules, "special-staging.example.com")?.host).toBe(
+      "special-staging.example.com",
+    )
+    expect(ruleForHost(rules, "prod.example.com")).toBeNull()
   })
 })

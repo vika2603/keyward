@@ -1,4 +1,4 @@
-import { ShieldAlertIcon } from "lucide-react"
+import { PencilIcon, ShieldAlertIcon } from "lucide-react"
 import { useCallback, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
 import { useCopyThrough } from "@/components/keyward/copy-through"
@@ -14,6 +14,7 @@ import {
   requestOrNotify,
   SecretText,
 } from "./detail-parts"
+import { UpdatePasswordForm } from "./update-password-form"
 
 /**
  * A login's password, masked until it is shown. It is read from the vault only when shown or
@@ -22,10 +23,16 @@ import {
 export function PasswordField({
   ids,
   apple,
+  canUpdate = false,
+  site = "",
   onPendingChange,
 }: {
   ids: { vaultId: string; loginId: string }
   apple: boolean
+  /** Whether the user can replace this login's password inline (e.g. Apple Passwords). */
+  canUpdate?: boolean
+  /** Primary site host for generator history and strength scoring. */
+  site?: string
   /** Tells whether the password waits for Touch ID or the provider. */
   onPendingChange: (pending: boolean) => void
 }) {
@@ -33,6 +40,7 @@ export function PasswordField({
   const [revealed, setRevealed] = useState(false)
   const [pending, setPending] = useState(false)
   const [checkingBreach, setCheckingBreach] = useState(false)
+  const [updating, setUpdating] = useState(false)
   const valueRef = useRef<HTMLDivElement>(null)
 
   const checkBreach = async () => {
@@ -83,38 +91,61 @@ export function PasswordField({
   )
 
   return (
-    <DetailRow
-      label={t("popup.detail.password")}
-      valueRef={valueRef}
-      actions={
-        <>
-          <IconButton
-            label={t("popup.security.checkBreach")}
-            disabled={pending || checkingBreach}
-            onClick={() => void checkBreach()}
-          >
-            <ShieldAlertIcon />
-          </IconButton>
-          <RevealButton
-            shown={revealed}
-            showLabel={t("popup.detail.showPassword")}
-            hideLabel={t("popup.detail.hidePassword")}
-            disabled={pending}
-            onClick={() => void toggle()}
-          />
-          <CopyButton
-            label={t("popup.copyPassword")}
-            disabled={pending}
-            copy={copyPassword}
-          />
-        </>
-      }
-    >
-      <PasswordValue
-        password={revealed ? password : null}
-        awaitingTouchId={pending && apple}
-      />
-    </DetailRow>
+    <>
+      <DetailRow
+        label={t("popup.detail.password")}
+        valueRef={valueRef}
+        actions={
+          <>
+            {canUpdate && (
+              <IconButton
+                label={t("popup.detail.updatePassword")}
+                disabled={pending}
+                onClick={() => setUpdating((open) => !open)}
+              >
+                <PencilIcon />
+              </IconButton>
+            )}
+            <IconButton
+              label={t("popup.security.checkBreach")}
+              disabled={pending || checkingBreach}
+              onClick={() => void checkBreach()}
+            >
+              <ShieldAlertIcon />
+            </IconButton>
+            <RevealButton
+              shown={revealed}
+              showLabel={t("popup.detail.showPassword")}
+              hideLabel={t("popup.detail.hidePassword")}
+              disabled={pending}
+              onClick={() => void toggle()}
+            />
+            <CopyButton
+              label={t("popup.copyPassword")}
+              disabled={pending}
+              copy={copyPassword}
+            />
+          </>
+        }
+      >
+        <PasswordValue
+          password={revealed ? password : null}
+          awaitingTouchId={pending && apple}
+        />
+      </DetailRow>
+      {updating && (
+        <UpdatePasswordForm
+          ids={ids}
+          site={site}
+          apple={apple}
+          onSaved={(newPassword) => {
+            setPassword(newPassword)
+            setUpdating(false)
+          }}
+          onCancel={() => setUpdating(false)}
+        />
+      )}
+    </>
   )
 }
 

@@ -530,4 +530,107 @@ describe("Phase 2 save & update matrix, editable prompt, locked deferral and gen
       password: "GenPass!234",
     })
   })
+
+  it("collects every matched vault on password change and updates Bitwarden before Apple", async () => {
+    const order: string[] = []
+    const { providers, calls } = fakeProviders([
+      {
+        info: appleVault,
+        existing: { loginId: "apple-1", samePassword: undefined },
+      },
+      {
+        info: accountVault,
+        existing: { loginId: "bw-1", samePassword: false },
+      },
+    ])
+    calls.update.mockImplementation(async (vaultId: string) => {
+      order.push(vaultId)
+    })
+
+    await onSubmitted(providers, TAB, 0, {
+      username: "someone",
+      password: "brand-new-password",
+      newPassword: true,
+    })
+
+    const session = await pendingPrompt()
+    expect(session.mode).toBe("update")
+    expect(session.updates).toEqual([
+      { vaultId: appleVault.id, loginId: "apple-1" },
+      { vaultId: accountVault.id, loginId: "bw-1" },
+    ])
+
+    const state = await promptState(providers, session)
+    expect(state.updateVaults?.map((vault) => vault.id)).toEqual([
+      appleVault.id,
+      accountVault.id,
+    ])
+
+    await confirmPrompt(providers, session, null, {
+      name: "",
+      folderId: null,
+      targetIds: [appleVault.id, accountVault.id],
+    })
+    expect(order).toEqual([accountVault.id, appleVault.id])
+  })
+
+  it("updates only the selected subset of matched vaults when targetIds is provided", async () => {
+    const { providers, calls } = fakeProviders([
+      {
+        info: appleVault,
+        existing: { loginId: "apple-1", samePassword: undefined },
+      },
+      {
+        info: accountVault,
+        existing: { loginId: "bw-1", samePassword: false },
+      },
+    ])
+
+    await onSubmitted(providers, TAB, 0, {
+      username: "someone",
+      password: "brand-new-password",
+      newPassword: true,
+    })
+    const session = await pendingPrompt()
+
+    await confirmPrompt(providers, session, null, {
+      name: "",
+      folderId: null,
+      targetIds: [accountVault.id],
+    })
+    expect(calls.update).toHaveBeenCalledTimes(1)
+    expect(calls.update).toHaveBeenCalledWith(
+      accountVault.id,
+      "bw-1",
+      expect.objectContaining({ password: "brand-new-password" }),
+    )
+  })
+
+  it("saves into multiple selected vaults in save mode with Bitwarden before Apple", async () => {
+    const order: string[] = []
+    const { providers, calls } = fakeProviders([
+      { info: appleVault },
+      { info: accountVault },
+    ])
+    calls.save.mockImplementation(async (vaultId: string) => {
+      order.push(vaultId)
+    })
+
+    await onSubmitted(providers, TAB, 0, login)
+    const session = await pendingPrompt()
+    expect(session.mode).toBe("save")
+
+    await confirmPrompt(providers, session, appleVault.id, {
+      name: "Example",
+      folderId: "f-1",
+      targetIds: [appleVault.id, accountVault.id],
+    })
+    expect(order).toEqual([accountVault.id, appleVault.id])
+    expect(calls.save).toHaveBeenCalledWith(
+      accountVault.id,
+      expect.objectContaining({
+        details: expect.objectContaining({ name: "Example", folderId: "f-1" }),
+      }),
+    )
+  })
 })

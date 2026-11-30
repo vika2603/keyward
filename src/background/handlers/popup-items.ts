@@ -11,7 +11,7 @@ import { takeRequestedView } from "../popup-window"
 import type { Providers } from "../providers"
 import { namedVault, namedVaultWith } from "./capabilities"
 import { activePage, popupOnly } from "./request-context"
-import { loginEdit, requireBoolean, requireText } from "./validation"
+import { loginEdit, requireBoolean, requireText, siteInput } from "./validation"
 
 export function popupItemHandlers(
   providers: Providers,
@@ -145,6 +145,31 @@ export function popupItemHandlers(
           requireText(loginId, "loginId"),
           loginEdit(change),
         )
+        return null
+      },
+    },
+    "popup.updatePassword": {
+      allow: popupOnly,
+      handle: async ({ vaultId, loginId, password }) => {
+        const vault = namedVault(providers, vaultId)
+        const checkedId = requireText(loginId, "loginId")
+        const checkedPassword = requireText(password, "password")
+        if (!checkedPassword)
+          throw new VaultError("Password cannot be empty", "invalidInput")
+        const details = await vault.provider.details(
+          vault.vaultId,
+          checkedId,
+          null,
+        )
+        const siteUrl = details.uris
+          .map((uri) => siteInput(uri))
+          .find((url): url is URL => url !== null)
+        if (!siteUrl) throw new VaultError("Not a web address", "invalidSite")
+        await vault.provider.update(vault.vaultId, checkedId, {
+          url: siteUrl,
+          username: details.username,
+          password: checkedPassword,
+        })
         return null
       },
     },

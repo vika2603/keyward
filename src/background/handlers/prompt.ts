@@ -14,6 +14,7 @@ import {
 } from "../save-prompt"
 import {
   optionalFolderId,
+  optionalStringList,
   optionalText,
   requireFiniteNumber,
   requireText,
@@ -32,7 +33,7 @@ export function promptHandlers(
     "prompt.confirm": {
       allow: ["savePrompt"],
       handle: async (
-        { token, targetId, username, password, name, folderId },
+        { token, targetId, targetIds, username, password, name, folderId },
         sender,
       ) => {
         await confirmPrompt(
@@ -44,6 +45,7 @@ export function promptHandlers(
             password: optionalText(password, "password") ?? undefined,
             name: requireText(name ?? "", "name"),
             folderId: optionalFolderId(folderId),
+            targetIds: optionalStringList(targetIds, "targetIds"),
           },
         )
         return null

@@ -109,6 +109,43 @@ describe("a settings file", () => {
     expect(imported).toEqual({ siteRules: [rule] })
   })
 
+  it("takes valid regex site rules and drops invalid ones on import", () => {
+    const validRegex = {
+      ...rule,
+      id: "regex-1",
+      host: "^app-\\d+\\.example\\.com$",
+      isRegex: true,
+    }
+    const invalidRegex = { ...rule, id: "regex-2", host: "(", isRegex: true }
+    const imported = read({
+      format: "keyward-settings",
+      settings: { siteRules: [validRegex, invalidRegex] },
+    })
+    expect(imported?.siteRules).toEqual([validRegex])
+  })
+
+  it("takes valid glob and regex equivalent-domain groups and drops overly broad or invalid ones", () => {
+    const imported = read({
+      format: "keyward-settings",
+      settings: {
+        equivalentDomains: [
+          ["example.com", "/^app-\\d+\\.internal\\.net$/"],
+          ["*-staging.internal.net"],
+          ["/^preview-[a-z]+\\.dev$/"],
+          ["*"],
+          ["*.*"],
+          ["/(/"],
+          ["only-one.example.com"],
+        ],
+      },
+    })
+    expect(imported?.equivalentDomains).toEqual([
+      ["example.com", "/^app-\\d+\\.internal\\.net$/"],
+      ["*-staging.internal.net"],
+      ["/^preview-[a-z]+\\.dev$/"],
+    ])
+  })
+
   it("is refused when it is some other file", () => {
     expect(read({ format: "other", settings: changed })).toBeNull()
     expect(read({ format: "keyward-settings" })).toBeNull()

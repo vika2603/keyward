@@ -189,6 +189,13 @@ export class AppleProvider implements VaultProvider {
       secretsWithheld: false,
       // The helper has no command to change or delete a login; the Passwords app does that.
       editable: false,
+      canUpdatePassword: entry.sites.some((savedSite) => {
+        try {
+          return this.canSave(new URL(`https://${savedSite}`))
+        } catch {
+          return false
+        }
+      }),
     }
   }
 

@@ -23,8 +23,10 @@ export function useBackgroundQuery<Type extends Request>(
   type: Type,
   payload: BackgroundApi[Type]["payload"],
   {
+    enabled = true,
     onError,
   }: {
+    enabled?: boolean
     onError?: (error: unknown) => void
   } = {},
 ): BackgroundQuery<BackgroundApi[Type]["result"]> {
@@ -41,8 +43,9 @@ export function useBackgroundQuery<Type extends Request>(
 
   const ask = useEffectEvent(() => callBackground(type, payload))
   const fail = useEffectEvent((error: unknown) => onError?.(error))
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` and `loadCount` ask again.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `key`, `enabled`, and `loadCount` ask again.
   useEffect(() => {
+    if (!enabled) return
     let current = true
     ask().then(
       (data) => {
@@ -61,7 +64,7 @@ export function useBackgroundQuery<Type extends Request>(
     return () => {
       current = false
     }
-  }, [key, loadCount])
+  }, [key, enabled, loadCount])
 
   const reload = useCallback(() => setLoadCount((count) => count + 1), [])
   const update = useCallback(
@@ -73,6 +76,6 @@ export function useBackgroundQuery<Type extends Request>(
       ),
     [],
   )
-  const own = reply?.key === key ? reply : null
+  const own = enabled && reply?.key === key ? reply : null
   return { data: own?.data ?? null, error: own?.error ?? null, reload, update }
 }

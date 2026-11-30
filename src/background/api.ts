@@ -45,6 +45,25 @@ import type {
   VaultInfo,
 } from "@/lib/providers/types"
 import type { MenuTrigger } from "@/lib/settings"
+import type {
+  NoteTransferTarget,
+  NoteTransferTargetsResult,
+  TransferLoginResult,
+  TransferNoteResult,
+  TransferOmittedField,
+  TransferTarget,
+  TransferTargetsResult,
+} from "./transfer"
+
+export type {
+  NoteTransferTarget,
+  NoteTransferTargetsResult,
+  TransferLoginResult,
+  TransferNoteResult,
+  TransferOmittedField,
+  TransferTarget,
+  TransferTargetsResult,
+}
 
 export interface VaultView extends VaultInfo {
   logins: LoginSummary[]
@@ -173,6 +192,8 @@ export interface PromptState {
   lockedVaults: VaultInfo[]
   /** The vault that holds the login an update replaces. */
   updateVault: VaultInfo | null
+  /** Every vault holding a matching login whose password can be updated together. */
+  updateVaults?: VaultInfo[]
 }
 
 /** Requests the background answers; `messaging.ts` checks which senders may use each one. */
@@ -273,6 +294,45 @@ export type BackgroundApi = {
   "popup.editLogin": {
     payload: { vaultId: string; loginId: string; change: LoginEdit }
     result: null
+  }
+  /** Replaces only a login's password, including providers without full editing such as Apple Passwords. */
+  "popup.updatePassword": {
+    payload: { vaultId: string; loginId: string; password: string }
+    result: null
+  }
+  /** Other ready vaults that can receive a copy or move of a login. */
+  "popup.transferTargets": {
+    payload: { vaultId: string; loginId: string }
+    result: TransferTargetsResult
+  }
+  /** Copies or moves a login from one ready vault to another. */
+  "popup.transferLogin": {
+    payload: {
+      sourceVaultId: string
+      loginId: string
+      targetVaultId: string
+      conflict: "create" | "update"
+      move: boolean
+      folderId?: string | null
+      importTotp?: boolean
+    }
+    result: TransferLoginResult
+  }
+  /** Other ready vaults that can receive a copy or move of a secure note. */
+  "popup.transferNoteTargets": {
+    payload: { vaultId: string; noteId: string }
+    result: NoteTransferTargetsResult
+  }
+  /** Copies or moves a secure note from one ready vault to another. */
+  "popup.transferNote": {
+    payload: {
+      sourceVaultId: string
+      noteId: string
+      targetVaultId: string
+      move: boolean
+      folderId?: string | null
+    }
+    result: TransferNoteResult
   }
   /** Opens, for a short while, an item that asks for the master password again. */
   "popup.passReprompt": {
@@ -519,6 +579,8 @@ export type BackgroundApi = {
     payload: {
       token: string
       targetId: string | null
+      /** For multi-vault updates: which matched vaults to update; defaults to all matched vaults. */
+      targetIds?: string[]
       /** Edited username/password from the save prompt, overriding the captured values. */
       username?: string
       password?: string
