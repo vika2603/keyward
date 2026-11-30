@@ -1,0 +1,641 @@
+import { ArrowRightLeftIcon, DownloadIcon, ShieldCheckIcon } from "lucide-react"
+import { useEffect, useId, useRef, useState } from "react"
+import { type BatchConflictMode, callBackground } from "@/background/api"
+import { nestedFolderChoices } from "@/components/keyward/folder-tree"
+import { notify, notifyError } from "@/components/keyward/notify"
+import { SecretInput } from "@/components/keyward/secret-input"
+import { VaultSelect } from "@/components/keyward/vault-select"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
+import { Field } from "@/components/ui/field"
+import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import { Switch } from "@/components/ui/switch"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { t } from "@/lib/i18n"
+import type { AccountSummary } from "@/lib/providers/bitwarden/bitwarden-provider"
+import type { Folder, VaultInfo } from "@/lib/providers/types"
+import { verifyVaultBackup } from "@/lib/vault-backup"
+import { Card, Option, Section } from "./parts"
+
+function downloadTextFile(filename: string, content: string): void {
+  const blob = new Blob([content], { type: "application/json;charset=utf-8" })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement("a")
+  link.href = url
+  link.download = filename
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+function unlockedVaultsOf(accounts: readonly AccountSummary[]): VaultInfo[] {
+  return accounts
+    .filter((account) => account.unlocked)
+    .map((account) => ({
+      id: account.vaultId,
+      kind: "bitwarden",
+      label: account.label,
+      status: "ready",
+    }))
+}
+
+/** Dialog for exporting an unlocked Bitwarden vault as a passphrase-encrypted JSON backup. */
+function ExportBackupDialog({
+  open,
+  vaults,
+  onClose,
+}: {
+  open: boolean
+  vaults: VaultInfo[]
+  onClose: () => void
+}) {
+  const ids = useId()
+  const [vaultId, setVaultId] = useState<string | null>(null)
+  const [passphrase, setPassphrase] = useState("")
+  const [confirmPassphrase, setConfirmPassphrase] = useState("")
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (!open) return
+    setVaultId(vaults[0]?.id ?? null)
+    setPassphrase("")
+    setConfirmPassphrase("")
+    setBusy(false)
+  }, [open, vaults])
+
+  const activeVaultId =
+    vaults.find((vault) => vault.id === vaultId)?.id ?? vaults[0]?.id ?? null
+  const tooShort = passphrase.length > 0 && passphrase.length < 8
+  const mismatch =
+    confirmPassphrase.length > 0 && passphrase !== confirmPassphrase
+  const canExport =
+    !busy &&
+    activeVaultId !== null &&
+    passphrase.length >= 8 &&
+    passphrase === confirmPassphrase
+
+  const exportNow = async () => {
+    if (!canExport || !activeVaultId) return
+    setBusy(true)
+    try {
+      const result = await callBackground("options.exportEncryptedBackup", {
+        vaultId: activeVaultId,
+        passphrase,
+      })
+      downloadTextFile(result.filename, result.content)
+      notify(
+        t("options.vaults.backup.exported", {
+          logins: result.loginCount,
+          notes: result.noteCount,
+        }),
+      )
+      onClose()
+    } catch (error) {
+      notifyError(error)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && !busy && onClose()}>
+      <DialogContent>
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void exportNow()
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{t("options.vaults.backup.dialogTitle")}</DialogTitle>
+            <DialogDescription>
+              {t("options.vaults.backup.dialogDescription")}
+            </DialogDescription>
+          </DialogHeader>
+          <Field>
+            <Label>{t("options.vaults.backup.vault")}</Label>
+            <VaultSelect
+              vaults={vaults}
+              value={activeVaultId}
+              onChange={setVaultId}
+              label={t("options.vaults.backup.vault")}
+            />
+          </Field>
+          <Field>
+            <Label htmlFor={`${ids}-pass`}>
+              {t("options.vaults.backup.passphrase")}
+            </Label>
+            <SecretInput
+              id={`${ids}-pass`}
+              value={passphrase}
+              onChange={(event) => setPassphrase(event.target.value)}
+              disabled={busy}
+              autoFocus
+            />
+            {tooShort && (
+              <p className="text-xs text-destructive">
+                {t("options.vaults.backup.tooShort")}
+              </p>
+            )}
+          </Field>
+          <Field>
+            <Label htmlFor={`${ids}-confirm`}>
+              {t("options.vaults.backup.confirmPassphrase")}
+            </Label>
+            <SecretInput
+              id={`${ids}-confirm`}
+              value={confirmPassphrase}
+              onChange={(event) => setConfirmPassphrase(event.target.value)}
+              disabled={busy}
+            />
+            {mismatch && (
+              <p className="text-xs text-destructive">
+                {t("options.vaults.backup.mismatch")}
+              </p>
+            )}
+          </Field>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={onClose}
+            >
+              {t("options.sites.dialog.cancel")}
+            </Button>
+            <Button type="submit" disabled={!canExport}>
+              <DownloadIcon />
+              {t("options.vaults.backup.export")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** Dialog that verifies an encrypted backup JSON file and passphrase in memory. */
+function VerifyBackupDialog({
+  open,
+  onClose,
+}: {
+  open: boolean
+  onClose: () => void
+}) {
+  const inputId = useId()
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const [rawFile, setRawFile] = useState<string | null>(null)
+  const [fileName, setFileName] = useState("")
+  const [passphrase, setPassphrase] = useState("")
+  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(
+    null,
+  )
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (!open) return
+    setRawFile(null)
+    setFileName("")
+    setPassphrase("")
+    setStatus(null)
+    setBusy(false)
+  }, [open])
+
+  const verify = async () => {
+    if (!rawFile || !passphrase || busy) return
+    setBusy(true)
+    setStatus(null)
+    try {
+      const summary = await verifyVaultBackup(JSON.parse(rawFile), passphrase)
+      setStatus({
+        ok: true,
+        text: t("options.vaults.backup.verified", {
+          vault: summary.vaultLabel,
+          logins: summary.loginCount,
+          notes: summary.noteCount,
+          folders: summary.folderCount,
+        }),
+      })
+    } catch {
+      setStatus({ ok: false, text: t("options.vaults.backup.verifyFailed") })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && !busy && onClose()}>
+      <DialogContent>
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void verify()
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{t("options.vaults.backup.verifyTitle")}</DialogTitle>
+            <DialogDescription>
+              {t("options.vaults.backup.verifyDescription")}
+            </DialogDescription>
+          </DialogHeader>
+          <Field>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".json,application/json"
+              className="hidden"
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                if (!file) return
+                setFileName(file.name)
+                setStatus(null)
+                void file.text().then(setRawFile)
+              }}
+            />
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                {t("options.vaults.backup.chooseFile")}
+              </Button>
+              {fileName && (
+                <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+                  {fileName}
+                </span>
+              )}
+            </div>
+          </Field>
+          <Field>
+            <Label htmlFor={inputId}>
+              {t("options.vaults.backup.passphrase")}
+            </Label>
+            <SecretInput
+              id={inputId}
+              value={passphrase}
+              onChange={(event) => setPassphrase(event.target.value)}
+              disabled={busy}
+            />
+          </Field>
+          {status && (
+            <p
+              className={
+                status.ok
+                  ? "text-xs text-emerald-700 dark:text-emerald-400"
+                  : "text-xs text-destructive"
+              }
+            >
+              {status.text}
+            </p>
+          )}
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              {t("options.sites.dialog.cancel")}
+            </Button>
+            <Button type="submit" disabled={!rawFile || !passphrase || busy}>
+              <ShieldCheckIcon />
+              {t("options.vaults.backup.verify")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** Dialog for batch migrating folders (or whole vaults) between unlocked Bitwarden accounts. */
+function BatchMigrateDialog({
+  open,
+  vaults,
+  onClose,
+}: {
+  open: boolean
+  vaults: VaultInfo[]
+  onClose: () => void
+}) {
+  const ids = useId()
+  const [sourceId, setSourceId] = useState<string | null>(null)
+  const [targetId, setTargetId] = useState<string | null>(null)
+  const [folders, setFolders] = useState<Folder[]>([])
+  const [folderId, setFolderId] = useState("all")
+  const [includeSubfolders, setIncludeSubfolders] = useState(true)
+  const [conflict, setConflict] = useState<BatchConflictMode>("skip")
+  const [move, setMove] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (!open) return
+    setSourceId(vaults[0]?.id ?? null)
+    setTargetId(vaults[1]?.id ?? null)
+    setFolderId("all")
+    setIncludeSubfolders(true)
+    setConflict("skip")
+    setMove(false)
+    setBusy(false)
+  }, [open, vaults])
+
+  const activeSourceId =
+    vaults.find((vault) => vault.id === sourceId)?.id ?? vaults[0]?.id ?? null
+  const destinationVaults = vaults.filter(
+    (vault) => vault.id !== activeSourceId,
+  )
+  const activeTargetId =
+    destinationVaults.find((vault) => vault.id === targetId)?.id ??
+    destinationVaults[0]?.id ??
+    null
+
+  useEffect(() => {
+    if (!open || !activeSourceId) {
+      setFolders([])
+      return
+    }
+    let current = true
+    callBackground("options.vaultFolders", { vaultId: activeSourceId }).then(
+      (list) => {
+        if (!current) return
+        setFolders(list)
+        setFolderId("all")
+      },
+      () => {
+        if (current) setFolders([])
+      },
+    )
+    return () => {
+      current = false
+    }
+  }, [open, activeSourceId])
+
+  const folderChoices = [
+    { value: "all", label: t("options.vaults.migrate.allItems") },
+    { value: "none", label: t("options.vaults.migrate.noFolder") },
+    ...nestedFolderChoices(folders).map((folder) => ({
+      value: folder.id,
+      label: folder.label,
+    })),
+  ]
+  const specificFolder = folderId !== "all" && folderId !== "none"
+
+  const runMigration = async () => {
+    if (!activeSourceId || !activeTargetId || busy) return
+    setBusy(true)
+    try {
+      const result = await callBackground("options.batchTransfer", {
+        sourceVaultId: activeSourceId,
+        targetVaultId: activeTargetId,
+        folderId,
+        includeSubfolders,
+        conflict,
+        move,
+      })
+      notify(
+        t("options.vaults.migrate.done", {
+          created: result.created,
+          updated: result.updated,
+          skipped: result.skipped,
+          failed: result.failed,
+        }),
+      )
+      onClose()
+    } catch (error) {
+      notifyError(error)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && !busy && onClose()}>
+      <DialogContent>
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void runMigration()
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{t("options.vaults.migrate.title")}</DialogTitle>
+            <DialogDescription>
+              {t("options.vaults.migrate.description")}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-2 gap-3">
+            <Field>
+              <Label>{t("options.vaults.migrate.source")}</Label>
+              <VaultSelect
+                vaults={vaults}
+                value={activeSourceId}
+                onChange={setSourceId}
+                label={t("options.vaults.migrate.source")}
+              />
+            </Field>
+            <Field>
+              <Label>{t("options.vaults.migrate.destination")}</Label>
+              <VaultSelect
+                vaults={destinationVaults}
+                value={activeTargetId}
+                onChange={setTargetId}
+                label={t("options.vaults.migrate.destination")}
+              />
+            </Field>
+          </div>
+          <Field>
+            <Label>{t("options.vaults.migrate.folder")}</Label>
+            <Select
+              value={folderId}
+              onValueChange={(value) => setFolderId(value ?? "all")}
+              items={folderChoices}
+            >
+              <SelectTrigger
+                className="w-full min-w-0"
+                aria-label={t("options.vaults.migrate.folder")}
+              >
+                <SelectValue className="truncate" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {folderChoices.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </Field>
+          {specificFolder && (
+            <label
+              htmlFor={`${ids}-sub`}
+              className="flex cursor-pointer items-center justify-between gap-3 text-sm"
+            >
+              <span>{t("options.vaults.migrate.includeSubfolders")}</span>
+              <Switch
+                id={`${ids}-sub`}
+                checked={includeSubfolders}
+                disabled={busy}
+                onCheckedChange={setIncludeSubfolders}
+              />
+            </label>
+          )}
+          <Field>
+            <Label>{t("options.vaults.migrate.conflict")}</Label>
+            <Tabs
+              value={conflict}
+              onValueChange={(value) => {
+                if (
+                  value === "skip" ||
+                  value === "update" ||
+                  value === "create"
+                )
+                  setConflict(value)
+              }}
+            >
+              <TabsList className="grid w-full grid-cols-3">
+                <TabsTrigger value="skip" disabled={busy}>
+                  {t("options.vaults.migrate.skip")}
+                </TabsTrigger>
+                <TabsTrigger value="update" disabled={busy}>
+                  {t("options.vaults.migrate.update")}
+                </TabsTrigger>
+                <TabsTrigger value="create" disabled={busy}>
+                  {t("options.vaults.migrate.create")}
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </Field>
+          <label
+            htmlFor={`${ids}-move`}
+            className="flex cursor-pointer items-center justify-between gap-3 text-sm"
+          >
+            <span>{t("options.vaults.migrate.move")}</span>
+            <Switch
+              id={`${ids}-move`}
+              checked={move}
+              disabled={busy}
+              onCheckedChange={setMove}
+            />
+          </label>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={onClose}
+            >
+              {t("options.sites.dialog.cancel")}
+            </Button>
+            <Button
+              type="submit"
+              disabled={!activeSourceId || !activeTargetId || busy}
+            >
+              <ArrowRightLeftIcon />
+              {busy
+                ? t("options.vaults.migrate.running")
+                : t("options.vaults.migrate.start")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** Backup and batch folder migration tools for unlocked Bitwarden accounts. */
+export function VaultToolsSection({
+  accounts,
+}: {
+  accounts: readonly AccountSummary[]
+}) {
+  const unlocked = unlockedVaultsOf(accounts)
+  const [exportOpen, setExportOpen] = useState(false)
+  const [verifyOpen, setVerifyOpen] = useState(false)
+  const [migrateOpen, setMigrateOpen] = useState(false)
+
+  if (accounts.length === 0) return null
+
+  return (
+    <>
+      <Section title={t("options.vaults.tools.title")}>
+        <Card>
+          <Option
+            name={t("options.vaults.backup.name")}
+            description={
+              unlocked.length > 0
+                ? t("options.vaults.backup.description")
+                : t("options.vaults.tools.needUnlocked")
+            }
+          >
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setVerifyOpen(true)}
+              >
+                <ShieldCheckIcon />
+                {t("options.vaults.backup.verify")}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={unlocked.length === 0}
+                onClick={() => setExportOpen(true)}
+              >
+                <DownloadIcon />
+                {t("options.vaults.backup.export")}
+              </Button>
+            </div>
+          </Option>
+          {accounts.length >= 2 && (
+            <Option
+              name={t("options.vaults.migrate.name")}
+              description={
+                unlocked.length >= 2
+                  ? t("options.vaults.migrate.description")
+                  : t("options.vaults.tools.needTwoUnlocked")
+              }
+            >
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={unlocked.length < 2}
+                onClick={() => setMigrateOpen(true)}
+              >
+                <ArrowRightLeftIcon />
+                {t("options.vaults.migrate.button")}
+              </Button>
+            </Option>
+          )}
+        </Card>
+      </Section>
+      <ExportBackupDialog
+        open={exportOpen}
+        vaults={unlocked}
+        onClose={() => setExportOpen(false)}
+      />
+      <VerifyBackupDialog
+        open={verifyOpen}
+        onClose={() => setVerifyOpen(false)}
+      />
+      <BatchMigrateDialog
+        open={migrateOpen}
+        vaults={unlocked}
+        onClose={() => setMigrateOpen(false)}
+      />
+    </>
+  )
+}

@@ -43,6 +43,13 @@ function promptTitle(mode: PromptState["mode"]): string {
   return t("overlay.prompt.saveTitle")
 }
 
+function defaultSaveIdsOf(state: PromptState): string[] {
+  if (state.defaultTargets && state.defaultTargets.length > 0)
+    return state.defaultTargets
+  const first = state.defaultTarget ?? state.targets[0]?.id ?? null
+  return first ? [first] : []
+}
+
 function updateVaultsOf(state: PromptState | null): PromptState["targets"] {
   if (!state) return []
   if (state.updateVaults && state.updateVaults.length > 0)
@@ -104,8 +111,7 @@ export function App() {
             ? (next.lockedVaults[0]?.id ?? null)
             : next.defaultTarget
         setTarget(initialTarget)
-        const initialSaveId = next.defaultTarget ?? next.targets[0]?.id ?? null
-        setSelectedSaveIds(initialSaveId ? [initialSaveId] : [])
+        setSelectedSaveIds(defaultSaveIdsOf(next))
         setSelectedUpdateIds(updateVaultsOf(next).map((vault) => vault.id))
       },
       () => void callOverlay("prompt.close", {}).catch(() => {}),

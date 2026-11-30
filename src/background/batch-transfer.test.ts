@@ -1,0 +1,560 @@
+import { describe, expect, it, vi } from "vitest"
+import type { StoredPasskey } from "@/lib/passkeys/types"
+import type {
+  EditableLogin,
+  EditableNote,
+  ExistingLogin,
+  Folder,
+  LoginDetails,
+  LoginSummary,
+  NewLogin,
+  NoteDetails,
+  NoteSummary,
+  VaultInfo,
+  VaultProvider,
+} from "@/lib/providers/types"
+import { decryptVaultBackup } from "@/lib/vault-backup"
+import {
+  batchTransferVault,
+  exportEncryptedVaultBackup,
+} from "./batch-transfer"
+import { Providers } from "./providers"
+import { transferLogin, transferTargets } from "./transfer"
+
+const SAMPLE_PASSKEY: StoredPasskey = {
+  credentialId: "cred-abc",
+  keyType: "public-key",
+  keyAlgorithm: "ECDSA",
+  keyCurve: "P-256",
+  keyValue: "private-key-pkcs8",
+  rpId: "github.com",
+  rpName: "GitHub",
+  userHandle: "handle-1",
+  userName: "alice",
+  userDisplayName: "Alice",
+  counter: "0",
+  discoverable: "true",
+  creationDate: "2026-11-30T08:00:00.000Z",
+}
+
+const sourceInfo: VaultInfo = {
+  id: "bitwarden:src",
+  kind: "bitwarden",
+  label: "Source Vault",
+  status: "ready",
+}
+
+const targetInfo: VaultInfo = {
+  id: "bitwarden:dst",
+  kind: "bitwarden",
+  label: "Target Vault",
+  status: "ready",
+}
+
+interface ItemFixture {
+  summary: LoginSummary
+  details: LoginDetails
+  editable: EditableLogin
+  passkeys?: StoredPasskey[]
+}
+
+interface NoteFixture {
+  summary: NoteSummary
+  details: NoteDetails
+  editable: EditableNote
+}
+
+function makeBitwardenVault(options: {
+  info: VaultInfo
+  folders?: Folder[]
+  logins?: ItemFixture[]
+  notes?: NoteFixture[]
+  existingByUrl?: Map<string, ExistingLogin>
+}) {
+  const createdFolders: Folder[] = [...(options.folders ?? [])]
+  const calls = {
+    save: vi.fn<(vaultId: string, login: NewLogin) => Promise<void>>(
+      async () => {},
+    ),
+    update: vi.fn<
+      (vaultId: string, loginId: string, login: NewLogin) => Promise<void>
+    >(async () => {}),
+    remove: vi.fn<(vaultId: string, itemId: string) => Promise<void>>(
+      async () => {},
+    ),
+    saveNote: vi.fn<(vaultId: string, note: EditableNote) => Promise<void>>(
+      async () => {},
+    ),
+    createFolder: vi.fn<(vaultId: string, name: string) => Promise<Folder>>(
+      async (_vaultId, name) => {
+        const folder = { id: `dst-folder-${createdFolders.length + 1}`, name }
+        createdFolders.push(folder)
+        return folder
+      },
+    ),
+  }
+
+  const loginMap = new Map(
+    (options.logins ?? []).map((item) => [item.summary.id, item]),
+  )
+  const noteMap = new Map(
+    (options.notes ?? []).map((item) => [item.summary.id, item]),
+  )
+
+  const provider: VaultProvider = {
+    kind: "bitwarden",
+    ownsVault: (vaultId) => vaultId === options.info.id,
+    vaults: async () => [options.info],
+    logins: async () => [],
+    search: async () => [],
+    allItems: async () => ({
+      logins: (options.logins ?? []).map((item) => item.summary),
+      notes: (options.notes ?? []).map((item) => item.summary),
+      groups: {
+        organizations: [],
+        folders: createdFolders,
+        collections: [],
+      },
+    }),
+    folders: async () => createdFolders,
+    createFolder: calls.createFolder,
+    credential: async (_vaultId, loginId) => {
+      const item = loginMap.get(loginId)
+      return {
+        username: item?.editable.username ?? "",
+        password: item?.editable.password ?? "",
+      }
+    },
+    details: async (_vaultId, loginId) => {
+      const item = loginMap.get(loginId)
+      if (!item) throw new Error(`Missing login ${loginId}`)
+      return item.details
+    },
+    editable: async (_vaultId, loginId) => {
+      const item = loginMap.get(loginId)
+      if (!item) throw new Error(`Missing login ${loginId}`)
+      return item.editable
+    },
+    passkeys: async (_vaultId, loginId) =>
+      loginMap.get(loginId)?.passkeys ?? [],
+    note: async (_vaultId, noteId) => {
+      const note = noteMap.get(noteId)
+      if (!note) throw new Error(`Missing note ${noteId}`)
+      return note.details
+    },
+    editableNote: async (_vaultId, noteId) => {
+      const note = noteMap.get(noteId)
+      if (!note) throw new Error(`Missing note ${noteId}`)
+      return note.editable
+    },
+    codeLogins: async () => [],
+    oneTimeCode: async () => ({ code: "123456" }),
+    canSave: () => true,
+    save: calls.save,
+    update: calls.update,
+    remove: calls.remove,
+    saveNote: calls.saveNote,
+    findExisting: async (_vaultId, page, username) =>
+      options.existingByUrl?.get(`${page.hostname}:${username}`) ?? null,
+    lock: async () => {},
+    lockAll: async () => {},
+  }
+
+  return { provider, calls }
+}
+
+describe("batchTransferVault", () => {
+  it("migrates a folder and its subfolders with passkeys and notes, recreating folders by name", async () => {
+    const src = makeBitwardenVault({
+      info: sourceInfo,
+      folders: [
+        { id: "f-work", name: "Work" },
+        { id: "f-sub", name: "Work/Prod" },
+        { id: "f-other", name: "Personal" },
+      ],
+      logins: [
+        {
+          summary: {
+            id: "l-1",
+            title: "GitHub",
+            username: "alice",
+            host: "github.com",
+            grouping: {
+              organizationId: null,
+              folderId: "f-work",
+              collectionIds: [],
+            },
+          },
+          details: {
+            username: "alice",
+            name: "GitHub",
+            uris: ["https://github.com"],
+            hasCode: true,
+            hasPasskey: true,
+            secretsWithheld: false,
+            editable: true,
+          },
+          editable: {
+            name: "GitHub",
+            username: "alice",
+            password: "pw-1",
+            uris: [{ uri: "https://github.com", match: null }],
+            notes: "work account",
+            totp: "JBSWY3DPEHPK3PXP",
+            customFields: [],
+            folderId: "f-work",
+          },
+          passkeys: [SAMPLE_PASSKEY],
+        },
+        {
+          summary: {
+            id: "l-2",
+            title: "Prod Console",
+            username: "ops",
+            host: "prod.example.com",
+            grouping: {
+              organizationId: null,
+              folderId: "f-sub",
+              collectionIds: [],
+            },
+          },
+          details: {
+            username: "ops",
+            name: "Prod Console",
+            uris: ["https://prod.example.com"],
+            hasCode: false,
+            secretsWithheld: false,
+            editable: true,
+          },
+          editable: {
+            name: "Prod Console",
+            username: "ops",
+            password: "pw-2",
+            uris: [{ uri: "https://prod.example.com", match: null }],
+            notes: "",
+            totp: "",
+            customFields: [],
+            folderId: "f-sub",
+          },
+        },
+        {
+          summary: {
+            id: "l-3",
+            title: "Personal Mail",
+            username: "me",
+            host: "mail.example.org",
+            grouping: {
+              organizationId: null,
+              folderId: "f-other",
+              collectionIds: [],
+            },
+          },
+          details: {
+            username: "me",
+            name: "Personal Mail",
+            uris: ["https://mail.example.org"],
+            hasCode: false,
+            secretsWithheld: false,
+            editable: true,
+          },
+          editable: {
+            name: "Personal Mail",
+            username: "me",
+            password: "pw-3",
+            uris: [{ uri: "https://mail.example.org", match: null }],
+            notes: "",
+            totp: "",
+            customFields: [],
+            folderId: "f-other",
+          },
+        },
+      ],
+      notes: [
+        {
+          summary: {
+            id: "n-1",
+            name: "SSH Config",
+            grouping: {
+              organizationId: null,
+              folderId: "f-sub",
+              collectionIds: [],
+            },
+          },
+          details: {
+            name: "SSH Config",
+            text: "Host prod",
+            customFields: [],
+            withheld: false,
+            editable: true,
+          },
+          editable: {
+            name: "SSH Config",
+            text: "Host prod",
+            customFields: [],
+            folderId: "f-sub",
+          },
+        },
+      ],
+    })
+    const dst = makeBitwardenVault({
+      info: targetInfo,
+      folders: [{ id: "dst-work", name: "Work" }],
+    })
+    const providers = new Providers([src.provider, dst.provider])
+
+    const result = await batchTransferVault(providers, {
+      sourceVaultId: sourceInfo.id,
+      targetVaultId: targetInfo.id,
+      folderId: "f-work",
+      includeSubfolders: true,
+      conflict: "create",
+      move: true,
+    })
+
+    expect(result).toEqual({
+      created: 3,
+      updated: 0,
+      skipped: 0,
+      moved: 3,
+      failed: 0,
+    })
+    expect(dst.calls.createFolder).toHaveBeenCalledTimes(1)
+    expect(dst.calls.createFolder).toHaveBeenCalledWith(
+      targetInfo.id,
+      "Work/Prod",
+    )
+    expect(dst.calls.save).toHaveBeenCalledWith(
+      targetInfo.id,
+      expect.objectContaining({
+        username: "alice",
+        details: expect.objectContaining({
+          folderId: "dst-work",
+          fido2Credentials: [SAMPLE_PASSKEY],
+        }),
+      }),
+    )
+    expect(dst.calls.saveNote).toHaveBeenCalledTimes(1)
+    expect(src.calls.remove).toHaveBeenCalledTimes(3)
+  })
+
+  it("does not trash source items when conflict is update and only password was updated", async () => {
+    const src = makeBitwardenVault({
+      info: sourceInfo,
+      logins: [
+        {
+          summary: {
+            id: "l-1",
+            title: "GitHub",
+            username: "alice",
+            host: "github.com",
+          },
+          details: {
+            username: "alice",
+            name: "GitHub",
+            uris: ["https://github.com"],
+            hasCode: true,
+            hasPasskey: true,
+            secretsWithheld: false,
+            editable: true,
+          },
+          editable: {
+            name: "GitHub",
+            username: "alice",
+            password: "new-password",
+            uris: [{ uri: "https://github.com", match: null }],
+            notes: "keep me safe",
+            totp: "JBSWY3DPEHPK3PXP",
+            customFields: [],
+          },
+          passkeys: [SAMPLE_PASSKEY],
+        },
+      ],
+    })
+    const dst = makeBitwardenVault({
+      info: targetInfo,
+      existingByUrl: new Map([
+        ["github.com:alice", { loginId: "dst-1", samePassword: false }],
+      ]),
+    })
+    const providers = new Providers([src.provider, dst.provider])
+
+    const result = await batchTransferVault(providers, {
+      sourceVaultId: sourceInfo.id,
+      targetVaultId: targetInfo.id,
+      folderId: "all",
+      includeSubfolders: true,
+      conflict: "update",
+      move: true,
+    })
+
+    expect(result).toEqual({
+      created: 0,
+      updated: 1,
+      skipped: 0,
+      moved: 0,
+      failed: 0,
+    })
+    expect(dst.calls.update).toHaveBeenCalledWith(
+      targetInfo.id,
+      "dst-1",
+      expect.objectContaining({ password: "new-password" }),
+    )
+    expect(src.calls.remove).not.toHaveBeenCalled()
+  })
+})
+
+describe("exportEncryptedVaultBackup", () => {
+  it("exports logins (with passkeys), notes, and folders encrypted with the passphrase", async () => {
+    const src = makeBitwardenVault({
+      info: sourceInfo,
+      folders: [{ id: "f-1", name: "Dev" }],
+      logins: [
+        {
+          summary: {
+            id: "l-1",
+            title: "GitHub",
+            username: "alice",
+            host: "github.com",
+          },
+          details: {
+            username: "alice",
+            name: "GitHub",
+            uris: ["https://github.com"],
+            hasCode: false,
+            hasPasskey: true,
+            secretsWithheld: false,
+            editable: true,
+          },
+          editable: {
+            name: "GitHub",
+            username: "alice",
+            password: "pw-1",
+            uris: [{ uri: "https://github.com", match: null }],
+            notes: "",
+            totp: "",
+            customFields: [],
+            folderId: "f-1",
+          },
+          passkeys: [SAMPLE_PASSKEY],
+        },
+      ],
+      notes: [
+        {
+          summary: { id: "n-1", name: "Keys" },
+          details: {
+            name: "Keys",
+            text: "secret note",
+            customFields: [],
+            withheld: false,
+            editable: true,
+          },
+          editable: {
+            name: "Keys",
+            text: "secret note",
+            customFields: [],
+          },
+        },
+      ],
+    })
+    const providers = new Providers([src.provider])
+
+    await expect(
+      exportEncryptedVaultBackup(providers, sourceInfo.id, "short"),
+    ).rejects.toThrow(/at least 8/)
+
+    const exported = await exportEncryptedVaultBackup(
+      providers,
+      sourceInfo.id,
+      "long-passphrase-2026",
+    )
+    expect(exported.loginCount).toBe(1)
+    expect(exported.noteCount).toBe(1)
+    expect(exported.folderCount).toBe(1)
+    expect(exported.content).not.toContain("private-key-pkcs8")
+
+    const decrypted = await decryptVaultBackup(
+      JSON.parse(exported.content),
+      "long-passphrase-2026",
+    )
+    expect(decrypted.logins[0]?.fido2Credentials).toEqual([SAMPLE_PASSKEY])
+    expect(decrypted.notes[0]?.text).toBe("secret note")
+  })
+})
+
+describe("lossless Bitwarden passkey transfer", () => {
+  it("carries passkeys across Bitwarden vaults and blocks move on password-only update", async () => {
+    const src = makeBitwardenVault({
+      info: sourceInfo,
+      logins: [
+        {
+          summary: {
+            id: "l-1",
+            title: "GitHub",
+            username: "alice",
+            host: "github.com",
+          },
+          details: {
+            username: "alice",
+            name: "GitHub",
+            uris: ["https://github.com"],
+            hasCode: false,
+            hasPasskey: true,
+            secretsWithheld: false,
+            editable: true,
+          },
+          editable: {
+            name: "GitHub",
+            username: "alice",
+            password: "pw-1",
+            uris: [{ uri: "https://github.com", match: null }],
+            notes: "note",
+            totp: "",
+            customFields: [],
+          },
+          passkeys: [SAMPLE_PASSKEY],
+        },
+      ],
+    })
+    const dst = makeBitwardenVault({
+      info: targetInfo,
+      existingByUrl: new Map([
+        ["github.com:alice", { loginId: "dst-1", samePassword: false }],
+      ]),
+    })
+    const providers = new Providers([src.provider, dst.provider])
+
+    const targets = await transferTargets(providers, sourceInfo.id, "l-1")
+    expect(targets.targets[0]?.omittedFields).toEqual([])
+
+    await expect(
+      transferLogin(providers, {
+        sourceVaultId: sourceInfo.id,
+        loginId: "l-1",
+        targetVaultId: targetInfo.id,
+        conflict: "update",
+        move: true,
+        folderId: null,
+      }),
+    ).rejects.toThrow(/Cannot move/)
+    expect(src.calls.remove).not.toHaveBeenCalled()
+
+    const created = await transferLogin(providers, {
+      sourceVaultId: sourceInfo.id,
+      loginId: "l-1",
+      targetVaultId: targetInfo.id,
+      conflict: "create",
+      move: true,
+      folderId: null,
+    })
+    expect(created).toEqual({ outcome: "created", moved: true })
+    expect(dst.calls.save).toHaveBeenCalledWith(
+      targetInfo.id,
+      expect.objectContaining({
+        details: expect.objectContaining({
+          fido2Credentials: [SAMPLE_PASSKEY],
+        }),
+      }),
+    )
+    expect(src.calls.remove).toHaveBeenCalledWith(sourceInfo.id, "l-1")
+  })
+})

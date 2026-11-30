@@ -1,8 +1,10 @@
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
-import { useId, useState } from "react"
-import { providerName } from "@/components/keyward/brand-icon"
+import { useEffect, useId, useState } from "react"
+import { callBackground } from "@/background/api"
+import { BrandIcon, providerName } from "@/components/keyward/brand-icon"
 import { matchNames } from "@/components/keyward/match-names"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import {
   Dialog,
   DialogContent,
@@ -23,6 +25,9 @@ import {
 } from "@/components/ui/table"
 import { useSettings } from "@/hooks/use-settings"
 import { t } from "@/lib/i18n"
+import { APPLE_VAULT_ID } from "@/lib/providers/apple/vault-id"
+import type { AccountSummary } from "@/lib/providers/bitwarden/bitwarden-provider"
+import type { VaultInfo } from "@/lib/providers/types"
 import type {
   MatchType,
   RuleProvider,
@@ -66,12 +71,42 @@ function behaviorNames(): [SiteBehavior, string][] {
 
 export function SitesPage() {
   const [settings, update] = useSettings()
+  const [accounts, setAccounts] = useState<AccountSummary[]>([])
   /** The rule the dialog shows, `rule: null` for a new one; null while the dialog is closed. */
   const [ruleDialog, setRuleDialog] = useState<RuleEditing | null>(null)
   /** Active inline editor for an equivalent-domain group; null when viewing only. */
   const [domainEditing, setDomainEditing] =
     useState<EquivalentDomainsEditing | null>(null)
+
+  useEffect(() => {
+    callBackground("bitwarden.accounts", null)
+      .then(setAccounts)
+      .catch(() => {})
+  }, [])
+
   if (!settings) return null
+
+  const saveVaults: VaultInfo[] = [
+    ...(settings.appleEnabled
+      ? [
+          {
+            id: APPLE_VAULT_ID,
+            kind: "apple" as const,
+            label: providerName("apple"),
+            status: "ready" as const,
+          },
+        ]
+      : []),
+    ...accounts.map((account) => ({
+      id: account.vaultId,
+      kind: "bitwarden" as const,
+      label: account.label,
+      status: "ready" as const,
+    })),
+  ]
+  const vaultLabelById = new Map(
+    saveVaults.map((vault) => [vault.id, vault.label]),
+  )
 
   /** Saves a rule in place of the one with its ID; matching mode + pattern stays unique. */
   const saveRule = (rule: SiteRule) => {
@@ -191,7 +226,16 @@ export function SitesPage() {
                         {nameOf(providerNames(), rule.provider)}
                       </TableCell>
                       <TableCell className="px-4">
-                        {nameOf(behaviorNames(), rule.behavior)}
+                        <div className="flex flex-col">
+                          <span>{nameOf(behaviorNames(), rule.behavior)}</span>
+                          {rule.saveTargets && rule.saveTargets.length > 0 && (
+                            <span className="text-xs text-muted-foreground">
+                              {rule.saveTargets
+                                .map((id) => vaultLabelById.get(id) ?? id)
+                                .join(", ")}
+                            </span>
+                          )}
+                        </div>
                       </TableCell>
                       <TableCell className="px-4 text-right whitespace-nowrap">
                         <Button
@@ -262,6 +306,7 @@ export function SitesPage() {
       </Section>
       <RuleDialog
         editing={ruleDialog}
+        vaults={saveVaults}
         onClose={() => setRuleDialog(null)}
         onSave={saveRule}
       />
@@ -276,10 +321,12 @@ interface RuleEditing {
 /** Adds a site rule, or changes the one in `editing`. */
 function RuleDialog({
   editing,
+  vaults,
   onClose,
   onSave,
 }: {
   editing: RuleEditing | null
+  vaults: VaultInfo[]
   onClose: () => void
   onSave: (rule: SiteRule) => void
 }) {
@@ -288,12 +335,14 @@ function RuleDialog({
   const [match, setMatch] = useState<MatchType | "default">("default")
   const [provider, setProvider] = useState<RuleProvider>("all")
   const [behavior, setBehavior] = useState<SiteBehavior>("default")
+  const [saveTargets, setSaveTargets] = useState<string[]>([])
   const opened = useDialogOpening(editing, ({ rule }) => {
     setSite(rule?.host ?? "")
     setIsRegex(rule?.isRegex === true)
     setMatch(rule?.match ?? "default")
     setProvider(rule?.provider ?? "all")
     setBehavior(rule?.behavior ?? "default")
+    setSaveTargets(rule?.saveTargets ?? [])
   })
   const trimmed = site.trim()
   const parsedNormal = isRegex
@@ -305,6 +354,15 @@ function RuleDialog({
   if (isRegex) validPattern = regexValid ? trimmed : null
   const saved = opened?.rule ?? null
   const ids = useId()
+  const canRouteSave =
+    vaults.length > 0 && behavior !== "noSave" && behavior !== "disabled"
+  const toggleSaveTarget = (vaultId: string, checked: boolean) => {
+    setSaveTargets((current) => {
+      if (checked)
+        return current.includes(vaultId) ? current : [...current, vaultId]
+      return current.filter((id) => id !== vaultId)
+    })
+  }
 
   return (
     <Dialog open={editing !== null} onOpenChange={(next) => !next && onClose()}>
@@ -314,6 +372,11 @@ function RuleDialog({
           onSubmit={(event) => {
             event.preventDefault()
             if (!validPattern) return
+            const chosenTargets = canRouteSave
+              ? saveTargets.filter((id) =>
+                  vaults.some((vault) => vault.id === id),
+                )
+              : []
             onSave({
               id: saved?.id ?? crypto.randomUUID(),
               host: validPattern,
@@ -321,6 +384,9 @@ function RuleDialog({
               match: match === "default" ? null : match,
               provider,
               behavior,
+              ...(chosenTargets.length > 0
+                ? { saveTargets: chosenTargets }
+                : {}),
             })
             onClose()
           }}
@@ -407,6 +473,37 @@ function RuleDialog({
               className="w-full"
             />
           </Field>
+          {canRouteSave && (
+            <Field>
+              <Label>{t("options.sites.ruleDialog.saveTargets")}</Label>
+              <div className="flex flex-col gap-1.5 rounded-lg border border-border/80 bg-muted/20 p-2.5">
+                {vaults.map((vault) => {
+                  const checkboxId = `${ids}-vault-${vault.id}`
+                  const checked = saveTargets.includes(vault.id)
+                  return (
+                    <label
+                      key={vault.id}
+                      htmlFor={checkboxId}
+                      className="flex cursor-pointer items-center gap-2.5 rounded-md px-1.5 py-1 text-sm hover:bg-muted/60"
+                    >
+                      <Checkbox
+                        id={checkboxId}
+                        checked={checked}
+                        onCheckedChange={(next) =>
+                          toggleSaveTarget(vault.id, next === true)
+                        }
+                      />
+                      <BrandIcon kind={vault.kind} className="size-4" />
+                      <span className="truncate">{vault.label}</span>
+                    </label>
+                  )
+                })}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {t("options.sites.ruleDialog.saveTargetsHint")}
+              </p>
+            </Field>
+          )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               {t("options.sites.dialog.cancel")}

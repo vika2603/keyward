@@ -265,6 +265,46 @@ describe("ruleForHost", () => {
         grouped,
       ),
     ).toBe(false)
+    // IPv4 globs match digits only, not attacker domains sharing the prefix.
+    expect(
+      uriMatches(
+        "http://10.0.1.5",
+        null,
+        new URL("http://10.0.evil.com/login"),
+        grouped,
+      ),
+    ).toBe(false)
+  })
+
+  it("ignores unsafe wildcard patterns in equivalent domain groups", () => {
+    const unsafe = {
+      ...options,
+      equivalentDomains: [["example.*"], ["*.com"], ["*.github.io"]],
+    }
+    expect(
+      uriMatches(
+        "https://example.com",
+        null,
+        new URL("https://example.attacker.net/"),
+        unsafe,
+      ),
+    ).toBe(false)
+    expect(
+      uriMatches(
+        "https://bank.com",
+        null,
+        new URL("https://attacker.com/"),
+        unsafe,
+      ),
+    ).toBe(false)
+    expect(
+      uriMatches(
+        "https://me.github.io",
+        null,
+        new URL("https://attacker.github.io/"),
+        unsafe,
+      ),
+    ).toBe(false)
   })
 
   it("matches regex site rules while letting explicit host rules take precedence", () => {

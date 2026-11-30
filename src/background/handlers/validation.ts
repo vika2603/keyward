@@ -102,6 +102,12 @@ export function transferConflict(value: unknown): "create" | "update" {
   throw invalid("conflict")
 }
 
+/** Conflict handling mode for batch folder migration. */
+export function batchConflict(value: unknown): "skip" | "update" | "create" {
+  if (value === "skip" || value === "update" || value === "create") return value
+  throw invalid("conflict")
+}
+
 /** Checks a self-hosted server's separate endpoints; none given leaves them to follow its address. */
 export function customEndpointsOf(value: unknown): CustomEndpoints | undefined {
   if (value === undefined || value === null) return undefined

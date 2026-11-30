@@ -57,6 +57,7 @@ export default defineConfig({
         matches: ["http://*/*", "https://*/*"],
       },
     ],
+    omnibox: { keyword: "kw" },
     commands: {
       _execute_action: {
         suggested_key: { default: "Ctrl+Shift+L", mac: "MacCtrl+Shift+L" },

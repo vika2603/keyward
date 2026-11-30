@@ -115,11 +115,18 @@ describe("a settings file", () => {
       id: "regex-1",
       host: "^app-\\d+\\.example\\.com$",
       isRegex: true,
+      saveTargets: ["bitwarden:work", "apple"],
+    }
+    const invalidTargets = {
+      ...rule,
+      id: "bad-targets",
+      host: "bad.example.com",
+      saveTargets: [""],
     }
     const invalidRegex = { ...rule, id: "regex-2", host: "(", isRegex: true }
     const imported = read({
       format: "keyward-settings",
-      settings: { siteRules: [validRegex, invalidRegex] },
+      settings: { siteRules: [validRegex, invalidTargets, invalidRegex] },
     })
     expect(imported?.siteRules).toEqual([validRegex])
   })
@@ -131,9 +138,13 @@ describe("a settings file", () => {
         equivalentDomains: [
           ["example.com", "/^app-\\d+\\.internal\\.net$/"],
           ["*-staging.internal.net"],
+          ["10.0.*.*"],
           ["/^preview-[a-z]+\\.dev$/"],
           ["*"],
           ["*.*"],
+          ["*.com"],
+          ["example.*"],
+          ["*.github.io"],
           ["/(/"],
           ["only-one.example.com"],
         ],
@@ -142,6 +153,7 @@ describe("a settings file", () => {
     expect(imported?.equivalentDomains).toEqual([
       ["example.com", "/^app-\\d+\\.internal\\.net$/"],
       ["*-staging.internal.net"],
+      ["10.0.*.*"],
       ["/^preview-[a-z]+\\.dev$/"],
     ])
   })

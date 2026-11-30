@@ -4,6 +4,7 @@ import {
   hostOfSavedUri,
   isHostOrSubdomain,
   normalizeGlobHost,
+  normalizeSharingGlob,
   parseRegexDomainEntry,
   parseUrl,
   siteDomainOf,
@@ -56,11 +57,12 @@ function compiledGroupsOf(groups: string[][]): CompiledDomainGroup[] {
           regexes.push(new RegExp(pattern, "i"))
           continue
         }
-        const glob = normalizeGlobHost(trimmed)
+        const glob = normalizeSharingGlob(trimmed)
         if (glob !== null) {
           regexes.push(compileGlobHost(glob))
           continue
         }
+        if (normalizeGlobHost(trimmed) !== null) continue
         domains.push(siteDomainOf(trimmed.toLowerCase()))
       }
       return { domains, regexes }

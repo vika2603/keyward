@@ -2,6 +2,7 @@ import { storage } from "wxt/utils/storage"
 import {
   hostOfSavedUri,
   normalizeGlobHost,
+  normalizeSharingGlob,
   parseRegexDomainEntry,
 } from "./site"
 
@@ -54,6 +55,8 @@ export interface SiteRule {
   match: MatchType | null
   provider: RuleProvider
   behavior: SiteBehavior
+  /** Optional default vault IDs to pre-select when saving new logins on matching sites. */
+  saveTargets?: string[]
 }
 
 export interface Settings {
@@ -213,6 +216,15 @@ function isSiteRule(value: unknown): value is SiteRule {
   if (!isRecord(value)) return false
   if (value.isRegex !== undefined && typeof value.isRegex !== "boolean")
     return false
+  if (value.saveTargets !== undefined) {
+    const validTargets =
+      Array.isArray(value.saveTargets) &&
+      value.saveTargets.length <= 10 &&
+      value.saveTargets.every(
+        (id) => typeof id === "string" && id.trim().length > 0,
+      )
+    if (!validTargets) return false
+  }
   const validPattern =
     typeof value.host === "string" &&
     (value.isRegex === true
@@ -230,7 +242,8 @@ function isSiteRule(value: unknown): value is SiteRule {
 
 function isPatternDomainEntry(entry: string): boolean {
   return (
-    parseRegexDomainEntry(entry) !== null || normalizeGlobHost(entry) === entry
+    parseRegexDomainEntry(entry) !== null ||
+    normalizeSharingGlob(entry) === entry
   )
 }
 

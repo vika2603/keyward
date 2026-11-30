@@ -1,3 +1,4 @@
+import { ruleForHost } from "@/lib/matching"
 import type { VaultInfo } from "@/lib/providers/types"
 import { getSettings } from "@/lib/settings"
 import type { Providers } from "./providers"
@@ -33,14 +34,34 @@ export async function promptTargets(
   return targets.filter((_, index) => !refusals[index])
 }
 
-/** The vault a new login goes to unless the user picks another: the one set in the options, or the first. */
-export async function defaultTarget(
+/**
+ * Default vault IDs a new login goes to on `page`: the matching site rule's `saveTargets` filtered
+ * to available targets, or the global `defaultSaveTarget`, or the first target.
+ */
+export async function defaultTargetsForPage(
   targets: VaultInfo[],
-): Promise<string | null> {
-  const { defaultSaveTarget } = await getSettings()
-  return (
+  page?: URL | null,
+): Promise<string[]> {
+  const { defaultSaveTarget, siteRules } = await getSettings()
+  const availableIds = new Set(targets.map((target) => target.id))
+  if (page) {
+    const ruleTargets = ruleForHost(siteRules, page.hostname)?.saveTargets
+    if (ruleTargets?.length) {
+      const matched = ruleTargets.filter((id) => availableIds.has(id))
+      if (matched.length > 0) return matched
+    }
+  }
+  const fallback =
     targets.find((target) => target.id === defaultSaveTarget)?.id ??
     targets[0]?.id ??
     null
-  )
+  return fallback ? [fallback] : []
+}
+
+/** The vault a new login goes to unless the user picks another: the rule's first target, the global default, or the first. */
+export async function defaultTarget(
+  targets: VaultInfo[],
+  page?: URL | null,
+): Promise<string | null> {
+  return (await defaultTargetsForPage(targets, page))[0] ?? null
 }

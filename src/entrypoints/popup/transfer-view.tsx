@@ -99,6 +99,9 @@ export function TransferView({
 
   const showFolderPicker =
     selected?.vault.kind === "bitwarden" && effectiveConflict === "create"
+  const canMoveNow = Boolean(
+    selected?.canMove && effectiveConflict === "create",
+  )
   const { data: targetGroups } = useBackgroundQuery(
     "popup.groups",
     { vaultId: activeTargetId ?? "" },
@@ -114,7 +117,7 @@ export function TransferView({
         loginId: login.id,
         targetVaultId: selected.vault.id,
         conflict: effectiveConflict,
-        move: move && selected.canMove,
+        move: move && canMoveNow,
         folderId: showFolderPicker ? folderId : null,
         importTotp: selected.canImportTotp === true && importTotp,
       })
@@ -264,7 +267,7 @@ export function TransferView({
                 </label>
               )}
 
-              {selected.canMove && (
+              {canMoveNow && (
                 <label
                   htmlFor={moveId}
                   className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-border/80 bg-card px-3 py-2.5 shadow-2xs"
@@ -307,7 +310,11 @@ export function TransferView({
           <Button type="submit" disabled={!selected || busy}>
             <ArrowRightLeftIcon />
             {selected
-              ? submitActionLabel(selected, effectiveConflict, move)
+              ? submitActionLabel(
+                  selected,
+                  effectiveConflict,
+                  move && canMoveNow,
+                )
               : t("popup.transfer.title")}
           </Button>
         </div>

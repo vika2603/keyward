@@ -337,6 +337,15 @@ export const en = {
   "popup.transfer.updated": "Updated in {vault}",
   "popup.transfer.moved": "Moved to {vault}",
   "popup.transfer.noTargets": "No other unlocked vault can store this login.",
+  "popup.detail.passkeysTitle": "Passkeys",
+  "popup.detail.removePasskey": "Remove passkey",
+  "popup.detail.confirmRemovePasskey": "Remove",
+  "popup.detail.passkeyRemoved": "Passkey removed",
+  "popup.security.conflicts": "Cross-vault",
+  "popup.security.mismatchBadge": "Different passwords",
+  "popup.security.duplicateBadge": "Duplicate",
+  "popup.security.syncNewer": "Sync newer password",
+  "popup.security.synced": "Synced password to {vault}",
 } as const
 
 export const zhCN: Record<keyof typeof en, string> = {
@@ -664,4 +673,13 @@ export const zhCN: Record<keyof typeof en, string> = {
   "popup.transfer.updated": "已更新到 {vault}",
   "popup.transfer.moved": "已移动到 {vault}",
   "popup.transfer.noTargets": "没有其他可写入的已解锁密码库。",
+  "popup.detail.passkeysTitle": "通行密钥",
+  "popup.detail.removePasskey": "移除通行密钥",
+  "popup.detail.confirmRemovePasskey": "确认移除",
+  "popup.detail.passkeyRemoved": "已移除通行密钥",
+  "popup.security.conflicts": "跨库冲突",
+  "popup.security.mismatchBadge": "密码不一致",
+  "popup.security.duplicateBadge": "重复条目",
+  "popup.security.syncNewer": "同步较新密码",
+  "popup.security.synced": "已将密码同步到 {vault}",
 }

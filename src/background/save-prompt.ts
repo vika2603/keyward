@@ -23,7 +23,11 @@ import { openPopup } from "./popup-window"
 import type { Providers } from "./providers"
 import { forgetGenerated, pageKeyOf, recallGenerated } from "./recent-generated"
 import { recallUsername, rememberUsername } from "./recent-usernames"
-import { defaultTarget, promptTargets } from "./save-targets"
+import {
+  defaultTarget,
+  defaultTargetsForPage,
+  promptTargets,
+} from "./save-targets"
 
 /** A save prompt shows again on pages loaded within this time after the login, until it is answered. */
 const PROMPT_TTL_MS = 3 * 60_000
@@ -394,13 +398,16 @@ export async function promptState(
     )
   ).filter((vault): vault is VaultInfo => vault !== null)
   const updateVault = resolvedUpdateVaults[0] ?? null
+  const defaultSaveIds =
+    session.mode === "save" ? await defaultTargetsForPage(targets, page) : []
   return {
     mode: session.mode,
     username: session.username,
     password: session.password,
     host: page.hostname,
     targets,
-    defaultTarget: await defaultTarget(targets),
+    defaultTarget: defaultSaveIds[0] ?? (await defaultTarget(targets, page)),
+    defaultTargets: defaultSaveIds,
     lockedVaults,
     updateVault,
     updateVaults: resolvedUpdateVaults,

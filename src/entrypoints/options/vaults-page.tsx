@@ -52,6 +52,7 @@ import {
   Section,
   useDialogOpening,
 } from "./parts"
+import { VaultToolsSection } from "./vault-tools"
 
 function lockTimes(): (readonly [AutoLockMinutes | "never", string])[] {
   const labels: Record<AutoLockMinutes, string> = {
@@ -326,6 +327,7 @@ export function VaultsPage() {
           </Card>
         </Section>
       )}
+      <VaultToolsSection accounts={accounts} />
       <RenameDialog
         account={renaming}
         onClose={() => setRenaming(null)}

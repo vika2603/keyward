@@ -2,6 +2,10 @@ import type { Handlers } from "@/lib/messaging"
 import { VaultError, type VaultInfo } from "@/lib/providers/types"
 import { keyLabel } from "@/lib/totp"
 import type { BackgroundApi } from "../api"
+import {
+  batchTransferVault,
+  exportEncryptedVaultBackup,
+} from "../batch-transfer"
 import { finishSetup, pendingSetup } from "../code-setup"
 import type { Providers } from "../providers"
 import { defaultTarget, saveTargets } from "../save-targets"
@@ -12,8 +16,9 @@ import {
   transferTargets,
 } from "../transfer"
 import { namedVault, namedVaultWith } from "./capabilities"
-import { popupOnly } from "./request-context"
+import { connectPages, popupOnly } from "./request-context"
 import {
+  batchConflict,
   newLoginDetailsInput,
   optionalFolderId,
   optionalText,
@@ -33,7 +38,7 @@ export function popupSaveHandlers(providers: Providers) {
         const targets = url ? await saveTargets(providers, url) : ready
         return {
           targets,
-          defaultTarget: await defaultTarget(targets),
+          defaultTarget: await defaultTarget(targets, url),
           unsupported: url
             ? ready.filter(
                 (vault) => !providers.providerOf(vault.id).canSave(url),
@@ -135,6 +140,51 @@ export function popupSaveHandlers(providers: Providers) {
           move: requireBoolean(move, "move"),
           folderId: optionalFolderId(folderId),
         })
+      },
+    },
+    "options.vaultFolders": {
+      allow: connectPages,
+      handle: async ({ vaultId }) => {
+        const vault = namedVault(providers, vaultId)
+        return vault.provider.folders
+          ? vault.provider.folders(vault.vaultId)
+          : []
+      },
+    },
+    "options.batchTransfer": {
+      allow: connectPages,
+      handle: async ({
+        sourceVaultId,
+        targetVaultId,
+        folderId,
+        includeSubfolders,
+        conflict,
+        move,
+      }) => {
+        const source = namedVault(providers, sourceVaultId)
+        const target = namedVault(providers, targetVaultId)
+        return batchTransferVault(providers, {
+          sourceVaultId: source.vaultId,
+          targetVaultId: target.vaultId,
+          folderId: requireText(folderId, "folderId"),
+          includeSubfolders: requireBoolean(
+            includeSubfolders,
+            "includeSubfolders",
+          ),
+          conflict: batchConflict(conflict),
+          move: requireBoolean(move, "move"),
+        })
+      },
+    },
+    "options.exportEncryptedBackup": {
+      allow: connectPages,
+      handle: async ({ vaultId, passphrase }) => {
+        const vault = namedVault(providers, vaultId)
+        return exportEncryptedVaultBackup(
+          providers,
+          vault.vaultId,
+          requireText(passphrase, "passphrase"),
+        )
       },
     },
     "popup.codeSetup": {

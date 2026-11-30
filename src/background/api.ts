@@ -20,6 +20,8 @@ import type { AppleState } from "@/lib/providers/apple/helper-session"
 import type { SecondStepMethod } from "@/lib/providers/bitwarden/auth"
 import type {
   AccountSummary,
+  CrossVaultConflict,
+  CrossVaultConflictEntry,
   PendingSignInView,
   SecurityAuditReport,
   SignInOutcome,
@@ -46,6 +48,11 @@ import type {
 } from "@/lib/providers/types"
 import type { MenuTrigger } from "@/lib/settings"
 import type {
+  BatchConflictMode,
+  BatchTransferResult,
+  EncryptedBackupResult,
+} from "./batch-transfer"
+import type {
   NoteTransferTarget,
   NoteTransferTargetsResult,
   TransferLoginResult,
@@ -56,6 +63,11 @@ import type {
 } from "./transfer"
 
 export type {
+  BatchConflictMode,
+  BatchTransferResult,
+  CrossVaultConflict,
+  CrossVaultConflictEntry,
+  EncryptedBackupResult,
   NoteTransferTarget,
   NoteTransferTargetsResult,
   TransferLoginResult,
@@ -188,6 +200,8 @@ export interface PromptState {
   host: string
   targets: VaultInfo[]
   defaultTarget: string | null
+  /** Default vault IDs to pre-select for saving, honoring site rules with multi-vault targets. */
+  defaultTargets?: string[]
   /** Locked vaults that can store this login once unlocked. */
   lockedVaults: VaultInfo[]
   /** The vault that holds the login an update replaces. */
@@ -358,6 +372,43 @@ export type BackgroundApi = {
   "popup.removeLogin": {
     payload: { vaultId: string; loginId: string }
     result: null
+  }
+  /** Removes one saved passkey from a login item. */
+  "popup.removePasskey": {
+    payload: { vaultId: string; loginId: string; credentialId: string }
+    result: null
+  }
+  /** Copies the password of one login to overwrite a conflicting login in another vault. */
+  "popup.syncConflict": {
+    payload: {
+      sourceVaultId: string
+      sourceLoginId: string
+      targetVaultId: string
+      targetLoginId: string
+    }
+    result: null
+  }
+  /** Folders of an unlocked vault, accessible from options and popup pages. */
+  "options.vaultFolders": {
+    payload: { vaultId: string }
+    result: Folder[]
+  }
+  /** Batch copies or moves a folder (or whole vault) between unlocked Bitwarden accounts. */
+  "options.batchTransfer": {
+    payload: {
+      sourceVaultId: string
+      targetVaultId: string
+      folderId: string
+      includeSubfolders: boolean
+      conflict: BatchConflictMode
+      move: boolean
+    }
+    result: BatchTransferResult
+  }
+  /** Exports an unlocked Bitwarden vault as a passphrase-encrypted JSON backup. */
+  "options.exportEncryptedBackup": {
+    payload: { vaultId: string; passphrase: string }
+    result: EncryptedBackupResult
   }
   /** Where a login for the typed site can be saved; `unsupported` cannot store that site. */
   "popup.saveTargets": {

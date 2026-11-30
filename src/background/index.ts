@@ -19,6 +19,7 @@ import { createHandlers } from "./handlers"
 import { HttpAuth } from "./http-auth"
 import { whenInstalled } from "./install"
 import { LoginMenus } from "./login-menus"
+import { watchOmnibox } from "./omnibox"
 import { menuSessions, promptSessions } from "./overlays"
 import { PasskeyPrompt } from "./passkey-prompt"
 import { openPopup } from "./popup-window"
@@ -200,6 +201,7 @@ export function startBackground(): void {
   browser.idle.onStateChanged.addListener((state) => {
     if (state === "locked") void lockWhenSystemLocks(bitwarden).catch(() => {})
   })
+  watchOmnibox(providers)
 
   void browser.alarms.create(AUTO_LOCK_ALARM, { periodInMinutes: 1 })
   browser.alarms.onAlarm.addListener((alarm) => {

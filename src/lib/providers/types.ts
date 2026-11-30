@@ -6,6 +6,7 @@
  */
 
 import type { ErrorCode } from "@/lib/error-codes"
+import type { StoredPasskey } from "@/lib/passkeys/types"
 import type { MatchType } from "@/lib/settings"
 
 export type ProviderKind = "apple" | "bitwarden"
@@ -64,6 +65,15 @@ export interface LoginSummary {
   favorite?: boolean
 }
 
+/** Display metadata for one passkey stored on a login item. */
+export interface PasskeySummary {
+  credentialId: string
+  rpId: string
+  userName: string
+  userDisplayName: string
+  creationDate: string
+}
+
 /** What the detail view shows of a login. The password and one-time code are read on request. */
 export interface LoginDetails {
   username: string
@@ -85,6 +95,8 @@ export interface LoginDetails {
   favorite?: boolean
   /** Whether the login keeps a passkey; left out when the provider cannot tell. */
   hasPasskey?: boolean
+  /** Saved passkeys on the login, omitted when secrets are withheld or unsupported. */
+  passkeys?: PasskeySummary[]
   /** How many earlier passwords the provider keeps for the login; read with `passwordHistory`. */
   pastPasswordCount?: number
   /** Milliseconds since the epoch. */
@@ -191,6 +203,8 @@ export interface NewLoginDetails {
   collectionIds?: string[]
   /** Optional full list of websites with match types; overrides the single `url` when creating a login. */
   uris?: Website[]
+  /** Optional passkeys to preserve when transferring between Bitwarden vaults. */
+  fido2Credentials?: StoredPasskey[]
 }
 
 /** A login or note in the provider's archive. */
@@ -354,6 +368,14 @@ export interface VaultProvider {
   edit?(vaultId: string, loginId: string, change: LoginEdit): Promise<void>
   /** Moves a login or note to the trash, where the provider's own apps can restore it. */
   remove?(vaultId: string, itemId: string): Promise<void>
+  /** Decrypted passkeys on a login item, kept inside the background for transfer and backup. */
+  passkeys?(vaultId: string, loginId: string): Promise<StoredPasskey[]>
+  /** Removes one saved passkey from a login item by credential ID. */
+  removePasskey?(
+    vaultId: string,
+    loginId: string,
+    credentialId: string,
+  ): Promise<void>
   /** The folders new items can be filed in; only providers with folders have these. */
   folders?(vaultId: string): Promise<Folder[]>
   /** The organizations, folders, and collections of a vault. */

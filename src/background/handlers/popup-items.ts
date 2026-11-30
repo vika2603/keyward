@@ -173,6 +173,55 @@ export function popupItemHandlers(
         return null
       },
     },
+    "popup.removePasskey": {
+      allow: popupOnly,
+      handle: async ({ vaultId, loginId, credentialId }) => {
+        const vault = namedVaultWith(providers, vaultId, "removePasskey")
+        await vault.provider.removePasskey(
+          vault.vaultId,
+          requireText(loginId, "loginId"),
+          requireText(credentialId, "credentialId"),
+        )
+        return null
+      },
+    },
+    "popup.syncConflict": {
+      allow: popupOnly,
+      handle: async ({
+        sourceVaultId,
+        sourceLoginId,
+        targetVaultId,
+        targetLoginId,
+      }) => {
+        const source = namedVault(providers, sourceVaultId)
+        const target = namedVault(providers, targetVaultId)
+        if (source.vaultId === target.vaultId)
+          throw new VaultError("Choose two different vaults", "invalidInput")
+        const checkedSourceId = requireText(sourceLoginId, "sourceLoginId")
+        const checkedTargetId = requireText(targetLoginId, "targetLoginId")
+        const credential = await source.provider.credential(
+          source.vaultId,
+          checkedSourceId,
+          null,
+        )
+        const targetDetails = await target.provider.details(
+          target.vaultId,
+          checkedTargetId,
+          null,
+        )
+        const targetUrl =
+          targetDetails.uris
+            .map((uri) => siteInput(uri))
+            .find((url): url is URL => url !== null) ??
+          new URL("https://localhost/")
+        await target.provider.update(target.vaultId, checkedTargetId, {
+          url: targetUrl,
+          username: targetDetails.username || credential.username,
+          password: credential.password,
+        })
+        return null
+      },
+    },
     "popup.folders": {
       allow: popupOnly,
       handle: async ({ vaultId }) => {
@@ -339,7 +388,13 @@ export function popupItemHandlers(
       handle: async () =>
         bitwarden
           ? bitwarden.securityAudit()
-          : { weak: [], reused: [], insecureHttp: [], totalChecked: 0 },
+          : {
+              weak: [],
+              reused: [],
+              insecureHttp: [],
+              conflicts: [],
+              totalChecked: 0,
+            },
     },
     "popup.checkBreach": {
       allow: popupOnly,

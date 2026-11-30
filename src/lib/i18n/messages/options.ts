@@ -145,6 +145,57 @@ export const en = {
   "options.sites.ruleDialog.invalidRegex": "Invalid regular expression.",
   "options.sites.rules.globBadge": "glob",
   "options.sites.rules.regexBadge": "regex",
+  "options.sites.ruleDialog.saveTargets": "Default save vaults",
+  "options.sites.ruleDialog.saveTargetsHint":
+    "Leave unchecked to use the global default. Check multiple vaults to save to all of them at once.",
+  "options.vaults.tools.title": "Backup and migration",
+  "options.vaults.backup.name": "Encrypted offline backup",
+  "options.vaults.backup.description":
+    "Export an unlocked Bitwarden vault encrypted with PBKDF2 and AES-256-GCM. No plaintext touches disk.",
+  "options.vaults.backup.export": "Export backup",
+  "options.vaults.backup.verify": "Verify backup",
+  "options.vaults.backup.dialogTitle": "Export encrypted backup",
+  "options.vaults.backup.dialogDescription":
+    "Choose an unlocked Bitwarden vault and a backup passphrase (at least 8 characters).",
+  "options.vaults.backup.vault": "Vault",
+  "options.vaults.backup.passphrase": "Backup passphrase",
+  "options.vaults.backup.confirmPassphrase": "Confirm passphrase",
+  "options.vaults.backup.mismatch": "Passphrases do not match.",
+  "options.vaults.backup.tooShort": "Use at least 8 characters.",
+  "options.vaults.backup.exported":
+    "Exported {logins} logins and {notes} notes.",
+  "options.vaults.backup.verifyTitle": "Verify encrypted backup",
+  "options.vaults.backup.verifyDescription":
+    "Check passphrase and integrity in memory without saving plaintext.",
+  "options.vaults.backup.chooseFile": "Choose backup JSON",
+  "options.vaults.backup.verified":
+    "Verified ({vault}): {logins} logins, {notes} notes, {folders} folders.",
+  "options.vaults.backup.verifyFailed":
+    "Verification failed: wrong passphrase or invalid backup file.",
+  "options.vaults.migrate.name": "Batch migrate folders",
+  "options.vaults.migrate.description":
+    "Copy or move an entire folder (including passkeys, TOTP and notes) between unlocked Bitwarden accounts.",
+  "options.vaults.migrate.button": "Migrate",
+  "options.vaults.migrate.title": "Batch migrate between Bitwarden vaults",
+  "options.vaults.migrate.source": "Source vault",
+  "options.vaults.migrate.destination": "Destination vault",
+  "options.vaults.migrate.folder": "Folder",
+  "options.vaults.migrate.allItems": "Entire vault",
+  "options.vaults.migrate.noFolder": "No folder",
+  "options.vaults.migrate.includeSubfolders": "Include subfolders",
+  "options.vaults.migrate.conflict": "When destination has same login",
+  "options.vaults.migrate.skip": "Skip",
+  "options.vaults.migrate.update": "Update password",
+  "options.vaults.migrate.create": "Save copy",
+  "options.vaults.migrate.move": "Move (trash source items after transfer)",
+  "options.vaults.migrate.start": "Start migration",
+  "options.vaults.migrate.running": "Migrating…",
+  "options.vaults.migrate.done":
+    "Done: {created} created, {updated} updated, {skipped} skipped, {failed} failed.",
+  "options.vaults.tools.needUnlocked":
+    "Unlock at least one Bitwarden account first.",
+  "options.vaults.tools.needTwoUnlocked":
+    "Unlock two Bitwarden accounts to migrate between them.",
   "options.sites.domains.title": "Equivalent domains",
   "options.sites.domains.add": "Add group",
   "options.sites.domains.separator": ", ",
@@ -446,6 +497,55 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.sites.ruleDialog.invalidRegex": "正则表达式语法无效。",
   "options.sites.rules.globBadge": "通配",
   "options.sites.rules.regexBadge": "正则",
+  "options.sites.ruleDialog.saveTargets": "默认保存密码库",
+  "options.sites.ruleDialog.saveTargetsHint":
+    "不勾选则沿用全局默认；可多选以在此类站点自动双写。",
+  "options.vaults.tools.title": "备份与迁移",
+  "options.vaults.backup.name": "加密离线备份",
+  "options.vaults.backup.description":
+    "用自定义口令（PBKDF2 + AES-256-GCM）导出已解锁的 Bitwarden 密码库，全程不落明文。",
+  "options.vaults.backup.export": "导出备份",
+  "options.vaults.backup.verify": "验证备份",
+  "options.vaults.backup.dialogTitle": "导出加密离线备份",
+  "options.vaults.backup.dialogDescription":
+    "选择已解锁的 Bitwarden 账号，并设置至少 8 位的备份口令。",
+  "options.vaults.backup.vault": "密码库",
+  "options.vaults.backup.passphrase": "备份口令",
+  "options.vaults.backup.confirmPassphrase": "确认口令",
+  "options.vaults.backup.mismatch": "两次输入的口令不一致。",
+  "options.vaults.backup.tooShort": "口令至少需要 8 位字符。",
+  "options.vaults.backup.exported":
+    "已加密导出 {logins} 条登录和 {notes} 条笔记。",
+  "options.vaults.backup.verifyTitle": "验证加密备份文件",
+  "options.vaults.backup.verifyDescription":
+    "在内存中校验备份口令与数据完整性，不写出明文。",
+  "options.vaults.backup.chooseFile": "选择备份 JSON 文件",
+  "options.vaults.backup.verified":
+    "验证通过（{vault}）：{logins} 条登录、{notes} 条笔记、{folders} 个文件夹。",
+  "options.vaults.backup.verifyFailed": "验证失败：口令错误或备份文件无效。",
+  "options.vaults.migrate.name": "按文件夹批量迁移",
+  "options.vaults.migrate.description":
+    "在多个已解锁的 Bitwarden 账号间整文件夹复制或移动（含通行密钥、TOTP 与安全笔记）。",
+  "options.vaults.migrate.button": "批量迁移",
+  "options.vaults.migrate.title": "Bitwarden 账号间批量迁移",
+  "options.vaults.migrate.source": "源密码库",
+  "options.vaults.migrate.destination": "目标密码库",
+  "options.vaults.migrate.folder": "文件夹",
+  "options.vaults.migrate.allItems": "整个密码库",
+  "options.vaults.migrate.noFolder": "无文件夹",
+  "options.vaults.migrate.includeSubfolders": "包含子文件夹",
+  "options.vaults.migrate.conflict": "目标库已有同名账号时",
+  "options.vaults.migrate.skip": "跳过",
+  "options.vaults.migrate.update": "覆盖更新密码",
+  "options.vaults.migrate.create": "另存副本",
+  "options.vaults.migrate.move": "移动（迁移成功后将源条目移入回收站）",
+  "options.vaults.migrate.start": "开始迁移",
+  "options.vaults.migrate.running": "迁移中…",
+  "options.vaults.migrate.done":
+    "迁移完成：新建 {created}、更新 {updated}、跳过 {skipped}、失败 {failed}。",
+  "options.vaults.tools.needUnlocked": "请先解锁至少一个 Bitwarden 账号。",
+  "options.vaults.tools.needTwoUnlocked":
+    "需要同时解锁两个 Bitwarden 账号才能批量迁移。",
   "options.sites.domains.title": "等价域名",
   "options.sites.domains.add": "添加一组",
   "options.sites.domains.separator": "、",

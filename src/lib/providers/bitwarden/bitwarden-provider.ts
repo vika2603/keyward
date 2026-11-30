@@ -6,6 +6,7 @@ import type {
   PasskeyOption,
   SerializedCreateResult,
   SerializedGetResult,
+  StoredPasskey,
 } from "@/lib/passkeys/types"
 import {
   assertPasskeyCredential,
@@ -50,11 +51,21 @@ import {
 } from "./account-store"
 import { type BitwardenApi, valueAt } from "./api"
 import {
+  type CrossVaultConflict,
+  type CrossVaultConflictEntry,
   ciphersById,
   runSecurityAudit,
   type SecurityAuditFinding,
   type SecurityAuditReport,
 } from "./audit"
+
+export type {
+  CrossVaultConflict,
+  CrossVaultConflictEntry,
+  SecurityAuditFinding,
+  SecurityAuditReport,
+}
+
 import { CIPHER_TYPE_LOGIN, CIPHER_TYPE_SECURE_NOTE } from "./cipher-types"
 import type { VaultCrypto } from "./crypto"
 import {
@@ -107,12 +118,7 @@ import {
 import { type Vault, VaultCache } from "./vault-cache"
 import { accountIdOfVault, isBitwardenVault, vaultIdOf } from "./vault-id"
 
-export type {
-  PendingSignInView,
-  SecurityAuditFinding,
-  SecurityAuditReport,
-  SignInOutcome,
-}
+export type { PendingSignInView, SignInOutcome }
 
 export interface AccountSummary {
   id: string
@@ -639,6 +645,16 @@ export class BitwardenProvider implements VaultProvider {
       modified: details.modified,
       passwordModified: details.passwordModified,
       hasPasskey: details.hasPasskey,
+      passkeys: item.reprompt
+        ? undefined
+        : decryptFido2Credentials(cipher, vault.keys).map((credential) => ({
+            credentialId: credential.credentialId,
+            rpId: credential.rpId,
+            userName: credential.userName || item.username,
+            userDisplayName:
+              credential.userDisplayName || credential.userName || item.name,
+            creationDate: credential.creationDate,
+          })),
     }
   }
 
@@ -764,6 +780,30 @@ export class BitwardenProvider implements VaultProvider {
     await this.write(vaultId, ({ api, accessToken }) =>
       api.trashCipher(accessToken, itemId),
     )
+  }
+
+  async passkeys(vaultId: string, loginId: string): Promise<StoredPasskey[]> {
+    const { vault, item, cipher } = await this.pageItem(vaultId, loginId, null)
+    refuseReprompt(item)
+    return decryptFido2Credentials(cipher, vault.keys)
+  }
+
+  async removePasskey(
+    vaultId: string,
+    loginId: string,
+    credentialId: string,
+  ): Promise<void> {
+    const { vault, item, cipher } = await this.pageItem(vaultId, loginId, null)
+    refuseEdit(item, cipher)
+    const existing = decryptFido2Credentials(cipher, vault.keys)
+    const remaining = existing.filter(
+      (credential) => credential.credentialId !== credentialId,
+    )
+    if (remaining.length === existing.length)
+      throw new VaultError("Passkey not found", "notFound")
+    await this.change(vaultId, vault.keys, cipher, {
+      fido2Credentials: remaining,
+    })
   }
 
   /** Sends a change of an item; a change without fields sends nothing. */
@@ -935,6 +975,7 @@ export class BitwardenProvider implements VaultProvider {
             folderId,
             reprompt: details?.reprompt,
             organizationId,
+            fido2Credentials: details?.fido2Credentials,
           },
           keys,
           account.userId,

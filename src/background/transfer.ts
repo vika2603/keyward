@@ -1,3 +1,4 @@
+import type { StoredPasskey } from "@/lib/passkeys/types"
 import {
   type CustomField,
   type EditableNote,
@@ -101,19 +102,23 @@ function savableUrlFor(
 }
 
 function omittedFieldsFor(
-  sourceKind: VaultInfo["kind"],
+  sourceProvider: VaultProvider,
   targetKind: VaultInfo["kind"],
   details: LoginDetails,
 ): TransferOmittedField[] {
   const omitted: TransferOmittedField[] = []
-  if (sourceKind === "apple" && details.hasCode) omitted.push("totp")
+  if (sourceProvider.kind === "apple" && details.hasCode) omitted.push("totp")
   if (targetKind === "apple") {
     if (details.notes) omitted.push("notes")
     if (details.customFields?.length) omitted.push("customFields")
     if (details.uris.length > 1) omitted.push("extraUris")
     if (details.hasCode && !omitted.includes("totp")) omitted.push("totp")
   }
-  if (details.hasPasskey) omitted.push("passkeys")
+  const canTransferPasskeys =
+    sourceProvider.kind === "bitwarden" &&
+    targetKind === "bitwarden" &&
+    typeof sourceProvider.passkeys === "function"
+  if (details.hasPasskey && !canTransferPasskeys) omitted.push("passkeys")
   return omitted
 }
 
@@ -127,6 +132,7 @@ interface SourceLoginPayload {
   customFields: CustomField[]
   reprompt: boolean
   editable: boolean
+  fido2Credentials?: StoredPasskey[]
 }
 
 async function readSourceLogin(
@@ -141,6 +147,10 @@ async function readSourceLogin(
       "bitwarden.reprompt",
     )
   }
+  const passkeys = provider.passkeys
+    ? await provider.passkeys(vaultId, loginId)
+    : []
+  const fido2Credentials = passkeys.length ? passkeys : undefined
   if (details.editable && provider.editable) {
     const editable = await provider.editable(vaultId, loginId)
     return {
@@ -153,6 +163,7 @@ async function readSourceLogin(
       customFields: editable.customFields,
       reprompt: editable.reprompt === true,
       editable: true,
+      fido2Credentials,
     }
   }
   const credential = await provider.credential(vaultId, loginId, null)
@@ -172,6 +183,7 @@ async function readSourceLogin(
     customFields: details.customFields ?? [],
     reprompt: false,
     editable: details.editable,
+    fido2Credentials,
   }
 }
 
@@ -227,7 +239,7 @@ export async function transferTargets(
       canMove: sourceCanDelete && targetConfirmable,
       ...(canImportTotp ? { canImportTotp: true } : {}),
       omittedFields: omittedFieldsFor(
-        sourceVault.kind,
+        sourceProvider,
         targetVault.kind,
         details,
       ),
@@ -290,9 +302,13 @@ export async function transferLogin(
   if (move && !canDeleteSource) {
     throw new VaultError("This login cannot be deleted", "notEditable")
   }
-  if (move && targetVault.kind === "apple" && existing !== null) {
+  if (
+    move &&
+    existing !== null &&
+    (targetVault.kind === "apple" || conflict === "update")
+  ) {
     throw new VaultError(
-      "Cannot move while overwriting an existing Apple Passwords login",
+      "Cannot move while overwriting an existing login",
       "invalidInput",
     )
   }
@@ -309,6 +325,8 @@ export async function transferLogin(
       folderId: targetVault.kind === "bitwarden" ? folderId : null,
       reprompt: source.reprompt,
       uris: source.uris,
+      fido2Credentials:
+        targetVault.kind === "bitwarden" ? source.fido2Credentials : undefined,
     },
   }
 

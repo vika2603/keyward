@@ -125,11 +125,45 @@ export function normalizeGlobHost(input: string): string | null {
   return text
 }
 
-/** Compiles a normalized wildcard host pattern (`*` -> `.*`, `?` -> `.`) into a full-host regex. */
+/** Whether a wildcard pattern is written like an IPv4 address, such as `10.0.*.*`. */
+function isIpv4Glob(glob: string): boolean {
+  return /^[\d*?]+(\.[\d*?]+){3}$/.test(glob)
+}
+
+/**
+ * Compiles a normalized wildcard host pattern into a full-host regex. Wildcards of an IPv4 pattern
+ * stand for digits only, so `10.0.*.*` does not match a domain such as `10.0.evil.com`.
+ */
 export function compileGlobHost(glob: string): RegExp {
+  if (isIpv4Glob(glob)) {
+    const digits = glob
+      .replaceAll(".", "\\.")
+      .replaceAll("*", "\\d+")
+      .replaceAll("?", "\\d")
+    return new RegExp(`^${digits}$`)
+  }
   const escaped = glob
     .replace(/[.+^${}()|[\]\\]/g, "\\$&")
     .replaceAll("*", ".*")
     .replaceAll("?", ".")
   return new RegExp(`^${escaped}$`, "i")
+}
+
+/**
+ * A wildcard pattern safe for sharing credentials across hosts in equivalent-domain groups.
+ * Requires either an IPv4 pattern with a fixed first octet or a concrete registrable domain after
+ * the last wildcard, so overly broad patterns like `example.*`, `*.com`, or `*.github.io` are
+ * rejected.
+ */
+export function normalizeSharingGlob(input: string): string | null {
+  const glob = normalizeGlobHost(input)
+  if (glob === null) return null
+  if (isIpv4Glob(glob)) return /^\d+\./.test(glob) ? glob : null
+  const labels = glob.split(".")
+  const lastWildcard = labels.findLastIndex((label) => /[*?]/.test(label))
+  const fixedSuffix = labels.slice(lastWildcard + 1).join(".")
+  if (!fixedSuffix) return null
+  return getDomain(fixedSuffix, { allowPrivateDomains: true }) !== null
+    ? glob
+    : null
 }

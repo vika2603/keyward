@@ -1,16 +1,25 @@
-import { ChevronRightIcon, ExternalLinkIcon } from "lucide-react"
+import {
+  ChevronRightIcon,
+  ExternalLinkIcon,
+  KeyRoundIcon,
+  Trash2Icon,
+} from "lucide-react"
 import { useMemo, useState } from "react"
 import { callBackground } from "@/background/api"
 import { errorCodeOf } from "@/components/keyward/errors"
 import { formatDate } from "@/components/keyward/format"
 import { FADE_IN } from "@/components/keyward/loading"
-import { notifyError } from "@/components/keyward/notify"
+import { notify, notifyError } from "@/components/keyward/notify"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { t } from "@/lib/i18n"
-import type { LoginSummary, VaultInfo } from "@/lib/providers/types"
+import type {
+  LoginSummary,
+  PasskeySummary,
+  VaultInfo,
+} from "@/lib/providers/types"
 import { cn } from "@/lib/utils"
 import { closeIfPopup } from "../pop-out"
 import type { ArchiveInfo, TrashInfo } from "../views"
@@ -47,6 +56,93 @@ function webUrl(uri: string): string | null {
   } catch {
     return null
   }
+}
+
+function PasskeysSection({
+  passkeys,
+  editable,
+  onRemove,
+}: {
+  passkeys: readonly PasskeySummary[]
+  editable: boolean
+  onRemove: (credentialId: string) => Promise<void>
+}) {
+  const [confirmingId, setConfirmingId] = useState<string | null>(null)
+  const [busyId, setBusyId] = useState<string | null>(null)
+  if (!passkeys.length) return null
+
+  const remove = async (credentialId: string) => {
+    setBusyId(credentialId)
+    try {
+      await onRemove(credentialId)
+      setConfirmingId(null)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  return (
+    <Section title={t("popup.detail.passkeysTitle")}>
+      {passkeys.map((passkey) => {
+        const createdMs = Date.parse(passkey.creationDate)
+        const subtitle = [
+          passkey.userName,
+          Number.isFinite(createdMs) ? formatDate(createdMs) : "",
+        ]
+          .filter(Boolean)
+          .join(" · ")
+        const confirming = confirmingId === passkey.credentialId
+        const busy = busyId === passkey.credentialId
+        return (
+          <div
+            key={passkey.credentialId}
+            className="flex items-center gap-2.5 border-t px-3 py-2 first:border-t-0"
+          >
+            <KeyRoundIcon className="size-4 shrink-0 text-muted-foreground" />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-medium">{passkey.rpId}</div>
+              {subtitle && (
+                <div className="truncate text-xs text-muted-foreground">
+                  {subtitle}
+                </div>
+              )}
+            </div>
+            {editable &&
+              (confirming ? (
+                <div className="flex shrink-0 items-center gap-1">
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="destructive"
+                    disabled={busy}
+                    onClick={() => void remove(passkey.credentialId)}
+                  >
+                    {t("popup.detail.confirmRemovePasskey")}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => setConfirmingId(null)}
+                  >
+                    {t("popup.edit.cancel")}
+                  </Button>
+                </div>
+              ) : (
+                <IconButton
+                  label={t("popup.detail.removePasskey")}
+                  disabled={busy}
+                  onClick={() => setConfirmingId(passkey.credentialId)}
+                >
+                  <Trash2Icon />
+                </IconButton>
+              ))}
+          </div>
+        )
+      })}
+    </Section>
+  )
 }
 
 /** The credentials card's shape, shown until the login's details arrive. */
@@ -267,12 +363,29 @@ export function DetailView({
               </Section>
             )}
             <CustomFieldsSection fields={details.customFields ?? []} />
+            {details.passkeys && details.passkeys.length > 0 && (
+              <PasskeysSection
+                passkeys={details.passkeys}
+                editable={details.editable && !trashed && !archived}
+                onRemove={async (credentialId) => {
+                  await requestOrNotify(async () => {
+                    await callBackground("popup.removePasskey", {
+                      ...ids,
+                      credentialId,
+                    })
+                    notify(t("popup.detail.passkeyRemoved"))
+                    reload()
+                  })
+                }}
+              />
+            )}
             <ItemInfoSection
               vault={vault}
               modified={details.modified}
               created={details.created}
               leading={
-                details.hasPasskey && (
+                details.hasPasskey &&
+                !details.passkeys?.length && (
                   <InfoRow label={t("popup.detail.passkey")}>
                     {t("popup.detail.passkeySaved")}
                   </InfoRow>

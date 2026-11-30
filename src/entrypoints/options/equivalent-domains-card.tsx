@@ -11,7 +11,7 @@ import { t } from "@/lib/i18n"
 import {
   formatRegexDomainEntry,
   hostOfSavedUri,
-  normalizeGlobHost,
+  normalizeSharingGlob,
   parseRegexDomainEntry,
   siteDomainOf,
 } from "@/lib/site"
@@ -33,8 +33,7 @@ function parseDomainEntry(raw: string, regexMode: boolean): string | null {
   }
   const regexPattern = parseRegexDomainEntry(trimmed)
   if (regexPattern !== null) return formatRegexDomainEntry(regexPattern)
-  const glob = normalizeGlobHost(trimmed)
-  if (glob !== null) return glob
+  if (/[*?]/.test(trimmed)) return normalizeSharingGlob(trimmed)
   const host = hostOfSavedUri(trimmed)
   return host ? siteDomainOf(host) : null
 }
@@ -65,7 +64,7 @@ function canSaveDomainGroup(entries: readonly string[]): boolean {
   return entries.some(
     (entry) =>
       parseRegexDomainEntry(entry) !== null ||
-      normalizeGlobHost(entry) !== null,
+      normalizeSharingGlob(entry) !== null,
   )
 }
 

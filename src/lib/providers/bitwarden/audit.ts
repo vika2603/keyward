@@ -5,9 +5,11 @@ import {
   isInsecureHttpUri,
   type StrengthScore,
 } from "@/lib/security-check"
+import { siteDomainOf } from "@/lib/site"
 import type { LoginSummary, VaultInfo } from "../types"
 import { valueAt } from "./api"
-import { decryptPassword, type LoginItem } from "./decrypt"
+import { decryptDetails, decryptPassword, type LoginItem } from "./decrypt"
+import { isEditable } from "./item-helpers"
 import type { Vault } from "./vault-cache"
 
 export interface SecurityAuditFinding {
@@ -18,10 +20,29 @@ export interface SecurityAuditFinding {
   changePasswordUrl: string | null
 }
 
+export interface CrossVaultConflictEntry {
+  vault: VaultInfo
+  login: LoginSummary
+  editable: boolean
+  modified?: number
+  passwordModified?: number
+}
+
+export interface CrossVaultConflict {
+  /** Shared registrable domain (e.g. `github.com`). */
+  site: string
+  username: string
+  /** `"mismatch"` when vaults hold different passwords; `"duplicate"` when passwords match. */
+  kind: "mismatch" | "duplicate"
+  /** Sorted newest-modified first so the first entry is the preferred sync source. */
+  entries: CrossVaultConflictEntry[]
+}
+
 export interface SecurityAuditReport {
   weak: SecurityAuditFinding[]
   reused: SecurityAuditFinding[]
   insecureHttp: SecurityAuditFinding[]
+  conflicts: CrossVaultConflict[]
   totalChecked: number
 }
 
@@ -46,6 +67,15 @@ export async function runSecurityAudit(
       vault: VaultInfo
       login: LoginSummary
       changePasswordUrl: string | null
+    }[]
+  >()
+  const byAccountKey = new Map<
+    string,
+    {
+      site: string
+      username: string
+      entry: CrossVaultConflictEntry
+      digest: string
     }[]
   >()
   let totalChecked = 0
@@ -87,6 +117,27 @@ export async function runSecurityAudit(
       const group = byPasswordDigest.get(digest) ?? []
       group.push({ vault: vaultInfo, login: summary, changePasswordUrl })
       byPasswordDigest.set(digest, group)
+
+      const trimmedUser = item.username.trim()
+      if (summary.host && trimmedUser) {
+        const site = siteDomainOf(summary.host)
+        const details = decryptDetails(cipher, vault.keys)
+        const accountKey = `${site}\0${trimmedUser.toLowerCase()}`
+        const accountGroup = byAccountKey.get(accountKey) ?? []
+        accountGroup.push({
+          site,
+          username: trimmedUser,
+          digest,
+          entry: {
+            vault: vaultInfo,
+            login: summary,
+            editable: isEditable(item, cipher),
+            modified: details.modified,
+            passwordModified: details.passwordModified,
+          },
+        })
+        byAccountKey.set(accountKey, accountGroup)
+      }
     }
   }
 
@@ -98,7 +149,35 @@ export async function runSecurityAudit(
     }
   }
 
-  return { weak, reused, insecureHttp, totalChecked }
+  const conflicts: CrossVaultConflict[] = []
+  for (const group of byAccountKey.values()) {
+    const distinctVaults = new Set(group.map((item) => item.entry.vault.id))
+    if (distinctVaults.size < 2) continue
+    const distinctDigests = new Set(group.map((item) => item.digest))
+    const kind: CrossVaultConflict["kind"] =
+      distinctDigests.size > 1 ? "mismatch" : "duplicate"
+    const entries = [...group]
+      .map((item) => item.entry)
+      .sort(
+        (left, right) =>
+          (right.passwordModified ?? right.modified ?? 0) -
+          (left.passwordModified ?? left.modified ?? 0),
+      )
+    const first = group[0]
+    if (!first) continue
+    conflicts.push({
+      site: first.site,
+      username: first.username,
+      kind,
+      entries,
+    })
+  }
+  conflicts.sort((left, right) => {
+    if (left.kind !== right.kind) return left.kind === "mismatch" ? -1 : 1
+    return left.site.localeCompare(right.site)
+  })
+
+  return { weak, reused, insecureHttp, conflicts, totalChecked }
 }
 
 /** Indexes raw Bitwarden ciphers by their string `Id` for O(1) lookups. */

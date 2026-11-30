@@ -1,4 +1,5 @@
 import {
+  ArrowRightLeftIcon,
   CheckCircle2Icon,
   ExternalLinkIcon,
   GlobeLockIcon,
@@ -7,7 +8,9 @@ import {
   ShieldAlertIcon,
 } from "lucide-react"
 import { useState } from "react"
-import { callBackground } from "@/background/api"
+import { type CrossVaultConflict, callBackground } from "@/background/api"
+import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
+import { formatDate } from "@/components/keyward/format"
 import { FADE_IN } from "@/components/keyward/loading"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { SiteIcon } from "@/components/keyward/site-icon"
@@ -145,7 +148,134 @@ function AuditSection({
   )
 }
 
-/** Local security checkup for weak, reused, and HTTP logins, with on-demand HIBP breach checks. */
+function CrossVaultSection({
+  conflicts,
+  onOpen,
+  onSynced,
+}: {
+  conflicts: readonly CrossVaultConflict[]
+  onOpen: (vault: VaultInfo, login: LoginSummary) => void
+  onSynced: () => void
+}) {
+  const [syncingKey, setSyncingKey] = useState<string | null>(null)
+  if (!conflicts.length) return null
+
+  const syncNewer = async (conflict: CrossVaultConflict) => {
+    const newest = conflict.entries[0]
+    if (!newest) return
+    const key = `${conflict.site}:${conflict.username}`
+    setSyncingKey(key)
+    try {
+      for (const target of conflict.entries.slice(1)) {
+        if (!target.editable) continue
+        await callBackground("popup.syncConflict", {
+          sourceVaultId: newest.vault.id,
+          sourceLoginId: newest.login.id,
+          targetVaultId: target.vault.id,
+          targetLoginId: target.login.id,
+        })
+        notify(t("popup.security.synced", { vault: vaultLabel(target.vault) }))
+      }
+      onSynced()
+    } catch (error) {
+      notifyError(error)
+    } finally {
+      setSyncingKey(null)
+    }
+  }
+
+  return (
+    <section className="flex flex-col gap-1.5">
+      <h2 className="px-1 text-xs font-medium text-muted-foreground">
+        {t("popup.security.conflicts")} ({conflicts.length})
+      </h2>
+      <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-2xs">
+        {conflicts.map((conflict) => {
+          const key = `${conflict.site}:${conflict.username}`
+          const canSync =
+            conflict.kind === "mismatch" &&
+            conflict.entries.slice(1).some((entry) => entry.editable)
+          return (
+            <div
+              key={key}
+              className="flex flex-col gap-2 border-t px-2.5 py-2.5 first:border-t-0"
+            >
+              <div className="flex items-center gap-2">
+                <SiteIcon
+                  host={conflict.site}
+                  text={conflict.site}
+                  className="size-6 shrink-0"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-sm font-medium">
+                    {conflict.site}
+                  </div>
+                  <div className="truncate text-xs text-muted-foreground">
+                    {conflict.username}
+                  </div>
+                </div>
+                <span
+                  className={cn(
+                    "shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium",
+                    conflict.kind === "mismatch"
+                      ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
+                      : "bg-muted text-muted-foreground",
+                  )}
+                >
+                  {conflict.kind === "mismatch"
+                    ? t("popup.security.mismatchBadge")
+                    : t("popup.security.duplicateBadge")}
+                </span>
+              </div>
+              <div className="flex flex-col gap-1 pl-8">
+                {conflict.entries.map((entry) => {
+                  const timestamp = entry.passwordModified ?? entry.modified
+                  return (
+                    <button
+                      key={`${entry.vault.id}:${entry.login.id}`}
+                      type="button"
+                      onClick={() => onOpen(entry.vault, entry.login)}
+                      className="flex items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-xs transition-colors hover:bg-muted/70"
+                    >
+                      <BrandIcon
+                        kind={entry.vault.kind}
+                        className="size-3.5 shrink-0"
+                      />
+                      <span className="min-w-0 flex-1 truncate font-medium">
+                        {vaultLabel(entry.vault)}
+                      </span>
+                      {timestamp !== undefined && (
+                        <span className="shrink-0 text-[11px] text-muted-foreground">
+                          {formatDate(timestamp)}
+                        </span>
+                      )}
+                    </button>
+                  )
+                })}
+                {canSync && (
+                  <div className="pt-0.5">
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      disabled={syncingKey !== null}
+                      onClick={() => void syncNewer(conflict)}
+                    >
+                      <ArrowRightLeftIcon />
+                      {t("popup.security.syncNewer")}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
+
+/** Local security checkup for weak, reused, HTTP, and cross-vault conflicting logins. */
 export function SecurityView({
   onBack,
   onOpenLogin,
@@ -153,14 +283,18 @@ export function SecurityView({
   onBack: () => void
   onOpenLogin: (vault: VaultInfo, login: LoginSummary) => void
 }) {
-  const { data: report, error } = useBackgroundQuery(
-    "popup.securityAudit",
-    null,
-    { onError: notifyError },
-  )
+  const {
+    data: report,
+    error,
+    reload,
+  } = useBackgroundQuery("popup.securityAudit", null, { onError: notifyError })
 
+  const conflictCount = report?.conflicts?.length ?? 0
   const totalIssues = report
-    ? report.weak.length + report.reused.length + report.insecureHttp.length
+    ? report.weak.length +
+      report.reused.length +
+      report.insecureHttp.length +
+      conflictCount
     : 0
 
   return (
@@ -176,7 +310,7 @@ export function SecurityView({
         )}
         {report && (
           <div className={cn("flex flex-col gap-3", FADE_IN)}>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               <div className="flex flex-col items-center gap-0.5 rounded-xl border border-border/80 bg-card p-2.5 text-center shadow-2xs">
                 <KeyRoundIcon className="size-4 text-muted-foreground" />
                 <span className="text-base font-semibold tabular-nums">
@@ -204,6 +338,15 @@ export function SecurityView({
                   {t("popup.security.insecureHttp")}
                 </span>
               </div>
+              <div className="flex flex-col items-center gap-0.5 rounded-xl border border-border/80 bg-card p-2.5 text-center shadow-2xs">
+                <ArrowRightLeftIcon className="size-4 text-muted-foreground" />
+                <span className="text-base font-semibold tabular-nums">
+                  {conflictCount}
+                </span>
+                <span className="text-[11px] text-muted-foreground">
+                  {t("popup.security.conflicts")}
+                </span>
+              </div>
             </div>
             <p className="px-1 text-xs text-muted-foreground">
               {t("popup.security.hibpHint")}
@@ -222,6 +365,11 @@ export function SecurityView({
               </div>
             ) : (
               <>
+                <CrossVaultSection
+                  conflicts={report.conflicts ?? []}
+                  onOpen={onOpenLogin}
+                  onSynced={reload}
+                />
                 <AuditSection
                   title={t("popup.security.weak")}
                   findings={report.weak}
