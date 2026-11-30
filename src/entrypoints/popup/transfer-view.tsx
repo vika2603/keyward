@@ -307,15 +307,21 @@ export function TransferView({
           <Button type="button" variant="outline" onClick={onBack}>
             {t("popup.edit.cancel")}
           </Button>
-          <Button type="submit" disabled={!selected || busy}>
+          <Button
+            type="submit"
+            disabled={!selected || busy}
+            className="min-w-0 shrink"
+          >
             <ArrowRightLeftIcon />
-            {selected
-              ? submitActionLabel(
-                  selected,
-                  effectiveConflict,
-                  move && canMoveNow,
-                )
-              : t("popup.transfer.title")}
+            <span className="truncate">
+              {selected
+                ? submitActionLabel(
+                    selected,
+                    effectiveConflict,
+                    move && canMoveNow,
+                  )
+                : t("popup.transfer.title")}
+            </span>
           </Button>
         </div>
       </form>
@@ -479,9 +485,13 @@ export function TransferNoteView({
           <Button type="button" variant="outline" onClick={onBack}>
             {t("popup.edit.cancel")}
           </Button>
-          <Button type="submit" disabled={!selected || busy}>
+          <Button
+            type="submit"
+            disabled={!selected || busy}
+            className="min-w-0 shrink"
+          >
             <ArrowRightLeftIcon />
-            {noteSubmitLabel(selected, move)}
+            <span className="truncate">{noteSubmitLabel(selected, move)}</span>
           </Button>
         </div>
       </form>
