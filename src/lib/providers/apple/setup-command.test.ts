@@ -61,9 +61,11 @@ describe.runIf(HAS_MAC_HELPER)("scripts/setup.sh on macOS", () => {
 
   afterEach(() => {
     for (const home of tempHomes.splice(0)) {
-      // Restore permissions in case a test locked a folder to exercise Brave's fallback.
+      // Restore permissions in case a test locked a folder to exercise fallback or listing guards.
       const googleDir = supportPath(home, "Google")
       if (existsSync(googleDir)) chmodSync(googleDir, 0o755)
+      const chromeDir = supportPath(home, "Google/Chrome")
+      if (existsSync(chromeDir)) chmodSync(chromeDir, 0o755)
       rmSync(home, { recursive: true, force: true })
     }
   })
@@ -226,5 +228,36 @@ describe.runIf(HAS_MAC_HELPER)("scripts/setup.sh on macOS", () => {
     const removedOption = runScript(home, ["--browser", "chrome"])
     expect(removedOption.status).not.toBe(0)
     expect(removedOption.stderr).toContain("Unknown option: --browser")
+  })
+
+  it("detects Chrome even when directory globbing is disabled or parent listing is blocked", () => {
+    const home = makeHome()
+    const chromeDir = supportPath(home, "Google/Chrome")
+    mkdirSync(join(chromeDir, "Default"), { recursive: true })
+    mkdirSync(join(chromeDir, "NativeMessagingHosts"), { recursive: true })
+
+    // BASH_ENV enabling noglob (set -f) must not make browser_installed miss Chrome.
+    const bashEnv = join(home, "bashenv")
+    writeFileSync(bashEnv, "set -f\n")
+    const noglob = spawnSync("/bin/bash", [SCRIPT], {
+      env: { ...process.env, HOME: home, BASH_ENV: bashEnv },
+      encoding: "utf8",
+    })
+    expect(noglob.status).toBe(0)
+    expect(existsSync(join(chromeDir, "NativeMessagingHosts", MANIFEST))).toBe(
+      true,
+    )
+
+    // Execute-only parent directory (stat works on Default, opendir/glob fails) must still detect Chrome.
+    rmSync(join(chromeDir, "NativeMessagingHosts", MANIFEST))
+    chmodSync(chromeDir, 0o111)
+    const noList = spawnSync("/bin/bash", [SCRIPT], {
+      env: { ...process.env, HOME: home },
+      encoding: "utf8",
+    })
+    expect(noList.status).toBe(0)
+    expect(existsSync(join(chromeDir, "NativeMessagingHosts", MANIFEST))).toBe(
+      true,
+    )
   })
 })

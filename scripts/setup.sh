@@ -18,6 +18,8 @@
 # that option instead of scanning installed browsers.
 
 set -eu
+set +f
+unset GLOBIGNORE
 
 # The host name Keyward connects to; src/lib/providers/apple/helper-port.ts names it as well.
 HOST=keyward.passwords
@@ -79,6 +81,9 @@ helper_path() {
 # (which another browser's setup may have created, e.g. Google/Chrome for Brave or ego lite).
 browser_installed() {
   [ -d "$1" ] || return 1
+  if [ -f "$1/Local State" ] || [ -d "$1/Default" ]; then
+    return 0
+  fi
   for entry in "$1"/* "$1"/.[!.]*; do
     [ -e "$entry" ] || continue
     case "${entry##*/}" in
