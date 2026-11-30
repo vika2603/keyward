@@ -522,6 +522,23 @@ describe("a one-time code", () => {
     ).toEqual(["1", "2", "3", "4", "5", "6"])
   })
 
+  it("split over square boxes with no one-character limit counts as one code", () => {
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(10, 10, 48, 48),
+    )
+    document.body.innerHTML = `<form>${Array.from(
+      { length: 6 },
+      (_, index) =>
+        `<input name="digit-${index}" autocomplete="one-time-code" inputmode="numeric">`,
+    ).join("")}</form>`
+    expect(names(scan().code)).toEqual(new Set(["digit-0"]))
+    expect(codeBoxes(field("digit-3"))).toHaveLength(6)
+    fillCodeField(field("digit-0"), "123456")
+    expect(
+      [...document.querySelectorAll("input")].map((box) => box.value),
+    ).toEqual(["1", "2", "3", "4", "5", "6"])
+  })
+
   it("goes whole into a single field", () => {
     document.body.innerHTML = `
       <form>

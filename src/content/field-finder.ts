@@ -53,6 +53,8 @@ const TYPED_TYPES = new Set(["text", "email", "tel", "number", "search", "url"])
 const MAX_FIELDS_BESIDE_USERNAME = 3
 /** More points than a sign-up button alone gives, which a form needs to overrule a page's mark. */
 const CLEAR_SIGN_UP_POINTS = 3
+/** The widest a box for one character of a code is drawn, relative to its height. */
+const MAX_BOX_ASPECT_RATIO = 1.5
 
 /** Zero-area clip-path shapes pages or clickjackers use to hide inputs while keeping layout size. */
 const ZERO_CLIP_PATH =
@@ -425,16 +427,29 @@ export class FieldIndex {
    * just `field`.
    */
   codeBoxes(field: HTMLInputElement): HTMLInputElement[] {
-    if (field.maxLength !== 1) return [field]
+    if (!isCharacterBox(field)) return [field]
     const inputs = this.inputs(this.scope(field))
     const index = inputs.indexOf(field)
     if (index < 0) return [field]
     let start = index
-    while (start > 0 && inputs[start - 1]?.maxLength === 1) start--
+    while (start > 0 && isCharacterBox(inputs[start - 1])) start--
     let end = index
-    while (end + 1 < inputs.length && inputs[end + 1]?.maxLength === 1) end++
+    while (end + 1 < inputs.length && isCharacterBox(inputs[end + 1])) end++
     return inputs.slice(start, end + 1)
   }
+}
+
+/**
+ * Whether an input is one box of a code split over one-character boxes. Some pages leave
+ * `maxlength` off such boxes, so a typed box drawn about as wide as it is tall counts too; text
+ * fields are drawn much wider than they are tall.
+ */
+function isCharacterBox(input: HTMLInputElement | undefined): boolean {
+  if (!input) return false
+  if (input.maxLength === 1) return true
+  if (!TYPED_TYPES.has(input.type)) return false
+  const rect = input.getBoundingClientRect()
+  return rect.height > 0 && rect.width <= rect.height * MAX_BOX_ASPECT_RATIO
 }
 
 /** The page's login, new-password and code fields, found in one pass over the page. */
