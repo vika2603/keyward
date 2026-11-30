@@ -27,8 +27,8 @@ Save
 • Suggests a strong password in sign-up and change-password forms.
 
 Generate & Check
-• Generates passwords, passphrases, usernames and forwarded email aliases (SimpleLogin, Addy.io, Fastmail, Firefox Relay, DuckDuckGo and ForwardEmail), keeping recent history locally across restarts.
-• Local password strength scoring, vault security checkup and optional on-demand breach checks via Have I Been Pwned (k-anonymity).
+• Generates passwords, passphrases, usernames and forwarded email aliases, keeping recent history locally across restarts.
+• Local password strength scoring, vault security checkup and optional on-demand breach checks using k-anonymity.
 
 Your vaults
 • Passwords (macOS 14 or later): run the one-time setup command that Keyward shows, then enter the code your Mac displays. Keyward talks to the Passwords helper that comes with macOS, and nothing goes over the network.
@@ -56,8 +56,8 @@ Keyward 用你已经在用的密码库填充、生成和保存密码：Mac 上�
 • 在注册和修改密码的表单里建议强密码。
 
 生成与体检
-• 生成密码、密码短语、用户名和转发邮箱别名（支持 SimpleLogin、Addy.io、Fastmail、Firefox Relay、DuckDuckGo 和 ForwardEmail），并在本地保留最近的生成历史。
-• 本地密码强度评分、密码库安全体检，以及按需触发的泄露检测（基于 Have I Been Pwned 的 k-匿名机制）。
+• 生成密码、密码短语、用户名和转发邮箱别名，并在本地保留最近的生成历史。
+• 本地密码强度评分、密码库安全体检，以及按需触发的 k-匿名泄露检测。
 
 密码库
 • Passwords（macOS 14 及以上）：运行一次 Keyward 显示的设置命令，再输入 Mac 上显示的验证码。Keyward 与 macOS 自带的 Passwords 助手通信，数据不经过网络。
