@@ -9,7 +9,7 @@ Keyward is a browser extension that fills, generates and saves passwords with th
 Keyward reads logins, verification codes and secure notes from the vaults you connect, and writes to them only when you save, edit or delete an item.
 
 - **Passwords.** Keyward exchanges data with the Passwords helper that comes with macOS, on your Mac, through the browser's native messaging. It sends none of this data over the network.
-- **Bitwarden.** Keyward signs in to the server you choose (bitwarden.com, bitwarden.eu or a self-hosted server) with your email address and master password. It downloads your encrypted vault and decrypts it on your device; items you save or change are encrypted on your device before they are sent to that server. The server's handling of your data is governed by Bitwarden's privacy policy or, for a self-hosted server, by its operator.
+- **Bitwarden.** Keyward signs in to the server you choose (bitwarden.com, bitwarden.eu or a self-hosted server) with your email address and master password, or with a passkey set up for the account. Keyward asks for a passkey, including one used for two-step login, in a small window of that server's web vault and sends the passkey's response to that server; the key a passkey provides for decrypting the vault stays on your device. Keyward downloads your encrypted vault and decrypts it on your device; items you save or change are encrypted on your device before they are sent to that server. The server's handling of your data is governed by Bitwarden's privacy policy or, for a self-hosted server, by its operator.
 
 ## Web pages
 
@@ -20,7 +20,7 @@ To find sign-in and sign-up forms and to offer the matching logins, Keyward read
 Keyward keeps the following in the browser's extension storage on your device:
 
 - Your settings, including any per-site rules you add.
-- For each Bitwarden account: the email address, the server address, the name you gave it, the encrypted vault sync payload (for offline unlock), and the account key and sign-in token in encrypted form, which can be used only with your master password. Also a random device identifier that Bitwarden servers require.
+- For each Bitwarden account: the email address, the server address, the name you gave it, the encrypted vault sync payload (for offline unlock), and the account key and sign-in token in encrypted form, which can be used only with your master password or a passkey set up to unlock that account. Also a random device identifier that Bitwarden servers require.
 - Your generator options.
 - The generator history: the 200 passwords, passphrases and usernames generated most recently, each with the site it was generated on and the time. It is stored unencrypted, so that a password generated but not yet saved to a vault outlasts a browser restart, and kept until you clear it in the generator or remove the extension.
 - If you use forwarded email aliases while signed in to Bitwarden: the API key, domain and server address you enter for each forwarding service, encrypted with that account's key so they can be read only while it is unlocked, and removed when you sign out.
