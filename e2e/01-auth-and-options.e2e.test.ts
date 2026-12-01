@@ -127,7 +127,9 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
         },
       ],
     })
-    await extension.seedBitwarden({ server: bitwarden })
+    const longVaultName =
+      "someone@example.test · vault.long-self-hosted-name.ts.net"
+    await extension.seedBitwarden({ server: bitwarden, name: longVaultName })
 
     const options = await extension.openExtensionPage("options.html")
     options.setDefaultTimeout(5000)
@@ -135,6 +137,22 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
     // Add a site rule disabling Keyward on localhost.
     await options.getByRole("link", { name: "Site rules" }).click()
     await options.getByRole("button", { name: "Add rule" }).click()
+
+    // A long vault name in the save targets must not widen the form past the dialog.
+    await options.getByText(longVaultName).waitFor({ state: "visible" })
+    const dialogBox = await options
+      .locator("[data-slot=dialog-content]")
+      .boundingBox()
+    const formBox = await options
+      .locator("[data-slot=dialog-content] form")
+      .boundingBox()
+    expect(dialogBox).not.toBeNull()
+    expect(formBox).not.toBeNull()
+    if (dialogBox && formBox)
+      expect(formBox.x + formBox.width).toBeLessThanOrEqual(
+        dialogBox.x + dialogBox.width,
+      )
+
     await options.getByLabel("Website").fill("localhost")
     await options.getByRole("combobox", { name: "Behavior" }).click()
     await options
