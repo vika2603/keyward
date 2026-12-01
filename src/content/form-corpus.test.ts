@@ -62,9 +62,9 @@ const FLOORS = {
 /** Scores of false detection, where lower is better, with their ceilings. */
 const CEILINGS = {
   /** Typed fields of other data, or without a label, taken for a login, new password or code field. */
-  otherFields: 64,
+  otherFields: 51,
   /** Pages without a login, password or code field that still get the field icon. */
-  pagesWithoutLogins: 3,
+  pagesWithoutLogins: 2,
   /** Current passwords taken for new ones, which a suggested password would overwrite. */
   currentAsNew: 1,
 }

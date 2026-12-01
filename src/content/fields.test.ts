@@ -484,6 +484,14 @@ describe("the first step of a two-step sign-in", () => {
     expect(names(scan().login)).toEqual(new Set(["identifier"]))
   })
 
+  it("offers logins on a lone field only when its names call it a login identifier", () => {
+    document.body.innerHTML = `
+      <div><input name="q" placeholder="Accounts" autocomplete="off"></div>
+      <form><input name="account" placeholder="Account"><button>Next</button></form>
+      <form><input name="username" placeholder="Username"><button>Next</button></form>`
+    expect(names(scan().login)).toEqual(new Set(["username"]))
+  })
+
   it("fills only the username", () => {
     expect(fillTargets(field("identifier"))).toEqual({
       username: field("identifier"),

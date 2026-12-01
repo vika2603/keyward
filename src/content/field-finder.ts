@@ -15,6 +15,7 @@ import {
   NAME_PART_HINT,
   namesConfirmation,
   namesCurrentPassword,
+  namesLoginIdentifier,
   namesNewPassword,
   suggestsOnlyPhone,
 } from "./field-hints"
@@ -181,13 +182,15 @@ function nearForgotPassword(password: HTMLInputElement): boolean {
 }
 
 /**
- * Whether a lone field that only looks like a phone number belongs to a sign-in: checkout,
- * contact and sign-up forms ask for a phone too, so the buttons that go with it must include one
- * to sign in. A field with no buttons near counts, as nothing tells it apart.
+ * Whether a field that looks like a username, with no password field beside it, starts a login: it
+ * says it takes a login identifier, or it only looks like a phone number and a button near it signs
+ * in. Checkout, contact and sign-up forms ask for a phone too.
  */
-function phoneSignsIn(field: HTMLInputElement): boolean {
+function loneFieldSignsIn(field: HTMLInputElement): boolean {
+  if (namesLoginIdentifier(field)) return true
+  if (!suggestsOnlyPhone(field)) return false
   const group = buttonGroupOf(field)
-  if (!group) return true
+  if (!group) return false
   return controlLabels(group, BUTTONS).some((label) =>
     SIGN_IN_LABEL.test(label),
   )
@@ -375,7 +378,7 @@ export class FieldIndex {
           this.isEffectivePassword(field),
         ) &&
         !this.inLongerForm(input) &&
-        (!suggestsOnlyPhone(input) || phoneSignsIn(input))
+        loneFieldSignsIn(input)
       ) {
         fields.add(input)
       }

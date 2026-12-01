@@ -4,6 +4,9 @@ const TEXT_TYPES = new Set(["text", "email", "tel", ""])
 /** Words of a field for an account name or email; a phone number is told apart by `PHONE_HINT`. */
 const ACCOUNT_HINT =
   /user|email|e-mail|login|account|identifier|账号|帳號|用户|邮箱|邮件|郵件/i
+/** Words of `ACCOUNT_HINT` that name a login identifier itself, matched against `hintWords`. */
+const LOGIN_IDENTIFIER_HINT =
+  /user ?name|user ?id|login|identifier|e ?mail|用户名|用戶名|登录名|登入名|账号名|帐号名|帳號名|邮箱|郵箱/i
 const PHONE_HINT = /phone|mobile|手机/i
 /** "address" counts as a postal address unless it follows "mail", as in "Email address" and "mailAddress". */
 const EXCLUDED_HINT =
@@ -252,6 +255,17 @@ export function looksLikeUsername(input: HTMLInputElement): boolean {
   return (
     input.type === "email" || ACCOUNT_HINT.test(text) || PHONE_HINT.test(text)
   )
+}
+
+/**
+ * Whether a field says it takes a login identifier, which a field with no password beside it must:
+ * the page marks it for a username or email, gives it the email type, or names it a username, user
+ * ID, login or email. Broader words such as "account" and "user" also name filters, lists and
+ * settings.
+ */
+export function namesLoginIdentifier(input: HTMLInputElement): boolean {
+  if (marksUsername(input) || input.type === "email") return true
+  return LOGIN_IDENTIFIER_HINT.test(hintWords(input))
 }
 
 /** Whether a field that looks like a username does so only as a phone number, which other forms ask for too. */
