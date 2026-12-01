@@ -505,7 +505,7 @@ function BatchMigrateDialog({
                   setConflict(value)
               }}
             >
-              <TabsList className="grid w-full grid-cols-3">
+              <TabsList className="w-full">
                 <TabsTrigger value="skip" disabled={busy}>
                   {t("options.vaults.migrate.skip")}
                 </TabsTrigger>

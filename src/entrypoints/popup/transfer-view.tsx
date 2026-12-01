@@ -214,7 +214,7 @@ export function TransferView({
                           setConflict(value)
                       }}
                     >
-                      <TabsList className="grid w-full grid-cols-2">
+                      <TabsList className="w-full">
                         <TabsTrigger value="update" disabled={busy}>
                           {t("popup.transfer.existingUpdate")}
                         </TabsTrigger>
