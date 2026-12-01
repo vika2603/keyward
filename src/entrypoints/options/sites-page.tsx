@@ -35,6 +35,7 @@ import type {
   SiteRule,
 } from "@/lib/settings"
 import { hostOfSavedUri, normalizeGlobHost } from "@/lib/site"
+import { cn } from "@/lib/utils"
 import {
   EquivalentDomainsCard,
   type EquivalentDomainsEditing,
@@ -200,12 +201,13 @@ export function SitesPage() {
                     !rule.isRegex && normalizeGlobHost(rule.host) !== null
                   return (
                     <TableRow key={rule.id}>
-                      <TableCell className="px-4">
+                      <TableCell className="px-4 whitespace-normal">
                         <span className="inline-flex items-center gap-1.5">
                           <span
-                            className={
-                              rule.isRegex || isGlob ? "font-mono text-xs" : ""
-                            }
+                            className={cn(
+                              "break-all",
+                              (rule.isRegex || isGlob) && "font-mono text-xs",
+                            )}
                           >
                             {rule.host}
                           </span>
@@ -225,7 +227,7 @@ export function SitesPage() {
                       <TableCell className="px-4">
                         {nameOf(providerNames(), rule.provider)}
                       </TableCell>
-                      <TableCell className="px-4">
+                      <TableCell className="px-4 whitespace-normal">
                         <div className="flex flex-col">
                           <span>{nameOf(behaviorNames(), rule.behavior)}</span>
                           {rule.saveTargets && rule.saveTargets.length > 0 && (
