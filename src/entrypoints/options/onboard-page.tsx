@@ -1,4 +1,4 @@
-import { ChevronLeftIcon } from "lucide-react"
+import { ChevronLeftIcon, KeyRoundIcon } from "lucide-react"
 import { useEffect, useId, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
 import { BrandIcon } from "@/components/keyward/brand-icon"
@@ -260,6 +260,8 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
   }
 
   const server = serverAddressOf(serverChoice, selfHosted)
+  const endpoints =
+    serverChoice === "selfHosted" ? selfHosted.endpoints : undefined
   return (
     <form
       className="flex flex-col gap-4"
@@ -268,8 +270,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
         void run(async () => {
           const outcome = await callBackground("bitwarden.signIn", {
             server,
-            endpoints:
-              serverChoice === "selfHosted" ? selfHosted.endpoints : undefined,
+            endpoints,
             email,
             password,
           })
@@ -321,6 +322,25 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
         {busy
           ? t("options.onboard.signIn.busy")
           : t("options.onboard.signIn.submit")}
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        className="w-full"
+        disabled={busy || (serverChoice === "selfHosted" && !server)}
+        onClick={() =>
+          void run(async () => {
+            await callBackground("bitwarden.signInWithPasskey", {
+              server,
+              endpoints,
+            })
+            await lastServerItem.setValue(server)
+            onSignedIn()
+          })
+        }
+      >
+        <KeyRoundIcon />
+        {t("options.onboard.signIn.passkey")}
       </Button>
       <ServerPicker
         choice={serverChoice}

@@ -20,5 +20,7 @@ export const MAX_COPIED_TEXT_LENGTH = 8192
 /** A two-step login's code, from an authenticator, an email or a security key. */
 export const MAX_SECOND_STEP_CODE_LENGTH = 128
 export const MAX_ACCOUNT_NAME_LENGTH = 100
+/** A part of a passkey sign-in: the server's challenge token or a base64url part of the assertion. */
+export const MAX_PASSKEY_PART_LENGTH = 8192
 export const MAX_WEBSITES = 50
 export const MAX_CUSTOM_FIELDS = 100

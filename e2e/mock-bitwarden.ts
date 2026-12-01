@@ -7,7 +7,7 @@ import {
   masterKeySalt,
   masterPasswordHash,
   pureCryptoAdapter,
-  stretchMasterKey,
+  stretchKey,
 } from "@/lib/providers/bitwarden/crypto"
 
 const sdk = createRequire(import.meta.url)(
@@ -24,6 +24,16 @@ export interface MockBitwardenState {
   revisionDate: number
   syncCount: number
   revisionDateChecks: number
+  /** The origins of the passkey sign-ins the server received, from their client data. */
+  passkeyOrigins: string[]
+}
+
+/** A passkey the account set up for signing in and unlocking, as the test made it. */
+export interface MockSignInPasskey {
+  /** The credential ID in base64url, as the browser's `credential.id`. */
+  credentialId: string
+  /** The passkey's PRF output for Bitwarden's sign-in salt. */
+  prfOutput: Uint8Array<ArrayBuffer>
 }
 
 export interface MockBitwardenServer {
@@ -36,6 +46,13 @@ export interface MockBitwardenServer {
   encrypt: (text: string) => string | null
   decrypt: (value: unknown) => string
   encryptPasskey: (passkey: StoredPasskey) => Record<string, unknown>
+  /** Sets up a passkey to sign in with; the assertion options name `localhost` as the relying party. */
+  registerSignInPasskey: (passkey: MockSignInPasskey) => Promise<void>
+  /**
+   * Keeps the web vault page at `/` loading until the returned function is called, so a test can
+   * prepare the window Keyward opens before Keyward asks it for a passkey.
+   */
+  holdVaultPage: () => () => void
   state: MockBitwardenState
   reset: (seed?: {
     ciphers?: Record<string, unknown>[]
@@ -45,12 +62,12 @@ export interface MockBitwardenServer {
   close: () => Promise<void>
 }
 
-function makeJwt(userId: string): string {
+function makeJwt(userId: string, email: string): string {
   const header = new TextEncoder()
     .encode(JSON.stringify({ alg: "none", typ: "JWT" }))
     .toBase64({ alphabet: "base64url", omitPadding: true })
   const payload = new TextEncoder()
-    .encode(JSON.stringify({ sub: userId }))
+    .encode(JSON.stringify({ sub: userId, email }))
     .toBase64({ alphabet: "base64url", omitPadding: true })
   return `${header}.${payload}.mock`
 }
@@ -154,9 +171,9 @@ export async function startMockBitwarden(options?: {
   const salt = masterKeySalt(email, null)
   const masterKey = vaultCrypto.deriveMasterKey(masterPassword, salt, kdf)
   const expectedHash = await masterPasswordHash(masterKey, masterPassword)
-  const stretched = await stretchMasterKey(masterKey)
+  const stretched = await stretchKey(masterKey)
   const wrappedUserKey = sdk.wrap_symmetric_key(userKey, stretched)
-  const accessToken = makeJwt(userId)
+  const accessToken = makeJwt(userId, email)
 
   const encrypt = (text: string): string | null =>
     text ? sdk.symmetric_encrypt_string(text, userKey) : null
@@ -190,6 +207,39 @@ export async function startMockBitwarden(options?: {
     revisionDate: Date.now(),
     syncCount: 0,
     revisionDateChecks: 0,
+    passkeyOrigins: [],
+  }
+  let signInPasskey: {
+    credentialId: string
+    prfOption: Record<string, unknown>
+  } | null = null
+  const passkeyChallenges = new Set<string>()
+  let vaultPageHeld = Promise.resolve()
+  const holdVaultPage = () => {
+    let release = () => {}
+    vaultPageHeld = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    return release
+  }
+
+  const registerSignInPasskey = async (passkey: MockSignInPasskey) => {
+    const privateKey = sdk.rsa_generate_keypair()
+    signInPasskey = {
+      credentialId: passkey.credentialId,
+      prfOption: {
+        EncryptedPrivateKey: sdk.wrap_decapsulation_key(
+          privateKey,
+          await stretchKey(passkey.prfOutput),
+        ),
+        EncryptedUserKey: sdk.encapsulate_key_unsigned(
+          userKey,
+          sdk.rsa_extract_public_key(privateKey),
+        ),
+        CredentialId: passkey.credentialId,
+        Transports: [],
+      },
+    }
   }
   let nextCipherSeq = 1
   let nextFolderSeq = 1
@@ -207,9 +257,48 @@ export async function startMockBitwarden(options?: {
     response.end(JSON.stringify(payload))
   }
 
+  /** Checks a passkey sign-in the way the real server does, short of the signature. */
+  const acceptPasskeySignIn = (form: URLSearchParams) => {
+    const challenge = form.get("token") ?? ""
+    if (!passkeyChallenges.delete(challenge) || !signInPasskey) return null
+    const deviceResponse = JSON.parse(form.get("deviceResponse") ?? "null")
+    const clientData = JSON.parse(
+      new TextDecoder().decode(
+        Uint8Array.fromBase64(deviceResponse?.response?.clientDataJSON ?? "", {
+          alphabet: "base64url",
+        }),
+      ),
+    )
+    state.passkeyOrigins.push(String(clientData.origin))
+    const isAssertion =
+      deviceResponse.type === "public-key" &&
+      deviceResponse.id === signInPasskey.credentialId &&
+      typeof deviceResponse.response.authenticatorData === "string" &&
+      typeof deviceResponse.response.signature === "string" &&
+      Object.keys(deviceResponse.extensions ?? {}).length === 0 &&
+      clientData.type === "webauthn.get" &&
+      clientData.challenge === challenge
+    return isAssertion ? signInPasskey : null
+  }
+
   const server = http.createServer(async (request, response) => {
     const method = request.method ?? "GET"
     const pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname
+
+    if (pathname === "/" && method === "GET") {
+      response.writeHead(200, { "Content-Type": "text/html" })
+      response.end(
+        '<!doctype html><title>Mock web vault</title><img src="/vault-page-hold" alt="">',
+      )
+      return
+    }
+
+    if (pathname === "/vault-page-hold" && method === "GET") {
+      await vaultPageHeld
+      response.writeHead(204)
+      response.end()
+      return
+    }
 
     if (pathname === "/identity/accounts/prelogin" && method === "POST") {
       return sendJson(response, 200, {
@@ -218,9 +307,56 @@ export async function startMockBitwarden(options?: {
       })
     }
 
+    if (
+      pathname === "/identity/accounts/webauthn/assertion-options" &&
+      method === "GET"
+    ) {
+      const challenge = crypto
+        .getRandomValues(new Uint8Array(16))
+        .toBase64({ alphabet: "base64url", omitPadding: true })
+      passkeyChallenges.add(challenge)
+      return sendJson(response, 200, {
+        options: {
+          challenge,
+          rpId: "localhost",
+          timeout: 60000,
+          allowCredentials: [],
+          userVerification: "required",
+          hints: [],
+        },
+        token: challenge,
+        object: "webAuthnLoginAssertionOptions",
+      })
+    }
+
     if (pathname === "/identity/connect/token" && method === "POST") {
       const form = new URLSearchParams(await readBody(request))
       const grantType = form.get("grant_type")
+      if (grantType === "webauthn") {
+        const passkeyLogin = acceptPasskeySignIn(form)
+        if (!passkeyLogin) {
+          return sendJson(response, 400, {
+            error: "invalid_grant",
+            ErrorModel: { Message: "Invalid credential." },
+          })
+        }
+        return sendJson(response, 200, {
+          access_token: accessToken,
+          expires_in: 3600,
+          token_type: "Bearer",
+          refresh_token: "mock-refresh-token",
+          Key: wrappedUserKey,
+          UserDecryptionOptions: {
+            HasMasterPassword: true,
+            MasterPasswordUnlock: {
+              Kdf: { KdfType: kdf.type, Iterations: kdf.iterations },
+              MasterKeyEncryptedUserKey: wrappedUserKey,
+              Salt: salt,
+            },
+            WebAuthnPrfOption: passkeyLogin.prfOption,
+          },
+        })
+      }
       if (grantType === "password") {
         const sentEmail = (form.get("username") ?? "").trim().toLowerCase()
         const sentHash = form.get("password") ?? ""
@@ -261,6 +397,9 @@ export async function startMockBitwarden(options?: {
         Domains: {
           EquivalentDomains: state.equivalentDomains,
           GlobalEquivalentDomains: [],
+        },
+        UserDecryption: {
+          WebAuthnPrfOptions: signInPasskey ? [signInPasskey.prfOption] : [],
         },
       })
     }
@@ -410,6 +549,8 @@ export async function startMockBitwarden(options?: {
     encrypt,
     decrypt,
     encryptPasskey,
+    registerSignInPasskey,
+    holdVaultPage,
     state,
     reset(seed) {
       state.ciphers = seed?.ciphers ? [...seed.ciphers] : []
@@ -420,6 +561,7 @@ export async function startMockBitwarden(options?: {
       state.syncCount = 0
       state.revisionDateChecks = 0
       state.revisionDate = Date.now()
+      state.passkeyOrigins = []
     },
     close: () =>
       new Promise<void>((resolve) => {

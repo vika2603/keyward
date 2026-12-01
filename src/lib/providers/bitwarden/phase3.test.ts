@@ -8,7 +8,7 @@ import {
   saveSync,
 } from "./account-store"
 import { BitwardenProvider } from "./bitwarden-provider"
-import { KdfType, stretchMasterKey } from "./crypto"
+import { KdfType, stretchKey } from "./crypto"
 import { decryptEquivalentDomains, textMatchesQuery } from "./decrypt"
 import { sdk, testVaultCrypto } from "./test-sdk"
 import { vaultIdOf } from "./vault-id"
@@ -25,7 +25,7 @@ const userKey = sdk.make_user_key_aes256_cbc_hmac()
 const enc = (text: string) => sdk.symmetric_encrypt_string(text, userKey)
 
 async function seedAccount() {
-  const stretched = await stretchMasterKey(masterKey)
+  const stretched = await stretchKey(masterKey)
   const wrappedUserKey = sdk.symmetric_encrypt_bytes(userKey, stretched)
   await saveAccount({
     id: ACCOUNT_ID,

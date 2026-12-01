@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
   KdfType,
   masterKeySalt,
-  stretchMasterKey,
+  stretchKey,
   WrongPasswordError,
 } from "./crypto"
 import {
@@ -46,7 +46,7 @@ describe("master password unlock", () => {
       masterKeySalt(email, null),
       kdf,
     )
-    return crypto.unwrapUserKey(wrapped, await stretchMasterKey(masterKey))
+    return crypto.unwrapUserKey(wrapped, await stretchKey(masterKey))
   }
 
   it("recovers the user key with the right password", async () => {

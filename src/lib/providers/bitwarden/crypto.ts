@@ -23,7 +23,7 @@ export interface VaultCrypto {
     salt: string,
     kdf: KdfConfig,
   ): Uint8Array<ArrayBuffer>
-  /** Decrypts the account's user key with the stretched master key (see {@link stretchMasterKey}). */
+  /** Decrypts the account's user key with the stretched master key (see {@link stretchKey}). */
   unwrapUserKey(
     wrappedUserKey: string,
     stretchedMasterKey: Uint8Array,
@@ -112,15 +112,15 @@ async function hmacSha256(
 }
 
 /**
- * Expands the master key into the 64-byte encryption and MAC key that wraps the user key: one
- * HKDF-Expand block each for "enc" and "mac". WebCrypto's HKDF always runs the extract step first,
- * so the expand step is written out.
+ * Expands a 32-byte key, the master key or a passkey's PRF output, into the 64-byte encryption and
+ * MAC key it wraps keys with: one HKDF-Expand block each for "enc" and "mac". WebCrypto's HKDF
+ * always runs the extract step first, so the expand step is written out.
  */
-export async function stretchMasterKey(
-  masterKey: Uint8Array<ArrayBuffer>,
+export async function stretchKey(
+  key: Uint8Array<ArrayBuffer>,
 ): Promise<Uint8Array<ArrayBuffer>> {
   const block = (info: string) =>
-    hmacSha256(masterKey, new Uint8Array([...encoder.encode(info), 1]))
+    hmacSha256(key, new Uint8Array([...encoder.encode(info), 1]))
   const [enc, mac] = await Promise.all([block("enc"), block("mac")])
   const out = new Uint8Array(64)
   out.set(enc)

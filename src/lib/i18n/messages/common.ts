@@ -58,6 +58,12 @@ export const en = {
   "error.bitwarden.reprompt":
     "This item asks for the master password again. Open it in the Keyward popup and enter the master password; it can then be used for 5 minutes.",
   "error.bitwarden.noData": "Nothing has been synced yet. Try again shortly.",
+  "error.bitwarden.passkeyRejected":
+    "The server did not accept the passkey sign-in. Try again; if it keeps failing, the server may not allow passkey sign-ins from this extension.",
+  "error.bitwarden.passkeyNoEncryption":
+    'This passkey can\'t unlock the vault. Turn on "Use for vault encryption" for it in the Bitwarden web app, or use the master password.',
+  "error.bitwarden.noMasterPassword":
+    "Keyward unlocks accounts with their master password, and this account has none.",
   "error.bitwarden.api": "The server returned an error: {message}",
   "error.other": "Something went wrong: {message}",
   "pairing.wrongCodeRestarted":
@@ -78,6 +84,7 @@ export const en = {
   "unlock.enterPassword": "Enter the master password.",
   "unlock.unlock": "Unlock",
   "unlock.busy": "Unlocking…",
+  "unlock.passkey": "Unlock with a passkey",
   "unlock.alreadyUnlocked":
     "This account is unlocked. Choosing another account doesn't lock it again.",
 } as const
@@ -139,6 +146,12 @@ export const zhCN: Record<keyof typeof en, string> = {
   "error.bitwarden.reprompt":
     "这个条目设置了重新询问主密码。请在 Keyward 弹窗里打开它并输入主密码，之后 5 分钟内可以使用。",
   "error.bitwarden.noData": "还没有同步到数据，请稍后重试。",
+  "error.bitwarden.passkeyRejected":
+    "服务器没有接受这次通行密钥登录。请重试；如果一直失败，可能是服务器不允许这个插件用通行密钥登录。",
+  "error.bitwarden.passkeyNoEncryption":
+    "这个通行密钥不能解锁密码库。请在 Bitwarden 网页版里为它开启「用于库加密」，或改用主密码。",
+  "error.bitwarden.noMasterPassword":
+    "Keyward 用主密码解锁账号，这个账号没有设置主密码。",
   "error.bitwarden.api": "服务器返回错误：{message}",
   "error.other": "出错了：{message}",
   "pairing.wrongCodeRestarted":
@@ -159,5 +172,6 @@ export const zhCN: Record<keyof typeof en, string> = {
   "unlock.enterPassword": "请输入主密码。",
   "unlock.unlock": "解锁",
   "unlock.busy": "正在解锁…",
+  "unlock.passkey": "使用通行密钥解锁",
   "unlock.alreadyUnlocked": "这个账号已解锁。切换到其他账号不会让它重新锁定。",
 }

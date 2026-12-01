@@ -100,6 +100,7 @@ import {
   unreadableCodeKey,
 } from "./item-helpers"
 import type { VaultKeys } from "./keys"
+import type { PasskeyUnlockRequest } from "./passkey-login"
 import { collectVaultPasskeys, hasExcludedPasskey } from "./passkeys"
 import { grantPass, type RepromptItem, withPass } from "./reprompt-passes"
 import {
@@ -109,8 +110,9 @@ import {
   newLoginRequest,
   newNoteRequest,
 } from "./requests"
-import type { CustomEndpoints } from "./server"
+import { type CustomEndpoints, webVaultUrl } from "./server"
 import {
+  type PasskeyChallenge,
   type PendingSignInView,
   SignInFlow,
   type SignInOutcome,
@@ -118,7 +120,7 @@ import {
 import { type Vault, VaultCache } from "./vault-cache"
 import { accountIdOfVault, isBitwardenVault, vaultIdOf } from "./vault-id"
 
-export type { PendingSignInView, SignInOutcome }
+export type { PasskeyChallenge, PendingSignInView, SignInOutcome }
 
 export interface AccountSummary {
   id: string
@@ -227,6 +229,18 @@ export class BitwardenProvider implements VaultProvider {
     return this.signInFlow.signIn(server, credentials, endpoints)
   }
 
+  passkeyChallenge(
+    ...request: Parameters<SignInFlow["passkeyChallenge"]>
+  ): Promise<PasskeyChallenge> {
+    return this.signInFlow.passkeyChallenge(...request)
+  }
+
+  signInWithPasskey(
+    ...attempt: Parameters<SignInFlow["signInWithPasskey"]>
+  ): Promise<string> {
+    return this.signInFlow.signInWithPasskey(...attempt)
+  }
+
   pendingSignIn(): Promise<PendingSignInView | null> {
     return this.signInFlow.pendingSignIn()
   }
@@ -257,6 +271,28 @@ export class BitwardenProvider implements VaultProvider {
   /** Unlocks one account with its master password; other accounts keep their state. */
   async unlock(accountId: string, password: string): Promise<void> {
     await this.sessions.unlock(accountId, password)
+    this.changed()
+    void this.cache.sync(accountId).catch(() => {})
+  }
+
+  /** What a page needs to ask for a passkey that unlocks the account; null when it has none. */
+  async passkeyUnlock(accountId: string): Promise<PasskeyUnlockRequest | null> {
+    const account = await this.sessions.account(accountId)
+    const options = await this.sessions.unlockPasskeys(accountId)
+    if (!options.length) return null
+    return {
+      rpId: new URL(webVaultUrl(account.server)).hostname,
+      credentialIds: options.map((option) => option.credentialId),
+    }
+  }
+
+  /** Unlocks one account with a passkey's PRF output; other accounts keep their state. */
+  async unlockWithPasskey(
+    accountId: string,
+    credentialId: string,
+    prfOutput: Uint8Array<ArrayBuffer> | null,
+  ): Promise<void> {
+    await this.sessions.unlockWithPasskey(accountId, credentialId, prfOutput)
     this.changed()
     void this.cache.sync(accountId).catch(() => {})
   }

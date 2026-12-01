@@ -26,6 +26,7 @@ import type {
   SecurityAuditReport,
   SignInOutcome,
 } from "@/lib/providers/bitwarden/bitwarden-provider"
+import type { PasskeyUnlockRequest } from "@/lib/providers/bitwarden/passkey-login"
 import type { CustomEndpoints } from "@/lib/providers/bitwarden/server"
 import type {
   ArchivedItem,
@@ -529,6 +530,22 @@ export type BackgroundApi = {
     result: null
   }
   "bitwarden.signOut": { payload: { accountId: string }; result: null }
+  /** What a page needs to ask for a passkey that unlocks the account; null when it has none. */
+  "bitwarden.passkeyUnlock": {
+    payload: { accountId: string }
+    result: PasskeyUnlockRequest | null
+  }
+  /** Unlocks an account with the PRF output of a passkey set up for vault encryption. */
+  "bitwarden.unlockWithPasskey": {
+    payload: {
+      accountId: string
+      /** Base64url, as the browser's `credential.id`. */
+      credentialId: string
+      /** The passkey's PRF output in base64url; null when the browser returned none. */
+      prfOutput: string | null
+    }
+    result: null
+  }
   /** Names an account in the interface; an empty name shows its email address again. */
   "bitwarden.renameAccount": {
     payload: { accountId: string; name: string }
@@ -545,6 +562,14 @@ export type BackgroundApi = {
       password: string
     }
     result: SignInOutcome
+  }
+  /**
+   * Signs in with a passkey instead of the master password, asked for in a window of the server's
+   * web vault; fails as cancelled when the user closes the passkey dialog or the window.
+   */
+  "bitwarden.signInWithPasskey": {
+    payload: { server: string; endpoints?: CustomEndpoints }
+    result: { accountId: string }
   }
   "bitwarden.pendingSignIn": { payload: null; result: PendingSignInView | null }
   "bitwarden.sendEmailCode": { payload: null; result: null }

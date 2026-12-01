@@ -1,3 +1,4 @@
+import { KeyRoundIcon } from "lucide-react"
 import { useRef, useState } from "react"
 import { callBackground } from "@/background/api"
 import { Button } from "@/components/ui/button"
@@ -10,11 +11,52 @@ import { BrandIcon } from "./brand-icon"
 import { errorMessage } from "./errors"
 import { FormError } from "./form-field"
 import { FADE_IN, FieldsSkeleton } from "./loading"
+import { notifyError } from "./notify"
+import { unlockWithPasskey } from "./passkey-unlock"
 import { SecretInput } from "./secret-input"
 import { VaultSelect } from "./vault-select"
 
+/** Unlocks the account with a passkey set up for vault encryption; nothing when it has none. */
+function PasskeyUnlockButton({
+  accountId,
+  onUnlocked,
+}: {
+  accountId: string
+  onUnlocked: () => void
+}) {
+  // A background without passkey unlock fails the query, which leaves the button out.
+  const { data: request } = useBackgroundQuery("bitwarden.passkeyUnlock", {
+    accountId,
+  })
+  const [busy, setBusy] = useState(false)
+  if (!request) return null
+  const unlock = async () => {
+    setBusy(true)
+    try {
+      if (await unlockWithPasskey(accountId, request)) onUnlocked()
+    } catch (error) {
+      notifyError(error)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="lg"
+      className="w-full"
+      disabled={busy}
+      onClick={() => void unlock()}
+    >
+      <KeyRoundIcon />
+      {t("unlock.passkey")}
+    </Button>
+  )
+}
+
 /**
- * Unlocks signed-in accounts one at a time with their master passwords. An unlocked account stays
+ * Unlocks signed-in accounts one at a time with their master passwords or passkeys. An unlocked account stays
  * unlocked while another one is chosen.
  */
 export function BitwardenUnlock({
@@ -151,6 +193,14 @@ export function BitwardenUnlock({
           <Button type="submit" size="lg" className="w-full" disabled={busy}>
             {busy ? t("unlock.busy") : t("unlock.unlock")}
           </Button>
+          <PasskeyUnlockButton
+            key={account.id}
+            accountId={account.id}
+            onUnlocked={() => {
+              setPassword("")
+              onUnlocked()
+            }}
+          />
         </form>
       )}
       {account?.unlocked && (

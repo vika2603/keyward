@@ -186,15 +186,9 @@ export class BitwardenApi {
     )
     if (current.ok) {
       const json = await this.expectJson(current)
-      const settings = objectAt(json, "KdfSettings")
       const salt = valueAt(json, "Salt")
       return {
-        kdf: {
-          type: Number(valueAt(settings, "KdfType")),
-          iterations: Number(valueAt(settings, "Iterations")),
-          memory: optionalNumber(valueAt(settings, "Memory")),
-          parallelism: optionalNumber(valueAt(settings, "Parallelism")),
-        },
+        kdf: kdfConfigOf(objectAt(json, "KdfSettings")),
         salt: typeof salt === "string" ? salt : null,
       }
     }
@@ -202,15 +196,49 @@ export class BitwardenApi {
     const legacy = await this.expectJson(
       await this.send(`${this.urls.identity}/accounts/prelogin`, init),
     )
-    return {
-      kdf: {
-        type: Number(valueAt(legacy, "Kdf")),
-        iterations: Number(valueAt(legacy, "KdfIterations")),
-        memory: optionalNumber(valueAt(legacy, "KdfMemory")),
-        parallelism: optionalNumber(valueAt(legacy, "KdfParallelism")),
+    return { kdf: legacyKdfConfigOf(legacy), salt: null }
+  }
+
+  /**
+   * A challenge for signing in with a passkey and the token that carries it to the token request.
+   * The options ask for a discoverable credential, so no email address is needed.
+   */
+  async passkeyAssertionOptions(): Promise<{
+    options: Record<string, unknown>
+    token: string
+  }> {
+    const body = await this.sendJson(
+      `${this.urls.identity}/accounts/webauthn/assertion-options`,
+    )
+    const options = objectAt(body, "options")
+    const token = valueAt(body, "token")
+    if (!options || typeof token !== "string")
+      throw new Error("The server sent no passkey challenge")
+    return { options, token }
+  }
+
+  /** Signs in with a passkey assertion; `deviceResponse` is the assertion as the server reads it. */
+  async passkeyToken(
+    token: string,
+    deviceResponse: string,
+    device: Device,
+  ): Promise<Record<string, unknown>> {
+    return this.sendJson(`${this.urls.identity}/connect/token`, {
+      method: "POST",
+      body: new URLSearchParams({
+        grant_type: "webauthn",
+        token,
+        deviceResponse,
+        scope: "api offline_access",
+        client_id: CLIENT_ID,
+        deviceType: String(DEVICE_TYPE_CHROME_EXTENSION),
+        deviceIdentifier: device.identifier,
+        deviceName: device.name,
+      }),
+      headers: {
+        "Content-Type": "application/x-www-form-urlencoded; charset=utf-8",
       },
-      salt: null,
-    }
+    })
   }
 
   async passwordToken(
@@ -458,6 +486,26 @@ export class BitwardenApi {
 
 function optionalNumber(value: unknown): number | undefined {
   return typeof value === "number" ? value : undefined
+}
+
+/** KDF settings as the newer responses nest them: `KdfType`, `Iterations`, `Memory`, `Parallelism`. */
+export function kdfConfigOf(settings: unknown): KdfConfig {
+  return {
+    type: Number(valueAt(settings, "KdfType")),
+    iterations: Number(valueAt(settings, "Iterations")),
+    memory: optionalNumber(valueAt(settings, "Memory")),
+    parallelism: optionalNumber(valueAt(settings, "Parallelism")),
+  }
+}
+
+/** KDF settings as older responses spread them over `Kdf`, `KdfIterations` and the like. */
+export function legacyKdfConfigOf(body: unknown): KdfConfig {
+  return {
+    type: Number(valueAt(body, "Kdf")),
+    iterations: Number(valueAt(body, "KdfIterations")),
+    memory: optionalNumber(valueAt(body, "KdfMemory")),
+    parallelism: optionalNumber(valueAt(body, "KdfParallelism")),
+  }
 }
 
 function base64Url(text: string): string {

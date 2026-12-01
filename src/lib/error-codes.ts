@@ -48,4 +48,7 @@ export type ErrorCode =
       | "noPendingSignIn"
       | "method"
       | "reprompt"
-      | "noData"}`
+      | "noData"
+      | "passkeyRejected"
+      | "passkeyNoEncryption"
+      | "noMasterPassword"}`

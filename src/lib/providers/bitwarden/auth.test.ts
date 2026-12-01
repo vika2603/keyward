@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { BitwardenApi } from "./api"
 import { completeSecondStep, type PendingLogin } from "./auth"
-import { KdfType } from "./crypto"
+import { KdfType, type VaultCrypto } from "./crypto"
 
 const pending: PendingLogin = {
   email: "someone@example.com",
@@ -19,7 +19,14 @@ describe("completeSecondStep", () => {
       passwordToken: async () => ({ kind: "twoFactor", providers: [0] }),
     } as unknown as BitwardenApi
     await expect(
-      completeSecondStep(api, device, pending, "authenticator", "000000"),
+      completeSecondStep(
+        api,
+        {} as VaultCrypto,
+        device,
+        pending,
+        "authenticator",
+        "000000",
+      ),
     ).rejects.toMatchObject({ code: "bitwarden.auth" })
   })
 })

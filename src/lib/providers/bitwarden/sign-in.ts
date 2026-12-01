@@ -10,7 +10,19 @@ import {
   signIn,
 } from "./auth"
 import type { VaultCrypto } from "./crypto"
-import { type CustomEndpoints, serverUrls } from "./server"
+import {
+  type PasskeyAttempt,
+  type PasskeyRequest,
+  passkeyRequestOf,
+  signInWithPasskey,
+} from "./passkey-login"
+import { type CustomEndpoints, serverUrls, webVaultUrl } from "./server"
+
+/** What a page needs to ask the browser for a sign-in passkey, and the token the server checks it with. */
+export interface PasskeyChallenge {
+  token: string
+  request: PasskeyRequest
+}
 
 export interface PendingSignInView {
   server: string
@@ -84,6 +96,33 @@ export class SignInFlow {
     }
   }
 
+  /** A challenge from the server for signing in with a passkey; the page asks the browser for it. */
+  async passkeyChallenge(
+    server: string,
+    endpoints?: CustomEndpoints,
+  ): Promise<PasskeyChallenge> {
+    const { options, token } = await new BitwardenApi(
+      serverUrls(server, endpoints),
+    ).passkeyAssertionOptions()
+    return { token, request: passkeyRequestOf(options, webVaultUrl(server)) }
+  }
+
+  /** Signs in with the passkey assertion a page got for {@link passkeyChallenge}. */
+  async signInWithPasskey(
+    server: string,
+    endpoints: CustomEndpoints | undefined,
+    attempt: PasskeyAttempt,
+  ): Promise<string> {
+    await pendingItem.removeValue()
+    const signedIn = await signInWithPasskey(
+      new BitwardenApi(serverUrls(server, endpoints)),
+      await this.loadCrypto(),
+      await device(),
+      attempt,
+    )
+    return this.finish(server, endpoints, signedIn)
+  }
+
   async pendingSignIn(): Promise<PendingSignInView | null> {
     const pending = await pendingItem.getValue()
     return pending ? pendingView(pending) : null
@@ -120,6 +159,7 @@ export class SignInFlow {
       throw new VaultError("Unsupported method", "bitwarden.method")
     const signedIn = await completeSecondStep(
       new BitwardenApi(serverUrls(pending.server, pending.endpoints)),
+      await this.loadCrypto(),
       await device(),
       pending.login,
       method,

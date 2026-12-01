@@ -6,6 +6,7 @@ import {
   lastActivity,
   loadAccounts,
   loadSession,
+  loadSync,
   removeAccount,
   type StoredAccount,
   saveAccount,
@@ -14,13 +15,14 @@ import {
   updateAccount,
 } from "./account-store"
 import { ApiError, BitwardenApi, valueAt } from "./api"
-import {
-  type SignedIn,
-  unwrapUserKey,
-  userIdOf,
-  wrappedUserKeyOf,
-} from "./auth"
+import { type SignedIn, unwrapUserKey, userIdOf } from "./auth"
 import { masterKeySalt, type VaultCrypto, WrongPasswordError } from "./crypto"
+import {
+  type PasskeyUnlockOption,
+  passkeyUnlockOptionsOf,
+  passkeyWithoutEncryption,
+  userKeyFromPrf,
+} from "./passkey-login"
 import { dropRepromptPasses } from "./reprompt-passes"
 import { serverUrls } from "./server"
 import { vaultIdOf } from "./vault-id"
@@ -114,15 +116,9 @@ export class AccountSessions {
     signedIn: SignedIn,
   ): Promise<string> {
     const vaultCrypto = await this.loadCrypto()
-    const { token } = signedIn
+    const { token, userKey, unlock } = signedIn
     const accessToken = String(valueAt(token, "access_token"))
     const refreshToken = String(valueAt(token, "refresh_token"))
-    const wrappedUserKey = wrappedUserKeyOf(token)
-    const userKey = await unwrapUserKey(
-      vaultCrypto,
-      wrappedUserKey,
-      signedIn.masterKey,
-    )
     const userId = userIdOf(accessToken)
     const id = accountIdOf(server, userId)
     // Signing in again to an account keeps the name the user gave it.
@@ -134,9 +130,9 @@ export class AccountSessions {
       server,
       endpoints,
       name: previous?.name,
-      kdf: signedIn.kdf,
-      salt: signedIn.salt,
-      wrappedUserKey,
+      kdf: unlock.kdf,
+      salt: unlock.salt,
+      wrappedUserKey: unlock.wrappedUserKey,
       encryptedRefreshToken: vaultCrypto.encryptString(refreshToken, userKey),
     })
     await saveSession(id, {
@@ -156,6 +152,42 @@ export class AccountSessions {
       account,
       password,
     )
+    await this.openSession(account, vaultCrypto, userKey)
+  }
+
+  /**
+   * Unlocks one account with a passkey set up for vault encryption, from its last sync: the
+   * passkey's PRF output decrypts the user key, so no server is asked.
+   */
+  async unlockWithPasskey(
+    accountId: string,
+    credentialId: string,
+    prfOutput: Uint8Array<ArrayBuffer> | null,
+  ): Promise<void> {
+    const account = await this.account(accountId)
+    const option = (await this.unlockPasskeys(accountId)).find(
+      (candidate) => candidate.credentialId === credentialId,
+    )
+    if (!option || !prfOutput) throw passkeyWithoutEncryption()
+    const vaultCrypto = await this.loadCrypto()
+    const userKey = await userKeyFromPrf(
+      vaultCrypto,
+      option.prfOption,
+      prfOutput,
+    )
+    await this.openSession(account, vaultCrypto, userKey)
+  }
+
+  /** The passkeys that unlock the account, from its last sync. */
+  async unlockPasskeys(accountId: string): Promise<PasskeyUnlockOption[]> {
+    return passkeyUnlockOptionsOf((await loadSync(accountId))?.data)
+  }
+
+  private async openSession(
+    account: StoredAccount,
+    vaultCrypto: VaultCrypto,
+    userKey: Uint8Array,
+  ): Promise<void> {
     const refreshToken = vaultCrypto.decryptString(
       account.encryptedRefreshToken,
       userKey,

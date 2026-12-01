@@ -354,6 +354,7 @@ export const en = {
   "options.onboard.signIn.masterPassword": "Master password",
   "options.onboard.signIn.submit": "Sign in",
   "options.onboard.signIn.busy": "Signing in…",
+  "options.onboard.signIn.passkey": "Sign in with a passkey",
 } as const
 
 export const zhCN: Record<keyof typeof en, string> = {
@@ -696,4 +697,5 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.onboard.signIn.masterPassword": "主密码",
   "options.onboard.signIn.submit": "登录",
   "options.onboard.signIn.busy": "正在登录…",
+  "options.onboard.signIn.passkey": "使用通行密钥登录",
 }

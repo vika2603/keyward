@@ -1,5 +1,6 @@
 import type { ForwardingSettings } from "@/lib/email-forwarding"
 import type { GeneratorKind } from "@/lib/generator"
+import type { PasskeyAssertion } from "@/lib/passkeys/prf-assertion"
 import type { SecondStepMethod } from "@/lib/providers/bitwarden/auth"
 import {
   type CustomEndpoints,
@@ -21,6 +22,7 @@ import {
   MAX_CUSTOM_FIELDS,
   MAX_FOLDER_ID_LENGTH,
   MAX_NOTE_LENGTH,
+  MAX_PASSKEY_PART_LENGTH,
   MAX_TEXT_LENGTH,
   MAX_TOTP_LENGTH,
   MAX_URL_LENGTH,
@@ -279,4 +281,40 @@ const SECOND_STEP_METHODS: readonly unknown[] = [
 export function secondStepMethod(value: unknown): SecondStepMethod {
   if (!SECOND_STEP_METHODS.includes(value)) throw invalid("method")
   return value as SecondStepMethod
+}
+
+/** The length of a passkey's PRF output, an HMAC-SHA-256 value. */
+const PRF_OUTPUT_LENGTH = 32
+
+/** A passkey's PRF output, sent in base64url; null when the browser returned none. */
+export function prfOutputOf(value: unknown): Uint8Array<ArrayBuffer> | null {
+  const encoded = optionalText(value, "prfOutput")
+  if (encoded === null) return null
+  let bytes: Uint8Array<ArrayBuffer>
+  try {
+    bytes = Uint8Array.fromBase64(encoded, { alphabet: "base64url" })
+  } catch {
+    throw invalid("prfOutput")
+  }
+  if (bytes.length !== PRF_OUTPUT_LENGTH) throw invalid("prfOutput")
+  return bytes
+}
+
+/** A passkey assertion from a sign-in page, each part a bounded string. */
+export function passkeyAssertion(value: unknown): PasskeyAssertion {
+  const assertion = requireRecord(value, "assertion")
+  const part = (name: string) =>
+    requireText(assertion[name], name, MAX_PASSKEY_PART_LENGTH)
+  return {
+    id: part("id"),
+    rawId: part("rawId"),
+    authenticatorData: part("authenticatorData"),
+    clientDataJSON: part("clientDataJSON"),
+    signature: part("signature"),
+    userHandle: optionalText(
+      assertion.userHandle,
+      "userHandle",
+      MAX_PASSKEY_PART_LENGTH,
+    ),
+  }
 }

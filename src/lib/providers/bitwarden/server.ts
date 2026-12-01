@@ -16,7 +16,10 @@ export interface CustomEndpoints {
 export const EU_SERVER = "https://vault.bitwarden.eu"
 
 /** Bitwarden's cloud regions by address, with their endpoints as the official clients list them. */
-const CLOUDS: Record<string, { urls: ServerUrls; domain: string }> = {
+const CLOUDS: Record<
+  string,
+  { urls: ServerUrls; domain: string; webVault: string }
+> = {
   "": {
     urls: {
       base: "",
@@ -24,6 +27,7 @@ const CLOUDS: Record<string, { urls: ServerUrls; domain: string }> = {
       identity: "https://identity.bitwarden.com",
     },
     domain: "bitwarden.com",
+    webVault: "https://vault.bitwarden.com",
   },
   [EU_SERVER]: {
     urls: {
@@ -32,6 +36,7 @@ const CLOUDS: Record<string, { urls: ServerUrls; domain: string }> = {
       identity: "https://identity.bitwarden.eu",
     },
     domain: "bitwarden.eu",
+    webVault: EU_SERVER,
   },
 }
 
@@ -58,6 +63,12 @@ export function serverUrls(
 export function serverHost(address: string): string {
   const base = normalizeServerAddress(address)
   return CLOUDS[base]?.domain ?? new URL(base).host
+}
+
+/** The web vault of a server; the passkeys for signing in to the server belong to its host. */
+export function webVaultUrl(address: string): string {
+  const base = normalizeServerAddress(address)
+  return CLOUDS[base]?.webVault ?? base
 }
 
 /** Whether an address is one of Bitwarden's cloud regions rather than a self-hosted server. */

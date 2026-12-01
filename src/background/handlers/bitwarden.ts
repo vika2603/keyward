@@ -6,9 +6,19 @@ import type {
 import { normalizeServerAddress } from "@/lib/providers/bitwarden/server"
 import { VaultError } from "@/lib/providers/types"
 import type { BackgroundApi } from "../api"
-import { MAX_ACCOUNT_NAME_LENGTH, MAX_SECOND_STEP_CODE_LENGTH } from "../limits"
+import {
+  MAX_ACCOUNT_NAME_LENGTH,
+  MAX_PASSKEY_PART_LENGTH,
+  MAX_SECOND_STEP_CODE_LENGTH,
+} from "../limits"
+import { signInWithPasskey } from "../passkey-sign-in"
 import { connectPages, signInPages } from "./request-context"
-import { customEndpointsOf, requireText, secondStepMethod } from "./validation"
+import {
+  customEndpointsOf,
+  prfOutputOf,
+  requireText,
+  secondStepMethod,
+} from "./validation"
 
 export function bitwardenHandlers(bitwarden: BitwardenProvider) {
   const knownAccount = async (accountId: unknown): Promise<AccountSummary> => {
@@ -31,6 +41,22 @@ export function bitwardenHandlers(bitwarden: BitwardenProvider) {
         await bitwarden.unlock(
           requireText(accountId, "accountId"),
           requireText(password, "password"),
+        )
+        return null
+      },
+    },
+    "bitwarden.passkeyUnlock": {
+      allow: connectPages,
+      handle: async ({ accountId }) =>
+        bitwarden.passkeyUnlock((await knownAccount(accountId)).id),
+    },
+    "bitwarden.unlockWithPasskey": {
+      allow: connectPages,
+      handle: async ({ accountId, credentialId, prfOutput }) => {
+        await bitwarden.unlockWithPasskey(
+          (await knownAccount(accountId)).id,
+          requireText(credentialId, "credentialId", MAX_PASSKEY_PART_LENGTH),
+          prfOutputOf(prfOutput),
         )
         return null
       },
@@ -73,6 +99,16 @@ export function bitwardenHandlers(bitwarden: BitwardenProvider) {
           },
           customEndpointsOf(endpoints),
         ),
+    },
+    "bitwarden.signInWithPasskey": {
+      allow: signInPages,
+      handle: async ({ server, endpoints }) => ({
+        accountId: await signInWithPasskey(
+          bitwarden,
+          normalizeServerAddress(requireText(server, "server")),
+          customEndpointsOf(endpoints),
+        ),
+      }),
     },
     "bitwarden.pendingSignIn": {
       allow: signInPages,

@@ -1,4 +1,6 @@
+import type { Page } from "playwright-core"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { passkeyPrfSalt } from "@/lib/providers/bitwarden/passkey-login"
 import { type ExtensionHarness, launchExtension } from "./harness"
 import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
 import { startTestSite, type TestSiteServer } from "./test-site"
@@ -54,21 +56,9 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
     // 1. Real Bitwarden self-hosted sign-in via Options -> Vaults -> Sign in.
     const options = await extension.openExtensionPage("options.html")
     options.setDefaultTimeout(5000)
-    await options.getByRole("button", { name: "Sign in" }).click()
-    await options.getByRole("button", { name: /Server:/ }).click()
-    await options.getByRole("menuitem", { name: "Self-hosted" }).click()
-    await options.getByLabel("Server URL").fill(bitwarden.url)
-    await options.getByRole("button", { name: "Save" }).click()
-
-    await options.getByLabel("Email").fill(bitwarden.email)
-    await options.getByLabel("Master password").fill(bitwarden.masterPassword)
-    await options.getByRole("button", { name: "Sign in" }).last().click()
-
-    // Wait for real PBKDF2 prelogin + token + initial sync to finish and show account row.
-    await options
-      .getByText(bitwarden.email)
-      .first()
-      .waitFor({ state: "visible", timeout: 15_000 })
+    await openSignIn(options, bitwarden.url)
+    // Waits for the real PBKDF2 prelogin, token and first sync to show the account row.
+    await signInWithMasterPassword(options, bitwarden)
     expect(bitwarden.state.syncCount).toBeGreaterThanOrEqual(1)
 
     // 2. Rename account in Options.
@@ -190,4 +180,208 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
       .waitFor({ state: "visible", timeout: 5000 })
     await options.close()
   })
+
+  it("signs in with a passkey, asked for in a window of the web vault", async () => {
+    await extension.clearStorage()
+    bitwarden.reset({
+      ciphers: [
+        {
+          Id: "passkey-signin-login",
+          Type: 1,
+          Edit: true,
+          Reprompt: 0,
+          Name: bitwarden.encrypt("Passkey Sign-In Site"),
+          Login: {
+            Username: bitwarden.encrypt("passkey@example.test"),
+            Password: bitwarden.encrypt("Passk3y!Strong#1"),
+            Uris: [{ Uri: bitwarden.encrypt(site.origin), Match: null }],
+          },
+        },
+      ],
+    })
+    const webVault = localServer(bitwarden)
+    const options = await extension.openExtensionPage("options.html")
+    options.setDefaultTimeout(5000)
+    await openSignIn(options, webVault)
+
+    // Keyward opens the web vault in a window; while its page still loads, the account's passkey
+    // is made there on a virtual authenticator, as the web vault itself would make it.
+    const releaseVaultPage = bitwarden.holdVaultPage()
+    const vaultWindow = extension.context.waitForEvent("page", {
+      predicate: (page) => page.url().startsWith(webVault),
+    })
+    await options
+      .getByRole("button", { name: "Sign in with a passkey" })
+      .click()
+    const vaultPage = await vaultWindow
+    await vaultPage.waitForLoadState("domcontentloaded")
+    await vaultPage.bringToFront()
+    await bitwarden.registerSignInPasskey(await makeAccountPasskey(vaultPage))
+    releaseVaultPage()
+
+    await options
+      .getByText(bitwarden.email)
+      .first()
+      .waitFor({ state: "visible", timeout: 15_000 })
+    // The server saw its own web vault ask, not the extension.
+    expect(bitwarden.state.passkeyOrigins).toEqual([webVault])
+    expect(vaultPage.isClosed()).toBe(true)
+
+    // The user key came from the passkey alone: the synced login decrypts.
+    const popup = await extension.openExtensionPage("popup.html")
+    await popup
+      .getByText("Passkey Sign-In Site")
+      .waitFor({ state: "visible", timeout: 10_000 })
+    await popup.close()
+    await options.close()
+    await extension.clearStorage()
+  })
+
+  it("unlocks with a passkey set up for vault encryption, without the server", async () => {
+    await extension.clearStorage()
+    bitwarden.reset({
+      ciphers: [
+        {
+          Id: "passkey-unlock-login",
+          Type: 1,
+          Edit: true,
+          Reprompt: 0,
+          Name: bitwarden.encrypt("Passkey Unlock Site"),
+          Login: {
+            Username: bitwarden.encrypt("unlock@example.test"),
+            Password: bitwarden.encrypt("Unl0ck!Strong#2"),
+            Uris: [{ Uri: bitwarden.encrypt(site.origin), Match: null }],
+          },
+        },
+      ],
+    })
+    // Signed in with the master password first.
+    const options = await extension.openExtensionPage("options.html")
+    options.setDefaultTimeout(5000)
+    await openSignIn(options, localServer(bitwarden))
+    await signInWithMasterPassword(options, bitwarden)
+    await options.close()
+
+    // The popup holds the passkey: unlocking asks no server, so the extension page asks itself.
+    // Once synced again, the account lists it as a passkey that unlocks.
+    const popup = await extension.openExtensionPage("popup.html")
+    popup.setDefaultTimeout(5000)
+    await popup.bringToFront()
+    await bitwarden.registerSignInPasskey(await makeAccountPasskey(popup))
+    const syncsBefore = bitwarden.state.syncCount
+    await popup.getByRole("button", { name: "Sync vaults" }).click()
+    await expect
+      .poll(() => bitwarden.state.syncCount, { timeout: 5000 })
+      .toBeGreaterThan(syncsBefore)
+    await popup.getByRole("button", { name: "Lock all" }).click()
+    await popup.getByText("Unlock Bitwarden").click()
+    await popup.getByRole("button", { name: "Unlock with a passkey" }).click()
+    await popup
+      .getByText("Passkey Unlock Site")
+      .waitFor({ state: "visible", timeout: 10_000 })
+    expect(bitwarden.state.passkeyOrigins).toEqual([])
+    await popup.close()
+    await extension.clearStorage()
+  })
 })
+
+/**
+ * Makes the account's passkey on a virtual authenticator in `page`, as the web vault would, under
+ * the relying party `localhost`, and reads its PRF output for Bitwarden's sign-in salt.
+ */
+async function makeAccountPasskey(
+  page: Page,
+): Promise<{ credentialId: string; prfOutput: Uint8Array<ArrayBuffer> }> {
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send("WebAuthn.enable")
+  await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2",
+      ctap2Version: "ctap2_1",
+      transport: "internal",
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      hasPrf: true,
+      automaticPresenceSimulation: true,
+    },
+  })
+  const salt = await passkeyPrfSalt()
+  const passkey = await page.evaluate(async (encodedSalt) => {
+    const created = await navigator.credentials.create({
+      publicKey: {
+        rp: { id: "localhost", name: "Mock Bitwarden" },
+        user: {
+          id: new Uint8Array(16),
+          name: "e2e@keyward.test",
+          displayName: "E2E",
+        },
+        challenge: new Uint8Array(32),
+        pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+        authenticatorSelection: {
+          residentKey: "required",
+          userVerification: "required",
+        },
+        extensions: { prf: {} },
+      },
+    })
+    if (!(created instanceof PublicKeyCredential)) throw new Error("No passkey")
+    const asserted = await navigator.credentials.get({
+      publicKey: {
+        rpId: "localhost",
+        challenge: new Uint8Array(32),
+        allowCredentials: [{ type: "public-key", id: created.rawId }],
+        userVerification: "required",
+        extensions: {
+          prf: {
+            eval: {
+              first: Uint8Array.fromBase64(encodedSalt, {
+                alphabet: "base64url",
+              }),
+            },
+          },
+        },
+      },
+    })
+    if (!(asserted instanceof PublicKeyCredential))
+      throw new Error("No assertion")
+    const output = asserted.getClientExtensionResults().prf?.results?.first
+    if (!(output instanceof ArrayBuffer)) throw new Error("No PRF output")
+    return { credentialId: created.id, prf: new Uint8Array(output).toBase64() }
+  }, salt)
+  return {
+    credentialId: passkey.credentialId,
+    prfOutput: Uint8Array.fromBase64(passkey.prf),
+  }
+}
+
+/** The mock server as `localhost` rather than 127.0.0.1, since a relying party ID is a domain. */
+function localServer(bitwarden: MockBitwardenServer): string {
+  return bitwarden.url.replace("127.0.0.1", "localhost")
+}
+
+/** Opens the sign-in form from the settings page, for the self-hosted server at `address`. */
+async function openSignIn(options: Page, address: string): Promise<void> {
+  await options.getByRole("button", { name: "Sign in" }).click()
+  await options.getByRole("button", { name: /Server:/ }).click()
+  await options.getByRole("menuitem", { name: "Self-hosted" }).click()
+  await options.getByLabel("Server URL").fill(address)
+  await options.getByRole("button", { name: "Save" }).click()
+}
+
+/** Signs in with the mock account's master password; done once the account is listed. */
+async function signInWithMasterPassword(
+  options: Page,
+  bitwarden: MockBitwardenServer,
+): Promise<void> {
+  await options.getByLabel("Email").fill(bitwarden.email)
+  await options.getByLabel("Master password").fill(bitwarden.masterPassword)
+  await options
+    .getByRole("button", { name: "Sign in", exact: true })
+    .last()
+    .click()
+  await options
+    .getByText(bitwarden.email)
+    .first()
+    .waitFor({ state: "visible", timeout: 15_000 })
+}
