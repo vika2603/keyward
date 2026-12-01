@@ -1,6 +1,7 @@
 export const en = {
   "options.nav.label": "Settings sections",
   "options.nav.heading": "Settings",
+  "options.nav.version": "Version {version}",
 
   "options.duration.seconds": "{count} seconds",
   "options.duration.oneMinute": "1 minute",
@@ -358,6 +359,7 @@ export const en = {
 export const zhCN: Record<keyof typeof en, string> = {
   "options.nav.label": "设置分区",
   "options.nav.heading": "设置",
+  "options.nav.version": "版本 {version}",
 
   "options.duration.seconds": "{count} 秒",
   "options.duration.oneMinute": "1 分钟",

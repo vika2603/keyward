@@ -66,21 +66,29 @@ export function App() {
 
 function Settings({ hash }: { hash: string }) {
   const page = PAGES.find((candidate) => candidate.hash === hash) ?? PAGES[0]
+  const { version } = browser.runtime.getManifest()
   return (
     <div className="flex min-h-screen flex-col bg-canvas md:flex-row">
       <nav
         aria-label={t("options.nav.label")}
         className="flex flex-col gap-2 border-b border-sidebar-border bg-sidebar p-3 md:sticky md:top-0 md:h-svh md:w-64 md:shrink-0 md:self-start md:overflow-y-auto md:border-r md:border-b-0"
       >
-        <div className="flex items-center gap-2.5 px-2.5 pt-1.5 pb-2 text-sm font-semibold tracking-tight">
+        <div className="flex items-center gap-2.5 px-2.5 pt-1.5 pb-2">
           <img
             src={keywardIcon}
             alt=""
             aria-hidden="true"
             draggable={false}
-            className="size-6 shrink-0"
+            className="size-8 shrink-0"
           />
-          {t("options.nav.heading")}
+          <div className="flex flex-col gap-1 leading-none">
+            <span className="text-sm font-semibold tracking-tight">
+              {t("options.nav.heading")}
+            </span>
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {t("options.nav.version", { version })}
+            </span>
+          </div>
         </div>
         <div className="flex flex-wrap gap-1 md:flex-col">
           {PAGES.map((navPage) => {
