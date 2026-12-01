@@ -377,7 +377,7 @@ function ConnectRow({
   disabled: boolean
   onClick: () => void
 }) {
-  const { title, detail } = connectTexts(vault)
+  const { title, details } = connectTexts(vault)
   return (
     <MenuRow compact={false} disabled={disabled} busy={false} onClick={onClick}>
       <IconTile compact={false}>
@@ -385,7 +385,11 @@ function ConnectRow({
       </IconTile>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-medium">{title}</span>
-        <span className="truncate text-xs text-muted-foreground">{detail}</span>
+        {details.map((line) => (
+          <span key={line} className="truncate text-xs text-muted-foreground">
+            {line}
+          </span>
+        ))}
       </span>
       <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
     </MenuRow>

@@ -50,22 +50,22 @@ export function createOwnedCipher(
 }
 
 /**
- * The account's name, or its email address. Two accounts with the same address on different
- * servers are told apart by the server's host.
+ * The account's name, or its email address, as one or more parts. Two accounts with the same
+ * address on different servers are told apart by the server's host as a second part.
  */
-export function accountLabel(
+export function accountLabelLines(
   account: StoredAccount,
   accounts: readonly StoredAccount[],
-): string {
+): string[] {
   const name = account.name?.trim()
-  if (name) return name
+  if (name) return [name]
   const sharesEmail = accounts.some(
     (other) =>
       other.id !== account.id &&
       other.email.toLowerCase() === account.email.toLowerCase(),
   )
-  if (!sharesEmail) return account.email
-  return `${account.email} · ${serverHost(account.server)}`
+  if (!sharesEmail) return [account.email]
+  return [account.email, serverHost(account.server)]
 }
 
 export function summaryOf(item: LoginItem): LoginSummary {

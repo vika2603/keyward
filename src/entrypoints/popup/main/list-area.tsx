@@ -57,7 +57,7 @@ function NoVault({ onNavigate }: { onNavigate: (view: View) => void }) {
         <ConnectCard
           kind="apple"
           title={t("pairing.setUp.title")}
-          detail={t("vault.setUpDetail")}
+          details={[t("vault.setUpDetail")]}
           onClick={openConnectPage}
         />
       )}
@@ -65,7 +65,7 @@ function NoVault({ onNavigate }: { onNavigate: (view: View) => void }) {
         <ConnectCard
           kind="apple"
           title={t("popup.main.pairApple")}
-          detail={t("popup.main.pairAppleDetail")}
+          details={[t("popup.main.pairAppleDetail")]}
           onClick={() => onNavigate({ name: "connect", kind: "apple" })}
         />
       )}

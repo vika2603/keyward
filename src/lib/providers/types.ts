@@ -24,6 +24,11 @@ export interface VaultInfo {
   kind: ProviderKind
   /** An account's email address; the interface names Apple Passwords itself. */
   label: string
+  /**
+   * The label's parts, such as an email address and the server that tells two accounts with that
+   * address apart, for rows with room to put each on a line of its own.
+   */
+  labelLines?: string[]
   status: VaultStatus
   error?: string
   /** The user is part way through connecting it, as while the Mac shows a pairing code. */

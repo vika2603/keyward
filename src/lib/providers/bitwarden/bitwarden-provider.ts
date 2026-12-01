@@ -82,7 +82,7 @@ import {
   textMatchesQuery,
 } from "./decrypt"
 import {
-  accountLabel,
+  accountLabelLines,
   checkedCollections,
   createOwnedCipher,
   editableLoginOf,
@@ -131,6 +131,8 @@ export interface AccountSummary {
   name: string
   /** What the interface calls the account: its name, else its email address. */
   label: string
+  /** The label's parts, for rows that show them on lines of their own. */
+  labelLines: string[]
   unlocked: boolean
   /** When the account's items were last fetched from its server, while it is unlocked. */
   syncedAt?: number
@@ -182,17 +184,21 @@ export class BitwardenProvider implements VaultProvider {
   async accounts(): Promise<AccountSummary[]> {
     const accounts = await loadAccounts()
     return Promise.all(
-      accounts.map(async (account) => ({
-        id: account.id,
-        vaultId: vaultIdOf(account.id),
-        email: account.email,
-        server: account.server,
-        endpoints: account.endpoints,
-        name: account.name ?? "",
-        label: accountLabel(account, accounts),
-        unlocked: (await loadSession(account.id)) !== null,
-        syncedAt: (await loadSyncedAt(account.id)) ?? undefined,
-      })),
+      accounts.map(async (account) => {
+        const labelLines = accountLabelLines(account, accounts)
+        return {
+          id: account.id,
+          vaultId: vaultIdOf(account.id),
+          email: account.email,
+          server: account.server,
+          endpoints: account.endpoints,
+          name: account.name ?? "",
+          label: labelLines.join(" · "),
+          labelLines,
+          unlocked: (await loadSession(account.id)) !== null,
+          syncedAt: (await loadSyncedAt(account.id)) ?? undefined,
+        }
+      }),
     )
   }
 
@@ -201,6 +207,7 @@ export class BitwardenProvider implements VaultProvider {
       id: account.vaultId,
       kind: "bitwarden",
       label: account.label,
+      labelLines: account.labelLines,
       status: account.unlocked ? "ready" : "locked",
     }))
   }

@@ -7,12 +7,13 @@ import type { ProviderKind, VaultInfo } from "@/lib/providers/types"
 export function ConnectCard({
   kind,
   title,
-  detail,
+  details = [],
   onClick,
 }: {
   kind: ProviderKind
   title: string
-  detail?: string
+  /** Lines under the title, each cut short on its own when too long. */
+  details?: readonly string[]
   onClick: () => void
 }) {
   return (
@@ -26,11 +27,11 @@ export function ConnectCard({
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-sm font-medium">{title}</span>
-        {detail && (
-          <span className="truncate text-xs text-muted-foreground">
-            {detail}
+        {details.map((line) => (
+          <span key={line} className="truncate text-xs text-muted-foreground">
+            {line}
           </span>
-        )}
+        ))}
       </span>
       <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
     </button>
@@ -45,12 +46,12 @@ export function LockedVaultCard({
   vault: VaultInfo
   onClick: () => void
 }) {
-  const { title, detail } = connectTexts(vault)
+  const { title, details } = connectTexts(vault)
   return (
     <ConnectCard
       kind={vault.kind}
       title={title}
-      detail={detail}
+      details={details}
       onClick={onClick}
     />
   )
