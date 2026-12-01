@@ -1,5 +1,5 @@
 import { callBackground } from "@/background/api"
-import { requestPrfAssertion } from "@/lib/passkeys/prf-assertion"
+import { requestPasskeyAssertion } from "@/lib/passkeys/passkey-assertion"
 import {
   type PasskeyUnlockRequest,
   passkeyPrfSalt,
@@ -14,7 +14,7 @@ export async function unlockWithPasskey(
   accountId: string,
   request: PasskeyUnlockRequest,
 ): Promise<boolean> {
-  const outcome = await requestPrfAssertion({
+  const outcome = await requestPasskeyAssertion({
     // Nothing checks the signature, so any challenge will do.
     challenge: crypto
       .getRandomValues(new Uint8Array(32))

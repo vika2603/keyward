@@ -11,13 +11,13 @@ import {
   MAX_PASSKEY_PART_LENGTH,
   MAX_SECOND_STEP_CODE_LENGTH,
 } from "../limits"
-import { signInWithPasskey } from "../passkey-sign-in"
+import { signInWithPasskey, signInWithSecurityKey } from "../passkey-sign-in"
 import { connectPages, signInPages } from "./request-context"
 import {
+  codeSecondStepMethod,
   customEndpointsOf,
   prfOutputOf,
   requireText,
-  secondStepMethod,
 } from "./validation"
 
 export function bitwardenHandlers(bitwarden: BitwardenProvider) {
@@ -125,9 +125,15 @@ export function bitwardenHandlers(bitwarden: BitwardenProvider) {
       allow: signInPages,
       handle: async ({ method, code }) => ({
         accountId: await bitwarden.submitSecondStep(
-          secondStepMethod(method),
+          codeSecondStepMethod(method),
           requireText(code, "code", MAX_SECOND_STEP_CODE_LENGTH),
         ),
+      }),
+    },
+    "bitwarden.signInWithSecurityKey": {
+      allow: signInPages,
+      handle: async () => ({
+        accountId: await signInWithSecurityKey(bitwarden),
       }),
     },
     "bitwarden.cancelSignIn": {

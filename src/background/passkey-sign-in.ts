@@ -1,10 +1,11 @@
 import {
-  type PrfAssertionOutcome,
-  type PrfAssertionRequest,
-  requestPrfAssertion,
-} from "@/lib/passkeys/prf-assertion"
+  type PasskeyAssertionOutcome,
+  type PasskeyAssertionRequest,
+  requestPasskeyAssertion,
+} from "@/lib/passkeys/passkey-assertion"
 import type { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
 import { passkeyPrfSalt } from "@/lib/providers/bitwarden/passkey-login"
+import { securityKeyTokenOf } from "@/lib/providers/bitwarden/security-key"
 import {
   type CustomEndpoints,
   webVaultUrl,
@@ -13,7 +14,7 @@ import { VaultError } from "@/lib/providers/types"
 import { passkeyAssertion, prfOutputOf } from "./handlers/validation"
 
 function signInCancelled(): VaultError {
-  return new VaultError("The passkey sign-in was cancelled", "cancelled")
+  return new VaultError("The passkey request was cancelled", "cancelled")
 }
 
 /** Resolves once the tab has loaded; rejects as cancelled when the user closes it first. */
@@ -49,8 +50,8 @@ function tabLoaded(tabId: number): Promise<void> {
  */
 async function passkeyFromVaultWindow(
   webVault: string,
-  request: PrfAssertionRequest,
-): Promise<PrfAssertionOutcome> {
+  request: PasskeyAssertionRequest,
+): Promise<PasskeyAssertionOutcome> {
   const vaultWindow = await browser.windows.create({
     url: webVault,
     type: "popup",
@@ -65,7 +66,7 @@ async function passkeyFromVaultWindow(
     const [injection] = await browser.scripting
       .executeScript({
         target: { tabId },
-        func: requestPrfAssertion,
+        func: requestPasskeyAssertion,
         args: [request],
       })
       .catch(async (error: unknown) => {
@@ -110,4 +111,24 @@ export async function signInWithPasskey(
     assertion: passkeyAssertion(outcome.assertion),
     prfOutput: prfOutputOf(outcome.prfOutput),
   })
+}
+
+/**
+ * Completes the second step of the waiting sign-in with a passkey or security key, asked for in a
+ * window of the web vault for the same reason as a passkey sign-in. Returns the account's ID.
+ */
+export async function signInWithSecurityKey(
+  bitwarden: BitwardenProvider,
+): Promise<string> {
+  const { webVault, request } = await bitwarden.securityKeyChallenge()
+  const outcome = await passkeyFromVaultWindow(webVault, {
+    ...request,
+    expectedOrigin: new URL(webVault).origin,
+  })
+  if (outcome.kind === "cancelled") throw signInCancelled()
+  if (outcome.kind === "failed") throw new Error(outcome.message)
+  return bitwarden.submitSecondStep(
+    "securityKey",
+    securityKeyTokenOf(passkeyAssertion(outcome.assertion), outcome.appidUsed),
+  )
 }

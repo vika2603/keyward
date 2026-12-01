@@ -51,4 +51,5 @@ export type ErrorCode =
       | "noData"
       | "passkeyRejected"
       | "passkeyNoEncryption"
+      | "securityKeyRejected"
       | "noMasterPassword"}`

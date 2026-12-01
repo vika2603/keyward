@@ -1,4 +1,4 @@
-import type { PasskeyAssertion } from "@/lib/passkeys/prf-assertion"
+import type { PasskeyAssertion } from "@/lib/passkeys/passkey-assertion"
 import { isValidRpId } from "@/lib/passkeys/webauthn"
 import { VaultError } from "../types"
 import {

@@ -95,7 +95,12 @@ export interface Device {
 
 export type TokenResult =
   | { kind: "token"; body: Record<string, unknown> }
-  | { kind: "twoFactor"; providers: number[] }
+  | {
+      kind: "twoFactor"
+      providers: number[]
+      /** What each provider needs, by its number as text, such as a security key's challenge. */
+      providerData: Record<string, unknown>
+    }
   /** The server wants a code mailed to the account before it trusts a new device. */
   | { kind: "deviceVerification" }
 
@@ -279,6 +284,7 @@ export class BitwardenApi {
         return {
           kind: "twoFactor",
           providers: Object.keys(providers).map(Number),
+          providerData: providers,
         }
       }
       const message = valueAt(objectAt(body, "ErrorModel"), "Message")

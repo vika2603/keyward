@@ -116,6 +116,7 @@ describe("the welcome page", () => {
       "bitwarden.accounts",
       "bitwarden.signIn",
       "bitwarden.submitSecondStep",
+      "bitwarden.signInWithSecurityKey",
       "apple.checkSetup",
     ] as const
     for (const type of connecting)
@@ -148,6 +149,16 @@ describe("the welcome page", () => {
 })
 
 describe("request checks", () => {
+  it("takes a security key's token only from Keyward's own window of the web vault", async () => {
+    await expect(
+      request(
+        "bitwarden.submitSecondStep",
+        { method: "securityKey", code: "{}" },
+        popup,
+      ),
+    ).rejects.toMatchObject({ code: "invalidInput" })
+  })
+
   it("refuses a vault ID that is not text as invalid input", async () => {
     for (const vaultId of [42, null, { id: accountVault.id }]) {
       await expect(

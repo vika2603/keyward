@@ -60,6 +60,8 @@ export const en = {
   "error.bitwarden.noData": "Nothing has been synced yet. Try again shortly.",
   "error.bitwarden.passkeyRejected":
     "The server did not accept the passkey sign-in. Try again; if it keeps failing, the server may not allow passkey sign-ins from this extension.",
+  "error.bitwarden.securityKeyRejected":
+    "The server did not accept the passkey or security key. Try again, or choose another verification method.",
   "error.bitwarden.passkeyNoEncryption":
     'This passkey can\'t unlock the vault. Turn on "Use for vault encryption" for it in the Bitwarden web app, or use the master password.',
   "error.bitwarden.noMasterPassword":
@@ -148,6 +150,8 @@ export const zhCN: Record<keyof typeof en, string> = {
   "error.bitwarden.noData": "还没有同步到数据，请稍后重试。",
   "error.bitwarden.passkeyRejected":
     "服务器没有接受这次通行密钥登录。请重试；如果一直失败，可能是服务器不允许这个插件用通行密钥登录。",
+  "error.bitwarden.securityKeyRejected":
+    "服务器没有接受这个通行密钥或安全密钥。请重试，或换一种验证方式。",
   "error.bitwarden.passkeyNoEncryption":
     "这个通行密钥不能解锁密码库。请在 Bitwarden 网页版里为它开启「用于库加密」，或改用主密码。",
   "error.bitwarden.noMasterPassword":

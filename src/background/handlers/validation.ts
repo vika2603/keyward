@@ -1,7 +1,7 @@
 import type { ForwardingSettings } from "@/lib/email-forwarding"
 import type { GeneratorKind } from "@/lib/generator"
-import type { PasskeyAssertion } from "@/lib/passkeys/prf-assertion"
-import type { SecondStepMethod } from "@/lib/providers/bitwarden/auth"
+import type { PasskeyAssertion } from "@/lib/passkeys/passkey-assertion"
+import type { CodeSecondStepMethod } from "@/lib/providers/bitwarden/auth"
 import {
   type CustomEndpoints,
   normalizeServerAddress,
@@ -271,16 +271,17 @@ export function fieldKind(value: unknown): FieldKind {
   return value
 }
 
-const SECOND_STEP_METHODS: readonly unknown[] = [
+/** A security key's token comes from Keyward's own window of the web vault, never from a page. */
+const CODE_SECOND_STEP_METHODS: readonly unknown[] = [
   "authenticator",
   "email",
   "recoveryCode",
   "newDevice",
-] satisfies SecondStepMethod[]
+] satisfies CodeSecondStepMethod[]
 
-export function secondStepMethod(value: unknown): SecondStepMethod {
-  if (!SECOND_STEP_METHODS.includes(value)) throw invalid("method")
-  return value as SecondStepMethod
+export function codeSecondStepMethod(value: unknown): CodeSecondStepMethod {
+  if (!CODE_SECOND_STEP_METHODS.includes(value)) throw invalid("method")
+  return value as CodeSecondStepMethod
 }
 
 /** The length of a passkey's PRF output, an HMAC-SHA-256 value. */

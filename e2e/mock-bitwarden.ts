@@ -24,7 +24,10 @@ export interface MockBitwardenState {
   revisionDate: number
   syncCount: number
   revisionDateChecks: number
-  /** The origins of the passkey sign-ins the server received, from their client data. */
+  /**
+   * The origins of the passkeys the server received for signing in or as a second step, from their
+   * client data.
+   */
   passkeyOrigins: string[]
 }
 
@@ -53,6 +56,12 @@ export interface MockBitwardenServer {
    * prepare the window Keyward opens before Keyward asks it for a passkey.
    */
   holdVaultPage: () => () => void
+  /**
+   * Makes the master password sign-in ask for a passkey or security key as its second step, with
+   * relying party `localhost`. Any key is accepted, since the signature is not checked. Cleared by
+   * `reset`.
+   */
+  requireSecurityKey: () => void
   state: MockBitwardenState
   reset: (seed?: {
     ciphers?: Record<string, unknown>[]
@@ -60,6 +69,25 @@ export interface MockBitwardenServer {
     equivalentDomains?: string[][]
   }) => void
   close: () => Promise<void>
+}
+
+function newChallenge(): string {
+  return crypto
+    .getRandomValues(new Uint8Array(16))
+    .toBase64({ alphabet: "base64url", omitPadding: true })
+}
+
+/** Client data in base64url, parsed; empty when it is not JSON. */
+function clientDataOf(encoded: unknown): Record<string, unknown> {
+  try {
+    return JSON.parse(
+      new TextDecoder().decode(
+        Uint8Array.fromBase64(String(encoded), { alphabet: "base64url" }),
+      ),
+    )
+  } catch {
+    return {}
+  }
 }
 
 function makeJwt(userId: string, email: string): string {
@@ -214,6 +242,8 @@ export async function startMockBitwarden(options?: {
     prfOption: Record<string, unknown>
   } | null = null
   const passkeyChallenges = new Set<string>()
+  /** The second-step security key; like the real servers, only the newest challenge counts. */
+  const securityKey = { required: false, challenge: "" }
   let vaultPageHeld = Promise.resolve()
   const holdVaultPage = () => {
     let release = () => {}
@@ -281,6 +311,34 @@ export async function startMockBitwarden(options?: {
     return isAssertion ? signInPasskey : null
   }
 
+  /** Checks a security key's second-step token the way the real servers do, short of the signature. */
+  const acceptSecurityKey = (form: URLSearchParams): boolean => {
+    const issued = securityKey.challenge
+    securityKey.challenge = ""
+    let token: Record<string, unknown>
+    try {
+      token = JSON.parse(form.get("twoFactorToken") ?? "")
+    } catch {
+      return false
+    }
+    const keyResponse = (token.response ?? {}) as Record<string, unknown>
+    const clientData = clientDataOf(keyResponse.clientDataJson)
+    state.passkeyOrigins.push(String(clientData.origin))
+    return (
+      form.get("twoFactorProvider") === "7" &&
+      token.type === "public-key" &&
+      typeof token.id === "string" &&
+      token.rawId === token.id &&
+      typeof token.extensions === "object" &&
+      token.extensions !== null &&
+      typeof keyResponse.authenticatorData === "string" &&
+      typeof keyResponse.signature === "string" &&
+      clientData.type === "webauthn.get" &&
+      issued !== "" &&
+      clientData.challenge === issued
+    )
+  }
+
   const server = http.createServer(async (request, response) => {
     const method = request.method ?? "GET"
     const pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname
@@ -311,9 +369,7 @@ export async function startMockBitwarden(options?: {
       pathname === "/identity/accounts/webauthn/assertion-options" &&
       method === "GET"
     ) {
-      const challenge = crypto
-        .getRandomValues(new Uint8Array(16))
-        .toBase64({ alphabet: "base64url", omitPadding: true })
+      const challenge = newChallenge()
       passkeyChallenges.add(challenge)
       return sendJson(response, 200, {
         options: {
@@ -364,6 +420,34 @@ export async function startMockBitwarden(options?: {
           return sendJson(response, 400, {
             error: "invalid_grant",
             error_description: "invalid_username_or_password",
+          })
+        }
+        if (securityKey.required && !form.has("twoFactorToken")) {
+          securityKey.challenge = newChallenge()
+          return sendJson(response, 400, {
+            error: "invalid_grant",
+            error_description: "Two factor required.",
+            TwoFactorProviders2: {
+              "0": null,
+              "7": {
+                challenge: securityKey.challenge,
+                timeout: 60000,
+                rpId: "localhost",
+                // Empty, so the browser finds the key the test makes after this challenge; the
+                // real servers list the account's keys.
+                allowCredentials: [],
+                userVerification: "discouraged",
+                extensions: {
+                  appid: `http://${request.headers.host}/app-id.json`,
+                },
+              },
+            },
+          })
+        }
+        if (securityKey.required && !acceptSecurityKey(form)) {
+          return sendJson(response, 400, {
+            error: "invalid_grant",
+            ErrorModel: { Message: "Two-step token is invalid. Try again." },
           })
         }
       }
@@ -551,6 +635,9 @@ export async function startMockBitwarden(options?: {
     encryptPasskey,
     registerSignInPasskey,
     holdVaultPage,
+    requireSecurityKey() {
+      securityKey.required = true
+    },
     state,
     reset(seed) {
       state.ciphers = seed?.ciphers ? [...seed.ciphers] : []
@@ -562,6 +649,8 @@ export async function startMockBitwarden(options?: {
       state.revisionDateChecks = 0
       state.revisionDate = Date.now()
       state.passkeyOrigins = []
+      securityKey.required = false
+      securityKey.challenge = ""
     },
     close: () =>
       new Promise<void>((resolve) => {

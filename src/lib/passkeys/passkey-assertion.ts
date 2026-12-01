@@ -1,18 +1,20 @@
 /**
- * Asking the browser for a passkey assertion with a PRF output, in whichever page runs the request.
- * Binary values are base64url text, so a request and its outcome can cross into and out of a page
- * that Keyward injects the request into.
+ * Asking the browser for a passkey assertion, in whichever page runs the request. Binary values are
+ * base64url text, so a request and its outcome can cross into and out of a page that Keyward
+ * injects the request into.
  */
 
-/** A passkey request with the PRF input to evaluate. */
-export interface PrfAssertionRequest {
+export interface PasskeyAssertionRequest {
   challenge: string
   rpId: string
   timeout?: number
   userVerification: UserVerificationRequirement
   /** The passkeys to choose from; empty for any discoverable passkey of the relying party. */
   allowCredentials: string[]
-  prfSalt: string
+  /** The PRF input to evaluate, for a passkey that unlocks a vault. */
+  prfSalt?: string
+  /** The FIDO U2F app ID, for security keys registered before WebAuthn. */
+  appid?: string
   /** Asks only when the page has this origin, for a page that may have been redirected. */
   expectedOrigin?: string
 }
@@ -27,12 +29,14 @@ export interface PasskeyAssertion {
   userHandle: string | null
 }
 
-export type PrfAssertionOutcome =
+export type PasskeyAssertionOutcome =
   | {
       kind: "asserted"
       assertion: PasskeyAssertion
-      /** Null when the passkey or the browser does not support PRF. */
+      /** Null when no PRF was asked for, or the passkey or the browser does not support it. */
       prfOutput: string | null
+      /** Whether the U2F app ID was used; null when none was asked for. */
+      appidUsed: boolean | null
     }
   | { kind: "cancelled" }
   | { kind: "failed"; message: string }
@@ -41,9 +45,9 @@ export type PrfAssertionOutcome =
  * Asks for the passkey and reports what happened, closing the dialog included. Chrome injects a
  * function's source alone, so this one uses nothing from outside its body.
  */
-export async function requestPrfAssertion(
-  request: PrfAssertionRequest,
-): Promise<PrfAssertionOutcome> {
+export async function requestPasskeyAssertion(
+  request: PasskeyAssertionRequest,
+): Promise<PasskeyAssertionOutcome> {
   /** How long a page without focus may take to get it; the dialog refuses such a page. */
   const focusWaitMs = 30_000
   const encode = (source: BufferSource) => {
@@ -70,6 +74,10 @@ export async function requestPrfAssertion(
       setTimeout(resolve, focusWaitMs)
     })
   }
+  const extensions: AuthenticationExtensionsClientInputs = {}
+  if (request.prfSalt)
+    extensions.prf = { eval: { first: decode(request.prfSalt) } }
+  if (request.appid) extensions.appid = request.appid
   try {
     const credential = await navigator.credentials.get({
       publicKey: {
@@ -81,7 +89,7 @@ export async function requestPrfAssertion(
           type: "public-key",
           id: decode(id),
         })),
-        extensions: { prf: { eval: { first: decode(request.prfSalt) } } },
+        extensions,
       },
     })
     if (!(credential instanceof PublicKeyCredential))
@@ -89,7 +97,8 @@ export async function requestPrfAssertion(
     const response = credential.response
     if (!(response instanceof AuthenticatorAssertionResponse))
       return { kind: "cancelled" }
-    const prfOutput = credential.getClientExtensionResults().prf?.results?.first
+    const results = credential.getClientExtensionResults()
+    const prfOutput = results.prf?.results?.first
     return {
       kind: "asserted",
       assertion: {
@@ -101,6 +110,7 @@ export async function requestPrfAssertion(
         userHandle: response.userHandle ? encode(response.userHandle) : null,
       },
       prfOutput: prfOutput ? encode(prfOutput) : null,
+      appidUsed: request.appid ? results.appid === true : null,
     }
   } catch (error) {
     const closedByUser =

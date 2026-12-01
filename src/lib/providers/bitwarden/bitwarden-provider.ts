@@ -114,13 +114,19 @@ import { type CustomEndpoints, webVaultUrl } from "./server"
 import {
   type PasskeyChallenge,
   type PendingSignInView,
+  type SecurityKeyChallenge,
   SignInFlow,
   type SignInOutcome,
 } from "./sign-in"
 import { type Vault, VaultCache } from "./vault-cache"
 import { accountIdOfVault, isBitwardenVault, vaultIdOf } from "./vault-id"
 
-export type { PasskeyChallenge, PendingSignInView, SignInOutcome }
+export type {
+  PasskeyChallenge,
+  PendingSignInView,
+  SecurityKeyChallenge,
+  SignInOutcome,
+}
 
 export interface AccountSummary {
   id: string
@@ -239,6 +245,10 @@ export class BitwardenProvider implements VaultProvider {
     ...attempt: Parameters<SignInFlow["signInWithPasskey"]>
   ): Promise<string> {
     return this.signInFlow.signInWithPasskey(...attempt)
+  }
+
+  securityKeyChallenge(): Promise<SecurityKeyChallenge> {
+    return this.signInFlow.securityKeyChallenge()
   }
 
   pendingSignIn(): Promise<PendingSignInView | null> {

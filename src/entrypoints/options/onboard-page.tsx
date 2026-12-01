@@ -35,6 +35,10 @@ function methodTexts(): Record<
   { name: string; hint: string }
 > {
   return {
+    securityKey: {
+      name: t("options.onboard.method.securityKey"),
+      hint: t("options.onboard.method.securityKeyHint"),
+    },
     authenticator: {
       name: t("options.onboard.method.authenticator"),
       hint: t("options.onboard.method.authenticatorHint"),
@@ -190,13 +194,20 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
 
   if (pending && method) {
     const methods = methodTexts()
+    const usesSecurityKey = method === "securityKey"
     return (
       <form
         className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault()
           void run(async () => {
-            await callBackground("bitwarden.submitSecondStep", { method, code })
+            if (method === "securityKey")
+              await callBackground("bitwarden.signInWithSecurityKey", null)
+            else
+              await callBackground("bitwarden.submitSecondStep", {
+                method,
+                code,
+              })
             onSignedIn()
           }, codeRef.current)
         }}
@@ -217,31 +228,44 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
             className="w-full"
           />
         </Field>
-        <Field>
-          <Label htmlFor={`${ids}-code`}>
-            {t("options.onboard.secondStep.code")}
-          </Label>
-          <Input
-            id={`${ids}-code`}
-            ref={codeRef}
-            value={code}
-            onChange={(event) => setCode(event.target.value)}
-            autoComplete="one-time-code"
-            spellCheck={false}
-            autoFocus
-          />
-          <span className="text-xs text-muted-foreground">
+        {usesSecurityKey ? (
+          <p className="text-xs text-muted-foreground">
             {methods[method].hint}
-          </span>
-        </Field>
+          </p>
+        ) : (
+          <Field>
+            <Label htmlFor={`${ids}-code`}>
+              {t("options.onboard.secondStep.code")}
+            </Label>
+            <Input
+              id={`${ids}-code`}
+              ref={codeRef}
+              value={code}
+              onChange={(event) => setCode(event.target.value)}
+              autoComplete="one-time-code"
+              spellCheck={false}
+              autoFocus
+            />
+            <span className="text-xs text-muted-foreground">
+              {methods[method].hint}
+            </span>
+          </Field>
+        )}
         <div className="flex flex-col gap-2">
-          <Button
-            type="submit"
-            className="w-full"
-            disabled={busy || !code.trim()}
-          >
-            {t("options.onboard.secondStep.submit")}
-          </Button>
+          {usesSecurityKey ? (
+            <Button type="submit" className="w-full" disabled={busy}>
+              <KeyRoundIcon />
+              {t("options.onboard.secondStep.useSecurityKey")}
+            </Button>
+          ) : (
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={busy || !code.trim()}
+            >
+              {t("options.onboard.secondStep.submit")}
+            </Button>
+          )}
           <Button
             type="button"
             variant="ghost"

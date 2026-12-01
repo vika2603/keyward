@@ -60,6 +60,7 @@ const MESSAGES: Record<MessagedCode, MessageKey> = {
   "bitwarden.noData": "error.bitwarden.noData",
   "bitwarden.passkeyRejected": "error.bitwarden.passkeyRejected",
   "bitwarden.passkeyNoEncryption": "error.bitwarden.passkeyNoEncryption",
+  "bitwarden.securityKeyRejected": "error.bitwarden.securityKeyRejected",
   "bitwarden.noMasterPassword": "error.bitwarden.noMasterPassword",
 }
 

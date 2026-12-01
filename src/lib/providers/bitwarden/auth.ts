@@ -1,11 +1,13 @@
 import { VaultError } from "../types"
 import {
+  ApiError,
   type BitwardenApi,
   type Device,
   kdfConfigOf,
   legacyKdfConfigOf,
   objectAt,
   type SecondFactor,
+  type TokenResult,
   valueAt,
 } from "./api"
 import {
@@ -17,23 +19,37 @@ import {
 } from "./crypto"
 
 /**
- * Second sign-in steps that can be completed with a typed code. WebAuthn, Duo and SSO need the
- * official web pages and are not offered.
+ * Second sign-in steps Keyward completes: a typed code, or a passkey or security key asked for in
+ * a window of the web vault. Duo and SSO need the official web pages and are not offered.
  */
 export type SecondStepMethod =
+  | "securityKey"
   | "authenticator"
   | "email"
   | "recoveryCode"
   | "newDevice"
 
+/** The second steps completed with a typed code, which a page may submit itself. */
+export type CodeSecondStepMethod = Exclude<SecondStepMethod, "securityKey">
+
+/** Both servers answer a master password that no longer matches with this message. */
+const WRONG_PASSWORD_MESSAGE = /username or password is incorrect/i
+
 const PROVIDER_OF: Record<Exclude<SecondStepMethod, "newDevice">, number> = {
+  securityKey: 7,
   authenticator: 0,
   email: 1,
   recoveryCode: 8,
 }
 
-function methodsFromProviders(providers: number[]): SecondStepMethod[] {
+function methodsFromProviders(
+  providers: number[],
+  providerData: Record<string, unknown>,
+): SecondStepMethod[] {
   const methods: SecondStepMethod[] = []
+  // A server that cannot name the relying party sends no options for it.
+  if (objectAt(providerData, String(PROVIDER_OF.securityKey)))
+    methods.push("securityKey")
   if (providers.includes(PROVIDER_OF.authenticator))
     methods.push("authenticator")
   if (providers.includes(PROVIDER_OF.email)) methods.push("email")
@@ -43,9 +59,11 @@ function methodsFromProviders(providers: number[]): SecondStepMethod[] {
 }
 
 function secondFactor(method: SecondStepMethod, code: string): SecondFactor {
-  const token = code.replace(/\s/g, "")
-  if (method === "newDevice") return { kind: "deviceVerification", code: token }
-  return { kind: "twoFactor", provider: PROVIDER_OF[method], token }
+  if (method === "securityKey")
+    return { kind: "twoFactor", provider: PROVIDER_OF.securityKey, token: code }
+  const typed = code.replace(/\s/g, "")
+  if (method === "newDevice") return { kind: "deviceVerification", code: typed }
+  return { kind: "twoFactor", provider: PROVIDER_OF[method], token: typed }
 }
 
 /** What a sign-in keeps between the password step and the second step, in storage.session. */
@@ -129,7 +147,7 @@ export async function signIn(
   }
   const methods: SecondStepMethod[] =
     result.kind === "twoFactor"
-      ? methodsFromProviders(result.providers)
+      ? methodsFromProviders(result.providers, result.providerData)
       : ["newDevice"]
   if (!methods.length)
     throw new VaultError(
@@ -157,13 +175,26 @@ export async function completeSecondStep(
   method: SecondStepMethod,
   code: string,
 ): Promise<SignedIn> {
-  const result = await api.passwordToken(
-    { email: pending.email, passwordHash: pending.passwordHash },
-    device,
-    secondFactor(method, code),
-  )
-  if (result.kind !== "token")
+  let result: TokenResult
+  try {
+    result = await api.passwordToken(
+      { email: pending.email, passwordHash: pending.passwordHash },
+      device,
+      secondFactor(method, code),
+    )
+  } catch (error) {
+    const isRejectedKey =
+      method === "securityKey" &&
+      error instanceof ApiError &&
+      error.status === 400 &&
+      !WRONG_PASSWORD_MESSAGE.test(error.message)
+    if (isRejectedKey) throw securityKeyRejected(error)
+    throw error
+  }
+  if (result.kind !== "token") {
+    if (method === "securityKey") throw securityKeyRejected()
     throw new VaultError("The code was not accepted", "bitwarden.auth")
+  }
   return signedInWithPassword(
     vaultCrypto,
     {
@@ -174,6 +205,41 @@ export async function completeSecondStep(
     },
     result.body,
   )
+}
+
+function securityKeyRejected(cause?: unknown): VaultError {
+  return new VaultError(
+    "The server did not accept the security key",
+    "bitwarden.securityKeyRejected",
+    { cause },
+  )
+}
+
+/**
+ * The newest security key challenge of a sign-in waiting for its second step. Asking for the
+ * password grant again issues a fresh one: each server keeps only the latest, and Vaultwarden
+ * spends it on any attempt.
+ */
+export async function securityKeyChallenge(
+  api: BitwardenApi,
+  device: Device,
+  pending: PendingLogin,
+): Promise<Record<string, unknown>> {
+  const result = await api.passwordToken(
+    { email: pending.email, passwordHash: pending.passwordHash },
+    device,
+  )
+  const options =
+    result.kind === "twoFactor"
+      ? objectAt(result.providerData, String(PROVIDER_OF.securityKey))
+      : undefined
+  // Two-step login was changed or turned off since the password step; a new sign-in sees how.
+  if (!options)
+    throw new VaultError(
+      "The server no longer asks for a security key",
+      "bitwarden.noPendingSignIn",
+    )
+  return options
 }
 
 export async function unwrapUserKey(

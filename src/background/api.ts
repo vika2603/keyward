@@ -17,7 +17,7 @@ import type {
 import type { FieldRules } from "@/lib/password-rules"
 import type { HelperCheck } from "@/lib/providers/apple/helper-port"
 import type { AppleState } from "@/lib/providers/apple/helper-session"
-import type { SecondStepMethod } from "@/lib/providers/bitwarden/auth"
+import type { CodeSecondStepMethod } from "@/lib/providers/bitwarden/auth"
 import type {
   AccountSummary,
   CrossVaultConflict,
@@ -574,7 +574,15 @@ export type BackgroundApi = {
   "bitwarden.pendingSignIn": { payload: null; result: PendingSignInView | null }
   "bitwarden.sendEmailCode": { payload: null; result: null }
   "bitwarden.submitSecondStep": {
-    payload: { method: SecondStepMethod; code: string }
+    payload: { method: CodeSecondStepMethod; code: string }
+    result: { accountId: string }
+  }
+  /**
+   * Completes the second step of the waiting sign-in with a passkey or security key, asked for in a
+   * window of the server's web vault; fails as cancelled when the user closes the dialog or the window.
+   */
+  "bitwarden.signInWithSecurityKey": {
+    payload: null
     result: { accountId: string }
   }
   "bitwarden.cancelSignIn": { payload: null; result: null }

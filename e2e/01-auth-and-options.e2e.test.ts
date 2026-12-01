@@ -237,6 +237,45 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
     await extension.clearStorage()
   })
 
+  it("completes two-step login with a passkey, asked for in a window of the web vault", async () => {
+    await extension.clearStorage()
+    bitwarden.reset()
+    bitwarden.requireSecurityKey()
+    const webVault = localServer(bitwarden)
+    const options = await extension.openExtensionPage("options.html")
+    options.setDefaultTimeout(5000)
+    await openSignIn(options, webVault)
+    await options.getByLabel("Email").fill(bitwarden.email)
+    await options.getByLabel("Master password").fill(bitwarden.masterPassword)
+    await options
+      .getByRole("button", { name: "Sign in", exact: true })
+      .last()
+      .click()
+
+    // As for a passkey sign-in, the key is made in the web vault window while its page loads.
+    const releaseVaultPage = bitwarden.holdVaultPage()
+    const vaultWindow = extension.context.waitForEvent("page", {
+      predicate: (page) => page.url().startsWith(webVault),
+    })
+    await options
+      .getByRole("button", { name: "Continue with a passkey or security key" })
+      .click()
+    const vaultPage = await vaultWindow
+    await vaultPage.waitForLoadState("domcontentloaded")
+    await vaultPage.bringToFront()
+    await makeAccountPasskey(vaultPage)
+    releaseVaultPage()
+
+    await options
+      .getByText(bitwarden.email)
+      .first()
+      .waitFor({ state: "visible", timeout: 15_000 })
+    expect(bitwarden.state.passkeyOrigins).toEqual([webVault])
+    expect(vaultPage.isClosed()).toBe(true)
+    await options.close()
+    await extension.clearStorage()
+  })
+
   it("unlocks with a passkey set up for vault encryption, without the server", async () => {
     await extension.clearStorage()
     bitwarden.reset({

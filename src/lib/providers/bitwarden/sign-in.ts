@@ -1,4 +1,5 @@
 import { storage } from "wxt/utils/storage"
+import type { PasskeyAssertionRequest } from "@/lib/passkeys/passkey-assertion"
 import { VaultError } from "../types"
 import { deviceIdentifier } from "./account-store"
 import { BitwardenApi, type Device } from "./api"
@@ -7,6 +8,7 @@ import {
   type PendingLogin,
   type SecondStepMethod,
   type SignedIn,
+  securityKeyChallenge,
   signIn,
 } from "./auth"
 import type { VaultCrypto } from "./crypto"
@@ -16,12 +18,19 @@ import {
   passkeyRequestOf,
   signInWithPasskey,
 } from "./passkey-login"
+import { securityKeyRequestOf } from "./security-key"
 import { type CustomEndpoints, serverUrls, webVaultUrl } from "./server"
 
 /** What a page needs to ask the browser for a sign-in passkey, and the token the server checks it with. */
 export interface PasskeyChallenge {
   token: string
   request: PasskeyRequest
+}
+
+/** What the web vault page asks the browser for when a passkey or security key is the second step. */
+export interface SecurityKeyChallenge {
+  webVault: string
+  request: PasskeyAssertionRequest
 }
 
 export interface PendingSignInView {
@@ -148,6 +157,20 @@ export class SignInFlow {
       { email: login.email, passwordHash: login.passwordHash },
       await device(),
     )
+  }
+
+  /** A fresh challenge for the waiting sign-in, to complete its second step with a security key. */
+  async securityKeyChallenge(): Promise<SecurityKeyChallenge> {
+    const pending = await this.requirePending()
+    if (!pending.login.methods.includes("securityKey"))
+      throw new VaultError("Unsupported method", "bitwarden.method")
+    const options = await securityKeyChallenge(
+      new BitwardenApi(serverUrls(pending.server, pending.endpoints)),
+      await device(),
+      pending.login,
+    )
+    const webVault = webVaultUrl(pending.server)
+    return { webVault, request: securityKeyRequestOf(options, webVault) }
   }
 
   async submitSecondStep(
