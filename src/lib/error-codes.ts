@@ -40,6 +40,7 @@ export type ErrorCode =
       | "emptyUsername"
       | "emptyPassword"
       | "unsupportedSite"
+      | "ambiguousCode"
       | "query"}`
   | `bitwarden.${
       | "wrongPassword"

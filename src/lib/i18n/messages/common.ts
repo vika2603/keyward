@@ -50,6 +50,8 @@ export const en = {
   "error.apple.emptyPassword": "Passwords needs a password.",
   "error.apple.unsupportedSite":
     "Passwords can't save logins for this address.",
+  "error.apple.ambiguousCode":
+    "Passwords has several verification codes for this username on this site. Copy the code in the Passwords app.",
   "error.apple.query": "The Passwords request failed.",
   "error.bitwarden.wrongPassword": "The master password is not correct.",
   "error.bitwarden.auth": "The email, master password or code is not correct.",
@@ -141,6 +143,8 @@ export const zhCN: Record<keyof typeof en, string> = {
   "error.apple.emptyUsername": "Passwords 需要填写用户名。",
   "error.apple.emptyPassword": "Passwords 需要填写密码。",
   "error.apple.unsupportedSite": "Passwords 不能保存这个地址的登录。",
+  "error.apple.ambiguousCode":
+    "Passwords 里这个网站有多条同一用户名的验证码，请在 Passwords App 里复制验证码。",
   "error.apple.query": "Passwords 请求失败。",
   "error.bitwarden.wrongPassword": "主密码不正确。",
   "error.bitwarden.auth": "邮箱、主密码或验证码不正确。",

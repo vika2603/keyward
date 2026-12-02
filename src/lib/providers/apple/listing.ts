@@ -1,4 +1,4 @@
-import { isHostOrSubdomain } from "@/lib/site"
+import { hostOfSavedUri, isHostOrSubdomain } from "@/lib/site"
 import { VaultError } from "../types"
 import { entriesOf } from "./protocol"
 
@@ -74,13 +74,46 @@ export function codeEntryOf(
   }
 }
 
-/** Whether an authenticator entry belongs to the login with this username and site. */
+/**
+ * Whether an authenticator entry belongs to the login with this username and site. An entry's
+ * domain is the website its login is saved with, port included, while the login listing leaves
+ * the port out: a login listed under `nas.example.com` has codes under `nas.example.com:8443`
+ * (macOS 27.0). A login on a subdomain or parent domain is another login, even under the same
+ * username.
+ */
 export function isCodeFor(
   entry: CodeEntry,
   username: string,
   site: string,
 ): boolean {
-  return entry.username === username && isSameSite(entry.domain, site)
+  if (entry.username !== username) return false
+  return (
+    entry.domain === site || hostOfSavedUri(entry.domain) === site.toLowerCase()
+  )
+}
+
+/**
+ * The authenticator entry of the login with this username and site; an entry whose domain is the
+ * site exactly comes before one that differs by its port. The helper names an entry only by its
+ * username and domain, so when several remain none is taken, since the wrong one gives another
+ * login's code.
+ */
+export function codeEntryFor(
+  entries: readonly CodeEntry[],
+  username: string,
+  site: string,
+): CodeEntry {
+  const candidates = entries.filter((entry) => isCodeFor(entry, username, site))
+  const exact = candidates.filter((entry) => entry.domain === site)
+  const [match, ...others] = exact.length ? exact : candidates
+  if (!match) throw new VaultError("The login has no one-time code", "noCode")
+  if (others.length) {
+    throw new VaultError(
+      "Several one-time codes may be the login's",
+      "apple.ambiguousCode",
+    )
+  }
+  return match
 }
 
 /**

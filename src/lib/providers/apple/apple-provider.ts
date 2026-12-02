@@ -18,7 +18,13 @@ import {
 } from "../types"
 import { HelperApi } from "./helper-api"
 import { type ApplePhase, HelperSession, needsSetup } from "./helper-session"
-import { type Entry, isCodeFor, loginId, parseLoginId } from "./listing"
+import {
+  codeEntryFor,
+  type Entry,
+  isCodeFor,
+  loginId,
+  parseLoginId,
+} from "./listing"
 import { APPLE_VAULT_ID } from "./vault-id"
 
 /** Waits between listings after a save, about four seconds in all; a new login can take a moment to show up. */
@@ -230,14 +236,8 @@ export class AppleProvider implements VaultProvider {
     const page = requested ?? new URL(`https://${site}`)
     const enclosingFrames = await enclosingFrameURLs(frame)
     const entries = await this.api.listCodes(page, enclosingFrames)
-    // The menu's IDs name the entry's own domain; the popup's name the login's site, which an
-    // entry for a subdomain or parent domain may serve.
-    const entry =
-      entries.find(
-        (candidate) =>
-          candidate.username === username && candidate.domain === site,
-      ) ?? entries.find((candidate) => isCodeFor(candidate, username, site))
-    if (!entry) throw new VaultError("The login has no one-time code", "noCode")
+    // The menu's IDs name the entry's own domain; the popup's name the login's site.
+    const entry = codeEntryFor(entries, username, site)
     return { code: await this.api.readCode(page, enclosingFrames, entry) }
   }
 

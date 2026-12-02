@@ -118,6 +118,29 @@ describe("AppleProvider.logins", () => {
     ])
   })
 
+  it("marks a login by its own entry, port included, and not by a subdomain's", async () => {
+    const { apple, codeEntries } = providerListing(() =>
+      listing(
+        ["me", "nas.example.com"],
+        ["me", "ha.nas.example.com"],
+        ["me", "example.com"],
+      ),
+    )
+    codeEntries.mockResolvedValue([
+      { username: "me", domain: "nas.example.com:8443" },
+      { username: "me", domain: "ha.nas.example.com" },
+    ])
+    const logins = await apple.logins(
+      "apple",
+      new URL("https://nas.example.com/"),
+    )
+    expect(logins.map((login) => [login.host, login.hasCode])).toEqual([
+      ["nas.example.com", true],
+      ["ha.nas.example.com", true],
+      ["example.com", false],
+    ])
+  })
+
   it("still lists the logins when the code listing fails", async () => {
     const { apple, codeEntries } = providerListing(() =>
       listing(["me", "example.com"]),
@@ -127,6 +150,65 @@ describe("AppleProvider.logins", () => {
     expect(logins.map((login) => [login.username, login.hasCode])).toEqual([
       ["me", false],
     ])
+  })
+})
+
+describe("AppleProvider.oneTimeCode", () => {
+  /** A provider whose helper lists these code entries and reads each entry's domain as its code. */
+  function providerCoding(...domains: string[]) {
+    const { apple, codeEntries } = providerListing(() => listing())
+    codeEntries.mockResolvedValue(
+      domains.map((domain) => ({ username: "me", domain })),
+    )
+    const readCode = vi
+      .spyOn(apple.api, "readCode")
+      .mockImplementation(async (_page, _frames, entry) => entry.domain)
+    return { apple, readCode }
+  }
+
+  const codeOf = async (
+    apple: AppleProvider,
+    site: string,
+    page: URL | null = null,
+  ) => (await apple.oneTimeCode("apple", loginId("me", site), page)).code
+
+  it("reads a login's own code, under the port its website keeps, and not a subdomain login's", async () => {
+    const { apple } = providerCoding(
+      "nas.example.com:8443",
+      "ha.nas.example.com",
+    )
+    expect(await codeOf(apple, "nas.example.com")).toBe("nas.example.com:8443")
+    expect(await codeOf(apple, "ha.nas.example.com")).toBe("ha.nas.example.com")
+  })
+
+  it("reads no code for a login whose subdomain or parent domain alone has one", async () => {
+    const { apple, readCode } = providerCoding("ha.nas.example.com")
+    for (const site of ["nas.example.com", "x.ha.nas.example.com"]) {
+      await expect(codeOf(apple, site)).rejects.toMatchObject({
+        code: "noCode",
+      })
+    }
+    expect(readCode).not.toHaveBeenCalled()
+  })
+
+  it("reads the entry a menu's ID names by its domain", async () => {
+    const { apple } = providerCoding("nas.example.com", "nas.example.com:8443")
+    const page = new URL("https://nas.example.com:8443/")
+    expect(await codeOf(apple, "nas.example.com:8443", page)).toBe(
+      "nas.example.com:8443",
+    )
+    expect(await codeOf(apple, "nas.example.com", page)).toBe("nas.example.com")
+  })
+
+  it("reads no code when several entries may be the login's", async () => {
+    const { apple, readCode } = providerCoding(
+      "nas.example.com:8443",
+      "nas.example.com:5001",
+    )
+    await expect(codeOf(apple, "nas.example.com")).rejects.toMatchObject({
+      code: "apple.ambiguousCode",
+    })
+    expect(readCode).not.toHaveBeenCalled()
   })
 })
 
