@@ -47,7 +47,7 @@ export const en = {
   "error.apple.emptyUsername": "Passwords needs a username.",
   "error.apple.emptyPassword": "Passwords needs a password.",
   "error.apple.unsupportedSite":
-    "Passwords doesn't save logins for local or reserved addresses such as localhost, .local or .test.",
+    "Passwords can't save logins for this address.",
   "error.apple.query": "The Passwords request failed.",
   "error.bitwarden.wrongPassword": "The master password is not correct.",
   "error.bitwarden.auth": "The email, master password or code is not correct.",
@@ -136,8 +136,7 @@ export const zhCN: Record<keyof typeof en, string> = {
     "无法确认 Passwords 是否保存了这个登录，请到 Passwords App 里查看。",
   "error.apple.emptyUsername": "Passwords 需要填写用户名。",
   "error.apple.emptyPassword": "Passwords 需要填写密码。",
-  "error.apple.unsupportedSite":
-    "Passwords 不保存 localhost、.local、.test 这类本地或保留地址的登录。",
+  "error.apple.unsupportedSite": "Passwords 不能保存这个地址的登录。",
   "error.apple.query": "Passwords 请求失败。",
   "error.bitwarden.wrongPassword": "主密码不正确。",
   "error.bitwarden.auth": "邮箱、主密码或验证码不正确。",

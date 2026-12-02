@@ -1,4 +1,3 @@
-import { parse as parseHost } from "tldts"
 import { equivalentDomainsOf } from "@/lib/matching"
 import { serialQueue } from "@/lib/serial-queue"
 import { getSettings } from "@/lib/settings"
@@ -226,7 +225,7 @@ export class AppleProvider implements VaultProvider {
     frame?: FrameRef,
   ): Promise<OneTimeCode> {
     const { username, site } = parseLoginId(id)
-    if (!requested && !isHostName(site))
+    if (!requested && !isSiteName(site))
       throw new VaultError("The login has no site", "unknownLogin")
     const page = requested ?? new URL(`https://${site}`)
     const enclosingFrames = await enclosingFrameURLs(frame)
@@ -243,14 +242,12 @@ export class AppleProvider implements VaultProvider {
   }
 
   /**
-   * Apple Passwords acknowledges logins for hosts under suffixes such as `.localhost`, `.local` or
-   * `.example` but never stores them. IP addresses are let through: whether they are stored is not
-   * known, and the listing check after a save reports a login that was not stored.
+   * The helper names a site by its host name, so an IPv6 address cannot be stored. A login for a
+   * local or reserved name, such as `localhost` or `.local`, may be acknowledged without being
+   * stored; the listing check after a save reports that.
    */
   canSave(url: URL): boolean {
-    if (!isHostName(url.hostname)) return false
-    const parsed = parseHost(url.hostname)
-    return parsed.isIp === true || parsed.isIcann === true
+    return isHostName(url.hostname)
   }
 
   /**
@@ -263,16 +260,8 @@ export class AppleProvider implements VaultProvider {
   save(_vaultId: string, login: NewLogin): Promise<void> {
     const host = login.url.hostname
     const username = login.username.trim()
-    if (!isHostName(host))
+    if (!this.canSave(login.url))
       return Promise.reject(new VaultError("Not a host name", "invalidSite"))
-    if (!this.canSave(login.url)) {
-      return Promise.reject(
-        new VaultError(
-          "Apple Passwords does not store logins for this host",
-          "apple.unsupportedSite",
-        ),
-      )
-    }
     // The helper drops a save without a password before asking on the Mac, and answers nothing
     // that says so; refusing it here gives the reason.
     if (!login.password) {
@@ -300,7 +289,8 @@ export class AppleProvider implements VaultProvider {
       const entriesBefore = username
         ? new Set<string>()
         : new Set((await listedLogins()).map(entryKey))
-      await this.api.offerLogin(host, username, login.password)
+      // As in Apple's extension, the site saved keeps the address's port; logins are listed by host.
+      await this.api.offerLogin(login.url.host, username, login.password)
       for (const delay of SAVE_CHECK_DELAYS_MS) {
         await new Promise((resolve) => setTimeout(resolve, delay))
         const saved = await listedLogins()
@@ -392,9 +382,16 @@ export class AppleProvider implements VaultProvider {
 /** A login's username and site from its ID; a login read from the helper always has a site. */
 function siteLoginOf(id: string): { username: string; site: string } {
   const login = parseLoginId(id)
-  if (!isHostName(login.site))
+  if (!isSiteName(login.site))
     throw new VaultError("The login has no site", "unknownLogin")
   return login
+}
+
+/** Whether a site is a host name, alone or with the port Apple's extension saves it with. */
+function isSiteName(site: string): boolean {
+  const [host = "", port, ...rest] = site.split(":")
+  const validPort = port === undefined || /^\d{1,5}$/.test(port)
+  return rest.length === 0 && validPort && isHostName(host)
 }
 
 /**

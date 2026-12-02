@@ -38,18 +38,16 @@ describe("AppleProvider.canSave", () => {
   const apple = new AppleProvider()
   const canSave = (url: string) => apple.canSave(new URL(url))
 
-  it("accepts hosts under public suffixes", () => {
+  it("accepts any host name, local and reserved ones too", () => {
     expect(canSave("https://github.com/login")).toBe(true)
-    expect(canSave("https://accounts.example.co.uk/")).toBe(true)
-    expect(canSave("https://keyward-test.example.com/")).toBe(true)
+    expect(canSave("http://localhost:8787/")).toBe(true)
+    expect(canSave("http://printer.local/")).toBe(true)
+    expect(canSave("http://192.168.1.1:8080/")).toBe(true)
+    expect(canSave("http://intranet/")).toBe(true)
   })
 
-  it("refuses local and reserved names that Apple Passwords does not store", () => {
-    expect(canSave("http://keyward-test.localhost:8765/")).toBe(false)
-    expect(canSave("http://printer.local/")).toBe(false)
-    expect(canSave("https://site.test/")).toBe(false)
-    expect(canSave("https://keyward-test.example/")).toBe(false)
-    expect(canSave("http://intranet/")).toBe(false)
+  it("refuses an IPv6 address, which is not a host name", () => {
+    expect(canSave("http://[::1]:3000/")).toBe(false)
   })
 })
 
@@ -158,11 +156,15 @@ describe("AppleProvider.save", () => {
     return fake
   }
 
-  async function saveOutcome(apple: AppleProvider, username: string) {
+  async function saveOutcome(
+    apple: AppleProvider,
+    username: string,
+    page: URL = url,
+  ) {
     vi.useFakeTimers()
     try {
       const outcome = apple
-        .save("apple", { url, username, password: "pw" })
+        .save("apple", { url: page, username, password: "pw" })
         .then(
           () => "stored",
           (error: { code: string }) => error.code,
@@ -182,6 +184,14 @@ describe("AppleProvider.save", () => {
   it("cannot tell an unchanged listing apart when no user name was sent", async () => {
     const { apple } = saving(["someone"], ["someone"])
     expect(await saveOutcome(apple, "")).toBe("apple.saveUnconfirmed")
+  })
+
+  it("saves the site with the address's port and checks the listing by host", async () => {
+    const { apple, listLogins, offerLogin } = saving([], ["me"])
+    const page = new URL("http://192.168.1.1:8080/login")
+    expect(await saveOutcome(apple, "me", page)).toBe("stored")
+    expect(offerLogin).toHaveBeenCalledWith("192.168.1.1:8080", "me", "pw")
+    expect(listLogins).toHaveBeenCalledWith("192.168.1.1")
   })
 
   it("takes a user name of only spaces as none", async () => {
@@ -206,7 +216,7 @@ describe("AppleProvider.save", () => {
 })
 
 describe("AppleProvider.details", () => {
-  it("marks public sites as supporting password updates and local sites as not", async () => {
+  it("marks logins of public and local sites as supporting password updates", async () => {
     const { apple } = providerListing((host) =>
       host === "github.com"
         ? listing(["alice", "github.com"])
@@ -226,7 +236,7 @@ describe("AppleProvider.details", () => {
     const localDetails = await apple.details("apple", localLogin.id, null)
     expect(publicDetails.editable).toBe(false)
     expect(publicDetails.canUpdatePassword).toBe(true)
-    expect(localDetails.canUpdatePassword).toBe(false)
+    expect(localDetails.canUpdatePassword).toBe(true)
   })
 })
 
@@ -242,5 +252,20 @@ describe("AppleProvider.credential", () => {
       username: "alice",
       password: "",
     })
+  })
+  it("reads the password of a login saved for a site with a port", async () => {
+    const { apple } = providerListing(() =>
+      listing(["admin", "192.168.1.1:8080"]),
+    )
+    const password = vi.spyOn(apple.api, "password").mockResolvedValue("pw")
+    const page = new URL("http://192.168.1.1:8080/")
+    const [login] = await apple.logins("apple", page)
+    if (!login) throw new Error("Expected a test login")
+
+    expect(await apple.credential("apple", login.id, page)).toEqual({
+      username: "admin",
+      password: "pw",
+    })
+    expect(password).toHaveBeenCalledWith("192.168.1.1:8080", "admin")
   })
 })
