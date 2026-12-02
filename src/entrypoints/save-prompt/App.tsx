@@ -1,4 +1,4 @@
-import { XIcon } from "lucide-react"
+import { KeyRoundIcon, XIcon } from "lucide-react"
 import { useCallback, useEffect, useId, useRef, useState } from "react"
 import { type PromptState, VAULTS_CHANGED_KEY } from "@/background/api"
 import { useAppearance } from "@/components/keyward/appearance"
@@ -15,6 +15,10 @@ import {
   OverlayNotice,
   useOverlayNotice,
 } from "@/components/keyward/overlay-notice"
+import {
+  askForUnlockPasskey,
+  canAskForPasskey,
+} from "@/components/keyward/passkey-unlock"
 import { SecretInput } from "@/components/keyward/secret-input"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { VaultSelect } from "@/components/keyward/vault-select"
@@ -31,6 +35,7 @@ import {
 } from "@/components/ui/select"
 import { PROMPT_WIDTH } from "@/content/overlay-size"
 import { t } from "@/lib/i18n"
+import type { PasskeyUnlockRequest } from "@/lib/providers/bitwarden/passkey-login"
 import type { Folder } from "@/lib/providers/types"
 
 const NO_FOLDER = "none"
@@ -70,6 +75,8 @@ export function App() {
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [masterPassword, setMasterPassword] = useState("")
+  const [passkeyUnlock, setPasskeyUnlock] =
+    useState<PasskeyUnlockRequest | null>(null)
   /** The new login's name; empty names it after the site. */
   const [name, setName] = useState("")
   const [folders, setFolders] = useState<Folder[]>([])
@@ -173,6 +180,7 @@ export function App() {
   // A Bitwarden login keeps a name and a folder of its own; Apple names logins after their site.
   const bitwardenTarget = !update && !locked && selectedSaveBitwarden.length > 0
   const lockedBitwarden = locked && selectedLockedVault?.kind === "bitwarden"
+  const lockedBitwardenId = lockedBitwarden ? target : null
 
   const toggleSaveVault = (vaultId: string) => {
     setSelectedSaveIds((current) =>
@@ -225,6 +233,50 @@ export function App() {
       setBusy(false)
     }
   }
+
+  /**
+   * Unlocks the chosen Bitwarden vault with a passkey and saves. Where the page forbids its frames
+   * to ask for a passkey, the popup's unlock screen asks instead and the save follows the unlock.
+   */
+  const unlockWithPasskey = async (request: PasskeyUnlockRequest) => {
+    if (!target) return
+    setBusy(true)
+    dismissNotice()
+    try {
+      const passkey = canAskForPasskey()
+        ? await askForUnlockPasskey(request)
+        : undefined
+      if (passkey === null) {
+        setBusy(false)
+        return
+      }
+      const { completed } = await callOverlay("prompt.unlockAndSave", {
+        vaultId: target,
+        passkey,
+        username,
+        password,
+        name,
+      })
+      if (!completed) setBusy(false)
+    } catch (error) {
+      showNotice(errorMessage(error))
+      setBusy(false)
+    }
+  }
+
+  useEffect(() => {
+    setPasskeyUnlock(null)
+    if (!lockedBitwardenId) return
+    let current = true
+    // A background without passkey unlock fails the request, which leaves the button out.
+    callOverlay("prompt.passkeyUnlock", { vaultId: lockedBitwardenId }).then(
+      (request) => current && setPasskeyUnlock(request),
+      () => {},
+    )
+    return () => {
+      current = false
+    }
+  }, [lockedBitwardenId])
 
   useEffect(() => {
     setFolders([])
@@ -408,6 +460,20 @@ export function App() {
                       autoFocus
                     />
                   </div>
+                )}
+                {lockedBitwarden && passkeyUnlock && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full"
+                    disabled={busy}
+                    onClick={guarded(
+                      () => void unlockWithPasskey(passkeyUnlock),
+                    )}
+                  >
+                    <KeyRoundIcon />
+                    {t("unlock.passkey")}
+                  </Button>
                 )}
               </div>
             )}

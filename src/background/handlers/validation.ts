@@ -301,6 +301,22 @@ export function prfOutputOf(value: unknown): Uint8Array<ArrayBuffer> | null {
   return bytes
 }
 
+/** An unlock passkey's answer: its credential ID and PRF output. */
+export function passkeyUnlockAnswer(value: unknown): {
+  credentialId: string
+  prfOutput: Uint8Array<ArrayBuffer> | null
+} {
+  const answer = requireRecord(value, "passkey")
+  return {
+    credentialId: requireText(
+      answer.credentialId,
+      "credentialId",
+      MAX_PASSKEY_PART_LENGTH,
+    ),
+    prfOutput: prfOutputOf(answer.prfOutput),
+  }
+}
+
 /** A passkey assertion from a sign-in page, each part a bounded string. */
 export function passkeyAssertion(value: unknown): PasskeyAssertion {
   const assertion = requireRecord(value, "assertion")

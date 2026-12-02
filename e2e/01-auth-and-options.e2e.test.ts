@@ -1,7 +1,11 @@
 import type { Page } from "playwright-core"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { passkeyPrfSalt } from "@/lib/providers/bitwarden/passkey-login"
-import { type ExtensionHarness, launchExtension } from "./harness"
+import {
+  type ExtensionHarness,
+  launchExtension,
+  OVERLAY_SETTLE_WAIT_MS,
+} from "./harness"
 import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
 import { startTestSite, type TestSiteServer } from "./test-site"
 
@@ -338,6 +342,59 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
       .waitFor({ state: "visible", timeout: 10_000 })
     expect(bitwarden.state.passkeyOrigins).toEqual([])
     await popup.close()
+    await extension.clearStorage()
+  })
+
+  it("unlocks from a locked save prompt with a passkey and saves the login", async () => {
+    await extension.clearStorage()
+    bitwarden.reset({ ciphers: [] })
+    // A virtual authenticator serves only its own tab, so the passkey is made in the tab the prompt
+    // shows in. With no account yet, the page's passkey request goes to the browser.
+    const page = await extension.context.newPage()
+    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    const passkey = await makeAccountPasskey(page)
+
+    const options = await extension.openExtensionPage("options.html")
+    options.setDefaultTimeout(5000)
+    await openSignIn(options, localServer(bitwarden))
+    await signInWithMasterPassword(options, bitwarden)
+    await options.close()
+    await bitwarden.registerSignInPasskey(passkey)
+    const popup = await extension.openExtensionPage("popup.html")
+    popup.setDefaultTimeout(5000)
+    const syncsBefore = bitwarden.state.syncCount
+    await popup.getByRole("button", { name: "Sync vaults" }).click()
+    await expect
+      .poll(() => bitwarden.state.syncCount, { timeout: 5000 })
+      .toBeGreaterThan(syncsBefore)
+    await popup.getByRole("button", { name: "Lock all" }).click()
+    await popup.close()
+
+    await page.bringToFront()
+    await page.locator("#username").fill("passkey-save@example.test")
+    await page.locator("#password").fill("PasskeySave!2026")
+    await page.locator("#submit-ok").click()
+    const promptFrame = page.frameLocator(`iframe[src*="save-prompt.html"]`)
+    await promptFrame
+      .getByText("Unlock to save this login?")
+      .waitFor({ state: "visible", timeout: 10_000 })
+    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
+    await promptFrame
+      .getByRole("button", { name: "Unlock with a passkey" })
+      .click()
+
+    await expect
+      .poll(() => bitwarden.state.ciphers.length, { timeout: 10_000 })
+      .toBe(1)
+    const savedLogin = bitwarden.state.ciphers[0]?.Login as Record<
+      string,
+      unknown
+    >
+    expect(bitwarden.decrypt(savedLogin.Username)).toBe(
+      "passkey-save@example.test",
+    )
+    expect(bitwarden.decrypt(savedLogin.Password)).toBe("PasskeySave!2026")
+    await page.close()
     await extension.clearStorage()
   })
 })

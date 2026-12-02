@@ -106,6 +106,12 @@ class Overlay {
       page: this.page,
       position: "inline",
       anchor: () => this.anchor,
+      onBeforeMount: (_wrapper, iframe) => {
+        // A frame of another origin than the page may ask for a passkey only when its element
+        // allows it before the frame loads; the save prompt asks for one to unlock a vault.
+        if (this.page === "/save-prompt.html")
+          iframe.allow = "publickey-credentials-get"
+      },
       onMount: (wrapper, iframe) => {
         if (supportsPopover(wrapper)) wrapper.setAttribute("popover", "manual")
         lockStyle(wrapper, {

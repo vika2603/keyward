@@ -689,11 +689,18 @@ export type BackgroundApi = {
       token: string
       vaultId: string
       masterPassword?: string
+      /** An unlock passkey's answer for a Bitwarden vault, in place of its master password. */
+      passkey?: { credentialId: string; prfOutput: string | null }
       username?: string
       password?: string
       name?: string
     }
     result: { completed: boolean }
+  }
+  /** What the prompt needs to unlock one of its locked vaults with a passkey; null when it has none. */
+  "prompt.passkeyUnlock": {
+    payload: { token: string; vaultId: string }
+    result: PasskeyUnlockRequest | null
   }
   /** The folders of one of the prompt's vaults. */
   "prompt.folders": {

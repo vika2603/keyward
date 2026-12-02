@@ -9,6 +9,7 @@ import {
   confirmPrompt,
   neverForSite,
   promptFolders,
+  promptPasskeyUnlock,
   promptState,
   unlockAndSavePrompt,
 } from "../save-prompt"
@@ -16,6 +17,7 @@ import {
   optionalFolderId,
   optionalStringList,
   optionalText,
+  passkeyUnlockAnswer,
   requireFiniteNumber,
   requireText,
 } from "./validation"
@@ -54,7 +56,7 @@ export function promptHandlers(
     "prompt.unlockAndSave": {
       allow: ["savePrompt"],
       handle: async (
-        { token, vaultId, masterPassword, username, password, name },
+        { token, vaultId, masterPassword, passkey, username, password, name },
         sender,
       ) =>
         unlockAndSavePrompt(
@@ -65,10 +67,22 @@ export function promptHandlers(
             vaultId: requireText(vaultId, "vaultId"),
             masterPassword:
               optionalText(masterPassword, "masterPassword") ?? undefined,
+            passkey:
+              passkey === undefined ? undefined : passkeyUnlockAnswer(passkey),
             username: optionalText(username, "username") ?? undefined,
             password: optionalText(password, "password") ?? undefined,
             name: requireText(name ?? "", "name"),
           },
+        ),
+    },
+    "prompt.passkeyUnlock": {
+      allow: ["savePrompt"],
+      handle: async ({ token, vaultId }, sender) =>
+        promptPasskeyUnlock(
+          providers,
+          bitwarden,
+          await promptSessions.claim(sender, token),
+          requireText(vaultId, "vaultId"),
         ),
     },
     "prompt.folders": {
