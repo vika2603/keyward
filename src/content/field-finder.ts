@@ -12,6 +12,7 @@ import {
   looksLikeUsername,
   marksNewPassword,
   marksOtherData,
+  mayTakeCodeCharacter,
   NAME_PART_HINT,
   namesConfirmation,
   namesCurrentPassword,
@@ -56,6 +57,9 @@ const MAX_FIELDS_BESIDE_USERNAME = 3
 const CLEAR_SIGN_UP_POINTS = 3
 /** The widest a box for one character of a code is drawn, relative to its height. */
 const MAX_BOX_ASPECT_RATIO = 1.5
+/** Authenticator codes run from five characters, as Steam's, to eight. */
+const MIN_CODE_BOXES = 5
+const MAX_CODE_BOXES = 8
 
 /** Zero-area clip-path shapes pages or clickjackers use to hide inputs while keeping layout size. */
 const ZERO_CLIP_PATH =
@@ -417,12 +421,26 @@ export class FieldIndex {
       const forced = forcedFieldKind(input, this.fixes)
       if (forced === "unknown") continue
       if (
-        (forced === "code" || isCodeField(input)) &&
+        (forced === "code" ||
+          isCodeField(input) ||
+          this.isUnlabelledCodeBox(input)) &&
         !knownLoginFields.includes(input)
       )
         found.add(this.codeBoxes(input)[0] ?? input)
     }
     return [...found]
+  }
+
+  /**
+   * Whether `input` is one of a row of one-character boxes as long as an authenticator's code.
+   * Pages often leave such boxes without a name or label of their own.
+   */
+  private isUnlabelledCodeBox(input: HTMLInputElement): boolean {
+    if (!mayTakeCodeCharacter(input)) return false
+    const boxes = this.codeBoxes(input)
+    const holdsCode =
+      boxes.length >= MIN_CODE_BOXES && boxes.length <= MAX_CODE_BOXES
+    return holdsCode && boxes.every(mayTakeCodeCharacter)
   }
 
   /**

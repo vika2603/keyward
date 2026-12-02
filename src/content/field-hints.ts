@@ -280,6 +280,17 @@ export function isDecoyField(input: HTMLInputElement): boolean {
   return /^fake/i.test(input.name)
 }
 
+/**
+ * Whether a one-character box may hold a character of an authenticator's code: nothing about it
+ * names other data or a code from elsewhere, such as a text message.
+ */
+export function mayTakeCodeCharacter(input: HTMLInputElement): boolean {
+  if (!CODE_TYPES.has(input.type) || input.maxLength !== 1) return false
+  if (hasCodeAutocomplete(input)) return true
+  if (marksOtherData(input)) return false
+  return !NOT_AUTHENTICATOR_HINT.test(hintText(input))
+}
+
 /** A field for a one-time code from an authenticator. */
 export function isCodeField(input: HTMLInputElement): boolean {
   if (!CODE_TYPES.has(input.type)) return false

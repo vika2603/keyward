@@ -547,6 +547,28 @@ describe("a one-time code", () => {
     ).toEqual(["1", "2", "3", "4", "5", "6"])
   })
 
+  it("split over five to eight unlabelled one-character boxes counts once", () => {
+    const boxes = (count: number, attributes = "") =>
+      Array.from(
+        { length: count },
+        (_, index) =>
+          `<input name="box-${index}" type="tel" maxlength="1" ${attributes}>`,
+      ).join("")
+    for (const count of [5, 6, 8]) {
+      document.body.innerHTML = `<form>${boxes(count)}</form>`
+      expect(names(scan().code)).toEqual(new Set(["box-0"]))
+    }
+    for (const row of [
+      boxes(4),
+      boxes(9),
+      boxes(6, 'placeholder="SMS"'),
+      boxes(6, 'autocomplete="cc-number"'),
+    ]) {
+      document.body.innerHTML = `<form>${row}</form>`
+      expect(scan().code).toEqual([])
+    }
+  })
+
   it("goes whole into a single field", () => {
     document.body.innerHTML = `
       <form>
