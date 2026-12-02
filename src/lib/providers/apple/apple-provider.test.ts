@@ -186,11 +186,11 @@ describe("AppleProvider.save", () => {
     expect(await saveOutcome(apple, "")).toBe("apple.saveUnconfirmed")
   })
 
-  it("saves the site with the address's port and checks the listing by host", async () => {
+  it("saves a login for an address with a port under its host, which is all the helper stores", async () => {
     const { apple, listLogins, offerLogin } = saving([], ["me"])
     const page = new URL("http://192.168.1.1:8080/login")
     expect(await saveOutcome(apple, "me", page)).toBe("stored")
-    expect(offerLogin).toHaveBeenCalledWith("192.168.1.1:8080", "me", "pw")
+    expect(offerLogin).toHaveBeenCalledWith("192.168.1.1", "me", "pw")
     expect(listLogins).toHaveBeenCalledWith("192.168.1.1")
   })
 
@@ -252,20 +252,5 @@ describe("AppleProvider.credential", () => {
       username: "alice",
       password: "",
     })
-  })
-  it("reads the password of a login saved for a site with a port", async () => {
-    const { apple } = providerListing(() =>
-      listing(["admin", "192.168.1.1:8080"]),
-    )
-    const password = vi.spyOn(apple.api, "password").mockResolvedValue("pw")
-    const page = new URL("http://192.168.1.1:8080/")
-    const [login] = await apple.logins("apple", page)
-    if (!login) throw new Error("Expected a test login")
-
-    expect(await apple.credential("apple", login.id, page)).toEqual({
-      username: "admin",
-      password: "pw",
-    })
-    expect(password).toHaveBeenCalledWith("192.168.1.1:8080", "admin")
   })
 })

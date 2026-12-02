@@ -225,7 +225,7 @@ export class AppleProvider implements VaultProvider {
     frame?: FrameRef,
   ): Promise<OneTimeCode> {
     const { username, site } = parseLoginId(id)
-    if (!requested && !isSiteName(site))
+    if (!requested && !isHostName(site))
       throw new VaultError("The login has no site", "unknownLogin")
     const page = requested ?? new URL(`https://${site}`)
     const enclosingFrames = await enclosingFrameURLs(frame)
@@ -289,8 +289,10 @@ export class AppleProvider implements VaultProvider {
       const entriesBefore = username
         ? new Set<string>()
         : new Set((await listedLogins()).map(entryKey))
-      // As in Apple's extension, the site saved keeps the address's port; logins are listed by host.
-      await this.api.offerLogin(login.url.host, username, login.password)
+      // The helper stores a login only for a bare host name. Given a port or a scheme, macOS still
+      // asks to save it but stores nothing (macOS 27.0), so a login for an address with a port is
+      // saved for its host.
+      await this.api.offerLogin(host, username, login.password)
       for (const delay of SAVE_CHECK_DELAYS_MS) {
         await new Promise((resolve) => setTimeout(resolve, delay))
         const saved = await listedLogins()
@@ -382,16 +384,9 @@ export class AppleProvider implements VaultProvider {
 /** A login's username and site from its ID; a login read from the helper always has a site. */
 function siteLoginOf(id: string): { username: string; site: string } {
   const login = parseLoginId(id)
-  if (!isSiteName(login.site))
+  if (!isHostName(login.site))
     throw new VaultError("The login has no site", "unknownLogin")
   return login
-}
-
-/** Whether a site is a host name, alone or with the port Apple's extension saves it with. */
-function isSiteName(site: string): boolean {
-  const [host = "", port, ...rest] = site.split(":")
-  const validPort = port === undefined || /^\d{1,5}$/.test(port)
-  return rest.length === 0 && validPort && isHostName(host)
 }
 
 /**
