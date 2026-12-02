@@ -1,4 +1,10 @@
-import { type RefObject, useCallback, useEffect, useRef } from "react"
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useRef,
+  useSyncExternalStore,
+} from "react"
 import { type BackgroundApi, callBackground } from "@/background/api"
 
 let resolvedToken: string | null = null
@@ -17,6 +23,36 @@ const token = new Promise<string>((resolve) => {
     }
   })
 })
+
+let fieldQuery = ""
+const fieldQueryListeners = new Set<() => void>()
+
+// Listening from the start keeps a query posted right after the token, before React has rendered.
+addEventListener("message", (event) => {
+  const message = (event.data as { keywardOverlayQuery?: unknown } | null)
+    ?.keywardOverlayQuery
+  if (event.source !== parent || typeof message !== "object" || !message) return
+  if (!("token" in message) || !("query" in message)) return
+  const { token: sentToken, query } = message
+  const isFromHost = resolvedToken !== null && sentToken === resolvedToken
+  if (!isFromHost || typeof query !== "string") return
+  fieldQuery = query
+  for (const listener of fieldQueryListeners) listener()
+})
+
+/**
+ * What the user has typed into the field under the menu, as the content script posts it with the
+ * session token; empty when the menu should list everything.
+ */
+export function useFieldQuery(): string {
+  return useSyncExternalStore(
+    (listener) => {
+      fieldQueryListeners.add(listener)
+      return () => fieldQueryListeners.delete(listener)
+    },
+    () => fieldQuery,
+  )
+}
 
 /**
  * Runs `onFocus` when the content script moves focus here from the field on ArrowDown, proven by

@@ -67,6 +67,10 @@ class Overlay {
   private token = ""
   private loaded = false
   private pendingFocus = false
+  /** What the frame filters its list by, posted with the token once the frame has loaded. */
+  private query = ""
+  /** Whether the frame has reported its height at least once. */
+  private reported = false
   /** Every wrapper this overlay put in the page, including removed ones whose removal is still reported. */
   private readonly wrappers = new WeakSet<Node>()
 
@@ -96,6 +100,8 @@ class Overlay {
     this.token = token
     this.loaded = false
     this.pendingFocus = false
+    this.query = ""
+    this.reported = false
     const ui = createIframeUi(this.ctx, {
       page: this.page,
       position: "inline",
@@ -127,6 +133,7 @@ class Overlay {
             { keywardOverlay: token },
             this.origin,
           )
+          if (this.query) this.postQuery()
           if (this.pendingFocus) {
             this.pendingFocus = false
             iframe.contentWindow?.postMessage(
@@ -159,6 +166,29 @@ class Overlay {
     }
   }
 
+  /** Tells the frame what to filter its list by; it reports a height of 0 when nothing matches. */
+  setQuery(query: string): void {
+    if (query === this.query) return
+    this.query = query
+    if (this.loaded) this.postQuery()
+  }
+
+  private postQuery(): void {
+    this.ui?.iframe.contentWindow?.postMessage(
+      { keywardOverlayQuery: { token: this.token, query: this.query } },
+      this.origin,
+    )
+  }
+
+  get hasQuery(): boolean {
+    return this.query !== ""
+  }
+
+  /** Whether the frame has said it has nothing to show, as when nothing matches its query. */
+  get showsNothing(): boolean {
+    return this.reported && this.height === 0
+  }
+
   /** Whether a node is the overlay's wrapper or inside it. */
   owns(node: Node): boolean {
     for (let current: Node | null = node; current; current = current.parentNode)
@@ -178,9 +208,12 @@ class Overlay {
   }
 
   resize(height: number): void {
+    this.reported = true
     this.height = Math.max(0, Math.min(height, MAX_HEIGHT))
+    // The frame resets its own visibility to visible, so only a height of 0 keeps a frame with
+    // nothing to show from covering the page.
     this.setWrapper({
-      height: `${this.height + SHADOW_MARGIN * 2}px`,
+      height: this.height ? `${this.height + SHADOW_MARGIN * 2}px` : "0",
       visibility: this.height ? "visible" : "hidden",
     })
   }
@@ -372,7 +405,8 @@ export class InlineMenu {
           event.key === "ArrowDown" &&
           event.isTrusted &&
           !event.isComposing &&
-          eventOrigin(event) === this.field
+          eventOrigin(event) === this.field &&
+          !this.overlay.showsNothing
         ) {
           event.preventDefault()
           this.overlay.focusFirst()
@@ -403,7 +437,8 @@ export class InlineMenu {
     return this.overlay.owns(node)
   }
 
-  show(field: HTMLInputElement, token: string): void {
+  /** Shows the menu under `field`, listing only the logins whose username matches `query`, if any. */
+  show(field: HTMLInputElement, token: string, query = ""): void {
     this.restoreAutocomplete()
     this.field = field
     this.suppressAutocomplete(field)
@@ -411,7 +446,18 @@ export class InlineMenu {
       token,
       modalContainerOf(field) ?? document.documentElement,
     )
+    this.overlay.setQuery(query)
     this.placeForField(field)
+  }
+
+  /** Narrows the open menu to the logins whose username matches `query`; empty lists them all. */
+  filter(query: string): void {
+    this.overlay.setQuery(query)
+  }
+
+  /** Whether the open menu lists only the logins matching what was typed. */
+  get filtered(): boolean {
+    return this.overlay.hasQuery
   }
 
   private placeForField(field: HTMLInputElement): void {

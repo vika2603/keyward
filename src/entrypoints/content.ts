@@ -14,6 +14,7 @@ import {
   notifyBackground,
 } from "@/content/extension-messages"
 import { fieldRulesOf, newPasswordTargets } from "@/content/field-finder"
+import { isPasswordField } from "@/content/field-hints"
 import { FieldTracker } from "@/content/field-tracker"
 import { elementIdentifierOf } from "@/content/fill-dom"
 import { FillHandlers } from "@/content/fill-handlers"
@@ -69,8 +70,9 @@ export default defineContentScript({
       onWaitingChange: () => {
         const field = menu.openFor
         if (field && fields.isLogin(field)) {
+          const wasFiltered = menu.filtered
           menu.close()
-          void openMenu(field)
+          void openMenu(field, wasFiltered)
         }
       },
     })
@@ -107,7 +109,15 @@ export default defineContentScript({
     let menuOpenings = 0
     let openingField: HTMLInputElement | null = null
 
-    async function openMenu(field: HTMLInputElement): Promise<void> {
+    /**
+     * Opens the menu under `field`, or closes it when it is already there. With `filterByValue`,
+     * as when the user types, it lists only the logins whose username matches what the field holds
+     * once the menu shows.
+     */
+    async function openMenu(
+      field: HTMLInputElement,
+      filterByValue = false,
+    ): Promise<void> {
       if (!isContextAlive(ctx)) return
       const opening = ++menuOpenings
       if (menu.openFor === field) {
@@ -137,7 +147,7 @@ export default defineContentScript({
       // The page may have stopped offering logins while the session was requested.
       if (!configuration.current.active || !fields.has(field)) return
       icons.setExpanded(field)
-      menu.show(field, session.token)
+      menu.show(field, session.token, filterByValue ? field.value : "")
       // Keeps the keyboard path open: ArrowDown in the field moves into the menu.
       if (deepActiveElement() !== field) field.focus({ preventScroll: true })
     }
@@ -147,16 +157,28 @@ export default defineContentScript({
      * after a fill when the focus comes back from the menu's frame, opens it from its icon.
      */
     function opensOnFocus(field: HTMLInputElement): boolean {
+      return !field.value && opensByItself(field)
+    }
+
+    /** Whether the menu may open without a click on the icon, as the settings allow. */
+    function opensByItself(field: HTMLInputElement): boolean {
       const { active, menuTrigger } = configuration.current
       return (
         active &&
         menuTrigger === "focus" &&
         !fills.filling &&
-        !field.value &&
         fields.has(field) &&
         menu.openFor !== field &&
         openingField !== field
       )
+    }
+
+    /**
+     * Whether typing into a field filters its menu: a login's username field does. A password or
+     * code field closes the menu instead, since what the user types there names no login.
+     */
+    function filtersByTyping(field: HTMLInputElement): boolean {
+      return fields.isLogin(field) && !isPasswordField(field)
     }
 
     function openForEarlyFocus(): void {
@@ -281,6 +303,11 @@ export default defineContentScript({
       if (fills.filling || !isContextAlive(ctx)) return
       const target = eventOrigin(event)
       if (!(target instanceof HTMLInputElement)) return
+      if (event.isTrusted && filtersByTyping(target)) {
+        if (menu.openFor === target) menu.filter(target.value)
+        else if (opensByItself(target)) void openMenu(target, true)
+        return
+      }
       if (menu.openFor === target && target.value) {
         ++menuOpenings
         openingField = null

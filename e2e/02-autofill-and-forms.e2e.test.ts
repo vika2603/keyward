@@ -101,6 +101,53 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await page.close()
   })
 
+  it("narrows the menu to the usernames matching what the user types, and hides it when none does", async () => {
+    await seedAutofillVault()
+    const page = await extension.context.newPage()
+    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    const username = page.locator("#username")
+    const frameSelector = `iframe[src*="chrome-extension://${extension.extensionId}/inline-menu.html"]`
+    const menuFrame = page.frameLocator(frameSelector)
+    const loginRows = menuFrame
+      .getByRole("menuitem")
+      .filter({ hasText: "@example.test" })
+    const filterInput = menuFrame.getByPlaceholder("Filter logins…")
+
+    await username.click()
+    await filterInput.waitFor({ state: "visible", timeout: 10_000 })
+    await expect.poll(() => loginRows.count()).toBe(5)
+
+    await username.pressSequentially("extra2")
+    await expect
+      .poll(() => loginRows.allInnerTexts())
+      .toEqual([expect.stringContaining("extra2@example.test")])
+    expect(await filterInput.count()).toBe(0)
+
+    await username.press("x")
+    await expect.poll(() => page.locator(frameSelector).isVisible()).toBe(false)
+    expect(await page.locator(frameSelector).count()).toBe(1)
+    await username.press("ArrowDown")
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.id))
+      .toBe("username")
+
+    await username.press("Backspace")
+    await expect.poll(() => page.locator(frameSelector).isVisible()).toBe(true)
+    await expect.poll(() => loginRows.count()).toBe(1)
+
+    await username.press("Escape")
+    await expect.poll(() => page.locator(frameSelector).count()).toBe(0)
+    await username.press("Backspace")
+    await expect.poll(() => loginRows.count()).toBe(4)
+    expect(await loginRows.filter({ hasText: "target-alice" }).count()).toBe(0)
+
+    await username.press("ControlOrMeta+a")
+    await username.press("Backspace")
+    await filterInput.waitFor({ state: "visible", timeout: 5000 })
+    await expect.poll(() => loginRows.count()).toBe(5)
+    await page.close()
+  })
+
   it("detects and fills login inputs nested inside an open Shadow DOM custom element", async () => {
     await seedAutofillVault()
     const page = await extension.context.newPage()

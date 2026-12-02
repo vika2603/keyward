@@ -17,6 +17,7 @@ import {
   callOverlay,
   onOverlayFocus,
   useClickGuard,
+  useFieldQuery,
   useReportHeight,
 } from "@/components/keyward/overlay-frame"
 import {
@@ -53,6 +54,7 @@ export function App() {
   const card = useRef<HTMLDivElement>(null)
   const [state, setState] = useState<MenuState | null>(null)
   const [filter, setFilter] = useState("")
+  const fieldQuery = useFieldQuery().trim()
   const [busy, setBusy] = useState<string | null>(null)
   const [pendingInsecure, setPendingInsecure] = useState<{
     vaultId: string
@@ -143,30 +145,23 @@ export function App() {
     (sum, vault) => sum + (vault.status === "ready" ? vault.logins.length : 0),
     0,
   )
-  const showFilter = totalLogins >= FILTER_THRESHOLD
+  // While the user types into the field, the menu lists only the logins whose username matches and
+  // hides altogether when none does.
+  const typed = fieldQuery !== ""
+  const showFilter = !typed && totalLogins >= FILTER_THRESHOLD
   const activeFilter = showFilter ? filter.trim() : ""
-  const shownVaults = activeFilter
-    ? offeredVaults
-        .map((vault) =>
-          vault.status === "ready"
-            ? {
-                ...vault,
-                logins: vault.logins.filter((login) =>
-                  textMatchesQuery(
-                    [login.title, login.username, login.host ?? ""].join("\n"),
-                    activeFilter,
-                  ),
-                ),
-              }
-            : vault,
-        )
-        .filter((vault) => vault.status !== "ready" || vault.logins.length > 0)
-    : offeredVaults
+  let shownVaults = offeredVaults
+  if (typed) shownVaults = vaultsWithUsernames(offeredVaults, fieldQuery)
+  else if (activeFilter)
+    shownVaults = vaultsMatchingFilter(offeredVaults, activeFilter)
+  const hidden =
+    typed && !pendingInsecure && (state === null || !shownVaults.length)
   const compact = density === "compact"
   // A lone list of logins needs no heading saying where they come from.
-  const headed = shownVaults.length > 1 || Boolean(state?.suggestion)
+  const suggestion = typed ? undefined : state?.suggestion
+  const headed = shownVaults.length > 1 || Boolean(suggestion)
   const isEmpty =
-    !activeFilter && !shownVaults.length && !notice && !state?.suggestion
+    !typed && !activeFilter && !shownVaults.length && !notice && !suggestion
   const noFilterMatches = Boolean(activeFilter) && !shownVaults.length
   const rowProps = { compact, disabled: busy !== null }
 
@@ -175,9 +170,12 @@ export function App() {
       <div
         ref={card}
         role="menu"
-        className="flex max-h-[440px] w-full flex-col overflow-y-auto rounded-xl border border-border/80 bg-popover pb-1 text-popover-foreground shadow-md outline-none [scrollbar-width:thin]"
+        className={cn(
+          "flex max-h-[440px] w-full flex-col overflow-y-auto rounded-xl border border-border/80 bg-popover pb-1 text-popover-foreground shadow-md outline-none [scrollbar-width:thin]",
+          hidden && "hidden",
+        )}
       >
-        {state === null && (
+        {state === null && !typed && (
           <LoginListSkeleton compact={compact} heading={false} />
         )}
         {state !== null && pendingInsecure && (
@@ -214,9 +212,9 @@ export function App() {
                 {t("overlay.menu.noFilterMatches")}
               </p>
             )}
-            {state.suggestion && (
+            {suggestion && (
               <PasswordSuggestionRow
-                suggestion={state.suggestion}
+                suggestion={suggestion}
                 compact={compact}
                 disabled={busy !== null}
                 busy={busy === SUGGESTION_ID}
@@ -332,7 +330,7 @@ export function App() {
                 </fieldset>
               )
             })}
-            {state.passkey && (
+            {state.passkey && !typed && (
               <PasskeyMenuSection
                 passkeys={state.passkeys ?? []}
                 compact={compact}
@@ -509,6 +507,42 @@ function connect(vault: VaultView): void {
 /** The busy markers of the suggested password's and the passkey's rows; login IDs never take this form. */
 const SUGGESTION_ID = "\nsuggestion"
 const PASSKEY_ID = "\npasskey"
+
+/** The logins whose title, username or site match the menu's own filter; other vaults stay. */
+function vaultsMatchingFilter(
+  vaults: readonly VaultView[],
+  filter: string,
+): VaultView[] {
+  return vaults
+    .map((vault) =>
+      vault.status === "ready"
+        ? {
+            ...vault,
+            logins: vault.logins.filter((login) =>
+              textMatchesQuery(
+                [login.title, login.username, login.host ?? ""].join("\n"),
+                filter,
+              ),
+            ),
+          }
+        : vault,
+    )
+    .filter((vault) => vault.status !== "ready" || vault.logins.length > 0)
+}
+
+/** The ready vaults' logins whose username matches `query`, leaving out vaults with none. */
+function vaultsWithUsernames(
+  vaults: readonly VaultView[],
+  query: string,
+): VaultView[] {
+  return vaults.flatMap((vault) => {
+    if (vault.status !== "ready" || vault.error) return []
+    const logins = vault.logins.filter((login) =>
+      textMatchesQuery(login.username, query),
+    )
+    return logins.length ? [{ ...vault, logins }] : []
+  })
+}
 
 function vaultOfLogin(
   vaults: VaultView[],
