@@ -58,8 +58,7 @@ export const en = {
   "error.bitwarden.reprompt":
     "This item asks for the master password again. Open it in the Keyward popup and enter the master password; it can then be used for 5 minutes.",
   "error.bitwarden.noData": "Nothing has been synced yet. Try again shortly.",
-  "error.bitwarden.passkeyRejected":
-    "The server did not accept the passkey sign-in. Try again; if it keeps failing, the server may not allow passkey sign-ins from this extension.",
+  "error.bitwarden.passkeyRejected": "The server did not accept the passkey.",
   "error.bitwarden.securityKeyRejected":
     "The server did not accept the passkey or security key. Try again, or choose another verification method.",
   "error.bitwarden.passkeyNoEncryption":
@@ -148,8 +147,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "error.bitwarden.reprompt":
     "这个条目设置了重新询问主密码。请在 Keyward 弹窗里打开它并输入主密码，之后 5 分钟内可以使用。",
   "error.bitwarden.noData": "还没有同步到数据，请稍后重试。",
-  "error.bitwarden.passkeyRejected":
-    "服务器没有接受这次通行密钥登录。请重试；如果一直失败，可能是服务器不允许这个插件用通行密钥登录。",
+  "error.bitwarden.passkeyRejected": "服务器没有接受这个通行密钥。",
   "error.bitwarden.securityKeyRejected":
     "服务器没有接受这个通行密钥或安全密钥。请重试，或换一种验证方式。",
   "error.bitwarden.passkeyNoEncryption":
