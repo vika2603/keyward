@@ -61,12 +61,17 @@ function Toast({ className, ...props }: ToastPrimitive.Root.Props) {
   )
 }
 
+/**
+ * Keeps its own height rather than the toast's animated one: Base UI watches this element's size
+ * and measures the toast by setting its height to `auto`, which cuts a running height transition
+ * short and would resize this element again inside that same resize callback.
+ */
 function ToastContent({ className, ...props }: ToastPrimitive.Content.Props) {
   return (
     <ToastPrimitive.Content
       data-slot="toast-content"
       className={cn(
-        "flex h-full items-center gap-3 overflow-hidden p-4 transition-opacity duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] data-behind:opacity-0 data-expanded:opacity-100",
+        "flex items-center gap-3 overflow-hidden p-4 transition-opacity duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] data-behind:opacity-0 data-expanded:opacity-100",
         className,
       )}
       {...props}
