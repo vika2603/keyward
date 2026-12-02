@@ -21,6 +21,7 @@ import type {
   NewLoginDetails,
   VaultInfo,
 } from "@/lib/providers/types"
+import { parseUrl } from "@/lib/site"
 import { CodeKeyInput } from "./code-key-input"
 import { CustomFieldsEditor } from "./custom-fields-editor"
 import { BackHeader } from "./header"
@@ -34,6 +35,16 @@ import { loadAddDraft, saveAddDraft } from "./view-cache"
 
 /** The places that can store a login are asked for once typing in the site pauses this long. */
 const SITE_TYPING_DELAY_MS = 200
+
+/**
+ * The page's address as the website field starts: its host, or its origin on plain http, as a bare
+ * host is read as https and a login saved for https is never offered on an http page.
+ */
+function siteFieldOf(pageUrl: string | undefined): string {
+  const page = parseUrl(pageUrl)
+  if (!page) return ""
+  return page.protocol === "http:" ? page.origin : page.host
+}
 
 /**
  * The fields of a new login beyond its site, username and password, for a vault that keeps them:
@@ -208,9 +219,9 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
     }
     callBackground("popup.state", null).then(
       (state) => {
-        const host = state.page?.host || ""
-        if (host) setSite((current) => current || host)
-        focusInitial(Boolean(host))
+        const pageSite = siteFieldOf(state.page?.url)
+        if (pageSite) setSite((current) => current || pageSite)
+        focusInitial(Boolean(pageSite))
       },
       (error) => {
         focusInitial(false)

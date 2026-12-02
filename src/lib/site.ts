@@ -71,18 +71,25 @@ export function isLoopbackHost(host: string): boolean {
   )
 }
 
-/** Accepts a bare host or a URL typed by the user and returns an https URL, or null. */
+/**
+ * Accepts a bare host or a URL typed by the user and returns a web URL, or null. A bare word is a
+ * host only with a dot, a port or a loopback name, as it could as well be a search or a typo. A bare
+ * host is read as https, but a loopback one as http: local servers serve plain http, and a login
+ * saved for https is never offered on an http page.
+ */
 export function normalizeSiteInput(input: string): URL | null {
   const trimmed = input.trim()
   if (!trimmed) return null
-  const url = parseUrl(isWebUrl(trimmed) ? trimmed : `https://${trimmed}`)
-  if (
-    !url ||
-    !/^[a-z0-9.-]+$/i.test(url.hostname) ||
-    !url.hostname.includes(".")
-  )
-    return null
-  return url
+  const typedScheme = isWebUrl(trimmed)
+  let url = parseUrl(typedScheme ? trimmed : `https://${trimmed}`)
+  if (!url) return null
+  const isLoopback = isLoopbackHost(url.hostname)
+  if (!typedScheme && isLoopback) url = parseUrl(`http://${trimmed}`)
+  if (!url) return null
+  if (!isLoopback && !/^[a-z0-9.-]+$/i.test(url.hostname)) return null
+  const namesHost =
+    typedScheme || isLoopback || url.port !== "" || url.hostname.includes(".")
+  return namesHost ? url : null
 }
 
 /**

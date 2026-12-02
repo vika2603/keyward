@@ -1,5 +1,32 @@
 import { describe, expect, it } from "vitest"
-import { iconHostsOf, isHostName, withScheme } from "./site"
+import { iconHostsOf, isHostName, normalizeSiteInput, withScheme } from "./site"
+
+describe("normalizeSiteInput", () => {
+  const read = (input: string) => normalizeSiteInput(input)?.href ?? null
+
+  it("reads a bare domain as https and keeps a typed scheme", () => {
+    expect(read("example.com")).toBe("https://example.com/")
+    expect(read("http://192.168.1.1/admin")).toBe("http://192.168.1.1/admin")
+  })
+
+  it("reads a loopback host as http, with or without a port", () => {
+    expect(read("localhost")).toBe("http://localhost/")
+    expect(read("localhost:8787")).toBe("http://localhost:8787/")
+    expect(read("app.localhost")).toBe("http://app.localhost/")
+    expect(read("[::1]:3000")).toBe("http://[::1]:3000/")
+    expect(read("https://localhost:8443")).toBe("https://localhost:8443/")
+  })
+
+  it("takes a host without a dot when a scheme or a port says it is one", () => {
+    expect(read("http://router/")).toBe("http://router/")
+    expect(read("nas:5000")).toBe("https://nas:5000/")
+  })
+
+  it("refuses a bare word and text that is not a host", () => {
+    for (const input of ["", "github", "ex ample.com", "ftp://example.com"])
+      expect(read(input)).toBeNull()
+  })
+})
 
 describe("withScheme", () => {
   it("keeps an address that has a scheme and puts the given one before one that has none", () => {
