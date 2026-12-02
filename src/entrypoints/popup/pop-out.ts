@@ -60,10 +60,13 @@ export async function takePoppedView(): Promise<View | null> {
   return view ?? null
 }
 
-/** Sizes the window so its content area matches the popup's, whatever the window frame takes. */
+/**
+ * Sizes the window so its content area matches the popup's, whatever the window frame takes. The
+ * toolbar popup belongs to the browser window, which keeps its size.
+ */
 export async function fitWindow(): Promise<void> {
   const current = await browser.windows.getCurrent()
-  if (current.id === undefined) return
+  if (current.id === undefined || current.type !== "popup") return
   await browser.windows.update(current.id, {
     width: POPUP_WIDTH + (outerWidth - innerWidth),
     height: POPUP_HEIGHT + (outerHeight - innerHeight),

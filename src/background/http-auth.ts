@@ -40,6 +40,15 @@ interface Login {
   password: string
 }
 
+/** What the browser reports of a request that finished. */
+export interface FinishedRequest {
+  requestId: string
+  tabId: number
+  url: string
+  type: string
+  statusCode: number
+}
+
 /** A login the user typed, sent for a request that has not finished yet. */
 interface TypedLogin extends Login {
   requestId: string
@@ -60,6 +69,12 @@ export class HttpAuth implements PopupPromptLifecycle {
   private answered: { requestId: string; username: string } | null = null
   /** Offered for saving once its request finishes without being asked again. */
   private typed: TypedLogin | null = null
+  /**
+   * The page last left to the browser's own dialog. The browser reloads it once that dialog is
+   * cancelled or answered, which asks for a login again; that page keeps going to the browser
+   * until its tab loads another address.
+   */
+  private leftToBrowser: { tabId: number; url: string } | null = null
 
   constructor(
     private readonly providers: Providers,
@@ -82,6 +97,11 @@ export class HttpAuth implements PopupPromptLifecycle {
       this.answered?.requestId === challenge.requestId ? this.answered : null
     if (refused) this.answered = null
     if (this.typed?.requestId === challenge.requestId) this.typed = null
+    const left = this.leftToBrowser
+    if (left?.tabId === challenge.tabId) {
+      if (left.url === challenge.url) return {}
+      this.leftToBrowser = null
+    }
     if (
       this.gate.busy ||
       challenge.isProxy ||
@@ -91,20 +111,29 @@ export class HttpAuth implements PopupPromptLifecycle {
     const page = webPage(challenge.url)
     if (!page || !isChallenger(page, challenge.challenger)) return {}
     if (!(await getSettings()).httpAuth) return {}
-    return this.gate.ask({
+    const answer = await this.gate.ask({
       requestId: challenge.requestId,
       tabId: challenge.tabId,
       page,
       refusedUsername: refused?.username ?? null,
     })
+    if (!answer.authCredentials)
+      this.leftToBrowser = { tabId: challenge.tabId, url: challenge.url }
+    return answer
   }
 
-  /** A page request finished; a typed login it carried was accepted unless the site refused it. */
-  completed(requestId: string, statusCode: number): void {
+  /** A request finished; a typed login it carried was accepted unless the site refused it. */
+  completed(request: FinishedRequest): void {
+    const left = this.leftToBrowser
+    const loadedOtherPage =
+      request.type === "main_frame" &&
+      left?.tabId === request.tabId &&
+      left.url !== request.url
+    if (loadedOtherPage) this.leftToBrowser = null
     const typed = this.typed
-    if (typed?.requestId !== requestId) return
+    if (typed?.requestId !== request.requestId) return
     this.typed = null
-    if (statusCode === 401) return
+    if (request.statusCode === 401) return
     const { tabId, page, username, password } = typed
     void this.onTypedLoginAccepted(tabId, page, { username, password }).catch(
       () => {},
@@ -121,9 +150,9 @@ export class HttpAuth implements PopupPromptLifecycle {
     return this.gate.busy
   }
 
-  /** The popup that lists the site's logins opened. */
-  showing(): void {
-    this.gate.showing()
+  /** The popup that lists the site's logins opened; returns what to call once it closes. */
+  showing(): () => void {
+    return this.gate.showing()
   }
 
   /** The site that waits for a login and its logins in each vault; null once it stopped waiting. */
@@ -131,6 +160,7 @@ export class HttpAuth implements PopupPromptLifecycle {
     const pending = this.gate.current
     if (!pending) return null
     return {
+      requestId: pending.requestId,
       host: pending.page.host,
       encrypted: pending.page.protocol === "https:",
       vaults: vaultsToOffer(await this.providers.loginsForPage(pending.page)),
@@ -139,8 +169,13 @@ export class HttpAuth implements PopupPromptLifecycle {
   }
 
   /** Signs in with a login that the vault keeps for the waiting site. */
-  async answer(vaultId: string, loginId: string): Promise<void> {
+  async answer(
+    requestId: string,
+    vaultId: string,
+    loginId: string,
+  ): Promise<void> {
     await this.gate.answer(async (pending) => {
+      requireShown(pending, requestId)
       const vaults = await this.providers.vaultsForPage(pending.page)
       if (!vaults.some((vault) => vault.id === vaultId))
         throw new VaultError(
@@ -166,8 +201,13 @@ export class HttpAuth implements PopupPromptLifecycle {
   }
 
   /** Signs in with a login the user typed; once the site accepts it, it is offered for saving. */
-  async answerTyped(username: string, password: string): Promise<void> {
+  async answerTyped(
+    requestId: string,
+    username: string,
+    password: string,
+  ): Promise<void> {
     await this.gate.answer(async (pending) => {
+      requireShown(pending, requestId)
       this.answered = { requestId: pending.requestId, username }
       this.typed = {
         requestId: pending.requestId,
@@ -184,11 +224,15 @@ export class HttpAuth implements PopupPromptLifecycle {
   decline(): void {
     this.gate.settle({})
   }
+}
 
-  /** The popup closed; a login being read for the site still goes to it. */
-  leave(): void {
-    this.gate.leave()
-  }
+/**
+ * Refuses an answer from a popup that showed another request than the waiting one, such as a
+ * window left open from an earlier site, so a login goes only to the site it was given for.
+ */
+function requireShown(pending: PendingAuth, requestId: string): void {
+  if (pending.requestId !== requestId)
+    throw new VaultError("The site stopped asking", "pageChanged")
 }
 
 /** Whether the server asking is the one at the page's address, as for any request but a proxy's. */

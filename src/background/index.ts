@@ -22,6 +22,7 @@ import { LoginMenus } from "./login-menus"
 import { watchOmnibox } from "./omnibox"
 import { menuSessions, promptSessions } from "./overlays"
 import { PasskeyPrompt } from "./passkey-prompt"
+import type { PopupPromptLifecycle } from "./popup-prompt"
 import { openPopup } from "./popup-window"
 import { Providers } from "./providers"
 import { forgetGenerated } from "./recent-generated"
@@ -116,7 +117,7 @@ export function startBackground(): void {
   }, submissionFilter)
   browser.webRequest.onCompleted.addListener((details) => {
     submissionGate.onCompleted(details)
-    httpAuth.completed(details.requestId, details.statusCode)
+    httpAuth.completed(details)
   }, submissionFilter)
   browser.webRequest.onErrorOccurred.addListener((details) => {
     submissionGate.onErrorOccurred(details)
@@ -159,7 +160,7 @@ export function startBackground(): void {
   // A Passwords code added or removed changes which code fields get the icon.
   apple.helper.onCodesChanged(announce)
 
-  const promptPorts = new Map<string, { showing(): void; leave(): void }>([
+  const promptPorts = new Map<string, PopupPromptLifecycle>([
     [HTTP_AUTH_PORT, httpAuth],
     [PASSKEY_PORT, passkeyPrompt],
   ])
@@ -171,8 +172,7 @@ export function startBackground(): void {
         port.disconnect()
         return
       }
-      prompt.showing()
-      port.onDisconnect.addListener(() => prompt.leave())
+      port.onDisconnect.addListener(prompt.showing())
       return
     }
     if (port.name !== APPLE_PAIRING_PORT) return

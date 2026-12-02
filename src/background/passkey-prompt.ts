@@ -137,9 +137,9 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
     return this.gate.busy
   }
 
-  /** The popup connected to display the passkey prompt. */
-  showing(): void {
-    this.gate.showing()
+  /** The popup connected to display the passkey prompt; returns what to call once it closes. */
+  showing(): () => void {
+    return this.gate.showing()
   }
 
   /** Current passkey prompt state for the popup; null once settled. */
@@ -219,11 +219,6 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
   /** Cancels the pending request (rejects with NotAllowedError in the page). */
   cancel(): void {
     this.gate.settle({ kind: "cancel" })
-  }
-
-  /** Called when the popup port disconnects without an explicit choice. */
-  leave(): void {
-    this.gate.leave()
   }
 
   /** Checks settings, Bitwarden account presence, and WebAuthn origin/RP ID validity. */

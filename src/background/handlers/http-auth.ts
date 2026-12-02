@@ -13,8 +13,9 @@ export function httpAuthHandlers(httpAuth: HttpAuth) {
     },
     "popup.answerHttpAuth": {
       allow: popupOnly,
-      handle: async ({ vaultId, loginId }) => {
+      handle: async ({ requestId, vaultId, loginId }) => {
         await httpAuth.answer(
+          requireText(requestId, "requestId"),
           requireText(vaultId, "vaultId"),
           requireText(loginId, "loginId"),
         )
@@ -23,8 +24,9 @@ export function httpAuthHandlers(httpAuth: HttpAuth) {
     },
     "popup.answerTypedHttpAuth": {
       allow: popupOnly,
-      handle: async ({ username, password }) => {
+      handle: async ({ requestId, username, password }) => {
         await httpAuth.answerTyped(
+          requireText(requestId, "requestId"),
           requireText(username, "username"),
           requireText(password, "password"),
         )

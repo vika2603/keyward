@@ -17,8 +17,8 @@ interface ActivePrompt<TState, TOutcome> {
 }
 
 export interface PopupPromptLifecycle {
-  showing(): void
-  leave(): void
+  /** A popup showing the prompt connected; returns what to call once that popup closes. */
+  showing(): () => void
 }
 
 /**
@@ -29,7 +29,8 @@ export interface PopupPromptLifecycle {
  * - At most one pending prompt at a time.
  * - Automatic fallback if the popup fails to appear within `SHOW_MS`.
  * - Automatic timeout after `CHOICE_MS`.
- * - Safe popup disconnect handling (`leave()` waits if an async answer is already in flight).
+ * - Safe popup disconnect handling: a popup that closes ends only the prompt it showed, and
+ *   waits if an async answer is already in flight.
  */
 export class PopupPromptGate<TState, TOutcome> implements PopupPromptLifecycle {
   private active: ActivePrompt<TState, TOutcome> | null = null
@@ -103,15 +104,21 @@ export class PopupPromptGate<TState, TOutcome> implements PopupPromptLifecycle {
     this.active?.settle(outcome)
   }
 
-  /** Marks the popup as shown once its runtime port connects. */
-  showing(): void {
-    if (this.active) this.active.shown = true
+  /**
+   * Marks the prompt as shown once a popup's runtime port connects. Returns what to call when that
+   * popup closes: it ends only the prompt the popup showed, as a popup still closing after its
+   * answer must not end the prompt the site asks next.
+   */
+  showing(): () => void {
+    const entry = this.active
+    if (!entry) return () => {}
+    entry.shown = true
+    return () => this.leave(entry)
   }
 
-  /** Called when the popup port disconnects; defers settling if an async answer is still running. */
-  leave(): void {
-    const entry = this.active
-    if (!entry) return
+  /** Settles the prompt whose popup closed, or defers that while an async answer is running. */
+  private leave(entry: ActivePrompt<TState, TOutcome>): void {
+    if (this.active !== entry) return
     if (entry.answering) entry.left = true
     else entry.settle(this.outcomes.onLeave())
   }

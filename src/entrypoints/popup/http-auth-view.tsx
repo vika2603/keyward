@@ -61,6 +61,7 @@ export function HttpAuthView({
     setBusy(login.id)
     try {
       await callBackground("popup.answerHttpAuth", {
+        requestId: challenge?.requestId ?? "",
         vaultId: vault.id,
         loginId: login.id,
       })
@@ -75,7 +76,11 @@ export function HttpAuthView({
   const signInTyped = async () => {
     setBusy(TYPED)
     try {
-      await callBackground("popup.answerTypedHttpAuth", { username, password })
+      await callBackground("popup.answerTypedHttpAuth", {
+        requestId: challenge?.requestId ?? "",
+        username,
+        password,
+      })
       closeIfPopup()
     } catch (error) {
       notifyError(error)

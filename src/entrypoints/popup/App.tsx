@@ -335,7 +335,8 @@ export function App() {
       }
       setView(resolved)
     })
-    if (isPoppedOut) void fitWindow().catch(() => {})
+    // A window opened in place of the toolbar popup is fitted as well as a popped-out one.
+    void fitWindow().catch(() => {})
   }, [])
 
   useEffect(() => {

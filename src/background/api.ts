@@ -115,6 +115,8 @@ export type ForwardingView =
     }
 
 export interface HttpAuthView {
+  /** The request the view shows, which answers name. */
+  requestId: string
   /** The site's host, with its port when it has one. */
   host: string
   /** Whether the login travels encrypted, over HTTPS. */
@@ -224,12 +226,12 @@ export type BackgroundApi = {
   "popup.httpAuth": { payload: null; result: HttpAuthView | null }
   /** Signs in to the waiting site with a login of its own. */
   "popup.answerHttpAuth": {
-    payload: { vaultId: string; loginId: string }
+    payload: { requestId: string; vaultId: string; loginId: string }
     result: null
   }
   /** Signs in to the waiting site with a login the user typed. */
   "popup.answerTypedHttpAuth": {
-    payload: { username: string; password: string }
+    payload: { requestId: string; username: string; password: string }
     result: null
   }
   /** Leaves the waiting site to the browser's own sign-in dialog. */
