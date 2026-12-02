@@ -148,6 +148,75 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await page.close()
   })
 
+  it("keeps the filter in view over a scrolling list, and marks only the filled login as just used", async () => {
+    const sharedName = ["home assistant", "QNAP", "alist", "gitea", "New API"]
+    const ciphers = [
+      ...sharedName.map((name, index) => ["cuiko", name, `shared-${index}`]),
+      ["admin", "QNAP admin", "admin"],
+      ["git", "QNAP git", "git"],
+      ["backup", "QNAP backup", "backup"],
+      ["guest", "QNAP guest", "guest"],
+    ].map(([username = "", name = "", id = ""]) => ({
+      Id: id,
+      Type: 1,
+      Edit: true,
+      Reprompt: 0,
+      Name: bitwarden.encrypt(name),
+      Login: {
+        Username: bitwarden.encrypt(username),
+        Password: bitwarden.encrypt(`Pass-${id}`),
+        Uris: [{ Uri: bitwarden.encrypt(site.origin), Match: null }],
+      },
+    }))
+    bitwarden.reset({ ciphers })
+    await extension.seedBitwarden({ server: bitwarden })
+    const page = await extension.context.newPage()
+    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    const frameSelector = `iframe[src*="chrome-extension://${extension.extensionId}/inline-menu.html"]`
+    const menuFrame = page.frameLocator(frameSelector)
+    const filterInput = menuFrame.getByPlaceholder("Filter logins…")
+    const rows = menuFrame.getByRole("menuitem")
+
+    await page.locator("#username").click()
+    await filterInput.waitFor({ state: "visible", timeout: 10_000 })
+    await filterInput.fill("home assistant")
+    await expect.poll(() => rows.count()).toBe(1)
+    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
+    await rows.first().click()
+    await expect
+      .poll(() => page.locator("#password").inputValue())
+      .toBe("Pass-shared-0")
+
+    // The menu opens again on the password field after the user clears it.
+    await page.locator("#password").fill("")
+    await page.locator("#password").click()
+    await filterInput.waitFor({ state: "visible", timeout: 10_000 })
+    await expect.poll(() => rows.count()).toBe(ciphers.length)
+    expect(await rows.first().textContent()).toContain(
+      "Just used · home assistant",
+    )
+    expect(await rows.filter({ hasText: "Just used" }).count()).toBe(1)
+
+    const filterBefore = await filterInput.boundingBox()
+    await menuFrame
+      .locator('[data-slot="scroll-area-viewport"]')
+      .evaluate((viewport) => {
+        viewport.scrollTop = viewport.scrollHeight
+      })
+    const lastRow = rows.filter({ hasText: "QNAP guest" })
+    await expect
+      .poll(async () => {
+        const row = await lastRow.boundingBox()
+        const frame = await page.locator(frameSelector).boundingBox()
+        return Boolean(
+          row && frame && row.y + row.height <= frame.y + frame.height,
+        )
+      })
+      .toBe(true)
+    expect(await filterInput.boundingBox()).toEqual(filterBefore)
+    await page.close()
+  })
+
   it("detects and fills login inputs nested inside an open Shadow DOM custom element", async () => {
     await seedAutofillVault()
     const page = await extension.context.newPage()

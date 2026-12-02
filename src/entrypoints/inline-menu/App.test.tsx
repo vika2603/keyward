@@ -1,0 +1,166 @@
+// @vitest-environment happy-dom
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import type { BackgroundApi, VaultView } from "@/background/api"
+import { RequestError } from "@/lib/messaging"
+import type { LoginSummary } from "@/lib/providers/types"
+import { App } from "./App"
+
+type MenuState = BackgroundApi["menu.state"]["result"]
+
+/** What the frame asks the background, and how the test answers. */
+const overlay = vi.hoisted(() => ({
+  fieldQuery: "",
+  requests: [] as [string, unknown][],
+  answer: (_type: string, _payload: unknown): unknown => null,
+}))
+
+vi.mock("@/components/keyward/overlay-frame", () => ({
+  callOverlay: async (type: string, payload: unknown) => {
+    overlay.requests.push([type, payload])
+    return overlay.answer(type, payload)
+  },
+  onOverlayFocus: () => () => {},
+  useClickGuard: () => () => true,
+  useFieldQuery: () => overlay.fieldQuery,
+  useReportHeight: () => {},
+}))
+
+/** A ready Bitwarden vault listing logins given as `[id, username, title]`. */
+function vault(...logins: [string, string, string][]): VaultView {
+  return {
+    id: "bw",
+    kind: "bitwarden",
+    label: "Bitwarden",
+    status: "ready",
+    logins: logins.map(
+      ([id, username, title]): LoginSummary => ({ id, username, title }),
+    ),
+  }
+}
+
+const SIX_LOGINS = vault(
+  ["home", "cuiko", "home assistant"],
+  ["qnap", "cuiko", "QNAP"],
+  ["gitea", "cuiko", "gitea"],
+  ["admin", "admin", "QNAP admin"],
+  ["backup", "backup", "QNAP backup"],
+  ["guest", "guest", "QNAP guest"],
+)
+
+function showMenu(state: Partial<MenuState> & Pick<MenuState, "vaults">) {
+  overlay.answer = (type) =>
+    type === "menu.state"
+      ? { host: "nas.example", kind: "login", ...state }
+      : null
+  render(<App />)
+}
+
+const filterBox = () => screen.findByPlaceholderText("Filter logins…")
+const rowNames = () =>
+  screen.getAllByRole("menuitem").map((row) => row.textContent ?? "")
+const requested = (type: string) =>
+  overlay.requests
+    .filter(([each]) => each === type)
+    .map(([, payload]) => payload)
+
+beforeEach(() => {
+  overlay.fieldQuery = ""
+  overlay.requests = []
+})
+afterEach(cleanup)
+
+describe("inline menu", () => {
+  it("keeps the filter out of the rows' scroll area, so it stays in view in a long list", async () => {
+    showMenu({ vaults: [SIX_LOGINS] })
+    const filter = await filterBox()
+    const viewport = document.querySelector(
+      '[data-slot="scroll-area-viewport"]',
+    )
+    expect(viewport).not.toBeNull()
+    expect(viewport?.contains(filter)).toBe(false)
+    const rows = screen.getAllByRole("menuitem")
+    expect(rows).toHaveLength(6)
+    for (const row of rows) expect(viewport?.contains(row)).toBe(true)
+  })
+
+  it("reads as just used on the login marked so only", async () => {
+    const used = vault(["qnap", "cuiko", "QNAP"])
+    used.logins.unshift({
+      id: "home",
+      username: "cuiko",
+      title: "home assistant",
+      recent: true,
+    })
+    showMenu({ vaults: [used] })
+    const [first, second] = await screen.findAllByRole("menuitem")
+    expect(first?.textContent).toContain("Just used · home assistant")
+    expect(second?.textContent).not.toContain("Just used")
+  })
+
+  it("narrows the rows to the filter and says when nothing matches", async () => {
+    showMenu({ vaults: [SIX_LOGINS] })
+    const filter = await filterBox()
+    fireEvent.change(filter, { target: { value: "gitea" } })
+    expect(rowNames()).toEqual([expect.stringContaining("gitea")])
+    fireEvent.change(filter, { target: { value: "nothing like it" } })
+    expect(screen.queryAllByRole("menuitem")).toHaveLength(0)
+    expect(screen.getByText("No matching logins")).toBeTruthy()
+  })
+
+  it("clears the filter on Escape without closing the menu", async () => {
+    showMenu({ vaults: [SIX_LOGINS] })
+    const filter = await filterBox()
+    fireEvent.change(filter, { target: { value: "gitea" } })
+    fireEvent.keyDown(filter, { key: "Escape" })
+    expect(filter).toHaveProperty("value", "")
+    expect(screen.getAllByRole("menuitem")).toHaveLength(6)
+    expect(requested("menu.close")).toEqual([])
+  })
+
+  it("fills the first row on Enter, but not while an input method composes text", async () => {
+    showMenu({ vaults: [SIX_LOGINS] })
+    const filter = await filterBox()
+    fireEvent.change(filter, { target: { value: "admin" } })
+    fireEvent.keyDown(filter, { key: "Enter", isComposing: true })
+    expect(requested("menu.fill")).toEqual([])
+    fireEvent.keyDown(filter, { key: "Enter" })
+    expect(requested("menu.fill")).toEqual([
+      { vaultId: "bw", loginId: "admin" },
+    ])
+  })
+
+  it("lists the usernames matching what the field holds, without its own filter", async () => {
+    overlay.fieldQuery = "cui"
+    showMenu({ vaults: [SIX_LOGINS] })
+    await waitFor(() => expect(screen.getAllByRole("menuitem")).toHaveLength(3))
+    expect(screen.queryByPlaceholderText("Filter logins…")).toBeNull()
+  })
+
+  it("asks before filling a login on an unencrypted page, then fills on confirmation", async () => {
+    showMenu({ vaults: [vault(["home", "cuiko", "home assistant"])] })
+    overlay.answer = (type, payload) => {
+      if (type !== "menu.fill") return null
+      const confirmed =
+        typeof payload === "object" &&
+        payload !== null &&
+        "confirmInsecure" in payload
+      if (!confirmed) throw new RequestError("Unencrypted", "insecureHttp")
+      return null
+    }
+    fireEvent.click(await screen.findByRole("menuitem"))
+    fireEvent.click(await screen.findByRole("button", { name: "Fill anyway" }))
+    await waitFor(() =>
+      expect(requested("menu.fill")).toEqual([
+        { vaultId: "bw", loginId: "home" },
+        { vaultId: "bw", loginId: "home", confirmInsecure: true },
+      ]),
+    )
+  })
+})

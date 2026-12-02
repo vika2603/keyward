@@ -1,18 +1,30 @@
 import {
   FingerprintPatternIcon,
   KeyRoundIcon,
+  PlusIcon,
   RefreshCwIcon,
   SearchIcon,
   ShieldAlertIcon,
+  XIcon,
 } from "lucide-react"
-import type { ReactNode, RefObject } from "react"
+import { type ReactNode, useRef } from "react"
 import { FADE_IN } from "@/components/keyward/loading"
 import { LoginLabel } from "@/components/keyward/login-label"
+import { Button } from "@/components/ui/button"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group"
 import { t } from "@/lib/i18n"
 import type { PasskeyOption } from "@/lib/passkeys/types"
 import { cn } from "@/lib/utils"
 
-/** A row that fills something into the page: a login, the suggested password or a passkey. */
+/**
+ * A row that fills something into the page: a login, the suggested password or a passkey. The
+ * menu's keyboard moves between the rows by their `data-login` attribute.
+ */
 export function MenuRow({
   compact,
   disabled,
@@ -66,6 +78,35 @@ export function IconTile({
   )
 }
 
+/** A line of text in place of rows, such as why the menu lists nothing. */
+export function MenuMessage({ children }: { children: ReactNode }) {
+  return <p className="px-3 py-3 text-sm text-muted-foreground">{children}</p>
+}
+
+/** Says that the field sits in a frame of another site than the page's. */
+export function EmbeddedFrameNotice({ host }: { host: string }) {
+  return (
+    <div className="flex items-center gap-1.5 border-b border-border/60 px-3 py-1.5 text-xs text-muted-foreground">
+      <ShieldAlertIcon className="size-3.5 shrink-0" />
+      <span className="truncate">
+        {t("overlay.menu.embeddedFrame", { host })}
+      </span>
+    </div>
+  )
+}
+
+/** The row that opens a new login for the site when the vaults have none. */
+export function NewLoginRow({ onClick }: { onClick: () => void }) {
+  return (
+    <div className="p-1">
+      <MenuRow compact disabled={false} busy={false} onClick={onClick}>
+        <PlusIcon className="size-4 shrink-0 text-muted-foreground" />
+        <span className="truncate text-sm">{t("overlay.menu.newLogin")}</span>
+      </MenuRow>
+    </div>
+  )
+}
+
 /** Confirmation card shown before filling an HTTPS-saved login onto an unencrypted HTTP page. */
 export function InsecureHttpConfirm({
   host,
@@ -82,7 +123,7 @@ export function InsecureHttpConfirm({
     <div className={cn("flex flex-col gap-2.5 p-3", FADE_IN)}>
       <div className="flex items-start gap-2">
         <ShieldAlertIcon className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
-        <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
           <p className="text-sm font-medium">
             {t("overlay.menu.insecureHttpTitle")}
           </p>
@@ -92,65 +133,87 @@ export function InsecureHttpConfirm({
         </div>
       </div>
       <div className="flex justify-end gap-1.5">
-        <button
-          type="button"
+        <Button
+          variant="outline"
+          size="sm"
           disabled={disabled}
           onClick={onCancel}
-          className="h-7 rounded-md border border-border px-2.5 text-xs font-medium hover:bg-muted disabled:opacity-50"
         >
           {t("overlay.menu.cancel")}
-        </button>
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={onConfirm}
-          className="h-7 rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-        >
+        </Button>
+        <Button size="sm" disabled={disabled} onClick={onConfirm}>
           {t("overlay.menu.fillAnyway")}
-        </button>
+        </Button>
       </div>
     </div>
   )
 }
 
-/** Quick filter input displayed once the menu lists enough logins to benefit from filtering. */
+/**
+ * The menu's own filter, above the rows. Escape clears it before it closes the menu, the arrow down
+ * key moves to the first row and Enter chooses that row.
+ */
 export function MenuFilterBar({
   value,
   onChange,
-  cardRef,
+  onFocusFirstRow,
+  onChooseFirstRow,
 }: {
   value: string
   onChange: (next: string) => void
-  cardRef: RefObject<HTMLDivElement | null>
+  onFocusFirstRow: () => void
+  onChooseFirstRow: () => void
 }) {
-  const firstLoginButton = () =>
-    cardRef.current?.querySelector<HTMLButtonElement>("button[data-login]")
+  const input = useRef<HTMLInputElement>(null)
   return (
     <div className="border-b border-border/60 p-1.5">
-      <div className="relative flex items-center">
-        <SearchIcon className="pointer-events-none absolute left-2 size-3.5 text-muted-foreground" />
-        <input
+      <InputGroup>
+        <InputGroupAddon>
+          <SearchIcon />
+        </InputGroupAddon>
+        <InputGroupInput
+          ref={input}
           type="search"
           value={value}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={(event) => {
+            // While an input method composes text, Enter, Escape and the arrows belong to it.
+            if (event.nativeEvent.isComposing) return
             if (event.key === "Escape" && value) {
               event.preventDefault()
               event.stopPropagation()
               onChange("")
             } else if (event.key === "ArrowDown") {
               event.preventDefault()
-              firstLoginButton()?.focus()
+              event.stopPropagation()
+              onFocusFirstRow()
             } else if (event.key === "Enter") {
               event.preventDefault()
-              firstLoginButton()?.click()
+              onChooseFirstRow()
             }
           }}
           placeholder={t("overlay.menu.filterPlaceholder")}
           aria-label={t("overlay.menu.filterPlaceholder")}
-          className="h-7 w-full rounded-md border border-input bg-background pr-2 pl-7 text-xs outline-none focus-visible:border-ring"
+          autoComplete="off"
+          spellCheck={false}
+          className="text-sm [&::-webkit-search-cancel-button]:appearance-none"
         />
-      </div>
+        {value && (
+          <InputGroupAddon align="inline-end">
+            <InputGroupButton
+              size="icon-xs"
+              aria-label={t("overlay.menu.clearFilter")}
+              title={t("overlay.menu.clearFilter")}
+              onClick={() => {
+                onChange("")
+                input.current?.focus()
+              }}
+            >
+              <XIcon />
+            </InputGroupButton>
+          </InputGroupAddon>
+        )}
+      </InputGroup>
     </div>
   )
 }
@@ -195,16 +258,17 @@ export function PasswordSuggestionRow({
           </span>
         </MenuRow>
       </div>
-      <button
-        type="button"
+      <Button
+        variant="ghost"
+        size="icon"
         disabled={disabled}
         aria-label={t("overlay.menu.regenerate")}
         title={t("overlay.menu.regenerate")}
         onClick={onRegenerate}
-        className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:bg-muted disabled:opacity-50"
+        className="text-muted-foreground"
       >
-        <RefreshCwIcon className="size-3.5" />
-      </button>
+        <RefreshCwIcon />
+      </Button>
     </div>
   )
 }
