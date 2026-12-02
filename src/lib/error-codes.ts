@@ -35,6 +35,7 @@ export type ErrorCode =
       | "unsupported"
       | "noPairing"
       | "notSaved"
+      | "usernameUnchanged"
       | "saveUnconfirmed"
       | "emptyUsername"
       | "emptyPassword"

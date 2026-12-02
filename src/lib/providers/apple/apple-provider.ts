@@ -72,7 +72,7 @@ export class AppleProvider implements VaultProvider {
   async logins(_vaultId: string, page: URL): Promise<LoginSummary[]> {
     const [entries, codes] = await Promise.all([
       this.listForPage(page.hostname),
-      this.api.codeEntries(page, []).catch(() => []),
+      this.api.listCodes(page, []).catch(() => []),
     ])
     return entries.map((entry) => ({
       id: loginId(entry.username, entry.site),
@@ -163,7 +163,7 @@ export class AppleProvider implements VaultProvider {
     // belong to it.
     if (!(await this.listedLogin(page?.hostname ?? site, username, site)))
       throw new VaultError("The login does not match this page", "notFound")
-    const password = await this.api.password(site, username)
+    const password = await this.api.readPassword(site, username)
     return { username, password: password ?? "" }
   }
 
@@ -177,7 +177,7 @@ export class AppleProvider implements VaultProvider {
     const entry = await this.listedLogin(target.hostname, username, site)
     if (!entry)
       throw new VaultError("The login does not match this page", "notFound")
-    const codes = await this.api.codeEntries(target, []).catch(() => [])
+    const codes = await this.api.listCodes(target, []).catch(() => [])
     return {
       username,
       name: entry.customTitle,
@@ -201,7 +201,7 @@ export class AppleProvider implements VaultProvider {
     page: URL,
     frame: FrameRef,
   ): Promise<LoginSummary[]> {
-    const entries = await this.api.codeEntries(
+    const entries = await this.api.listCodes(
       page,
       await enclosingFrameURLs(frame),
     )
@@ -229,7 +229,7 @@ export class AppleProvider implements VaultProvider {
       throw new VaultError("The login has no site", "unknownLogin")
     const page = requested ?? new URL(`https://${site}`)
     const enclosingFrames = await enclosingFrameURLs(frame)
-    const entries = await this.api.codeEntries(page, enclosingFrames)
+    const entries = await this.api.listCodes(page, enclosingFrames)
     // The menu's IDs name the entry's own domain; the popup's name the login's site, which an
     // entry for a subdomain or parent domain may serve.
     const entry =
@@ -238,7 +238,7 @@ export class AppleProvider implements VaultProvider {
           candidate.username === username && candidate.domain === site,
       ) ?? entries.find((candidate) => isCodeFor(candidate, username, site))
     if (!entry) throw new VaultError("The login has no one-time code", "noCode")
-    return { code: await this.api.currentCode(page, enclosingFrames, entry) }
+    return { code: await this.api.readCode(page, enclosingFrames, entry) }
   }
 
   /**
@@ -260,11 +260,75 @@ export class AppleProvider implements VaultProvider {
   save(_vaultId: string, login: NewLogin): Promise<void> {
     const host = login.url.hostname
     const username = login.username.trim()
+    const { password } = login
     if (!this.canSave(login.url))
       return Promise.reject(new VaultError("Not a host name", "invalidSite"))
+    // The helper stores a login only for a bare host name. Given a port or a scheme, macOS still
+    // asks to save it but stores nothing (macOS 27.0), so a login for an address with a port is
+    // saved for its host.
+    return this.offer({
+      host,
+      username,
+      password,
+      send: () =>
+        username
+          ? this.api.saveLogin(host, username, password)
+          : this.api.saveLoginAskingForUsername(host, password),
+      notStored: () =>
+        new VaultError(
+          "Apple Passwords did not store the login",
+          "apple.notSaved",
+        ),
+    })
+  }
+
+  /**
+   * Gives the login its ID names the new password, and the username given when there is one. The
+   * helper changes a username only together with the password, and keeps the login's site.
+   * Resolves to the login's ID afterwards, which includes its username.
+   */
+  async update(_vaultId: string, id: string, login: NewLogin): Promise<string> {
+    const current = siteLoginOf(id)
+    // The helper gives the login whatever username is sent, an empty one too.
+    const username = login.username.trim() || current.username
+    const { password } = login
+    const renamed = username !== current.username
+    await this.offer({
+      host: current.site,
+      username,
+      password,
+      send: () => this.api.changeLogin(current, { username, password }),
+      notStored: () =>
+        renamed
+          ? new VaultError(
+              "Apple Passwords did not change the username",
+              "apple.usernameUnchanged",
+            )
+          : new VaultError(
+              "Apple Passwords did not store the login",
+              "apple.notSaved",
+            ),
+    })
+    return loginId(username, current.site)
+  }
+
+  /** Sends a login with `send`, then checks the listing of `host` for it. */
+  private offer({
+    host,
+    username,
+    password,
+    send,
+    notStored,
+  }: {
+    host: string
+    username: string
+    password: string
+    send: () => Promise<void>
+    notStored: () => VaultError
+  }): Promise<void> {
     // The helper drops a save without a password before asking on the Mac, and answers nothing
     // that says so; refusing it here gives the reason.
-    if (!login.password) {
+    if (!password) {
       return Promise.reject(
         new VaultError(
           "Apple Passwords needs a password",
@@ -289,10 +353,7 @@ export class AppleProvider implements VaultProvider {
       const entriesBefore = username
         ? new Set<string>()
         : new Set((await listedLogins()).map(entryKey))
-      // The helper stores a login only for a bare host name. Given a port or a scheme, macOS still
-      // asks to save it but stores nothing (macOS 27.0), so a login for an address with a port is
-      // saved for its host.
-      await this.api.offerLogin(host, username, login.password)
+      await send()
       for (const delay of SAVE_CHECK_DELAYS_MS) {
         await new Promise((resolve) => setTimeout(resolve, delay))
         const saved = await listedLogins()
@@ -309,15 +370,8 @@ export class AppleProvider implements VaultProvider {
           "apple.saveUnconfirmed",
         )
       }
-      throw new VaultError(
-        "Apple Passwords did not store the login",
-        "apple.notSaved",
-      )
+      throw notStored()
     })
-  }
-
-  update(vaultId: string, _loginId: string, login: NewLogin): Promise<void> {
-    return this.save(vaultId, login)
   }
 
   async findExisting(
@@ -346,12 +400,14 @@ export class AppleProvider implements VaultProvider {
 
   /** Opens the Passwords app, searching for a site when one is given. */
   openPasswordsApp(site?: string): Promise<void> {
-    return this.api.openApp(site)
+    return site && isHostName(site)
+      ? this.api.openAppSearching(site)
+      : this.api.openApp()
   }
 
   /** Opens the Passwords app's form for a new password, with the site filled in. */
   openNewPasswordSheet(site: string): Promise<void> {
-    return this.api.openNewPasswordSheet(site)
+    return this.api.openNewPasswordForm(site)
   }
 
   /**
@@ -377,7 +433,7 @@ export class AppleProvider implements VaultProvider {
         "apple.unsupportedSite",
       )
     }
-    await this.api.setUpCode(page.hostname, uri)
+    await this.api.openCodeSetup(page.hostname, uri)
   }
 }
 

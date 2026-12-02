@@ -182,6 +182,7 @@ function CurrentView({
           onPasswordHistory={() =>
             onNavigate({ ...view, name: "passwordHistory" })
           }
+          onLoginChange={(login) => onNavigate({ ...view, login })}
         />
       )
     case "note":

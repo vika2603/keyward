@@ -427,7 +427,8 @@ export interface VaultProvider {
   /** Whether the user told the provider never to save logins for the page's site; a save prompt leaves it out. */
   refusesSaving?(vaultId: string, page: URL): Promise<boolean>
   save(vaultId: string, login: NewLogin): Promise<void>
-  update(vaultId: string, loginId: string, login: NewLogin): Promise<void>
+  /** Changes a login's password, and its username when given; resolves to its ID afterwards. */
+  update(vaultId: string, loginId: string, login: NewLogin): Promise<string>
   findExisting(
     vaultId: string,
     page: URL,

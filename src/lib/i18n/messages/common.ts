@@ -42,6 +42,8 @@ export const en = {
   "error.apple.noPairing": "The pairing has expired. Start again.",
   "error.apple.notSaved":
     "Passwords doesn't have this login. It may have been cancelled in the confirmation on the Mac.",
+  "error.apple.usernameUnchanged":
+    "Passwords didn't change the username. It changes a username only together with a new password.",
   "error.apple.saveUnconfirmed":
     "Can't tell whether Passwords saved this login. Check it in the Passwords app.",
   "error.apple.emptyUsername": "Passwords needs a username.",
@@ -132,6 +134,8 @@ export const zhCN: Record<keyof typeof en, string> = {
   "error.apple.noPairing": "配对已失效，请重新开始。",
   "error.apple.notSaved":
     "Passwords 里没有找到这个登录，可能在 Mac 的确认窗口里取消了。",
+  "error.apple.usernameUnchanged":
+    "Passwords 没有更改用户名。用户名只能和新密码一起更改。",
   "error.apple.saveUnconfirmed":
     "无法确认 Passwords 是否保存了这个登录，请到 Passwords App 里查看。",
   "error.apple.emptyUsername": "Passwords 需要填写用户名。",

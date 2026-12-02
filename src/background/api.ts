@@ -319,10 +319,19 @@ export type BackgroundApi = {
     payload: { vaultId: string; loginId: string; change: LoginEdit }
     result: null
   }
-  /** Replaces only a login's password, including providers without full editing such as Apple Passwords. */
+  /**
+   * Replaces a login's password, and its username when one is given, including providers without
+   * full editing such as Apple Passwords. Gives the login's ID afterwards, which changes with the
+   * username for Apple Passwords; an older background answers null.
+   */
   "popup.updatePassword": {
-    payload: { vaultId: string; loginId: string; password: string }
-    result: null
+    payload: {
+      vaultId: string
+      loginId: string
+      password: string
+      username?: string
+    }
+    result: { loginId: string } | null
   }
   /** Other ready vaults that can receive a copy or move of a login. */
   "popup.transferTargets": {

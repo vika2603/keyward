@@ -247,6 +247,35 @@ describe("request checks", () => {
     ).rejects.toMatchObject({ code: "noPassword" })
   })
 
+  it("updates a login's password with the username typed, or else the login's own", async () => {
+    const { providers, calls } = fakeProviders([
+      {
+        info: appleVault,
+        details: {
+          username: "old",
+          uris: ["example.com"],
+          hasCode: false,
+          secretsWithheld: false,
+          editable: false,
+          canUpdatePassword: true,
+        },
+      },
+    ])
+    const update = (username?: string) =>
+      request(
+        "popup.updatePassword",
+        { vaultId: appleVault.id, loginId: "item-1", password: "pw", username },
+        popup,
+        providers,
+      )
+    expect(await update("new")).toEqual({ loginId: "item-1" })
+    await update("  ")
+    await update()
+    expect(
+      calls.update.mock.calls.map(([, , login]) => login.username),
+    ).toEqual(["new", "old", "old"])
+  })
+
   it("does not give a login's password to another when it has none", async () => {
     const { providers, calls } = fakeProviders([
       {

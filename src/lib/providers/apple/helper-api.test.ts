@@ -68,6 +68,56 @@ describe("HelperApi.password", () => {
       STATUS: 0,
       Entries: [{ USR: "me", PWD: "", sites: ["example.com"] }],
     })
-    expect(await api.password("example.com", "me")).toBeNull()
+    expect(await api.readPassword("example.com", "me")).toBeNull()
+  })
+})
+
+describe("HelperApi saving", () => {
+  const sentFields = (session: { query: { mock: { calls: unknown[][] } } }) =>
+    session.query.mock.calls.map((call) => call[1])
+
+  it("names no saved login when it saves for a host", async () => {
+    const { api, session } = apiAnswering({ STATUS: 0 })
+    await api.saveLogin("example.com", "me", "pw")
+    await api.saveLoginAskingForUsername("example.com", "pw")
+    expect(sentFields(session)).toEqual([
+      {
+        ACT: 4,
+        URL: "",
+        USR: "",
+        PWD: "",
+        NURL: "example.com",
+        NUSR: "me",
+        NPWD: "pw",
+      },
+      {
+        ACT: 4,
+        URL: "",
+        USR: "",
+        PWD: "",
+        NURL: "example.com",
+        NUSR: "",
+        NPWD: "pw",
+      },
+    ])
+  })
+
+  it("names the login to change by its site and username", async () => {
+    const { api, session } = apiAnswering({ STATUS: 0 })
+    await api.changeLogin(
+      { site: "example.com", username: "old" },
+      { username: "new", password: "pw" },
+    )
+    expect(sentFields(session)).toEqual([
+      {
+        ACT: 4,
+        URL: "example.com",
+        USR: "old",
+        PWD: "",
+        NURL: "example.com",
+        NUSR: "new",
+        NPWD: "pw",
+      },
+    ])
   })
 })

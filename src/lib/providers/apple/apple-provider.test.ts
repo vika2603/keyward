@@ -3,6 +3,7 @@ import { fakeBrowser } from "wxt/testing/fake-browser"
 import { updateSettings } from "@/lib/settings"
 import { AppleProvider } from "./apple-provider"
 import type { SiteListing } from "./helper-api"
+import { loginId } from "./listing"
 import type { HelperCapabilities } from "./protocol"
 
 /** A provider whose helper lists what `listingOf` gives for each host; nothing reaches a real helper. */
@@ -14,12 +15,21 @@ function providerListing(
   const listLogins = vi
     .spyOn(apple.api, "listLogins")
     .mockImplementation(async (host) => listingOf(host))
-  const offerLogin = vi
-    .spyOn(apple.api, "offerLogin")
-    .mockResolvedValue(undefined)
-  const codeEntries = vi.spyOn(apple.api, "codeEntries").mockResolvedValue([])
+  const saveLogin = vi.spyOn(apple.api, "saveLogin").mockResolvedValue()
+  const saveLoginAskingForUsername = vi
+    .spyOn(apple.api, "saveLoginAskingForUsername")
+    .mockResolvedValue()
+  const changeLogin = vi.spyOn(apple.api, "changeLogin").mockResolvedValue()
+  const codeEntries = vi.spyOn(apple.api, "listCodes").mockResolvedValue([])
   vi.spyOn(apple.helper, "capabilities", "get").mockReturnValue(capabilities)
-  return { apple, listLogins, offerLogin, codeEntries }
+  return {
+    apple,
+    listLogins,
+    saveLogin,
+    saveLoginAskingForUsername,
+    changeLogin,
+    codeEntries,
+  }
 }
 
 /** A listing with one login per username, each saved for its own site. */
@@ -150,9 +160,12 @@ describe("AppleProvider.save", () => {
     const fake = providerListing(() => current, {
       canSaveAccountWithEmptyUserName: true,
     })
-    fake.offerLogin.mockImplementation(async () => {
+    const store = async () => {
       current = listed(after)
-    })
+    }
+    fake.saveLogin.mockImplementation(store)
+    fake.saveLoginAskingForUsername.mockImplementation(store)
+    fake.changeLogin.mockImplementation(store)
     return fake
   }
 
@@ -187,31 +200,106 @@ describe("AppleProvider.save", () => {
   })
 
   it("saves a login for an address with a port under its host, which is all the helper stores", async () => {
-    const { apple, listLogins, offerLogin } = saving([], ["me"])
+    const { apple, listLogins, saveLogin } = saving([], ["me"])
     const page = new URL("http://192.168.1.1:8080/login")
     expect(await saveOutcome(apple, "me", page)).toBe("stored")
-    expect(offerLogin).toHaveBeenCalledWith("192.168.1.1", "me", "pw")
+    expect(saveLogin).toHaveBeenCalledWith("192.168.1.1", "me", "pw")
     expect(listLogins).toHaveBeenCalledWith("192.168.1.1")
   })
 
-  it("takes a user name of only spaces as none", async () => {
-    const { apple, offerLogin } = saving(["someone"], ["someone"])
+  it("takes a user name of only spaces as none, which macOS asks for", async () => {
+    const { apple, saveLogin, saveLoginAskingForUsername } = saving(
+      ["someone"],
+      ["someone"],
+    )
     expect(await saveOutcome(apple, "  ")).toBe("apple.saveUnconfirmed")
-    expect(offerLogin).toHaveBeenCalledWith("example.com", "", "pw")
+    expect(saveLoginAskingForUsername).toHaveBeenCalledWith("example.com", "pw")
+    expect(saveLogin).not.toHaveBeenCalled()
   })
 
   it("refuses a login without a password before asking the helper", async () => {
-    const { apple, listLogins, offerLogin } = saving([], ["me"])
+    const { apple, listLogins, saveLogin } = saving([], ["me"])
     await expect(
       apple.save("apple", { url, username: "me", password: "" }),
     ).rejects.toMatchObject({ code: "apple.emptyPassword" })
     expect(listLogins).not.toHaveBeenCalled()
-    expect(offerLogin).not.toHaveBeenCalled()
+    expect(saveLogin).not.toHaveBeenCalled()
   })
 
   it("reports a named login the listing lacks as not stored", async () => {
     const { apple } = saving(["someone"], ["someone"])
     expect(await saveOutcome(apple, "me")).toBe("apple.notSaved")
+  })
+})
+
+describe("AppleProvider.update", () => {
+  /** A helper listing `before` for parent.example.com until a change makes it list `after`. */
+  function changing(before: string[], after: string[]) {
+    const listed = (usernames: string[]) =>
+      listing(
+        ...usernames.map((name): [string, string] => [
+          name,
+          "parent.example.com",
+        ]),
+      )
+    let current = listed(before)
+    const fake = providerListing(() => current)
+    fake.changeLogin.mockImplementation(async () => {
+      current = listed(after)
+    })
+    return fake
+  }
+
+  async function updateOutcome(
+    apple: AppleProvider,
+    username: string,
+  ): Promise<string> {
+    vi.useFakeTimers()
+    try {
+      const outcome = apple
+        .update("apple", loginId("old", "parent.example.com"), {
+          url: new URL("https://accounts.example.com/"),
+          username,
+          password: "new-pw",
+        })
+        .catch((error: { code: string }) => error.code)
+      await vi.runAllTimersAsync()
+      return await outcome
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+
+  it("changes the login its ID names, on that login's site, to the username given", async () => {
+    const { apple, changeLogin, listLogins, saveLogin } = changing(
+      ["old"],
+      ["new"],
+    )
+    expect(await updateOutcome(apple, "new")).toBe(
+      loginId("new", "parent.example.com"),
+    )
+    expect(changeLogin).toHaveBeenCalledWith(
+      { username: "old", site: "parent.example.com" },
+      { username: "new", password: "new-pw" },
+    )
+    expect(listLogins).toHaveBeenCalledWith("parent.example.com")
+    expect(saveLogin).not.toHaveBeenCalled()
+  })
+
+  it("keeps the login's username when none is given", async () => {
+    const { apple, changeLogin } = changing(["old"], ["old"])
+    expect(await updateOutcome(apple, " ")).toBe(
+      loginId("old", "parent.example.com"),
+    )
+    expect(changeLogin).toHaveBeenCalledWith(
+      { username: "old", site: "parent.example.com" },
+      { username: "old", password: "new-pw" },
+    )
+  })
+
+  it("reports a username the listing does not show as unchanged", async () => {
+    const { apple } = changing(["old"], ["old"])
+    expect(await updateOutcome(apple, "new")).toBe("apple.usernameUnchanged")
   })
 })
 
@@ -243,7 +331,7 @@ describe("AppleProvider.details", () => {
 describe("AppleProvider.credential", () => {
   it("gives a login without a password its user name and an empty password", async () => {
     const { apple } = providerListing(() => listing(["alice", "github.com"]))
-    vi.spyOn(apple.api, "password").mockResolvedValue(null)
+    vi.spyOn(apple.api, "readPassword").mockResolvedValue(null)
     const page = new URL("https://github.com/login")
     const [login] = await apple.logins("apple", page)
     if (!login) throw new Error("Expected a test login")

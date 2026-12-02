@@ -86,7 +86,7 @@ export class HelperApi {
    * asks for Touch ID first; with the prompt dismissed the helper never answers, so this waits
    * without a timeout and a newer read replaces it.
    */
-  async password(site: string, username: string): Promise<string | null> {
+  async readPassword(site: string, username: string): Promise<string | null> {
     const reply = await this.session.query(
       { cmd: Cmd.GetPasswordForLoginName, url: site },
       { ACT: Action.Search, URL: site, USR: username },
@@ -99,26 +99,61 @@ export class HelperApi {
   }
 
   /**
-   * Command 6: offers a login for Apple Passwords to add, or to update the password of. macOS asks
-   * the user, and for a username when none is given. The helper answers once the user has chosen,
-   * and the answer does not say what was chosen.
+   * Command 6: adds a login for a host, or gives the host's login with this username the new
+   * password. macOS asks the user to confirm either, and asks nothing and changes nothing when the
+   * password is the one saved.
    */
-  async offerLogin(
+  async saveLogin(
     host: string,
     username: string,
     password: string,
   ): Promise<void> {
+    await this.offerLogin({ NURL: host, NUSR: username, NPWD: password })
+  }
+
+  /** Command 6 without a username: macOS asks the user for one before it adds the login. */
+  async saveLoginAskingForUsername(
+    host: string,
+    password: string,
+  ): Promise<void> {
+    await this.offerLogin({ NURL: host, NUSR: "", NPWD: password })
+  }
+
+  /**
+   * Command 6 naming a saved login: gives it a new username and password once the user confirms.
+   * The helper changes a login only when its password differs, so a username cannot change alone,
+   * and it keeps the login's site. A login without a username cannot be named, so the helper looks
+   * up the new username instead; a login it cannot find is added for the site.
+   */
+  async changeLogin(
+    login: { site: string; username: string },
+    change: { username: string; password: string },
+  ): Promise<void> {
+    await this.offerLogin({
+      URL: login.site,
+      USR: login.username,
+      NURL: login.site,
+      NUSR: change.username,
+      NPWD: change.password,
+    })
+  }
+
+  /**
+   * Sends a command 6. `URL` and `USR` name the login to change; without them the helper looks up
+   * `NURL` and `NUSR`. It takes `URL` and `NURL` as a bare host name and stores nothing for one with
+   * a port or a scheme, and it does not compare `PWD` (macOS 27.0). The helper answers once the
+   * user has chosen, and the answer does not say what was chosen.
+   */
+  private async offerLogin(fields: {
+    URL?: string
+    USR?: string
+    NURL: string
+    NUSR: string
+    NPWD: string
+  }): Promise<void> {
     await this.session.query(
       { cmd: Cmd.SetPasswordForLoginNameAndUrl },
-      {
-        ACT: Action.MaybeAdd,
-        URL: "",
-        USR: "",
-        PWD: "",
-        NURL: host,
-        NUSR: username,
-        NPWD: password,
-      },
+      { ACT: Action.MaybeAdd, URL: "", USR: "", PWD: "", ...fields },
       // The helper answers a save as it answers a listing.
       { timeoutMs: SAVE_TIMEOUT_MS, replyCmd: Cmd.GetLoginNamesForUrl },
     )
@@ -129,10 +164,7 @@ export class HelperApi {
    * frame's URL and `enclosingFrames` the URLs of the frames around it, innermost first. Codes from
    * messages never reach the helper, so only entries with an authenticator key count.
    */
-  async codeEntries(
-    page: URL,
-    enclosingFrames: string[],
-  ): Promise<CodeEntry[]> {
+  async listCodes(page: URL, enclosingFrames: string[]): Promise<CodeEntry[]> {
     await this.session.ensureConnected()
     const canList =
       this.session.capabilities?.canFillOneTimeCodes &&
@@ -155,10 +187,10 @@ export class HelperApi {
   }
 
   /**
-   * Command 17: the current code of an authenticator entry `codeEntries` listed for the frame.
+   * Command 17: the current code of an authenticator entry `listCodes` listed for the frame.
    * macOS asks for Touch ID first, so this waits without a timeout and a newer read replaces it.
    */
-  async currentCode(
+  async readCode(
     page: URL,
     enclosingFrames: string[],
     entry: CodeEntry,
@@ -187,18 +219,25 @@ export class HelperApi {
     return String(code)
   }
 
-  /** Command 13: opens the Passwords app, searching for a site when one is given. */
-  async openApp(site?: string): Promise<void> {
+  /** Command 13: opens the Passwords app. */
+  async openApp(): Promise<void> {
     await this.session.ensureConnected()
-    this.session.post(
-      site && isHostName(site)
-        ? { cmd: Cmd.LaunchPasswordsApp, searchQueryURL: `https://${site}` }
-        : { cmd: Cmd.LaunchPasswordsApp },
-    )
+    this.session.post({ cmd: Cmd.LaunchPasswordsApp })
+  }
+
+  /** Command 13: opens the Passwords app with a search for a site's logins. */
+  async openAppSearching(site: string): Promise<void> {
+    if (!isHostName(site))
+      throw new VaultError("Not a web address", "invalidSite")
+    await this.session.ensureConnected()
+    this.session.post({
+      cmd: Cmd.LaunchPasswordsApp,
+      searchQueryURL: `https://${site}`,
+    })
   }
 
   /** Command 13: opens the Passwords app's form for a new password, with the site filled in. */
-  async openNewPasswordSheet(site: string): Promise<void> {
+  async openNewPasswordForm(site: string): Promise<void> {
     await this.session.ensureConnected()
     if (!this.session.capabilities?.canOpenPasswordsAppToNewPasswordSheet) {
       throw new VaultError(
@@ -218,7 +257,7 @@ export class HelperApi {
    * Command 13: hands an `otpauth://` URI found on a page to the Passwords app, which asks on the
    * Mac which login of the site gets it.
    */
-  async setUpCode(host: string, uri: string): Promise<void> {
+  async openCodeSetup(host: string, uri: string): Promise<void> {
     if (!this.session.paired || !this.session.capabilities?.scanForOTPURI)
       throw new VaultError("Apple Passwords cannot set up codes now", "locked")
     this.session.post({

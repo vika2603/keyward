@@ -179,6 +179,7 @@ export function DetailView({
   onEdit,
   onTransfer,
   onPasswordHistory,
+  onLoginChange,
 }: {
   vault: VaultInfo
   login: LoginSummary
@@ -189,6 +190,8 @@ export function DetailView({
   onEdit: () => void
   onTransfer: () => void
   onPasswordHistory: () => void
+  /** Shows the login under its new ID or username after an update changed them. */
+  onLoginChange: (login: LoginSummary) => void
 }) {
   const ids = useMemo(
     () => ({ vaultId: vault.id, loginId: login.id }),
@@ -300,6 +303,14 @@ export function DetailView({
                       details.canUpdatePassword === true
                     }
                     site={login.host ?? details.uris[0] ?? ""}
+                    username={details.username}
+                    onUpdated={({ loginId, username }) => {
+                      if (loginId === login.id && username === login.username)
+                        return
+                      onLoginChange({ ...login, id: loginId, username })
+                      // A new ID loads the login again; the same ID keeps the loaded details.
+                      if (loginId === login.id) reload()
+                    }}
                     onPendingChange={setPasswordPending}
                   />
                   {details.hasCode && (

@@ -11,7 +11,13 @@ import { takeRequestedView } from "../popup-window"
 import type { Providers } from "../providers"
 import { namedVault, namedVaultWith } from "./capabilities"
 import { activePage, popupOnly } from "./request-context"
-import { loginEdit, requireBoolean, requireText, siteInput } from "./validation"
+import {
+  loginEdit,
+  optionalText,
+  requireBoolean,
+  requireText,
+  siteInput,
+} from "./validation"
 
 export function popupItemHandlers(
   providers: Providers,
@@ -150,7 +156,7 @@ export function popupItemHandlers(
     },
     "popup.updatePassword": {
       allow: popupOnly,
-      handle: async ({ vaultId, loginId, password }) => {
+      handle: async ({ vaultId, loginId, password, username }) => {
         const vault = namedVault(providers, vaultId)
         const checkedId = requireText(loginId, "loginId")
         const checkedPassword = requireText(password, "password")
@@ -165,12 +171,17 @@ export function popupItemHandlers(
           .map((uri) => siteInput(uri))
           .find((url): url is URL => url !== null)
         if (!siteUrl) throw new VaultError("Not a web address", "invalidSite")
-        await vault.provider.update(vault.vaultId, checkedId, {
-          url: siteUrl,
-          username: details.username,
-          password: checkedPassword,
-        })
-        return null
+        const newUsername = optionalText(username, "username")?.trim()
+        const updatedId = await vault.provider.update(
+          vault.vaultId,
+          checkedId,
+          {
+            url: siteUrl,
+            username: newUsername || details.username,
+            password: checkedPassword,
+          },
+        )
+        return { loginId: updatedId }
       },
     },
     "popup.removePasskey": {

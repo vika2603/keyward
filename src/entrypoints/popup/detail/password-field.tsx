@@ -14,7 +14,7 @@ import {
   requestOrNotify,
   SecretText,
 } from "./detail-parts"
-import { UpdatePasswordForm } from "./update-password-form"
+import { type PasswordUpdate, UpdatePasswordForm } from "./update-password-form"
 
 /**
  * A login's password, masked until it is shown. It is read from the vault only when shown or
@@ -25,6 +25,8 @@ export function PasswordField({
   apple,
   canUpdate = false,
   site = "",
+  username = "",
+  onUpdated,
   onPendingChange,
 }: {
   ids: { vaultId: string; loginId: string }
@@ -33,6 +35,10 @@ export function PasswordField({
   canUpdate?: boolean
   /** Primary site host for generator history and strength scoring. */
   site?: string
+  /** The login's username, which an inline update may change along with the password. */
+  username?: string
+  /** Called after an inline update, with the login's ID afterwards. */
+  onUpdated?: (update: PasswordUpdate) => void
   /** Tells whether the password waits for Touch ID or the provider. */
   onPendingChange: (pending: boolean) => void
 }) {
@@ -137,10 +143,12 @@ export function PasswordField({
         <UpdatePasswordForm
           ids={ids}
           site={site}
+          username={username}
           apple={apple}
-          onSaved={(newPassword) => {
-            setPassword(newPassword)
+          onSaved={(update) => {
+            setPassword(update.password)
             setUpdating(false)
+            onUpdated?.(update)
           }}
           onCancel={() => setUpdating(false)}
         />

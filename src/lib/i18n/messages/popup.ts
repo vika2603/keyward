@@ -300,6 +300,7 @@ export const en = {
   "popup.detail.updatePasswordAppleHint":
     "macOS will ask you to confirm updating this password.",
   "popup.detail.passwordUpdated": "Password updated",
+  "popup.detail.loginUpdated": "Login updated",
   "popup.detail.transfer": "Transfer to another vault",
   "popup.transfer.title": "Transfer login",
   "popup.transfer.destination": "Destination vault",
@@ -642,6 +643,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "popup.detail.newPassword": "新密码",
   "popup.detail.updatePasswordAppleHint": "macOS 将弹出确认框以更新密码。",
   "popup.detail.passwordUpdated": "密码已更新",
+  "popup.detail.loginUpdated": "登录已更新",
   "popup.detail.transfer": "转存到其他密码库",
   "popup.transfer.title": "转存登录",
   "popup.transfer.destination": "目标密码库",

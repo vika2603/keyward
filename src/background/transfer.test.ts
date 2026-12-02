@@ -38,8 +38,8 @@ function makeProviders(configs: MockVaultConfig[]) {
       async () => {},
     ),
     update: vi.fn<
-      (vaultId: string, loginId: string, login: NewLogin) => Promise<void>
-    >(async () => {}),
+      (vaultId: string, loginId: string, login: NewLogin) => Promise<string>
+    >(async (_vaultId, loginId) => loginId),
     remove: vi.fn<(vaultId: string, itemId: string) => Promise<void>>(
       async () => {},
     ),

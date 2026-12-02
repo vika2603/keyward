@@ -6,6 +6,7 @@ import type {
   CodeSetup,
   Credential,
   ExistingLogin,
+  LoginDetails,
   LoginSummary,
   OneTimeCode,
   VaultInfo,
@@ -137,6 +138,8 @@ export interface FakeVault {
     password: string,
   ) => ExistingLogin | null
   credential?: Credential
+  /** What the vault tells about any login; it tells nothing when left out. */
+  details?: LoginDetails
   /** Logins listed for any page while the vault is ready. */
   logins?: LoginSummary[]
   /** Whether the vault stores logins for any address; true when left out. */
@@ -171,7 +174,8 @@ export function fakeProviders(vaults: FakeVault[]) {
       return vault.credential
     },
     details: async () => {
-      throw new Error("no details")
+      if (!vault.details) throw new Error("no details")
+      return vault.details
     },
     codeLogins: async () => vault.codeLogins ?? [],
     oneTimeCode: async (...args) => {
@@ -190,6 +194,7 @@ export function fakeProviders(vaults: FakeVault[]) {
     },
     update: async (...args) => {
       calls.update(...args)
+      return args[1]
     },
     findExisting: async (_vaultId, page, username, password) =>
       vault.findExisting

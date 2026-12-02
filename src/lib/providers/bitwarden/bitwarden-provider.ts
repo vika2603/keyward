@@ -1043,13 +1043,14 @@ export class BitwardenProvider implements VaultProvider {
     vaultId: string,
     loginId: string,
     login: NewLogin,
-  ): Promise<void> {
+  ): Promise<string> {
     const { vault, item, cipher } = await this.pageItem(vaultId, loginId, null)
     refuseEdit(item, cipher)
     const changes: ItemChange = { password: login.password }
     if (login.username && login.username !== item.username)
       changes.username = login.username
     await this.change(vaultId, vault.keys, cipher, changes)
+    return loginId
   }
 
   /**

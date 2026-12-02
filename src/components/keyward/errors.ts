@@ -46,6 +46,7 @@ const MESSAGES: Record<MessagedCode, MessageKey> = {
   "apple.unsupported": "error.apple.unsupported",
   "apple.noPairing": "error.apple.noPairing",
   "apple.notSaved": "error.apple.notSaved",
+  "apple.usernameUnchanged": "error.apple.usernameUnchanged",
   "apple.saveUnconfirmed": "error.apple.saveUnconfirmed",
   "apple.emptyUsername": "error.apple.emptyUsername",
   "apple.emptyPassword": "error.apple.emptyPassword",
