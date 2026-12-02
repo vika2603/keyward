@@ -24,13 +24,6 @@ import { APPLE_VAULT_ID } from "./vault-id"
 /** Waits between listings after a save, about four seconds in all; a new login can take a moment to show up. */
 const SAVE_CHECK_DELAYS_MS = [0, 250, 500, 750, 1000, 1500]
 
-/**
- * Seconds an authenticator code lasts. The helper tells no period; authenticator keys nearly always
- * use 30 seconds counted from the Unix epoch, and the helper's codes change on those boundaries
- * (macOS 27.0). A code of a longer period stays valid past the end given, which costs only a read.
- */
-const CODE_PERIOD_SECONDS = 30
-
 /** How the vault shows in each phase of the connection to the helper. */
 const STATUS_OF_PHASE: Record<ApplePhase, VaultStatus> = {
   disabled: "locked",
@@ -245,13 +238,7 @@ export class AppleProvider implements VaultProvider {
           candidate.username === username && candidate.domain === site,
       ) ?? entries.find((candidate) => isCodeFor(candidate, username, site))
     if (!entry) throw new VaultError("The login has no one-time code", "noCode")
-    const code = await this.api.readCode(page, enclosingFrames, entry)
-    const periodMs = CODE_PERIOD_SECONDS * 1000
-    return {
-      code,
-      period: CODE_PERIOD_SECONDS,
-      expiresAt: (Math.floor(Date.now() / periodMs) + 1) * periodMs,
-    }
+    return { code: await this.api.readCode(page, enclosingFrames, entry) }
   }
 
   /**

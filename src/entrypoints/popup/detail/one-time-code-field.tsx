@@ -88,9 +88,9 @@ function CodeText({ code }: { code: string }) {
 const CODE_MASK = "••••••"
 
 /**
- * A login's one-time code, masked until it is shown, with the seconds it has left. Bitwarden codes
- * need no confirmation, so they load at once and an expired one is replaced by the next. Apple's
- * wait for a click and Touch ID, so an expired one is dropped until the user asks again.
+ * A login's one-time code, masked until it is shown, with the seconds it has left. An expired code
+ * is replaced by the next one. Bitwarden codes need no confirmation, so they load at once; Apple's
+ * wait for a click and Touch ID.
  */
 export function OneTimeCodeField({
   ids,
@@ -143,14 +143,14 @@ export function OneTimeCodeField({
     return () => clearInterval(timer)
   }, [expiresAt])
   useEffect(() => {
-    if (expiresAt === undefined || now < expiresAt) return
-    if (apple) {
-      setCode(null)
-      setShown(false)
-      return
-    }
-    if (!pending && !refreshPaused) void loadCode()
-  }, [apple, expiresAt, now, pending, refreshPaused, loadCode])
+    if (
+      expiresAt !== undefined &&
+      now >= expiresAt &&
+      !pending &&
+      !refreshPaused
+    )
+      void loadCode()
+  }, [expiresAt, now, pending, refreshPaused, loadCode])
 
   useCopyThrough(
     valueRef,

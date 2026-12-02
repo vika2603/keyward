@@ -328,26 +328,6 @@ describe("AppleProvider.details", () => {
   })
 })
 
-describe("AppleProvider.oneTimeCode", () => {
-  it("gives a code that expires at the end of its 30-second step", async () => {
-    const { apple, codeEntries } = providerListing(() => listing())
-    codeEntries.mockResolvedValue([{ username: "me", domain: "example.com" }])
-    vi.spyOn(apple.api, "readCode").mockResolvedValue("123456")
-    vi.useFakeTimers({ now: Date.UTC(2026, 11, 2, 7, 26, 35) })
-    try {
-      expect(
-        await apple.oneTimeCode("apple", loginId("me", "example.com"), null),
-      ).toEqual({
-        code: "123456",
-        period: 30,
-        expiresAt: Date.UTC(2026, 11, 2, 7, 27, 0),
-      })
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-})
-
 describe("AppleProvider.credential", () => {
   it("gives a login without a password its user name and an empty password", async () => {
     const { apple } = providerListing(() => listing(["alice", "github.com"]))
