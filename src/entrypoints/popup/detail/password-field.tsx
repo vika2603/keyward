@@ -1,4 +1,4 @@
-import { PencilIcon, ShieldAlertIcon } from "lucide-react"
+import { ShieldAlertIcon } from "lucide-react"
 import { useCallback, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
 import { useCopyThrough } from "@/components/keyward/copy-through"
@@ -14,7 +14,6 @@ import {
   requestOrNotify,
   SecretText,
 } from "./detail-parts"
-import { type PasswordUpdate, UpdatePasswordForm } from "./update-password-form"
 
 /**
  * A login's password, masked until it is shown. It is read from the vault only when shown or
@@ -23,22 +22,10 @@ import { type PasswordUpdate, UpdatePasswordForm } from "./update-password-form"
 export function PasswordField({
   ids,
   apple,
-  canUpdate = false,
-  site = "",
-  username = "",
-  onUpdated,
   onPendingChange,
 }: {
   ids: { vaultId: string; loginId: string }
   apple: boolean
-  /** Whether the user can replace this login's password inline (e.g. Apple Passwords). */
-  canUpdate?: boolean
-  /** Primary site host for generator history and strength scoring. */
-  site?: string
-  /** The login's username, which an inline update may change along with the password. */
-  username?: string
-  /** Called after an inline update, with the login's ID afterwards. */
-  onUpdated?: (update: PasswordUpdate) => void
   /** Tells whether the password waits for Touch ID or the provider. */
   onPendingChange: (pending: boolean) => void
 }) {
@@ -46,7 +33,6 @@ export function PasswordField({
   const [revealed, setRevealed] = useState(false)
   const [pending, setPending] = useState(false)
   const [checkingBreach, setCheckingBreach] = useState(false)
-  const [updating, setUpdating] = useState(false)
   const valueRef = useRef<HTMLDivElement>(null)
 
   const checkBreach = async () => {
@@ -103,15 +89,6 @@ export function PasswordField({
         valueRef={valueRef}
         actions={
           <>
-            {canUpdate && (
-              <IconButton
-                label={t("popup.detail.updatePassword")}
-                disabled={pending}
-                onClick={() => setUpdating((open) => !open)}
-              >
-                <PencilIcon />
-              </IconButton>
-            )}
             <IconButton
               label={t("popup.security.checkBreach")}
               disabled={pending || checkingBreach}
@@ -139,20 +116,6 @@ export function PasswordField({
           awaitingTouchId={pending && apple}
         />
       </DetailRow>
-      {updating && (
-        <UpdatePasswordForm
-          ids={ids}
-          site={site}
-          username={username}
-          apple={apple}
-          onSaved={(update) => {
-            setPassword(update.password)
-            setUpdating(false)
-            onUpdated?.(update)
-          }}
-          onCancel={() => setUpdating(false)}
-        />
-      )}
     </>
   )
 }

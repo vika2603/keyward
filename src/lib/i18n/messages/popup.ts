@@ -295,7 +295,6 @@ export const en = {
   "popup.passkey.useSystem": "Use system / Passwords passkey",
   "popup.passkey.passwordsDetail": "Choose in the system passkey dialog",
   "popup.passkey.gone": "The site is no longer waiting for a passkey.",
-  "popup.detail.updatePassword": "Update password",
   "popup.detail.newPassword": "New password",
   "popup.detail.updatePasswordAppleHint":
     "macOS will ask you to confirm updating this password.",
@@ -639,7 +638,6 @@ export const zhCN: Record<keyof typeof en, string> = {
   "popup.passkey.useSystem": "使用系统 / 密码 App 通行密钥",
   "popup.passkey.passwordsDetail": "在系统通行密钥窗口中选择",
   "popup.passkey.gone": "网站已不再等待通行密钥。",
-  "popup.detail.updatePassword": "更新密码",
   "popup.detail.newPassword": "新密码",
   "popup.detail.updatePasswordAppleHint": "macOS 将弹出确认框以更新密码。",
   "popup.detail.passwordUpdated": "密码已更新",

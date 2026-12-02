@@ -10,6 +10,7 @@ import type { Settings } from "@/lib/settings"
 import { AddView } from "./add-view"
 import { CodeSetupView } from "./code-setup-view"
 import { ConnectView } from "./connect-view"
+import { CredentialsEditView } from "./credentials-edit-view"
 import { DetailView } from "./detail/detail-view"
 import { NoteView } from "./detail/note-view"
 import { PasswordHistoryView } from "./detail/password-history-view"
@@ -48,6 +49,7 @@ import type { View } from "./views"
 const STAYS_IN_POPUP: ReadonlySet<View["name"]> = new Set([
   "add",
   "edit",
+  "editCredentials",
   "transfer",
   "editNote",
   "transferNote",
@@ -72,6 +74,7 @@ function parentViewOf(view: View): View | null {
     case "security":
       return { name: "main" }
     case "edit":
+    case "editCredentials":
     case "transfer":
     case "passwordHistory": {
       const { name: _ignored, ...rest } = view
@@ -182,7 +185,13 @@ function CurrentView({
           onPasswordHistory={() =>
             onNavigate({ ...view, name: "passwordHistory" })
           }
-          onLoginChange={(login) => onNavigate({ ...view, login })}
+          onEditCredentials={() =>
+            onNavigate({
+              name: "editCredentials",
+              vault: view.vault,
+              login: view.login,
+            })
+          }
         />
       )
     case "note":
@@ -226,6 +235,17 @@ function CurrentView({
       )
     case "edit":
       return <EditView vault={view.vault} login={view.login} onDone={back} />
+    case "editCredentials":
+      return (
+        <CredentialsEditView
+          vault={view.vault}
+          login={view.login}
+          onDone={(login) =>
+            onNavigate({ name: "detail", vault: view.vault, login })
+          }
+          onCancel={back}
+        />
+      )
     case "transfer":
       return (
         <TransferView

@@ -333,6 +333,14 @@ export type BackgroundApi = {
     }
     result: { loginId: string } | null
   }
+  /**
+   * Hands an authenticator key, an `otpauth://` URI or a setup key, to a login's vault. Apple
+   * Passwords opens on the Mac and asks which login of the site gets it.
+   */
+  "popup.setUpLoginCode": {
+    payload: { vaultId: string; loginId: string; key: string }
+    result: null
+  }
   /** Other ready vaults that can receive a copy or move of a login. */
   "popup.transferTargets": {
     payload: { vaultId: string; loginId: string }

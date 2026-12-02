@@ -2,6 +2,7 @@ import type { Handlers } from "@/lib/messaging"
 import type { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
 import { type Credential, VaultError } from "@/lib/providers/types"
 import { checkPasswordBreach } from "@/lib/security-check"
+import { otpauthUriOf } from "@/lib/totp"
 import type { BackgroundApi } from "../api"
 import { copyText } from "../clipboard"
 import type { HttpAuth } from "../http-auth"
@@ -182,6 +183,38 @@ export function popupItemHandlers(
           },
         )
         return { loginId: updatedId }
+      },
+    },
+    "popup.setUpLoginCode": {
+      allow: popupOnly,
+      handle: async ({ vaultId, loginId, key }) => {
+        const vault = namedVaultWith(providers, vaultId, "setUpCode")
+        const checkedId = requireText(loginId, "loginId")
+        const details = await vault.provider.details(
+          vault.vaultId,
+          checkedId,
+          null,
+        )
+        const siteUrl = details.uris
+          .map((uri) => siteInput(uri))
+          .find((url): url is URL => url !== null)
+        if (!siteUrl) throw new VaultError("Not a web address", "invalidSite")
+        const keyUri = otpauthUriOf(requireText(key, "key"), {
+          issuer: siteUrl.hostname,
+          account: details.username,
+        })
+        if (!keyUri)
+          throw new VaultError(
+            "The authenticator key cannot be read",
+            "invalidCodeKey",
+          )
+        await vault.provider.setUpCode(
+          vault.vaultId,
+          checkedId,
+          siteUrl,
+          keyUri,
+        )
+        return null
       },
     },
     "popup.removePasskey": {

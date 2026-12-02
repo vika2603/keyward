@@ -31,6 +31,7 @@ export type View =
       archived?: ArchiveInfo
     }
   | { name: "edit"; vault: VaultInfo; login: LoginSummary }
+  | { name: "editCredentials"; vault: VaultInfo; login: LoginSummary }
   | { name: "transfer"; vault: VaultInfo; login: LoginSummary }
   | {
       name: "passwordHistory"

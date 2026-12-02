@@ -43,7 +43,10 @@ export function cloneVaultItem(
   })
 }
 
-/** A login's or note's header: back, and the star and edit buttons once the details tell. */
+/**
+ * A login's or note's header: back, and the star and edit buttons once the details tell. A vault
+ * that changes only a login's username and password still gets the edit button.
+ */
 export function ItemDetailHeader({
   title,
   vaultId,
@@ -58,7 +61,11 @@ export function ItemDetailHeader({
   title: string
   vaultId: string
   itemId: string
-  details: { favorite?: boolean; editable: boolean } | null
+  details: {
+    favorite?: boolean
+    editable: boolean
+    canUpdatePassword?: boolean
+  } | null
   onFavoriteChange: (favorite: boolean) => void
   onBack: () => void
   onEdit: () => void
@@ -85,7 +92,7 @@ export function ItemDetailHeader({
           <CopyPlusIcon />
         </IconButton>
       )}
-      {details?.editable && (
+      {(details?.editable || details?.canUpdatePassword) && (
         <IconButton label={t("popup.detail.edit")} onClick={onEdit}>
           <PencilIcon />
         </IconButton>
