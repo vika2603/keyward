@@ -1,14 +1,30 @@
 import { storage } from "wxt/utils/storage"
+import type { LoginSummary } from "@/lib/providers/types"
 import { serialQueue } from "@/lib/serial-queue"
 import type { VaultView } from "./api"
 
 /** A username typed on the first page of a two-step login is used for a password within this time. */
 const USERNAME_TTL_MS = 5 * 60_000
 
-/** The username each tab last signed in with, by tab ID, and the site it was for. */
+/** A login of a vault, as the menu and fills name it. */
+export interface LoginRef {
+  vaultId: string
+  loginId: string
+}
+
+/**
+ * The account a tab signed in with on a site moments ago: the username, and the login Keyward
+ * filled when it filled one. A username the user typed comes without a login.
+ */
+export interface RecentSignIn {
+  username: string
+  login?: LoginRef
+}
+
+/** The account each tab last signed in with, by tab ID, and the site it was for. */
 type RememberedUsernames = Record<
   string,
-  { site: string; username: string; at: number }
+  { site: string; username: string; login?: LoginRef; at: number }
 >
 
 const usernamesItem = storage.defineItem<RememberedUsernames>(
@@ -26,60 +42,92 @@ function changeUsernames(
   )
 }
 
-/** Remembers the username a tab last signed in with on a site, for the steps that follow. */
+/**
+ * Remembers the username a tab last signed in with on a site, and the login Keyward filled for it
+ * when there is one, for the steps that follow.
+ */
 export function rememberUsername(
   tabId: number,
   site: string,
   username: string,
+  login?: LoginRef,
 ): Promise<void> {
   return changeUsernames((usernames) => ({
     ...usernames,
-    [tabId]: { site, username, at: Date.now() },
+    [tabId]: { site, username, ...(login ? { login } : {}), at: Date.now() },
   }))
+}
+
+export async function recallSignIn(
+  tabId: number,
+  site: string,
+): Promise<RecentSignIn | null> {
+  const entry = (await usernamesItem.getValue())[tabId]
+  if (!entry || entry.site !== site || Date.now() - entry.at > USERNAME_TTL_MS)
+    return null
+  return {
+    username: entry.username,
+    ...(entry.login ? { login: entry.login } : {}),
+  }
 }
 
 export async function recallUsername(
   tabId: number,
   site: string,
 ): Promise<string | null> {
-  const entry = (await usernamesItem.getValue())[tabId]
-  if (!entry || entry.site !== site || Date.now() - entry.at > USERNAME_TTL_MS)
-    return null
-  return entry.username
+  return (await recallSignIn(tabId, site))?.username ?? null
 }
 
 export function forgetUsername(tabId: number): Promise<void> {
   return changeUsernames(({ [tabId]: _forgotten, ...rest }) => rest)
 }
 
+/** Where a login goes in the menu after a sign-in: the login used, its namesakes, then the rest. */
+const USED = 0
+const NAMESAKE = 1
+const OTHER = 2
+
 /**
- * Puts the login this tab used on the site moments ago first, in its vault and among the vaults,
- * so it is the first one offered for the next step.
+ * Puts the account this tab used on the site moments ago first, in its vault and among the vaults,
+ * so it is the first one offered for the next step. Only a login known to be that account is
+ * marked as just used: the one Keyward filled, or else the only login with the username. Logins
+ * that share the username come next, unmarked, since any of them may be the one typed.
  */
 export function markRecent(
   vaults: VaultView[],
-  username: string | null,
+  recent: RecentSignIn | null,
 ): VaultView[] {
-  const name = username?.trim().toLowerCase()
-  if (!name) return vaults
-  const marked = vaults.map((vault) => {
-    const logins = vault.logins.map((login) =>
-      login.username.trim().toLowerCase() === name
-        ? { ...login, recent: true }
-        : login,
-    )
+  if (!recent) return vaults
+  const name = recent.username.trim().toLowerCase()
+  const filled = recent.login
+  const isFilled = (vaultId: string, login: LoginSummary) =>
+    filled?.vaultId === vaultId && filled.loginId === login.id
+  const sharesName = (login: LoginSummary) =>
+    name !== "" && login.username.trim().toLowerCase() === name
+  const filledListed = vaults.some((vault) =>
+    vault.logins.some((login) => isFilled(vault.id, login)),
+  )
+  const namesakes = vaults.flatMap((vault) => vault.logins.filter(sharesName))
+  const rankOf = (vaultId: string, login: LoginSummary): number => {
+    const used = filledListed
+      ? isFilled(vaultId, login)
+      : namesakes.length === 1 && sharesName(login)
+    if (used) return USED
+    return sharesName(login) ? NAMESAKE : OTHER
+  }
+
+  const ranked = vaults.map((vault) => {
+    const logins = vault.logins.map((login) => {
+      const rank = rankOf(vault.id, login)
+      return { login: rank === USED ? { ...login, recent: true } : login, rank }
+    })
+    const sorted = [...logins].sort((first, second) => first.rank - second.rank)
     return {
-      ...vault,
-      logins: [
-        ...logins.filter((login) => login.recent),
-        ...logins.filter((login) => !login.recent),
-      ],
+      vault: { ...vault, logins: sorted.map((entry) => entry.login) },
+      rank: Math.min(OTHER, ...logins.map((entry) => entry.rank)),
     }
   })
-  const hasRecent = (vault: VaultView) =>
-    vault.logins.some((login) => login.recent)
-  return [
-    ...marked.filter(hasRecent),
-    ...marked.filter((vault) => !hasRecent(vault)),
-  ]
+  return [...ranked]
+    .sort((first, second) => first.rank - second.rank)
+    .map((entry) => entry.vault)
 }

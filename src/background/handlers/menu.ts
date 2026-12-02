@@ -13,7 +13,7 @@ import { frameUrl, sendToFrame } from "../page"
 import { openPopup } from "../popup-window"
 import type { Providers } from "../providers"
 import { recallGenerated, rememberGenerated } from "../recent-generated"
-import { markRecent, recallUsername } from "../recent-usernames"
+import { markRecent, recallSignIn } from "../recent-usernames"
 import { namedVault } from "./capabilities"
 import { closeMenu } from "./request-context"
 import { requireFiniteNumber, requireText } from "./validation"
@@ -39,7 +39,7 @@ export function menuHandlers(
             : undefined
         // The account this tab used on the site moments ago comes first: the password step of a
         // two-step login, or the code step after a password.
-        const recent = await recallUsername(
+        const recent = await recallSignIn(
           session.tabId,
           siteDomainOf(page.hostname),
         )

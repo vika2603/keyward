@@ -20,11 +20,7 @@ import {
 } from "./page"
 import { type Providers, vaultsForRule } from "./providers"
 import { rememberGenerated } from "./recent-generated"
-import {
-  markRecent,
-  recallUsername,
-  rememberUsername,
-} from "./recent-usernames"
+import { markRecent, recallSignIn, rememberUsername } from "./recent-usernames"
 
 /**
  * Whether a frame may show the field icon and receive logins, given its URL and the settings. A
@@ -210,7 +206,10 @@ export async function fillLogin(
     await rememberFill(tabId, site, vaultId, loginId, credential.password)
   // A one-time code page that follows offers this login's code first.
   if (credential.username)
-    await rememberUsername(tabId, site, credential.username)
+    await rememberUsername(tabId, site, credential.username, {
+      vaultId,
+      loginId,
+    })
 }
 
 /** Sends a login's current one-time code to one frame, with the same checks as `fillLogin`. */
@@ -407,7 +406,7 @@ export async function fillFirst(
   // On the password step of a two-step login, the account typed on the first step is the one.
   const views = markRecent(
     await providers.loginsForPage(page),
-    await recallUsername(tabId, siteDomainOf(page.hostname)),
+    await recallSignIn(tabId, siteDomainOf(page.hostname)),
   )
   const available = views.flatMap((view) =>
     view.logins.map((login) => cycleKeyOf(view.id, login.id)),

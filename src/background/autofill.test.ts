@@ -426,7 +426,9 @@ describe("markRecent", () => {
   }
 
   it("puts the login signed in with first, in its vault and among the vaults", () => {
-    const vaults = markRecent([apple, account], "someone@example.com")
+    const vaults = markRecent([apple, account], {
+      username: "someone@example.com",
+    })
     expect(vaults.map((vault) => vault.id)).toEqual([
       accountVault.id,
       appleVault.id,
