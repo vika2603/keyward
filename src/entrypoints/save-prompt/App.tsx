@@ -1,4 +1,4 @@
-import { LockIcon, XIcon } from "lucide-react"
+import { XIcon } from "lucide-react"
 import { useCallback, useEffect, useId, useRef, useState } from "react"
 import { type PromptState, VAULTS_CHANGED_KEY } from "@/background/api"
 import { useAppearance } from "@/components/keyward/appearance"
@@ -311,6 +311,7 @@ export function App() {
                   {t("overlay.prompt.username")}
                 </span>
                 <Input
+                  className="text-sm"
                   value={username}
                   onChange={(event) => setUsername(event.target.value)}
                   autoComplete="off"
@@ -325,6 +326,7 @@ export function App() {
                 </label>
                 <SecretInput
                   id={`${ids}-password`}
+                  className="text-sm"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                 />
@@ -373,10 +375,6 @@ export function App() {
             )}
             {locked && (
               <div className="flex flex-col gap-2.5">
-                <p className="flex items-start gap-2 text-xs text-muted-foreground">
-                  <LockIcon className="mt-0.5 size-3.5 shrink-0" />
-                  <span>{t("overlay.prompt.lockedHint")}</span>
-                </p>
                 {vaultChoices.length > 0 && (
                   <div className="flex min-w-0 flex-col gap-1.5">
                     <span className="text-xs font-medium text-muted-foreground">
@@ -402,6 +400,7 @@ export function App() {
                     </label>
                     <SecretInput
                       id={`${ids}-master`}
+                      className="text-sm"
                       value={masterPassword}
                       onChange={(event) =>
                         setMasterPassword(event.target.value)
@@ -462,6 +461,7 @@ export function App() {
                       {t("overlay.prompt.name")}
                     </span>
                     <Input
+                      className="text-sm"
                       value={name}
                       placeholder={state.host}
                       onChange={(event) => setName(event.target.value)}
@@ -520,18 +520,7 @@ export function App() {
               >
                 {t("overlay.prompt.never")}
               </Button>
-              <Button
-                type="button"
-                variant="outline"
-                className="ml-auto"
-                disabled={busy}
-                onClick={() =>
-                  void callOverlay("prompt.close", {}).catch(() => {})
-                }
-              >
-                {t("overlay.prompt.notNow")}
-              </Button>
-              <Button type="submit" disabled={!canSubmit}>
+              <Button type="submit" className="ml-auto" disabled={!canSubmit}>
                 {submitLabel}
               </Button>
             </div>
