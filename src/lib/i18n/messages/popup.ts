@@ -285,7 +285,7 @@ export const en = {
   "popup.security.strength.good": "Good",
   "popup.security.strength.strong": "Strong",
   "popup.passkey.getTitle": "Sign in to {host}",
-  "popup.passkey.getDesc": "Choose a Bitwarden passkey to sign in.",
+  "popup.passkey.getDesc": "Choose a passkey to sign in.",
   "popup.passkey.createTitle": "Save passkey for {host}",
   "popup.passkey.createDesc": "Choose where to save this passkey.",
   "popup.passkey.createAccountDesc":
@@ -293,6 +293,7 @@ export const en = {
   "popup.passkey.saveAsNew": "Save as new login",
   "popup.passkey.attachToLogin": "Add to {name}",
   "popup.passkey.useSystem": "Use system / Passwords passkey",
+  "popup.passkey.passwordsDetail": "Choose in the system passkey dialog",
   "popup.passkey.gone": "The site is no longer waiting for a passkey.",
   "popup.detail.updatePassword": "Update password",
   "popup.detail.newPassword": "New password",
@@ -627,7 +628,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "popup.security.strength.good": "良好",
   "popup.security.strength.strong": "强",
   "popup.passkey.getTitle": "使用通行密钥登录 {host}",
-  "popup.passkey.getDesc": "选择 Bitwarden 中的通行密钥登录。",
+  "popup.passkey.getDesc": "选择用于登录的通行密钥。",
   "popup.passkey.createTitle": "保存 {host} 的通行密钥",
   "popup.passkey.createDesc": "选择要保存通行密钥的 Bitwarden 密码库。",
   "popup.passkey.createAccountDesc":
@@ -635,6 +636,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "popup.passkey.saveAsNew": "保存为新登录",
   "popup.passkey.attachToLogin": "添加到 {name}",
   "popup.passkey.useSystem": "使用系统 / 密码 App 通行密钥",
+  "popup.passkey.passwordsDetail": "在系统通行密钥窗口中选择",
   "popup.passkey.gone": "网站已不再等待通行密钥。",
   "popup.detail.updatePassword": "更新密码",
   "popup.detail.newPassword": "新密码",

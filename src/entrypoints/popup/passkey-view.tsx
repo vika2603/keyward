@@ -6,14 +6,14 @@ import {
 } from "lucide-react"
 import { useEffect, useState } from "react"
 import { callBackground, PASSKEY_PORT } from "@/background/api"
-import { BrandIcon } from "@/components/keyward/brand-icon"
+import { BrandIcon, providerName } from "@/components/keyward/brand-icon"
 import { notifyError } from "@/components/keyward/notify"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { Button } from "@/components/ui/button"
 import { t } from "@/lib/i18n"
 import type { PasskeyOption, PasskeyPromptView } from "@/lib/passkeys/types"
 import type { VaultInfo } from "@/lib/providers/types"
-import { LockedVaultCard } from "./connect-card"
+import { ConnectCard, LockedVaultCard } from "./connect-card"
 import { closeIfPopup, holdPopupPort } from "./pop-out"
 
 /**
@@ -208,6 +208,15 @@ export function PasskeyView({
               </section>
             )
           })}
+
+        {!isCreate && prompt.offersPasswords && (
+          <ConnectCard
+            kind="apple"
+            title={providerName("apple")}
+            details={[t("popup.passkey.passwordsDetail")]}
+            onClick={fallbackToSystem}
+          />
+        )}
 
         {prompt.lockedVaults.map((vault) => (
           <LockedVaultCard

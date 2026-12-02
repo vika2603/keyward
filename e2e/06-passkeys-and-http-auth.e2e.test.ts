@@ -231,6 +231,86 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
     await page.close()
   })
 
+  it("lists Passwords in the modal chooser and hands the request to the browser's own passkeys", async () => {
+    bitwarden.reset({ ciphers: [] })
+    // A locked account keeps the chooser open although it has no passkey for the site.
+    await extension.seedBitwarden({
+      server: bitwarden,
+      unlocked: false,
+      settings: { appleEnabled: true },
+    })
+
+    const page = await extension.context.newPage()
+    await page.goto(`${site.origin}/passkey?noConditional=1`, {
+      waitUntil: "networkidle",
+    })
+    await page.waitForTimeout(400)
+
+    // The browser's own passkey stands in for one in Passwords.
+    const keyPair = await crypto.subtle.generateKey(
+      { name: "ECDSA", namedCurve: "P-256" },
+      true,
+      ["sign", "verify"],
+    )
+    const privateKey = new Uint8Array(
+      await crypto.subtle.exportKey("pkcs8", keyPair.privateKey),
+    )
+    const credentialId = new Uint8Array([7, 7, 7, 7, 1, 2, 3, 4])
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send("WebAuthn.enable")
+    const { authenticatorId } = await cdp.send(
+      "WebAuthn.addVirtualAuthenticator",
+      {
+        options: {
+          protocol: "ctap2",
+          transport: "internal",
+          hasResidentKey: true,
+          hasUserVerification: true,
+          isUserVerified: true,
+          automaticPresenceSimulation: true,
+        },
+      },
+    )
+    await cdp.send("WebAuthn.addCredential", {
+      authenticatorId,
+      credential: {
+        credentialId: credentialId.toBase64(),
+        isResidentCredential: true,
+        rpId: "localhost",
+        privateKey: privateKey.toBase64(),
+        userHandle: new Uint8Array([9, 9, 9, 9]).toBase64(),
+        signCount: 0,
+      },
+    })
+
+    const getPromise = page.evaluate(async (allowedId) => {
+      const cred = (await navigator.credentials.get({
+        publicKey: {
+          rpId: "localhost",
+          challenge: new Uint8Array([3, 1, 4, 1, 5, 9]),
+          allowCredentials: [
+            {
+              type: "public-key",
+              id: Uint8Array.fromBase64(allowedId, { alphabet: "base64url" }),
+            },
+          ],
+          userVerification: "preferred",
+        },
+      })) as PublicKeyCredential | null
+      return cred ? cred.id : null
+    }, toBase64Url(credentialId))
+
+    await page.waitForTimeout(300)
+    const popup = await extension.openExtensionPage("popup.html")
+    await popup
+      .getByRole("button", { name: /Choose in the system passkey dialog/ })
+      .click()
+
+    expect(await getPromise).toBe(toBase64Url(credentialId))
+    await popup.close().catch(() => {})
+    await page.close()
+  })
+
   it("passes modal WebAuthn straight through to native browser when no Bitwarden account is configured", async () => {
     await extension.clearStorage()
     const page = await extension.context.newPage()

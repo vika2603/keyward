@@ -32,7 +32,8 @@ type PendingPasskey =
  * - Pure Apple Passwords users (no Bitwarden accounts configured) always get immediate `"fallback"`.
  * - Modal `get` with no matching Bitwarden passkeys and no locked Bitwarden vaults gets immediate `"fallback"`.
  * - If the popup cannot open in time, falls back to native WebAuthn so sign-in is never blocked.
- * - Inside the popup, users always have a one-click "Use system / Passwords passkey" fallback.
+ * - Inside the popup, users always have a one-click "Use system / Passwords passkey" fallback; a
+ *   `get` also lists Passwords when it is turned on, which takes the same fallback.
  */
 export class PasskeyPrompt implements PopupPromptLifecycle {
   private readonly gate: PopupPromptGate<PendingPasskey, PasskeyBridgeOutcome>
@@ -158,6 +159,7 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
         passkeys,
         saveTargets: [],
         lockedVaults,
+        offersPasswords: (await getSettings()).appleEnabled,
       }
     }
     const { saveTargets, lockedVaults } =
@@ -172,6 +174,7 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
       userDisplayName: pending.request.userDisplayName,
       saveTargets,
       lockedVaults,
+      offersPasswords: false,
     }
   }
 
