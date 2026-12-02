@@ -150,7 +150,10 @@ export class AppleProvider implements VaultProvider {
     return (await this.api.listLogins(page.hostname)).neverSaved
   }
 
-  /** Reads one password; macOS asks for Touch ID first. */
+  /**
+   * Reads one password; macOS asks for Touch ID first. A login with none, such as one that keeps
+   * only a user name or a passkey, gives an empty password.
+   */
   async credential(
     _vaultId: string,
     id: string,
@@ -162,12 +165,7 @@ export class AppleProvider implements VaultProvider {
     if (!(await this.listedLogin(page?.hostname ?? site, username, site)))
       throw new VaultError("The login does not match this page", "notFound")
     const password = await this.api.password(site, username)
-    if (password === null)
-      throw new VaultError(
-        "Apple Passwords has no password for this login",
-        "noPassword",
-      )
-    return { username, password }
+    return { username, password: password ?? "" }
   }
 
   async details(

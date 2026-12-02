@@ -235,6 +235,30 @@ describe("request checks", () => {
     ).rejects.toMatchObject({ code: "noPassword" })
   })
 
+  it("does not give a login's password to another when it has none", async () => {
+    const { providers, calls } = fakeProviders([
+      {
+        info: appleVault,
+        credential: { username: "someone", password: "" },
+      },
+      { info: accountVault },
+    ])
+    await expect(
+      request(
+        "popup.syncConflict",
+        {
+          sourceVaultId: appleVault.id,
+          sourceLoginId: "item-1",
+          targetVaultId: accountVault.id,
+          targetLoginId: "item-2",
+        },
+        popup,
+        providers,
+      ),
+    ).rejects.toMatchObject({ code: "noPassword" })
+    expect(calls.update).not.toHaveBeenCalled()
+  })
+
   it("opens the popup on the connect view of a vault waiting for the user", async () => {
     const { providers } = fakeProviders([
       { info: { ...appleVault, status: "locked", awaitingUser: true } },

@@ -204,6 +204,8 @@ export function popupItemHandlers(
           checkedSourceId,
           null,
         )
+        if (!credential.password)
+          throw new VaultError("The login has no password", "noPassword")
         const targetDetails = await target.provider.details(
           target.vaultId,
           checkedTargetId,

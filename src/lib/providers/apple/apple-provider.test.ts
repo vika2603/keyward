@@ -229,3 +229,18 @@ describe("AppleProvider.details", () => {
     expect(localDetails.canUpdatePassword).toBe(false)
   })
 })
+
+describe("AppleProvider.credential", () => {
+  it("gives a login without a password its user name and an empty password", async () => {
+    const { apple } = providerListing(() => listing(["alice", "github.com"]))
+    vi.spyOn(apple.api, "password").mockResolvedValue(null)
+    const page = new URL("https://github.com/login")
+    const [login] = await apple.logins("apple", page)
+    if (!login) throw new Error("Expected a test login")
+
+    expect(await apple.credential("apple", login.id, page)).toEqual({
+      username: "alice",
+      password: "",
+    })
+  })
+})
