@@ -77,7 +77,7 @@ export const en = {
     "When a site offers passkey sign-in, Chrome's passkey list under the field is replaced by \"Sign in with a passkey\" in the menu, which opens Chrome's passkey dialog.",
   "options.fill.httpAuth.name": "Sign in through the browser's dialog",
   "options.fill.httpAuth.description":
-    "When a site, such as a router's admin page, asks for a login in the browser's own sign-in dialog, Keyward opens first with the site's logins. Choose one to sign in, or go on to the browser's dialog.",
+    "When a site, such as a router's admin page, asks for a login in the browser's own sign-in dialog, Keyward's popup asks instead: choose a saved login or enter one.",
   "options.fill.autofill.title": "Autofill",
   "options.fill.autoSubmit.name": "Submit after filling",
   "options.fill.autoSubmit.description":
@@ -438,7 +438,7 @@ export const zhCN: Record<keyof typeof en, string> = {
     "网站支持通行密钥登录时，Chrome 不再在输入框下弹出通行密钥列表，改为在菜单里点「使用通行密钥登录」，再由 Chrome 的通行密钥窗口验证。",
   "options.fill.httpAuth.name": "接管浏览器的登录对话框",
   "options.fill.httpAuth.description":
-    "网站（如路由器管理页）用浏览器自带的登录对话框要求登录时，先打开 Keyward 列出这个网站的登录，选中一个即可登录，也可以继续用浏览器的对话框。",
+    "网站（如路由器管理页）用浏览器自带的登录对话框要求登录时，改由 Keyward 弹窗登录：选择已存的登录，或手动输入。",
   "options.fill.autofill.title": "自动填充",
   "options.fill.autoSubmit.name": "填充后自动提交",
   "options.fill.autoSubmit.description":

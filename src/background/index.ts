@@ -78,8 +78,10 @@ export function startBackground(): void {
   const bitwarden = new BitwardenProvider(loadVaultCrypto)
   const providers = new Providers([apple, bitwarden])
 
-  const httpAuth = new HttpAuth(providers, () =>
-    openPopup({ name: "httpAuth" }),
+  const httpAuth = new HttpAuth(
+    providers,
+    () => openPopup({ name: "httpAuth" }),
+    (tabId, page, login) => onSubmitted(providers, tabId, 0, login, page),
   )
   const passkeyPrompt = new PasskeyPrompt(bitwarden, () =>
     openPopup({ name: "passkey" }),
@@ -114,9 +116,11 @@ export function startBackground(): void {
   }, submissionFilter)
   browser.webRequest.onCompleted.addListener((details) => {
     submissionGate.onCompleted(details)
+    httpAuth.completed(details.requestId, details.statusCode)
   }, submissionFilter)
   browser.webRequest.onErrorOccurred.addListener((details) => {
     submissionGate.onErrorOccurred(details)
+    httpAuth.failed(details.requestId)
   }, submissionFilter)
   browser.tabs.onUpdated.addListener((tabId, changeInfo) => {
     submissionGate.onTabUpdated(tabId, changeInfo.status)

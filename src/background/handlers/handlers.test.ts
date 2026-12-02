@@ -33,7 +33,11 @@ function request<Type extends keyof BackgroundApi>(
   const handlers = createHandlers(
     providers,
     idleNamedProviders(),
-    new HttpAuth(providers, async () => {}),
+    new HttpAuth(
+      providers,
+      async () => {},
+      async () => {},
+    ),
   )
   return Promise.resolve().then(() =>
     handlers[type].handle(payload as never, sender),
@@ -59,7 +63,11 @@ describe("connecting Passwords", () => {
     const handlers = createHandlers(
       providers,
       named,
-      new HttpAuth(providers, async () => {}),
+      new HttpAuth(
+        providers,
+        async () => {},
+        async () => {},
+      ),
     )
     return { handlers, setEnabled, startPairing, named }
   }
@@ -106,7 +114,11 @@ describe("the welcome page", () => {
     return createHandlers(
       providers,
       idleNamedProviders(),
-      new HttpAuth(providers, async () => {}),
+      new HttpAuth(
+        providers,
+        async () => {},
+        async () => {},
+      ),
     )
   }
 

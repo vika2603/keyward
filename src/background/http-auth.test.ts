@@ -18,6 +18,7 @@ const credential = { username: "admin", password: "{{SECRET_ggv3e2t4}}" }
 function challenge(overrides: Partial<AuthChallenge> = {}): AuthChallenge {
   return {
     requestId: "7",
+    tabId: 3,
     url: ROUTER,
     scheme: "basic",
     isProxy: false,
@@ -35,8 +36,9 @@ function setUp(
   const openChooser = vi.fn(async () => {
     if (shows) httpAuth.showing()
   })
-  const httpAuth = new HttpAuth(providers, openChooser)
-  return { httpAuth, openChooser, calls }
+  const typedLoginAccepted = vi.fn(async () => {})
+  const httpAuth = new HttpAuth(providers, openChooser, typedLoginAccepted)
+  return { httpAuth, openChooser, typedLoginAccepted, calls }
 }
 
 /** Lets the challenge reach the point where it waits for the user; resolves to its answer to come. */
@@ -69,13 +71,29 @@ describe("answering a site's request for a login", () => {
     )
   })
 
-  it("leaves the request to the browser when it asks again, as for a refused login", async () => {
+  it("asks again, naming the refused login, when the site refuses it", async () => {
     const { httpAuth, openChooser } = setUp()
     const { answer: first } = await waitingFor(httpAuth, openChooser)
     await httpAuth.answer(accountVault.id, "item-1")
     await first
-    await expect(httpAuth.respond(challenge())).resolves.toEqual({})
-    expect(openChooser).toHaveBeenCalledTimes(1)
+    void httpAuth.respond(challenge())
+    await vi.waitFor(() => expect(openChooser).toHaveBeenCalledTimes(2))
+    expect((await httpAuth.view())?.refusedUsername).toBe("admin")
+  })
+
+  it("asks for a typed login when no vault has one for the site", async () => {
+    const { httpAuth, openChooser } = setUp([
+      { info: accountVault, logins: [] },
+    ])
+    const { answer } = await waitingFor(httpAuth, openChooser)
+    expect(await httpAuth.view()).toMatchObject({
+      vaults: [],
+      refusedUsername: null,
+    })
+    await httpAuth.answerTyped("root", "typed-secret")
+    await expect(answer).resolves.toEqual({
+      authCredentials: { username: "root", password: "typed-secret" },
+    })
   })
 
   it("leaves the request to the browser when the popup closes without a choice", async () => {
@@ -119,6 +137,62 @@ describe("answering a site's request for a login", () => {
   })
 })
 
+describe("offering a typed login for saving", () => {
+  async function signInTyped(
+    setup: ReturnType<typeof setUp>,
+    username = "root",
+  ) {
+    const { answer } = await waitingFor(setup.httpAuth, setup.openChooser)
+    await setup.httpAuth.answerTyped(username, "typed-secret")
+    await answer
+  }
+
+  it("offers it once the site accepts it", async () => {
+    const setup = setUp()
+    await signInTyped(setup)
+    setup.httpAuth.completed("7", 200)
+    expect(setup.typedLoginAccepted).toHaveBeenCalledWith(3, new URL(ROUTER), {
+      username: "root",
+      password: "typed-secret",
+    })
+  })
+
+  it("does not offer one the site refused", async () => {
+    const setup = setUp()
+    await signInTyped(setup)
+    void setup.httpAuth.respond(challenge())
+    await vi.waitFor(() => expect(setup.openChooser).toHaveBeenCalledTimes(2))
+    expect((await setup.httpAuth.view())?.refusedUsername).toBe("root")
+    setup.httpAuth.leave()
+    setup.httpAuth.completed("7", 200)
+    expect(setup.typedLoginAccepted).not.toHaveBeenCalled()
+  })
+
+  it("does not offer one whose request failed", async () => {
+    const setup = setUp()
+    await signInTyped(setup)
+    setup.httpAuth.failed("7")
+    setup.httpAuth.completed("7", 200)
+    expect(setup.typedLoginAccepted).not.toHaveBeenCalled()
+  })
+
+  it("does not offer one whose request ended unauthorized", async () => {
+    const setup = setUp()
+    await signInTyped(setup)
+    setup.httpAuth.completed("7", 401)
+    expect(setup.typedLoginAccepted).not.toHaveBeenCalled()
+  })
+
+  it("does not offer a login chosen from a vault", async () => {
+    const setup = setUp()
+    const { answer } = await waitingFor(setup.httpAuth, setup.openChooser)
+    await setup.httpAuth.answer(accountVault.id, "item-1")
+    await answer
+    setup.httpAuth.completed("7", 200)
+    expect(setup.typedLoginAccepted).not.toHaveBeenCalled()
+  })
+})
+
 describe("a popup that does not show", () => {
   afterEach(() => {
     vi.useRealTimers()
@@ -147,14 +221,6 @@ describe("leaving a request to the browser at once", () => {
   ])("when %s", async (_case, asked) => {
     const { httpAuth, openChooser } = setUp()
     await expect(httpAuth.respond(asked)).resolves.toEqual({})
-    expect(openChooser).not.toHaveBeenCalled()
-  })
-
-  it("when no vault has a login for the site", async () => {
-    const { httpAuth, openChooser } = setUp([
-      { info: accountVault, logins: [] },
-    ])
-    await expect(httpAuth.respond(challenge())).resolves.toEqual({})
     expect(openChooser).not.toHaveBeenCalled()
   })
 

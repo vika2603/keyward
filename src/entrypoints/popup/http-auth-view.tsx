@@ -7,18 +7,26 @@ import {
   type VaultView,
 } from "@/background/api"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
-import { notifyError } from "@/components/keyward/notify"
+import { FormField } from "@/components/keyward/form-field"
+import { notify, notifyError } from "@/components/keyward/notify"
+import { SecretInput } from "@/components/keyward/secret-input"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { t } from "@/lib/i18n"
 import { waitsForUser } from "@/lib/offered-vaults"
 import type { LoginSummary } from "@/lib/providers/types"
+import { cn } from "@/lib/utils"
 import { LockedVaultCard } from "./connect-card"
 import { closeIfPopup, holdPopupPort } from "./pop-out"
 
+/** Marks the typed login as the one being sent, beside the ids of saved logins. */
+const TYPED = "typed"
+
 /**
- * The logins of a site that asks for one through the browser's own sign-in dialog, as a router's
- * admin page does. Choosing one signs in; the browser's dialog stays available.
+ * Signs in to a site that asks for a login through the browser's own sign-in dialog, as a router's
+ * admin page does, with one of its saved logins or one typed into the form; the browser's dialog
+ * stays available.
  */
 export function HttpAuthView({
   onConnect,
@@ -27,15 +35,26 @@ export function HttpAuthView({
 }) {
   /** Undefined while it loads, null once the site stopped asking. */
   const [challenge, setChallenge] = useState<Challenge | null>()
-  /** The login being read and sent. */
+  /** The login being read and sent: a saved login's id, or `TYPED`. */
   const [busy, setBusy] = useState<string | null>(null)
+  const [username, setUsername] = useState("")
+  const [password, setPassword] = useState("")
 
   useEffect(() => {
     holdPopupPort(HTTP_AUTH_PORT)
-    callBackground("popup.httpAuth", null).then(setChallenge, (error) => {
-      notifyError(error)
-      setChallenge(null)
-    })
+    callBackground("popup.httpAuth", null).then(
+      (loaded) => {
+        if (loaded?.refusedUsername != null) {
+          notify(t("popup.httpAuth.refused"), "error")
+          setUsername(loaded.refusedUsername)
+        }
+        setChallenge(loaded)
+      },
+      (error) => {
+        notifyError(error)
+        setChallenge(null)
+      },
+    )
   }, [])
 
   const choose = async (vault: VaultView, login: LoginSummary) => {
@@ -45,6 +64,18 @@ export function HttpAuthView({
         vaultId: vault.id,
         loginId: login.id,
       })
+      closeIfPopup()
+    } catch (error) {
+      notifyError(error)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  const signInTyped = async () => {
+    setBusy(TYPED)
+    try {
+      await callBackground("popup.answerTypedHttpAuth", { username, password })
       closeIfPopup()
     } catch (error) {
       notifyError(error)
@@ -76,15 +107,17 @@ export function HttpAuthView({
   const busyVault = challenge.vaults.find((vault) =>
     vault.logins.some((login) => login.id === busy),
   )
+  const refused = challenge.refusedUsername !== null
+  const hasSavedLogins = challenge.vaults.some(
+    (vault) => vault.logins.length > 0,
+  )
+  const canSignIn = busy === null && (username !== "" || password !== "")
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex flex-col gap-2 px-5 pt-6 pb-4">
         <h1 className="text-base leading-6 font-semibold tracking-tight break-all">
           {t("popup.httpAuth.title", { host: challenge.host })}
         </h1>
-        <p className="text-sm text-muted-foreground">
-          {t("popup.httpAuth.description")}
-        </p>
         {!challenge.encrypted && (
           <p className="flex items-start gap-2 text-xs text-muted-foreground">
             <TriangleAlertIcon
@@ -155,6 +188,48 @@ export function HttpAuthView({
             {t("popup.main.confirmTouchId")}
           </p>
         )}
+        <form
+          className={cn(
+            "flex flex-col gap-3 px-2",
+            challenge.vaults.length > 0 &&
+              "mt-1 border-t border-border/70 pt-4",
+          )}
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (canSignIn) void signInTyped()
+          }}
+        >
+          <FormField
+            label={t("popup.add.username")}
+            htmlFor="http-auth-username"
+          >
+            <Input
+              id="http-auth-username"
+              value={username}
+              onChange={(event) => setUsername(event.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+              autoFocus={!hasSavedLogins && !refused}
+            />
+          </FormField>
+          <FormField
+            label={t("popup.add.password")}
+            htmlFor="http-auth-password"
+          >
+            <SecretInput
+              id="http-auth-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              autoFocus={refused}
+            />
+          </FormField>
+          <Button type="submit" disabled={!canSignIn}>
+            {busy === TYPED && (
+              <LoaderCircleIcon className="animate-spin" aria-hidden="true" />
+            )}
+            {t("popup.httpAuth.signIn")}
+          </Button>
+        </form>
       </div>
       <footer className="border-t border-border/70 p-3">
         <Button variant="outline" className="w-full" onClick={leaveToBrowser}>

@@ -395,4 +395,50 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
     await authPopup.close().catch(() => {})
     await page.close()
   })
+
+  it("signs in to an HTTP auth site with a login typed in the popup, then offers to save it", async () => {
+    bitwarden.reset({ ciphers: [] })
+    await extension.seedBitwarden({ server: bitwarden })
+
+    // Another origin than the test above, whose login the browser would otherwise send unasked.
+    const origin = site.origin.replace("localhost", "127.0.0.1")
+    const page = await extension.context.newPage()
+    const navPromise = page.goto(`${origin}/basic-auth`, {
+      waitUntil: "domcontentloaded",
+    })
+
+    await page.waitForTimeout(300)
+    const authPopup = await extension.openExtensionPage("popup.html")
+    await authPopup
+      .getByText(/Sign in to 127\.0\.0\.1/)
+      .waitFor({ state: "visible", timeout: 10_000 })
+    await authPopup.getByLabel("Username", { exact: true }).fill("typed-admin")
+    await authPopup
+      .getByLabel("Password", { exact: true })
+      .fill("Typed!Secret#7")
+    await authPopup.getByRole("button", { name: "Sign in" }).click()
+
+    await navPromise
+    await expect
+      .poll(() => page.locator("#auth-ok").textContent(), { timeout: 5000 })
+      .toBe("typed-admin:Typed!Secret#7")
+
+    const promptFrame = page.frameLocator(`iframe[src*="save-prompt.html"]`)
+    await promptFrame
+      .getByText("Save this login?")
+      .waitFor({ state: "visible", timeout: 10_000 })
+    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
+    await promptFrame.getByRole("button", { name: "Save" }).click()
+    await expect
+      .poll(() => bitwarden.state.ciphers.length, { timeout: 10_000 })
+      .toBe(1)
+    const savedLogin = bitwarden.state.ciphers[0]?.Login as Record<
+      string,
+      unknown
+    >
+    expect(bitwarden.decrypt(savedLogin.Username)).toBe("typed-admin")
+    expect(bitwarden.decrypt(savedLogin.Password)).toBe("Typed!Secret#7")
+    await authPopup.close().catch(() => {})
+    await page.close()
+  })
 })

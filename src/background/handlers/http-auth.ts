@@ -21,6 +21,16 @@ export function httpAuthHandlers(httpAuth: HttpAuth) {
         return null
       },
     },
+    "popup.answerTypedHttpAuth": {
+      allow: popupOnly,
+      handle: async ({ username, password }) => {
+        await httpAuth.answerTyped(
+          requireText(username, "username"),
+          requireText(password, "password"),
+        )
+        return null
+      },
+    },
     "popup.declineHttpAuth": {
       allow: popupOnly,
       handle: () => {

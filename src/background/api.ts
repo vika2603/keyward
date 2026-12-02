@@ -120,6 +120,8 @@ export interface HttpAuthView {
   /** Whether the login travels encrypted, over HTTPS. */
   encrypted: boolean
   vaults: VaultView[]
+  /** The username of the login the site just refused; null when it asks for the first time. */
+  refusedUsername: string | null
 }
 
 export type PopupView =
@@ -223,6 +225,11 @@ export type BackgroundApi = {
   /** Signs in to the waiting site with a login of its own. */
   "popup.answerHttpAuth": {
     payload: { vaultId: string; loginId: string }
+    result: null
+  }
+  /** Signs in to the waiting site with a login the user typed. */
+  "popup.answerTypedHttpAuth": {
+    payload: { username: string; password: string }
     result: null
   }
   /** Leaves the waiting site to the browser's own sign-in dialog. */

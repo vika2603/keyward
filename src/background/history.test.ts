@@ -21,7 +21,11 @@ const { providers } = fakeProviders([])
 const handlers = createHandlers(
   providers,
   idleNamedProviders(),
-  new HttpAuth(providers, async () => {}),
+  new HttpAuth(
+    providers,
+    async () => {},
+    async () => {},
+  ),
 )
 const popup = { kind: "popup" } as Sender
 
