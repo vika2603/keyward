@@ -12,7 +12,7 @@ import type {
   VaultInfo,
   VaultProvider,
 } from "@/lib/providers/types"
-import type { SiteBehavior, SiteRule } from "@/lib/settings"
+import type { SiteBehavior, SiteEntry } from "@/lib/site-rules"
 import type { NamedProviders } from "./handlers"
 import type { Providers } from "./providers"
 
@@ -73,19 +73,12 @@ export function fakeContextMenus(): {
   }
 }
 
-/** A rule for example.com that applies to every vault with the default match. */
-export function siteRule(
+/** The site example.com, setting `behavior` itself and leaving the rest to the settings. */
+export function siteEntry(
   behavior: SiteBehavior,
-  rule: Partial<SiteRule> = {},
-): SiteRule {
-  return {
-    id: "rule",
-    host: "example.com",
-    match: null,
-    provider: "all",
-    behavior,
-    ...rule,
-  }
+  entry: Partial<SiteEntry> = {},
+): SiteEntry {
+  return { site: "example.com", rules: [], behavior, ...entry }
 }
 
 /** A stand-in for the `./page` module; tests pass it to `vi.mock`. */

@@ -17,6 +17,7 @@ export const en = {
   "error.unknownVault": "This vault is not available right now.",
   "error.notWebPage": "This page is not a web page.",
   "error.fillDisabled": "Filling is not allowed on this page.",
+  "error.linkIneffective": "This login can't be used on this site.",
   "error.insecureHttp":
     "This page uses unencrypted HTTP, while this login is saved for HTTPS.",
   "error.pageChanged": "The page changed, so nothing was filled.",
@@ -24,6 +25,7 @@ export const en = {
   "error.unsupported.detail":
     "Keyward's background still runs the version from before the update. This works once Keyward starts again, such as after restarting the browser; everything else works now.",
   "common.close": "Close",
+  "common.undo": "Undo",
   "error.noCode": "This login has no verification code.",
   "error.noPassword": "This login has no saved password.",
   "error.invalidCodeKey": "The saved authenticator key can't be read.",
@@ -113,6 +115,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "error.unknownVault": "这个密码库当前不可用。",
   "error.notWebPage": "当前页面不是网页。",
   "error.fillDisabled": "这个页面不允许填充。",
+  "error.linkIneffective": "这条登录无法用于当前网站。",
   "error.insecureHttp":
     "当前页面使用未加密的 HTTP，而这条登录保存的是 HTTPS 地址。",
   "error.pageChanged": "页面已经变化，没有填入。",
@@ -120,6 +123,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "error.unsupported.detail":
     "Keyward 的后台还在运行更新前的版本。Keyward 下次启动后（比如重启浏览器）就能用，其他功能现在照常可用。",
   "common.close": "关闭",
+  "common.undo": "撤销",
   "error.noCode": "这个登录没有验证码。",
   "error.noPassword": "这个登录没有保存密码。",
   "error.invalidCodeKey": "无法读取保存的验证器密钥。",

@@ -1,6 +1,5 @@
-import { ruleForHost } from "@/lib/matching"
 import type { VaultInfo } from "@/lib/providers/types"
-import { getSettings } from "@/lib/settings"
+import { getSettings, siteSettingsFor } from "@/lib/settings"
 import type { Providers } from "./providers"
 
 /** Vaults that can store a login for the page right now. */
@@ -42,11 +41,12 @@ export async function defaultTargetsForPage(
   targets: VaultInfo[],
   page?: URL | null,
 ): Promise<string[]> {
-  const { defaultSaveTarget, siteRules } = await getSettings()
+  const settings = await getSettings()
+  const { defaultSaveTarget } = settings
   const availableIds = new Set(targets.map((target) => target.id))
   if (page) {
-    const ruleTargets = ruleForHost(siteRules, page.hostname)?.saveTargets
-    if (ruleTargets?.length) {
+    const ruleTargets = siteSettingsFor(settings, page.hostname).saveTargets
+    if (ruleTargets.length) {
       const matched = ruleTargets.filter((id) => availableIds.has(id))
       if (matched.length > 0) return matched
     }

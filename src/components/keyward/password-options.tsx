@@ -1,3 +1,4 @@
+import { useId } from "react"
 import { Input } from "@/components/ui/input"
 import { Slider } from "@/components/ui/slider"
 import {
@@ -7,7 +8,7 @@ import {
   MINIMUM_COUNT_MAX,
 } from "@/lib/generator"
 import { t } from "@/lib/i18n"
-import { CheckboxOption, NumberInput, OptionRow } from "./option-row"
+import { CheckboxOption, NumberInput, OptionRow } from "./generator-option-row"
 
 const CLASSES = [
   ["upper", "popup.generator.upper"],
@@ -26,6 +27,8 @@ export function PasswordOptionsForm({
   options: GeneratorOptions
   onChange: (patch: Partial<GeneratorOptions>) => void
 }) {
+  // The popup's generator and a site rule's options each show the form, so IDs are per instance.
+  const ids = useId()
   const toggleClass = (characterClass: CharacterClass) => {
     const enabled = CLASSES.filter(([key]) => options[key]).length
     // At least one character class stays on.
@@ -35,10 +38,10 @@ export function PasswordOptionsForm({
 
   return (
     <div>
-      <OptionRow label={t("popup.generator.length")} labelId="gen-length">
+      <OptionRow label={t("popup.generator.length")} labelId={`${ids}-length`}>
         <Slider
           className="min-w-0 flex-1"
-          aria-labelledby="gen-length"
+          aria-labelledby={`${ids}-length`}
           min={LENGTH_MIN}
           max={LENGTH_MAX}
           value={options.length}
@@ -50,7 +53,7 @@ export function PasswordOptionsForm({
         />
         <NumberInput
           className="w-14 shrink-0"
-          aria-labelledby="gen-length"
+          aria-labelledby={`${ids}-length`}
           min={LENGTH_MIN}
           max={LENGTH_MAX}
           value={options.length}
@@ -70,9 +73,12 @@ export function PasswordOptionsForm({
           />
         ))}
       </OptionRow>
-      <OptionRow label={t("popup.generator.symbolSet")} htmlFor="gen-symbols">
+      <OptionRow
+        label={t("popup.generator.symbolSet")}
+        htmlFor={`${ids}-symbols`}
+      >
         <Input
-          id="gen-symbols"
+          id={`${ids}-symbols`}
           className="min-w-0 flex-1 font-mono"
           value={options.symbolSet}
           disabled={!options.symbols}
@@ -82,11 +88,11 @@ export function PasswordOptionsForm({
       </OptionRow>
       <OptionRow label={t("popup.generator.minimum")}>
         <div className="flex items-center gap-2">
-          <label htmlFor="gen-minimum-digits" className="text-sm">
+          <label htmlFor={`${ids}-minimum-digits`} className="text-sm">
             {t("popup.generator.digits")}
           </label>
           <NumberInput
-            id="gen-minimum-digits"
+            id={`${ids}-minimum-digits`}
             className="w-12"
             aria-label={t("popup.generator.minimumDigits")}
             min={0}
@@ -97,11 +103,11 @@ export function PasswordOptionsForm({
           />
         </div>
         <div className="flex items-center gap-2">
-          <label htmlFor="gen-minimum-symbols" className="text-sm">
+          <label htmlFor={`${ids}-minimum-symbols`} className="text-sm">
             {t("popup.generator.symbols")}
           </label>
           <NumberInput
-            id="gen-minimum-symbols"
+            id={`${ids}-minimum-symbols`}
             className="w-12"
             aria-label={t("popup.generator.minimumSymbols")}
             min={0}

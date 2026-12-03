@@ -7,6 +7,7 @@ import {
   type FakeVault,
   fakeProviders,
   resetBackground,
+  siteEntry,
 } from "./test-support"
 
 vi.mock("./page", async () => (await import("./test-support")).pageModule)
@@ -118,6 +119,17 @@ describe("answering a site's request for a login", () => {
     await expect(answer).resolves.toEqual({
       authCredentials: { username: "root", password: "typed-secret" },
     })
+  })
+
+  it("leaves the request to the browser on a site whose rule says so", async () => {
+    const { httpAuth, openChooser } = setUp()
+    for (const behavior of [{ httpAuth: false }, { enabled: false }]) {
+      await updateSettings({
+        sites: [siteEntry(behavior, { site: "192.168.1.1" })],
+      })
+      await expect(httpAuth.respond(challenge())).resolves.toEqual({})
+    }
+    expect(openChooser).not.toHaveBeenCalled()
   })
 
   it("leaves the request to the browser when the popup closes without a choice", async () => {

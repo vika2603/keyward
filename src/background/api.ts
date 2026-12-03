@@ -273,6 +273,19 @@ export type BackgroundApi = {
     payload: { vaultId: string; loginId: string }
     result: LoginDetails
   }
+  /**
+   * The active page's host and the login's own, when the login is not offered on the page; null
+   * when it is, or when there is no web page or the login names no site.
+   */
+  "popup.pageLink": {
+    payload: { vaultId: string; loginId: string }
+    result: { pageHost: string; loginHost: string } | null
+  }
+  /** Adds a site rule that makes the login's site and the active page's host share logins. */
+  "popup.linkToPage": {
+    payload: { vaultId: string; loginId: string }
+    result: null
+  }
   "popup.revealPassword": {
     payload: { vaultId: string; loginId: string }
     result: { password: string }

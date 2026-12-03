@@ -7,6 +7,21 @@ export function notify(text: string, type: "error" | "info" = "info"): void {
   toast.add({ id: `${type}:${text}`, type, title: text })
 }
 
+/** Shows that something was done, with a button that takes it back. */
+export function notifyWithUndo(text: string, onUndo: () => void): void {
+  const id = toast.add({
+    type: "info",
+    title: text,
+    actionProps: {
+      children: t("common.undo"),
+      onClick: () => {
+        toast.close(id)
+        onUndo()
+      },
+    },
+  })
+}
+
 /**
  * Shows an error as a toast. A request the background lacks gets an explanation rather than an
  * error: reloading Keyward would end the Passwords pairing and lock Bitwarden, so the feature

@@ -1,7 +1,11 @@
+import {
+  CheckboxOption,
+  NumberInput,
+  OptionRow,
+} from "@/components/keyward/generator-option-row"
 import { Input } from "@/components/ui/input"
 import { type PassphraseOptions, WORDS_MAX, WORDS_MIN } from "@/lib/generator"
 import { t } from "@/lib/i18n"
-import { CheckboxOption, NumberInput, OptionRow } from "./option-row"
 
 /** A passphrase's word count, separator, capitals and number. */
 export function PassphraseOptionsForm({

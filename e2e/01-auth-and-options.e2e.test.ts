@@ -9,6 +9,26 @@ import {
 import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
 import { startTestSite, type TestSiteServer } from "./test-site"
 
+/** Adds an item to the site or rule in the open dialog through its add menu. */
+async function addSetting(page: Page, item: RegExp, value: string | RegExp) {
+  await page.getByRole("button", { name: "Add setting" }).click()
+  // A click while the menu still animates open can land on another item.
+  const menu = page.getByRole("menu")
+  await menu.waitFor({ state: "visible" })
+  await menu.evaluate((element) =>
+    Promise.allSettled(
+      element.getAnimations().map((animation) => animation.finished),
+    ),
+  )
+  await page.getByRole("menuitem", { name: item }).click()
+  await page
+    .getByRole("menuitem", {
+      name: value,
+      exact: typeof value === "string",
+    })
+    .click()
+}
+
 describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
   let extension: ExtensionHarness
   let bitwarden: MockBitwardenServer
@@ -138,12 +158,23 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
     const options = await extension.openExtensionPage("options.html")
     options.setDefaultTimeout(5000)
 
-    // Add a site rule disabling Keyward on localhost.
+    // Add a rule turning Keyward off, with localhost taking it on.
     await options.getByRole("link", { name: "Site rules" }).click()
     await options.getByRole("button", { name: "Add rule" }).click()
 
+    await options
+      .getByRole("textbox", { name: "Name", exact: true })
+      .fill("Quiet")
+
     // A long vault name in the save targets must not widen the form past the dialog.
-    await options.getByText(longVaultName).waitFor({ state: "visible" })
+    await addSetting(
+      options,
+      /^Default save vaults/,
+      new RegExp(longVaultName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
+    )
+    await options
+      .getByRole("button", { name: /^Default save vaults:/ })
+      .waitFor({ state: "visible" })
     const dialogBox = await options
       .locator("[data-slot=dialog-content]")
       .boundingBox()
@@ -157,15 +188,40 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
         dialogBox.x + dialogBox.width,
       )
 
-    await options.getByLabel("Website").fill("localhost")
-    await options.getByRole("combobox", { name: "Behavior" }).click()
+    // Turning Keyward off takes away where new logins are saved.
+    await addSetting(options, /^Keyward/, "Keyward off")
+    expect(
+      await options
+        .getByRole("button", { name: /^Default save vaults:/ })
+        .count(),
+    ).toBe(0)
+
+    // Enter adds the site typed, and with nothing typed saves the rule.
+    const sitesField = options.getByLabel("Sites using this rule")
+    await sitesField.fill("localhost")
+    await sitesField.press("Enter")
     await options
-      .getByRole("option", { name: "Don't fill or ask to save" })
-      .click()
-    await options.getByRole("button", { name: "Add", exact: true }).click()
+      .getByRole("button", { name: "Remove localhost" })
+      .waitFor({ state: "visible" })
+    await sitesField.press("Enter")
     await options
-      .getByText("localhost")
+      .getByRole("dialog")
+      .waitFor({ state: "hidden", timeout: 5000 })
+    await options
+      .getByText("Keyward off")
       .waitFor({ state: "visible", timeout: 5000 })
+    // The site the rule named is listed on its own, taking the rule on.
+    await options
+      .getByRole("listitem", { name: "localhost" })
+      .getByRole("button", { name: "Quiet" })
+      .waitFor({ state: "visible", timeout: 5000 })
+
+    // Looking the page up names the rule and the site each item comes from.
+    await options.getByLabel("Web address").fill(`${site.origin}/login`)
+    await options
+      .getByRole("button", { name: "Quiet · localhost", exact: true })
+      .waitFor({ state: "visible", timeout: 5000 })
+    await options.getByLabel("Web address").fill("")
 
     // Visit /login -> Keyward must NOT open an inline menu when disabled by site rule.
     const webPage = await extension.context.newPage()
@@ -178,10 +234,18 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
     expect(disabledMenuCount).toBe(0)
     await webPage.close()
 
-    // Delete the site rule.
+    // Deleting the rule takes along the site that set nothing else; undo brings both back.
+    await options.getByRole("button", { name: "Delete rule Quiet" }).click()
     await options
-      .getByRole("button", { name: "Delete rule for localhost" })
-      .click()
+      .getByText("No sites yet.")
+      .waitFor({ state: "visible", timeout: 5000 })
+    await options.getByText("No rules yet.").waitFor({ state: "visible" })
+    await options.getByRole("button", { name: "Undo" }).click()
+    await options
+      .getByRole("listitem", { name: "localhost" })
+      .getByRole("button", { name: "Quiet" })
+      .waitFor({ state: "visible", timeout: 5000 })
+    await options.getByRole("button", { name: "Delete rule Quiet" }).click()
     await options
       .getByText("No rules yet.")
       .waitFor({ state: "visible", timeout: 5000 })

@@ -1,9 +1,10 @@
 import { storage } from "wxt/utils/storage"
-import { generatePassword, getGeneratorOptions } from "@/lib/generator"
+import { generatePassword } from "@/lib/generator"
 import { type Language, resolveLanguage } from "@/lib/i18n/language"
+import { passwordLimitsFor } from "@/lib/password-rules"
 import type { FrameRef, ProviderKind } from "@/lib/providers/types"
 import { serialQueue } from "@/lib/serial-queue"
-import { getSettings } from "@/lib/settings"
+import { getSettings, passwordOptionsFor } from "@/lib/settings"
 import type { VaultView } from "./api"
 import { fillLogin, fillNewPassword, passwordForFrame } from "./autofill"
 import { copyText } from "./clipboard"
@@ -168,7 +169,10 @@ export class LoginMenus {
     tabUrl: string | undefined,
   ): Promise<void> {
     if (menuItemId === GENERATE_ID) {
-      await copyGenerated(generatePassword(await getGeneratorOptions()), tabUrl)
+      const host = webPage(tabUrl)?.hostname ?? null
+      const options = await passwordOptionsFor(host)
+      const limits = host ? passwordLimitsFor(host, null) : null
+      await copyGenerated(generatePassword(options, limits), tabUrl)
       return
     }
     if (menuItemId === GENERATE_FILL_ID) {

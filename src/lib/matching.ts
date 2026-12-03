@@ -1,4 +1,4 @@
-import { MatchType, type SiteRule } from "./settings"
+import { MatchType } from "./setting-values"
 import {
   compileGlobHost,
   hostOfSavedUri,
@@ -200,32 +200,4 @@ export function uriMatches(
     default:
       return false
   }
-}
-
-/**
- * The most specific site rule for a host: exact/subdomain host rules match first by longest host,
- * then wildcard glob rules, and finally regex rules in saved order.
- */
-export function ruleForHost(rules: SiteRule[], host: string): SiteRule | null {
-  let bestHost: SiteRule | null = null
-  for (const rule of rules) {
-    if (rule.isRegex || normalizeGlobHost(rule.host) !== null) continue
-    if (!isHostOrSubdomain(host, rule.host)) continue
-    if (!bestHost || rule.host.length > bestHost.host.length) bestHost = rule
-  }
-  if (bestHost) return bestHost
-  for (const rule of rules) {
-    if (rule.isRegex) continue
-    const glob = normalizeGlobHost(rule.host)
-    if (glob !== null && compileGlobHost(glob).test(host)) return rule
-  }
-  for (const rule of rules) {
-    if (!rule.isRegex || !rule.host.trim()) continue
-    try {
-      if (new RegExp(rule.host, "i").test(host)) return rule
-    } catch {
-      // Ignore malformed stored regex rules instead of breaking page matching.
-    }
-  }
-  return null
 }

@@ -89,6 +89,19 @@ describe("AppleProvider.logins", () => {
     ])
   })
 
+  it("lists no logins of other sites under a public suffix an equivalent group names", async () => {
+    await updateSettings({ equivalentDomains: [["ts.net", "example.cc"]] })
+    const listings: Record<string, SiteListing> = {
+      "ts.net": listing(["neighbor", "vault.alpha.ts.net"], ["own", "ts.net"]),
+    }
+    const { apple } = providerListing((host) => listings[host] ?? listing())
+    const logins = await apple.logins(
+      "apple",
+      new URL("https://vault.example.cc/"),
+    )
+    expect(logins.map((login) => login.username)).toEqual(["own"])
+  })
+
   it("lists only the logins of a subdomain Apple's list shares, not its parent domain's", async () => {
     const listings: Record<string, SiteListing> = {
       "shop.univision.com": listing(

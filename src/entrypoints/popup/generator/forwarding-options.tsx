@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useState } from "react"
 import { callBackground, type ForwardingView } from "@/background/api"
+import { OptionRow } from "@/components/keyward/generator-option-row"
 import { notifyError } from "@/components/keyward/notify"
 import { SecretInput } from "@/components/keyward/secret-input"
 import { Button } from "@/components/ui/button"
@@ -21,7 +22,6 @@ import {
 } from "@/lib/email-forwarding"
 import type { UsernameOptions } from "@/lib/generator"
 import { t } from "@/lib/i18n"
-import { OptionRow } from "./option-row"
 
 const SERVICE_NAMES: [ForwardingService, string][] = [
   ["simplelogin", "SimpleLogin"],

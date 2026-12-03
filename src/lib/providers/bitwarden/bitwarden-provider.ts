@@ -1,4 +1,4 @@
-import { ruleForHost, uriMatches } from "@/lib/matching"
+import { uriMatches } from "@/lib/matching"
 import type {
   PasskeyCreateRequest,
   PasskeyDescriptor,
@@ -13,7 +13,7 @@ import {
   createPasskeyCredential,
   credentialIdBase64Url,
 } from "@/lib/passkeys/webauthn"
-import { getSettings } from "@/lib/settings"
+import { getSettings, siteSettingsFor } from "@/lib/settings"
 import { hostOfSavedUri, siteDomainOf } from "@/lib/site"
 import { oneTimeCode } from "@/lib/totp"
 import {
@@ -151,6 +151,12 @@ interface WriteAccess {
   api: BitwardenApi
   accessToken: string
   account: StoredAccount
+}
+
+/** Refuses a vault that is not one of `within`, the vaults the page's site rules allow. */
+function requireWithin(vaultId: string, within: readonly VaultInfo[]): void {
+  if (!within.some((vault) => vault.id === vaultId))
+    throw new VaultError("The vault does not serve this site", "unknownVault")
 }
 
 /**
@@ -400,18 +406,15 @@ export class BitwardenProvider implements VaultProvider {
   ): Promise<{ vault: Vault; items: LoginItem[] }> {
     const vault = await this.vaultOf(vaultId, passive)
     const settings = await getSettings()
-    const rule = ruleForHost(settings.siteRules, page.hostname)
     const options = {
-      defaultMatch: settings.defaultMatch,
+      defaultMatch: siteSettingsFor(settings, page.hostname).defaultMatch,
       equivalentDomains: [
         ...settings.equivalentDomains,
         ...vault.equivalentDomains,
       ],
     }
     const items = vault.items.filter((item) =>
-      item.uris.some(({ uri, match }) =>
-        uriMatches(uri, match ?? rule?.match ?? null, page, options),
-      ),
+      item.uris.some(({ uri, match }) => uriMatches(uri, match, page, options)),
     )
     return { vault, items }
   }
@@ -1108,22 +1111,24 @@ export class BitwardenProvider implements VaultProvider {
   }
 
   /**
-   * Lists Bitwarden passkeys matching `rpId` (and optional `allowCredentials`) across all unlocked
-   * vaults, alongside any locked Bitwarden vaults the user could unlock.
+   * Lists Bitwarden passkeys matching `rpId` (and `allowCredentials` when it is not empty) across
+   * the unlocked vaults of `within`, alongside any locked ones the user could unlock. `within`
+   * holds vaults of this provider; callers pass the ones the page's site rules allow, so it has no
+   * default.
    */
   async passkeysForRp(
     rpId: string,
-    allowCredentials: readonly PasskeyDescriptor[] = [],
+    allowCredentials: readonly PasskeyDescriptor[],
+    within: readonly VaultInfo[],
   ): Promise<{ passkeys: PasskeyOption[]; lockedVaults: VaultInfo[] }> {
     const allowSet =
       allowCredentials.length > 0
         ? new Set(allowCredentials.map((cred) => cred.id))
         : null
-    const allVaults = await this.vaults()
     const passkeys: PasskeyOption[] = []
     const lockedVaults: VaultInfo[] = []
 
-    for (const vaultInfo of allVaults) {
+    for (const vaultInfo of within) {
       if (vaultInfo.status === "locked") {
         lockedVaults.push(vaultInfo)
         continue
@@ -1137,22 +1142,28 @@ export class BitwardenProvider implements VaultProvider {
     return { passkeys, lockedVaults }
   }
 
-  /** Unlocked Bitwarden vaults (with matching editable logins) and locked vaults for saving a new passkey. */
-  async passkeySaveTargets(page: URL): Promise<{
+  /**
+   * Unlocked vaults of `within` (with matching editable logins) and locked ones for saving a new
+   * passkey. `within` holds vaults of this provider; callers pass the ones the page's site rules
+   * allow, so it has no default.
+   */
+  async passkeySaveTargets(
+    page: URL,
+    within: readonly VaultInfo[],
+  ): Promise<{
     saveTargets: {
       vault: VaultInfo
       existingLogins: { id: string; title: string; username: string }[]
     }[]
     lockedVaults: VaultInfo[]
   }> {
-    const allVaults = await this.vaults()
     const saveTargets: {
       vault: VaultInfo
       existingLogins: { id: string; title: string; username: string }[]
     }[] = []
     const lockedVaults: VaultInfo[] = []
 
-    for (const vaultInfo of allVaults) {
+    for (const vaultInfo of within) {
       if (vaultInfo.status === "locked") {
         lockedVaults.push(vaultInfo)
         continue
@@ -1175,13 +1186,18 @@ export class BitwardenProvider implements VaultProvider {
     return { saveTargets, lockedVaults }
   }
 
-  /** Signs a WebAuthn assertion with the chosen Bitwarden passkey. */
+  /**
+   * Signs a WebAuthn assertion with the chosen Bitwarden passkey. `within` holds the vaults the
+   * page's site rules allow, as for `passkeysForRp`; a vault outside it is refused.
+   */
   async signPasskey(
     vaultId: string,
     loginId: string,
     credentialId: string,
     request: PasskeyGetRequest,
+    within: readonly VaultInfo[],
   ): Promise<SerializedGetResult> {
+    requireWithin(vaultId, within)
     const { vault, item, cipher } = await this.pageItem(vaultId, loginId, null)
     refuseReprompt(item)
     const creds = decryptFido2Credentials(cipher, vault.keys)
@@ -1206,12 +1222,17 @@ export class BitwardenProvider implements VaultProvider {
     return credential
   }
 
-  /** Creates a new ECDSA P-256 passkey and saves it to a new or existing Bitwarden login. */
+  /**
+   * Creates a new ECDSA P-256 passkey and saves it to a new or existing Bitwarden login.
+   * `within` holds the vaults the page's site rules allow; a vault outside it is refused.
+   */
   async createPasskey(
     vaultId: string,
     loginId: string | null,
     request: PasskeyCreateRequest,
+    within: readonly VaultInfo[],
   ): Promise<SerializedCreateResult> {
+    requireWithin(vaultId, within)
     const vault = await this.vaultOf(vaultId)
     if (hasExcludedPasskey(vault, request.rpId, request.excludeCredentials)) {
       throw new VaultError(

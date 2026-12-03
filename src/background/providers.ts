@@ -1,4 +1,3 @@
-import { ruleForHost } from "@/lib/matching"
 import {
   type FrameRef,
   type ListOptions,
@@ -7,16 +6,33 @@ import {
   type VaultInfo,
   type VaultProvider,
 } from "@/lib/providers/types"
-import { getSettings, type SiteRule } from "@/lib/settings"
+import { getSettings, siteSettingsFor } from "@/lib/settings"
 import type { VaultView } from "./api"
 
-/** The vaults a site rule lets a page use: those of the provider it names, or all of them. */
-export function vaultsForRule(
+/**
+ * The vaults a site may use: those its rules name, by ID or by their provider's kind, or all of
+ * them when `allowed` is null.
+ */
+export function vaultsAllowed(
   vaults: VaultInfo[],
-  rule: SiteRule | null,
+  allowed: readonly string[] | null,
 ): VaultInfo[] {
-  if (!rule || rule.provider === "all") return vaults
-  return vaults.filter((vault) => vault.kind === rule.provider)
+  if (!allowed) return vaults
+  return vaults.filter(
+    (vault) => allowed.includes(vault.id) || allowed.includes(vault.kind),
+  )
+}
+
+/** The vaults of `vaults` that a page may use, after the vaults its site rules name. */
+export async function siteVaults(
+  vaults: VaultInfo[],
+  page: URL,
+): Promise<VaultInfo[]> {
+  const { vaults: allowed } = siteSettingsFor(
+    await getSettings(),
+    page.hostname,
+  )
+  return vaultsAllowed(vaults, allowed)
 }
 
 /** A vault whose listing failed: locked when it was locked meanwhile, else shown with the error. */
@@ -46,13 +62,9 @@ export class Providers {
     ).flat()
   }
 
-  /** Vaults a page may use, after the site rule's provider restriction. */
+  /** Vaults a page may use, after the vaults its site rules name. */
   async vaultsForPage(page: URL): Promise<VaultInfo[]> {
-    const { siteRules } = await getSettings()
-    return vaultsForRule(
-      await this.vaults(),
-      ruleForHost(siteRules, page.hostname),
-    )
+    return siteVaults(await this.vaults(), page)
   }
 
   async vault(vaultId: string): Promise<VaultInfo> {

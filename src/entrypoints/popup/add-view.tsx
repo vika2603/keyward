@@ -14,14 +14,15 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { useAsyncAction } from "@/hooks/use-async-action"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
-import { generatePassword, getGeneratorOptions } from "@/lib/generator"
+import { generatePassword } from "@/lib/generator"
 import { t } from "@/lib/i18n"
 import type {
   CustomField,
   NewLoginDetails,
   VaultInfo,
 } from "@/lib/providers/types"
-import { parseUrl } from "@/lib/site"
+import { passwordOptionsFor } from "@/lib/settings"
+import { hostOfSavedUri, parseUrl } from "@/lib/site"
 import { CodeKeyInput } from "./code-key-input"
 import { CustomFieldsEditor } from "./custom-fields-editor"
 import { BackHeader } from "./header"
@@ -263,7 +264,9 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
   }, [site, chooseTarget])
 
   const generate = async () => {
-    const generated = generatePassword(await getGeneratorOptions())
+    const generated = generatePassword(
+      await passwordOptionsFor(hostOfSavedUri(site)),
+    )
     setPassword(generated)
     setRevealed(true)
     await callBackground("generator.record", {

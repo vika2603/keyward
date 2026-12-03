@@ -37,11 +37,42 @@ export function isHostOrSubdomain(host: string, parent: string): boolean {
   return hostName === parentName || hostName.endsWith(`.${parentName}`)
 }
 
+/**
+ * True when `host` is `site` or one of its subdomains within the same registrable domain. A site
+ * never reaches past that domain: `ts.net` covers no tailnet such as `example.ts.net`, and
+ * `amazonaws.com` no bucket under `s3.amazonaws.com`, as each is a site of its own owner.
+ */
+export function isPartOfSite(host: string, site: string): boolean {
+  return (
+    isHostOrSubdomain(host, site) && isHostOrSubdomain(site, siteDomainOf(host))
+  )
+}
+
+/** Whether `pattern` is a regular expression JavaScript can compile, and not only blanks. */
+export function isValidRegex(pattern: string): boolean {
+  if (!pattern.trim()) return false
+  try {
+    new RegExp(pattern, "i")
+    return true
+  } catch {
+    return false
+  }
+}
+
+const SCHEME_PREFIX = /^[a-z][a-z0-9+.-]*:\/\//i
+
 /** `address` as it is when it starts with a scheme and `//`, such as `ftp://`; otherwise behind `scheme://`. */
 export function withScheme(address: string, scheme: "http" | "https"): string {
-  return /^[a-z][a-z0-9+.-]*:\/\//i.test(address)
-    ? address
-    : `${scheme}://${address}`
+  return SCHEME_PREFIX.test(address) ? address : `${scheme}://${address}`
+}
+
+/**
+ * Whether a saved address names a web page: an http or https URL, or an address without a scheme,
+ * read as http. An app's address such as `androidapp://com.example.app` names no web host.
+ */
+export function isWebAddress(uri: string): boolean {
+  const trimmed = uri.trim()
+  return isWebUrl(trimmed) || !SCHEME_PREFIX.test(trimmed)
 }
 
 /**
@@ -101,13 +132,7 @@ export function parseRegexDomainEntry(entry: string): string | null {
   if (trimmed.length < 3 || !trimmed.startsWith("/") || !trimmed.endsWith("/"))
     return null
   const pattern = trimmed.slice(1, -1)
-  if (!pattern.trim()) return null
-  try {
-    new RegExp(pattern, "i")
-    return pattern
-  } catch {
-    return null
-  }
+  return isValidRegex(pattern) ? pattern : null
 }
 
 /** Formats a validated regex pattern into the canonical `/pattern/` equivalent-domain entry. */

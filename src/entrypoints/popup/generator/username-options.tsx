@@ -1,3 +1,7 @@
+import {
+  CheckboxOption,
+  OptionRow,
+} from "@/components/keyward/generator-option-row"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -10,7 +14,6 @@ import {
 import type { UsernameOptions, UsernameType } from "@/lib/generator"
 import { type MessageKey, t } from "@/lib/i18n"
 import { ForwardingOptions } from "./forwarding-options"
-import { CheckboxOption, OptionRow } from "./option-row"
 
 const USERNAME_TYPES: [UsernameType, MessageKey][] = [
   ["word", "popup.generator.usernameType.word"],

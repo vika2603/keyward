@@ -7,16 +7,6 @@ import { t } from "@/lib/i18n"
 import { normalizeGlobHost, parseRegexDomainEntry } from "@/lib/site"
 import { cn } from "@/lib/utils"
 
-export function isRegexPatternValid(pattern: string): boolean {
-  if (!pattern.trim()) return false
-  try {
-    new RegExp(pattern, "i")
-    return true
-  } catch {
-    return false
-  }
-}
-
 /** Domain/regex input with an inline `.*` toggle inside the right edge, like an IDE search box. */
 export function PatternInput({
   isRegex,

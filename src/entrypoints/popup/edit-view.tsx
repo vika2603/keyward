@@ -22,7 +22,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { useAsyncAction } from "@/hooks/use-async-action"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
-import { generatePassword, getGeneratorOptions } from "@/lib/generator"
+import { generatePassword } from "@/lib/generator"
 import { t } from "@/lib/i18n"
 import type {
   EditableLogin,
@@ -30,7 +30,7 @@ import type {
   VaultInfo,
   Website,
 } from "@/lib/providers/types"
-import { MatchType } from "@/lib/settings"
+import { MatchType, passwordOptionsFor } from "@/lib/settings"
 import { cn } from "@/lib/utils"
 import { CodeKeyInput } from "./code-key-input"
 import { CustomFieldsEditor } from "./custom-fields-editor"
@@ -178,7 +178,9 @@ export function EditView({
     })
 
   const generate = async () => {
-    const generated = generatePassword(await getGeneratorOptions())
+    const generated = generatePassword(
+      await passwordOptionsFor(login.host ?? null),
+    )
     update({ password: generated })
     setRevealed(true)
     await callBackground("generator.record", {

@@ -1,17 +1,18 @@
-import { generatePassword, getGeneratorOptions } from "@/lib/generator"
+import { generatePassword } from "@/lib/generator"
 import type { Handlers } from "@/lib/messaging"
 import type { PasskeyGetRequest } from "@/lib/passkeys/types"
 import { isValidRpId } from "@/lib/passkeys/webauthn"
 import { passwordLimitsFor } from "@/lib/password-rules"
 import type { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
 import { VaultError } from "@/lib/providers/types"
+import { passwordOptionsFor } from "@/lib/settings"
 import { siteDomainOf } from "@/lib/site"
 import type { BackgroundApi } from "../api"
 import { fillCode, fillLogin, fillNewPassword } from "../autofill"
 import { menuSessions } from "../overlays"
 import { frameUrl, sendToFrame } from "../page"
 import { openPopup } from "../popup-window"
-import type { Providers } from "../providers"
+import { type Providers, siteVaults } from "../providers"
 import { recallGenerated, rememberGenerated } from "../recent-generated"
 import { markRecent, recallSignIn } from "../recent-usernames"
 import { namedVault } from "./capabilities"
@@ -51,7 +52,7 @@ export function menuHandlers(
             suggestion =
               cached?.password ??
               generatePassword(
-                await getGeneratorOptions(),
+                await passwordOptionsFor(page.hostname),
                 passwordLimitsFor(page.hostname, session.fieldRules ?? null),
               )
             if (!cached)
@@ -75,6 +76,7 @@ export function menuHandlers(
               const found = await bitwarden.passkeysForRp(
                 rpId,
                 session.passkeyRequest.allowCredentials,
+                await siteVaults(await bitwarden.vaults(), page),
               )
               passkeys = found.passkeys
             }
@@ -152,7 +154,7 @@ export function menuHandlers(
         if (!page)
           throw new VaultError("The frame is not a web page", "notWebPage")
         const suggestion = generatePassword(
-          await getGeneratorOptions(),
+          await passwordOptionsFor(page.hostname),
           passwordLimitsFor(page.hostname, session.fieldRules ?? null),
         )
         await rememberGenerated(
@@ -204,6 +206,7 @@ export function menuHandlers(
           requireText(loginId, "loginId"),
           requireText(credentialId, "credentialId"),
           verifiedRequest,
+          await siteVaults(await bitwarden.vaults(), page),
         )
         await sendToFrame(session.tabId, session.frameId, {
           type: "resolvePasskey",

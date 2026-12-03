@@ -2,6 +2,7 @@ import {
   ChevronRightIcon,
   ExternalLinkIcon,
   KeyRoundIcon,
+  LinkIcon,
   Trash2Icon,
 } from "lucide-react"
 import { useMemo, useState } from "react"
@@ -231,6 +232,17 @@ export function DetailView({
   )
   const canTransfer = (transferInfo?.targets.length ?? 0) > 0
 
+  // An older background without the request leaves the login as it is, with no message.
+  const { data: pageLink } = useBackgroundQuery("popup.pageLink", ids, {
+    enabled: !trashed && !archived && details !== null,
+  })
+  const linkToPage = (host: string) =>
+    requestOrNotify(async () => {
+      await callBackground("popup.linkToPage", ids)
+      notify(t("popup.detail.linkedToPage", { host }))
+      onBack()
+    })
+
   const name = details?.name || login.title
   const pastPasswordCount = details?.pastPasswordCount ?? 0
   const clone = () => cloneVaultItem(vault.id, login.id, name, onBack)
@@ -340,6 +352,18 @@ export function DetailView({
                     </DetailRow>
                   )
                 })}
+                {pageLink && (
+                  <button
+                    type="button"
+                    onClick={() => void linkToPage(pageLink.pageHost)}
+                    className="flex min-h-10 w-full items-center gap-3 border-t px-3 py-2 text-left text-sm transition-colors outline-none first:border-t-0 hover:bg-muted focus-visible:bg-muted"
+                  >
+                    <LinkIcon className="size-4 shrink-0 text-muted-foreground" />
+                    <span className="min-w-0 flex-1 truncate">
+                      {t("popup.detail.useOnPage", { host: pageLink.pageHost })}
+                    </span>
+                  </button>
+                )}
               </Section>
             )}
             {details.notes && (

@@ -1,81 +1,241 @@
-import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
-import { useEffect, useId, useState } from "react"
+import { LayersIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
+import { type ReactNode, useEffect, useState } from "react"
 import { callBackground } from "@/background/api"
-import { BrandIcon, providerName } from "@/components/keyward/brand-icon"
+import { providerName } from "@/components/keyward/brand-icon"
 import { matchNames } from "@/components/keyward/match-names"
+import { notifyWithUndo } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
-import { Checkbox } from "@/components/ui/checkbox"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import { Field } from "@/components/ui/field"
-import { Label } from "@/components/ui/label"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import { useSettings } from "@/hooks/use-settings"
 import { t } from "@/lib/i18n"
 import { APPLE_VAULT_ID } from "@/lib/providers/apple/vault-id"
 import type { AccountSummary } from "@/lib/providers/bitwarden/bitwarden-provider"
 import type { VaultInfo } from "@/lib/providers/types"
-import type {
-  MatchType,
-  RuleProvider,
-  SiteBehavior,
-  SiteRule,
-} from "@/lib/settings"
-import { hostOfSavedUri, normalizeGlobHost } from "@/lib/site"
-import { cn } from "@/lib/utils"
+import { getSettings, updateSettings } from "@/lib/settings"
+import {
+  type SiteEntry,
+  type SiteRule,
+  setsNothing,
+  withRuleSites,
+  withSiteEntries,
+} from "@/lib/site-rules"
 import {
   EquivalentDomainsCard,
   type EquivalentDomainsEditing,
 } from "./equivalent-domains-card"
-import {
-  Card,
-  ChoiceSelect,
-  nameOf,
-  Option,
-  PageHeader,
-  Section,
-  useDialogOpening,
-} from "./parts"
-import { isRegexPatternValid, PatternInput } from "./pattern-input"
+import { Card, ChoiceSelect, Option, PageHeader, Section } from "./parts"
+import { DomainChipContent } from "./pattern-input"
+import { RuleDialog, type RuleEditing } from "./rule-dialog"
+import { SiteDialog, type SiteEditing } from "./site-dialog"
+import { SiteLookup } from "./site-lookup"
+import { behaviorChips, type VaultNames } from "./site-rule-names"
 
-function providerNames(): [RuleProvider, string][] {
-  return [
-    ["all", t("options.sites.provider.all")],
-    ["apple", providerName("apple")],
-    ["bitwarden", providerName("bitwarden")],
-  ]
+function SiteChip({ site }: { site: string }) {
+  return (
+    <span className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-border/70 bg-muted/40 px-2 py-0.5 text-xs font-medium break-all">
+      <DomainChipContent entry={site} />
+    </span>
+  )
 }
 
-function behaviorNames(): [SiteBehavior, string][] {
-  return [
-    ["default", t("options.sites.behavior.default")],
-    ["menuOnClick", t("options.sites.behavior.menuOnClick")],
-    ["menuOnFocus", t("options.sites.behavior.menuOnFocus")],
-    ["menuOff", t("options.sites.behavior.menuOff")],
-    ["noSave", t("options.sites.behavior.noSave")],
-    ["disabled", t("options.sites.behavior.disabled")],
-  ]
+function BehaviorChips({ chips }: { chips: readonly string[] }) {
+  return chips.map((chip) => (
+    <span
+      key={chip}
+      className="rounded-md bg-secondary px-1.5 py-0.5 text-xs text-secondary-foreground"
+    >
+      {chip}
+    </span>
+  ))
+}
+
+function NothingSet() {
+  return (
+    <span className="text-xs text-muted-foreground">
+      {t("options.sites.nothingSet")}
+    </span>
+  )
+}
+
+/** A row of a list, with buttons to change or delete what it shows. */
+function ListRow({
+  children,
+  label,
+  editLabel,
+  deleteLabel,
+  onEdit,
+  onDelete,
+}: {
+  children: ReactNode
+  label: string
+  editLabel: string
+  deleteLabel: string
+  onEdit: () => void
+  onDelete: () => void
+}) {
+  return (
+    <li
+      aria-label={label}
+      className="flex items-start justify-between gap-3 border-t px-4 py-3 first:border-t-0"
+    >
+      <div className="flex min-w-0 flex-col gap-2">{children}</div>
+      <div className="flex shrink-0 gap-0.5">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={editLabel}
+          title={editLabel}
+          onClick={onEdit}
+        >
+          <PencilIcon />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={deleteLabel}
+          title={deleteLabel}
+          onClick={onDelete}
+        >
+          <Trash2Icon />
+        </Button>
+      </div>
+    </li>
+  )
+}
+
+/** A site: the rules it takes on, which open on a click, and what it sets itself. */
+function SiteRow({
+  entry,
+  rules,
+  vaultNames,
+  onEdit,
+  onDelete,
+  onOpenRule,
+}: {
+  entry: SiteEntry
+  rules: readonly SiteRule[]
+  vaultNames: VaultNames
+  onEdit: () => void
+  onDelete: () => void
+  onOpenRule: (rule: SiteRule) => void
+}) {
+  const taken = rules.filter((rule) => entry.rules.includes(rule.id))
+  const chips = behaviorChips(entry.behavior, vaultNames)
+  return (
+    <ListRow
+      label={entry.site}
+      editLabel={t("options.sites.sites.edit", { site: entry.site })}
+      deleteLabel={t("options.sites.sites.delete", { site: entry.site })}
+      onEdit={onEdit}
+      onDelete={onDelete}
+    >
+      <div className="flex flex-wrap items-center gap-1.5">
+        <SiteChip site={entry.site} />
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {taken.map((rule) => (
+          <button
+            key={rule.id}
+            type="button"
+            onClick={() => onOpenRule(rule)}
+            className="inline-flex items-center gap-1 rounded-md border border-border/80 px-1.5 py-0.5 text-xs font-medium transition-colors hover:bg-muted"
+          >
+            <LayersIcon className="size-3 text-muted-foreground" />
+            {rule.name}
+          </button>
+        ))}
+        <BehaviorChips chips={chips} />
+        {taken.length === 0 && chips.length === 0 && <NothingSet />}
+      </div>
+    </ListRow>
+  )
+}
+
+/** A rule: its name, what it sets, and the sites that take it on. */
+function RuleRow({
+  rule,
+  sites,
+  vaultNames,
+  onEdit,
+  onDelete,
+}: {
+  rule: SiteRule
+  sites: readonly SiteEntry[]
+  vaultNames: VaultNames
+  onEdit: () => void
+  onDelete: () => void
+}) {
+  const chips = behaviorChips(rule.behavior, vaultNames)
+  const using = sites.filter((entry) => entry.rules.includes(rule.id))
+  return (
+    <ListRow
+      label={rule.name}
+      editLabel={t("options.sites.rules.edit", { rule: rule.name })}
+      deleteLabel={t("options.sites.rules.delete", { rule: rule.name })}
+      onEdit={onEdit}
+      onDelete={onDelete}
+    >
+      <span className="inline-flex items-center gap-1.5 text-sm font-medium">
+        <LayersIcon className="size-3.5 text-muted-foreground" />
+        {rule.name}
+      </span>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {chips.length ? <BehaviorChips chips={chips} /> : <NothingSet />}
+      </div>
+      {using.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {using.map((entry) => (
+            <SiteChip key={entry.site} site={entry.site} />
+          ))}
+        </div>
+      )}
+    </ListRow>
+  )
+}
+
+/** Puts a deleted site back where it was, unless it has been added again since. */
+async function restoreSite(entry: SiteEntry, index: number): Promise<void> {
+  const { sites } = await getSettings()
+  if (sites.some((saved) => saved.site === entry.site)) return
+  await updateSettings({
+    sites: [...sites.slice(0, index), entry, ...sites.slice(index)],
+  })
+}
+
+/**
+ * Puts a deleted rule back where it was, on the sites still listed that took it on, and puts
+ * back the sites `before` the deletion that went with it as they set nothing else.
+ */
+async function restoreRule(
+  rule: SiteRule,
+  index: number,
+  before: readonly SiteEntry[],
+): Promise<void> {
+  const { rules, sites } = await getSettings()
+  if (rules.some((saved) => saved.id === rule.id)) return
+  const restored = [...sites]
+  const ruleSites: string[] = []
+  before.forEach((entry, at) => {
+    if (!entry.rules.includes(rule.id)) return
+    ruleSites.push(entry.site)
+    const otherRules = entry.rules.filter((id) => id !== rule.id)
+    const wentWithRule = setsNothing({ ...entry, rules: otherRules })
+    const isListed = restored.some((saved) => saved.site === entry.site)
+    if (wentWithRule && !isListed) restored.splice(at, 0, entry)
+  })
+  const listed = ruleSites.filter((site) =>
+    restored.some((entry) => entry.site === site),
+  )
+  await updateSettings({
+    rules: [...rules.slice(0, index), rule, ...rules.slice(index)],
+    sites: withRuleSites(restored, rule.id, listed),
+  })
 }
 
 export function SitesPage() {
   const [settings, update] = useSettings()
   const [accounts, setAccounts] = useState<AccountSummary[]>([])
-  /** The rule the dialog shows, `rule: null` for a new one; null while the dialog is closed. */
-  const [ruleDialog, setRuleDialog] = useState<RuleEditing | null>(null)
-  /** Active inline editor for an equivalent-domain group; null when viewing only. */
+  const [siteEditing, setSiteEditing] = useState<SiteEditing | null>(null)
+  const [ruleEditing, setRuleEditing] = useState<RuleEditing | null>(null)
   const [domainEditing, setDomainEditing] =
     useState<EquivalentDomainsEditing | null>(null)
 
@@ -105,38 +265,43 @@ export function SitesPage() {
       status: "ready" as const,
     })),
   ]
-  const vaultLabelById = new Map(
+  const vaultNames: VaultNames = new Map(
     saveVaults.map((vault) => [vault.id, vault.label]),
   )
 
-  /** Saves a rule in place of the one with its ID; matching mode + pattern stays unique. */
-  const saveRule = (rule: SiteRule) => {
-    const kept = settings.siteRules.filter(
-      (saved) =>
-        saved.id === rule.id ||
-        saved.host !== rule.host ||
-        Boolean(saved.isRegex) !== Boolean(rule.isRegex),
+  const saveSites = (replaced: string | null, entries: SiteEntry[]) =>
+    update({ sites: withSiteEntries(settings.sites, replaced, entries) })
+
+  const deleteSite = (entry: SiteEntry) => {
+    const index = settings.sites.indexOf(entry)
+    update({ sites: settings.sites.filter((saved) => saved !== entry) })
+    notifyWithUndo(
+      t("options.sites.sites.deleted", { site: entry.site }),
+      () => void restoreSite(entry, index),
     )
-    const isSaved = kept.some((saved) => saved.id === rule.id)
+  }
+
+  const saveRule = (rule: SiteRule, ruleSites: string[]) => {
+    const isSaved = settings.rules.some((saved) => saved.id === rule.id)
     update({
-      siteRules: isSaved
-        ? kept.map((saved) => (saved.id === rule.id ? rule : saved))
-        : [...kept, rule],
+      rules: isSaved
+        ? settings.rules.map((saved) => (saved.id === rule.id ? rule : saved))
+        : [...settings.rules, rule],
+      sites: withRuleSites(settings.sites, rule.id, ruleSites),
     })
   }
 
-  const ruleMatch = (rule: SiteRule) => {
-    if (rule.provider === "apple")
-      return (
-        <span className="text-muted-foreground">
-          {t("options.sites.match.bySystem")}
-        </span>
-      )
-    return rule.match === null
-      ? t("options.sites.match.defaultWith", {
-          match: nameOf(matchNames(), settings.defaultMatch),
-        })
-      : nameOf(matchNames(), rule.match)
+  const deleteRule = (rule: SiteRule) => {
+    const index = settings.rules.indexOf(rule)
+    const before = settings.sites
+    update({
+      rules: settings.rules.filter((saved) => saved.id !== rule.id),
+      sites: withRuleSites(before, rule.id, []),
+    })
+    notifyWithUndo(
+      t("options.sites.rules.deleted", { rule: rule.name }),
+      () => void restoreRule(rule, index, before),
+    )
   }
 
   return (
@@ -158,123 +323,77 @@ export function SitesPage() {
           />
         </Option>
       </Card>
+      <Section title={t("options.sites.lookup.title")}>
+        <SiteLookup
+          settings={settings}
+          vaultNames={vaultNames}
+          onOpenSite={(entry) => setSiteEditing({ entry })}
+          onOpenRule={(rule) => setRuleEditing({ rule })}
+          onAddSite={(host) => setSiteEditing({ entry: null, sites: [host] })}
+        />
+      </Section>
+      <Section
+        title={t("options.sites.sites.title")}
+        action={
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setSiteEditing({ entry: null, sites: [] })}
+          >
+            <PlusIcon />
+            {t("options.sites.sites.add")}
+          </Button>
+        }
+      >
+        <Card>
+          {settings.sites.length ? (
+            <ul>
+              {settings.sites.map((entry) => (
+                <SiteRow
+                  key={entry.site}
+                  entry={entry}
+                  rules={settings.rules}
+                  vaultNames={vaultNames}
+                  onEdit={() => setSiteEditing({ entry })}
+                  onDelete={() => deleteSite(entry)}
+                  onOpenRule={(rule) => setRuleEditing({ rule })}
+                />
+              ))}
+            </ul>
+          ) : (
+            <p className="px-4 py-3 text-sm text-muted-foreground">
+              {t("options.sites.sites.empty")}
+            </p>
+          )}
+        </Card>
+      </Section>
       <Section
         title={t("options.sites.rules.title")}
         action={
           <Button
             variant="outline"
             size="sm"
-            onClick={() => setRuleDialog({ rule: null })}
+            onClick={() => setRuleEditing({ rule: null })}
           >
             <PlusIcon />
             {t("options.sites.rules.add")}
           </Button>
         }
       >
-        <Card className="overflow-x-auto">
-          {settings.siteRules.length ? (
-            <Table className="min-w-[540px]">
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="px-4">
-                    {t("options.sites.rules.site")}
-                  </TableHead>
-                  <TableHead className="px-4">
-                    {t("options.sites.rules.match")}
-                  </TableHead>
-                  <TableHead className="px-4">
-                    {t("options.sites.rules.provider")}
-                  </TableHead>
-                  <TableHead className="px-4">
-                    {t("options.sites.rules.behavior")}
-                  </TableHead>
-                  <TableHead className="px-4">
-                    <span className="sr-only">
-                      {t("options.sites.rules.actions")}
-                    </span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {settings.siteRules.map((rule) => {
-                  const isGlob =
-                    !rule.isRegex && normalizeGlobHost(rule.host) !== null
-                  return (
-                    <TableRow key={rule.id}>
-                      <TableCell className="px-4 whitespace-normal">
-                        <span className="inline-flex items-center gap-1.5">
-                          <span
-                            className={cn(
-                              "break-all",
-                              (rule.isRegex || isGlob) && "font-mono text-xs",
-                            )}
-                          >
-                            {rule.host}
-                          </span>
-                          {rule.isRegex && (
-                            <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                              {t("options.sites.rules.regexBadge")}
-                            </span>
-                          )}
-                          {isGlob && (
-                            <span className="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                              {t("options.sites.rules.globBadge")}
-                            </span>
-                          )}
-                        </span>
-                      </TableCell>
-                      <TableCell className="px-4">{ruleMatch(rule)}</TableCell>
-                      <TableCell className="px-4">
-                        {nameOf(providerNames(), rule.provider)}
-                      </TableCell>
-                      <TableCell className="px-4 whitespace-normal">
-                        <div className="flex flex-col">
-                          <span>{nameOf(behaviorNames(), rule.behavior)}</span>
-                          {rule.saveTargets && rule.saveTargets.length > 0 && (
-                            <span className="text-xs text-muted-foreground">
-                              {rule.saveTargets
-                                .map((id) => vaultLabelById.get(id) ?? id)
-                                .join(", ")}
-                            </span>
-                          )}
-                        </div>
-                      </TableCell>
-                      <TableCell className="px-4 text-right whitespace-nowrap">
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={t("options.sites.rules.edit", {
-                            host: rule.host,
-                          })}
-                          title={t("options.sites.rules.edit", {
-                            host: rule.host,
-                          })}
-                          onClick={() => setRuleDialog({ rule })}
-                        >
-                          <PencilIcon />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          aria-label={t("options.sites.rules.delete", {
-                            host: rule.host,
-                          })}
-                          onClick={() =>
-                            update({
-                              siteRules: settings.siteRules.filter(
-                                (saved) => saved.id !== rule.id,
-                              ),
-                            })
-                          }
-                        >
-                          <Trash2Icon />
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  )
-                })}
-              </TableBody>
-            </Table>
+        <Card>
+          {settings.rules.length ? (
+            <ul>
+              {settings.rules.map((rule) => (
+                <RuleRow
+                  key={rule.id}
+                  rule={rule}
+                  sites={settings.sites}
+                  vaultNames={vaultNames}
+                  onEdit={() => setRuleEditing({ rule })}
+                  onDelete={() => deleteRule(rule)}
+                />
+              ))}
+            </ul>
           ) : (
             <p className="px-4 py-3 text-sm text-muted-foreground">
               {t("options.sites.rules.empty")}
@@ -306,218 +425,22 @@ export function SitesPage() {
           onChange={(equivalentDomains) => update({ equivalentDomains })}
         />
       </Section>
-      <RuleDialog
-        editing={ruleDialog}
+      <SiteDialog
+        editing={siteEditing}
+        settings={settings}
         vaults={saveVaults}
-        onClose={() => setRuleDialog(null)}
+        vaultNames={vaultNames}
+        onClose={() => setSiteEditing(null)}
+        onSave={saveSites}
+      />
+      <RuleDialog
+        editing={ruleEditing}
+        settings={settings}
+        vaults={saveVaults}
+        vaultNames={vaultNames}
+        onClose={() => setRuleEditing(null)}
         onSave={saveRule}
       />
     </>
-  )
-}
-
-interface RuleEditing {
-  rule: SiteRule | null
-}
-
-/** Adds a site rule, or changes the one in `editing`. */
-function RuleDialog({
-  editing,
-  vaults,
-  onClose,
-  onSave,
-}: {
-  editing: RuleEditing | null
-  vaults: VaultInfo[]
-  onClose: () => void
-  onSave: (rule: SiteRule) => void
-}) {
-  const [site, setSite] = useState("")
-  const [isRegex, setIsRegex] = useState(false)
-  const [match, setMatch] = useState<MatchType | "default">("default")
-  const [provider, setProvider] = useState<RuleProvider>("all")
-  const [behavior, setBehavior] = useState<SiteBehavior>("default")
-  const [saveTargets, setSaveTargets] = useState<string[]>([])
-  const opened = useDialogOpening(editing, ({ rule }) => {
-    setSite(rule?.host ?? "")
-    setIsRegex(rule?.isRegex === true)
-    setMatch(rule?.match ?? "default")
-    setProvider(rule?.provider ?? "all")
-    setBehavior(rule?.behavior ?? "default")
-    setSaveTargets(rule?.saveTargets ?? [])
-  })
-  const trimmed = site.trim()
-  const parsedNormal = isRegex
-    ? null
-    : (normalizeGlobHost(trimmed) ?? hostOfSavedUri(trimmed))
-  const regexValid = isRegex && isRegexPatternValid(trimmed)
-  const regexInvalid = isRegex && trimmed.length > 0 && !regexValid
-  let validPattern: string | null = parsedNormal
-  if (isRegex) validPattern = regexValid ? trimmed : null
-  const saved = opened?.rule ?? null
-  const ids = useId()
-  const canRouteSave =
-    vaults.length > 0 && behavior !== "noSave" && behavior !== "disabled"
-  const toggleSaveTarget = (vaultId: string, checked: boolean) => {
-    setSaveTargets((current) => {
-      if (checked)
-        return current.includes(vaultId) ? current : [...current, vaultId]
-      return current.filter((id) => id !== vaultId)
-    })
-  }
-
-  return (
-    <Dialog open={editing !== null} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent>
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (!validPattern) return
-            const chosenTargets = canRouteSave
-              ? saveTargets.filter((id) =>
-                  vaults.some((vault) => vault.id === id),
-                )
-              : []
-            onSave({
-              id: saved?.id ?? crypto.randomUUID(),
-              host: validPattern,
-              ...(isRegex ? { isRegex: true } : {}),
-              match: match === "default" ? null : match,
-              provider,
-              behavior,
-              ...(chosenTargets.length > 0
-                ? { saveTargets: chosenTargets }
-                : {}),
-            })
-            onClose()
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>
-              {saved
-                ? t("options.sites.ruleDialog.editTitle")
-                : t("options.sites.rules.add")}
-            </DialogTitle>
-            <DialogDescription>
-              {isRegex
-                ? t("options.sites.ruleDialog.regexDescription")
-                : t("options.sites.ruleDialog.description")}
-            </DialogDescription>
-          </DialogHeader>
-          <Field>
-            <Label htmlFor={`${ids}-site`}>
-              {isRegex
-                ? t("options.sites.ruleDialog.regexLabel")
-                : t("options.sites.rules.site")}
-            </Label>
-            <PatternInput
-              id={`${ids}-site`}
-              value={site}
-              isRegex={isRegex}
-              onRegexChange={setIsRegex}
-              onChange={(event) => setSite(event.target.value)}
-              placeholder={
-                isRegex
-                  ? t("options.sites.ruleDialog.regexPlaceholder")
-                  : "example.com"
-              }
-              aria-invalid={regexInvalid || undefined}
-              autoFocus
-            />
-            {regexInvalid && (
-              <p className="text-xs text-destructive">
-                {t("options.sites.ruleDialog.invalidRegex")}
-              </p>
-            )}
-          </Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field>
-              <Label htmlFor={`${ids}-provider`}>
-                {t("options.sites.rules.provider")}
-              </Label>
-              <ChoiceSelect
-                id={`${ids}-provider`}
-                names={providerNames()}
-                value={provider}
-                onChange={setProvider}
-                label={t("options.sites.rules.provider")}
-                className="w-full"
-              />
-            </Field>
-            <Field>
-              <Label htmlFor={`${ids}-match`}>
-                {t("options.sites.rules.match")}
-              </Label>
-              <ChoiceSelect<MatchType | "default">
-                id={`${ids}-match`}
-                names={[
-                  ["default", t("options.sites.match.default")],
-                  ...matchNames(),
-                ]}
-                value={match}
-                onChange={setMatch}
-                label={t("options.sites.rules.match")}
-                className="w-full"
-              />
-            </Field>
-          </div>
-          <Field>
-            <Label htmlFor={`${ids}-behavior`}>
-              {t("options.sites.rules.behavior")}
-            </Label>
-            <ChoiceSelect
-              id={`${ids}-behavior`}
-              names={behaviorNames()}
-              value={behavior}
-              onChange={setBehavior}
-              label={t("options.sites.rules.behavior")}
-              className="w-full"
-            />
-          </Field>
-          {canRouteSave && (
-            <Field>
-              <Label>{t("options.sites.ruleDialog.saveTargets")}</Label>
-              <div className="flex flex-col gap-1.5 rounded-lg border border-border/80 bg-muted/20 p-2.5">
-                {vaults.map((vault) => {
-                  const checkboxId = `${ids}-vault-${vault.id}`
-                  const checked = saveTargets.includes(vault.id)
-                  return (
-                    <label
-                      key={vault.id}
-                      htmlFor={checkboxId}
-                      className="flex cursor-pointer items-center gap-2.5 rounded-md px-1.5 py-1 text-sm hover:bg-muted/60"
-                    >
-                      <Checkbox
-                        id={checkboxId}
-                        checked={checked}
-                        onCheckedChange={(next) =>
-                          toggleSaveTarget(vault.id, next === true)
-                        }
-                      />
-                      <BrandIcon kind={vault.kind} className="size-4" />
-                      <span className="truncate">{vault.label}</span>
-                    </label>
-                  )
-                })}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {t("options.sites.ruleDialog.saveTargetsHint")}
-              </p>
-            </Field>
-          )}
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
-              {t("options.sites.dialog.cancel")}
-            </Button>
-            <Button type="submit" disabled={!validPattern}>
-              {saved
-                ? t("options.sites.dialog.save")
-                : t("options.sites.dialog.add")}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
   )
 }

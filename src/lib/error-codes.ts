@@ -22,6 +22,7 @@ export type ErrorCode =
   | "noSetup"
   | "notWebPage"
   | "fillDisabled"
+  | "linkIneffective"
   | "insecureHttp"
   | "pageChanged"
   | "cancelled"

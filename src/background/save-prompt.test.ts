@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { getSettings, MatchType, updateSettings } from "@/lib/settings"
+import {
+  getSettings,
+  MatchType,
+  siteSettingsFor,
+  updateSettings,
+} from "@/lib/settings"
 import { forgetFill, rememberFill } from "./filled-logins"
 import { type PromptSession, promptSessions } from "./overlays"
 import { forgetGenerated, rememberGenerated } from "./recent-generated"
@@ -21,7 +26,7 @@ import {
   pageModule,
   resetBackground,
   setFrame,
-  siteRule,
+  siteEntry,
 } from "./test-support"
 
 vi.mock("./page", async () => (await import("./test-support")).pageModule)
@@ -221,7 +226,7 @@ describe("onSubmitted", () => {
 
     await updateSettings({
       askSave: true,
-      siteRules: [siteRule("noSave")],
+      sites: [siteEntry({ askSave: false })],
     })
     await onSubmitted(providers, TAB, 0, login)
     expect(await promptSessions.get(TAB)).toBeNull()
@@ -270,54 +275,49 @@ describe("onSubmitted", () => {
 })
 
 describe("neverForSite", () => {
-  it("keeps the vaults and match type of a parent domain's rule in the subdomain's new rule", async () => {
-    const parentRule = {
-      id: "parent",
-      host: "example.com",
-      match: MatchType.Host,
-      provider: "bitwarden",
-      behavior: "menuOnClick",
-    } as const
-    await updateSettings({ siteRules: [parentRule] })
+  it("adds the host as a site of its own, which keeps what its parent site sets", async () => {
+    const work = {
+      id: "work",
+      name: "Work",
+      behavior: { vaults: ["bitwarden"], match: MatchType.Host },
+    }
+    const parent = siteEntry({ menuTrigger: "click" }, { rules: ["work"] })
+    await updateSettings({ rules: [work], sites: [parent] })
     const { providers } = fakeProviders([{ info: accountVault }])
     await onSubmitted(providers, TAB, 0, login)
     await neverForSite(await pendingPrompt())
-    const { siteRules } = await getSettings()
-    expect(siteRules).toEqual([
-      parentRule,
+    const settings = await getSettings()
+    expect(settings.sites).toEqual([
+      parent,
       {
-        id: expect.any(String),
-        host: "accounts.example.com",
-        match: MatchType.Host,
-        provider: "bitwarden",
-        behavior: "noSave",
+        site: "accounts.example.com",
+        rules: [],
+        behavior: { askSave: false, askUpdate: false },
       },
     ])
+    expect(siteSettingsFor(settings, "accounts.example.com")).toMatchObject({
+      askSave: false,
+      askUpdate: false,
+      menuTrigger: "click",
+      vaults: ["bitwarden"],
+      defaultMatch: MatchType.Host,
+    })
     expect(await promptSessions.get(TAB)).toBeNull()
   })
 
-  it("changes the host's own rule instead of adding one", async () => {
-    await updateSettings({
-      siteRules: [
-        {
-          id: "own",
-          host: "accounts.example.com",
-          match: null,
-          provider: "apple",
-          behavior: "menuOnFocus",
-        },
-      ],
-    })
+  it("changes the host's own site instead of adding one", async () => {
+    const own = siteEntry(
+      { vaults: ["apple"], menuTrigger: "focus" },
+      { site: "accounts.example.com" },
+    )
+    await updateSettings({ sites: [own] })
     const { providers } = fakeProviders([{ info: appleVault }])
     await onSubmitted(providers, TAB, 0, login)
     await neverForSite(await pendingPrompt())
-    expect((await getSettings()).siteRules).toEqual([
+    expect((await getSettings()).sites).toEqual([
       {
-        id: "own",
-        host: "accounts.example.com",
-        match: null,
-        provider: "apple",
-        behavior: "noSave",
+        ...own,
+        behavior: { ...own.behavior, askSave: false, askUpdate: false },
       },
     ])
   })

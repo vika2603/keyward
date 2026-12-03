@@ -1,4 +1,3 @@
-import { ruleForHost } from "@/lib/matching"
 import type { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
 import type { PasskeyUnlockRequest } from "@/lib/providers/bitwarden/passkey-login"
 import { accountIdOfVault } from "@/lib/providers/bitwarden/vault-id"
@@ -11,10 +10,11 @@ import {
 import {
   getSettings,
   type Settings,
-  type SiteRule,
+  siteSettingsFor,
   updateSettings,
 } from "@/lib/settings"
 import { siteDomainOf } from "@/lib/site"
+import { withoutSavePrompt } from "@/lib/site-rules"
 import type { PromptState } from "./api"
 import { filledLoginMatching, isFilledPassword } from "./filled-logins"
 import { MAX_TEXT_LENGTH } from "./limits"
@@ -226,7 +226,8 @@ async function evaluateReadySubmission(
   if (holding.kind === "changed") updates = holding.logins
   else if (effectiveNewPassword && directUpdate) updates = [directUpdate]
   const update = updates[0] ?? null
-  const userWantsPrompt = update ? settings.askUpdate : settings.askSave
+  const siteSettings = siteSettingsFor(settings, page.hostname)
+  const userWantsPrompt = update ? siteSettings.askUpdate : siteSettings.askSave
   if (!userWantsPrompt) return null
   if (!update && !(await promptTargets(providers, page)).length) return null
 
@@ -256,8 +257,8 @@ export async function onSubmitted(
   const page = knownPage ?? (await frameUrl(tabId, frameId))
   if (!page) return
   const settings = await getSettings()
-  const behavior = ruleForHost(settings.siteRules, page.hostname)?.behavior
-  if (behavior === "noSave" || behavior === "disabled") return
+  const siteSettings = siteSettingsFor(settings, page.hostname)
+  if (!siteSettings.enabled) return
   const site = siteDomainOf(page.hostname)
   // The username this tab used on the step before is surer than the one the page names.
   const username =
@@ -286,6 +287,7 @@ export async function onSubmitted(
     if (username) await rememberUsername(tabId, site, username)
     return
   }
+  if (!siteSettings.askSave && !siteSettings.askUpdate) return
 
   const pageVaults = await providers.vaultsForPage(page)
   const readyVaults = pageVaults.filter((vault) => vault.status === "ready")
@@ -322,8 +324,7 @@ export async function onSubmitted(
         vault.status === "locked" &&
         providers.providerOf(vault.id).canSave(page),
     )
-    if (!lockedVaults.length || (!settings.askSave && !settings.askUpdate))
-      return
+    if (!lockedVaults.length) return
     if (!username && !isNewPassword) return
     await openSaveSession({
       mode: "locked",
@@ -774,34 +775,12 @@ export async function refreshLockedPrompts(
   }
 }
 
-/**
- * Stops asking to save logins on the prompt's site. A new rule for the host keeps the vaults and
- * match type of a rule for a parent domain, which it overrides as the more specific one.
- */
+/** Stops asking to save logins on the prompt's host; the host's other settings stay as they are. */
 export async function neverForSite(session: PromptSession): Promise<void> {
   const host = new URL(session.url).hostname
-  const { siteRules } = await getSettings()
-  await updateSettings({ siteRules: withNoSaveRule(siteRules, host) })
+  const { sites } = await getSettings()
+  await updateSettings({ sites: withoutSavePrompt(sites, host) })
   await closePrompt(session.tabId)
-}
-
-function withNoSaveRule(rules: SiteRule[], host: string): SiteRule[] {
-  const ownRule = rules.find((rule) => rule.host === host)
-  if (ownRule)
-    return rules.map((rule) =>
-      rule === ownRule ? { ...rule, behavior: "noSave" } : rule,
-    )
-  const parentRule = ruleForHost(rules, host)
-  return [
-    ...rules,
-    {
-      id: crypto.randomUUID(),
-      host,
-      match: parentRule?.match ?? null,
-      provider: parentRule?.provider ?? "all",
-      behavior: "noSave",
-    },
-  ]
 }
 
 export async function closePrompt(tabId: number): Promise<void> {

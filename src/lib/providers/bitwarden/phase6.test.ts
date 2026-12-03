@@ -6,6 +6,7 @@ import {
   credentialIdBase64Url,
   toBase64Url,
 } from "@/lib/passkeys/webauthn"
+import { updateSettings } from "@/lib/settings"
 import { accountIdOf } from "./account-store"
 import { BitwardenProvider } from "./bitwarden-provider"
 import { decryptFido2Credentials } from "./decrypt"
@@ -127,21 +128,30 @@ describe("Phase 6: Bitwarden Fido2Credentials & PasskeyPrompt coexistence", () =
     const userId = toBase64Url(new TextEncoder().encode("uid-alice"))
 
     // Attach a new passkey to existing login-1.
-    const created = await provider.createPasskey(VAULT, "login-1", {
-      rpId: "example.com",
-      rpName: "Example",
-      challenge,
-      userId,
-      userName: "alice@example.com",
-      userDisplayName: "Alice",
-      pubKeyCredParams: [COSE_ALG_ES256],
-      excludeCredentials: [],
-      origin: "https://example.com",
-      crossOrigin: false,
-    })
+    const created = await provider.createPasskey(
+      VAULT,
+      "login-1",
+      {
+        rpId: "example.com",
+        rpName: "Example",
+        challenge,
+        userId,
+        userName: "alice@example.com",
+        userDisplayName: "Alice",
+        pubKeyCredParams: [COSE_ALG_ES256],
+        excludeCredentials: [],
+        origin: "https://example.com",
+        crossOrigin: false,
+      },
+      await provider.vaults(),
+    )
 
     expect(created.id).toBeTruthy()
-    const { passkeys } = await provider.passkeysForRp("example.com")
+    const { passkeys } = await provider.passkeysForRp(
+      "example.com",
+      [],
+      await provider.vaults(),
+    )
     expect(passkeys).toHaveLength(1)
     const firstPasskey = passkeys[0]
     expect(firstPasskey?.userName).toBe("alice@example.com")
@@ -162,36 +172,52 @@ describe("Phase 6: Bitwarden Fido2Credentials & PasskeyPrompt coexistence", () =
     expect(decrypted).toHaveLength(1)
     expect(decrypted[0]?.rpId).toBe("example.com")
 
-    // Sign an assertion using the stored Bitwarden passkey.
+    // Sign an assertion using the stored Bitwarden passkey, only within the vaults given.
+    const getRequest = {
+      rpId: "example.com",
+      challenge,
+      allowCredentials: [{ type: "public-key" as const, id: created.id }],
+      origin: "https://example.com",
+      crossOrigin: false,
+    }
+    await expect(
+      provider.signPasskey(
+        VAULT,
+        "login-1",
+        firstPasskey?.credentialId ?? "",
+        getRequest,
+        [],
+      ),
+    ).rejects.toMatchObject({ code: "unknownVault" })
     const assertion = await provider.signPasskey(
       VAULT,
       "login-1",
       firstPasskey?.credentialId ?? "",
-      {
-        rpId: "example.com",
-        challenge,
-        allowCredentials: [{ type: "public-key", id: created.id }],
-        origin: "https://example.com",
-        crossOrigin: false,
-      },
+      getRequest,
+      await provider.vaults(),
     )
     expect(assertion.id).toBe(created.id)
     expect(assertion.response.signature).toBeTruthy()
 
     // Attempting to re-register with excludeCredentials fails cleanly.
     await expect(
-      provider.createPasskey(VAULT, null, {
-        rpId: "example.com",
-        rpName: "Example",
-        challenge,
-        userId,
-        userName: "alice@example.com",
-        userDisplayName: "Alice",
-        pubKeyCredParams: [COSE_ALG_ES256],
-        excludeCredentials: [{ type: "public-key", id: created.id }],
-        origin: "https://example.com",
-        crossOrigin: false,
-      }),
+      provider.createPasskey(
+        VAULT,
+        null,
+        {
+          rpId: "example.com",
+          rpName: "Example",
+          challenge,
+          userId,
+          userName: "alice@example.com",
+          userDisplayName: "Alice",
+          pubKeyCredParams: [COSE_ALG_ES256],
+          excludeCredentials: [{ type: "public-key", id: created.id }],
+          origin: "https://example.com",
+          crossOrigin: false,
+        },
+        await provider.vaults(),
+      ),
     ).rejects.toMatchObject({ code: "invalidInput" })
   })
 
@@ -275,5 +301,62 @@ describe("Phase 6: Bitwarden Fido2Credentials & PasskeyPrompt coexistence", () =
 
     prompt.fallback()
     expect(await pendingCreate).toEqual({ kind: "fallback" })
+  })
+
+  it("saves no passkey to a vault the site's rules left out after the prompt opened", async () => {
+    await seedUnlockedBitwarden()
+    const openChooser = vi.fn(async () => {})
+    const prompt = new PasskeyPrompt(provider, openChooser)
+    const pendingCreate = prompt.handleCreate(1, 0, "req-moved", {
+      rpId: "example.com",
+      rpName: "Example",
+      challenge: "AAAA",
+      userId: "BBBB",
+      userName: "alice",
+      userDisplayName: "Alice",
+      pubKeyCredParams: [COSE_ALG_ES256],
+      excludeCredentials: [],
+      origin: "https://example.com",
+      crossOrigin: false,
+    })
+    await vi.waitFor(() => expect(openChooser).toHaveBeenCalledTimes(1))
+    prompt.showing()
+    await updateSettings({
+      sites: [
+        { site: "example.com", rules: [], behavior: { vaults: ["apple"] } },
+      ],
+    })
+    const before = ciphers.length
+    await expect(prompt.savePasskey(VAULT, null)).rejects.toMatchObject({
+      code: "unknownVault",
+    })
+    expect(ciphers).toHaveLength(before)
+    prompt.fallback()
+    expect(await pendingCreate).toEqual({ kind: "fallback" })
+  })
+
+  it("leaves passkeys to the browser on a site whose rules name only Passwords", async () => {
+    await seedUnlockedBitwarden()
+    await updateSettings({
+      sites: [
+        { site: "example.com", rules: [], behavior: { vaults: ["apple"] } },
+      ],
+    })
+    const openChooser = vi.fn(async () => {})
+    const prompt = new PasskeyPrompt(provider, openChooser)
+    const outcome = await prompt.handleCreate(1, 0, "req-apple", {
+      rpId: "example.com",
+      rpName: "Example",
+      challenge: "AAAA",
+      userId: "BBBB",
+      userName: "alice",
+      userDisplayName: "Alice",
+      pubKeyCredParams: [COSE_ALG_ES256],
+      excludeCredentials: [],
+      origin: "https://example.com",
+      crossOrigin: false,
+    })
+    expect(outcome).toEqual({ kind: "fallback" })
+    expect(openChooser).not.toHaveBeenCalled()
   })
 })

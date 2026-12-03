@@ -2,6 +2,13 @@ import type { Handlers } from "@/lib/messaging"
 import type { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
 import { type Credential, VaultError } from "@/lib/providers/types"
 import { checkPasswordBreach } from "@/lib/security-check"
+import { getSettings, updateSettings } from "@/lib/settings"
+import {
+  hostOfSavedUri,
+  isHostName,
+  isWebAddress,
+  siteDomainOf,
+} from "@/lib/site"
 import { otpauthUriOf } from "@/lib/totp"
 import type { BackgroundApi } from "../api"
 import { copyText } from "../clipboard"
@@ -36,6 +43,40 @@ export function popupItemHandlers(
       requireText(loginId, "loginId"),
       null,
     )
+  }
+
+  /** Whether the page's listing offers the login. */
+  const offeredOn = async (page: URL, vaultId: string, loginId: string) =>
+    (await providers.loginsForPage(page)).some(
+      (view) =>
+        view.id === vaultId &&
+        view.logins.some((login) => login.id === loginId),
+    )
+
+  /**
+   * The active page and the login's own host, when the page does not offer the login yet and the
+   * two are different sites, which an equivalent domain group can join. The page's site rules
+   * must let it use the login's vault, as no group makes it offer a login of another.
+   */
+  const pageLinkOf = async (
+    vaultId: unknown,
+    loginId: unknown,
+  ): Promise<{ page: URL; loginHost: string } | null> => {
+    const { page } = await activePage()
+    if (!page) return null
+    const vault = namedVault(providers, vaultId)
+    const id = requireText(loginId, "loginId")
+    const usable = await providers.vaultsForPage(page)
+    if (!usable.some((candidate) => candidate.id === vault.vaultId)) return null
+    if (await offeredOn(page, vault.vaultId, id)) return null
+    const details = await vault.provider.details(vault.vaultId, id, null)
+    const loginHost = details.uris
+      .filter(isWebAddress)
+      .map(hostOfSavedUri)
+      .find((host) => host !== null && isHostName(host))
+    if (!loginHost) return null
+    if (siteDomainOf(loginHost) === siteDomainOf(page.hostname)) return null
+    return { page, loginHost }
   }
 
   return {
@@ -96,6 +137,39 @@ export function popupItemHandlers(
           vault.vaultId,
           requireText(loginId, "loginId"),
           null,
+        )
+      },
+    },
+    "popup.pageLink": {
+      allow: popupOnly,
+      handle: async ({ vaultId, loginId }) => {
+        const link = await pageLinkOf(vaultId, loginId)
+        return link
+          ? { pageHost: link.page.hostname, loginHost: link.loginHost }
+          : null
+      },
+    },
+    "popup.linkToPage": {
+      allow: popupOnly,
+      handle: async ({ vaultId, loginId }) => {
+        const link = await pageLinkOf(vaultId, loginId)
+        if (!link) return null
+        const { equivalentDomains } = await getSettings()
+        await updateSettings({
+          equivalentDomains: [
+            ...equivalentDomains,
+            [siteDomainOf(link.page.hostname), siteDomainOf(link.loginHost)],
+          ],
+        })
+        // A login matched by its full address, or kept from the site by its site settings, stays
+        // apart however the sites are joined; the group would only clutter the list then.
+        const checkedId = requireText(loginId, "loginId")
+        const vault = namedVault(providers, vaultId)
+        if (await offeredOn(link.page, vault.vaultId, checkedId)) return null
+        await updateSettings({ equivalentDomains })
+        throw new VaultError(
+          "The login does not match the page however the sites share logins",
+          "linkIneffective",
         )
       },
     },

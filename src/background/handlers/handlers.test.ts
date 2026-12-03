@@ -1,12 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import type { Sender } from "@/lib/messaging"
+import { AppleProvider } from "@/lib/providers/apple/apple-provider"
 import type { AppleState } from "@/lib/providers/apple/helper-session"
-import { getSettings } from "@/lib/settings"
+import { loginId } from "@/lib/providers/apple/listing"
+import { APPLE_VAULT_ID } from "@/lib/providers/apple/vault-id"
+import { getSettings, updateSettings } from "@/lib/settings"
 import type { BackgroundApi } from "../api"
 import { listHistory } from "../history"
 import { HttpAuth } from "../http-auth"
 import { menuSessions } from "../overlays"
+import { Providers } from "../providers"
 import {
   accountVault,
   appleVault,
@@ -416,5 +420,117 @@ describe("request checks", () => {
       ),
     ).rejects.toMatchObject({ code: "invalidInput" })
     expect(pageModule.sendToFrame).not.toHaveBeenCalled()
+  })
+})
+
+describe("using a login found by search on the active page", () => {
+  const page = "https://vault.alpha.ts.net/login"
+  const appleLogin = loginId("me", "vault.example.cc")
+
+  /** Passwords with one login, saved for vault.example.cc, and the helper's answers made up; it lists a site's logins for any host of it. */
+  function passwordsWithOneLogin(): Providers {
+    const apple = new AppleProvider()
+    vi.spyOn(apple.helper, "enabled", "get").mockReturnValue(true)
+    vi.spyOn(apple.helper, "getState").mockReturnValue({ phase: "paired" })
+    vi.spyOn(apple.api, "listCodes").mockResolvedValue([])
+    vi.spyOn(apple.api, "listLogins").mockImplementation(async (host) => ({
+      logins: host.endsWith("example.cc")
+        ? [
+            {
+              username: "me",
+              site: "vault.example.cc",
+              sites: ["vault.example.cc"],
+            },
+          ]
+        : [],
+      neverSaved: false,
+    }))
+    return new Providers([apple])
+  }
+
+  beforeEach(() => {
+    pageModule.activeTab.mockResolvedValue({ id: TAB, url: page })
+  })
+
+  it("makes the two sites equivalent domains, after which the page offers the login", async () => {
+    const providers = passwordsWithOneLogin()
+    const ids = { vaultId: APPLE_VAULT_ID, loginId: appleLogin }
+    expect(await request("popup.pageLink", ids, popup, providers)).toEqual({
+      pageHost: "vault.alpha.ts.net",
+      loginHost: "vault.example.cc",
+    })
+    await request("popup.linkToPage", ids, popup, providers)
+    expect((await getSettings()).equivalentDomains).toEqual([
+      ["alpha.ts.net", "example.cc"],
+    ])
+    expect(await request("popup.pageLink", ids, popup, providers)).toBeNull()
+  })
+
+  it("offers no link on a page whose site rules leave out the login's vault", async () => {
+    const providers = passwordsWithOneLogin()
+    await updateSettings({
+      sites: [
+        {
+          site: "vault.alpha.ts.net",
+          rules: [],
+          behavior: { vaults: ["bitwarden"] },
+        },
+      ],
+    })
+    const ids = { vaultId: APPLE_VAULT_ID, loginId: appleLogin }
+    expect(await request("popup.pageLink", ids, popup, providers)).toBeNull()
+  })
+
+  it("joins the page only with a web address the login is saved for", async () => {
+    const savedFor = (uris: string[]) =>
+      fakeProviders([
+        {
+          info: accountVault,
+          details: {
+            username: "me",
+            uris,
+            hasCode: false,
+            secretsWithheld: false,
+            editable: true,
+          },
+        },
+      ]).providers
+    const ids = { vaultId: accountVault.id, loginId: "item-1" }
+    const appOnly = savedFor(["androidapp://com.example.app"])
+    expect(await request("popup.pageLink", ids, popup, appOnly)).toBeNull()
+    const appAndSite = savedFor([
+      "androidapp://com.example.app",
+      "vault.example.cc/login",
+    ])
+    expect(await request("popup.pageLink", ids, popup, appAndSite)).toEqual({
+      pageHost: "vault.alpha.ts.net",
+      loginHost: "vault.example.cc",
+    })
+  })
+
+  it("takes the group back when the page would still not offer the login", async () => {
+    const before = [["other.org", "other.net"]]
+    await updateSettings({ equivalentDomains: before })
+    const { providers } = fakeProviders([
+      {
+        info: accountVault,
+        details: {
+          username: "me",
+          uris: ["https://vault.example.cc"],
+          hasCode: false,
+          secretsWithheld: false,
+          editable: true,
+        },
+      },
+    ])
+    await expect(
+      request(
+        "popup.linkToPage",
+        { vaultId: accountVault.id, loginId: "item-1" },
+        popup,
+        providers,
+      ),
+    ).rejects.toMatchObject({ code: "linkIneffective" })
+    expect((await getSettings()).equivalentDomains).toEqual(before)
   })
 })

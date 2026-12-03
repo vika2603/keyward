@@ -23,7 +23,7 @@ import {
   pageModule,
   resetBackground,
   setFrame,
-  siteRule,
+  siteEntry,
 } from "./test-support"
 
 vi.mock("./page", async () => (await import("./test-support")).pageModule)
@@ -74,6 +74,16 @@ describe("fillLogin", () => {
       fields: [],
       autoSubmit: false,
     })
+  })
+
+  it("submits after filling where the site's rule says so, whatever the settings say", async () => {
+    await updateSettings({ sites: [siteEntry({ autoSubmit: true })] })
+    const { providers } = fakeProviders([{ info: accountVault, credential }])
+    await fillLogin(providers, TAB, 0, accountVault.id, "item-1")
+    expect(pageModule.sendToDocument).toHaveBeenCalledWith(
+      ...TOP_DOCUMENT,
+      expect.objectContaining({ type: "fill", autoSubmit: true }),
+    )
   })
 
   it("delivers nothing when the frame navigated while the password was read", async () => {
@@ -161,6 +171,40 @@ describe("fillLogin", () => {
     })
   })
 
+  it("lets the rules of the page, not of the frame, decide on frames from other sites", async () => {
+    setFrame(TAB, 4, "https://widget.other.net/login")
+    const { providers } = fakeProviders([{ info: accountVault, credential }])
+    await updateSettings({
+      sites: [
+        siteEntry({ crossSiteFrames: false }),
+        siteEntry({ crossSiteFrames: true }, { site: "other.net" }),
+      ],
+    })
+    await expect(
+      fillLogin(providers, TAB, 4, accountVault.id, "item-1"),
+    ).rejects.toMatchObject({ code: "fillDisabled" })
+    await updateSettings({
+      crossSiteFrames: false,
+      sites: [siteEntry({ crossSiteFrames: true })],
+    })
+    await fillLogin(providers, TAB, 4, accountVault.id, "item-1")
+    expect(pageModule.sendToDocument).toHaveBeenCalledWith(
+      TAB,
+      expect.stringContaining("https://widget.other.net"),
+      expect.objectContaining({ origin: "https://widget.other.net" }),
+    )
+  })
+
+  it("fills no frame of any site on a page where Keyward is off", async () => {
+    setFrame(TAB, 4, "https://widget.other.net/login")
+    const { providers } = fakeProviders([{ info: accountVault, credential }])
+    await updateSettings({ sites: [siteEntry({ enabled: false })] })
+    await expect(
+      fillLogin(providers, TAB, 4, accountVault.id, "item-1"),
+    ).rejects.toMatchObject({ code: "fillDisabled" })
+    expect(pageModule.sendToDocument).not.toHaveBeenCalled()
+  })
+
   it("fills a frame of the page's own site with that setting off", async () => {
     await updateSettings({ crossSiteFrames: false })
     setFrame(TAB, 5, "https://idmsa.example.com/signin")
@@ -177,7 +221,7 @@ describe("fillLogin", () => {
 
   it("does not fill on a site whose rule disables it", async () => {
     await updateSettings({
-      siteRules: [siteRule("disabled")],
+      sites: [siteEntry({ enabled: false })],
     })
     const { providers } = fakeProviders([{ info: accountVault, credential }])
     await expect(
@@ -391,11 +435,11 @@ describe("contentConfig", () => {
     contentConfig(fakeProviders([{ info: accountVault }]).providers, TAB, 0)
 
   it("lets a site's rule turn the menu off or back on", async () => {
-    await updateSettings({ siteRules: [siteRule("menuOff")] })
+    await updateSettings({ sites: [siteEntry({ menuTrigger: "off" })] })
     expect((await configFor()).menuTrigger).toBe("off")
     await updateSettings({
       menuTrigger: "off",
-      siteRules: [siteRule("menuOnClick")],
+      sites: [siteEntry({ menuTrigger: "click" })],
     })
     expect((await configFor()).menuTrigger).toBe("click")
   })
@@ -405,6 +449,40 @@ describe("contentConfig", () => {
     expect((await configFor()).takeOverPasskeys).toBe(true)
     await updateSettings({ takeOverPasskeys: false })
     expect((await configFor()).takeOverPasskeys).toBe(false)
+  })
+
+  it("leaves a site's passkey requests to the browser when its rule says so", async () => {
+    await updateSettings({
+      sites: [siteEntry({ takeOverPasskeys: false })],
+    })
+    expect(await configFor()).toMatchObject({
+      takeOverPasskeys: false,
+      bitwardenPasskeys: false,
+    })
+  })
+
+  it("turns off on a site whose rule names only vaults that are not there", async () => {
+    await updateSettings({ sites: [siteEntry({ vaults: ["apple"] })] })
+    expect((await configFor()).active).toBe(false)
+    await updateSettings({
+      sites: [siteEntry({ vaults: [accountVault.id] })],
+    })
+    expect((await configFor()).active).toBe(true)
+    await updateSettings({ sites: [siteEntry({ vaults: ["bitwarden"] })] })
+    expect((await configFor()).active).toBe(true)
+  })
+
+  it("leaves passkey requests to the browser on a site whose rule names no Bitwarden vault", async () => {
+    const both = fakeProviders([{ info: appleVault }, { info: accountVault }])
+    await updateSettings({ sites: [siteEntry({ vaults: ["apple"] })] })
+    expect(await contentConfig(both.providers, TAB, 0)).toMatchObject({
+      active: true,
+      bitwardenPasskeys: false,
+    })
+    await updateSettings({ sites: [siteEntry({ vaults: [accountVault.id] })] })
+    expect(
+      (await contentConfig(both.providers, TAB, 0)).bitwardenPasskeys,
+    ).toBe(true)
   })
 
   it("keeps no passkey request for a menu that is off", async () => {

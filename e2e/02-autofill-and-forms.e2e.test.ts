@@ -326,6 +326,51 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await emptyPage.close()
   })
 
+  it("suggests a password made with the options a site rule sets", async () => {
+    bitwarden.reset({ ciphers: [] })
+    await extension.seedBitwarden({
+      server: bitwarden,
+      settings: {
+        rules: [
+          {
+            id: "short",
+            name: "Short passwords",
+            behavior: {
+              generator: {
+                length: 14,
+                upper: true,
+                lower: true,
+                digits: true,
+                symbols: false,
+                symbolSet: "!@#",
+                minimumDigits: 1,
+                minimumSymbols: 0,
+                avoidAmbiguousCharacters: false,
+              },
+            },
+          },
+        ],
+        sites: [{ site: "localhost", rules: ["short"], behavior: {} }],
+      },
+    })
+    const page = await extension.context.newPage()
+    await page.goto(`${site.origin}/signup`, { waitUntil: "networkidle" })
+    await page.locator("#new-pass").click()
+    const suggestRow = page
+      .frameLocator(
+        `iframe[src*="chrome-extension://${extension.extensionId}/inline-menu.html"]`,
+      )
+      .getByRole("menuitem")
+      .filter({ hasText: "Use a strong password" })
+    await suggestRow.waitFor({ state: "visible", timeout: 10_000 })
+    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
+    await suggestRow.click()
+    await expect
+      .poll(() => page.locator("#new-pass").inputValue(), { timeout: 5000 })
+      .toMatch(/^[A-Za-z0-9]{14}$/)
+    await page.close()
+  })
+
   it("fills inside native showModal() dialogs and focus-trapped live ARIA modals", async () => {
     await seedAutofillVault()
     const page = await extension.context.newPage()

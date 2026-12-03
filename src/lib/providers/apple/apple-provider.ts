@@ -1,7 +1,7 @@
 import { equivalentDomainsOf } from "@/lib/matching"
 import { serialQueue } from "@/lib/serial-queue"
 import { getSettings } from "@/lib/settings"
-import { isHostName, isHostOrSubdomain } from "@/lib/site"
+import { isHostName, isPartOfSite } from "@/lib/site"
 import {
   type CodeSetup,
   type Credential,
@@ -108,8 +108,9 @@ export class AppleProvider implements VaultProvider {
   /**
    * Logins the helper lists for a page's host and for each site equivalent to it. The helper
    * matches sites itself, so an equivalent site takes a listing of its own, in which only logins
-   * saved for that site or under it count: Apple's list may name a subdomain, such as
-   * shop.univision.com, for it alone, while the helper may match its parent domain too.
+   * saved for that site or under it within its own registrable domain count: Apple's list may name
+   * a subdomain, such as shop.univision.com, for it alone, while the helper may match its parent
+   * domain too, and the helper takes a public suffix such as `ts.net` for all sites under it.
    */
   private async listForPage(host: string): Promise<Entry[]> {
     const { equivalentDomains } = await getSettings()
@@ -125,7 +126,7 @@ export class AppleProvider implements VaultProvider {
       for (const entry of logins) {
         const savedForListedSite =
           listedHost === host ||
-          entry.sites.some((site) => isHostOrSubdomain(site, listedHost))
+          entry.sites.some((site) => isPartOfSite(site, listedHost))
         const listedBefore = entries.some(
           (seen) =>
             seen.username === entry.username && seen.site === entry.site,

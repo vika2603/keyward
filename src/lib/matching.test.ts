@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { equivalentDomainsOf, ruleForHost, uriMatches } from "./matching"
-import { MatchType, type SiteRule } from "./settings"
+import { equivalentDomainsOf, uriMatches } from "./matching"
+import { MatchType } from "./setting-values"
 
 const page = new URL("https://accounts.example.co.uk:8443/login?next=/home")
 const options = {
@@ -208,26 +208,8 @@ describe("uriMatches", () => {
   })
 })
 
-describe("ruleForHost", () => {
-  const rule = (host: string): SiteRule => ({
-    id: host,
-    host,
-    match: null,
-    provider: "all",
-    behavior: "default",
-  })
-
-  it("picks the most specific rule that covers the host", () => {
-    const rules = [rule("example.com"), rule("login.example.com")]
-    expect(ruleForHost(rules, "login.example.com")?.host).toBe(
-      "login.example.com",
-    )
-    expect(ruleForHost(rules, "www.example.com")?.host).toBe("example.com")
-    expect(ruleForHost(rules, "example.org")).toBeNull()
-    expect(ruleForHost(rules, "notexample.com")).toBeNull()
-  })
-
-  it("supports glob wildcards in equivalent domain groups and site rules", () => {
+describe("equivalent domain groups", () => {
+  it("supports glob wildcards", () => {
     const grouped = {
       ...options,
       equivalentDomains: [
@@ -305,21 +287,5 @@ describe("ruleForHost", () => {
         unsafe,
       ),
     ).toBe(false)
-  })
-
-  it("matches regex site rules while letting explicit host rules take precedence", () => {
-    const rules: SiteRule[] = [
-      { ...rule("^.*-staging\\.example\\.com$"), isRegex: true },
-      rule("*-staging.example.com"),
-      { ...rule("("), isRegex: true },
-      rule("special-staging.example.com"),
-    ]
-    expect(ruleForHost(rules, "api-staging.example.com")?.host).toBe(
-      "*-staging.example.com",
-    )
-    expect(ruleForHost(rules, "special-staging.example.com")?.host).toBe(
-      "special-staging.example.com",
-    )
-    expect(ruleForHost(rules, "prod.example.com")).toBeNull()
   })
 })

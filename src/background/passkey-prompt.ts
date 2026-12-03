@@ -7,9 +7,10 @@ import type {
 import { isValidRpId } from "@/lib/passkeys/webauthn"
 import type { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
 import { VaultError } from "@/lib/providers/types"
-import { getSettings } from "@/lib/settings"
+import { getSettings, siteSettingsFor } from "@/lib/settings"
 import { frameUrl } from "./page"
 import { PopupPromptGate, type PopupPromptLifecycle } from "./popup-prompt"
+import { siteVaults } from "./providers"
 
 type PendingPasskey =
   | {
@@ -31,6 +32,8 @@ type PendingPasskey =
  * Coexistence with Apple Passwords / native authenticators:
  * - Pure Apple Passwords users (no Bitwarden accounts configured) always get immediate `"fallback"`.
  * - Modal `get` with no matching Bitwarden passkeys and no locked Bitwarden vaults gets immediate `"fallback"`.
+ * - Only the Bitwarden vaults the page's site rules allow take part, so a site limited to Passwords
+ *   falls back as well.
  * - If the popup cannot open in time, falls back to native WebAuthn so sign-in is never blocked.
  * - Inside the popup, users always have a one-click "Use system / Passwords passkey" fallback; a
  *   `get` also lists Passwords when it is turned on, which takes the same fallback.
@@ -70,6 +73,7 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
     const { passkeys, lockedVaults } = await this.bitwarden.passkeysForRp(
       request.rpId,
       request.allowCredentials,
+      await this.vaultsFor(checked.page),
     )
     if (passkeys.length === 0 && lockedVaults.length === 0)
       return { kind: "fallback" }
@@ -102,6 +106,7 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
       const { passkeys } = await this.bitwarden.passkeysForRp(
         request.rpId,
         request.excludeCredentials,
+        await this.vaultsFor(checked.page),
       )
       if (passkeys.length > 0) {
         return {
@@ -114,7 +119,10 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
     }
 
     const { saveTargets, lockedVaults } =
-      await this.bitwarden.passkeySaveTargets(checked.page)
+      await this.bitwarden.passkeySaveTargets(
+        checked.page,
+        await this.vaultsFor(checked.page),
+      )
     if (saveTargets.length === 0 && lockedVaults.length === 0)
       return { kind: "fallback" }
 
@@ -150,6 +158,7 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
       const { passkeys, lockedVaults } = await this.bitwarden.passkeysForRp(
         pending.request.rpId,
         pending.request.allowCredentials,
+        await this.vaultsFor(pending.page),
       )
       return {
         kind: "get",
@@ -163,7 +172,10 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
       }
     }
     const { saveTargets, lockedVaults } =
-      await this.bitwarden.passkeySaveTargets(pending.page)
+      await this.bitwarden.passkeySaveTargets(
+        pending.page,
+        await this.vaultsFor(pending.page),
+      )
     return {
       kind: "create",
       rpId: pending.request.rpId,
@@ -192,6 +204,7 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
         loginId,
         credentialId,
         pending.request,
+        await this.vaultsFor(pending.page),
       )
       return { kind: "asserted", credential }
     })
@@ -206,6 +219,7 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
         vaultId,
         loginId,
         pending.request,
+        await this.vaultsFor(pending.page),
       )
       return { kind: "created", credential }
     })
@@ -221,7 +235,12 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
     this.gate.settle({ kind: "cancel" })
   }
 
-  /** Checks settings, Bitwarden account presence, and WebAuthn origin/RP ID validity. */
+  /** The Bitwarden vaults the page's site may use. */
+  private async vaultsFor(page: URL) {
+    return siteVaults(await this.bitwarden.vaults(), page)
+  }
+
+  /** Checks Bitwarden account presence, the site's settings, and WebAuthn origin/RP ID validity. */
   private async preflight(
     tabId: number,
     frameId: number,
@@ -230,8 +249,6 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
     | { page: URL; rpId: string; crossOrigin: boolean }
     | { outcome: PasskeyBridgeOutcome }
   > {
-    if (!(await getSettings()).takeOverPasskeys)
-      return { outcome: { kind: "fallback" } }
     if (!(await this.bitwarden.hasConfiguredAccounts()))
       return { outcome: { kind: "fallback" } }
     const page = await frameUrl(tabId, frameId)
@@ -244,6 +261,9 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
         },
       }
     }
+    const site = siteSettingsFor(await getSettings(), page.hostname)
+    if (!site.enabled || !site.takeOverPasskeys)
+      return { outcome: { kind: "fallback" } }
     const rpId = (rawRpId || page.hostname).trim().toLowerCase()
     if (!isValidRpId(rpId, page.origin)) {
       return {

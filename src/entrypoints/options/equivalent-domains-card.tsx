@@ -11,25 +11,20 @@ import { t } from "@/lib/i18n"
 import {
   formatRegexDomainEntry,
   hostOfSavedUri,
+  isValidRegex,
   normalizeSharingGlob,
   parseRegexDomainEntry,
   siteDomainOf,
 } from "@/lib/site"
 import { Card } from "./parts"
-import {
-  DomainChipContent,
-  isRegexPatternValid,
-  PatternInput,
-} from "./pattern-input"
+import { DomainChipContent, PatternInput } from "./pattern-input"
 
 function parseDomainEntry(raw: string, regexMode: boolean): string | null {
   const trimmed = raw.trim()
   if (!trimmed) return null
   if (regexMode) {
     const stripped = parseRegexDomainEntry(trimmed) ?? trimmed
-    return isRegexPatternValid(stripped)
-      ? formatRegexDomainEntry(stripped)
-      : null
+    return isValidRegex(stripped) ? formatRegexDomainEntry(stripped) : null
   }
   const regexPattern = parseRegexDomainEntry(trimmed)
   if (regexPattern !== null) return formatRegexDomainEntry(regexPattern)

@@ -33,22 +33,16 @@ describe("save-targets site rule routing", () => {
   it("uses matching site rule saveTargets (including multi-vault and glob rules)", async () => {
     await updateSettings({
       defaultSaveTarget: personalVault.id,
-      siteRules: [
+      sites: [
         {
-          id: "r-1",
-          host: "*-corp.example.com",
-          match: null,
-          provider: "all",
-          behavior: "default",
-          saveTargets: [workVault.id, appleVault.id],
+          site: "*-corp.example.com",
+          rules: [],
+          behavior: { saveTargets: [workVault.id, appleVault.id] },
         },
         {
-          id: "r-2",
-          host: "vault-gone.example.com",
-          match: null,
-          provider: "all",
-          behavior: "default",
-          saveTargets: ["bitwarden:missing"],
+          site: "vault-gone.example.com",
+          rules: [],
+          behavior: { saveTargets: ["bitwarden:missing"] },
         },
       ],
     })

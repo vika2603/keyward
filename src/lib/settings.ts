@@ -1,41 +1,28 @@
 import { storage } from "wxt/utils/storage"
+import { type GeneratorOptions, getGeneratorOptions } from "./generator"
+import {
+  isMatchType,
+  isMenuTrigger,
+  MatchType,
+  type MenuTrigger,
+} from "./setting-values"
 import {
   hostOfSavedUri,
-  normalizeGlobHost,
   normalizeSharingGlob,
   parseRegexDomainEntry,
 } from "./site"
+import {
+  behaviorForHost,
+  type LegacyGeneralSettings,
+  type SiteBehavior,
+  type SiteEntry,
+  type SiteRule,
+  siteEntriesFrom,
+  siteRulesFrom,
+  upgradeLegacyRules,
+} from "./site-rules"
 
-/** How an entry's saved web address is compared with the page. Values follow Bitwarden's URI match types. */
-export const MatchType = {
-  Domain: 0,
-  Host: 1,
-  StartsWith: 2,
-  Exact: 3,
-  RegularExpression: 4,
-  Never: 5,
-} as const
-export type MatchType = (typeof MatchType)[keyof typeof MatchType]
-
-export const SITE_BEHAVIORS = [
-  "default",
-  "menuOnFocus",
-  "menuOnClick",
-  "menuOff",
-  "noSave",
-  "disabled",
-] as const
-export type SiteBehavior = (typeof SITE_BEHAVIORS)[number]
-
-export const RULE_PROVIDERS = ["all", "apple", "bitwarden"] as const
-export type RuleProvider = (typeof RULE_PROVIDERS)[number]
-
-/**
- * When the in-page menu opens: on a field's focus, on a click on its icon, or never, which leaves
- * the fields without the icon and filling to the toolbar button, the shortcut and the context menu.
- */
-export const MENU_TRIGGERS = ["click", "focus", "off"] as const
-export type MenuTrigger = (typeof MENU_TRIGGERS)[number]
+export { MatchType, type MenuTrigger }
 
 /** The delays the settings offer for clearing a copied password, in seconds. */
 export const CLIPBOARD_CLEAR_SECONDS = [30, 60, 120, 300] as const
@@ -44,20 +31,6 @@ export type ClipboardClearSeconds = (typeof CLIPBOARD_CLEAR_SECONDS)[number]
 /** The idle times the settings offer before Bitwarden accounts lock, in minutes. */
 export const AUTO_LOCK_MINUTES = [1, 5, 15, 30, 60, 240] as const
 export type AutoLockMinutes = (typeof AUTO_LOCK_MINUTES)[number]
-
-export interface SiteRule {
-  id: string
-  /** A host name (covers its subdomains) or, when `isRegex` is true, a JS regex matched against the host. */
-  host: string
-  /** When true, `host` is compiled as a case-insensitive regular expression against the page's hostname. */
-  isRegex?: boolean
-  /** Overrides the default match type for Bitwarden entries; null keeps the default. */
-  match: MatchType | null
-  provider: RuleProvider
-  behavior: SiteBehavior
-  /** Optional default vault IDs to pre-select when saving new logins on matching sites. */
-  saveTargets?: string[]
-}
 
 export interface Settings {
   appleEnabled: boolean
@@ -96,7 +69,14 @@ export interface Settings {
   density: "standard" | "compact"
   /** Interface language; "system" follows the browser. */
   language: "system" | "zh-CN" | "en"
-  siteRules: SiteRule[]
+  /** Named sets of items that sites take on; where several set an item on a site, the first listed wins. */
+  rules: SiteRule[]
+  /** Sites with the rules they take on and what they set themselves. */
+  sites: SiteEntry[]
+  /**
+   * Groups of sites that share logins. A host stands for its whole registrable domain; wildcard
+   * and `/regex/` entries match the page's host.
+   */
   equivalentDomains: string[][]
 }
 
@@ -120,123 +100,69 @@ export const defaultSettings: Settings = {
   theme: "system",
   density: "standard",
   language: "system",
-  siteRules: [],
+  rules: [],
+  sites: [],
   equivalentDomains: [],
 }
 
-export const settingsItem = storage.defineItem<Settings>("local:settings", {
-  fallback: defaultSettings,
-})
-
-/** Rules saved or exported by earlier versions name the `provider` field `backend`. */
-export function upgradeSiteRule(rule: unknown): unknown {
-  const isOldRule =
-    typeof rule === "object" &&
-    rule !== null &&
-    "backend" in rule &&
-    !("provider" in rule)
-  if (!isOldRule) return rule
-
-  const { backend, ...rest } = rule
-  return { ...rest, provider: backend }
+/** The settings as stored, which may still hold the site rules of versions before 1.5. */
+type StoredSettings = Omit<
+  Settings,
+  "rules" | "sites" | "equivalentDomains"
+> & {
+  rules?: unknown
+  sites?: unknown
+  equivalentDomains?: unknown
+  /** The rules of versions before 1.5, each one site with one behavior. */
+  siteRules?: unknown
 }
 
-export async function getSettings(): Promise<Settings> {
-  const saved = await settingsItem.getValue()
-  const siteRules = (saved.siteRules ?? []).map(upgradeSiteRule) as SiteRule[]
-  return { ...defaultSettings, ...saved, siteRules }
-}
-
-export async function updateSettings(
-  patch: Partial<Settings>,
-): Promise<Settings> {
-  const next = { ...(await getSettings()), ...patch }
-  await settingsItem.setValue(next)
-  return next
-}
-
-/** The parts of the settings that a configuration export carries. */
-export const exportableKeys = [
-  "menuTrigger",
-  "crossSiteFrames",
-  "autoSubmit",
-  "askSave",
-  "askUpdate",
-  "takeOverSaving",
-  "takeOverPasskeys",
-  "contextMenu",
-  "httpAuth",
-  "clipboardClearSeconds",
-  "defaultMatch",
-  "siteRules",
-  "equivalentDomains",
-] as const satisfies readonly (keyof Settings)[]
-
-type ExportableKey = (typeof exportableKeys)[number]
-
-export type ExportedSettings = Pick<Settings, ExportableKey>
-
-const SETTINGS_FILE_FORMAT = "keyward-settings"
-
-/** The contents of a settings file for the given settings. */
-export function settingsFile(settings: Settings): {
-  format: string
-  settings: ExportedSettings
-} {
-  return {
-    format: SETTINGS_FILE_FORMAT,
-    settings: Object.fromEntries(
-      exportableKeys.map((key) => [key, settings[key]]),
-    ) as ExportedSettings,
-  }
-}
+/** The stored settings, to watch; read them through `getSettings`, which brings older ones up to date. */
+export const settingsItem = storage.defineItem<StoredSettings>(
+  "local:settings",
+  { fallback: defaultSettings },
+)
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null
 }
 
-function oneOf<T>(values: readonly T[]) {
-  return (value: unknown): value is T => values.includes(value as T)
-}
-
-const isMatchType = oneOf(Object.values(MatchType))
-
-function isValidRegex(pattern: string): boolean {
-  if (!pattern.trim()) return false
-  try {
-    new RegExp(pattern, "i")
-    return true
-  } catch {
-    return false
+/** The general settings of stored settings or a file that its site rules of versions before 1.5 left in force. */
+function legacyGeneralOf(
+  source: Record<string, unknown>,
+): LegacyGeneralSettings {
+  const booleanOr = (value: unknown, fallback: boolean) =>
+    typeof value === "boolean" ? value : fallback
+  return {
+    menuTrigger: isMenuTrigger(source.menuTrigger)
+      ? source.menuTrigger
+      : defaultSettings.menuTrigger,
+    askSave: booleanOr(source.askSave, defaultSettings.askSave),
+    askUpdate: booleanOr(source.askUpdate, defaultSettings.askUpdate),
+    defaultMatch: isMatchType(source.defaultMatch)
+      ? source.defaultMatch
+      : defaultSettings.defaultMatch,
+    defaultSaveTarget:
+      typeof source.defaultSaveTarget === "string"
+        ? source.defaultSaveTarget
+        : null,
   }
 }
 
-/** A rule from a file is taken only when every field has a value the options page could have set. */
-function isSiteRule(value: unknown): value is SiteRule {
-  if (!isRecord(value)) return false
-  if (value.isRegex !== undefined && typeof value.isRegex !== "boolean")
-    return false
-  if (value.saveTargets !== undefined) {
-    const validTargets =
-      Array.isArray(value.saveTargets) &&
-      value.saveTargets.length <= 10 &&
-      value.saveTargets.every(
-        (id) => typeof id === "string" && id.trim().length > 0,
-      )
-    if (!validTargets) return false
-  }
-  const validPattern =
-    typeof value.host === "string" &&
-    (value.isRegex === true
-      ? isValidRegex(value.host)
-      : hostOfSavedUri(value.host) === value.host ||
-        normalizeGlobHost(value.host) === value.host)
-  return (
-    typeof value.id === "string" &&
-    validPattern &&
-    (value.match === null || isMatchType(value.match)) &&
-    oneOf(RULE_PROVIDERS)(value.provider) &&
-    oneOf(SITE_BEHAVIORS)(value.behavior)
+/**
+ * The sites in storage or a file; with none there, those its site rules of versions before 1.5
+ * name, read against the general settings `source` holds.
+ */
+function sitesFrom(
+  sites: unknown,
+  rules: readonly SiteRule[],
+  source: Record<string, unknown>,
+): SiteEntry[] {
+  if (Array.isArray(sites)) return siteEntriesFrom(sites, rules)
+  const { siteRules } = source
+  return upgradeLegacyRules(
+    Array.isArray(siteRules) ? siteRules : [],
+    legacyGeneralOf(source),
   )
 }
 
@@ -261,15 +187,144 @@ function isDomainGroup(value: unknown): value is string[] {
   return value.length >= 2 || hasPattern
 }
 
+function domainGroupsFrom(value: unknown): string[][] {
+  return Array.isArray(value) ? value.filter(isDomainGroup) : []
+}
+
+export async function getSettings(): Promise<Settings> {
+  const { rules, sites, equivalentDomains, siteRules, ...saved } =
+    await settingsItem.getValue()
+  const savedRules = siteRulesFrom(rules)
+  return {
+    ...defaultSettings,
+    ...saved,
+    rules: savedRules,
+    sites: sitesFrom(sites, savedRules, { ...saved, siteRules }),
+    equivalentDomains: domainGroupsFrom(equivalentDomains),
+  }
+}
+
+export async function updateSettings(
+  patch: Partial<Settings>,
+): Promise<Settings> {
+  const next = { ...(await getSettings()), ...patch }
+  await settingsItem.setValue(next)
+  return next
+}
+
+/** The settings that apply on a site: the general ones, with what the site's rules set in their place. */
+export interface SiteSettings {
+  enabled: boolean
+  menuTrigger: MenuTrigger
+  autoSubmit: boolean
+  crossSiteFrames: boolean
+  httpAuth: boolean
+  takeOverPasskeys: boolean
+  askSave: boolean
+  askUpdate: boolean
+  /** The vaults a new login is saved to by default; empty to follow the general default. */
+  saveTargets: string[]
+  /** The options of passwords generated for the site; null to use the generator's own. */
+  generator: GeneratorOptions | null
+  /** The vaults whose logins the site gets, as `SiteBehavior.vaults` names them; null for all. */
+  vaults: string[] | null
+  defaultMatch: MatchType
+}
+
+export function siteSettingsFor(
+  settings: Settings,
+  host: string,
+): SiteSettings {
+  const { behavior } = behaviorForHost(settings.sites, settings.rules, host)
+  return siteSettingsOf(settings, behavior)
+}
+
+/** The options of passwords generated for a host: those its site rules set, else the generator's own. */
+export async function passwordOptionsFor(
+  host: string | null,
+): Promise<GeneratorOptions> {
+  if (host) {
+    const { generator } = siteSettingsFor(await getSettings(), host)
+    if (generator) return generator
+  }
+  return getGeneratorOptions()
+}
+
+/** The settings that apply where `behavior` is what the sites and rules set. */
+export function siteSettingsOf(
+  settings: Settings,
+  behavior: SiteBehavior,
+): SiteSettings {
+  return {
+    enabled: behavior.enabled ?? true,
+    menuTrigger: behavior.menuTrigger ?? settings.menuTrigger,
+    autoSubmit: behavior.autoSubmit ?? settings.autoSubmit,
+    crossSiteFrames: behavior.crossSiteFrames ?? settings.crossSiteFrames,
+    httpAuth: behavior.httpAuth ?? settings.httpAuth,
+    takeOverPasskeys: behavior.takeOverPasskeys ?? settings.takeOverPasskeys,
+    askSave: behavior.askSave ?? settings.askSave,
+    askUpdate: behavior.askUpdate ?? settings.askUpdate,
+    saveTargets: behavior.saveTargets ?? [],
+    generator: behavior.generator ?? null,
+    vaults: behavior.vaults ?? null,
+    defaultMatch: behavior.match ?? settings.defaultMatch,
+  }
+}
+
+/** The parts of the settings that a configuration export carries. */
+export const exportableKeys = [
+  "menuTrigger",
+  "crossSiteFrames",
+  "autoSubmit",
+  "askSave",
+  "askUpdate",
+  "takeOverSaving",
+  "takeOverPasskeys",
+  "contextMenu",
+  "httpAuth",
+  "clipboardClearSeconds",
+  "defaultMatch",
+  "rules",
+  "sites",
+  "equivalentDomains",
+] as const satisfies readonly (keyof Settings)[]
+
+type ExportableKey = (typeof exportableKeys)[number]
+
+export type ExportedSettings = Pick<Settings, ExportableKey>
+
+const SETTINGS_FILE_FORMAT = "keyward-settings"
+
+/** The contents of a settings file for the given settings. */
+export function settingsFile(settings: Settings): {
+  format: string
+  settings: ExportedSettings
+} {
+  return {
+    format: SETTINGS_FILE_FORMAT,
+    settings: Object.fromEntries(
+      exportableKeys.map((key) => [key, settings[key]]),
+    ) as ExportedSettings,
+  }
+}
+
+function oneOf<T>(values: readonly T[]) {
+  return (value: unknown): value is T => values.includes(value as T)
+}
+
 /**
  * How a settings file's value for each exported setting is read: the value when it is one the
  * settings could hold, cleaned where needed, and undefined otherwise. Every exported setting
- * needs one, so an import cannot leave out what an export writes.
+ * needs one, so an import cannot leave out what an export writes. A file may hold the settings of
+ * any version, so the whole file is at hand as well.
  */
 const importers: {
-  [K in ExportableKey]: (value: unknown) => ExportedSettings[K] | undefined
+  [K in ExportableKey]: (
+    value: unknown,
+    file: Record<string, unknown>,
+  ) => ExportedSettings[K] | undefined
 } = {
-  menuTrigger: (value) => (oneOf(MENU_TRIGGERS)(value) ? value : undefined),
+  menuTrigger: (value) => (isMenuTrigger(value) ? value : undefined),
   crossSiteFrames: importBoolean,
   autoSubmit: importBoolean,
   askSave: importBoolean,
@@ -281,12 +336,14 @@ const importers: {
   clipboardClearSeconds: (value) =>
     value === null || oneOf(CLIPBOARD_CLEAR_SECONDS)(value) ? value : undefined,
   defaultMatch: (value) => (isMatchType(value) ? value : undefined),
-  siteRules: (value) =>
-    Array.isArray(value)
-      ? value.map(upgradeSiteRule).filter(isSiteRule)
+  rules: (value) => (Array.isArray(value) ? siteRulesFrom(value) : undefined),
+  // Files of versions before 1.5 name their sites by site rules of one site each.
+  sites: (value, file) =>
+    Array.isArray(value) || Array.isArray(file.siteRules)
+      ? sitesFrom(value, siteRulesFrom(file.rules), file)
       : undefined,
   equivalentDomains: (value) =>
-    Array.isArray(value) ? value.filter(isDomainGroup) : undefined,
+    Array.isArray(value) ? domainGroupsFrom(value) : undefined,
 }
 
 function importBoolean(value: unknown): boolean | undefined {
@@ -298,7 +355,7 @@ function importSetting<K extends ExportableKey>(
   input: Record<string, unknown>,
   result: Partial<ExportedSettings>,
 ): void {
-  const value = importers[key](input[key])
+  const value = importers[key](input[key], input)
   if (value !== undefined) result[key] = value
 }
 

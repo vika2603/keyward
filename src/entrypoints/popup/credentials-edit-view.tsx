@@ -8,13 +8,14 @@ import { SecretInput } from "@/components/keyward/secret-input"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
-import { generatePassword, getGeneratorOptions } from "@/lib/generator"
+import { generatePassword } from "@/lib/generator"
 import { t } from "@/lib/i18n"
 import {
   type LoginSummary,
   VaultError,
   type VaultInfo,
 } from "@/lib/providers/types"
+import { passwordOptionsFor } from "@/lib/settings"
 import { CodeKeyInput } from "./code-key-input"
 import { BackHeader } from "./header"
 
@@ -44,7 +45,9 @@ export function CredentialsEditView({
   const apple = vault.kind === "apple"
 
   const generate = async () => {
-    const generated = generatePassword(await getGeneratorOptions())
+    const generated = generatePassword(
+      await passwordOptionsFor(login.host ?? null),
+    )
     setPassword(generated)
     setRevealed(true)
     await callBackground("generator.record", {

@@ -1,49 +1,165 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
+import { defaultGeneratorOptions } from "./generator"
 import {
   defaultSettings,
   getSettings,
   importedSettings,
   MatchType,
+  passwordOptionsFor,
   type Settings,
-  type SiteRule,
   settingsFile,
-  upgradeSiteRule,
+  siteSettingsFor,
+  updateSettings,
 } from "./settings"
+import type { SiteEntry, SiteRule } from "./site-rules"
 
 beforeEach(() => fakeBrowser.reset())
 
-describe("site rules saved by earlier versions", () => {
-  const oldRule = {
+/** Rules as versions before 1.5 saved them: one site each, with one behavior. */
+const oldRules = [
+  {
     id: "r1",
     host: "example.com",
     match: MatchType.Host,
     backend: "bitwarden",
     behavior: "default",
-  }
+  },
+  {
+    id: "r2",
+    host: "^b\\.example$",
+    isRegex: true,
+    match: null,
+    provider: "all",
+    behavior: "noSave",
+  },
+  {
+    id: "r3",
+    host: "c.example",
+    match: null,
+    provider: "apple",
+    behavior: "disabled",
+    saveTargets: ["apple"],
+  },
+]
 
-  it("reads their backend field as the provider", async () => {
-    await fakeBrowser.storage.local.set({ settings: { siteRules: [oldRule] } })
-    const [rule] = (await getSettings()).siteRules
-    expect(rule).toMatchObject({ host: "example.com", provider: "bitwarden" })
-    expect(rule).not.toHaveProperty("backend")
+/**
+ * The sites `oldRules` name, in this version's form. The hosts also keep the offers to save and
+ * to update the general settings gave them, which the regular expression after them turns off.
+ */
+const upgradedSites: SiteEntry[] = [
+  {
+    site: "example.com",
+    rules: [],
+    behavior: {
+      vaults: ["bitwarden"],
+      match: MatchType.Host,
+      askSave: true,
+      askUpdate: true,
+    },
+  },
+  {
+    site: "/^b\\.example$/",
+    rules: [],
+    behavior: { askSave: false, askUpdate: false },
+  },
+  {
+    site: "c.example",
+    rules: [],
+    behavior: {
+      enabled: false,
+      vaults: ["apple"],
+      saveTargets: ["apple"],
+      askSave: true,
+      askUpdate: true,
+    },
+  },
+]
+
+describe("site rules saved by earlier versions", () => {
+  it("become sites setting their items themselves, a backend read as the vaults of its kind", async () => {
+    await fakeBrowser.storage.local.set({
+      settings: {
+        siteRules: oldRules,
+        equivalentDomains: [["example.com", "example.org"]],
+      },
+    })
+    const settings = await getSettings()
+    expect(settings.sites).toEqual(upgradedSites)
+    expect(settings.rules).toEqual([])
+    expect(settings.equivalentDomains).toEqual([["example.com", "example.org"]])
   })
 
-  it("leaves current rules and other values as they are", () => {
-    const rule = { ...oldRule, backend: undefined, provider: "apple" }
-    expect(upgradeSiteRule(rule)).toBe(rule)
-    expect(upgradeSiteRule(null)).toBeNull()
+  it("keep the general settings in force when they were saved", async () => {
+    await fakeBrowser.storage.local.set({
+      settings: { siteRules: oldRules, askSave: false, askUpdate: true },
+    })
+    const { sites } = await getSettings()
+    expect(sites[0]?.behavior).toMatchObject({
+      askSave: false,
+      askUpdate: true,
+    })
+  })
+
+  it("read the same each time, and are saved in this version's form with the next change", async () => {
+    await fakeBrowser.storage.local.set({ settings: { siteRules: oldRules } })
+    const first = await getSettings()
+    expect(await getSettings()).toEqual(first)
+    await updateSettings({ askSave: false })
+    const { settings } = await fakeBrowser.storage.local.get("settings")
+    expect(settings).not.toHaveProperty("siteRules")
+    expect(settings).toMatchObject({ sites: upgradedSites, rules: [] })
+  })
+})
+
+describe("siteSettingsFor", () => {
+  it("takes what the site and its rules set and the general settings for the rest", () => {
+    const settings: Settings = {
+      ...defaultSettings,
+      askUpdate: false,
+      rules: [
+        { id: "work", name: "Work", behavior: { vaults: ["bitwarden"] } },
+      ],
+      sites: [
+        { site: "example.com", rules: ["work"], behavior: {} },
+        ...upgradedSites.slice(1),
+      ],
+    }
+    expect(siteSettingsFor(settings, "www.example.com")).toMatchObject({
+      enabled: true,
+      askSave: true,
+      askUpdate: false,
+      vaults: ["bitwarden"],
+      defaultMatch: MatchType.Domain,
+      saveTargets: [],
+    })
+    expect(siteSettingsFor(settings, "b.example")).toMatchObject({
+      askSave: false,
+      askUpdate: false,
+      vaults: null,
+    })
+    expect(siteSettingsFor(settings, "c.example")).toMatchObject({
+      enabled: false,
+      saveTargets: ["apple"],
+    })
   })
 })
 
 describe("a settings file", () => {
   const rule: SiteRule = {
     id: "rule-1",
-    host: "example.com",
-    match: MatchType.Exact,
-    provider: "bitwarden",
-    behavior: "noSave",
+    name: "Work",
+    behavior: {
+      askSave: false,
+      match: MatchType.Exact,
+      vaults: ["bitwarden:work"],
+      saveTargets: ["bitwarden:work"],
+    },
   }
+  const sites: SiteEntry[] = [
+    { site: "example.com", rules: ["rule-1"], behavior: { autoSubmit: true } },
+    { site: "/^app-\\d+\\.example\\.com$/", rules: [], behavior: {} },
+  ]
   /** Every exported setting with a value other than its default, so a dropped one shows. */
   const changed: Settings = {
     ...defaultSettings,
@@ -57,7 +173,8 @@ describe("a settings file", () => {
     contextMenu: false,
     clipboardClearSeconds: 120,
     defaultMatch: MatchType.Host,
-    siteRules: [rule],
+    rules: [rule],
+    sites,
     equivalentDomains: [["example.com", "example.org"]],
   }
   const read = (file: unknown) =>
@@ -83,84 +200,90 @@ describe("a settings file", () => {
         askSave: "false",
         clipboardClearSeconds: 45,
         defaultMatch: 9,
-        siteRules: [
+        rules: [
           rule,
-          { ...rule, id: "rule-2", host: "https://a.example/" },
-          { ...rule, id: "rule-3", provider: "lastpass" },
-          { ...rule, id: "rule-4", behavior: "autofill" },
+          { ...rule, id: "rule-2", name: " " },
+          {
+            ...rule,
+            id: "rule-3",
+            behavior: { provider: "lastpass", menuTrigger: "click" },
+          },
+          { ...rule, name: "Same ID" },
         ],
-        equivalentDomains: [["example.com"], ["a.example", "B.example"]],
+        sites: [
+          ...sites,
+          { site: "https://a.example/", rules: [], behavior: {} },
+          { site: "b.example", rules: ["rule-1", "gone"], behavior: {} },
+          { site: "example.com", rules: [], behavior: { enabled: false } },
+        ],
+        equivalentDomains: [
+          ["only-one.example.com"],
+          ["a.example", "b.example"],
+        ],
       },
     })
     expect(imported).not.toHaveProperty("menuTrigger")
     expect(imported).not.toHaveProperty("askSave")
     expect(imported).not.toHaveProperty("clipboardClearSeconds")
     expect(imported).not.toHaveProperty("defaultMatch")
-    expect(imported?.siteRules).toEqual([rule])
-    expect(imported?.equivalentDomains).toEqual([])
+    // A rule keeps the items it holds valid values for.
+    expect(imported?.rules).toEqual([
+      rule,
+      { ...rule, id: "rule-3", behavior: { menuTrigger: "click" } },
+    ])
+    expect(imported?.sites).toEqual([
+      ...sites,
+      { site: "b.example", rules: ["rule-1"], behavior: {} },
+    ])
+    expect(imported?.equivalentDomains).toEqual([["a.example", "b.example"]])
   })
 
-  it("takes the rules an earlier version wrote", () => {
-    const { provider, ...rest } = rule
+  it("reads the site rules of a file of a version before 1.5 against the general settings it holds", () => {
     const imported = read({
       format: "keyward-settings",
-      settings: { siteRules: [{ ...rest, backend: provider }] },
+      settings: { siteRules: oldRules, askSave: false },
     })
-    expect(imported).toEqual({ siteRules: [rule] })
+    expect(imported?.sites?.[0]?.behavior).toMatchObject({
+      askSave: false,
+      askUpdate: true,
+    })
   })
 
-  it("takes valid regex site rules and drops invalid ones on import", () => {
-    const validRegex = {
-      ...rule,
-      id: "regex-1",
-      host: "^app-\\d+\\.example\\.com$",
-      isRegex: true,
-      saveTargets: ["bitwarden:work", "apple"],
-    }
-    const invalidTargets = {
-      ...rule,
-      id: "bad-targets",
-      host: "bad.example.com",
-      saveTargets: [""],
-    }
-    const invalidRegex = { ...rule, id: "regex-2", host: "(", isRegex: true }
-    const imported = read({
-      format: "keyward-settings",
-      settings: { siteRules: [validRegex, invalidTargets, invalidRegex] },
-    })
-    expect(imported?.siteRules).toEqual([validRegex])
-  })
-
-  it("takes valid glob and regex equivalent-domain groups and drops overly broad or invalid ones", () => {
+  it("takes the sites and equivalent domains a file of a version before 1.5 holds", () => {
     const imported = read({
       format: "keyward-settings",
       settings: {
+        siteRules: oldRules,
         equivalentDomains: [
           ["example.com", "/^app-\\d+\\.internal\\.net$/"],
-          ["*-staging.internal.net"],
           ["10.0.*.*"],
-          ["/^preview-[a-z]+\\.dev$/"],
           ["*"],
-          ["*.*"],
-          ["*.com"],
-          ["example.*"],
-          ["*.github.io"],
-          ["/(/"],
           ["only-one.example.com"],
         ],
       },
     })
-    expect(imported?.equivalentDomains).toEqual([
-      ["example.com", "/^app-\\d+\\.internal\\.net$/"],
-      ["*-staging.internal.net"],
-      ["10.0.*.*"],
-      ["/^preview-[a-z]+\\.dev$/"],
-    ])
+    expect(imported).toEqual({
+      sites: upgradedSites,
+      equivalentDomains: [
+        ["example.com", "/^app-\\d+\\.internal\\.net$/"],
+        ["10.0.*.*"],
+      ],
+    })
   })
+})
 
-  it("is refused when it is some other file", () => {
-    expect(read({ format: "other", settings: changed })).toBeNull()
-    expect(read({ format: "keyward-settings" })).toBeNull()
-    expect(read([])).toBeNull()
+describe("passwordOptionsFor", () => {
+  it("takes a site's password options over the generator's own", async () => {
+    const short = { ...defaultGeneratorOptions, length: 12, symbols: false }
+    await updateSettings({
+      sites: [
+        { site: "example.com", rules: [], behavior: { generator: short } },
+      ],
+    })
+    expect(await passwordOptionsFor("accounts.example.com")).toEqual(short)
+    expect(await passwordOptionsFor("other.example.org")).toEqual(
+      defaultGeneratorOptions,
+    )
+    expect(await passwordOptionsFor(null)).toEqual(defaultGeneratorOptions)
   })
 })

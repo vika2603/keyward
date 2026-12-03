@@ -39,6 +39,77 @@ export const generatorOptionsItem = storage.defineItem<
   Partial<GeneratorOptions>
 >("local:generatorOptions", { fallback: defaultGeneratorOptions })
 
+/** The longest symbol set kept; there are 32 printable ASCII symbols, which a set may repeat. */
+export const MAX_SYMBOL_SET_LENGTH = 100
+
+function isWholeNumberIn(
+  value: unknown,
+  min: number,
+  max: number,
+): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isInteger(value) &&
+    value >= min &&
+    value <= max
+  )
+}
+
+/**
+ * Whether a value from storage or a file is a complete set of password options, each within the
+ * range the generator offers, with at least one character type on.
+ */
+export function isPasswordOptions(value: unknown): value is GeneratorOptions {
+  if (typeof value !== "object" || value === null || Array.isArray(value))
+    return false
+  const options: Record<string, unknown> = Object.fromEntries(
+    Object.entries(value),
+  )
+  const flags = [
+    "upper",
+    "lower",
+    "digits",
+    "symbols",
+    "avoidAmbiguousCharacters",
+  ] as const
+  if (!flags.every((flag) => typeof options[flag] === "boolean")) return false
+  const hasCharacterType =
+    options.upper === true ||
+    options.lower === true ||
+    options.digits === true ||
+    options.symbols === true
+  return (
+    hasCharacterType &&
+    isWholeNumberIn(options.length, LENGTH_MIN, LENGTH_MAX) &&
+    typeof options.symbolSet === "string" &&
+    options.symbolSet.length <= MAX_SYMBOL_SET_LENGTH &&
+    isWholeNumberIn(options.minimumDigits, 0, MINIMUM_COUNT_MAX) &&
+    isWholeNumberIn(options.minimumSymbols, 0, MINIMUM_COUNT_MAX)
+  )
+}
+
+/**
+ * Password options as a site rule keeps them: the options alone, with the symbol set cut to the
+ * longest kept, or the defaults when they are out of range still. The generator's own options
+ * have no limit on the symbol set's length.
+ */
+export function keptPasswordOptions(
+  options: GeneratorOptions,
+): GeneratorOptions {
+  const kept: GeneratorOptions = {
+    length: options.length,
+    upper: options.upper,
+    lower: options.lower,
+    digits: options.digits,
+    symbols: options.symbols,
+    symbolSet: options.symbolSet.slice(0, MAX_SYMBOL_SET_LENGTH),
+    minimumDigits: options.minimumDigits,
+    minimumSymbols: options.minimumSymbols,
+    avoidAmbiguousCharacters: options.avoidAmbiguousCharacters,
+  }
+  return isPasswordOptions(kept) ? kept : defaultGeneratorOptions
+}
+
 /** The saved password options, with the default for each option the saved value lacks. */
 export async function getGeneratorOptions(): Promise<GeneratorOptions> {
   return {

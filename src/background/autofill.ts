@@ -1,11 +1,15 @@
 import { storage } from "wxt/utils/storage"
-import { generatePassword, getGeneratorOptions } from "@/lib/generator"
+import { generatePassword } from "@/lib/generator"
 import { resolveLanguage } from "@/lib/i18n/language"
-import { ruleForHost } from "@/lib/matching"
 import { fieldRulesFrom, passwordLimitsFor } from "@/lib/password-rules"
 import { VaultError } from "@/lib/providers/types"
 import { serialQueue } from "@/lib/serial-queue"
-import { getSettings, type Settings, type SiteBehavior } from "@/lib/settings"
+import {
+  getSettings,
+  passwordOptionsFor,
+  type Settings,
+  siteSettingsFor,
+} from "@/lib/settings"
 import { siteDomainOf } from "@/lib/site"
 import type { ContentConfig, ContentMessage, FieldInfo } from "./api"
 import { rememberFill } from "./filled-logins"
@@ -18,14 +22,16 @@ import {
   sendToDocument,
   sendToFrame,
 } from "./page"
-import { type Providers, vaultsForRule } from "./providers"
+import { type Providers, vaultsAllowed } from "./providers"
 import { rememberGenerated } from "./recent-generated"
 import { markRecent, recallSignIn, rememberUsername } from "./recent-usernames"
 
 /**
  * Whether a frame may show the field icon and receive logins, given its URL and the settings. A
- * frame of the page's own site counts as the page, as a sign-in form on another of its subdomains
- * does; logins are matched to the frame's own address either way.
+ * frame is off where Keyward is off for its own site or for the page that embeds it. A frame of
+ * the page's own site counts as the page, as a sign-in form on another of its subdomains does;
+ * whether a frame of another site does is up to the page's site rules. Logins are matched to the
+ * frame's own address either way.
  */
 async function frameAllowed(
   tabId: number,
@@ -33,13 +39,14 @@ async function frameAllowed(
   page: URL,
   settings: Settings,
 ): Promise<boolean> {
-  if (ruleForHost(settings.siteRules, page.hostname)?.behavior === "disabled")
-    return false
-  if (frameId === 0 || settings.crossSiteFrames) return true
+  if (!siteSettingsFor(settings, page.hostname).enabled) return false
+  if (frameId === 0) return true
   const top = await frameUrl(tabId, 0)
-  return (
-    top !== null && siteDomainOf(top.hostname) === siteDomainOf(page.hostname)
-  )
+  if (top === null) return settings.crossSiteFrames
+  const topSite = siteSettingsFor(settings, top.hostname)
+  if (!topSite.enabled) return false
+  if (siteDomainOf(top.hostname) === siteDomainOf(page.hostname)) return true
+  return topSite.crossSiteFrames
 }
 
 /** The frame's page, when the frame may show the field icon and receive logins; null otherwise. */
@@ -67,17 +74,6 @@ async function requireFillableDocument(
   return target
 }
 
-/** When the in-page menu opens: as the site's rule says, else as the settings say. */
-function menuTriggerFor(
-  behavior: SiteBehavior | undefined,
-  fallback: Settings["menuTrigger"],
-): Settings["menuTrigger"] {
-  if (behavior === "menuOnFocus") return "focus"
-  if (behavior === "menuOnClick") return "click"
-  if (behavior === "menuOff") return "off"
-  return fallback
-}
-
 export async function contentConfig(
   providers: Providers,
   tabId: number,
@@ -95,20 +91,19 @@ export async function contentConfig(
   }
   const page = await allowedPage(tabId, frameId, settings)
   if (!page) return off
-  const rule = ruleForHost(settings.siteRules, page.hostname)
-  const vaults = await providers.vaults()
-  if (!vaultsForRule(vaults, rule).length) return off
+  const site = siteSettingsFor(settings, page.hostname)
+  const vaults = vaultsAllowed(await providers.vaults(), site.vaults)
+  if (!vaults.length) return off
   const scanCodes = vaults.some(
     (vault) =>
       vault.status === "ready" &&
       Boolean(providers.providerOf(vault.id).codeSetup?.(vault.id, page)),
   )
-  const menuTrigger = menuTriggerFor(rule?.behavior, settings.menuTrigger)
+  const { menuTrigger } = site
   // A passkey request kept for the menu would wait for a menu that never opens.
-  const takeOverPasskeys = menuTrigger !== "off" && settings.takeOverPasskeys
+  const takeOverPasskeys = menuTrigger !== "off" && site.takeOverPasskeys
   const bitwardenPasskeys =
-    settings.takeOverPasskeys &&
-    vaults.some((vault) => vault.kind === "bitwarden")
+    site.takeOverPasskeys && vaults.some((vault) => vault.kind === "bitwarden")
   return {
     ...off,
     active: true,
@@ -198,7 +193,7 @@ export async function fillLogin(
     username: credential.username,
     password: credential.password,
     fields: credential.fields ?? [],
-    autoSubmit: settings.autoSubmit,
+    autoSubmit: siteSettingsFor(settings, page.hostname).autoSubmit,
   })
   const site = siteDomainOf(page.hostname)
   // A login submitted next is checked against this password, which Passwords cannot do itself.
@@ -265,8 +260,8 @@ export async function fillNewPassword(
 }
 
 /**
- * A generated password for the frame's new-password fields: the generator's options within what
- * the fields and the site allow, as the frame's content script reads the fields' rules.
+ * A generated password for the frame's new-password fields: the page's password options within
+ * what the fields and the site allow, as the frame's content script reads the fields' rules.
  */
 export async function passwordForFrame(
   tabId: number,
@@ -279,7 +274,10 @@ export async function passwordForFrame(
   const limits = page
     ? passwordLimitsFor(page.hostname, fieldRulesFrom(rules))
     : null
-  return generatePassword(await getGeneratorOptions(), limits)
+  return generatePassword(
+    await passwordOptionsFor(page?.hostname ?? null),
+    limits,
+  )
 }
 
 /**

@@ -1,6 +1,6 @@
 import { vaultsToOffer } from "@/lib/offered-vaults"
 import { VaultError } from "@/lib/providers/types"
-import { getSettings } from "@/lib/settings"
+import { getSettings, siteSettingsFor } from "@/lib/settings"
 import type { HttpAuthView } from "./api"
 import { webPage } from "./page"
 import { PopupPromptGate, type PopupPromptLifecycle } from "./popup-prompt"
@@ -110,7 +110,8 @@ export class HttpAuth implements PopupPromptLifecycle {
       return {}
     const page = webPage(challenge.url)
     if (!page || !isChallenger(page, challenge.challenger)) return {}
-    if (!(await getSettings()).httpAuth) return {}
+    const site = siteSettingsFor(await getSettings(), page.hostname)
+    if (!site.enabled || !site.httpAuth) return {}
     const answer = await this.gate.ask({
       requestId: challenge.requestId,
       tabId: challenge.tabId,
