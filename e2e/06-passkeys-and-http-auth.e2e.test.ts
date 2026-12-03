@@ -170,10 +170,7 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
       return cred ? cred.toJSON() : null
     })
 
-    // In headless Chrome, action.openPopup() succeeds silently without showing UI; opening
-    // popup.html claims the pending PasskeyView via popup.takeView just like a toolbar popup.
-    await page.waitForTimeout(300)
-    const createPopup = await extension.openExtensionPage("popup.html")
+    const createPopup = await extension.openRequestedPopup("passkey")
     await createPopup
       .getByText("Save passkey for localhost")
       .waitFor({ state: "visible", timeout: 10_000 })
@@ -199,8 +196,7 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
       return cred ? cred.toJSON() : null
     })
 
-    await page.waitForTimeout(300)
-    const getPopup = await extension.openExtensionPage("popup.html")
+    const getPopup = await extension.openRequestedPopup("passkey")
     await getPopup
       .getByText("Sign in to localhost")
       .waitFor({ state: "visible", timeout: 10_000 })
@@ -300,8 +296,7 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
       return cred ? cred.id : null
     }, toBase64Url(credentialId))
 
-    await page.waitForTimeout(300)
-    const popup = await extension.openExtensionPage("popup.html")
+    const popup = await extension.openRequestedPopup("passkey")
     await popup
       .getByRole("button", { name: /Choose in the system passkey dialog/ })
       .click()
@@ -381,8 +376,7 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
       waitUntil: "domcontentloaded",
     })
 
-    await page.waitForTimeout(300)
-    const authPopup = await extension.openExtensionPage("popup.html")
+    const authPopup = await extension.openRequestedPopup("httpAuth")
     await authPopup
       .getByText(/Sign in to localhost/)
       .waitFor({ state: "visible", timeout: 10_000 })
@@ -407,8 +401,7 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
       waitUntil: "domcontentloaded",
     })
 
-    await page.waitForTimeout(300)
-    const authPopup = await extension.openExtensionPage("popup.html")
+    const authPopup = await extension.openRequestedPopup("httpAuth")
     await authPopup
       .getByText(/Sign in to 127\.0\.0\.1/)
       .waitFor({ state: "visible", timeout: 10_000 })

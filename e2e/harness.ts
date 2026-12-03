@@ -7,6 +7,7 @@ import {
   type Page,
   type Worker,
 } from "playwright-core"
+import type { PopupView } from "@/background/api"
 import type { StoredAccount } from "@/lib/providers/bitwarden/account-store"
 import type { MockBitwardenServer } from "./mock-bitwarden"
 
@@ -14,6 +15,9 @@ const EXTENSION_DIR = path.resolve(import.meta.dirname, "../.output/chrome-mv3")
 
 /** Must exceed overlay-frame's SETTLE_MS (500ms) + IntersectionObserver delay (100ms). */
 export const OVERLAY_SETTLE_WAIT_MS = 850
+
+const POPUP_REQUEST_TIMEOUT_MS = 10_000
+const POPUP_REQUEST_POLL_MS = 50
 
 /**
  * Resolves a Chrome for Testing / Chromium binary for headless extension testing.
@@ -67,6 +71,7 @@ export interface ExtensionHarness {
   }) => Promise<string>
   clearStorage: (settings?: Record<string, unknown>) => Promise<void>
   openExtensionPage: (pagePath: string) => Promise<Page>
+  openRequestedPopup: (view: PopupView["name"]) => Promise<Page>
   close: () => Promise<void>
 }
 
@@ -79,10 +84,15 @@ interface ChromeStorageGlobal {
       }
       session: {
         clear(): Promise<void>
+        get(key: string): Promise<Record<string, unknown>>
         set(items: Record<string, unknown>): Promise<void>
       }
     }
   }
+}
+
+interface ChromeActionGlobal {
+  chrome: { action: { openPopup(): Promise<void> } }
 }
 
 /**
@@ -119,6 +129,13 @@ export async function launchExtension(): Promise<ExtensionHarness> {
   const extensionId = new URL(serviceWorker.url()).host
   const extensionUrl = (pagePath: string) =>
     `chrome-extension://${extensionId}/${pagePath.replace(/^\//, "")}`
+
+  // Headless Chrome opens the toolbar popup unseen, and a test opening popup.html in a tab closes
+  // it, which ends the prompt it shows. Tests open popup.html themselves, so it stays shut.
+  await serviceWorker.evaluate(() => {
+    const { action } = (globalThis as unknown as ChromeActionGlobal).chrome
+    action.openPopup = async () => {}
+  })
 
   const seedBitwarden: ExtensionHarness["seedBitwarden"] = async ({
     server,
@@ -182,7 +199,9 @@ export async function launchExtension(): Promise<ExtensionHarness> {
           "sources.changedAt": now,
         })
         if (isUnlocked) {
+          // The auto-lock alarm locks an unlocked account with no last use within a minute.
           await storage.session.set({
+            [`bitwarden.activity.${storedAccount.id}`]: now,
             [`bitwarden.session.${storedAccount.id}`]: {
               userKey: userKeyBase64,
               accessToken: "e2e-token",
@@ -234,6 +253,34 @@ export async function launchExtension(): Promise<ExtensionHarness> {
     return page
   }
 
+  /** The name of the view the background last asked the popup to open on, until a popup takes it. */
+  const requestedPopupView = () =>
+    serviceWorker.evaluate(async () => {
+      const storage = (globalThis as unknown as ChromeStorageGlobal).chrome
+        .storage
+      const view = (await storage.session.get("popup.view"))["popup.view"]
+      const hasName =
+        typeof view === "object" && view !== null && "name" in view
+      return hasName ? String(view.name) : null
+    })
+
+  /**
+   * Opens popup.html once the background has asked for the popup on `view`, as the toolbar popup
+   * would open then. The background asks only once its prompt is pending; popup.html opened
+   * sooner finds no prompt and shows the main view.
+   */
+  const openRequestedPopup: ExtensionHarness["openRequestedPopup"] = async (
+    view,
+  ) => {
+    const deadline = Date.now() + POPUP_REQUEST_TIMEOUT_MS
+    while ((await requestedPopupView()) !== view) {
+      if (Date.now() > deadline)
+        throw new Error(`The popup was not asked to open on the ${view} view`)
+      await new Promise((resolve) => setTimeout(resolve, POPUP_REQUEST_POLL_MS))
+    }
+    return openExtensionPage("popup.html")
+  }
+
   const close = async () => {
     await context.close().catch(() => {})
     fs.rmSync(profileDir, { recursive: true, force: true })
@@ -247,6 +294,7 @@ export async function launchExtension(): Promise<ExtensionHarness> {
     seedBitwarden,
     clearStorage,
     openExtensionPage,
+    openRequestedPopup,
     close,
   }
 }
