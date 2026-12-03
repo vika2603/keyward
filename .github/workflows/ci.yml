@@ -104,3 +104,14 @@ jobs:
 
       - name: Run full-plugin E2E test suite
         run: pnpm test:e2e
+        env:
+          KEYWARD_UI_SHOTS_DIR: ${{ runner.temp }}/ui-shots
+
+      - name: Upload UI screenshots for review
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: keyward-ui-screenshots
+          path: ${{ runner.temp }}/ui-shots
+          if-no-files-found: ignore
+          retention-days: 7

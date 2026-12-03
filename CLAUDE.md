@@ -31,6 +31,8 @@ mise run site-data         # Refresh Apple password-manager-resources rules
 
 Always run `pnpm check` and `pnpm build` (plus `pnpm test:e2e` for UI/autofill/passkey changes) before committing. Keep `store/listing.md` untouched unless explicitly editing store copy.
 
+E2E 07 walks the popup, settings, onboarding pages and in-page overlays in both languages and fails on visible layout faults (`e2e/layout-faults.ts`). With `KEYWARD_UI_SHOTS_DIR=<dir>` it also saves a screenshot of every view it checks; CI uploads them as the `keyward-ui-screenshots` artifact. It cannot judge wording, so read new copy in the screenshots.
+
 ## TypeScript & React Style Guide
 
 Keyward prioritizes clarity and maintainability over cleverness:

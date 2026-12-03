@@ -1,0 +1,555 @@
+import fs from "node:fs"
+import path from "node:path"
+import type { Frame, Page } from "playwright-core"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import * as common from "@/lib/i18n/messages/common"
+import * as optionsMessages from "@/lib/i18n/messages/options"
+import * as overlayMessages from "@/lib/i18n/messages/overlays"
+import * as popupMessages from "@/lib/i18n/messages/popup"
+import {
+  type ExtensionHarness,
+  launchExtension,
+  OVERLAY_SETTLE_WAIT_MS,
+} from "./harness"
+import { documentLayoutFaults } from "./layout-faults"
+import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
+import { startTestSite, type TestSiteServer } from "./test-site"
+
+/**
+ * Walks the popup, the settings pages, the onboarding pages and the in-page overlays in each
+ * language and theme, and fails on the layout faults `documentLayoutFaults` finds. With
+ * KEYWARD_UI_SHOTS_DIR set, it also saves a screenshot of every view it checks, for review.
+ */
+
+const SHOTS_DIR = process.env.KEYWARD_UI_SHOTS_DIR
+const WALK_TIMEOUT_MS = 240_000
+const POPUP_WIDTH = 380
+const POPUP_HEIGHT = 600
+
+const catalogs = {
+  en: {
+    ...common.en,
+    ...popupMessages.en,
+    ...overlayMessages.en,
+    ...optionsMessages.en,
+  },
+  "zh-CN": {
+    ...common.zhCN,
+    ...popupMessages.zhCN,
+    ...overlayMessages.zhCN,
+    ...optionsMessages.zhCN,
+  },
+}
+type MessageKey = keyof typeof catalogs.en
+type Language = keyof typeof catalogs
+
+interface ChromeWindowsGlobal {
+  chrome: {
+    windows: {
+      create(options: {
+        url: string
+        type: "popup"
+        width: number
+        height: number
+      }): Promise<unknown>
+    }
+  }
+}
+
+/** A message as a pattern that matches it with any value in its placeholders. */
+function messagePattern(message: string): RegExp {
+  const escaped = message.replace(/[.*+?^$()|[\]\\]/g, "\\$&")
+  return new RegExp(escaped.replace(/\{\w+\}/g, ".+"))
+}
+
+const LONG_HOST =
+  "a-very-long-subdomain-name-for-testing.internal-staging.example-company.co.uk"
+
+/** The vault the walk shows: logins with long names, a TOTP login, a favorite in a folder, a note. */
+function seedVault(bitwarden: MockBitwardenServer, origin: string) {
+  const encrypted = (text: string) => bitwarden.encrypt(text) ?? ""
+  const login = (
+    id: string,
+    name: string,
+    username: string,
+    password: string,
+    uri: string,
+    extra: Record<string, unknown> = {},
+  ) => ({
+    Id: id,
+    Type: 1,
+    Edit: true,
+    Favorite: false,
+    Reprompt: 0,
+    Name: encrypted(name),
+    Login: {
+      Username: encrypted(username),
+      Password: encrypted(password),
+      Uris: [{ Uri: encrypted(uri), Match: null }],
+      ...(extra.totp ? { Totp: encrypted(String(extra.totp)) } : {}),
+    },
+    ...(extra.folderId ? { FolderId: extra.folderId, Favorite: true } : {}),
+  })
+  bitwarden.reset({
+    folders: [{ Id: "folder-work", Name: encrypted("Work") }],
+    ciphers: [
+      login(
+        "login-portal",
+        "Team portal",
+        "alice@example.test",
+        "Correct-Horse-9-Battery",
+        origin,
+        { totp: "JBSWY3DPEHPK3PXP" },
+      ),
+      login(
+        "login-second",
+        "Second account",
+        "bob@example.test",
+        "password1",
+        origin,
+      ),
+      login(
+        "login-long",
+        "A very long login name for the internal staging environment portal of the company",
+        "a.very.long.username.for.testing.overflow@example-company.co.uk",
+        "Another-Long-Passw0rd!",
+        origin,
+      ),
+      login(
+        "login-github",
+        "GitHub",
+        "alice-gh",
+        "password1",
+        "https://github.com",
+        { folderId: "folder-work" },
+      ),
+      {
+        Id: "note-wifi",
+        Type: 2,
+        Edit: true,
+        Favorite: false,
+        Reprompt: 0,
+        Name: encrypted("Wi-Fi at home"),
+        Notes: encrypted("SSID: home\nPassword: hunter2"),
+        SecureNote: { Type: 0 },
+      },
+    ],
+  })
+}
+
+/** Site rules with every kind of site, a rule with a long name, and an equivalent domain group. */
+function siteSettings(language: Language) {
+  const ruleName =
+    language === "en"
+      ? "Work sites with a rather long rule name that wraps"
+      : "工作网站，名称较长的一条规则用来检查换行"
+  return {
+    rules: [
+      {
+        id: "rule-work",
+        name: ruleName,
+        behavior: {
+          autoSubmit: true,
+          askSave: false,
+          generator: {
+            length: 14,
+            upper: true,
+            lower: true,
+            digits: true,
+            symbols: false,
+            symbolSet: "!@#$%^*-_=+?",
+            minimumDigits: 1,
+            minimumSymbols: 0,
+            avoidAmbiguousCharacters: false,
+          },
+        },
+      },
+    ],
+    sites: [
+      { site: "corp.example.com", rules: ["rule-work"], behavior: {} },
+      {
+        site: LONG_HOST,
+        rules: ["rule-work"],
+        behavior: { askUpdate: false, crossSiteFrames: false, httpAuth: false },
+      },
+      {
+        site: "*-staging.example.net",
+        rules: [],
+        behavior: { enabled: false },
+      },
+      { site: "/^app-\\d+\\./", rules: [], behavior: { menuTrigger: "click" } },
+    ],
+    equivalentDomains: [["example.com", "example.net", LONG_HOST]],
+  }
+}
+
+describe("E2E 07 — UI layout in each language and theme", () => {
+  let bitwarden: MockBitwardenServer
+  let site: TestSiteServer
+
+  beforeAll(async () => {
+    bitwarden = await startMockBitwarden({ email: "me@example.test" })
+    site = await startTestSite()
+  })
+
+  afterAll(async () => {
+    await bitwarden?.close()
+    await site?.close()
+  })
+
+  it("finds each kind of layout fault it looks for, and none in clean boxes", async () => {
+    const extension = await launchExtension()
+    try {
+      const page = await extension.context.newPage()
+      await page.setViewportSize({ width: 400, height: 600 })
+      await page.setContent(`<!doctype html>
+        <body style="margin: 0">
+          <div style="width: 100px">Alongwordthathasnowheretowrapinthisbox</div>
+          <div style="width: 100px; overflow: hidden; white-space: nowrap">cut off at the edge of the box</div>
+          <div style="width: 100px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis">ends in an ellipsis</div>
+          <div style="width: 100px; border: 1px solid"><div style="width: 200px; height: 10px; background: gray"></div></div>
+          <div style="width: 100px; border: 1px solid">fits in its box</div>
+          <section style="width: 100px; overflow: hidden"><button style="width: 200px">Save</button></section>
+          <ul style="width: 100px; height: 40px; overflow-y: auto"><li style="width: 200px">wide row</li></ul>
+          <div class="overflow-x-auto" style="width: 100px; overflow-x: auto"><div style="width: 200px">wide table</div></div>
+          <p style="position: absolute; top: 400px; left: 360px; width: 100px">past the edge</p>
+          <p>Saved to {vault}</p>
+        </body>`)
+      const faults = await page.evaluate(documentLayoutFaults)
+      expect(faults).toEqual([
+        "the page scrolls sideways: 460px wide in a 400px window",
+        `text spills out of its box: <div> "Alongwordthathasnowheretowrapinthisbox"`,
+        `text is cut off without an ellipsis: <div> "cut off at the edge of the box"`,
+        `sticks out of <div> "": <div> ""`,
+        `cut off by <section> "Save": <button> "Save"`,
+        `a list scrolls sideways: <ul> "wide row"`,
+        `past the window's edge: <p> "past the edge"`,
+        `stray text "{vault}"`,
+      ])
+    } finally {
+      await extension.close()
+    }
+  })
+
+  for (const [language, theme] of [
+    ["en", "light"],
+    ["zh-CN", "dark"],
+  ] as const) {
+    it(
+      `lays out every view in ${language} with the ${theme} theme`,
+      async () => {
+        const faults = await walk(language, theme)
+        expect(faults).toEqual([])
+      },
+      WALK_TIMEOUT_MS,
+    )
+  }
+
+  async function walk(
+    language: Language,
+    theme: "light" | "dark",
+  ): Promise<string[]> {
+    const faults: string[] = []
+    const text = (key: MessageKey, params: Record<string, string> = {}) =>
+      Object.entries(params).reduce(
+        (message, [name, value]) => message.replace(`{${name}}`, value),
+        catalogs[language][key],
+      )
+    const shotsDir = SHOTS_DIR ? path.join(SHOTS_DIR, language) : null
+    if (shotsDir) fs.mkdirSync(shotsDir, { recursive: true })
+
+    /** Records the view's layout faults, and its screenshot when screenshots are kept. */
+    const check = async (page: Page, view: string, frame?: Frame) => {
+      await page.waitForTimeout(300)
+      const found = await (frame ?? page).evaluate(documentLayoutFaults)
+      faults.push(...found.map((fault) => `${view}: ${fault}`))
+      if (shotsDir)
+        await page.screenshot({ path: path.join(shotsDir, `${view}.png`) })
+    }
+
+    const extension: ExtensionHarness = await launchExtension()
+    extension.context.on("page", (opened) => {
+      opened.on("pageerror", (error) =>
+        faults.push(`page error on ${opened.url()}: ${error.message}`),
+      )
+    })
+    try {
+      seedVault(bitwarden, site.origin)
+      await extension.seedBitwarden({
+        server: bitwarden,
+        name: language === "en" ? "Personal" : "个人",
+        settings: { language, theme, ...siteSettings(language) },
+      })
+
+      await walkOverlays(extension, check, text)
+      await walkPopup(extension, check, text)
+      await walkSettings(extension, check, text, language)
+      for (const pagePath of ["welcome.html", "connect-passwords.html"]) {
+        const opened = await extension.openExtensionPage(pagePath)
+        await opened.setViewportSize({ width: 1100, height: 900 })
+        await opened.waitForTimeout(800)
+        await check(opened, pagePath.replace(".html", ""))
+        await opened.close()
+      }
+    } finally {
+      await extension.close()
+    }
+    return faults
+  }
+
+  type Check = (page: Page, view: string, frame?: Frame) => Promise<void>
+  type Text = (key: MessageKey, params?: Record<string, string>) => string
+
+  /** The frame of an in-page overlay once it has settled, found by its page's path. */
+  async function overlayFrame(page: Page, pagePath: string): Promise<Frame> {
+    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
+    const frame = page
+      .frames()
+      .find((candidate) => candidate.url().includes(pagePath))
+    if (!frame) throw new Error(`No ${pagePath} frame on ${page.url()}`)
+    return frame
+  }
+
+  async function walkOverlays(
+    extension: ExtensionHarness,
+    check: Check,
+    text: Text,
+  ) {
+    const page = await extension.context.newPage()
+    page.setDefaultTimeout(10_000)
+    await page.setViewportSize({ width: 1100, height: 760 })
+    const menu = page.frameLocator(`iframe[src*="inline-menu.html"]`)
+    const prompt = page.frameLocator(`iframe[src*="save-prompt.html"]`)
+
+    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    await page.locator("#username").click()
+    await menu.getByRole("menuitem").first().waitFor()
+    await check(
+      page,
+      "overlay-login-menu",
+      await overlayFrame(page, "inline-menu.html"),
+    )
+
+    await page.goto(`${site.origin}/signup`, { waitUntil: "networkidle" })
+    await page.locator("#signup-user").fill("new-person@example.test")
+    await page.locator("#new-pass").click()
+    const suggestion = menu
+      .getByRole("menuitem")
+      .filter({ hasText: text("overlay.menu.suggest") })
+    await suggestion.waitFor()
+    await check(
+      page,
+      "overlay-signup-suggestion",
+      await overlayFrame(page, "inline-menu.html"),
+    )
+    await suggestion.click()
+    await page.locator("#submit-signup").click()
+    await prompt.getByText(text("overlay.prompt.saveTitle")).waitFor()
+    await check(
+      page,
+      "overlay-save-prompt",
+      await overlayFrame(page, "save-prompt.html"),
+    )
+
+    // The popup lists the logins of the page that stays the active tab.
+    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+  }
+
+  async function walkPopup(
+    extension: ExtensionHarness,
+    check: Check,
+    text: Text,
+  ) {
+    const opened = extension.context.waitForEvent("page")
+    await extension.serviceWorker.evaluate(
+      async ({ url, width, height }) => {
+        const { windows } = (globalThis as unknown as ChromeWindowsGlobal)
+          .chrome
+        await windows.create({ url, type: "popup", width, height })
+      },
+      {
+        url: extension.extensionUrl("popup.html"),
+        width: POPUP_WIDTH,
+        height: POPUP_HEIGHT,
+      },
+    )
+    const popup = await opened
+    popup.setDefaultTimeout(10_000)
+    await popup.setViewportSize({ width: POPUP_WIDTH, height: POPUP_HEIGHT })
+    const back = () =>
+      popup
+        .getByRole("button", { name: text("popup.back") })
+        .first()
+        .click()
+    const search = popup.getByPlaceholder(text("popup.main.search")).first()
+
+    await popup.getByText("alice@example.test").first().waitFor()
+    await check(popup, "popup-main")
+
+    await popup
+      .getByRole("combobox", { name: text("popup.main.itemFilter") })
+      .click()
+    await popup.getByRole("option", { name: text("popup.main.all") }).click()
+    await popup
+      .getByRole("button", { name: text("popup.main.filter.toggle") })
+      .click()
+    await check(popup, "popup-all-items-filters")
+    await popup
+      .getByRole("button", { name: text("popup.main.filter.toggle") })
+      .click()
+
+    await search.fill("zzzz-no-match")
+    await check(popup, "popup-search-empty")
+    await search.fill("")
+
+    await popup.getByText("Team portal").first().click()
+    await popup
+      .getByRole("button", { name: text("popup.detail.edit") })
+      .waitFor()
+    await popup
+      .getByRole("button", { name: text("popup.detail.showPassword") })
+      .click()
+    await popup
+      .getByRole("button", { name: text("popup.detail.showCode") })
+      .click()
+    await check(popup, "popup-detail")
+    await popup.getByRole("button", { name: text("popup.detail.edit") }).click()
+    await popup.waitForTimeout(500)
+    await check(popup, "popup-edit")
+    await popup
+      .getByRole("button", { name: text("popup.edit.cancel") })
+      .first()
+      .click()
+    await popup.waitForTimeout(300)
+    await back()
+
+    await popup
+      .getByText(/A very long login name/)
+      .first()
+      .click()
+    await popup
+      .getByRole("button", { name: text("popup.detail.edit") })
+      .waitFor()
+    await check(popup, "popup-detail-long-names")
+    await back()
+
+    await popup.getByRole("button", { name: text("popup.main.add") }).click()
+    await popup.getByLabel(text("popup.add.site")).fill(LONG_HOST)
+    await popup
+      .getByRole("button", { name: text("popup.add.generate") })
+      .click()
+    await check(popup, "popup-add-login")
+    await popup.getByRole("tab", { name: text("popup.add.note") }).click()
+    await check(popup, "popup-add-note")
+    await back()
+
+    await popup
+      .getByRole("button", { name: text("popup.generator.title") })
+      .click()
+    await popup.getByTestId("generated-value").waitFor()
+    await check(popup, "popup-generator-password")
+    for (const [kind, view] of [
+      ["popup.generator.kind.passphrase", "popup-generator-passphrase"],
+      ["popup.generator.kind.username", "popup-generator-username"],
+    ] as const) {
+      await popup.getByRole("tab", { name: text(kind) }).click()
+      await check(popup, view)
+    }
+    await popup
+      .getByRole("button", { name: new RegExp(text("popup.history.title")) })
+      .first()
+      .click()
+    await check(popup, "popup-generator-history")
+    await back()
+    await popup.waitForTimeout(300)
+    if (await popup.getByTestId("generated-value").count()) await back()
+
+    await popup
+      .getByRole("button", { name: text("popup.security.title") })
+      .click()
+    await popup.waitForTimeout(2000)
+    await check(popup, "popup-security")
+    await back()
+
+    await popup
+      .getByRole("button", { name: text("popup.main.lockAll") })
+      .click()
+    await popup.waitForTimeout(800)
+    await check(popup, "popup-locked")
+    await popup.close()
+  }
+
+  async function walkSettings(
+    extension: ExtensionHarness,
+    check: Check,
+    text: Text,
+    language: Language,
+  ) {
+    const settings = await extension.openExtensionPage("options.html#vaults")
+    settings.setDefaultTimeout(10_000)
+    const open = async (hash: string) => {
+      await settings.goto(extension.extensionUrl(`options.html#${hash}`))
+      await settings.reload()
+      await settings.waitForTimeout(800)
+    }
+    for (const width of [1100, 700]) {
+      await settings.setViewportSize({ width, height: 900 })
+      for (const hash of ["vaults", "fill", "sites", "keys"]) {
+        await open(hash)
+        await check(settings, `options-${hash}-${width}`)
+      }
+    }
+    await settings.setViewportSize({ width: 1100, height: 900 })
+    await open("sites")
+
+    const lookup = settings.getByRole("textbox", {
+      name: text("options.sites.lookup.label"),
+    })
+    await lookup.fill(`https://login.${LONG_HOST}/`)
+    await settings
+      .getByRole("button", {
+        name: messagePattern(text("options.sites.lookup.showGeneral")),
+      })
+      .click()
+    await check(settings, "options-sites-lookup")
+    await lookup.fill("")
+
+    await settings
+      .getByRole("button", {
+        name: text("options.sites.sites.edit", { site: LONG_HOST }),
+      })
+      .click()
+    await settings.getByRole("dialog").waitFor()
+    await check(settings, "options-site-dialog")
+    await settings
+      .getByRole("dialog")
+      .getByRole("button", { name: text("options.sites.tags.add") })
+      .click()
+    await settings.getByRole("menu").waitFor()
+    await check(settings, "options-site-dialog-add-setting")
+    await settings.keyboard.press("Escape")
+    await settings.keyboard.press("Escape")
+    await settings.getByRole("dialog").waitFor({ state: "hidden" })
+
+    const ruleName = siteSettings(language).rules[0]?.name ?? ""
+    await settings
+      .getByRole("button", {
+        name: text("options.sites.rules.edit", { rule: ruleName }),
+      })
+      .click()
+    await settings.getByRole("dialog").waitFor()
+    await check(settings, "options-rule-dialog")
+    await settings.keyboard.press("Escape")
+    await settings.getByRole("dialog").waitFor({ state: "hidden" })
+
+    // A group of equivalent domains is edited in place, in its own row.
+    await settings
+      .getByRole("button", { name: text("options.sites.domains.edit") })
+      .click()
+    await settings
+      .getByPlaceholder(text("options.sites.domainDialog.placeholder"))
+      .waitFor()
+    await check(settings, "options-domains-editing")
+    await settings.close()
+  }
+})
