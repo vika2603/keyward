@@ -206,8 +206,44 @@ const MODAL_HTML = `<!doctype html>
   </body>
 </html>`
 
+/** A form with only a username and a password, which Keyward may submit after filling it. */
+const SIGN_IN_HTML = `<!doctype html>
+<html>
+  <head><meta charset="utf-8"><title>Keyward E2E Sign In</title></head>
+  <body>
+    <form id="sign-in-form">
+      <label for="sign-in-user">Username</label>
+      <input id="sign-in-user" name="username" type="email" autocomplete="username" />
+      <label for="sign-in-pass">Password</label>
+      <input id="sign-in-pass" name="password" type="password" autocomplete="current-password" />
+      <button id="submit-sign-in" type="submit">Sign in</button>
+    </form>
+    <p id="sign-in-status"></p>
+    <script>
+      document.getElementById("sign-in-form").addEventListener("submit", (event) => {
+        event.preventDefault()
+        document.getElementById("sign-in-status").textContent = "Submitted"
+      })
+    </script>
+  </body>
+</html>`
+
+/** The sign-in form in a frame from 127.0.0.1, another site than the page's localhost. */
+const FRAMED_SIGN_IN_HTML = `<!doctype html>
+<html>
+  <head><meta charset="utf-8"><title>Keyward E2E Framed Sign In</title></head>
+  <body>
+    <iframe id="sign-in-frame" title="Sign in" width="480" height="240"></iframe>
+    <script>
+      document.getElementById("sign-in-frame").src = "http://127.0.0.1:" + location.port + "/sign-in"
+    </script>
+  </body>
+</html>`
+
 const PAGES: Record<string, string> = {
   "/login": LOGIN_HTML,
+  "/sign-in": SIGN_IN_HTML,
+  "/framed-sign-in": FRAMED_SIGN_IN_HTML,
   "/signup": SIGNUP_HTML,
   "/change-password": CHANGE_PASSWORD_HTML,
   "/otp": OTP_HTML,
