@@ -218,8 +218,8 @@ function CrossVaultSection({
                   className={cn(
                     "shrink-0 rounded px-1.5 py-0.5 text-xs font-medium",
                     conflict.kind === "mismatch"
-                      ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
-                      : "bg-muted text-muted-foreground",
+                      ? "bg-amber-500/15 text-amber-800 dark:text-amber-400"
+                      : "bg-muted text-foreground/70",
                   )}
                 >
                   {conflict.kind === "mismatch"
