@@ -48,8 +48,8 @@ export function DomainChipContent({ entry }: { entry: string }) {
   if (regexPattern !== null) {
     return (
       <>
-        <span className="font-mono text-[11px]">{regexPattern}</span>
-        <span className="rounded bg-muted px-1 py-0.2 text-[10px] font-medium text-muted-foreground">
+        <span className="font-mono text-xs">{regexPattern}</span>
+        <span className="rounded bg-muted px-1 py-px text-xs font-medium text-foreground/70">
           {t("options.sites.rules.regexBadge")}
         </span>
       </>
@@ -58,8 +58,8 @@ export function DomainChipContent({ entry }: { entry: string }) {
   if (normalizeGlobHost(entry) !== null) {
     return (
       <>
-        <span className="font-mono text-[11px]">{entry}</span>
-        <span className="rounded bg-muted px-1 py-0.2 text-[10px] font-medium text-muted-foreground">
+        <span className="font-mono text-xs">{entry}</span>
+        <span className="rounded bg-muted px-1 py-px text-xs font-medium text-foreground/70">
           {t("options.sites.rules.globBadge")}
         </span>
       </>

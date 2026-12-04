@@ -117,7 +117,7 @@ export function SitesEditor({
               <span className="inline-flex min-w-0 items-center gap-1.5 break-all">
                 <DomainChipContent entry={site} />
                 {noteOf?.(site) && (
-                  <span className="text-[10px] font-normal text-muted-foreground">
+                  <span className="text-xs font-normal text-muted-foreground">
                     {noteOf(site)}
                   </span>
                 )}

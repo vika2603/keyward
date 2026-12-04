@@ -52,9 +52,7 @@ export function PasswordStrengthMeter({
           />
         ))}
       </div>
-      <span className="text-[11px] font-medium text-muted-foreground">
-        {label}
-      </span>
+      <span className="text-xs font-medium text-muted-foreground">{label}</span>
     </div>
   )
 }

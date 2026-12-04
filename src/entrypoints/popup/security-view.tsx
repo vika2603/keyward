@@ -216,7 +216,7 @@ function CrossVaultSection({
                 </div>
                 <span
                   className={cn(
-                    "shrink-0 rounded px-1.5 py-0.5 text-[10px] font-medium",
+                    "shrink-0 rounded px-1.5 py-0.5 text-xs font-medium",
                     conflict.kind === "mismatch"
                       ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
                       : "bg-muted text-muted-foreground",
@@ -245,7 +245,7 @@ function CrossVaultSection({
                         {vaultLabel(entry.vault)}
                       </span>
                       {timestamp !== undefined && (
-                        <span className="shrink-0 text-[11px] text-muted-foreground">
+                        <span className="shrink-0 text-xs text-muted-foreground">
                           {formatDate(timestamp)}
                         </span>
                       )}
@@ -320,7 +320,7 @@ export function SecurityView({
                 <span className="text-base font-semibold tabular-nums">
                   {report.weak.length}
                 </span>
-                <span className="text-[11px] text-muted-foreground">
+                <span className="text-xs text-muted-foreground">
                   {t("popup.security.weak")}
                 </span>
               </div>
@@ -329,7 +329,7 @@ export function SecurityView({
                 <span className="text-base font-semibold tabular-nums">
                   {report.reused.length}
                 </span>
-                <span className="text-[11px] text-muted-foreground">
+                <span className="text-xs text-muted-foreground">
                   {t("popup.security.reused")}
                 </span>
               </div>
@@ -338,7 +338,7 @@ export function SecurityView({
                 <span className="text-base font-semibold tabular-nums">
                   {report.insecureHttp.length}
                 </span>
-                <span className="text-[11px] text-muted-foreground">
+                <span className="text-xs text-muted-foreground">
                   {t("popup.security.insecureHttp")}
                 </span>
               </div>
@@ -347,7 +347,7 @@ export function SecurityView({
                 <span className="text-base font-semibold tabular-nums">
                   {conflictCount}
                 </span>
-                <span className="text-[11px] text-muted-foreground">
+                <span className="text-xs text-muted-foreground">
                   {t("popup.security.conflicts")}
                 </span>
               </div>

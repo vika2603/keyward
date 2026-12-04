@@ -106,7 +106,9 @@ export function KeysPage() {
                   <KbdGroup>
                     {keysOf(shortcut).map((key, index) => (
                       // biome-ignore lint/suspicious/noArrayIndexKey: keys of one shortcut keep their order.
-                      <Kbd key={index}>{key}</Kbd>
+                      <Kbd key={index} className="text-foreground/70">
+                        {key}
+                      </Kbd>
                     ))}
                   </KbdGroup>
                 ) : (
