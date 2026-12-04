@@ -210,7 +210,13 @@ export class HelperSession {
         { cmd: Cmd.Handshake, msg: challengeRequest(client) },
         { timeoutMs: HANDSHAKE_TIMEOUT_MS },
       )
-      this.pairing = { client, ...readChallenge(client, payloadOf(reply)) }
+      let challenge: Challenge
+      try {
+        challenge = readChallenge(client, payloadOf(reply))
+      } catch (error) {
+        throw pairingError(error)
+      }
+      this.pairing = { client, ...challenge }
       this.setState({ phase: "awaitingCode" })
     })
   }
@@ -243,7 +249,7 @@ export class HelperSession {
       } catch (error) {
         if (this.port.connected)
           this.setState({ phase: "unpaired", error: errorText(error) })
-        throw error
+        throw pairingError(error)
       }
     })
   }
@@ -374,4 +380,11 @@ export class HelperSession {
 
 function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+/** A pairing step's failure with a code: a reply from the helper that cannot be read fails the pairing. */
+function pairingError(error: unknown): VaultError {
+  return error instanceof VaultError
+    ? error
+    : new VaultError(errorText(error), "apple.protocol")
 }

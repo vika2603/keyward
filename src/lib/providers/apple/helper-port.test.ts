@@ -151,6 +151,20 @@ describe("HelperPort.request", () => {
     await expect(newer).resolves.toMatchObject({ answers: "newer" })
   })
 
+  it("reports a helper that does not answer or goes away as Passwords being unavailable", async () => {
+    vi.useFakeTimers()
+    const { helper, port } = openPort()
+    const unanswered = port.request({ cmd: listingCmd }, { timeoutMs: 1000 })
+    const timedOut = expect(unanswered).rejects.toMatchObject({
+      code: "apple.unavailable",
+    })
+    await vi.advanceTimersByTimeAsync(1000)
+    await timedOut
+    const waiting = port.request({ cmd: listingCmd }, { timeoutMs: 1000 })
+    helper.close("Native host has exited.")
+    await expect(waiting).rejects.toMatchObject({ code: "apple.unavailable" })
+  })
+
   it("takes a reply without a frame ID as the answer to the oldest request for it", async () => {
     const { helper, port } = openPort()
     const listing = port.request(

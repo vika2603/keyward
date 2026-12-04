@@ -213,7 +213,7 @@ describe("save prompt", () => {
     })
     fireEvent.click(screen.getByRole("button", { name: "Save" }))
 
-    await screen.findByText("Something went wrong: The home vault refused")
+    await screen.findByText("Something went wrong.")
     await waitFor(() =>
       expect(screen.queryByText("work@example.com")).toBeNull(),
     )

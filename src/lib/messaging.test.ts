@@ -1,6 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
-import { senderKind, serveRequests } from "./messaging"
+import { senderKind, sendRequest, serveRequests } from "./messaging"
 
 type Api = { "test.echo": { payload: { text: string }; result: string } }
 
@@ -81,6 +81,21 @@ describe("serveRequests", () => {
   it("leaves messages of other shapes to their own listeners", async () => {
     const replies = await deliver({ keywardOffscreen: 1, text: "copied" })
     expect(replies).toEqual([])
+  })
+})
+
+describe("sendRequest", () => {
+  beforeEach(() => fakeBrowser.reset())
+
+  it("reports a request the background stopped answering as interrupted", async () => {
+    vi.spyOn(fakeBrowser.runtime, "sendMessage").mockRejectedValueOnce(
+      new Error(
+        "A listener indicated an asynchronous response by returning true, but the message channel closed before a response was received",
+      ),
+    )
+    await expect(
+      sendRequest<Api, "test.echo">("test.echo", { text: "hello" }),
+    ).rejects.toMatchObject({ code: "interrupted" })
   })
 })
 

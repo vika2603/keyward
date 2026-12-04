@@ -86,6 +86,22 @@ describe("HelperSession problems", () => {
   })
 })
 
+describe("HelperSession.startPairing", () => {
+  it("fails the pairing with a code when the helper's reply cannot be read", async () => {
+    const fake = sessionWithFakeHelper()
+    fake.port.request.mockImplementation(
+      async (message: HelperMessage): Promise<HelperMessage> =>
+        message.cmd === Cmd.Hello
+          ? { cmd: Cmd.Hello, capabilities: {} }
+          : { cmd: Cmd.Handshake },
+    )
+    await fake.helper.setEnabled(true)
+    await expect(fake.helper.startPairing(false)).rejects.toMatchObject({
+      code: "apple.protocol",
+    })
+  })
+})
+
 describe("HelperSession.cancelPairing", () => {
   it("tells the helper to close its code window and forgets the attempt", async () => {
     const { helper, port } = await waitingForCode()

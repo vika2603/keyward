@@ -7,6 +7,8 @@ export type ErrorCode =
   | "forbidden"
   | "unsupported"
   | "noResponse"
+  /** The background stopped before it answered, so whether the request took effect is unknown. */
+  | "interrupted"
   | "internal"
   | "network"
   | "invalidInput"
@@ -25,6 +27,7 @@ export type ErrorCode =
   | "linkIneffective"
   | "insecureHttp"
   | "pageChanged"
+  | "clipboard"
   | "cancelled"
   | "overlay.closed"
   | `apple.${

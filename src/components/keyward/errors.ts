@@ -12,17 +12,18 @@ const SILENT_CODES: ReadonlySet<string> = new Set<SilentCode>([
 ])
 
 /**
- * Codes whose message is the error's own text: an unexpected failure, and a server error, which
- * the message quotes.
+ * Codes without a message of their own: an unexpected failure, which gets a general message, and a
+ * server error, which quotes what the server said, when it said anything.
  */
-type OwnTextCode = "internal" | "bitwarden.api"
+type GeneralCode = "internal" | "bitwarden.api"
 
-type MessagedCode = Exclude<ErrorCode, SilentCode | OwnTextCode>
+type MessagedCode = Exclude<ErrorCode, SilentCode | GeneralCode>
 
 const MESSAGES: Record<MessagedCode, MessageKey> = {
   forbidden: "error.forbidden",
   locked: "error.locked",
   network: "error.network",
+  interrupted: "error.interrupted",
   invalidInput: "error.invalidInput",
   invalidSite: "error.invalidSite",
   notFound: "error.notFound",
@@ -33,6 +34,7 @@ const MESSAGES: Record<MessagedCode, MessageKey> = {
   linkIneffective: "error.linkIneffective",
   insecureHttp: "error.insecureHttp",
   pageChanged: "error.pageChanged",
+  clipboard: "error.clipboard",
   noResponse: "error.unsupported",
   unsupported: "error.unsupported",
   noCode: "error.noCode",
@@ -73,17 +75,31 @@ function isMessagedCode(code: string): code is MessagedCode {
   return Object.hasOwn(MESSAGES, code)
 }
 
-/** A message for the user, or null when the error needs none. */
+/**
+ * A message for the user, or null when the error needs none. The only text of an error that shows
+ * is a message the Bitwarden server wrote for users; an unexpected error shows a general message
+ * and goes to the console.
+ */
 export function errorMessage(error: unknown): string | null {
   const code = errorCodeOf(error)
   const text = error instanceof Error ? error.message : String(error)
-  if (code === null) return t("error.other", { message: text })
-  if (SILENT_CODES.has(code)) return null
-  const translated = codeMessage(code)
-  if (translated !== null) return translated
   if (code === "bitwarden.api")
     return t("error.bitwarden.api", { message: text })
-  return t("error.other", { message: text })
+  const isExpected =
+    code !== null &&
+    (SILENT_CODES.has(code) || isMessagedCode(code) || code === "bitwarden.api")
+  if (!isExpected) console.warn("Keyward: an action failed", error)
+  return failureMessage(code)
+}
+
+/**
+ * The message of a failure known by its code alone; null when it needs none. A code without a
+ * message of its own, such as one from a newer background, gets the general message.
+ */
+export function failureMessage(code: string | null): string | null {
+  if (code === null) return t("error.internal")
+  if (SILENT_CODES.has(code)) return null
+  return codeMessage(code) ?? t("error.internal")
 }
 
 /**

@@ -144,9 +144,15 @@ export async function sendRequest<
   K extends keyof Api & string,
 >(type: K, payload: Api[K]["payload"]): Promise<Api[K]["result"]> {
   const envelope: Envelope = { keyward: 1, type, payload }
-  const reply = (await browser.runtime.sendMessage(envelope)) as
-    | Reply<Api[K]["result"]>
-    | undefined
+  let reply: Reply<Api[K]["result"]> | undefined
+  try {
+    reply = await browser.runtime.sendMessage(envelope)
+  } catch (error) {
+    // Chrome rejects the message when the background stops before it answers, as when its service
+    // worker is stopped during the request.
+    const reason = error instanceof Error ? error.message : String(error)
+    throw new RequestError(reason, "interrupted")
+  }
   if (!reply)
     throw new RequestError("No response from the background", "noResponse")
   if (!reply.ok) throw new RequestError(reply.error, reply.code)

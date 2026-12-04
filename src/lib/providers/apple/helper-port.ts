@@ -1,3 +1,4 @@
+import { VaultError } from "../types"
 import { Cmd } from "./protocol"
 
 /**
@@ -28,8 +29,19 @@ interface Waiter {
   timer: ReturnType<typeof setTimeout> | undefined
 }
 
-class HelperDisconnectedError extends Error {}
-class HelperTimeoutError extends Error {}
+/** The port to the helper closed or was never open, so Passwords cannot be reached. */
+class HelperDisconnectedError extends VaultError {
+  constructor(message: string) {
+    super(message, "apple.unavailable")
+  }
+}
+
+/** The helper did not answer in time, so Passwords cannot be reached. */
+class HelperTimeoutError extends VaultError {
+  constructor(message: string) {
+    super(message, "apple.unavailable")
+  }
+}
 
 /**
  * Why the browser could not reach the helper: no host manifest names Keyward's host yet, the one
@@ -187,7 +199,14 @@ export class HelperPort {
       throw new HelperDisconnectedError(
         "Apple Passwords helper is not connected",
       )
-    this.port.postMessage(message)
+    try {
+      this.port.postMessage(message)
+    } catch (error) {
+      // Chrome refuses a message to a port that closed before it reported the disconnect.
+      throw new HelperDisconnectedError(
+        error instanceof Error ? error.message : String(error),
+      )
+    }
   }
 
   request(

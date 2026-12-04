@@ -1,4 +1,5 @@
 import { clipboardWrite } from "@/lib/clipboard-message"
+import { VaultError } from "@/lib/providers/types"
 import { getSettings } from "@/lib/settings"
 
 const OFFSCREEN_PATH = "/offscreen.html"
@@ -32,7 +33,8 @@ async function write(text: string): Promise<void> {
   const reply = (await browser.runtime.sendMessage(clipboardWrite(text))) as
     | { ok: boolean }
     | undefined
-  if (!reply?.ok) throw new Error("Could not write to the clipboard")
+  if (!reply?.ok)
+    throw new VaultError("Could not write to the clipboard", "clipboard")
 }
 
 /** Copies text; a secret is overwritten after the time set in the settings. */
