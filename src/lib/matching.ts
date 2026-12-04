@@ -42,6 +42,20 @@ interface CompiledDomainGroup {
  */
 const compiledGroupsCache = new WeakMap<string[][], CompiledDomainGroup[]>()
 
+/**
+ * A group entry as a host regex or as the domain of its site; null for an empty entry or a
+ * wildcard pattern too broad to share logins, which match nothing.
+ */
+function compiledEntryOf(entry: string): RegExp | string | null {
+  if (!entry) return null
+  const pattern = parseRegexDomainEntry(entry)
+  if (pattern !== null) return new RegExp(pattern, "i")
+  const glob = normalizeSharingGlob(entry)
+  if (glob !== null) return compileGlobHost(glob)
+  if (normalizeGlobHost(entry) !== null) return null
+  return siteDomainOf(entry.toLowerCase())
+}
+
 /** A plain group entry may be any host of its site, such as www.example.com; `/.../` entries compile as host regexes. */
 function compiledGroupsOf(groups: string[][]): CompiledDomainGroup[] {
   let compiled = compiledGroupsCache.get(groups)
@@ -50,20 +64,9 @@ function compiledGroupsOf(groups: string[][]): CompiledDomainGroup[] {
       const domains: string[] = []
       const regexes: RegExp[] = []
       for (const raw of group) {
-        const trimmed = raw.trim()
-        if (!trimmed) continue
-        const pattern = parseRegexDomainEntry(trimmed)
-        if (pattern !== null) {
-          regexes.push(new RegExp(pattern, "i"))
-          continue
-        }
-        const glob = normalizeSharingGlob(trimmed)
-        if (glob !== null) {
-          regexes.push(compileGlobHost(glob))
-          continue
-        }
-        if (normalizeGlobHost(trimmed) !== null) continue
-        domains.push(siteDomainOf(trimmed.toLowerCase()))
+        const entry = compiledEntryOf(raw.trim())
+        if (entry instanceof RegExp) regexes.push(entry)
+        else if (entry !== null) domains.push(entry)
       }
       return { domains, regexes }
     })
