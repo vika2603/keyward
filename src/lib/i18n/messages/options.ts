@@ -286,7 +286,7 @@ export const en = {
   "options.vaults.migrate.done":
     "Done: {created} created, {updated} updated, {skipped} skipped, {failed} failed.",
   "options.vaults.migrate.doneMove":
-    "Done: {created} created, {updated} updated, {skipped} skipped, {failed} failed; {moved} originals deleted, {kept} not deleted.",
+    "Done: {created} created, {updated} updated, {skipped} skipped, {failed} failed; originals: {moved} deleted, {kept} not deleted.",
   "options.vaults.tools.needUnlocked":
     "Exporting a backup needs an unlocked Bitwarden account.",
   "options.vaults.tools.needTwoUnlocked":
@@ -703,7 +703,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.vaults.migrate.done":
     "迁移完成：新建 {created}、更新 {updated}、跳过 {skipped}、失败 {failed}。",
   "options.vaults.migrate.doneMove":
-    "迁移完成：新建 {created}、更新 {updated}、跳过 {skipped}、失败 {failed}；已删除原条目 {moved}、未能删除 {kept}。",
+    "迁移完成：新建 {created}、更新 {updated}、跳过 {skipped}、失败 {failed}；原条目：已删除 {moved}、未能删除 {kept}。",
   "options.vaults.tools.needUnlocked":
     "导出备份需要一个已解锁的 Bitwarden 账号。",
   "options.vaults.tools.needTwoUnlocked":

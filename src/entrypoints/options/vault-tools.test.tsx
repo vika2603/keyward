@@ -174,7 +174,7 @@ describe("vault tools", () => {
     const toast = await migrate(true)
 
     expect(toast.textContent).toContain(
-      "Done: 2 created, 0 updated, 0 skipped, 0 failed; 1 originals deleted, 1 not deleted.",
+      "Done: 2 created, 0 updated, 0 skipped, 0 failed; originals: 1 deleted, 1 not deleted.",
     )
     expect(marksFailure(toast)).toBe(true)
   })
