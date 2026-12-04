@@ -234,6 +234,23 @@ describe("VaultCache sync", () => {
     expect(logins.map((login) => login.id)).toEqual(["login-1"])
   })
 
+  it("leaves out the full sync when the revision check cannot reach the server", async () => {
+    const { accountId, vaultId, syncedAt, fetchMock } =
+      await seedSyncedAtRevision()
+    fetchMock.mockImplementation(async () => {
+      throw new TypeError("Failed to fetch")
+    })
+    const provider = new BitwardenProvider(async () => testVaultCrypto)
+
+    await provider.allItems(vaultId)
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    const requested = fetchMock.mock.calls.map(([url]) => new URL(url).pathname)
+    expect(requested).toEqual(["/api/accounts/revision-date"])
+    expect(await loadSyncedAt(accountId)).toBe(syncedAt)
+  })
+
   it("syncs all accounts at once, so a server that does not answer holds up no other", async () => {
     const slow = await seedUnlockedAccount({
       server: "https://slow.example.test",

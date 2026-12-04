@@ -14,7 +14,7 @@ import {
   touchAccount,
   updateSync,
 } from "./account-store"
-import { valueAt } from "./api"
+import { NetworkError, valueAt } from "./api"
 import type { VaultCrypto } from "./crypto"
 import {
   archivedCiphers,
@@ -199,8 +199,11 @@ export class VaultCache {
     let revisionDate: number | null = null
     try {
       revisionDate = await apiOf(account).revisionDate(token)
-    } catch {
-      // Older or custom servers may not implement /accounts/revision-date; fall back to full sync.
+    } catch (error) {
+      // A server that cannot be reached would not answer a full sync either.
+      if (error instanceof NetworkError) throw error
+      // Older or custom servers may not implement /accounts/revision-date, and they answer it
+      // with many different errors; fall back to full sync.
       await this.sync(accountId)
       return true
     }
