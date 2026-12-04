@@ -1025,6 +1025,53 @@ describe("moving the focus into the save prompt", () => {
     expect(posted).toContainEqual({ keywardOverlayFocus: "prompt-token" })
     expect(document.activeElement).toBe(iframe)
   })
+
+  /** Shows the prompt; `focus` then moves the focus into it, as the shortcut does. */
+  async function showPrompt(
+    page: Awaited<ReturnType<typeof startContentScript>>,
+  ): Promise<{ focus: () => Promise<void> }> {
+    await page.send({ type: "prompt.show", token: "prompt-token" })
+    const iframe = document.querySelector("iframe")
+    if (!iframe?.contentWindow) throw new Error("No prompt iframe")
+    vi.spyOn(iframe.contentWindow, "postMessage").mockImplementation(() => {})
+    iframe.dispatchEvent(new Event("load"))
+    await page.send({ type: "prompt.resize", height: 240 })
+    return {
+      focus: async () => {
+        await page.send({ type: "prompt.focus" })
+        expect(document.activeElement).toBe(iframe)
+      },
+    }
+  }
+
+  it("gives the focus back to the page's field once the prompt that holds it closes", async () => {
+    document.body.innerHTML = SIGN_IN
+    const page = await startContentScript()
+    ctx = page.ctx
+    input("[name=username]").focus()
+    const prompt = await showPrompt(page)
+    const password = input("[name=password]")
+    password.focus()
+    await prompt.focus()
+
+    await page.send({ type: "prompt.close" })
+    expect(document.activeElement).toBe(password)
+  })
+
+  it("leaves the focus alone when the field it came from has left the page", async () => {
+    document.body.innerHTML = SIGN_IN
+    const page = await startContentScript()
+    ctx = page.ctx
+    const password = input("[name=password]")
+    password.focus()
+    const prompt = await showPrompt(page)
+    await prompt.focus()
+    password.remove()
+
+    await page.send({ type: "prompt.close" })
+    expect(document.querySelector("iframe")).toBeNull()
+    expect(document.activeElement).not.toBe(password)
+  })
 })
 
 describe("opening the menu for a field the page focused itself", () => {

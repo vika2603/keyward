@@ -574,6 +574,8 @@ export class InlineMenu {
 /** The prompt to save or update a login, at the top right of the top frame. */
 export class SavePrompt {
   private readonly overlay: Overlay
+  /** The page's element that last held the focus while the prompt was open. */
+  private pageFocus: HTMLElement | SVGElement | null = null
 
   constructor(
     ctx: ContentScriptContext,
@@ -587,11 +589,23 @@ export class SavePrompt {
       scheme,
       language,
     )
+    ctx.addEventListener(
+      window,
+      "focusin",
+      (event) => {
+        if (!this.overlay.iframe) return
+        const target = eventOrigin(event)
+        if (target instanceof Node && this.owns(target)) return
+        this.pageFocus = focusableOrNull(target)
+      },
+      { capture: true },
+    )
   }
 
   show(token: string): void {
     this.overlay.show(token)
     this.overlay.placeTopRight()
+    this.pageFocus = focusableOrNull(deepActiveElement())
   }
 
   /** Moves the focus into the prompt, if one is open. */
@@ -607,7 +621,28 @@ export class SavePrompt {
     this.overlay.resize(height)
   }
 
+  /**
+   * Closes the prompt. When it holds the focus, the focus goes back to the page's element that last
+   * had it, if that is still in the page, so that the keyboard carries on from there; focus the
+   * user has put elsewhere stays where it is.
+   */
   close(): void {
+    const iframe = this.overlay.iframe
+    const returnTo = this.pageFocus
+    this.pageFocus = null
+    const holdsFocus = iframe !== null && document.activeElement === iframe
+    if (holdsFocus && returnTo?.isConnected)
+      returnTo.focus({ preventScroll: true })
     this.overlay.hide()
   }
+}
+
+/** The element to give the focus back to, if it is one; the body holds no place in the page. */
+function focusableOrNull(
+  target: EventTarget | null,
+): HTMLElement | SVGElement | null {
+  const isElement =
+    target instanceof HTMLElement || target instanceof SVGElement
+  if (!isElement || target === document.body) return null
+  return target
 }
