@@ -62,39 +62,21 @@ function compareCanonicalKeys(first: Uint8Array, second: Uint8Array): number {
   return 0
 }
 
-function encodeInto(output: number[], value: CborValue): void {
-  if (value === null) {
-    output.push(0xf6)
-    return
-  }
-  if (typeof value === "boolean") {
-    output.push(value ? 0xf5 : 0xf4)
-    return
-  }
-  if (typeof value === "number") {
-    if (!Number.isSafeInteger(value))
-      throw new Error(`CBOR only supports safe integers, got ${value}`)
-    if (value >= 0) writeHead(output, 0, value)
-    else writeHead(output, 1, -1 - value)
-    return
-  }
-  if (typeof value === "string") {
-    const encoded = textEncoder.encode(value)
-    writeHead(output, 3, encoded.length)
-    for (const byte of encoded) output.push(byte)
-    return
-  }
-  if (value instanceof Uint8Array) {
-    writeHead(output, 2, value.length)
-    for (const byte of value) output.push(byte)
-    return
-  }
-  if (Array.isArray(value)) {
-    writeHead(output, 4, value.length)
-    for (const item of value) encodeInto(output, item)
-    return
-  }
+function pushBytes(output: number[], bytes: Uint8Array): void {
+  for (const byte of bytes) output.push(byte)
+}
 
+function encodeInteger(output: number[], value: number): void {
+  if (!Number.isSafeInteger(value))
+    throw new Error(`CBOR only supports safe integers, got ${value}`)
+  if (value >= 0) writeHead(output, 0, value)
+  else writeHead(output, 1, -1 - value)
+}
+
+function encodeMap(
+  output: number[],
+  value: Map<number | string, CborValue> | { [key: string]: CborValue },
+): void {
   const encodedEntries: [Uint8Array, CborValue][] =
     value instanceof Map
       ? Array.from(value.entries(), ([key, entryValue]) => [
@@ -111,9 +93,41 @@ function encodeInto(output: number[], value: CborValue): void {
 
   writeHead(output, 5, encodedEntries.length)
   for (const [encodedKey, entryValue] of encodedEntries) {
-    for (const byte of encodedKey) output.push(byte)
+    pushBytes(output, encodedKey)
     encodeInto(output, entryValue)
   }
+}
+
+function encodeInto(output: number[], value: CborValue): void {
+  if (value === null) {
+    output.push(0xf6)
+    return
+  }
+  if (typeof value === "boolean") {
+    output.push(value ? 0xf5 : 0xf4)
+    return
+  }
+  if (typeof value === "number") {
+    encodeInteger(output, value)
+    return
+  }
+  if (typeof value === "string") {
+    const encoded = textEncoder.encode(value)
+    writeHead(output, 3, encoded.length)
+    pushBytes(output, encoded)
+    return
+  }
+  if (value instanceof Uint8Array) {
+    writeHead(output, 2, value.length)
+    pushBytes(output, value)
+    return
+  }
+  if (Array.isArray(value)) {
+    writeHead(output, 4, value.length)
+    for (const item of value) encodeInto(output, item)
+    return
+  }
+  encodeMap(output, value)
 }
 
 export function cborEncode(value: CborValue): Uint8Array {

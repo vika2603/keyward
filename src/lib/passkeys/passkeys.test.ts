@@ -50,6 +50,24 @@ describe("CBOR encoder/decoder", () => {
       -1000,
     ])
   })
+
+  it("orders map keys canonically and refuses numbers that are not safe integers", () => {
+    const encoded = cborEncode(
+      new Map<number | string, number>([
+        ["aa", 0],
+        ["b", 0],
+        ["a", 0],
+        [-1, 0],
+        [10, 0],
+      ]),
+    )
+    expect([...encoded]).toEqual([
+      0xa5, 0x0a, 0x00, 0x20, 0x00, 0x61, 0x61, 0x00, 0x61, 0x62, 0x00, 0x62,
+      0x61, 0x61, 0x00,
+    ])
+    expect(() => cborEncode(1.5)).toThrow()
+    expect(() => cborEncode(2 ** 53)).toThrow()
+  })
 })
 
 describe("RP ID validation", () => {
