@@ -151,10 +151,10 @@ function mayHoldFields(node: Node, inputHosts: readonly Element[]): boolean {
  * Keeps the page's login, new-password and code fields up to date while the page changes. Only
  * changes that reach fields, forms, style sheets, shadow hosts or the text that classifies the
  * fields scan the page again, so a page that keeps changing elsewhere, as with a clock or a feed,
- * costs no scans. A page can also show a hidden form through changes no mutation reports, such as
- * a sibling's class, a checked box or a media query, so the few hidden inputs that would start a
- * login are watched for getting a box. Discovered shadow roots are observed directly; custom
- * elements still awaiting shadow-root hydration are polled with bounded exponential backoff
+ * costs no scans. A page can also show a hidden form through changes that do not reach its fields,
+ * such as a sibling's class, a checked box or a media query, so the few hidden inputs that would
+ * start a login are watched for getting a box. Discovered shadow roots are observed directly;
+ * custom elements still awaiting shadow-root hydration are polled with bounded exponential backoff
  * instead of an unbounded interval.
  */
 export class FieldTracker {
