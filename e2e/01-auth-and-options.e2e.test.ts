@@ -129,7 +129,7 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
       .getByRole("button", { name: "Sign out" })
       .click()
     await options
-      .getByText("Not signed in.")
+      .getByRole("button", { name: "Sign in", exact: true })
       .waitFor({ state: "visible", timeout: 10_000 })
     await options.close()
   })

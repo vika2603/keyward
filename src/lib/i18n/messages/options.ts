@@ -13,18 +13,17 @@ export const en = {
   "options.vaults.description":
     "Items in the popup and the in-page menu come from the vaults connected here.",
   "options.vaults.apple.description":
-    "The connection isn't kept for long. When needed, enter the six-digit code shown on your Mac in the popup.",
+    "A pairing with the six-digit code your Mac shows isn't kept for long.",
   "options.vaults.apple.toggle": "Use Passwords",
-  "options.vaults.apple.notSetUp":
-    "Not set up for this browser yet. Set it up once, then turn it on.",
+  "options.vaults.apple.notSetUp": "Not set up for this browser yet.",
   "options.vaults.apple.setUp": "Set up",
   "options.vaults.apple.removal.title": "Remove the setup",
   "options.vaults.apple.removal.description":
-    "Run this command in Terminal. Keyward can then no longer reach Passwords.",
+    "Running this command in Terminal stops Keyward from reaching Passwords.",
   "options.vaults.bitwarden.signedInDescription":
-    "You can sign in to several accounts at once, and their items are shown together. When locked, unlock each account with its master password in the popup.",
+    "Items from all signed-in accounts show together.",
   "options.vaults.bitwarden.signedOutDescription":
-    "Not signed in. Works with the official service and self-hosted servers, and you can sign in to several accounts at once.",
+    "Works with the official service and self-hosted servers, with several accounts at once.",
   "options.vaults.bitwarden.addAccount": "Add account",
   "options.vaults.bitwarden.signIn": "Sign in",
   "options.vaults.bitwarden.signOut": "Sign out",
@@ -35,20 +34,20 @@ export const en = {
   "options.vaults.bitwarden.syncedAt": "Synced {time}",
   "options.vaults.bitwarden.renameTitle": "Account name",
   "options.vaults.bitwarden.renameDescription":
-    "The popup and menus show this name instead of the email address. Leave it empty to show the email address.",
+    "The popup and menus show this name, or the email address when it's empty.",
   "options.vaults.bitwarden.nameLabel": "Name",
   "options.vaults.bitwarden.cancel": "Cancel",
   "options.vaults.bitwarden.save": "Save",
   "options.vaults.bitwarden.signOutConfirm":
-    "Sign out of {email}? You'll need your master password and two-step login code to sign in again.",
+    "Signing in to {email} again needs the master password and two-step login code.",
   "options.vaults.autoLock.name": "Auto-lock",
   "options.vaults.autoLock.description":
-    "Lock when the extension hasn't been used for this long; you'll then need your master password again. You also need to unlock again after quitting the browser.",
+    "Lock Bitwarden after this long without use, and whenever the browser quits.",
   "options.vaults.autoLock.label": "Auto-lock timeout",
   "options.vaults.autoLock.onQuit": "When the browser quits",
   "options.vaults.lockOnSystemLock.name": "Lock with the computer",
   "options.vaults.lockOnSystemLock.description":
-    "Lock Bitwarden accounts when the computer's screen locks. Passwords stays paired; it asks for Touch ID before each password anyway.",
+    "Lock Bitwarden accounts when the computer's screen locks, while Passwords stays paired.",
   "options.vaults.lockOnSystemLock.descriptionWithoutPasswords":
     "Lock Bitwarden accounts when the computer's screen locks.",
   "options.vaults.saveTarget.title": "Save location",
@@ -58,54 +57,54 @@ export const en = {
 
   "options.fill.title": "Fill and save",
   "options.fill.description":
-    "Applies to all sites. You can override it per site in site rules.",
+    "Applies to all sites unless a site rule overrides it.",
   "options.fill.menu.title": "In-page menu",
   "options.fill.menuTrigger.name": "When to show the menu",
   "options.fill.menuTrigger.description":
-    "The icon appears in the fields of login and sign-up forms. If you choose On icon click, the menu won't pop up by itself and cover the page. If you choose Off, fields get no icon, and you fill from the toolbar button, the keyboard shortcut or the right-click menu.",
+    "Fields in login and sign-up forms show Keyward's icon unless this is Off.",
   "options.fill.menuTrigger.click": "On icon click",
   "options.fill.menuTrigger.focus": "On field focus",
   "options.fill.menuTrigger.off": "Off",
   "options.fill.crossSiteFrames.name": "Show in frames from other sites",
   "options.fill.crossSiteFrames.description":
-    "Also offer logins in a login form another site embeds, matched to that site. Frames of the page's own site, such as Apple's sign-in, always get them.",
+    "Also offer logins in login forms that another site embeds, matched to that site.",
   "options.fill.contextMenu.name": "Right-click menu",
   "options.fill.contextMenu.description":
     "Fill the page's logins, copy their usernames, passwords and verification codes, or generate a password from the browser's right-click menu.",
   "options.fill.takeOverPasskeys.name": "Offer passkeys in the menu",
   "options.fill.takeOverPasskeys.description":
-    "When a site offers passkey sign-in, Chrome's passkey list under the field is replaced by \"Sign in with a passkey\" in the menu, which opens Chrome's passkey dialog.",
+    "Replace Chrome's passkey list under the field with \"Sign in with a passkey\" in Keyward's menu.",
   "options.fill.httpAuth.name": "Sign in through the browser's dialog",
   "options.fill.httpAuth.description":
-    "When a site, such as a router's admin page, asks for a login in the browser's own sign-in dialog, Keyward's popup asks instead: choose a saved login or enter one.",
+    "Sign in with Keyward's popup instead of the browser's own sign-in dialog, such as on a router's admin page.",
   "options.fill.autofill.title": "Autofill",
   "options.fill.autoSubmit.name": "Submit after filling",
   "options.fill.autoSubmit.description":
-    "Submit the login form after filling in the username and password. Works only with regular forms that have a submit button.",
+    "Submit the login form after filling in the username and password, if it has a submit button.",
   "options.fill.save.title": "Saving",
   "options.fill.askSave.name": "Ask to save new logins",
   "options.fill.askSave.description":
-    "Show a save prompt after a login or sign-up form is submitted. Submissions on some sites may not be detected.",
+    "Show a save prompt after a login or sign-up form is submitted.",
   "options.fill.askUpdate.name": "Ask to update changed passwords",
   "options.fill.askUpdate.description":
     "Show an update prompt when the submitted password differs from the saved one.",
   "options.fill.takeOverSaving.name": "Take over the browser's password saving",
   "options.fill.takeOverSaving.description":
-    "Turn off the browser's own offer to save passwords, so only Keyward asks. The browser's settings show that Keyward controls this.",
+    "Turn off the browser's own offer to save passwords, so only Keyward asks.",
   "options.fill.takeOverSaving.otherExtension":
-    "Another extension, such as iCloud Passwords, controls this setting, so it has no effect. Turn that extension off for Keyward to take over.",
+    "Another extension, such as iCloud Passwords, controls this setting, so it has no effect.",
   "options.fill.takeOverSaving.policy":
     "This browser does not let extensions change this setting.",
   "options.fill.clipboard.title": "Clipboard",
   "options.fill.clipboardClear.name": "Clear clipboard automatically",
   "options.fill.clipboardClear.description":
-    "After you copy a password, the clipboard is overwritten with empty content once this time has passed. History kept by the system or clipboard tools isn't affected.",
+    "Clear the clipboard this long after a password is copied, but not the history kept by the system or clipboard tools.",
   "options.fill.clipboardClear.label": "Time before clearing the clipboard",
   "options.fill.clipboardClear.never": "Never",
 
   "options.sites.title": "Site rules",
   "options.sites.description":
-    "Set what Keyward does on each site. A rule is a set of settings any number of sites can take on.",
+    "Set what Keyward does on each site, directly or through rules that several sites share.",
   "options.sites.match.domain": "Base domain",
   "options.sites.match.host": "Host",
   "options.sites.match.startsWith": "Starts with",
@@ -115,13 +114,13 @@ export const en = {
   "options.sites.match.default": "Default",
   "options.sites.defaultMatch.name": "Default match detection",
   "options.sites.defaultMatch.description":
-    "Applies to Bitwarden items. Matching for Passwords is decided by the system.",
+    "Applies to Bitwarden items, while the system matches Passwords items.",
   "options.sites.lookup.title": "Look up a site",
   "options.sites.lookup.label": "Web address",
   "options.sites.lookup.placeholder": "github.com or https://github.com/login",
   "options.sites.lookup.invalid": "Enter a web address.",
   "options.sites.lookup.none":
-    "No site here covers {host}; the general settings apply.",
+    "No site here covers {host}, so the general settings apply.",
   "options.sites.lookup.general": "General setting",
   "options.sites.lookup.showGeneral":
     "{count} more items follow the general settings",
@@ -229,7 +228,7 @@ export const en = {
   "options.sites.domains.add": "Add group",
   "options.sites.domains.separator": ", ",
   "options.sites.domains.description":
-    "Domains in the same group share items. Saving a new login still uses the page's own domain.",
+    "Domains in a group share items, while a new login is saved under the page's own domain.",
   "options.sites.domains.delete": "Delete this group of equivalent domains",
   "options.sites.domains.edit": "Edit this group of equivalent domains",
   "options.sites.domains.editChip": "Click to edit",
@@ -253,7 +252,7 @@ export const en = {
   "options.vaults.tools.title": "Backup and migration",
   "options.vaults.backup.name": "Encrypted offline backup",
   "options.vaults.backup.description":
-    "Export an unlocked Bitwarden vault encrypted with PBKDF2 and AES-256-GCM. No plaintext touches disk.",
+    "Export an unlocked Bitwarden vault encrypted with PBKDF2 and AES-256-GCM, without writing plaintext to disk.",
   "options.vaults.backup.export": "Export backup",
   "options.vaults.backup.verify": "Verify backup",
   "options.vaults.backup.dialogTitle": "Export encrypted backup",
@@ -303,7 +302,7 @@ export const en = {
   "options.keys.shortcuts.title": "Keyboard shortcuts",
   "options.keys.shortcuts.change": "Change in browser",
   "options.keys.shortcuts.description":
-    "Keyboard shortcuts are managed by the browser. The keys currently in effect are shown here.",
+    "The browser manages these shortcuts, and the keys in effect are shown here.",
   "options.keys.shortcuts.notSet": "Not set",
   "options.keys.command.openPopup": "Open popup",
   "options.keys.command.fillFirst":
@@ -318,7 +317,7 @@ export const en = {
   "options.keys.theme.dark": "Dark",
   "options.keys.density.name": "List density",
   "options.keys.density.description":
-    "In compact mode, the account name and the site (for Bitwarden, the item name) share one line, so more items fit on screen.",
+    "Compact puts the account name and the site (for Bitwarden, the item name) on one line.",
   "options.keys.density.standard": "Standard",
   "options.keys.density.compact": "Compact",
   "options.keys.loginCountBadge.name": "Login count on the toolbar icon",
@@ -331,7 +330,7 @@ export const en = {
   "options.keys.file.title": "Settings file",
   "options.keys.export.name": "Export settings",
   "options.keys.export.description":
-    "Export site rules and fill options as a JSON file. No passwords are included.",
+    "Export site rules and fill options as a JSON file, without any passwords.",
   "options.keys.export.button": "Export",
   "options.keys.import.name": "Import settings",
   "options.keys.import.description":
@@ -350,17 +349,16 @@ export const en = {
     "To open Terminal, press ⌘ Space, type Terminal and press Return. Paste the command there and press Return.",
   "options.passwordsSetup.checking": "Checking this Mac…",
   "options.passwordsSetup.otherExtension":
-    "This Mac is set up for another copy of Keyward. Run the command again for this one.",
+    "This Mac is set up for another copy of Keyward, and running the command again sets it up for this one.",
   "options.passwordsSetup.helperStopped":
-    "The Passwords helper stopped without answering. It needs macOS 14 or later.",
+    "The Passwords helper, which needs macOS 14 or later, stopped without answering.",
   "options.passwordsSetup.checkAgain": "Check again",
   "options.passwordsSetup.notMac": "Passwords is only available on macOS.",
   "options.passwordsSetup.details": "What the command does",
   "options.passwordsSetup.detailsText":
     "It finds the Passwords helper that comes with macOS and writes keyward.passwords.json into the NativeMessagingHosts folder of each supported browser on this Mac. The file lets only this extension start the helper. The Vaults settings show how to remove it.",
   "options.passwordsSetup.viewScript": "View the script",
-  "options.passwordsSetup.connected":
-    "Passwords is on. The first time you use it, Keyward asks for the six-digit code your Mac shows. You can close this page.",
+  "options.passwordsSetup.connected": "Passwords is on.",
   "options.passwordsSetup.link.connecting": "Connecting…",
   "options.passwordsSetup.link.stopped": "Not connected",
   "options.passwordsSetup.link.connected": "Connected",
@@ -426,7 +424,7 @@ export const en = {
     "The address of your Bitwarden server, such as https://vault.example.com.",
   "options.onboard.server.custom": "Custom environment",
   "options.onboard.server.customDescription":
-    "Only needed when the API or identity service runs at an address of its own. Left empty, each follows the server URL.",
+    "Left empty, the API and identity services use the server URL.",
   "options.onboard.server.api": "API server URL",
   "options.onboard.server.identity": "Identity server URL",
   "options.onboard.server.invalid": "This isn't a valid web address.",
@@ -454,17 +452,17 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.vaults.description":
     "弹窗和页面内菜单里的条目来自这里连接的密码库。",
   "options.vaults.apple.description":
-    "连接不会长期保留，需要时在弹窗里输入 Mac 上显示的六位验证码。",
+    "用 Mac 上显示的六位验证码配对，配对不会长期保留。",
   "options.vaults.apple.toggle": "使用 Passwords",
-  "options.vaults.apple.notSetUp": "这个浏览器还没设置。设置一次后才能打开。",
+  "options.vaults.apple.notSetUp": "这个浏览器还没设置。",
   "options.vaults.apple.setUp": "设置",
   "options.vaults.apple.removal.title": "移除本机设置",
   "options.vaults.apple.removal.description":
-    "在终端运行下面的命令。之后 Keyward 就不能再连接 Passwords。",
+    "在终端运行这条命令后，Keyward 就不能再连接 Passwords。",
   "options.vaults.bitwarden.signedInDescription":
-    "可以同时登录多个账号，条目一起显示。锁定后在弹窗里逐个输入主密码解锁。",
+    "所有已登录账号的条目一起显示。",
   "options.vaults.bitwarden.signedOutDescription":
-    "尚未登录。支持官方服务和自建服务器，可以同时登录多个账号。",
+    "支持官方服务和自建服务器，可以同时登录多个账号。",
   "options.vaults.bitwarden.addAccount": "添加账号",
   "options.vaults.bitwarden.signIn": "登录",
   "options.vaults.bitwarden.signOut": "退出登录",
@@ -475,20 +473,20 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.vaults.bitwarden.syncedAt": "{time} 同步",
   "options.vaults.bitwarden.renameTitle": "账号名称",
   "options.vaults.bitwarden.renameDescription":
-    "弹窗和菜单里用这个名称代替邮箱显示。留空则显示邮箱。",
+    "弹窗和菜单里显示这个名称，留空时显示邮箱。",
   "options.vaults.bitwarden.nameLabel": "名称",
   "options.vaults.bitwarden.cancel": "取消",
   "options.vaults.bitwarden.save": "保存",
   "options.vaults.bitwarden.signOutConfirm":
-    "退出 {email}？之后需要重新输入主密码和两步验证码登录。",
+    "再次登录 {email} 需要主密码和两步验证码。",
   "options.vaults.autoLock.name": "自动锁定",
   "options.vaults.autoLock.description":
-    "超过这段时间没有使用插件就锁定，之后需要再次输入主密码。退出浏览器后也要重新解锁。",
+    "超过这段时间没有使用就锁定 Bitwarden，退出浏览器时也会锁定。",
   "options.vaults.autoLock.label": "自动锁定时间",
   "options.vaults.autoLock.onQuit": "退出浏览器时",
   "options.vaults.lockOnSystemLock.name": "电脑锁屏时锁定",
   "options.vaults.lockOnSystemLock.description":
-    "电脑锁屏时锁定 Bitwarden 账号。Passwords 保持配对，它每次取密码都会要求触控 ID。",
+    "电脑锁屏时锁定 Bitwarden 账号，Passwords 保持配对。",
   "options.vaults.lockOnSystemLock.descriptionWithoutPasswords":
     "电脑锁屏时锁定 Bitwarden 账号。",
   "options.vaults.saveTarget.title": "保存位置",
@@ -496,53 +494,52 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.vaults.saveTarget.description": "保存提示里仍可临时改选。",
 
   "options.fill.title": "填充与保存",
-  "options.fill.description": "对所有站点生效，可在站点规则里按站点覆盖。",
+  "options.fill.description": "除非站点规则另有设置，否则对所有站点生效。",
   "options.fill.menu.title": "页面内菜单",
   "options.fill.menuTrigger.name": "何时显示候选菜单",
   "options.fill.menuTrigger.description":
-    "图标显示在登录和注册表单的输入框里。选择点击图标时，菜单不会自动弹出遮挡页面。选择不显示时，输入框里没有图标，从工具栏按钮、快捷键或右键菜单填充。",
+    "除非选择不显示，登录和注册表单的输入框里都有 Keyward 图标。",
   "options.fill.menuTrigger.click": "点击图标时",
   "options.fill.menuTrigger.focus": "输入框获得焦点时",
   "options.fill.menuTrigger.off": "不显示",
   "options.fill.crossSiteFrames.name": "在其他网站的框架中显示",
   "options.fill.crossSiteFrames.description":
-    "登录框是从其他网站嵌进来的，也提供候选，按那个网站匹配。同一网站的框架（例如 Apple 的登录框）始终提供。",
+    "其他网站嵌入的登录框也提供候选，按那个网站匹配。",
   "options.fill.contextMenu.name": "右键菜单",
   "options.fill.contextMenu.description":
     "在浏览器的右键菜单里填充当前页面的登录，复制用户名、密码和验证码，或生成密码。",
   "options.fill.takeOverPasskeys.name": "在菜单里提供通行密钥",
   "options.fill.takeOverPasskeys.description":
-    "网站支持通行密钥登录时，Chrome 不再在输入框下弹出通行密钥列表，改为在菜单里点「使用通行密钥登录」，再由 Chrome 的通行密钥窗口验证。",
+    "用菜单里的「使用通行密钥登录」代替 Chrome 在输入框下弹出的通行密钥列表。",
   "options.fill.httpAuth.name": "接管浏览器的登录对话框",
   "options.fill.httpAuth.description":
-    "网站（如路由器管理页）用浏览器自带的登录对话框要求登录时，改由 Keyward 弹窗登录：选择已存的登录，或手动输入。",
+    "用 Keyward 弹窗代替浏览器自带的登录对话框，例如路由器管理页的登录。",
   "options.fill.autofill.title": "自动填充",
   "options.fill.autoSubmit.name": "填充后自动提交",
   "options.fill.autoSubmit.description":
-    "填入用户名和密码后提交登录表单。只对有提交按钮的普通表单有效。",
+    "填入用户名和密码后提交登录表单，仅限有提交按钮的表单。",
   "options.fill.save.title": "保存",
   "options.fill.askSave.name": "询问保存新登录",
-  "options.fill.askSave.description":
-    "检测到登录或注册表单提交后显示保存提示，个别站点可能检测不到。",
+  "options.fill.askSave.description": "登录或注册表单提交后显示保存提示。",
   "options.fill.askUpdate.name": "询问更新已变更的密码",
   "options.fill.askUpdate.description":
     "提交的密码与已保存的不一致时显示更新提示。",
   "options.fill.takeOverSaving.name": "接管浏览器的密码保存",
   "options.fill.takeOverSaving.description":
-    "关闭浏览器自带的「提示保存密码」，只由 Keyward 询问。浏览器设置里会显示这项由 Keyward 控制。",
+    "关闭浏览器自带的「提示保存密码」，只由 Keyward 询问。",
   "options.fill.takeOverSaving.otherExtension":
-    "另一个插件（例如 Passwords）正在控制这项设置，所以这里暂时不生效。停用那个插件后 Keyward 才能接管。",
+    "另一个插件（例如 iCloud Passwords）正在控制这项设置，所以这里不生效。",
   "options.fill.takeOverSaving.policy": "这个浏览器不允许插件修改这项设置。",
   "options.fill.clipboard.title": "剪贴板",
   "options.fill.clipboardClear.name": "自动覆盖剪贴板",
   "options.fill.clipboardClear.description":
-    "复制密码后，经过这段时间用空内容覆盖剪贴板。系统或剪贴板工具留存的历史不受影响。",
+    "复制密码后经过这段时间清空剪贴板，但不影响系统或剪贴板工具留存的历史。",
   "options.fill.clipboardClear.label": "覆盖剪贴板前的等待时间",
   "options.fill.clipboardClear.never": "从不",
 
   "options.sites.title": "站点规则",
   "options.sites.description":
-    "按网站设置 Keyward 的行为。规则是一组设置，可以套用到多个网站。",
+    "按网站设置 Keyward 的行为，可以直接设置，也可以套用多个网站共用的规则。",
   "options.sites.match.domain": "主域名",
   "options.sites.match.host": "主机名",
   "options.sites.match.startsWith": "开头一致",
@@ -552,7 +549,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.sites.match.default": "默认",
   "options.sites.defaultMatch.name": "默认匹配方式",
   "options.sites.defaultMatch.description":
-    "对 Bitwarden 条目生效。Passwords 的匹配由系统决定。",
+    "对 Bitwarden 条目生效，Passwords 的匹配由系统决定。",
   "options.sites.lookup.title": "查网址",
   "options.sites.lookup.label": "网址",
   "options.sites.lookup.placeholder": "github.com 或 https://github.com/login",
@@ -661,7 +658,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.sites.domains.add": "添加一组",
   "options.sites.domains.separator": "、",
   "options.sites.domains.description":
-    "同一组里的域名共用条目。保存新登录时仍记在当前网页的域名下。",
+    "同一组里的域名共用条目，新登录仍保存在当前网页的域名下。",
   "options.sites.domains.delete": "删除这一组等价域名",
   "options.sites.domains.edit": "编辑这一组等价域名",
   "options.sites.domains.editChip": "点击修改",
@@ -746,7 +743,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.keys.theme.dark": "深色",
   "options.keys.density.name": "列表密度",
   "options.keys.density.description":
-    "紧凑时账号名和站点（Bitwarden 为条目名称）显示在同一行，一屏能放更多条目。",
+    "紧凑时账号名和站点（Bitwarden 为条目名称）显示在同一行。",
   "options.keys.density.standard": "标准",
   "options.keys.density.compact": "紧凑",
   "options.keys.loginCountBadge.name": "工具栏图标显示登录数量",
@@ -759,7 +756,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.keys.file.title": "配置文件",
   "options.keys.export.name": "导出配置",
   "options.keys.export.description":
-    "站点规则和填充选项，导出为 JSON 文件。不包含任何密码。",
+    "把站点规则和填充选项导出为 JSON 文件，不含任何密码。",
   "options.keys.export.button": "导出",
   "options.keys.import.name": "导入配置",
   "options.keys.import.description": "导入会覆盖当前的站点规则和填充选项。",
@@ -776,17 +773,16 @@ export const zhCN: Record<keyof typeof en, string> = {
     "打开终端：按 ⌘ 空格，输入“终端”后回车。把命令粘贴进去，再按回车。",
   "options.passwordsSetup.checking": "正在检查这台 Mac…",
   "options.passwordsSetup.otherExtension":
-    "这台 Mac 是为另一份 Keyward 设置的，为这一份再运行一次命令即可。",
+    "这台 Mac 是为另一份 Keyward 设置的，再运行一次命令即可改为这一份。",
   "options.passwordsSetup.helperStopped":
-    "Passwords 组件没有响应就退出了。它需要 macOS 14 或更新版本。",
+    "Passwords 组件（需要 macOS 14 或更新版本）没有响应就退出了。",
   "options.passwordsSetup.checkAgain": "重新检测",
   "options.passwordsSetup.notMac": "Passwords 只能在 macOS 上使用。",
   "options.passwordsSetup.details": "命令会做什么",
   "options.passwordsSetup.detailsText":
     "它找到 macOS 自带的 Passwords 组件，把 keyward.passwords.json 写进这台 Mac 上受支持浏览器的 NativeMessagingHosts 文件夹。这个文件只允许本插件启动该组件。移除方法在设置的密码库页里。",
   "options.passwordsSetup.viewScript": "查看脚本",
-  "options.passwordsSetup.connected":
-    "Passwords 已打开。第一次使用时，Keyward 会请你输入 Mac 上显示的六位验证码。现在可以关闭这个页面了。",
+  "options.passwordsSetup.connected": "Passwords 已打开。",
   "options.passwordsSetup.link.connecting": "连接中…",
   "options.passwordsSetup.link.stopped": "未连接",
   "options.passwordsSetup.link.connected": "连接成功",
@@ -846,7 +842,7 @@ export const zhCN: Record<keyof typeof en, string> = {
     "你的 Bitwarden 服务器地址，例如 https://vault.example.com。",
   "options.onboard.server.custom": "自定义环境",
   "options.onboard.server.customDescription":
-    "仅当 API 或身份服务使用单独的地址时填写；留空则跟随服务器地址。",
+    "留空时，API 和身份服务使用服务器地址。",
   "options.onboard.server.api": "API 服务器地址",
   "options.onboard.server.identity": "身份服务器地址",
   "options.onboard.server.invalid": "这不是有效的网址。",
