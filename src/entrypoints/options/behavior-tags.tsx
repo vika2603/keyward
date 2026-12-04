@@ -428,7 +428,7 @@ function GeneratorTag({
           <Button
             variant="ghost"
             size="sm"
-            className="text-destructive hover:text-destructive"
+            className="text-red-800 hover:text-red-800 dark:text-red-200 dark:hover:text-red-200"
             onClick={() => onChange(without(behavior, "generator"))}
           >
             {t("options.sites.tags.remove")}
