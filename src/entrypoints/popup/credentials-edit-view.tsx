@@ -1,6 +1,7 @@
 import { WandSparklesIcon } from "lucide-react"
 import { useState } from "react"
 import { callBackground } from "@/background/api"
+import { BusyButton } from "@/components/keyward/busy-button"
 import { FormField } from "@/components/keyward/form-field"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { PasswordStrengthMeter } from "@/components/keyward/password-strength-meter"
@@ -191,13 +192,14 @@ export function CredentialsEditView({
         >
           {t("popup.edit.cancel")}
         </Button>
-        <Button
+        <BusyButton
           type="submit"
           className="flex-1"
-          disabled={!hasChange || saving}
+          busy={saving}
+          disabled={!hasChange}
         >
           {t("popup.add.save")}
-        </Button>
+        </BusyButton>
       </div>
     </form>
   )

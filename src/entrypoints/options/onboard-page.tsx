@@ -2,6 +2,7 @@ import { ChevronLeftIcon, KeyRoundIcon } from "lucide-react"
 import { useEffect, useId, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
 import { BrandIcon } from "@/components/keyward/brand-icon"
+import { BusyButton } from "@/components/keyward/busy-button"
 import { notifyError } from "@/components/keyward/notify"
 import { SecretInput } from "@/components/keyward/secret-input"
 import { Button } from "@/components/ui/button"
@@ -253,18 +254,23 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
         )}
         <div className="flex flex-col gap-2">
           {usesSecurityKey ? (
-            <Button type="submit" className="w-full" disabled={busy}>
-              <KeyRoundIcon />
-              {t("options.onboard.secondStep.useSecurityKey")}
-            </Button>
-          ) : (
-            <Button
+            <BusyButton
               type="submit"
               className="w-full"
-              disabled={busy || !code.trim()}
+              busy={busy}
+              icon={<KeyRoundIcon />}
+            >
+              {t("options.onboard.secondStep.useSecurityKey")}
+            </BusyButton>
+          ) : (
+            <BusyButton
+              type="submit"
+              className="w-full"
+              busy={busy}
+              disabled={!code.trim()}
             >
               {t("options.onboard.secondStep.submit")}
-            </Button>
+            </BusyButton>
           )}
           <Button
             type="button"

@@ -2,6 +2,7 @@ import { ArrowRightLeftIcon, InfoIcon } from "lucide-react"
 import { type ReactNode, useEffect, useId, useState } from "react"
 import { callBackground, type TransferTarget } from "@/background/api"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
+import { BusyButton } from "@/components/keyward/busy-button"
 import { FormField } from "@/components/keyward/form-field"
 import { NoteIcon } from "@/components/keyward/note-icon"
 import { notify, notifyError } from "@/components/keyward/notify"
@@ -163,10 +164,12 @@ function TransferNotices({ notices }: { notices: readonly string[] }) {
 function TransferFooter({
   submitLabel,
   canSubmit,
+  busy,
   onCancel,
 }: {
   submitLabel: string
   canSubmit: boolean
+  busy: boolean
   onCancel: () => void
 }) {
   return (
@@ -174,10 +177,15 @@ function TransferFooter({
       <Button type="button" variant="outline" onClick={onCancel}>
         {t("popup.edit.cancel")}
       </Button>
-      <Button type="submit" disabled={!canSubmit} className="min-w-0 shrink">
-        <ArrowRightLeftIcon />
+      <BusyButton
+        type="submit"
+        busy={busy}
+        disabled={!canSubmit}
+        icon={<ArrowRightLeftIcon />}
+        className="min-w-0 shrink"
+      >
         <span className="truncate">{submitLabel}</span>
-      </Button>
+      </BusyButton>
     </div>
   )
 }
@@ -332,7 +340,8 @@ export function TransferView({
               ? submitActionLabel(selected, choice.conflict, choice.move)
               : t("popup.transfer.title")
           }
-          canSubmit={selected !== null && !busy}
+          canSubmit={selected !== null}
+          busy={busy}
           onCancel={onBack}
         />
       </form>
@@ -475,7 +484,8 @@ export function TransferNoteView({
 
         <TransferFooter
           submitLabel={noteSubmitLabel(selected, move)}
-          canSubmit={selected !== null && !busy}
+          canSubmit={selected !== null}
+          busy={busy}
           onCancel={onBack}
         />
       </form>

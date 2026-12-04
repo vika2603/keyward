@@ -7,6 +7,7 @@ import {
 } from "lucide-react"
 import { useState } from "react"
 import { callBackground } from "@/background/api"
+import { BusyButton } from "@/components/keyward/busy-button"
 import { nestedFolderChoices } from "@/components/keyward/folder-tree"
 import { Button } from "@/components/ui/button"
 import {
@@ -37,6 +38,7 @@ export function FolderManagerDialog({
   const [newName, setNewName] = useState("")
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editingName, setEditingName] = useState("")
+  const [creating, setCreating] = useState(false)
   const { busy, run } = useAction()
 
   const choices = nestedFolderChoices(folders)
@@ -51,8 +53,13 @@ export function FolderManagerDialog({
     const trimmed = newName.trim()
     if (!trimmed) return
     void runAction(async () => {
-      await callBackground("popup.createFolder", { vaultId, name: trimmed })
-      setNewName("")
+      setCreating(true)
+      try {
+        await callBackground("popup.createFolder", { vaultId, name: trimmed })
+        setNewName("")
+      } finally {
+        setCreating(false)
+      }
     })
   }
 
@@ -99,15 +106,15 @@ export function FolderManagerDialog({
             disabled={busy}
             autoComplete="off"
           />
-          <Button
+          <BusyButton
             type="submit"
             size="icon"
+            busy={creating}
             disabled={busy || !newName.trim()}
+            icon={<PlusIcon />}
             aria-label={t("popup.folders.create")}
             title={t("popup.folders.create")}
-          >
-            <PlusIcon />
-          </Button>
+          />
         </form>
         <p className="text-xs text-muted-foreground">
           {t("popup.folders.nestingHint")}
