@@ -17,11 +17,7 @@ import {
 import { callBackground } from "@/background/api"
 import { BusyButton } from "@/components/keyward/busy-button"
 import { FormError } from "@/components/keyward/form-field"
-import {
-  notify,
-  notifyError,
-  requestOrNotify,
-} from "@/components/keyward/notify"
+import { notify, notifyError } from "@/components/keyward/notify"
 import { SecretInput } from "@/components/keyward/secret-input"
 import { Button } from "@/components/ui/button"
 import { useAction } from "@/hooks/use-action"
@@ -166,26 +162,24 @@ export function FavoriteButton({
   favorite: boolean
   onChange: (favorite: boolean) => void
 }) {
-  const [busy, setBusy] = useState(false)
+  const { busy, run } = useAction()
   const label = favorite
     ? t("popup.detail.unfavorite")
     : t("popup.detail.favorite")
-  const toggle = async () => {
-    setBusy(true)
-    onChange(!favorite)
-    try {
-      await callBackground("popup.setFavorite", {
-        vaultId,
-        itemId,
-        favorite: !favorite,
-      })
-    } catch (error) {
-      onChange(favorite)
-      notifyError(error)
-    } finally {
-      setBusy(false)
-    }
-  }
+  const toggle = () =>
+    run(async () => {
+      onChange(!favorite)
+      try {
+        await callBackground("popup.setFavorite", {
+          vaultId,
+          itemId,
+          favorite: !favorite,
+        })
+      } catch (error) {
+        onChange(favorite)
+        throw error
+      }
+    })
   return (
     <Button
       variant="ghost"
@@ -525,7 +519,7 @@ export function ArchiveActions({
   editable: boolean
   onDone: () => void
 }) {
-  const [busy, setBusy] = useState(false)
+  const { busy, run } = useAction()
 
   if (!editable) {
     return (
@@ -535,16 +529,12 @@ export function ArchiveActions({
     )
   }
 
-  const unarchive = async () => {
-    setBusy(true)
-    const ok = await requestOrNotify(async () => {
+  const unarchive = () =>
+    run(async () => {
       await callBackground("popup.unarchiveItem", { vaultId, itemId })
       notify(t("popup.archive.unarchived", { name }))
       onDone()
-      return true
     })
-    if (!ok) setBusy(false)
-  }
 
   return (
     <div className="flex flex-col gap-1.5">

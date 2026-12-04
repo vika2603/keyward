@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef } from "react"
 import { callBackground } from "@/background/api"
 import { BrandIcon, providerName } from "@/components/keyward/brand-icon"
 import { notifyError } from "@/components/keyward/notify"
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { useAction } from "@/hooks/use-action"
 import { t } from "@/lib/i18n"
 import type { Settings } from "@/lib/settings"
 import { clearViewCache, saveNavigationState } from "../view-cache"
@@ -67,22 +68,20 @@ export function MainView({
     else next.add(vaultId)
     setFoldedSiteVaults(next)
   }
-  const [syncing, setSyncing] = useState(false)
+  const { busy: syncing, run: runSync } = useAction()
   const hasReadyBitwarden = lists.vaults.some(
     (vault) => vault.kind === "bitwarden" && vault.status === "ready",
   )
 
-  const syncAll = async () => {
-    setSyncing(true)
-    try {
-      await callBackground("popup.syncAll", null)
-    } catch (error) {
-      notifyError(error)
-    } finally {
-      setSyncing(false)
-    }
-    lists.load()
-  }
+  // The lists load again after a failed sync too, as some accounts may have synced.
+  const syncAll = () =>
+    runSync(async () => {
+      try {
+        await callBackground("popup.syncAll", null)
+      } finally {
+        lists.load()
+      }
+    })
 
   const lockAll = async () => {
     try {

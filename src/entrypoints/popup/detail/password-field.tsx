@@ -4,6 +4,7 @@ import { callBackground } from "@/background/api"
 import { useCopyThrough } from "@/components/keyward/copy-through"
 import { notify, requestOrNotify } from "@/components/keyward/notify"
 import { useReplaceableRequest } from "@/components/keyward/replaceable-request"
+import { useAction } from "@/hooks/use-action"
 import { t } from "@/lib/i18n"
 import {
   CopyButton,
@@ -34,7 +35,7 @@ export function PasswordField({
   const [password, setPassword] = useState<string | null>(null)
   const [revealed, setRevealed] = useState(false)
   const [pending, setPending] = useState(false)
-  const [checkingBreach, setCheckingBreach] = useState(false)
+  const { busy: checkingBreach, run: runBreachCheck } = useAction()
   const valueRef = useRef<HTMLDivElement>(null)
   const reads = useReplaceableRequest()
 
@@ -56,19 +57,21 @@ export function PasswordField({
 
   const checkBreach = async () => {
     // The password read for showing or copying is checked as it is, without asking the vault again.
+    // The read stays outside the action: a dismissed Touch ID prompt leaves it waiting, and the
+    // button asks again.
     const known = await readPassword()
     if (known === null) return
-    setCheckingBreach(true)
-    const result = await requestOrNotify(() =>
-      callBackground("popup.checkBreach", { ...ids, password: known }),
-    ).finally(() => setCheckingBreach(false))
-    if (result) {
+    await runBreachCheck(async () => {
+      const { count } = await callBackground("popup.checkBreach", {
+        ...ids,
+        password: known,
+      })
       notify(
-        result.count > 0
-          ? t("popup.security.breachFound", { count: result.count })
+        count > 0
+          ? t("popup.security.breachFound", { count })
           : t("popup.security.breachClear"),
       )
-    }
+    })
   }
 
   const copyPassword = useCallback(async () => {

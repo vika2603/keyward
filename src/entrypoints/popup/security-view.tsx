@@ -16,6 +16,7 @@ import { notify, notifyError } from "@/components/keyward/notify"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useAction } from "@/hooks/use-action"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { t } from "@/lib/i18n"
 import type { SecurityAuditFinding } from "@/lib/providers/bitwarden/bitwarden-provider"
@@ -33,12 +34,11 @@ function FindingRow({
   badge?: string
   onOpen: (vault: VaultInfo, login: LoginSummary) => void
 }) {
-  const [checking, setChecking] = useState(false)
+  const { busy: checking, run } = useAction()
   const [breachCount, setBreachCount] = useState<number | null>(null)
 
-  const checkBreach = async () => {
-    setChecking(true)
-    try {
+  const checkBreach = () =>
+    run(async () => {
       const { count } = await callBackground("popup.checkBreach", {
         vaultId: finding.vault.id,
         loginId: finding.login.id,
@@ -49,12 +49,7 @@ function FindingRow({
           ? t("popup.security.breachFound", { count })
           : t("popup.security.breachClear"),
       )
-    } catch (error) {
-      notifyError(error)
-    } finally {
-      setChecking(false)
-    }
-  }
+    })
 
   return (
     <div className="flex items-center gap-2 border-t px-2.5 py-2 first:border-t-0">
@@ -157,15 +152,13 @@ function CrossVaultSection({
   onOpen: (vault: VaultInfo, login: LoginSummary) => void
   onSynced: () => void
 }) {
-  const [syncingKey, setSyncingKey] = useState<string | null>(null)
+  const { busy: syncing, run } = useAction()
   if (!conflicts.length) return null
 
-  const syncNewer = async (conflict: CrossVaultConflict) => {
+  const syncNewer = (conflict: CrossVaultConflict) => {
     const newest = conflict.entries[0]
     if (!newest) return
-    const key = `${conflict.site}:${conflict.username}`
-    setSyncingKey(key)
-    try {
+    void run(async () => {
       for (const target of conflict.entries.slice(1)) {
         if (!target.editable) continue
         await callBackground("popup.syncConflict", {
@@ -177,11 +170,7 @@ function CrossVaultSection({
         notify(t("popup.security.synced", { vault: vaultLabel(target.vault) }))
       }
       onSynced()
-    } catch (error) {
-      notifyError(error)
-    } finally {
-      setSyncingKey(null)
-    }
+    })
   }
 
   return (
@@ -258,8 +247,8 @@ function CrossVaultSection({
                       type="button"
                       size="xs"
                       variant="outline"
-                      disabled={syncingKey !== null}
-                      onClick={() => void syncNewer(conflict)}
+                      disabled={syncing}
+                      onClick={() => syncNewer(conflict)}
                     >
                       <ArrowRightLeftIcon />
                       {t("popup.security.syncNewer")}
