@@ -262,7 +262,7 @@ function finishTransfer(
 ): void {
   const vault = vaultLabel(target)
   if (result.moved) {
-    notify(t("popup.transfer.moved", { vault }))
+    notify(t("popup.transfer.moved", { vault }), "success")
     leave.onMoved()
     return
   }
@@ -275,6 +275,7 @@ function finishTransfer(
     result.outcome === "updated"
       ? t("popup.transfer.updated", { vault })
       : t("popup.transfer.copied", { vault }),
+    "success",
   )
   leave.onBack()
 }
