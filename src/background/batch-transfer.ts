@@ -5,10 +5,8 @@ import {
   type NoteSummary,
   VaultError,
   type VaultProvider,
-  type Website,
 } from "@/lib/providers/types"
-import { normalizeSiteInput } from "@/lib/site"
-import { readFullLogin, readFullNote } from "./full-item"
+import { primaryUrlOf, readFullLogin, readFullNote } from "./full-item"
 import type { Providers } from "./providers"
 
 export type BatchConflictMode = "skip" | "update" | "create"
@@ -59,14 +57,6 @@ function matchesFolderSelection(
   if (folderId === "all") return true
   if (folderId === "none") return !itemFolderId
   return Boolean(itemFolderId && matchingIds?.has(itemFolderId))
-}
-
-function primaryUrlOf(uris: readonly Website[]): URL | null {
-  for (const website of uris) {
-    const parsed = normalizeSiteInput(website.uri)
-    if (parsed) return parsed
-  }
-  return null
 }
 
 /** The target vault's folders matched to source folders by name; a missing one is created on first use. */
@@ -127,7 +117,7 @@ async function transferOneLogin(
     return
   }
   const login = read.item
-  const lookupUrl = primaryUrlOf(login.uris)
+  const lookupUrl = primaryUrlOf(login.uris.map((website) => website.uri))
   const existing =
     lookupUrl && login.username
       ? await target

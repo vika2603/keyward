@@ -40,6 +40,15 @@ export type FullRead<Item> =
   | { withheld: true; editable: boolean }
   | { withheld: false; editable: boolean; item: Item }
 
+/** The first saved address that reads as a web address, or null when the login has none. */
+export function primaryUrlOf(uris: readonly string[]): URL | null {
+  for (const uri of uris) {
+    const parsed = normalizeSiteInput(uri)
+    if (parsed) return parsed
+  }
+  return null
+}
+
 /** A saved address as a website: a bare host, as Passwords lists its sites, becomes its https origin. */
 function websiteOf(uri: string): Website {
   const saved = uri.trim()

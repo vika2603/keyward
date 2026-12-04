@@ -8,7 +8,12 @@ import {
 } from "@/lib/providers/types"
 import { normalizeSiteInput } from "@/lib/site"
 import { otpauthUriOf } from "@/lib/totp"
-import { type FullLogin, readFullLogin, readFullNote } from "./full-item"
+import {
+  type FullLogin,
+  primaryUrlOf,
+  readFullLogin,
+  readFullNote,
+} from "./full-item"
 import type { Providers } from "./providers"
 
 export type TransferOmittedField =
@@ -88,15 +93,6 @@ export interface TransferNoteResult {
 }
 
 const FALLBACK_URL = new URL("https://localhost/")
-
-/** First URI that resolves to a web URL, or null when the login has no web address. */
-function primaryUrlOf(uris: readonly string[]): URL | null {
-  for (const uri of uris) {
-    const parsed = normalizeSiteInput(uri)
-    if (parsed) return parsed
-  }
-  return null
-}
 
 /** First URI accepted by a provider's `canSave` check, or null when none qualifies. */
 function savableUrlFor(
