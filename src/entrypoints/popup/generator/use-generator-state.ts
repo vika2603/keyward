@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react"
 import { callBackground } from "@/background/api"
 import { isUnsupportedRequest } from "@/components/keyward/errors"
 import { notifyError } from "@/components/keyward/notify"
+import { useAction } from "@/hooks/use-action"
 import {
   defaultGeneratorChoices,
   type GeneratorChoices,
@@ -68,7 +69,7 @@ export function useGeneratorState() {
   const [choices, setChoices] = useState<GeneratorChoices | null>(null)
   const [values, setValues] = useState<ShownValues>({})
   const [words, setWords] = useState<string[] | null>(null)
-  const [generatingAlias, setGeneratingAlias] = useState(false)
+  const { busy: generatingAlias, run: runAliasRequest } = useAction()
 
   useEffect(() => {
     void Promise.all([
@@ -141,9 +142,9 @@ export function useGeneratorState() {
       show(next.kind, generate(next.kind, passwordOptions, next), "whenSettled")
   }
 
-  const generateForwardedAlias = async () => {
-    setGeneratingAlias(true)
-    try {
+  /** Asks the forwarding service for a new alias; a press while one is asked for does nothing. */
+  const generateForwardedAlias = () =>
+    runAliasRequest(async () => {
       const { alias } = await callBackground("generator.forwardedEmail", {
         service: choices.username.forwardingService,
         accountId: choices.username.forwardingAccountId || undefined,
@@ -151,12 +152,7 @@ export function useGeneratorState() {
       const next = { ...values, username: alias }
       setValues(next)
       void generatedItem.setValue(next)
-    } catch (error) {
-      notifyError(error)
-    } finally {
-      setGeneratingAlias(false)
-    }
-  }
+    })
 
   return {
     kind,
