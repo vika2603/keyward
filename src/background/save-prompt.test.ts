@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 import {
   getSettings,
   MatchType,
@@ -404,9 +404,16 @@ describe("showPrompt", () => {
 describe("a prompt that is saving", () => {
   const promptShown = expect.objectContaining({ type: "prompt.show" })
 
+  /** A save that waits for the test; it ends with the test, so a failed test leaves none running. */
+  function pendingSave() {
+    const save = Promise.withResolvers<void>()
+    onTestFinished(() => save.resolve())
+    return save
+  }
+
   it("is neither shown again by a page load nor saved twice", async () => {
     const { providers, calls } = fakeProviders([{ info: accountVault }])
-    const save = Promise.withResolvers<void>()
+    const save = pendingSave()
     calls.save.mockImplementationOnce(() => save.promise)
     await onSubmitted(providers, TAB, 0, login)
     const session = await pendingPrompt()
@@ -427,7 +434,7 @@ describe("a prompt that is saving", () => {
 
   it("shows again on a page loaded during its save once the save fails", async () => {
     const { providers, calls } = fakeProviders([{ info: accountVault }])
-    const save = Promise.withResolvers<void>()
+    const save = pendingSave()
     calls.save.mockImplementationOnce(() => save.promise)
     await onSubmitted(providers, TAB, 0, login)
 
@@ -458,7 +465,7 @@ describe("a prompt that is saving", () => {
     vi.spyOn(named.bitwarden, "unlock").mockImplementation(async () => {
       vaults[0] = { info: { ...lockedVault, status: "ready" } }
     })
-    const save = Promise.withResolvers<void>()
+    const save = pendingSave()
     calls.save.mockImplementationOnce(() => save.promise)
     pageModule.sendToFrame.mockClear()
 
@@ -468,7 +475,12 @@ describe("a prompt that is saving", () => {
     }).catch((error: unknown) => error)
     await vi.waitFor(() => expect(calls.save).toHaveBeenCalledOnce())
     await refreshLockedPrompts(providers)
-    expect((await pendingPrompt()).mode).toBe("locked")
+    const duringSave = await pendingPrompt()
+    expect(duringSave.mode).toBe("locked")
+    const stateDuringSave = await promptState(providers, duringSave)
+    expect(stateDuringSave.lockedVaults.map((vault) => vault.id)).toEqual([
+      lockedVault.id,
+    ])
 
     save.reject(new Error("The server did not answer"))
     expect(await saving).toBeInstanceOf(Error)
@@ -491,7 +503,7 @@ describe("a prompt that is saving", () => {
       ...(await pendingPrompt()),
       pendingAutoSave: { vaultId: lockedVault.id, name: "", folderId: null },
     })
-    const save = Promise.withResolvers<void>()
+    const save = pendingSave()
     calls.save.mockImplementationOnce(() => save.promise)
     vaults[0] = { info: { ...lockedVault, status: "ready" } }
     pageModule.sendToFrame.mockClear()

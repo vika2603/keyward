@@ -259,11 +259,14 @@ export async function promptState(
   const pageVaults = await providers.vaultsForPage(page)
   const targets =
     session.mode === "save" ? await unsavedTargets(providers, session) : []
+  // A locked prompt that is saving keeps offering the vault it unlocked, so it looks the same
+  // when it loads again during the save.
+  const promptIsSaving = isSaving(session.tabId)
   const lockedVaults =
     session.mode === "locked"
       ? pageVaults.filter(
           (vault) =>
-            vault.status === "locked" &&
+            (vault.status === "locked" || promptIsSaving) &&
             providers.providerOf(vault.id).canSave(page),
         )
       : []
