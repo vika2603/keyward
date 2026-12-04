@@ -130,7 +130,10 @@ export function checkedCollections(
   organizationId: string,
   collectionIds: readonly string[],
 ): string[] {
-  if (!groups.organizations.some((org) => org.id === organizationId))
+  const knownOrganization = groups.organizations.some(
+    (organization) => organization.id === organizationId,
+  )
+  if (!knownOrganization)
     throw new VaultError("Unknown organization", "notFound")
   const valid = new Set(
     groups.collections
