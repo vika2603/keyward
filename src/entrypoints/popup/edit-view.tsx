@@ -68,8 +68,7 @@ function MatchSelect({
       items={choices.map(([choice, label]) => ({ value: choice, label }))}
     >
       <SelectTrigger
-        size="sm"
-        className="w-24 shrink-0 text-xs"
+        className="w-32 shrink-0"
         aria-label={t("popup.edit.match")}
         title={t("popup.edit.match")}
       >
