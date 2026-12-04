@@ -334,12 +334,13 @@ function accountDetail(account: AccountSummary): string {
     ? serverHost(account.server)
     : account.server.replace(/^https:\/\//, "")
   const parts = account.name ? [account.email, server] : [server]
-  if (account.unlocked && account.syncedAt !== undefined)
-    parts.push(
-      t("options.vaults.bitwarden.syncedAt", {
-        time: syncTime(account.syncedAt),
-      }),
-    )
+  if (account.unlocked && account.syncedAt !== undefined) {
+    const synced = t("options.vaults.bitwarden.syncedAt", {
+      time: syncTime(account.syncedAt),
+    })
+    // No-break spaces keep the sync time on one line when the account line wraps.
+    parts.push(synced.replace(/\s/g, "\u00a0"))
+  }
   return parts.join(" · ")
 }
 

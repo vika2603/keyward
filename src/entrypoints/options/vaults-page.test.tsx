@@ -51,8 +51,8 @@ describe("Vaults settings", () => {
     ]
     render(<VaultsPage />)
 
-    const details = (await screen.findAllByText(/Synced/)).map(
-      (element) => element.textContent ?? "",
+    const details = (await screen.findAllByText(/Synced/)).map((element) =>
+      (element.textContent ?? "").replace(/\s/g, " "),
     )
     expect(details).toHaveLength(2)
     const [todayDetail, earlierDetail] = details
