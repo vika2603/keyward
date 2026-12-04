@@ -432,7 +432,10 @@ export function LoginRow({
   )
 }
 
-/** The line under a trashed item's name: its username or kind, and when it was deleted or read-only. */
+/**
+ * The line under a trashed item's name: when it was deleted or that it is read-only, then its
+ * username or kind, which truncation and the row's actions cut first.
+ */
 function trashDetail(item: TrashedItem): string {
   const lead =
     item.kind === "note"
@@ -442,5 +445,5 @@ function trashDetail(item: TrashedItem): string {
   if (!item.editable) status = t("popup.trash.readOnly")
   else if (item.deletedAt !== undefined)
     status = t("popup.trash.deletedOn", { date: formatDay(item.deletedAt) })
-  return [lead, status].filter(Boolean).join(" · ")
+  return [status, lead].filter(Boolean).join(" · ")
 }
