@@ -370,7 +370,7 @@ export const en = {
   "welcome.connected": "Connected",
   "welcome.signedIn": "Signed in",
   "welcome.apple.description":
-    "Use the passwords and codes saved in the Passwords app on this Mac.",
+    "Use the passwords and codes saved in Passwords App on this Mac.",
   "welcome.apple.connected":
     "Keyward can use the passwords and codes on this Mac.",
   "welcome.bitwarden.description":
