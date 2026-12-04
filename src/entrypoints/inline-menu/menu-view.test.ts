@@ -120,6 +120,27 @@ describe("in-page menu view", () => {
     )
   })
 
+  it("tells a screen reader of a suggested password, a vault to unlock and a filter without matches", () => {
+    const suggested = viewOf({
+      state: state([], { suggestion: "generated" }),
+    })
+    expect(suggested.status).toBe("Strong password suggested.")
+
+    const locked = vault("bw", [], { status: "locked" })
+    expect(viewOf({ state: state([locked]) }).status).toBe(
+      "No unlocked vault has logins for example.com.",
+    )
+    expect(viewOf({ state: state([locked], { kind: "code" }) }).status).toBe(
+      "No unlocked vault has verification codes for example.com.",
+    )
+
+    const filtered = viewOf({
+      state: state([vault("bw", FIVE_LOGINS)], { suggestion: "generated" }),
+      filter: "zed",
+    })
+    expect(filtered.status).toBe("No matching logins.")
+  })
+
   it("waits for Touch ID only for a code from a vault the system confirms, and keeps its rows active", () => {
     const passwords = vault("apple", [login("a", "ann")], {
       kind: "apple",

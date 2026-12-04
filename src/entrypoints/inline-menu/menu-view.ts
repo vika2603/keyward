@@ -1,7 +1,7 @@
 import type { BackgroundApi, FieldKind, VaultView } from "@/background/api"
 import { confirmsWithSystem } from "@/components/keyward/vault-traits"
 import { t } from "@/lib/i18n"
-import { vaultsToOffer } from "@/lib/offered-vaults"
+import { vaultsToOffer, waitsForUser } from "@/lib/offered-vaults"
 import {
   vaultOfLogin,
   vaultsMatchingFilter,
@@ -124,6 +124,7 @@ export function menuView({
   const listedLogins = readyLoginCount(
     shownVaults.filter((vault) => !vault.error),
   )
+  const noFilterMatches = Boolean(activeFilter) && nothingShown
   const waitsForTouchId = waitsForTouchIdOf(state, shownVaults, busyId)
   return {
     loading: state === null && !typed,
@@ -135,26 +136,48 @@ export function menuView({
     // A lone list of logins needs no heading saying where they come from.
     headed: shownVaults.length > 1 || Boolean(suggestion),
     isEmpty,
-    noFilterMatches: Boolean(activeFilter) && nothingShown,
+    noFilterMatches,
     offersPasskey: Boolean(state?.passkey) && !typed,
     waitsForTouchId,
     vaultRowsDisabled: busyId !== null && !waitsForTouchId,
     status: listing
-      ? statusOf(state.kind, state.host, listedLogins, isEmpty)
+      ? statusOf({
+          kind: state.kind,
+          host: state.host,
+          listedLogins,
+          isEmpty,
+          noFilterMatches,
+          suggested: Boolean(suggestion),
+          asksToConnect: shownVaults.some(waitsForUser),
+        })
       : "",
   }
 }
 
 /**
- * What a screen reader reads as the menu shows: how many logins or codes it lists, or that the site
- * has none. Empty while it lists neither, as when only a vault to unlock shows.
+ * What a screen reader reads as the menu shows: how many logins or codes it lists, that none
+ * matches the filter, that a strong password is suggested, that no open vault has any, or that the
+ * site has none. Empty while it lists none of these, as when only a vault that failed to load
+ * shows.
  */
-function statusOf(
-  kind: FieldKind,
-  host: string,
-  listedLogins: number,
-  isEmpty: boolean,
-): string {
+function statusOf({
+  kind,
+  host,
+  listedLogins,
+  isEmpty,
+  noFilterMatches,
+  suggested,
+  asksToConnect,
+}: {
+  kind: FieldKind
+  host: string
+  listedLogins: number
+  isEmpty: boolean
+  noFilterMatches: boolean
+  suggested: boolean
+  /** Whether a vault to pair, unlock or set up shows. */
+  asksToConnect: boolean
+}): string {
   const forCodes = kind === "code"
   if (listedLogins === 1)
     return t(forCodes ? "overlay.menu.oneCode" : "overlay.menu.oneLogin", {
@@ -165,6 +188,15 @@ function statusOf(
       count: listedLogins,
       host,
     })
+  if (noFilterMatches) return t("overlay.menu.noFilterMatches")
+  if (suggested) return t("overlay.menu.suggested")
+  if (asksToConnect)
+    return t(
+      forCodes
+        ? "overlay.menu.noUnlockedCodes"
+        : "overlay.menu.noUnlockedLogins",
+      { host },
+    )
   if (!isEmpty) return ""
   return t(forCodes ? "overlay.menu.noCodes" : "overlay.menu.noLogins", {
     host,

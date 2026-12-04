@@ -19,6 +19,7 @@ import {
 import { useReplaceableRequest } from "@/components/keyward/replaceable-request"
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
+import { AnnounceFilterResult } from "./filter-announcement"
 import { MenuCard } from "./menu-card"
 import { menuRows, useMenuKeyboard } from "./menu-keyboard"
 import {
@@ -213,6 +214,10 @@ export function App() {
       footer={
         <>
           <AnnounceOnce text={status} />
+          <AnnounceFilterResult
+            status={status}
+            query={fieldQuery || filter.trim()}
+          />
           {waitsForTouchId && (
             <p className="px-3 pb-2 text-xs text-muted-foreground">
               {t("overlay.menu.confirmTouchId")}

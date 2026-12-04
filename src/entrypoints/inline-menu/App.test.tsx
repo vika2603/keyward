@@ -208,6 +208,22 @@ describe("inline menu", () => {
       )
     })
 
+    it("says again how many logins show once the filter settles, or that none matches", async () => {
+      const status = showMenuWithAnnouncer({ vaults: [SIX_LOGINS] })
+      await waitFor(() =>
+        expect(status.textContent).toBe("6 logins for nas.example."),
+      )
+      const filter = await filterBox()
+      fireEvent.change(filter, { target: { value: "gitea" } })
+      await waitFor(() =>
+        expect(status.textContent).toBe("1 login for nas.example."),
+      )
+      fireEvent.change(filter, { target: { value: "nothing like it" } })
+      await waitFor(() =>
+        expect(status.textContent).toBe("No matching logins."),
+      )
+    })
+
     it("says the site has no logins", async () => {
       const status = showMenuWithAnnouncer({ vaults: [vault()] })
       await waitFor(() =>
