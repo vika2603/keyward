@@ -85,6 +85,36 @@ function usernameOnPage(
 }
 
 /**
+ * The login a form holds around its filled password field, with `current`, the current password a
+ * change-password form also asks for. The username is in the field before the password, else in a
+ * field marked for it, else only on the page.
+ */
+function loginAround(
+  index: FieldIndex,
+  inputs: readonly HTMLInputElement[],
+  password: HTMLInputElement,
+  newPassword: boolean,
+  current: HTMLInputElement | undefined,
+): SubmittedLogin {
+  const marked = inputs.find(
+    (input) =>
+      input.type !== "password" &&
+      (hasAutocomplete(input, "username") || hasAutocomplete(input, "email")) &&
+      input.value.trim(),
+  )
+  const username = (index.usernameFor(password) ?? marked)?.value.trim() ?? ""
+  const login: SubmittedLogin = {
+    username,
+    password: password.value,
+    newPassword,
+  }
+  if (current) login.currentPassword = current.value
+  const shown = username ? "" : usernameOnPage(password, inputs)
+  if (shown) login.usernameOnPage = shown
+  return login
+}
+
+/**
  * The values a login form holds when it is submitted, read from the field the user acted in. A
  * form with a field for a new password gives that one, not the current password a change-password
  * form also asks for. The username may sit in a hidden field marked for it, as such forms are
@@ -109,25 +139,8 @@ export function credentialsAround(element: Element): SubmittedLogin | null {
     ? filled.find((input) => !index.isNewPassword(input))
     : undefined
   const password = fresh ?? filled[0]
-  if (password) {
-    const marked = inputs.find(
-      (input) =>
-        input.type !== "password" &&
-        (hasAutocomplete(input, "username") ||
-          hasAutocomplete(input, "email")) &&
-        input.value.trim(),
-    )
-    const username = (index.usernameFor(password) ?? marked)?.value.trim() ?? ""
-    const login: SubmittedLogin = {
-      username,
-      password: password.value,
-      newPassword: fresh !== undefined,
-    }
-    if (current) login.currentPassword = current.value
-    const shown = username ? "" : usernameOnPage(password, inputs)
-    if (shown) login.usernameOnPage = shown
-    return login
-  }
+  if (password)
+    return loginAround(index, inputs, password, fresh !== undefined, current)
   if (inputs.some(isPasswordField)) return null
   const username = inputs.find(
     (input) =>
