@@ -164,6 +164,33 @@ describe("popup main view", () => {
     expect(chevrons.map((chevron) => chevron.tabIndex)).toEqual([-1, -1])
   })
 
+  it("names each vault's filter after the vault", async () => {
+    const work = vault("bw-work", "Work", "ready", "Intranet")
+    const home = vault("bw-home", "Home", "ready", "Router")
+    // A page with no logins of its own lists every item, under each vault's heading.
+    background.answer = (type) => {
+      switch (type) {
+        case "popup.state":
+          return {
+            page: { url: "https://other.test", host: "other.test" },
+            vaults: [work, home].map((each) => ({ ...each, logins: [] })),
+          }
+        case "popup.allItems":
+          return [work, home]
+        case "apple.checkSetup":
+          return { reached: true }
+        default:
+          return null
+      }
+    }
+    render(<Popup place={newListPlace()} />)
+
+    expect(
+      await screen.findByRole("button", { name: "Filter Work" }),
+    ).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Filter Home" })).toBeTruthy()
+  })
+
   it("tells a screen reader how many items a search found once it settles", async () => {
     const personal = vault("bw", "Personal", "ready", "Intranet", "Router")
     answerWith([personal])

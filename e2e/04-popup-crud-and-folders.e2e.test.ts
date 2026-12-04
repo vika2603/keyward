@@ -311,7 +311,7 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     // 4. Nested Folder CRUD via Manage folders dialog.
     await popup.getByRole("combobox", { name: "Show" }).click()
     await popup.getByRole("option", { name: "All" }).click()
-    await popup.getByRole("button", { name: "Filters" }).click()
+    await popup.getByRole("button", { name: "Filter E2E Vault" }).click()
     await popup.getByRole("button", { name: "Manage folders" }).click()
     await popup
       .getByPlaceholder("Folder name (e.g. Work/Infra)")

@@ -1,6 +1,7 @@
 import { FolderCogIcon, ListFilterIcon } from "lucide-react"
 import { createContext, useContext, useState } from "react"
 import type { VaultView } from "@/background/api"
+import { vaultLabel } from "@/components/keyward/brand-icon"
 import {
   folderSubtreeIds,
   nestedFolderChoices,
@@ -211,7 +212,8 @@ export function GroupFilterButton({
   const context = useContext(GroupFilterContext)
   if (!context) return null
   const { filters, vaults, onChange } = context
-  if (!canFilter(vaults.find((vault) => vault.id === vaultId))) return null
+  const vault = vaults.find((candidate) => candidate.id === vaultId)
+  if (!vault || !canFilter(vault)) return null
   const shown = filters.shown.includes(vaultId)
   const toggle = () => {
     if (!shown) {
@@ -225,12 +227,13 @@ export function GroupFilterButton({
       shown: filters.shown.filter((id) => id !== vaultId),
     })
   }
+  const label = t("popup.main.filter.toggleVault", { vault: vaultLabel(vault) })
   return (
     <Toggle
       size={size}
       className="text-muted-foreground"
-      aria-label={t("popup.main.filter.toggle")}
-      title={t("popup.main.filter.toggle")}
+      aria-label={label}
+      title={label}
       pressed={shown}
       onPressedChange={toggle}
     >

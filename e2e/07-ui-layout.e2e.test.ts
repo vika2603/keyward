@@ -275,14 +275,15 @@ describe("E2E 07 — UI layout in each language and theme", () => {
     })
     try {
       seedVault(bitwarden, site.origin)
+      const vaultName = language === "en" ? "Personal" : "个人"
       await extension.seedBitwarden({
         server: bitwarden,
-        name: language === "en" ? "Personal" : "个人",
+        name: vaultName,
         settings: { language, theme, ...siteSettings(language) },
       })
 
       await walkOverlays(extension, check, text)
-      await walkPopup(extension, check, text)
+      await walkPopup(extension, check, text, vaultName)
       await walkSettings(extension, check, text, language)
       for (const pagePath of ["welcome.html", "connect-passwords.html"]) {
         const opened = await extension.openExtensionPage(pagePath)
@@ -361,6 +362,7 @@ describe("E2E 07 — UI layout in each language and theme", () => {
     extension: ExtensionHarness,
     check: Check,
     text: Text,
+    vaultName: string,
   ) {
     const opened = extension.context.waitForEvent("page")
     await extension.serviceWorker.evaluate(
@@ -393,11 +395,15 @@ describe("E2E 07 — UI layout in each language and theme", () => {
       .click()
     await popup.getByRole("option", { name: text("popup.main.all") }).click()
     await popup
-      .getByRole("button", { name: text("popup.main.filter.toggle") })
+      .getByRole("button", {
+        name: text("popup.main.filter.toggleVault", { vault: vaultName }),
+      })
       .click()
     await check(popup, "popup-all-items-filters")
     await popup
-      .getByRole("button", { name: text("popup.main.filter.toggle") })
+      .getByRole("button", {
+        name: text("popup.main.filter.toggleVault", { vault: vaultName }),
+      })
       .click()
 
     await search.fill("zzzz-no-match")
