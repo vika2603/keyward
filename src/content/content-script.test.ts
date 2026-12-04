@@ -922,6 +922,40 @@ describe("moving keyboard focus between the field and the menu", () => {
     expect(menuIsOpen()).toBe(false)
     expect(document.activeElement).toBe(username)
   })
+
+  it("keeps the focus in the field when the user types on before the menu shows", async () => {
+    document.body.innerHTML = SIGN_IN
+    const page = await startContentScript()
+    ctx = page.ctx
+    const username = input("[name=username]")
+    username.focus()
+    await openMenuOn(username)
+    const iframe = document.querySelector("iframe")
+    if (!iframe?.contentWindow) throw new Error("No menu iframe")
+    const posted: unknown[] = []
+    vi.spyOn(iframe.contentWindow, "postMessage").mockImplementation((data) =>
+      posted.push(data),
+    )
+    iframe.dispatchEvent(new Event("load"))
+    const typeInto = (value: string) => {
+      username.value = value
+      username.dispatchEvent(trusted(new Event("input", { bubbles: true })))
+    }
+
+    username.dispatchEvent(
+      trusted(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+      ),
+    )
+    typeInto("zz")
+    await page.send({ type: "menu.resize", height: 0 })
+    typeInto("")
+    await page.send({ type: "menu.resize", height: 120 })
+    expect(posted).not.toContainEqual({
+      keywardOverlayFocus: expect.any(String),
+    })
+    expect(document.activeElement).toBe(username)
+  })
 })
 
 describe("opening the menu from the keyboard", () => {

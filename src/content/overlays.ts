@@ -185,8 +185,8 @@ class Overlay {
    */
   private handOverFocus(): void {
     const iframe = this.ui?.iframe
-    if (!iframe || !this.pendingFocus || !this.loaded || this.height === 0)
-      return
+    const frameShows = this.loaded && this.height > 0
+    if (!iframe || !this.pendingFocus || !frameShows) return
     this.pendingFocus = false
     // The wrapper is fixed in the viewport, so scrolling the page would not bring it closer.
     iframe.focus({ preventScroll: true })
@@ -200,6 +200,8 @@ class Overlay {
   setQuery(query: string): void {
     if (query === this.query) return
     this.query = query
+    // The user typed on in the field, so a focus asked for before the frame showed no longer applies.
+    this.pendingFocus = false
     if (this.loaded) this.postQuery()
   }
 
