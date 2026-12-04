@@ -201,6 +201,16 @@ export async function showPrompt(tabId: number): Promise<void> {
   await sendToFrame(tabId, 0, { type: "prompt.show", token }).catch(() => {})
 }
 
+/** The vaults a save prompt offers: those that can store the login, except any that saved it already. */
+async function unsavedTargets(
+  providers: Providers,
+  session: PromptSession,
+): Promise<VaultInfo[]> {
+  const savedIds = new Set(session.savedVaultIds ?? [])
+  const targets = await promptTargets(providers, new URL(session.url))
+  return targets.filter((vault) => !savedIds.has(vault.id))
+}
+
 export async function promptState(
   providers: Providers,
   session: PromptSession,
@@ -208,7 +218,7 @@ export async function promptState(
   const page = new URL(session.url)
   const pageVaults = await providers.vaultsForPage(page)
   const targets =
-    session.mode === "save" ? await promptTargets(providers, page) : []
+    session.mode === "save" ? await unsavedTargets(providers, session) : []
   const lockedVaults =
     session.mode === "locked"
       ? pageVaults.filter(
@@ -341,9 +351,14 @@ async function updateFromPrompt(
   }
 }
 
-/** Saves the login to the vaults the user chose, Bitwarden before Apple. */
+/**
+ * Saves the login to the vaults the user chose, Bitwarden before Apple, leaving out any that saved
+ * it already. When one fails after others saved it, the session records those, so a retry does not
+ * save the login there a second time.
+ */
 async function saveFromPrompt(
   providers: Providers,
+  session: PromptSession,
   login: NewLogin,
   targetId: string | null,
   choices: PromptChoices,
@@ -360,22 +375,39 @@ async function saveFromPrompt(
     throw new VaultError("The chosen place is not available", "unknownVault")
   const nonApple = chosenTargets.filter((vault) => vault.kind !== "apple")
   const apple = chosenTargets.filter((vault) => vault.kind === "apple")
-  const ordered = [...nonApple, ...apple]
-  for (const target of ordered) {
-    const targetLogin: NewLogin =
-      target.kind === "bitwarden"
-        ? {
-            ...login,
-            details: {
-              name: choices.name,
-              folderId: nonApple.length === 1 ? choices.folderId : null,
-              notes: "",
-              totp: "",
-              customFields: [],
-            },
-          }
-        : login
-    await providers.providerOf(target.id).save(target.id, targetLogin)
+  const savedIds = new Set(session.savedVaultIds ?? [])
+  const pending = [...nonApple, ...apple].filter(
+    (vault) => !savedIds.has(vault.id),
+  )
+  const succeeded: string[] = []
+  try {
+    for (const target of pending) {
+      const targetLogin: NewLogin =
+        target.kind === "bitwarden"
+          ? {
+              ...login,
+              details: {
+                name: choices.name,
+                folderId: nonApple.length === 1 ? choices.folderId : null,
+                notes: "",
+                totp: "",
+                customFields: [],
+              },
+            }
+          : login
+      await providers.providerOf(target.id).save(target.id, targetLogin)
+      succeeded.push(target.id)
+    }
+  } catch (error) {
+    if (succeeded.length > 0) {
+      await promptSessions.set({
+        ...session,
+        username: login.username,
+        password: login.password,
+        savedVaultIds: [...savedIds, ...succeeded],
+      })
+    }
+    throw error
   }
 }
 
@@ -412,7 +444,7 @@ export async function confirmPrompt(
       choices.targetIds,
     )
   } else {
-    await saveFromPrompt(providers, login, targetId, choices)
+    await saveFromPrompt(providers, session, login, targetId, choices)
   }
   await forgetGenerated(session.tabId)
   await closePrompt(session.tabId)

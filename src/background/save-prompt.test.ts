@@ -343,6 +343,37 @@ describe("confirmPrompt", () => {
     )
   })
 
+  it("saves a retried login only to the vaults that did not save it the first time", async () => {
+    const { providers, calls } = fakeProviders([
+      { info: appleVault },
+      { info: accountVault },
+    ])
+    let appleRefuses = true
+    calls.save.mockImplementation((vaultId: string) => {
+      if (vaultId === appleVault.id && appleRefuses)
+        throw new Error("The Mac did not confirm")
+    })
+    const choices = {
+      name: "",
+      folderId: null,
+      targetIds: [appleVault.id, accountVault.id],
+    }
+    await onSubmitted(providers, TAB, 0, login)
+    await expect(
+      confirmPrompt(providers, await pendingPrompt(), null, choices),
+    ).rejects.toThrow()
+    expect(calls.save).toHaveBeenCalledWith(accountVault.id, expect.anything())
+    const state = await promptState(providers, await pendingPrompt())
+    expect(state.targets.map((target) => target.id)).toEqual([appleVault.id])
+
+    appleRefuses = false
+    calls.save.mockClear()
+    await confirmPrompt(providers, await pendingPrompt(), null, choices)
+    expect(calls.save).toHaveBeenCalledOnce()
+    expect(calls.save).toHaveBeenCalledWith(appleVault.id, expect.anything())
+    expect(await promptSessions.get(TAB)).toBeNull()
+  })
+
   it("lists folders only for a vault the prompt offers", async () => {
     const { providers } = fakeProviders([{ info: accountVault }])
     await onSubmitted(providers, TAB, 0, login)

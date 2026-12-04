@@ -106,6 +106,8 @@ export interface PromptSession extends OverlayBase {
   update: { vaultId: string; loginId: string } | null
   /** For updates: every matching editable vault and login whose password changes. */
   updates?: { vaultId: string; loginId: string }[]
+  /** For saves: vaults that saved the login before a save to another vault failed. */
+  savedVaultIds?: string[]
   /** Set when the user triggered unlock from a locked prompt to auto-save once ready. */
   pendingAutoSave?: {
     vaultId: string
