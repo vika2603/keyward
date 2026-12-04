@@ -44,7 +44,8 @@ export function PasswordOptionsForm({
           aria-labelledby={`${ids}-length`}
           min={LENGTH_MIN}
           max={LENGTH_MAX}
-          value={options.length}
+          // In an array: the slider draws a thumb for each value, and two for a single number.
+          value={[options.length]}
           onValueChange={(next) =>
             onChange({
               length: Array.isArray(next) ? (next[0] ?? options.length) : next,
