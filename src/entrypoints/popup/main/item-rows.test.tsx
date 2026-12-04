@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -9,7 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { Announcer } from "@/components/keyward/announcer"
 import type { VaultInfo } from "@/lib/providers/types"
-import { LoginRow, TrashedRow } from "./item-rows"
+import { ArchivedRow, LoginRow, TrashedRow } from "./item-rows"
 
 /** What the row asks the background. */
 const background = vi.hoisted(() => ({ requests: [] as string[] }))
@@ -82,5 +83,28 @@ describe("popup list rows", () => {
     fireEvent.click(purge)
     await waitFor(() => expect(onChanged).toHaveBeenCalledOnce())
     expect(background.requests).toEqual(["popup.purgeItem"])
+  })
+
+  it("unarchives an item once when Unarchive is pressed twice in quick succession", async () => {
+    const onChanged = vi.fn()
+    render(
+      <ArchivedRow
+        vault={PERSONAL}
+        item={{ id: "old", kind: "login", name: "Old login", editable: true }}
+        density="standard"
+        onOpen={() => {}}
+        onChanged={onChanged}
+      />,
+    )
+    const unarchive = screen.getByRole("button", { name: "Unarchive" })
+
+    // Both presses land before the row renders again, as a fast double press can.
+    act(() => {
+      unarchive.click()
+      unarchive.click()
+    })
+
+    await waitFor(() => expect(onChanged).toHaveBeenCalledOnce())
+    expect(background.requests).toEqual(["popup.unarchiveItem"])
   })
 })

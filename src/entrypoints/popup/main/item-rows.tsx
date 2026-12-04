@@ -17,6 +17,7 @@ import { notify, notifyError } from "@/components/keyward/notify"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { confirmsWithSystem } from "@/components/keyward/vault-traits"
 import { Button } from "@/components/ui/button"
+import { useAction } from "@/hooks/use-action"
 import { useArmedConfirm } from "@/hooks/use-armed-confirm"
 import { useCopiedFeedback } from "@/hooks/use-copied-feedback"
 import { t } from "@/lib/i18n"
@@ -247,25 +248,19 @@ export function ArchivedRow({
   onOpen: () => void
   onChanged: () => void
 }) {
-  const [busy, setBusy] = useState(false)
+  const { busy, run } = useAction()
   const compact = density === "compact"
   const detail = item.username || item.host || ""
 
-  const unarchive = async () => {
-    setBusy(true)
-    try {
+  const unarchive = () =>
+    run(async () => {
       await callBackground("popup.unarchiveItem", {
         vaultId: vault.id,
         itemId: item.id,
       })
       notify(t("popup.archive.unarchived", { name: item.name }))
       onChanged()
-    } catch (error) {
-      notifyError(error)
-    } finally {
-      setBusy(false)
-    }
-  }
+    })
 
   return (
     <RowShell compact={compact}>
@@ -304,10 +299,11 @@ export function NoteRow({
   onOpen: () => void
 }) {
   const [copied, showCopied] = useCopiedFeedback<true>()
+  const { run } = useAction()
   const compact = density === "compact"
 
-  const copy = async () => {
-    try {
+  const copy = () =>
+    run(async () => {
       const details = await callBackground("popup.note", {
         vaultId: vault.id,
         noteId: note.id,
@@ -322,10 +318,7 @@ export function NoteRow({
         secret: true,
       })
       showCopied(true)
-    } catch (error) {
-      notifyError(error)
-    }
-  }
+    })
 
   return (
     <RowShell compact={compact}>
