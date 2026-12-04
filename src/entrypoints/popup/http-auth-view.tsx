@@ -12,6 +12,7 @@ import { FormField } from "@/components/keyward/form-field"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { SecretInput } from "@/components/keyward/secret-input"
 import { SiteIcon } from "@/components/keyward/site-icon"
+import { confirmsWithSystem } from "@/components/keyward/vault-traits"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { t } from "@/lib/i18n"
@@ -191,7 +192,7 @@ export function HttpAuthView({
             </section>
           ),
         )}
-        {busyVault?.kind === "apple" && (
+        {busyVault && confirmsWithSystem(busyVault) && (
           <p className="px-2 text-xs text-muted-foreground">
             {t("popup.main.confirmTouchId")}
           </p>

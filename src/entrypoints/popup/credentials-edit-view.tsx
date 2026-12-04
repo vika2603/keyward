@@ -5,6 +5,7 @@ import { FormField } from "@/components/keyward/form-field"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { PasswordStrengthMeter } from "@/components/keyward/password-strength-meter"
 import { SecretInput } from "@/components/keyward/secret-input"
+import { confirmsWithSystem } from "@/components/keyward/vault-traits"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
@@ -173,7 +174,7 @@ export function CredentialsEditView({
             />
           </FormField>
         )}
-        {apple && (
+        {confirmsWithSystem(vault) && (
           <p className="text-xs text-muted-foreground">
             {t("popup.detail.updatePasswordAppleHint")}
           </p>

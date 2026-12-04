@@ -15,6 +15,7 @@ import { LoginLabel } from "@/components/keyward/login-label"
 import { NoteIcon } from "@/components/keyward/note-icon"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { SiteIcon } from "@/components/keyward/site-icon"
+import { confirmsWithSystem } from "@/components/keyward/vault-traits"
 import { Button } from "@/components/ui/button"
 import { useArmedConfirm } from "@/hooks/use-armed-confirm"
 import { useCopiedFeedback } from "@/hooks/use-copied-feedback"
@@ -357,7 +358,7 @@ export function LoginRow({
   onOpen: () => void
 }) {
   const [copied, showCopied] = useCopiedFeedback<Copyable>()
-  // Apple asks for Touch ID before it hands out a password; the row says so meanwhile.
+  // The system asks for Touch ID before some vaults hand out a password; the row says so meanwhile.
   const [confirming, setConfirming] = useState(false)
   const compact = density === "compact"
   const ids = { vaultId: vault.id, loginId: login.id }
@@ -366,7 +367,7 @@ export function LoginRow({
     : login.title
 
   const copy = async (what: Copyable) => {
-    if (what === "password" && vault.kind === "apple") setConfirming(true)
+    if (what === "password" && confirmsWithSystem(vault)) setConfirming(true)
     try {
       if (what === "username")
         await callBackground("popup.copyText", { text: login.username })

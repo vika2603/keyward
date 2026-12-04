@@ -15,6 +15,7 @@ import {
   useOverlayNotice,
 } from "@/components/keyward/overlay-notice"
 import { useReplaceableRequest } from "@/components/keyward/replaceable-request"
+import { confirmsWithSystem } from "@/components/keyward/vault-traits"
 import { openConnectPasswords } from "@/lib/connect-passwords"
 import { t } from "@/lib/i18n"
 import { vaultsToOffer } from "@/lib/offered-vaults"
@@ -173,10 +174,11 @@ export function App() {
   const noFilterMatches = Boolean(activeFilter) && !shownVaults.length
   // Only a code is waited for here: a Passwords login closes the menu with its user name before
   // Touch ID is asked for.
+  const busyVault = busy === null ? undefined : vaultOfLogin(shownVaults, busy)
   const waitsForTouchId =
-    busy !== null &&
     state?.kind === "code" &&
-    vaultOfLogin(shownVaults, busy)?.kind === "apple"
+    busyVault !== undefined &&
+    confirmsWithSystem(busyVault)
   const listing = state !== null && !pendingInsecure
 
   return (

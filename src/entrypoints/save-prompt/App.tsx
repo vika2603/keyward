@@ -249,7 +249,7 @@ export function App() {
                 )}
               </div>
             )}
-            {busy && selection.appleTarget && (
+            {busy && selection.confirmsWithSystem && (
               <p className="text-xs text-muted-foreground">
                 {t("overlay.prompt.confirmOnMac")}
               </p>

@@ -90,17 +90,17 @@ const CODE_MASK = "••••••"
 
 /**
  * A login's one-time code, masked until it is shown, with the seconds it has left. An expired code
- * is replaced by the next one. Bitwarden codes need no confirmation, so they load at once; Apple's
- * wait for a click and Touch ID. The buttons stay active during that wait: a prompt the user
- * dismissed leaves the read waiting, and a button asks again.
+ * is replaced by the next one. Codes of a vault the system does not confirm for load at once;
+ * the others wait for a click and Touch ID. The buttons stay active during that wait: a prompt the
+ * user dismissed leaves the read waiting, and a button asks again.
  */
 export function OneTimeCodeField({
   ids,
-  apple,
+  confirmsWithSystem,
   refreshPaused,
 }: {
   ids: { vaultId: string; loginId: string }
-  apple: boolean
+  confirmsWithSystem: boolean
   /** Holds back the next code while the password waits for Touch ID, so one prompt shows at a time. */
   refreshPaused: boolean
 }) {
@@ -140,8 +140,8 @@ export function OneTimeCodeField({
   }
 
   useEffect(() => {
-    if (!apple) void loadCode()
-  }, [apple, loadCode])
+    if (!confirmsWithSystem) void loadCode()
+  }, [confirmsWithSystem, loadCode])
 
   const expiresAt = code?.expiresAt
   useEffect(() => {
@@ -164,7 +164,7 @@ export function OneTimeCodeField({
     useCallback(() => void copyCode(), [copyCode]),
   )
 
-  const waits = pending && !apple
+  const waits = pending && !confirmsWithSystem
   const remaining =
     expiresAt === undefined
       ? null
@@ -205,7 +205,7 @@ export function OneTimeCodeField({
         </>
       }
     >
-      {pending && apple ? (
+      {pending && confirmsWithSystem ? (
         <span className="text-xs text-muted-foreground">
           {t("popup.main.confirmTouchId")}
         </span>

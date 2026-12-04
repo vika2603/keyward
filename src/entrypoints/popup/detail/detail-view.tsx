@@ -17,6 +17,7 @@ import {
   requestOrNotify,
 } from "@/components/keyward/notify"
 import { SiteIcon } from "@/components/keyward/site-icon"
+import { confirmsWithSystem } from "@/components/keyward/vault-traits"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
@@ -203,6 +204,7 @@ export function DetailView({
     [vault.id, login.id],
   )
   const apple = vault.kind === "apple"
+  const systemConfirms = confirmsWithSystem(vault)
   const {
     data: details,
     error: loadError,
@@ -313,13 +315,13 @@ export function DetailView({
                 <>
                   <PasswordField
                     ids={ids}
-                    apple={apple}
+                    confirmsWithSystem={systemConfirms}
                     onPendingChange={setPasswordPending}
                   />
                   {details.hasCode && (
                     <OneTimeCodeField
                       ids={ids}
-                      apple={apple}
+                      confirmsWithSystem={systemConfirms}
                       refreshPaused={passwordPending}
                     />
                   )}

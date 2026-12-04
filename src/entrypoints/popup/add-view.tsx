@@ -8,6 +8,7 @@ import { notifyError, requestOrNotify } from "@/components/keyward/notify"
 import { PasswordStrengthMeter } from "@/components/keyward/password-strength-meter"
 import { SecretInput } from "@/components/keyward/secret-input"
 import { VaultSelect } from "@/components/keyward/vault-select"
+import { confirmsWithSystem } from "@/components/keyward/vault-traits"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
@@ -290,7 +291,8 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
     })
   }
 
-  const targetKind = targets?.find((candidate) => candidate.id === target)?.kind
+  const targetVault = targets?.find((candidate) => candidate.id === target)
+  const targetKind = targetVault?.kind
   const apple = targetKind === "apple"
   const bitwarden = targetKind === "bitwarden"
   // The Passwords helper saves no login without a password; other vaults keep one with only a
@@ -406,7 +408,7 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
             }}
           />
         )}
-        {busy && apple && (
+        {busy && targetVault && confirmsWithSystem(targetVault) && (
           <p className="text-xs text-muted-foreground">
             {t("popup.add.confirmOnMac")}
           </p>

@@ -1,4 +1,5 @@
 import type { PromptState } from "@/background/api"
+import { confirmsWithSystem } from "@/components/keyward/vault-traits"
 import type { VaultInfo } from "@/lib/providers/types"
 
 /** The vaults a new login is saved to until the user changes them. */
@@ -23,6 +24,19 @@ export function initialTargetOf(state: PromptState): string | null {
   return state.defaultTarget
 }
 
+/**
+ * Whether a vault keeps a new login's name and folder. A background older than the prompt does not
+ * say; its Bitwarden vaults are then the ones that keep them.
+ */
+export function keepsNameAndFolder(
+  state: PromptState | null,
+  vault: VaultInfo,
+): boolean {
+  const detailTargetIds = state?.detailTargetIds
+  if (detailTargetIds) return detailTargetIds.includes(vault.id)
+  return vault.kind === "bitwarden"
+}
+
 /** `ids` with `id` added, or without it when it is already there. */
 export function toggleId(ids: readonly string[], id: string): string[] {
   return ids.includes(id)
@@ -44,13 +58,13 @@ export interface PromptSelection {
   selectedSaveVaults: VaultInfo[]
   /** The vaults the single-vault picker offers: the locked ones while locked. */
   vaultChoices: VaultInfo[]
-  /** The one Bitwarden vault being saved to, whose folders the prompt offers. */
+  /** The one vault being saved to that keeps folders, whose folders the prompt offers. */
   folderVaultId: string | null
   /** The locked Bitwarden vault chosen to unlock, which asks for its master password. */
   lockedBitwardenId: string | null
-  /** A Passwords vault takes part, which asks for confirmation on the Mac. */
-  appleTarget: boolean
-  /** A Bitwarden vault takes part in a save; it keeps a name of its own, while Apple names logins after their site. */
+  /** A vault the system confirms for takes part, so the Mac asks for confirmation. */
+  confirmsWithSystem: boolean
+  /** A vault that keeps a login's name takes part in a save; the others name logins after their site. */
   namesLogin: boolean
   /** The vaults a confirm saves to or updates. */
   chosenIds: string[]
@@ -77,23 +91,26 @@ export function promptSelection(
   const selectedSaveVaults = multiSave
     ? saveTargets.filter((vault) => selectedSaveIds.includes(vault.id))
     : saveTargets.filter((vault) => vault.id === target)
-  const selectedSaveBitwarden = selectedSaveVaults.filter(
-    (vault) => vault.kind === "bitwarden",
+  const selectedDetailVaults = selectedSaveVaults.filter((vault) =>
+    keepsNameAndFolder(state, vault),
   )
   const folderVaultId =
-    selectedSaveBitwarden.length === 1
-      ? (selectedSaveBitwarden[0]?.id ?? null)
+    selectedDetailVaults.length === 1
+      ? (selectedDetailVaults[0]?.id ?? null)
       : null
   const vaultChoices = locked ? (state?.lockedVaults ?? []) : saveTargets
   const selectedLockedVault = locked
     ? vaultChoices.find((vault) => vault.id === target)
     : undefined
   const lockedBitwarden = locked && selectedLockedVault?.kind === "bitwarden"
-  const appleTarget = (() => {
-    if (update)
-      return selectedUpdateVaults.some((vault) => vault.kind === "apple")
-    if (locked) return selectedLockedVault?.kind === "apple"
-    return selectedSaveVaults.some((vault) => vault.kind === "apple")
+  const systemConfirms = (() => {
+    if (update) return selectedUpdateVaults.some(confirmsWithSystem)
+    if (locked)
+      return (
+        selectedLockedVault !== undefined &&
+        confirmsWithSystem(selectedLockedVault)
+      )
+    return selectedSaveVaults.some(confirmsWithSystem)
   })()
   const chosenIds = update
     ? [...selectedUpdateIds]
@@ -115,8 +132,8 @@ export function promptSelection(
     vaultChoices,
     folderVaultId,
     lockedBitwardenId: lockedBitwarden ? target : null,
-    appleTarget,
-    namesLogin: saving && selectedSaveBitwarden.length > 0,
+    confirmsWithSystem: systemConfirms,
+    namesLogin: saving && selectedDetailVaults.length > 0,
     chosenIds,
     hasSelection,
   }

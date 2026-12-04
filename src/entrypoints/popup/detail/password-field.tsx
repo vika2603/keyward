@@ -17,16 +17,17 @@ import {
 
 /**
  * A login's password, masked until it is shown. It is read from the vault only when shown, copied
- * or checked, and once; Apple asks for Touch ID first, which the field says meanwhile. Its buttons
- * stay active then: a prompt the user dismissed leaves the read waiting, and a button asks again.
+ * or checked, and once; a vault the system confirms for asks for Touch ID first, which the field
+ * says meanwhile. Its buttons stay active then: a prompt the user dismissed leaves the read
+ * waiting, and a button asks again.
  */
 export function PasswordField({
   ids,
-  apple,
+  confirmsWithSystem,
   onPendingChange,
 }: {
   ids: { vaultId: string; loginId: string }
-  apple: boolean
+  confirmsWithSystem: boolean
   /** Tells whether the password waits for Touch ID or the provider. */
   onPendingChange: (pending: boolean) => void
 }) {
@@ -89,7 +90,7 @@ export function PasswordField({
     useCallback(() => void copyPassword(), [copyPassword]),
   )
 
-  const waits = pending && !apple
+  const waits = pending && !confirmsWithSystem
 
   return (
     <>
@@ -122,7 +123,7 @@ export function PasswordField({
       >
         <PasswordValue
           password={revealed ? password : null}
-          awaitingTouchId={pending && apple}
+          awaitingTouchId={pending && confirmsWithSystem}
         />
       </DetailRow>
     </>

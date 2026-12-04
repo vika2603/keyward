@@ -87,7 +87,7 @@ describe("save prompt selection", () => {
     const selection = promptSelection(state, "apple", ["apple", "work"], [])
     expect(selection.multiSave).toBe(true)
     expect(selection.chosenIds).toEqual(["apple", "work"])
-    expect(selection.appleTarget).toBe(true)
+    expect(selection.confirmsWithSystem).toBe(true)
     expect(selection.namesLogin).toBe(true)
     expect(selection.folderVaultId).toBe("work")
     expect(selection.hasSelection).toBe(true)
@@ -126,12 +126,12 @@ describe("save prompt selection", () => {
     const bitwarden = promptSelection(state, "work", [], [])
     expect(bitwarden.vaultChoices).toEqual([PASSWORDS, WORK])
     expect(bitwarden.lockedBitwardenId).toBe("work")
-    expect(bitwarden.appleTarget).toBe(false)
+    expect(bitwarden.confirmsWithSystem).toBe(false)
     expect(bitwarden.namesLogin).toBe(false)
     expect(bitwarden.hasSelection).toBe(true)
     const passwords = promptSelection(state, "apple", [], [])
     expect(passwords.lockedBitwardenId).toBeNull()
-    expect(passwords.appleTarget).toBe(true)
+    expect(passwords.confirmsWithSystem).toBe(true)
     expect(promptSelection(state, null, [], []).hasSelection).toBe(false)
   })
 
@@ -145,7 +145,7 @@ describe("save prompt selection", () => {
     expect(selection.updateVaults).toEqual([PASSWORDS, WORK])
     expect(selection.selectedUpdateVaults).toEqual([WORK])
     expect(selection.chosenIds).toEqual(["work"])
-    expect(selection.appleTarget).toBe(false)
+    expect(selection.confirmsWithSystem).toBe(false)
     expect(selection.hasSelection).toBe(true)
     expect(promptSelection(state, null, [], []).hasSelection).toBe(false)
   })
@@ -154,6 +154,22 @@ describe("save prompt selection", () => {
     const state = promptState({ mode: "update", updateVault: PASSWORDS })
     const selection = promptSelection(state, null, [], ["apple"])
     expect(selection.updateVaults).toEqual([PASSWORDS])
-    expect(selection.appleTarget).toBe(true)
+    expect(selection.confirmsWithSystem).toBe(true)
+  })
+
+  it("follows the background on which vaults keep a name and folder and which the system confirms for", () => {
+    const confirming: VaultInfo = { ...WORK, confirmsWithSystem: true }
+    const plain: VaultInfo = { ...HOME, confirmsWithSystem: false }
+    const state = promptState({
+      targets: [confirming, plain],
+      detailTargetIds: ["home"],
+    })
+    const selection = promptSelection(state, null, ["work", "home"], [])
+    expect(selection.confirmsWithSystem).toBe(true)
+    expect(selection.namesLogin).toBe(true)
+    expect(selection.folderVaultId).toBe("home")
+    const confirmingOnly = promptSelection(state, null, ["work"], [])
+    expect(confirmingOnly.namesLogin).toBe(false)
+    expect(confirmingOnly.folderVaultId).toBeNull()
   })
 })
