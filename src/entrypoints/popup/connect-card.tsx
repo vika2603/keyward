@@ -1,4 +1,5 @@
 import { ChevronRightIcon } from "lucide-react"
+import { useId } from "react"
 import { BrandIcon } from "@/components/keyward/brand-icon"
 import { connectTexts } from "@/components/keyward/connect-texts"
 import type { ProviderKind, VaultInfo } from "@/lib/providers/types"
@@ -8,6 +9,7 @@ export function ConnectCard({
   kind,
   title,
   details = [],
+  detailsIdentify = false,
   autoFocus = false,
   onClick,
 }: {
@@ -15,14 +17,24 @@ export function ConnectCard({
   title: string
   /** Lines under the title, each cut short on its own when too long. */
   details?: readonly string[]
+  /**
+   * The lines tell the card apart from others with the same title, as an account's address does, so
+   * they are read as part of its name; otherwise they describe it.
+   */
+  detailsIdentify?: boolean
   autoFocus?: boolean
   onClick: () => void
 }) {
+  const titleId = useId()
+  const detailsId = useId()
+  const describedByDetails = !detailsIdentify && details.length > 0
   return (
     <button
       type="button"
       // biome-ignore lint/a11y/noAutofocus: the first card is the view's only way on when nothing is unlocked.
       autoFocus={autoFocus}
+      aria-labelledby={describedByDetails ? titleId : undefined}
+      aria-describedby={describedByDetails ? detailsId : undefined}
       onClick={onClick}
       className="group/card flex w-full items-center gap-3 rounded-xl border border-border/80 bg-card px-3.5 py-3 text-left shadow-2xs outline-none transition-colors hover:bg-muted/70 focus-visible:border-foreground/35 focus-visible:ring-3 focus-visible:ring-foreground/6"
     >
@@ -30,15 +42,19 @@ export function ConnectCard({
         <BrandIcon kind={kind} className="size-5" />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="text-sm font-medium">{title}</span>
-        {details.map((line) => (
-          <span
-            key={line}
-            className="truncate text-xs text-muted-foreground group-hover/card:text-foreground/70 group-focus-visible/card:text-foreground/70"
-          >
-            {line}
-          </span>
-        ))}
+        <span id={titleId} className="text-sm font-medium">
+          {title}
+        </span>
+        <span id={detailsId} className="contents">
+          {details.map((line) => (
+            <span
+              key={line}
+              className="truncate text-xs text-muted-foreground group-hover/card:text-foreground/70 group-focus-visible/card:text-foreground/70"
+            >
+              {line}
+            </span>
+          ))}
+        </span>
       </span>
       <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
     </button>
@@ -61,6 +77,7 @@ export function LockedVaultCard({
       kind={vault.kind}
       title={title}
       details={details}
+      detailsIdentify={vault.kind === "bitwarden"}
       autoFocus={autoFocus}
       onClick={onClick}
     />

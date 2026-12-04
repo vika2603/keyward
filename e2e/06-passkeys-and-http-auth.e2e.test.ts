@@ -315,9 +315,7 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
     }, toBase64Url(credentialId))
 
     const popup = await extension.openRequestedPopup("passkey")
-    await popup
-      .getByRole("button", { name: /Choose in the system passkey dialog/ })
-      .click()
+    await popup.getByRole("button", { name: "Passwords", exact: true }).click()
 
     expect(await getPromise).toBe(toBase64Url(credentialId))
     await popup.close().catch(() => {})
