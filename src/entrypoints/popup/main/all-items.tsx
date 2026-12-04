@@ -108,11 +108,40 @@ function noteRows(vault: VaultView): ItemRow[] {
   }))
 }
 
+function isFavorite(item: ItemRow): boolean {
+  if (item.type === "login") return Boolean(item.login.favorite)
+  return item.type === "note" && Boolean(item.note.favorite)
+}
+
+/** A vault's items of one kind: the trash and the archive newest first, the others by name. */
+function itemRowsOf(vault: VaultView, kind: ItemKind): ItemRow[] {
+  if (kind === "trash") {
+    // The trash lists what was deleted last first.
+    return (vault.trashed ?? [])
+      .toSorted(
+        (first, second) => (second.deletedAt ?? 0) - (first.deletedAt ?? 0),
+      )
+      .map((item) => ({ type: "trashed", vault, item, name: item.name }))
+  }
+  if (kind === "archive") {
+    return (vault.archived ?? [])
+      .toSorted(
+        (first, second) => (second.archivedAt ?? 0) - (first.archivedAt ?? 0),
+      )
+      .map((item) => ({ type: "archived", vault, item, name: item.name }))
+  }
+  const logins = kind === "notes" ? [] : loginRows(vault)
+  const notes = kind === "logins" ? [] : noteRows(vault)
+  return [...logins, ...notes]
+    .filter((item) => kind !== "favorites" || isFavorite(item))
+    .sort((first, second) => compareNames(first.name, second.name))
+}
+
 /**
  * Each vault's items of the chosen kind, sorted by name, under the vault's name when there are
  * several; a folded vault shows only its name. The count is of every item, folded or not.
  */
-function rowsOf(
+export function rowsOf(
   vaults: readonly VaultView[],
   kind: ItemKind,
   foldedVaults: ReadonlySet<string>,
@@ -122,42 +151,13 @@ function rowsOf(
   const rows: ListRow[] = []
   let itemCount = 0
   for (const vault of vaults) {
-    const logins = kind === "notes" ? [] : loginRows(vault)
-    const notes = kind === "logins" ? [] : noteRows(vault)
-    let items: ItemRow[]
-    if (kind === "trash") {
-      // The trash lists what was deleted last first.
-      items = (vault.trashed ?? [])
-        .toSorted(
-          (first, second) => (second.deletedAt ?? 0) - (first.deletedAt ?? 0),
-        )
-        .map((item) => ({ type: "trashed", vault, item, name: item.name }))
-    } else if (kind === "archive") {
-      items = (vault.archived ?? [])
-        .toSorted(
-          (first, second) => (second.archivedAt ?? 0) - (first.archivedAt ?? 0),
-        )
-        .map((item) => ({ type: "archived", vault, item, name: item.name }))
-    } else {
-      items = [...logins, ...notes]
-        .filter(
-          (item) =>
-            kind !== "favorites" ||
-            (item.type === "login"
-              ? item.login.favorite
-              : item.type === "note" && item.note.favorite),
-        )
-        .sort((first, second) => compareNames(first.name, second.name))
-    }
+    const items = itemRowsOf(vault, kind)
     itemCount += items.length
     // An account with nothing of a narrower kind is left out, unless its pickers are shown and may
     // be what narrowed it.
-    if (
-      kind !== "all" &&
-      items.length === 0 &&
-      !filtersShown.includes(vault.id)
-    )
-      continue
+    const isNarrowedAway =
+      kind !== "all" && items.length === 0 && !filtersShown.includes(vault.id)
+    if (isNarrowedAway) continue
     const open = vaults.length === 1 || !foldedVaults.has(vault.id)
     if (vaults.length > 1) {
       rows.push({ type: "vault", vault, count: items.length, open })
@@ -440,23 +440,8 @@ export function ItemBrowser({
   /** Something in the vaults changed from the list, as a restore from the trash. */
   onChanged: () => void
 }) {
-  const sourceVaults = allVaults ?? vaults
-  const hasNotes = sourceVaults.some((vault) => vault.notes?.length)
-  const hasArchived = sourceVaults.some((vault) => vault.archived?.length)
-  const hasTrash = sourceVaults.some((vault) => vault.trashed?.length)
-  const hasFavorites = sourceVaults.some(
-    (vault) =>
-      vault.logins.some((login) => login.favorite) ||
-      vault.notes?.some((note) => note.favorite),
-  )
-  const filters: ItemFilter[] = [
-    ...(host && !search ? (["site"] as const) : []),
-    "all",
-    ...(hasFavorites ? (["favorites"] as const) : []),
-    ...(hasNotes ? (["logins", "notes"] as const) : []),
-    ...(hasArchived ? (["archive"] as const) : []),
-    ...(hasTrash ? (["trash"] as const) : []),
-  ]
+  const offersSite = Boolean(host) && !search
+  const filters = offeredFilters(allVaults ?? vaults, offersSite)
   const filter = shownFilter(
     chosen,
     filters,
@@ -573,6 +558,29 @@ export function ItemBrowser({
       {filter === "site" ? site : listedItems}
     </section>
   )
+}
+
+/** The filters offered: the site's items when `offersSite`, every item, and each kind the vaults have. */
+export function offeredFilters(
+  vaults: readonly VaultView[],
+  offersSite: boolean,
+): ItemFilter[] {
+  const hasNotes = vaults.some((vault) => vault.notes?.length)
+  const hasArchived = vaults.some((vault) => vault.archived?.length)
+  const hasTrash = vaults.some((vault) => vault.trashed?.length)
+  const hasFavorites = vaults.some(
+    (vault) =>
+      vault.logins.some((login) => login.favorite) ||
+      vault.notes?.some((note) => note.favorite),
+  )
+  return [
+    ...(offersSite ? (["site"] as const) : []),
+    "all",
+    ...(hasFavorites ? (["favorites"] as const) : []),
+    ...(hasNotes ? (["logins", "notes"] as const) : []),
+    ...(hasArchived ? (["archive"] as const) : []),
+    ...(hasTrash ? (["trash"] as const) : []),
+  ]
 }
 
 /** The filter shown: the chosen one while it is offered, else the site's items when it has some, else all. */
