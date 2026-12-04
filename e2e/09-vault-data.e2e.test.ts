@@ -158,4 +158,42 @@ describe("E2E 09 — Vault Data Across Accounts, the Popup and the In-Page Menu"
     expect(first.state.syncCount).toBe(syncsBefore)
     await page.close()
   })
+
+  it("moves a login to the other account through the Transfer view, storing one copy and trashing the original", async () => {
+    first.reset({
+      ciphers: [
+        siteLogin(first, "moving-login", "Moving Login", "move@x.test"),
+      ],
+    })
+    second.reset({ ciphers: [] })
+    await seedTwoVaults(
+      extension,
+      { server: first, name: "First Vault" },
+      { server: second, name: "Second Vault" },
+    )
+
+    const popup = await extension.openExtensionPage("popup.html")
+    await popup.getByText("Moving Login").click()
+    await popup
+      .getByRole("button", { name: "Transfer to another vault" })
+      .click()
+    await popup
+      .getByRole("switch", { name: "Remove original after transfer" })
+      .click()
+    await popup.getByRole("button", { name: "Move to Second Vault" }).click()
+    await popup
+      .getByText("Moved to Second Vault.")
+      .waitFor({ state: "visible", timeout: 10_000 })
+
+    const copies = second.state.ciphers.filter(
+      (cipher) =>
+        !cipher.DeletedDate && second.decrypt(cipher.Name) === "Moving Login",
+    )
+    expect(copies).toHaveLength(1)
+    const original = first.state.ciphers.find(
+      (cipher) => cipher.Id === "moving-login",
+    )
+    expect(original?.DeletedDate).toBeTruthy()
+    await popup.close()
+  })
 })
