@@ -8,7 +8,7 @@ import { type AccountFilters, narrowed } from "./group-filter"
 import { mainLists, type ProviderTab } from "./lists"
 
 /** A search waits for typing to pause this long. */
-const SEARCH_DELAY_MS = 150
+const SEARCH_DELAY_MS = 80
 
 const NO_VAULTS: VaultView[] = []
 
