@@ -664,6 +664,49 @@ describe("Phase 2 save & update matrix, editable prompt, locked deferral and gen
     })
   })
 
+  it("names the account by a current password only when one login Keyward may change has it", async () => {
+    const changePassword = {
+      username: "",
+      password: "bob-new-password",
+      currentPassword: "shared-old",
+      newPassword: true,
+    }
+    const twoAccounts = [
+      { id: "id-alice", username: "alice", title: "Example" },
+      { id: "id-bob", username: "bob", title: "Example" },
+    ]
+    const shared = fakeProviders([
+      {
+        info: accountVault,
+        logins: twoAccounts,
+        findExisting: (_page, username, password) => ({
+          loginId: `id-${username}`,
+          samePassword: password === "shared-old",
+        }),
+      },
+    ])
+    await onSubmitted(shared.providers, TAB, 0, changePassword)
+    expect(await promptSessions.get(TAB)).toBeNull()
+
+    const readOnly = fakeProviders([
+      {
+        info: accountVault,
+        logins: twoAccounts,
+        findExisting: (_page, username, password) => ({
+          loginId: `id-${username}`,
+          samePassword: password === "shared-old",
+          editable: username !== "bob",
+        }),
+      },
+    ])
+    await onSubmitted(readOnly.providers, TAB, 0, changePassword)
+    expect(await promptSessions.get(TAB)).toMatchObject({
+      mode: "update",
+      username: "alice",
+      update: { vaultId: accountVault.id, loginId: "id-alice" },
+    })
+  })
+
   it("stays quiet on a change-password form without username when current and new passwords match", async () => {
     const { providers } = fakeProviders([
       {

@@ -1,6 +1,7 @@
 import type { VaultInfo } from "@/lib/providers/types"
 import { type Settings, siteSettingsFor } from "@/lib/settings"
 import { siteDomainOf } from "@/lib/site"
+import type { VaultView } from "./api"
 import { filledLoginMatching, isFilledPassword } from "./filled-logins"
 import type { PromptSession } from "./overlays"
 import type { Providers } from "./providers"
@@ -58,31 +59,23 @@ async function onlyUsername(providers: Providers, page: URL): Promise<string> {
   return names.size === 1 ? ([...names][0] ?? "") : ""
 }
 
+interface AccountMatch {
+  username: string
+  login: StoredLogin
+}
+
 /**
- * Matches a change-password form's current password against the tab's recently filled login or
- * ready vaults' saved logins for the page, identifying the account even on multi-account sites.
+ * The logins with a username in the ready vaults' views whose saved password is `currentPassword`,
+ * leaving out those Keyward may not change.
  */
-async function matchByCurrentPassword(
+async function loginsKeepingPassword(
   providers: Providers,
-  readyVaults: VaultInfo[],
-  tabId: number,
+  pageViews: readonly VaultView[],
+  readyIds: ReadonlySet<string>,
   page: URL,
   currentPassword: string,
-): Promise<{ username: string; login: StoredLogin } | null> {
-  const site = siteDomainOf(page.hostname)
-  const readyIds = new Set(readyVaults.map((vault) => vault.id))
-  const pageViews = await providers.loginsForPage(page)
-
-  const filled = await filledLoginMatching(tabId, site, currentPassword)
-  if (filled && readyIds.has(filled.vaultId)) {
-    const view = pageViews.find((candidate) => candidate.id === filled.vaultId)
-    const login = view?.logins.find(
-      (candidate) => candidate.id === filled.loginId,
-    )
-    if (login) return { username: login.username, login: filled }
-  }
-
-  const matches: { username: string; login: StoredLogin }[] = []
+): Promise<AccountMatch[]> {
+  const matches: AccountMatch[] = []
   for (const view of pageViews) {
     if (!readyIds.has(view.id)) continue
     const provider = providers.providerOf(view.id)
@@ -99,6 +92,40 @@ async function matchByCurrentPassword(
       }
     }
   }
+  return matches
+}
+
+/**
+ * Matches a change-password form's current password against the tab's recently filled login or
+ * ready vaults' saved logins for the page, identifying the account even on multi-account sites.
+ */
+async function matchByCurrentPassword(
+  providers: Providers,
+  readyVaults: VaultInfo[],
+  tabId: number,
+  page: URL,
+  currentPassword: string,
+): Promise<AccountMatch | null> {
+  const site = siteDomainOf(page.hostname)
+  const readyIds = new Set(readyVaults.map((vault) => vault.id))
+  const pageViews = await providers.loginsForPage(page)
+
+  const filled = await filledLoginMatching(tabId, site, currentPassword)
+  if (filled && readyIds.has(filled.vaultId)) {
+    const view = pageViews.find((candidate) => candidate.id === filled.vaultId)
+    const login = view?.logins.find(
+      (candidate) => candidate.id === filled.loginId,
+    )
+    if (login) return { username: login.username, login: filled }
+  }
+
+  const matches = await loginsKeepingPassword(
+    providers,
+    pageViews,
+    readyIds,
+    page,
+    currentPassword,
+  )
   return matches.length === 1 ? (matches[0] ?? null) : null
 }
 
