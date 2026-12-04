@@ -69,9 +69,10 @@ export function watchToolbar(
   /** Counts refreshes; one that finishes after a later one started is dropped. */
   let refreshes = 0
   /**
-   * Raised by each refresh a caller asks for, as after an unlock or a change of the settings. Tab
-   * events leave it, so the events of one navigation, such as its new URL and its finished load,
-   * read the page's logins once.
+   * Raised by each refresh a caller asks for, as after an unlock or a change of the settings, and
+   * where logins may have changed unannounced, as in the Passwords App: by a new document in the
+   * tab, a reload included, and by a window that gets the focus. The other events of one
+   * navigation, such as its new URL and its finished load, read the page's logins once.
    */
   let generation = 0
   /** The page the last refresh read the logins of, and what it found. */
@@ -133,21 +134,30 @@ export function watchToolbar(
     clearTimeout(timer)
     timer = setTimeout(() => void draw().catch(() => {}), REFRESH_DELAY_MS)
   }
+  const readAgain = () => {
+    generation++
+    refresh()
+  }
 
   browser.tabs.onActivated.addListener(refresh)
   browser.tabs.onUpdated.addListener((_tabId, change, tab) => {
     if (tab.active && (change.url || change.status === "complete")) refresh()
   })
+  // A reload keeps the URL. A frame in the page that loads another document leaves the page as
+  // it was.
+  browser.webNavigation.onCommitted.addListener(
+    ({ tabId, frameId }) => {
+      if (frameId === 0 && tabId === lastRead?.tabId) generation++
+    },
+    { url: [{ schemes: ["http", "https"] }] },
+  )
   browser.windows.onFocusChanged.addListener((windowId) => {
     // Focus that leaves for another app leaves the last focused window's active tab as it was.
-    if (windowId !== browser.windows.WINDOW_ID_NONE) refresh()
+    if (windowId !== browser.windows.WINDOW_ID_NONE) readAgain()
   })
   // A worker that restarted within the browser session finds the button as the last one left it.
   void drawnItem.getValue().then((wasDrawn) => {
     if (!wasDrawn) refresh()
   }, refresh)
-  return () => {
-    generation++
-    refresh()
-  }
+  return readAgain
 }
