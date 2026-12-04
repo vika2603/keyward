@@ -1058,7 +1058,7 @@ describe("moving the focus into the save prompt", () => {
     expect(document.activeElement).toBe(password)
   })
 
-  it("leaves the focus alone when the field it came from has left the page", async () => {
+  it("leaves the focus alone when the prompt no longer holds it as it closes", async () => {
     document.body.innerHTML = SIGN_IN
     const page = await startContentScript()
     ctx = page.ctx
@@ -1066,11 +1066,13 @@ describe("moving the focus into the save prompt", () => {
     password.focus()
     const prompt = await showPrompt(page)
     await prompt.focus()
-    password.remove()
+    // The user clicks an empty part of the page, which takes the focus to the body.
+    document.querySelector("iframe")?.blur()
+    expect(document.activeElement).toBe(document.body)
 
     await page.send({ type: "prompt.close" })
     expect(document.querySelector("iframe")).toBeNull()
-    expect(document.activeElement).not.toBe(password)
+    expect(document.activeElement).toBe(document.body)
   })
 })
 
