@@ -10,15 +10,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import type { SaveTarget } from "@/background/api"
 import { Toaster } from "@/components/ui/toast"
+import { RequestError } from "@/lib/messaging"
 import { AddView } from "./add-view"
 
 const background = vi.hoisted(() => ({
   target: null as SaveTarget | null,
+  saveLogin: vi.fn(async (_payload: { attempt?: string }) => null),
 }))
 
 vi.mock("@/background/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/background/api")>()),
-  callBackground: async (type: string) => {
+  callBackground: async (type: string, payload: { attempt?: string }) => {
+    if (type === "popup.saveLogin") return background.saveLogin(payload)
     switch (type) {
       case "popup.noteTargets":
         return []
@@ -105,5 +108,45 @@ describe("adding a login", () => {
     await addUsernameOnly(PASSWORDS)
     expect(saveButton().hasAttribute("disabled")).toBe(true)
     expect(screen.queryByLabelText("Name")).toBeNull()
+  })
+})
+
+describe("saving a login draft again", () => {
+  beforeEach(() => background.saveLogin.mockClear())
+
+  it("names the same save attempt in a popup opened again, so a copy the cut-short Save stored is found", async () => {
+    background.target = ACCOUNT
+    background.saveLogin.mockRejectedValueOnce(
+      new RequestError("The message channel closed", "interrupted"),
+    )
+    const openPopup = () =>
+      render(
+        <Toaster>
+          <AddView onBack={() => {}} />
+        </Toaster>,
+      )
+    openPopup()
+    fireEvent.change(await screen.findByLabelText("Username"), {
+      target: { value: "alice" },
+    })
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "correct horse" },
+    })
+    await screen.findByText(ACCOUNT.label)
+    fireEvent.click(saveButton())
+    await screen.findByText("The action was interrupted.")
+    cleanup()
+
+    openPopup()
+    await screen.findByDisplayValue("alice")
+    await screen.findByText(ACCOUNT.label)
+    fireEvent.click(saveButton())
+
+    await waitFor(() => expect(background.saveLogin).toHaveBeenCalledTimes(2))
+    const [cutShort, retry] = background.saveLogin.mock.calls.map(
+      ([payload]) => payload.attempt,
+    )
+    expect(cutShort).toEqual(expect.any(String))
+    expect(retry).toBe(cutShort)
   })
 })

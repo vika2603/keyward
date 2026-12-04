@@ -178,7 +178,9 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
   const initialFocusDone = useRef(false)
   const request = useRef(0)
   const { busy, run } = useAction()
-  const [saveAttempt] = useState(() => crypto.randomUUID())
+  const [saveAttempt, setSaveAttempt] = useState<string>(() =>
+    crypto.randomUUID(),
+  )
 
   useEffect(() => {
     void loadAddDraft().then((draft) => {
@@ -188,6 +190,7 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
         setPassword(draft.password)
         setDestination({ vaultId: draft.vaultId, folderId: draft.folderId })
         setDetails(draft.details)
+        if (draft.attempt) setSaveAttempt(draft.attempt)
       }
       setDraftLoaded(true)
     })
@@ -211,10 +214,11 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
             vaultId: destination.vaultId,
             folderId: destination.folderId,
             details,
+            attempt: saveAttempt,
           }
         : null,
     )
-  }, [draftLoaded, site, username, password, destination, details])
+  }, [draftLoaded, site, username, password, destination, details, saveAttempt])
 
   useEffect(() => {
     const focusInitial = (prefilledSite: boolean) => {

@@ -38,6 +38,11 @@ export interface AddLoginDraft {
   vaultId: string | null
   folderId: string | null
   details: Omit<NewLoginDetails, "folderId">
+  /**
+   * The draft's attempt to be saved, so a Save in a popup opened again can find a copy that a Save
+   * cut short in an earlier popup stored.
+   */
+  attempt?: string
 }
 
 export interface PopupViewCache {
