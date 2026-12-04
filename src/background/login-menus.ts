@@ -40,6 +40,12 @@ const madeMenusItem = storage.defineItem<string[]>(
  * than in memory: the menus outlive the service worker, and a click can start a new one.
  */
 const listingItem = storage.defineItem<Listing>("session:loginMenus.listing")
+/**
+ * What the menus show, as the last rendering made them, so a rendering that would make the same
+ * menus is left out. Kept in storage.session for the same reason as the listing, also while no
+ * logins are listed.
+ */
+const renderedItem = storage.defineItem<string>("session:loginMenus.rendered")
 /** Web pages only; "all" would also fill the toolbar button's own menu. */
 const CONTEXTS: Browser.contextMenus.CreateProperties["contexts"] = [
   "page",
@@ -281,6 +287,7 @@ async function render(
   tab: ListedTab | undefined,
 ): Promise<void> {
   const settings = await getSettings()
+  const language = resolveLanguage(settings.language)
   const page = webPage(tab?.url)
   const tabId = tab?.id
   const listing = settings.contextMenu && page !== null && tabId !== undefined
@@ -288,9 +295,31 @@ async function render(
     (vault) => vault.status === "ready" && !vault.error && vault.logins.length,
   )
   const entries = listing ? entriesOf(ready) : []
+  const listed = ready.filter((vault) =>
+    entries.some((entry) => entry.vaultId === vault.id),
+  )
+  // Without logins the menus are the same for every page.
+  const rendering = JSON.stringify({
+    contextMenu: settings.contextMenu,
+    language,
+    listing: entries.length
+      ? {
+          tabId,
+          origin: page?.origin,
+          headings: listed.map((vault) => [
+            vault.id,
+            VAULT_TITLES[vault.kind](vault),
+          ]),
+          entries,
+        }
+      : null,
+  })
+  if ((await renderedItem.getValue()) === rendering) return
+  // A rendering that stops halfway leaves no record, so the next one starts over.
+  await renderedItem.removeValue()
   const renderId = crypto.randomUUID().slice(0, 8)
 
-  await removeOwn()
+  const removed = await removeOwn()
   if (listing && entries.length) {
     await listingItem.setValue({
       renderId,
@@ -301,25 +330,26 @@ async function render(
   } else {
     await listingItem.removeValue()
   }
-  if (!settings.contextMenu) return
-  const listed = ready.filter((vault) =>
-    entries.some((entry) => entry.vaultId === vault.id),
-  )
-  await createMenus(
-    listed,
-    entries,
-    renderId,
-    TITLES[resolveLanguage(settings.language)],
-  )
+  const made = settings.contextMenu
+    ? await createMenus(listed, entries, renderId, TITLES[language])
+    : []
+  const madeOthers =
+    made.length !== removed.length ||
+    made.some((menuId, index) => menuId !== removed[index])
+  if (madeOthers) await madeMenusItem.setValue(made)
+  await renderedItem.setValue(rendering)
 }
 
-/** Makes the menus: each listed vault's heading and logins, then the generator's entries. */
+/**
+ * Makes the menus: each listed vault's heading and logins, then the generator's entries. Returns
+ * the IDs of the top-level menus it made.
+ */
 async function createMenus(
   listed: VaultView[],
   entries: Entry[],
   renderId: string,
   titles: (typeof TITLES)[Language],
-): Promise<void> {
+): Promise<string[]> {
   const made: string[] = []
   const add = async (
     properties: Browser.contextMenus.CreateProperties & { id: string },
@@ -363,7 +393,7 @@ async function createMenus(
     title: titles.copyIdentifier,
     contexts: ["editable"],
   })
-  await madeMenusItem.setValue(made)
+  return made
 }
 
 function create(
@@ -378,8 +408,11 @@ function create(
   })
 }
 
-/** Takes away the menus made here, which removes their submenus too; the extension's others stay. */
-async function removeOwn(): Promise<void> {
+/**
+ * Takes away the menus made here, which removes their submenus too; the extension's others stay.
+ * Returns the top-level IDs the last rendering stored.
+ */
+async function removeOwn(): Promise<string[]> {
   const stored: unknown = await madeMenusItem.getValue()
   const made = isStringArray(stored) ? stored : []
   await Promise.all(
@@ -387,5 +420,5 @@ async function removeOwn(): Promise<void> {
       ...new Set([GENERATE_ID, GENERATE_FILL_ID, COPY_IDENTIFIER_ID, ...made]),
     ].map((id) => browser.contextMenus.remove(id).catch(() => {})),
   )
-  await madeMenusItem.removeValue()
+  return made
 }

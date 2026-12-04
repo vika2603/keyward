@@ -60,6 +60,15 @@ function id(action: string, title: string): string {
   )
 }
 
+/** The keys of storage.local that change from now on. */
+function localChanges(): string[] {
+  const changed: string[] = []
+  fakeBrowser.storage.local.onChanged.addListener((changes) => {
+    changed.push(...Object.keys(changes))
+  })
+  return changed
+}
+
 function setUp() {
   const { providers, calls } = fakeProviders([
     { info: accountVault, credential, logins: [someone, shared] },
@@ -130,6 +139,72 @@ describe("LoginMenus", () => {
       .mocked(fakeBrowser.contextMenus.remove)
       .mock.calls.map(([menuId]) => menuId)
     expect(removed).toEqual(expect.arrayContaining(earlier))
+  })
+
+  it("leaves the menus as they are while they would list the same, also in a worker started again", async () => {
+    const { menus, vaults } = setUp()
+    await menus.show(vaults, tab)
+    const copyUsername = id("copyUsername", "someone")
+    contextMenus.created.length = 0
+    vi.mocked(fakeBrowser.contextMenus.remove).mockClear()
+    const changed = localChanges()
+
+    const nextStep = { id: TAB, url: `${PAGE_URL}?step=2` }
+    await menus.show(vaults, nextStep)
+    await setUp().menus.show(vaults, nextStep)
+    expect(contextMenus.created).toEqual([])
+    expect(fakeBrowser.contextMenus.remove).not.toHaveBeenCalled()
+    expect(changed).toEqual([])
+
+    contextMenus.click({ menuItemId: copyUsername, frameId: 0 }, nextStep)
+    await vi.waitFor(() =>
+      expect(copyText).toHaveBeenCalledWith("someone", false),
+    )
+  })
+
+  it("leaves the menus without logins as they are on another page", async () => {
+    const { menus } = setUp()
+    await menus.show([], tab)
+    contextMenus.created.length = 0
+    await setUp().menus.show([], { id: TAB + 1, url: "https://other.example/" })
+    expect(contextMenus.created).toEqual([])
+  })
+
+  it("makes the menus again for a renamed vault, another language or another page", async () => {
+    const { menus, vaults } = setUp()
+    await menus.show(vaults, tab)
+    const renamed: VaultView[] = [
+      { ...accountVault, label: "work@example.com", logins: [someone, shared] },
+    ]
+    contextMenus.created.length = 0
+    await menus.show(renamed, tab)
+    expect(contextMenus.created[0]?.title).toBe("Bitwarden · work@example.com")
+
+    contextMenus.created.length = 0
+    await updateSettings({ language: "zh-CN" })
+    await menus.show(renamed, tab)
+    const fill = contextMenus.created.find((item) =>
+      item.id.startsWith("loginMenus.fill."),
+    )
+    expect(fill?.title).toBe("填充登录")
+
+    contextMenus.created.length = 0
+    await menus.show(renamed, { id: TAB, url: "https://login.example.com/" })
+    expect(loginMenu("someone")).toBeDefined()
+  })
+
+  it("stores the top-level menus only when it made others", async () => {
+    const { menus } = setUp()
+    await menus.show([], tab)
+    await updateSettings({ language: "zh-CN" })
+    const changed = localChanges()
+    contextMenus.created.length = 0
+
+    await menus.show([], tab)
+    expect(contextMenus.created.map((item) => item.title)).toContain(
+      "生成密码并复制",
+    )
+    expect(changed).toEqual([])
   })
 
   it("removes the menus of the browser session before, whose storage.session is gone", async () => {
@@ -252,7 +327,7 @@ describe("LoginMenus", () => {
       { id: TAB, url: "https://other.example/" },
     )
     contextMenus.created.length = 0
-    await menus.show(vaults, tab)
+    await menus.show([{ ...accountVault, logins: [shared, someone] }], tab)
     contextMenus.click({ menuItemId: earlier, frameId: 0 }, tab)
     contextMenus.click(
       { menuItemId: id("copyUsername", "someone"), frameId: 0 },
