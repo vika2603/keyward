@@ -1,3 +1,4 @@
+import { isRecord } from "@/lib/guards"
 import { VaultError } from "../types"
 import { Cmd } from "./protocol"
 
@@ -285,9 +286,13 @@ export class HelperPort {
 
 /** A helper message's payload, which the helper sends as JSON text or as an object. */
 export function payloadOf(message: HelperMessage): Record<string, unknown> {
-  const payload = message.payload
-  if (typeof payload === "string") return JSON.parse(payload)
-  if (payload && typeof payload === "object")
-    return payload as Record<string, unknown>
-  throw new Error(`Helper reply to command ${message.cmd} has no payload`)
+  const payload: unknown =
+    typeof message.payload === "string"
+      ? JSON.parse(message.payload)
+      : message.payload
+  if (isRecord(payload)) return payload
+  throw new VaultError(
+    `Helper reply to command ${message.cmd} has no payload`,
+    "apple.protocol",
+  )
 }

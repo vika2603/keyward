@@ -84,6 +84,13 @@ describe("SrpClient", () => {
     expect(result.sessionKey.toHex()).not.toBe(server.K.toHex())
   })
 
+  it("refuses a server key that would make the session key known", async () => {
+    const client = new SrpClient(new BinaryCodec(false))
+    await expect(
+      client.computeProof(randomBytes(16), 0n, "123456"),
+    ).rejects.toMatchObject({ code: "apple.protocol" })
+  })
+
   it("encodes the identity as 0x-prefixed hex or base64", () => {
     expect(new SrpClient(new BinaryCodec(false)).username).toMatch(
       /^0x[0-9a-f]+$/,
@@ -153,6 +160,9 @@ describe("SecureSession", () => {
       session.open(
         JSON.stringify({ TID: codec.encode(Uint8Array.of(2)), SDATA: "AAAA" }),
       ),
-    ).rejects.toThrow("another session")
+    ).rejects.toMatchObject({
+      code: "apple.protocol",
+      message: expect.stringContaining("another session"),
+    })
   })
 })

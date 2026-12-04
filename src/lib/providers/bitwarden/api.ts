@@ -1,3 +1,4 @@
+import { isRecord } from "@/lib/guards"
 import { VaultError } from "../types"
 import type { KdfConfig } from "./crypto"
 import type { ServerUrls } from "./server"
@@ -209,23 +210,26 @@ export class BitwardenApi {
   }
 
   /**
-   * The reply's JSON body, or null when it has none. A successful reply whose JSON cannot be read,
-   * such as a captive portal's page or a body cut off, fails as not reaching the server; an error
-   * reply keeps its status.
+   * The reply's JSON object, or null when it has none, such as a body that is not JSON or JSON
+   * that is not an object. A successful reply whose JSON cannot be read, such as a captive
+   * portal's page or a body cut off, fails as not reaching the server; an error reply keeps its
+   * status.
    */
   private async json(
     response: Response,
   ): Promise<Record<string, unknown> | null> {
     const type = response.headers.get("content-type") ?? ""
     if (!type.includes("json")) return null
+    let body: unknown
     try {
-      return (await response.json()) as Record<string, unknown>
+      body = await response.json()
     } catch (error) {
       if (!response.ok) return null
       throw new NetworkError("The server's reply could not be read", {
         cause: error,
       })
     }
+    return isRecord(body) ? body : null
   }
 
   private async expectJson(

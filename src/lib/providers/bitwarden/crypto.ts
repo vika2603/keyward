@@ -56,7 +56,10 @@ function toSdkKdf(kdf: KdfConfig): Kdf {
       },
     }
   }
-  throw new Error(`Unsupported KDF settings (type ${kdf.type})`)
+  throw new VaultError(
+    `Unsupported KDF settings (type ${kdf.type})`,
+    "bitwarden.auth",
+  )
 }
 
 const encoder = new TextEncoder()

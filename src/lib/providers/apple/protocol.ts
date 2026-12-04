@@ -1,5 +1,6 @@
 import { concat, fromUtf8, randomBytes, utf8 } from "@/lib/bytes"
 import { isRecord } from "@/lib/guards"
+import { VaultError } from "../types"
 import { type BinaryCodec, sameSessionId } from "./srp"
 
 /** Command numbers of the helper's native messaging protocol. */
@@ -83,8 +84,12 @@ export function encodePake(message: object): string {
 }
 
 export function decodePake(pake: unknown): Record<string, unknown> {
-  if (typeof pake !== "string") throw new Error("Missing PAKE payload")
-  return JSON.parse(fromUtf8(Uint8Array.fromBase64(pake)))
+  if (typeof pake !== "string")
+    throw new VaultError("Missing PAKE payload", "apple.protocol")
+  const decoded: unknown = JSON.parse(fromUtf8(Uint8Array.fromBase64(pake)))
+  if (!isRecord(decoded))
+    throw new VaultError("Malformed PAKE payload", "apple.protocol")
+  return decoded
 }
 
 // Lengths in bytes.
@@ -126,13 +131,14 @@ export class SecureSession {
 
   /** Decrypts a reply. Incoming data is IV, ciphertext, tag. */
   async open(smsg: unknown): Promise<Record<string, unknown>> {
-    const parsed = typeof smsg === "string" ? JSON.parse(smsg) : smsg
-    if (!parsed || typeof parsed !== "object") throw new Error("Missing SMSG")
-    const { TID, SDATA } = parsed as { TID?: unknown; SDATA?: unknown }
+    const parsed: unknown = typeof smsg === "string" ? JSON.parse(smsg) : smsg
+    if (!isRecord(parsed))
+      throw new VaultError("Missing SMSG", "apple.protocol")
+    const { TID, SDATA } = parsed
     if (typeof TID !== "string" || typeof SDATA !== "string")
-      throw new Error("Malformed SMSG")
+      throw new VaultError("Malformed SMSG", "apple.protocol")
     if (!sameSessionId(this.codec, this.id, TID)) {
-      throw new Error("Reply belongs to another session")
+      throw new VaultError("Reply belongs to another session", "apple.protocol")
     }
     const data = this.codec.decode(SDATA)
     const plain = await crypto.subtle.decrypt(

@@ -6,6 +6,7 @@ import {
   sha256,
   utf8,
 } from "@/lib/bytes"
+import { VaultError } from "../types"
 
 /**
  * The SRP-6a variant spoken by Apple's PasswordManagerBrowserExtensionHelper (protocol version 1,
@@ -85,7 +86,8 @@ export class SrpClient {
     pin: string,
   ): Promise<SrpResult> {
     const B = serverPublicKey
-    if (B % N === 0n) throw new Error("Invalid server public key")
+    if (B % N === 0n)
+      throw new VaultError("Invalid server public key", "apple.protocol")
     const A = this.publicKey
 
     const x = bytesToBigInt(

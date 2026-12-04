@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
-import { checkHelper, type HelperMessage, HelperPort } from "./helper-port"
+import {
+  checkHelper,
+  type HelperMessage,
+  HelperPort,
+  payloadOf,
+} from "./helper-port"
 import { Cmd } from "./protocol"
 
 /** The fake runtime, whose lastError the browser sets while a port closes. */
@@ -173,5 +178,22 @@ describe("HelperPort.request", () => {
     )
     helper.reply({ cmd: listingCmd, answers: "listing" })
     await expect(listing).resolves.toMatchObject({ answers: "listing" })
+  })
+})
+
+describe("payloadOf", () => {
+  it("reads a payload sent as JSON text or as an object", () => {
+    const payload = { SMSG: "sealed" }
+    expect(
+      payloadOf({ cmd: Cmd.Handshake, payload: JSON.stringify(payload) }),
+    ).toEqual(payload)
+    expect(payloadOf({ cmd: Cmd.Handshake, payload })).toEqual(payload)
+  })
+
+  it("refuses a payload that is not an object as a reply it cannot read", () => {
+    for (const payload of ["null", "[]", null, undefined])
+      expect(() => payloadOf({ cmd: Cmd.Handshake, payload })).toThrow(
+        expect.objectContaining({ code: "apple.protocol" }),
+      )
   })
 })

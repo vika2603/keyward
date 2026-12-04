@@ -1,5 +1,6 @@
 import type { ForwardingSettings } from "@/lib/email-forwarding"
 import type { GeneratorKind } from "@/lib/generator"
+import { isRecord } from "@/lib/guards"
 import type { PasskeyAssertion } from "@/lib/passkeys/passkey-assertion"
 import type { CodeSecondStepMethod } from "@/lib/providers/bitwarden/auth"
 import {
@@ -54,8 +55,8 @@ export function requireFiniteNumber(value: unknown, name: string): number {
 }
 
 function requireRecord(value: unknown, name: string): Record<string, unknown> {
-  if (typeof value !== "object" || value === null) throw invalid(name)
-  return value as Record<string, unknown>
+  if (!isRecord(value)) throw invalid(name)
+  return value
 }
 
 export function forwardingSettings(value: unknown): ForwardingSettings {

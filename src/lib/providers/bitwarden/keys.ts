@@ -1,3 +1,4 @@
+import { VaultError } from "../types"
 import { objectAt, valueAt } from "./api"
 import type { VaultCrypto } from "./crypto"
 
@@ -59,7 +60,8 @@ export class VaultKeys {
       typeof organizationId === "string"
         ? this.organizationKeys.get(organizationId)
         : this.userKey
-    if (!ownerKey) throw new Error("Missing organization key")
+    if (!ownerKey)
+      throw new VaultError("Missing organization key", "bitwarden.noData")
     const itemKey = valueAt(cipher, "Key")
     if (typeof itemKey !== "string" || !itemKey) return ownerKey
     return this.vaultCrypto.unwrapKey(itemKey, ownerKey)

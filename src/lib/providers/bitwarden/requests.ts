@@ -1,5 +1,10 @@
 import type { StoredPasskey } from "@/lib/passkeys/types"
-import type { CustomField, EditableNote, Website } from "@/lib/providers/types"
+import {
+  type CustomField,
+  type EditableNote,
+  VaultError,
+  type Website,
+} from "@/lib/providers/types"
 import { listOf, objectAt, valueAt } from "./api"
 import {
   CIPHER_TYPE_LOGIN,
@@ -115,7 +120,11 @@ function keyForOwner(
 ): Uint8Array {
   if (!organizationId) return keys.userKey
   const orgKey = keys.forOrganization(organizationId)
-  if (!orgKey) throw new Error(`Missing key for organization ${organizationId}`)
+  if (!orgKey)
+    throw new VaultError(
+      `Missing key for organization ${organizationId}`,
+      "bitwarden.noData",
+    )
   return orgKey
 }
 

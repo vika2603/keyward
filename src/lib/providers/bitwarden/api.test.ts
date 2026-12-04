@@ -129,6 +129,17 @@ describe("BitwardenApi", () => {
     })
   })
 
+  it("reports a successful reply whose JSON is not an object as a server error", async () => {
+    replyWith("[]", 200)
+    const api = new BitwardenApi(serverUrls("https://vault.example.test"))
+    const failure = api.sync("access-token")
+    await expect(failure).rejects.toBeInstanceOf(ApiError)
+    await expect(failure).rejects.toMatchObject({
+      code: "bitwarden.api",
+      status: 200,
+    })
+  })
+
   it("reports an error reply whose JSON cannot be read by its status", async () => {
     replyWith("{not json", 502)
     const api = new BitwardenApi(serverUrls("https://vault.example.test"))

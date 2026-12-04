@@ -58,6 +58,38 @@ describe("master password unlock", () => {
       WrongPasswordError,
     )
   })
+
+  it("reports key settings it does not know as a failed sign-in", () => {
+    expect(() =>
+      crypto.deriveMasterKey("password", "salt", { type: 9, iterations: 5000 }),
+    ).toThrow(expect.objectContaining({ code: "bitwarden.auth" }))
+  })
+})
+
+describe("an organization whose key is missing", () => {
+  const keys = VaultKeys.fromProfile(
+    crypto,
+    sdk.make_user_key_aes256_cbc_hmac(),
+    {},
+  )
+
+  it("reports its items as data that is not there", () => {
+    expect(() =>
+      keys.forCipher({ Id: "item-1", Type: 1, OrganizationId: "org-1" }),
+    ).toThrow(expect.objectContaining({ code: "bitwarden.noData" }))
+    expect(() =>
+      newNoteRequest(
+        {
+          name: "Wi-Fi",
+          text: "network details",
+          customFields: [],
+          organizationId: "org-1",
+        },
+        keys,
+        "user-1",
+      ),
+    ).toThrow(expect.objectContaining({ code: "bitwarden.noData" }))
+  })
 })
 
 describe("organization items", () => {
