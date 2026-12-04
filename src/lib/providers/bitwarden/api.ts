@@ -159,12 +159,24 @@ export class BitwardenApi {
     }
   }
 
+  /**
+   * The reply's JSON body, or null when it has none. A successful reply whose JSON cannot be read,
+   * such as a captive portal's page or a body cut off, fails as not reaching the server; an error
+   * reply keeps its status.
+   */
   private async json(
     response: Response,
   ): Promise<Record<string, unknown> | null> {
     const type = response.headers.get("content-type") ?? ""
     if (!type.includes("json")) return null
-    return (await response.json()) as Record<string, unknown>
+    try {
+      return (await response.json()) as Record<string, unknown>
+    } catch (error) {
+      if (!response.ok) return null
+      throw new NetworkError("The server's reply could not be read", {
+        cause: error,
+      })
+    }
   }
 
   private async expectJson(
