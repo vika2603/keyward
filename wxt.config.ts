@@ -26,7 +26,8 @@ export default defineConfig({
       "favicon",
       "nativeMessaging",
       "storage",
-      // Encrypted Bitwarden vaults persist in storage.local for offline unlock without hitting the 10 MB quota.
+      // Lifts the quota of the extension's IndexedDB, where the encrypted Bitwarden syncs are kept
+      // for offline use, and the 10 MB limit of storage.local.
       "unlimitedStorage",
       "webNavigation",
       "alarms",
