@@ -7,7 +7,7 @@ import {
   Repeat2Icon,
   ShieldAlertIcon,
 } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { type CrossVaultConflict, callBackground } from "@/background/api"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
 import { BusyButton } from "@/components/keyward/busy-button"
@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useAction } from "@/hooks/use-action"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
-import { t } from "@/lib/i18n"
+import { currentLanguage, t } from "@/lib/i18n"
 import type { SecurityAuditFinding } from "@/lib/providers/bitwarden/bitwarden-provider"
 import type { LoginSummary, VaultInfo } from "@/lib/providers/types"
 import { cn } from "@/lib/utils"
@@ -144,6 +144,46 @@ function AuditSection({
   )
 }
 
+const conflictKeyOf = (conflict: CrossVaultConflict) =>
+  `${conflict.site}:${conflict.username}`
+
+/** The vaults' names as one list, each vault once. */
+function vaultListOf(vaults: readonly VaultInfo[]): string {
+  const byId = new Map(vaults.map((vault) => [vault.id, vaultLabel(vault)]))
+  return new Intl.ListFormat(currentLanguage(), {
+    type: "conjunction",
+  }).format(byId.values())
+}
+
+/**
+ * Gives the newest entry's password to every other editable entry, another login in the newest's own
+ * vault included. A target that fails leaves the rest to go on.
+ */
+async function syncNewestPassword(conflict: CrossVaultConflict): Promise<{
+  synced: VaultInfo[]
+  failures: unknown[]
+}> {
+  const [newest, ...older] = conflict.entries
+  const synced: VaultInfo[] = []
+  const failures: unknown[] = []
+  if (!newest) return { synced, failures }
+  for (const target of older) {
+    if (!target.editable) continue
+    try {
+      await callBackground("popup.syncConflict", {
+        sourceVaultId: newest.vault.id,
+        sourceLoginId: newest.login.id,
+        targetVaultId: target.vault.id,
+        targetLoginId: target.login.id,
+      })
+      synced.push(target.vault)
+    } catch (error) {
+      failures.push(error)
+    }
+  }
+  return { synced, failures }
+}
+
 function CrossVaultSection({
   conflicts,
   onOpen,
@@ -156,27 +196,44 @@ function CrossVaultSection({
   const { busy: syncing, run } = useAction()
   /** The conflict whose newer password is being synced, whose button shows the run. */
   const [syncingKey, setSyncingKey] = useState<string | null>(null)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const syncButtons = useRef(new Map<string, HTMLButtonElement>())
+  /**
+   * After a sync, the conflicts listed after the synced one: once the list reloads without the
+   * synced one's button, the first of them that still has a button takes the focus, or the heading.
+   */
+  const focusAfterSync = useRef<string[] | null>(null)
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the reloaded list is drawn once `conflicts` changes.
+  useEffect(() => {
+    const following = focusAfterSync.current
+    if (!following) return
+    focusAfterSync.current = null
+    const focusLost =
+      document.activeElement === null ||
+      document.activeElement === document.body
+    if (!focusLost) return
+    const nextButton = following
+      .map((key) => syncButtons.current.get(key))
+      .find((button) => button !== undefined)
+    ;(nextButton ?? headingRef.current)?.focus()
+  }, [conflicts])
+
   if (!conflicts.length) return null
 
   const syncNewer = (conflict: CrossVaultConflict, key: string) => {
-    const newest = conflict.entries[0]
-    if (!newest) return
     void run(async () => {
       setSyncingKey(key)
       try {
-        for (const target of conflict.entries.slice(1)) {
-          if (!target.editable) continue
-          await callBackground("popup.syncConflict", {
-            sourceVaultId: newest.vault.id,
-            sourceLoginId: newest.login.id,
-            targetVaultId: target.vault.id,
-            targetLoginId: target.login.id,
-          })
-          notify(
-            t("popup.security.synced", { vault: vaultLabel(target.vault) }),
-            "success",
-          )
-        }
+        const { synced, failures } = await syncNewestPassword(conflict)
+        for (const failure of failures) notifyError(failure)
+        if (!synced.length) return
+        notify(
+          t("popup.security.synced", { vault: vaultListOf(synced) }),
+          "success",
+        )
+        const keys = conflicts.map(conflictKeyOf)
+        focusAfterSync.current = keys.slice(keys.indexOf(key) + 1)
         onSynced()
       } finally {
         setSyncingKey(null)
@@ -186,12 +243,16 @@ function CrossVaultSection({
 
   return (
     <section className="flex flex-col gap-1.5">
-      <h2 className="px-1 text-xs font-medium text-muted-foreground">
+      <h2
+        ref={headingRef}
+        tabIndex={-1}
+        className="px-1 text-xs font-medium text-muted-foreground outline-none"
+      >
         {t("popup.security.conflicts")} ({conflicts.length})
       </h2>
       <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-2xs">
         {conflicts.map((conflict) => {
-          const key = `${conflict.site}:${conflict.username}`
+          const key = conflictKeyOf(conflict)
           const canSync =
             conflict.kind === "mismatch" &&
             conflict.entries.slice(1).some((entry) => entry.editable)
@@ -229,7 +290,10 @@ function CrossVaultSection({
               </div>
               <div className="flex flex-col gap-1 pl-8">
                 {conflict.entries.map((entry) => {
-                  const timestamp = entry.passwordModified ?? entry.modified
+                  // A password never changed is as old as its item; an older background sends no
+                  // creation date.
+                  const timestamp =
+                    entry.passwordModified ?? entry.created ?? entry.modified
                   return (
                     <button
                       key={`${entry.vault.id}:${entry.login.id}`}
@@ -267,6 +331,13 @@ function CrossVaultSection({
                 {canSync && (
                   <div className="pt-0.5">
                     <BusyButton
+                      ref={(button: HTMLButtonElement | null) => {
+                        if (!button) return
+                        syncButtons.current.set(key, button)
+                        return () => {
+                          syncButtons.current.delete(key)
+                        }
+                      }}
                       type="button"
                       size="xs"
                       variant="outline"

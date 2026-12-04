@@ -22,6 +22,8 @@ export interface CrossVaultConflictEntry {
   editable: boolean
   modified?: number
   passwordModified?: number
+  /** When the item was created; left out by an older background. */
+  created?: number
 }
 
 export interface CrossVaultConflict {
@@ -30,8 +32,16 @@ export interface CrossVaultConflict {
   username: string
   /** `"mismatch"` when vaults hold different passwords; `"duplicate"` when passwords match. */
   kind: "mismatch" | "duplicate"
-  /** Sorted newest-modified first so the first entry is the preferred sync source. */
+  /** Sorted by password date, newest first, so the first entry is the preferred sync source. */
   entries: CrossVaultConflictEntry[]
+}
+
+/**
+ * When the entry's password was set: Bitwarden dates a password only once it is changed, so one never
+ * changed is as old as its item. The last edit date moves with any change, such as a new name.
+ */
+function passwordDateOf(entry: CrossVaultConflictEntry): number | undefined {
+  return entry.passwordModified ?? entry.created
 }
 
 export interface SecurityAuditReport {
@@ -142,6 +152,7 @@ function accountEntryOf(
         editable: isEditable(item, cipher),
         modified: details.modified,
         passwordModified: details.passwordModified,
+        created: details.created,
       },
     },
   }
@@ -197,8 +208,7 @@ function crossVaultConflicts(
       .map((item) => item.entry)
       .sort(
         (left, right) =>
-          (right.passwordModified ?? right.modified ?? 0) -
-          (left.passwordModified ?? left.modified ?? 0),
+          (passwordDateOf(right) ?? 0) - (passwordDateOf(left) ?? 0),
       )
     const first = group[0]
     if (!first) continue

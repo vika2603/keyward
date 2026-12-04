@@ -321,10 +321,13 @@ export function popupItemHandlers(
       }) => {
         const source = namedVault(providers, sourceVaultId)
         const target = namedVault(providers, targetVaultId)
-        if (source.vaultId === target.vaultId)
-          throw new VaultError("Choose two different vaults", "invalidInput")
         const checkedSourceId = requireText(sourceLoginId, "sourceLoginId")
         const checkedTargetId = requireText(targetLoginId, "targetLoginId")
+        const sameLogin =
+          source.vaultId === target.vaultId &&
+          checkedSourceId === checkedTargetId
+        if (sameLogin)
+          throw new VaultError("Choose two different logins", "invalidInput")
         const credential = await source.provider.credential(
           source.vaultId,
           checkedSourceId,

@@ -452,6 +452,44 @@ describe("request checks", () => {
     expect(calls.update).not.toHaveBeenCalled()
   })
 
+  it("gives a login's password to another login of its own vault, but not to itself", async () => {
+    const { providers, calls } = fakeProviders([
+      {
+        info: accountVault,
+        credential: { username: "alice", password: "newest" },
+        details: {
+          username: "alice",
+          uris: ["https://example.com"],
+          hasCode: false,
+          secretsWithheld: false,
+          editable: true,
+        },
+      },
+    ])
+    const sync = (targetLoginId: string) =>
+      request(
+        "popup.syncConflict",
+        {
+          sourceVaultId: accountVault.id,
+          sourceLoginId: "mail",
+          targetVaultId: accountVault.id,
+          targetLoginId,
+        },
+        popup,
+        providers,
+      )
+
+    await sync("bank")
+    await expect(sync("mail")).rejects.toMatchObject({ code: "invalidInput" })
+    expect(
+      calls.update.mock.calls.map(([vaultId, updatedId, updated]) => [
+        vaultId,
+        updatedId,
+        updated.password,
+      ]),
+    ).toEqual([[accountVault.id, "bank", "newest"]])
+  })
+
   it("checks a password the popup has read without asking the vault for it again", async () => {
     const { providers, calls } = fakeProviders([
       {

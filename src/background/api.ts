@@ -434,7 +434,7 @@ export type BackgroundApi = {
     payload: { vaultId: string; loginId: string; credentialId: string }
     result: null
   }
-  /** Copies the password of one login to overwrite a conflicting login in another vault. */
+  /** Copies the password of one login over that of another login, in another vault or the same one. */
   "popup.syncConflict": {
     payload: {
       sourceVaultId: string

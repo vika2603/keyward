@@ -24,7 +24,9 @@ function makeLoginCipher(options: {
   password: string
   uri: string
   revisionDate?: string
-  passwordRevisionDate?: string
+  /** Null for a password never changed; the revision date when left out. */
+  passwordRevisionDate?: string | null
+  creationDate?: string
   reprompt?: number
   edit?: boolean
   passkeys?: StoredPasskey[]
@@ -36,13 +38,14 @@ function makeLoginCipher(options: {
     Reprompt: options.reprompt ?? 0,
     Name: enc(options.name),
     RevisionDate: options.revisionDate ?? "2026-11-20T00:00:00.000Z",
+    CreationDate: options.creationDate ?? null,
     Login: {
       Username: enc(options.username),
       Password: enc(options.password),
       PasswordRevisionDate:
-        options.passwordRevisionDate ??
-        options.revisionDate ??
-        "2026-11-20T00:00:00.000Z",
+        options.passwordRevisionDate === undefined
+          ? (options.revisionDate ?? "2026-11-20T00:00:00.000Z")
+          : options.passwordRevisionDate,
       Uris: [{ Uri: enc(options.uri), Match: null }],
       ...(options.passkeys
         ? {
@@ -150,6 +153,63 @@ describe("runSecurityAudit cross-vault conflicts", () => {
       site: "gitlab.com",
       kind: "duplicate",
     })
+  })
+
+  it("dates a password never changed by its item's creation, however recently the item was edited", async () => {
+    const firstInfo: VaultInfo = {
+      id: "bitwarden:first",
+      kind: "bitwarden",
+      label: "First",
+      status: "ready",
+    }
+    const secondInfo: VaultInfo = { ...firstInfo, id: "bitwarden:second" }
+    const renamedLately = (vault: VaultInfo, creationDate: string) =>
+      makeAuditedVault(vault, [
+        makeLoginCipher({
+          id: `${vault.id}-shop`,
+          name: "Shop",
+          username: "alice",
+          password: `password of ${vault.id}`,
+          uri: "https://shop.example.com",
+          creationDate,
+          revisionDate: "2026-12-01T00:00:00.000Z",
+          passwordRevisionDate: null,
+        }),
+      ])
+    const changedInMarch = makeAuditedVault(secondInfo, [
+      makeLoginCipher({
+        id: "second-shop",
+        name: "Shop",
+        username: "alice",
+        password: "changed in March",
+        uri: "https://shop.example.com",
+        creationDate: "2026-01-01T00:00:00.000Z",
+        revisionDate: "2026-03-01T00:00:00.000Z",
+        passwordRevisionDate: "2026-03-01T00:00:00.000Z",
+      }),
+    ])
+    const createdLater = makeAuditedVault(secondInfo, [
+      makeLoginCipher({
+        id: "second-shop",
+        name: "Shop",
+        username: "alice",
+        password: "set in February",
+        uri: "https://shop.example.com",
+        creationDate: "2026-02-01T00:00:00.000Z",
+        revisionDate: "2026-02-01T00:00:00.000Z",
+        passwordRevisionDate: null,
+      }),
+    ])
+    const newestOf = async (second: typeof changedInMarch) => {
+      const report = await runSecurityAudit(
+        [renamedLately(firstInfo, "2026-01-01T00:00:00.000Z"), second],
+        summaryOf,
+      )
+      return report.conflicts[0]?.entries[0]?.login.id
+    }
+
+    expect(await newestOf(changedInMarch)).toBe("second-shop")
+    expect(await newestOf(createdLater)).toBe("second-shop")
   })
 })
 
