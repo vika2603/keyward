@@ -149,6 +149,10 @@ export function documentLayoutFaults(): string[] {
       right: Math.max(...shown.map((span) => span.right)),
     }
     const clipper = clippingAncestor(element)
+    // The text in a label for screen readers alone is clipped with the label.
+    const clipperRect = clipper?.getBoundingClientRect()
+    if (clipperRect && clipperRect.width <= 1 && clipperRect.height <= 1)
+      continue
     if (!clipper) {
       if (outside(ink, { left: 0, right: window.innerWidth }))
         faults.push(`past the window's edge: ${description}`)
