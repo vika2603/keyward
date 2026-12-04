@@ -242,21 +242,23 @@ function CrossVaultSection({
                         kind={entry.vault.kind}
                         className="size-3.5 shrink-0"
                       />
-                      <span className="min-w-0 truncate font-medium">
-                        {entry.login.title}
-                      </span>
-                      <span
-                        className={cn(
-                          "min-w-0 shrink truncate",
-                          rowDetailClass,
-                        )}
-                      >
-                        {vaultLabel(entry.vault)}
+                      {/* The login's name tells the entries apart, so the vault's label truncates
+                          first; the name's cap keeps part of the label in view. */}
+                      <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                        <span className="max-w-[60%] min-w-0 truncate font-medium">
+                          {entry.login.title}
+                        </span>
+                        <span
+                          className={cn(
+                            "min-w-0 flex-1 truncate",
+                            rowDetailClass,
+                          )}
+                        >
+                          {vaultLabel(entry.vault)}
+                        </span>
                       </span>
                       {timestamp !== undefined && (
-                        <span
-                          className={cn("ml-auto shrink-0", rowDetailClass)}
-                        >
+                        <span className={cn("shrink-0", rowDetailClass)}>
                           {formatDate(timestamp)}
                         </span>
                       )}
