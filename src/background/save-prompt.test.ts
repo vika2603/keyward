@@ -6,6 +6,7 @@ import {
   updateSettings,
 } from "@/lib/settings"
 import { forgetFill, rememberFill } from "./filled-logins"
+import { refreshLockedPrompts, unlockAndSavePrompt } from "./locked-save"
 import { type PromptSession, promptSessions } from "./overlays"
 import { forgetGenerated, rememberGenerated } from "./recent-generated"
 import {
@@ -14,9 +15,7 @@ import {
   onSubmitted,
   promptFolders,
   promptState,
-  refreshLockedPrompts,
   showPrompt,
-  unlockAndSavePrompt,
 } from "./save-prompt"
 import {
   accountVault,

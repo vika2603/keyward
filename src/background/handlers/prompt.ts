@@ -1,6 +1,7 @@
 import type { Handlers } from "@/lib/messaging"
 import type { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
 import type { BackgroundApi } from "../api"
+import { promptPasskeyUnlock, unlockAndSavePrompt } from "../locked-save"
 import { promptSessions } from "../overlays"
 import { sendToFrame } from "../page"
 import type { Providers } from "../providers"
@@ -9,9 +10,7 @@ import {
   confirmPrompt,
   neverForSite,
   promptFolders,
-  promptPasskeyUnlock,
   promptState,
-  unlockAndSavePrompt,
 } from "../save-prompt"
 import {
   optionalFolderId,
