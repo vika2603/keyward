@@ -177,7 +177,19 @@ export function documentLayoutFaults(): string[] {
 
   const strayText = /\{\w+\}|\bundefined\b|\bNaN\b|\[object Object\]/g
   // biome-ignore lint/performance/useDomNodeTextContent: only the text a reader sees counts, not that of styles or hidden elements.
-  for (const match of document.body.innerText.matchAll(strayText))
+  let shownText = document.body.innerText
+  // A value the user copies whole, such as a generated passphrase or a saved password, is data, not
+  // text a view put together: the passphrase word list itself has the word "undefined".
+  const copiedWhole = [...document.body.querySelectorAll("*")].filter(
+    (element): element is HTMLElement =>
+      element instanceof HTMLElement &&
+      getComputedStyle(element).userSelect === "all",
+  )
+  for (const element of copiedWhole) {
+    // biome-ignore lint/performance/useDomNodeTextContent: the value is taken out as the reader sees it, like the text above.
+    shownText = shownText.replace(element.innerText, " ")
+  }
+  for (const match of shownText.matchAll(strayText))
     faults.push(`stray text "${match[0]}"`)
   return faults
 }
