@@ -72,7 +72,7 @@ export function ItemDetailHeader({
   onTransfer?: () => void
 }) {
   return (
-    <BackHeader title={title} onBack={onBack}>
+    <BackHeader focusTitle title={title} onBack={onBack}>
       {details?.favorite !== undefined && (
         <FavoriteButton
           vaultId={vaultId}

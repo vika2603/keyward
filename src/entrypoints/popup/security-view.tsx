@@ -299,7 +299,11 @@ export function SecurityView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <BackHeader title={t("popup.security.title")} onBack={onBack} />
+      <BackHeader
+        focusTitle
+        title={t("popup.security.title")}
+        onBack={onBack}
+      />
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-canvas p-3">
         {!report && !error && (
           <div role="status" className="flex flex-col gap-2">

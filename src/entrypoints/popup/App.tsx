@@ -115,7 +115,11 @@ function EditNoteView({
 }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <BackHeader title={t("popup.note.editTitle")} onBack={onBack} />
+      <BackHeader
+        focusTitle
+        title={t("popup.note.editTitle")}
+        onBack={onBack}
+      />
       <NoteForm
         target={{ mode: "edit", vault, note }}
         onDone={onBack}

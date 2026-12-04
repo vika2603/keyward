@@ -155,7 +155,11 @@ export function TransferView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <BackHeader title={t("popup.transfer.title")} onBack={onBack} />
+      <BackHeader
+        focusTitle
+        title={t("popup.transfer.title")}
+        onBack={onBack}
+      />
       <form
         className="flex min-h-0 flex-1 flex-col"
         onSubmit={(event) => {
@@ -409,7 +413,11 @@ export function TransferNoteView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <BackHeader title={t("popup.transfer.noteTitle")} onBack={onBack} />
+      <BackHeader
+        focusTitle
+        title={t("popup.transfer.noteTitle")}
+        onBack={onBack}
+      />
       <form
         className="flex min-h-0 flex-1 flex-col"
         onSubmit={(event) => {

@@ -43,7 +43,7 @@ export function GeneratorView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <BackHeader title={t("popup.generator.title")} onBack={onBack}>
+      <BackHeader focusTitle title={t("popup.generator.title")} onBack={onBack}>
         <Button
           variant="ghost"
           size="icon-sm"

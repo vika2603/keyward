@@ -51,6 +51,8 @@ function EmptyState({
 function NoVault({ onNavigate }: { onNavigate: (view: View) => void }) {
   const passwords = usePasswordsAvailability()
   if (!passwords) return <EmptyState icon text={t("popup.main.noVault")} />
+  const appleShown = passwords === "needsSetup" || passwords === "ready"
+  // The first card takes the focus, as the view offers nothing else to do.
   return (
     <EmptyState icon text={t("popup.main.noVault")}>
       {passwords === "needsSetup" && (
@@ -58,6 +60,7 @@ function NoVault({ onNavigate }: { onNavigate: (view: View) => void }) {
           kind="apple"
           title={t("pairing.setUp.title")}
           details={[t("vault.setUpDetail")]}
+          autoFocus
           onClick={openConnectPage}
         />
       )}
@@ -66,12 +69,14 @@ function NoVault({ onNavigate }: { onNavigate: (view: View) => void }) {
           kind="apple"
           title={t("popup.main.pairApple")}
           details={[t("popup.main.pairAppleDetail")]}
+          autoFocus
           onClick={() => onNavigate({ name: "connect", kind: "apple" })}
         />
       )}
       <ConnectCard
         kind="bitwarden"
         title={t("popup.main.signInBitwarden")}
+        autoFocus={!appleShown}
         onClick={() => openOptions("onboard")}
       />
     </EmptyState>
@@ -124,10 +129,12 @@ export function ListArea({
   if (!lists.vaults.length) return <NoVault onNavigate={onNavigate} />
 
   const { search, page } = lists
-  const lockedCards = lists.locked.map((vault) => (
+  // With nothing unlocked there is no search box, and the first card takes the focus instead.
+  const lockedCards = lists.locked.map((vault, index) => (
     <LockedVaultCard
       key={vault.id}
       vault={vault}
+      autoFocus={index === 0 && !lists.anyVaultReady}
       onClick={() =>
         vault.needsSetup
           ? openConnectPage()

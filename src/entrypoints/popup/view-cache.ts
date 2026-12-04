@@ -67,6 +67,7 @@ export function deserializeListPlace(saved: SerializedListPlace): ListPlace {
     foldedSiteVaults: new Set(saved.foldedSiteVaults),
     groupFilters: saved.groupFilters,
     scrollTop: saved.scrollTop,
+    openedItem: null,
   }
 }
 

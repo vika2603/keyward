@@ -164,7 +164,11 @@ export function CodeSetupView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <BackHeader title={t("popup.codeSetup.title")} onBack={onBack} />
+      <BackHeader
+        focusTitle
+        title={t("popup.codeSetup.title")}
+        onBack={onBack}
+      />
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-canvas p-3">
         {setup && (
           <div className={cn("flex items-center gap-3 px-1", FADE_IN)}>

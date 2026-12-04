@@ -222,7 +222,7 @@ export function EditView({
         void save()
       }}
     >
-      <BackHeader title={t("popup.edit.title")} onBack={leave} />
+      <BackHeader focusTitle title={t("popup.edit.title")} onBack={leave} />
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3">
         {!form && (
           <div role="status" className="flex flex-col gap-4 py-1">

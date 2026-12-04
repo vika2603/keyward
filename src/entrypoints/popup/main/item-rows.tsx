@@ -30,6 +30,7 @@ import type {
 } from "@/lib/providers/types"
 import type { Settings } from "@/lib/settings"
 import { cn } from "@/lib/utils"
+import { listedItemKey } from "./list-place"
 
 /** A row of the list, highlighted while the pointer or the focus is on it. */
 function RowShell({
@@ -61,9 +62,12 @@ function rowIconClass(compact: boolean): string {
 
 /** The part of a row that opens its item; the arrow keys move between these. */
 function OpenItemButton({
+  itemKey,
   onOpen,
   children,
 }: {
+  /** The item's `listedItemKey`, by which the list finds the row again. */
+  itemKey: string
   onOpen: () => void
   children: ReactNode
 }) {
@@ -71,7 +75,7 @@ function OpenItemButton({
     <button
       type="button"
       title={t("popup.main.viewDetails")}
-      data-row
+      data-row={itemKey}
       onClick={onOpen}
       className="flex min-w-0 flex-1 items-center gap-2.5 self-stretch text-left outline-none"
     >
@@ -175,7 +179,10 @@ export function TrashedRow({
 
   return (
     <RowShell compact={compact}>
-      <OpenItemButton onOpen={onOpen}>
+      <OpenItemButton
+        itemKey={listedItemKey(vault.id, item.id)}
+        onOpen={onOpen}
+      >
         {item.kind === "login" ? (
           <SiteIcon
             host={item.host}
@@ -259,7 +266,10 @@ export function ArchivedRow({
 
   return (
     <RowShell compact={compact}>
-      <OpenItemButton onOpen={onOpen}>
+      <OpenItemButton
+        itemKey={listedItemKey(vault.id, item.id)}
+        onOpen={onOpen}
+      >
         {item.kind === "login" ? (
           <SiteIcon
             host={item.host}
@@ -324,7 +334,10 @@ export function NoteRow({
 
   return (
     <RowShell compact={compact}>
-      <OpenItemButton onOpen={onOpen}>
+      <OpenItemButton
+        itemKey={listedItemKey(vault.id, note.id)}
+        onOpen={onOpen}
+      >
         <NoteIcon className={rowIconClass(compact)} />
         <LoginLabel
           primary={note.name}
@@ -395,7 +408,10 @@ export function LoginRow({
 
   return (
     <RowShell compact={compact}>
-      <OpenItemButton onOpen={onOpen}>
+      <OpenItemButton
+        itemKey={listedItemKey(vault.id, login.id)}
+        onOpen={onOpen}
+      >
         <SiteIcon
           host={login.host}
           text={login.title}

@@ -15,6 +15,13 @@ export interface ListPlace {
   foldedSiteVaults: ReadonlySet<string>
   groupFilters: AccountFilters
   scrollTop: number
+  /** The item opened from the list, whose row takes the focus back once the list shows again. */
+  openedItem: string | null
+}
+
+/** Names a listed item, as its row's `data-row` does. */
+export function listedItemKey(vaultId: string, itemId: string): string {
+  return `${vaultId}:${itemId}`
 }
 
 export function newListPlace(): ListPlace {
@@ -24,6 +31,7 @@ export function newListPlace(): ListPlace {
     foldedSiteVaults: new Set(),
     groupFilters: NO_ACCOUNT_FILTERS,
     scrollTop: 0,
+    openedItem: null,
   }
 }
 

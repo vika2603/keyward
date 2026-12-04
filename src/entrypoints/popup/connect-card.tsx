@@ -8,17 +8,21 @@ export function ConnectCard({
   kind,
   title,
   details = [],
+  autoFocus = false,
   onClick,
 }: {
   kind: ProviderKind
   title: string
   /** Lines under the title, each cut short on its own when too long. */
   details?: readonly string[]
+  autoFocus?: boolean
   onClick: () => void
 }) {
   return (
     <button
       type="button"
+      // biome-ignore lint/a11y/noAutofocus: the first card is the view's only way on when nothing is unlocked.
+      autoFocus={autoFocus}
       onClick={onClick}
       className="group/card flex w-full items-center gap-3 rounded-xl border border-border/80 bg-card px-3.5 py-3 text-left shadow-2xs outline-none transition-colors hover:bg-muted/70 focus-visible:border-foreground/35 focus-visible:ring-3 focus-visible:ring-foreground/6"
     >
@@ -41,9 +45,11 @@ export function ConnectCard({
 /** The card that pairs or sets up Passwords, or unlocks a locked Bitwarden account. */
 export function LockedVaultCard({
   vault,
+  autoFocus = false,
   onClick,
 }: {
   vault: VaultInfo
+  autoFocus?: boolean
   onClick: () => void
 }) {
   const { title, details } = connectTexts(vault)
@@ -52,6 +58,7 @@ export function LockedVaultCard({
       kind={vault.kind}
       title={title}
       details={details}
+      autoFocus={autoFocus}
       onClick={onClick}
     />
   )

@@ -82,7 +82,7 @@ export function HistoryView({ onBack }: { onBack: () => void }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <BackHeader title={t("popup.history.title")} onBack={onBack}>
+      <BackHeader focusTitle title={t("popup.history.title")} onBack={onBack}>
         {confirming ? (
           // biome-ignore lint/a11y/noStaticElementInteractions: Escape disarms the two-step clear before leaving the view.
           <div

@@ -18,6 +18,7 @@ export function MainHeader({
   securityShown,
   lockShown,
   lockEnabled,
+  addEnabled,
   onAdd,
   onGenerator,
   onSecurity,
@@ -29,6 +30,8 @@ export function MainHeader({
   securityShown: boolean
   lockShown: boolean
   lockEnabled: boolean
+  /** False while no vault is open to take a new item. */
+  addEnabled: boolean
   onAdd: () => void
   onGenerator: () => void
   onSecurity: () => void
@@ -55,6 +58,7 @@ export function MainHeader({
         className="text-muted-foreground hover:text-foreground"
         aria-label={t("popup.main.add")}
         title={t("popup.main.add")}
+        disabled={!addEnabled}
         onClick={onAdd}
       >
         <PlusIcon />

@@ -3,7 +3,7 @@ import {
   SlidersHorizontalIcon,
   SquareArrowOutUpRightIcon,
 } from "lucide-react"
-import type { ReactNode } from "react"
+import { type ReactNode, useEffect, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { openConnectPasswords } from "@/lib/connect-passwords"
 import { t } from "@/lib/i18n"
@@ -13,16 +13,23 @@ import { closeIfPopup, usePopOut } from "./pop-out"
 export function BackHeader({
   title,
   bordered = true,
+  focusTitle = false,
   onBack,
   children,
 }: {
   /** Left out on a page whose content names it already. */
   title?: string
   bordered?: boolean
+  /** Moves the focus to the title as the view opens, for a view that focuses no control itself. */
+  focusTitle?: boolean
   onBack: () => void
   children?: ReactNode
 }) {
   const popOut = usePopOut()
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (focusTitle) titleRef.current?.focus()
+  }, [focusTitle])
   return (
     <div
       className={cn(
@@ -40,7 +47,11 @@ export function BackHeader({
         <ChevronLeftIcon />
       </Button>
       {title ? (
-        <h1 className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight">
+        <h1
+          ref={titleRef}
+          tabIndex={focusTitle ? -1 : undefined}
+          className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight outline-none"
+        >
           {title}
         </h1>
       ) : (

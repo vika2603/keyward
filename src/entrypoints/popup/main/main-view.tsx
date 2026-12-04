@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
 import { BrandIcon, providerName } from "@/components/keyward/brand-icon"
 import { notifyError } from "@/components/keyward/notify"
@@ -9,11 +9,21 @@ import type { Settings } from "@/lib/settings"
 import { clearViewCache, saveNavigationState } from "../view-cache"
 import type { View } from "../views"
 import { ListArea } from "./list-area"
-import { type ListPlace, usePlaceState } from "./list-place"
+import { type ListPlace, listedItemKey, usePlaceState } from "./list-place"
 import type { ProviderTab } from "./lists"
 import { MainHeader } from "./main-header"
 import { SearchBar } from "./search-bar"
 import { useMainLists } from "./use-main-lists"
+
+/** How many frames the list may take to draw the row that gets the focus back. */
+const RETURN_FOCUS_FRAMES = 10
+
+/** The item a view opened from the list shows, whose row takes the focus back on return. */
+function openedItemOf(view: View): string | null {
+  if (view.name === "detail") return listedItemKey(view.vault.id, view.login.id)
+  if (view.name === "note") return listedItemKey(view.vault.id, view.note.id)
+  return null
+}
 
 /** The page's logins, or the search results, under the search box and the provider tabs. */
 export function MainView({
@@ -92,6 +102,38 @@ export function MainView({
     if (listRef.current) listRef.current.scrollTop = place.scrollTop
   }, [listReady, place])
 
+  // Coming back from an item, its row takes the focus from the search box. The rows are drawn as
+  // the list scrolls to its place, which can take a frame or two.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: rowButtons reads the list as drawn.
+  useEffect(() => {
+    if (!listReady || !place.openedItem) return
+    const opened = place.openedItem
+    let frames = 0
+    let request = 0
+    const focusRow = () => {
+      const row = rowButtons().find((button) => button.dataset.row === opened)
+      frames += 1
+      if (!row && frames < RETURN_FOCUS_FRAMES) {
+        request = requestAnimationFrame(focusRow)
+        return
+      }
+      place.openedItem = null
+      row?.focus()
+    }
+    focusRow()
+    return () => cancelAnimationFrame(request)
+  }, [listReady, place])
+
+  const openFromList = (next: View) => {
+    place.openedItem = openedItemOf(next)
+    onNavigate(next)
+  }
+  const changeQuery = (next: string) => {
+    // A search typed meanwhile keeps the focus in the search box.
+    place.openedItem = null
+    onQuery(next)
+  }
+
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: Escape clears an active search from anywhere in the main view before closing the popup.
     <div
@@ -115,6 +157,7 @@ export function MainView({
         securityShown={hasReadyBitwarden}
         lockShown={loading || lists.vaults.length > 0}
         lockEnabled={anyVaultReady}
+        addEnabled={loading || anyVaultReady}
         onAdd={() => onNavigate({ name: "add" })}
         onGenerator={() => onNavigate({ name: "generator" })}
         onSecurity={() => onNavigate({ name: "security" })}
@@ -124,7 +167,7 @@ export function MainView({
       {(loading || anyVaultReady) && (
         <SearchBar
           query={query}
-          onQuery={onQuery}
+          onQuery={changeQuery}
           inputRef={searchRef}
           onFocusFirstRow={() => rowButtons()[0]?.focus()}
           onOpenFirstRow={() => rowButtons()[0]?.click()}
@@ -178,7 +221,7 @@ export function MainView({
           onChooseItemFilter={chooseItemFilter}
           groupFilters={groupFilters}
           onGroupFiltersChange={changeGroupFilters}
-          onNavigate={onNavigate}
+          onNavigate={openFromList}
         />
       </div>
     </div>

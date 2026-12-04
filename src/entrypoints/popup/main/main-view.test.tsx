@@ -1,0 +1,141 @@
+// @vitest-environment happy-dom
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react"
+import { useState } from "react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { fakeBrowser } from "wxt/testing/fake-browser"
+import type { VaultView } from "@/background/api"
+import type { View } from "../views"
+import { type ListPlace, newListPlace } from "./list-place"
+import { MainView } from "./main-view"
+
+/** How the test answers what the popup asks the background. */
+const background = vi.hoisted(() => ({
+  answer: (_type: string, _payload: unknown): unknown => null,
+}))
+
+vi.mock("@/background/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/background/api")>()),
+  callBackground: async (type: string, payload: unknown) =>
+    background.answer(type, payload),
+}))
+
+function vault(
+  id: string,
+  label: string,
+  status: VaultView["status"],
+  ...titles: string[]
+): VaultView {
+  return {
+    id,
+    kind: "bitwarden",
+    label,
+    status,
+    logins: titles.map((title, index) => ({
+      id: `login-${index}`,
+      username: `user${index}@example.com`,
+      title,
+      host: "example.com",
+    })),
+  }
+}
+
+/** Answers the main view's requests with the page's vaults, which also list themselves whole. */
+function answerWith(vaults: VaultView[]) {
+  background.answer = (type) => {
+    switch (type) {
+      case "popup.state":
+        return {
+          page: { url: "https://example.com", host: "example.com" },
+          vaults,
+        }
+      case "popup.allItems":
+        return vaults.filter((each) => each.status === "ready")
+      case "apple.checkSetup":
+        return { reached: true }
+      default:
+        return null
+    }
+  }
+}
+
+/** The main view, and in place of an item's details a page whose Back returns to it. */
+function Popup({ place }: { place: ListPlace }) {
+  const [view, setView] = useState<View>({ name: "main" })
+  const [query, setQuery] = useState("")
+  if (view.name !== "main")
+    return (
+      <button type="button" onClick={() => setView({ name: "main" })}>
+        Back
+      </button>
+    )
+  return (
+    <MainView
+      density="standard"
+      query={query}
+      onQuery={setQuery}
+      place={place}
+      onNavigate={setView}
+    />
+  )
+}
+
+const focusedRowKey = () =>
+  document.activeElement instanceof HTMLElement
+    ? (document.activeElement.dataset.row ?? null)
+    : null
+
+beforeEach(() => {
+  fakeBrowser.reset()
+  // happy-dom lays nothing out; the list draws its rows only for a scroll area with a size.
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600)
+  // Site icons come from the browser's favicon cache, which a test does not have.
+  vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("No favicons"))
+})
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
+
+describe("popup main view", () => {
+  it("gives the focus back to the row whose details were opened", async () => {
+    answerWith([vault("bw", "Personal", "ready", "First", "Second", "Third")])
+    render(<Popup place={newListPlace()} />)
+    const second = (await screen.findByText("Second")).closest("[data-row]")
+    expect(second).not.toBeNull()
+
+    fireEvent.click(second as Element)
+    fireEvent.click(await screen.findByRole("button", { name: "Back" }))
+
+    await waitFor(() => expect(focusedRowKey()).toBe("bw:login-1"))
+  })
+
+  it("focuses the first unlock card and offers no Add while nothing is unlocked", async () => {
+    answerWith([
+      vault("bw-work", "Work", "locked"),
+      vault("bw-home", "Home", "locked"),
+    ])
+    render(<Popup place={newListPlace()} />)
+
+    const firstCard = await screen.findByRole("button", { name: /Work/ })
+    expect(document.activeElement).toBe(firstCard)
+    expect(
+      screen.getByRole("button", { name: "Add item" }).hasAttribute("disabled"),
+    ).toBe(true)
+  })
+
+  it("offers Add once a vault is unlocked", async () => {
+    answerWith([vault("bw", "Personal", "ready", "First")])
+    render(<Popup place={newListPlace()} />)
+
+    await screen.findByText("First")
+    expect(
+      screen.getByRole("button", { name: "Add item" }).hasAttribute("disabled"),
+    ).toBe(false)
+  })
+})
