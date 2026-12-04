@@ -1002,6 +1002,31 @@ describe("opening the menu from the keyboard", () => {
   })
 })
 
+describe("moving the focus into the save prompt", () => {
+  it("hands the focus to the open prompt with its token, and leaves it where it is without one", async () => {
+    document.body.innerHTML = SIGN_IN
+    const page = await startContentScript()
+    ctx = page.ctx
+    const username = input("[name=username]")
+    username.focus()
+    await page.send({ type: "prompt.focus" })
+    expect(document.activeElement).toBe(username)
+
+    await page.send({ type: "prompt.show", token: "prompt-token" })
+    const iframe = document.querySelector("iframe")
+    if (!iframe?.contentWindow) throw new Error("No prompt iframe")
+    const posted: unknown[] = []
+    vi.spyOn(iframe.contentWindow, "postMessage").mockImplementation((data) =>
+      posted.push(data),
+    )
+    iframe.dispatchEvent(new Event("load"))
+    await page.send({ type: "prompt.resize", height: 240 })
+    await page.send({ type: "prompt.focus" })
+    expect(posted).toContainEqual({ keywardOverlayFocus: "prompt-token" })
+    expect(document.activeElement).toBe(iframe)
+  })
+})
+
 describe("opening the menu for a field the page focused itself", () => {
   it("opens for a field focused before the script started, as by autofocus", async () => {
     document.body.innerHTML = SIGN_IN
