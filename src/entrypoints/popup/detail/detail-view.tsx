@@ -224,6 +224,7 @@ export function DetailView({
   const remove = async () =>
     (await requestOrNotify(async () => {
       await callBackground("popup.removeLogin", ids)
+      notify(t("popup.detail.deletedNotice", { name }))
       onBack()
       return true
     })) === true
