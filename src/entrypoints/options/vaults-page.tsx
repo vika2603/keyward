@@ -347,7 +347,8 @@ function accountDetail(account: AccountSummary): string {
     // No-break spaces keep the sync time on one line when the account line wraps.
     parts.push(synced.replace(/\s/g, "\u00a0"))
   }
-  return parts.join(" · ")
+  // A wrapped line takes each dot along with the part after it, rather than ending on a dot.
+  return parts.join(" ·\u00a0")
 }
 
 /** When a sync happened: the time of day for today's, with the date for an older one. */
