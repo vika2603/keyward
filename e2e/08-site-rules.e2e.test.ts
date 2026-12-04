@@ -21,6 +21,7 @@ import {
 } from "./harness"
 import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
 import { startTestSite, type TestSiteServer } from "./test-site"
+import { seedTwoVaults, type TwoVaults } from "./two-vaults"
 
 /**
  * How long a case waits before taking it that Keyward shows nothing. The control cases show the
@@ -73,12 +74,6 @@ const SHORT_PASSWORDS_RULE: SiteRule = {
 /** The stored settings a case writes over the harness's defaults. */
 type CaseSettings = Partial<Settings>
 
-/** Vault IDs of the two seeded Bitwarden accounts, as site settings name them. */
-interface TwoVaults {
-  first: string
-  second: string
-}
-
 /** What a login cipher of the mock server holds. */
 interface LoginSeed {
   id: string
@@ -100,17 +95,6 @@ interface SiteRuleScenario {
   rule: () => Promise<void>
   /** Runs the rule case first, where the control case leaves the browser in a state that hides the difference. */
   ruleCaseFirst?: boolean
-}
-
-interface ExtensionStorageArea {
-  get(keys: string | string[] | null): Promise<Record<string, unknown>>
-  set(items: Record<string, unknown>): Promise<void>
-}
-
-interface ExtensionStorageGlobal {
-  chrome: {
-    storage: { local: ExtensionStorageArea; session: ExtensionStorageArea }
-  }
 }
 
 function siteEntry(
@@ -277,12 +261,8 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
     await extension.seedBitwarden({ server: bitwarden, settings })
   }
 
-  /**
-   * Seeds two unlocked accounts, one on each mock server, listed first and second, each with
-   * one login for the test site. The harness seeds one account and clears storage first, so the
-   * second account's storage is read back after seeding it and added beside the first one's.
-   */
-  async function seedTwoVaults(
+  /** Seeds two unlocked accounts, listed first and second, each with one login for the test site. */
+  async function seedSiteVaults(
     settingsFor: (vaults: TwoVaults) => CaseSettings,
   ): Promise<void> {
     secondBitwarden.reset({
@@ -295,33 +275,6 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
         }),
       ],
     })
-    const secondAccountId = await extension.seedBitwarden({
-      server: secondBitwarden,
-      name: "Second Vault",
-    })
-    const secondAccountStorage = await extension.serviceWorker.evaluate(
-      async () => {
-        const { storage } = (globalThis as unknown as ExtensionStorageGlobal)
-          .chrome
-        const [local, session] = await Promise.all([
-          storage.local.get(null),
-          storage.session.get(null),
-        ])
-        return {
-          local: Object.fromEntries(
-            Object.entries(local).filter(([key]) =>
-              key.startsWith("bitwarden."),
-            ),
-          ),
-          session: Object.fromEntries(
-            Object.entries(session).filter(([key]) =>
-              key.startsWith("bitwarden."),
-            ),
-          ),
-        }
-      },
-    )
-
     bitwarden.reset({
       ciphers: [
         loginCipher(bitwarden, {
@@ -332,35 +285,11 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
         }),
       ],
     })
-    const firstAccountId = await extension.seedBitwarden({
-      server: bitwarden,
-      name: "First Vault",
-    })
-    const vaults: TwoVaults = {
-      first: `bitwarden:${firstAccountId}`,
-      second: `bitwarden:${secondAccountId}`,
-    }
-    await extension.serviceWorker.evaluate(
-      async ({ added, caseSettings }) => {
-        const { storage } = (globalThis as unknown as ExtensionStorageGlobal)
-          .chrome
-        const stored = await storage.local.get([
-          "bitwarden.accounts",
-          "settings",
-        ])
-        const accounts = [
-          stored["bitwarden.accounts"],
-          added.local["bitwarden.accounts"],
-        ].flatMap((list) => (Array.isArray(list) ? list : []))
-        await storage.session.set(added.session)
-        await storage.local.set({
-          ...added.local,
-          "bitwarden.accounts": accounts,
-          settings: Object.assign({}, stored.settings, caseSettings),
-          "sources.changedAt": Date.now(),
-        })
-      },
-      { added: secondAccountStorage, caseSettings: settingsFor(vaults) },
+    await seedTwoVaults(
+      extension,
+      { server: bitwarden, name: "First Vault" },
+      { server: secondBitwarden, name: "Second Vault" },
+      settingsFor,
     )
   }
 
@@ -718,12 +647,12 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       difference:
         "set to the second vault, a new login is saved there instead of the first vault",
       control: async () => {
-        await seedTwoVaults(() => ({}))
+        await seedSiteVaults(() => ({}))
         await saveNewLogin(bitwarden)
         expect(secondBitwarden.state.ciphers).toHaveLength(1)
       },
       rule: async () => {
-        await seedTwoVaults((vaults) => ({
+        await seedSiteVaults((vaults) => ({
           sites: [siteEntry("localhost", { saveTargets: [vaults.second] })],
         }))
         await saveNewLogin(secondBitwarden)
@@ -752,7 +681,7 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
     vaults: {
       difference: "set to one vault, the menu lists only that vault's logins",
       control: async () => {
-        await seedTwoVaults(() => ({
+        await seedSiteVaults(() => ({
           sites: [siteEntry("localhost", { vaults: ["bitwarden"] })],
         }))
         expect(await menuUsernames(FIRST_VAULT_USER)).toEqual([
@@ -761,7 +690,7 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
         ])
       },
       rule: async () => {
-        await seedTwoVaults((vaults) => ({
+        await seedSiteVaults((vaults) => ({
           sites: [siteEntry("localhost", { vaults: [vaults.first] })],
         }))
         expect(await menuUsernames(FIRST_VAULT_USER)).toEqual([
