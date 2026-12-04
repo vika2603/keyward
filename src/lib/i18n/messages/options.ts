@@ -31,7 +31,7 @@ export const en = {
   "options.vaults.bitwarden.syncNow": "Sync now",
   "options.vaults.bitwarden.synced": "Synced",
   "options.vaults.bitwarden.syncedNotice": "Synced.",
-  "options.vaults.bitwarden.syncLocked": "Unlock the account to sync it",
+  "options.vaults.bitwarden.syncLocked": "This account is locked",
   "options.vaults.bitwarden.syncedAt": "Synced {time}",
   "options.vaults.bitwarden.renameTitle": "Account name",
   "options.vaults.bitwarden.renameDescription":
@@ -229,7 +229,7 @@ export const en = {
     "Domains in a group share items, while a new login is saved under the page's own domain.",
   "options.sites.domains.delete": "Delete this group of equivalent domains",
   "options.sites.domains.edit": "Edit this group of equivalent domains",
-  "options.sites.domains.editChip": "Click to edit",
+  "options.sites.domains.editChip": "Edit",
   "options.sites.domains.empty": "No equivalent domains yet.",
   "options.sites.domainDialog.title": "Add equivalent domains",
   "options.sites.domainDialog.editTitle": "Edit equivalent domains",
@@ -461,7 +461,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.vaults.bitwarden.syncNow": "立即同步",
   "options.vaults.bitwarden.synced": "已同步",
   "options.vaults.bitwarden.syncedNotice": "已同步。",
-  "options.vaults.bitwarden.syncLocked": "解锁账号后才能同步",
+  "options.vaults.bitwarden.syncLocked": "这个账号已锁定",
   "options.vaults.bitwarden.syncedAt": "{time} 同步",
   "options.vaults.bitwarden.renameTitle": "账号名称",
   "options.vaults.bitwarden.renameDescription":
@@ -522,10 +522,10 @@ export const zhCN: Record<keyof typeof en, string> = {
     "另一个插件（例如 iCloud Passwords）正在控制这项设置，所以这里不生效。",
   "options.fill.takeOverSaving.policy": "这个浏览器不允许插件修改这项设置。",
   "options.fill.clipboard.title": "剪贴板",
-  "options.fill.clipboardClear.name": "自动覆盖剪贴板",
+  "options.fill.clipboardClear.name": "自动清空剪贴板",
   "options.fill.clipboardClear.description":
     "复制密码后经过这段时间清空剪贴板，但不影响系统或剪贴板工具留存的历史。",
-  "options.fill.clipboardClear.label": "覆盖剪贴板前的等待时间",
+  "options.fill.clipboardClear.label": "清空剪贴板前的等待时间",
   "options.fill.clipboardClear.never": "从不",
 
   "options.sites.title": "站点规则",
@@ -652,7 +652,7 @@ export const zhCN: Record<keyof typeof en, string> = {
     "同一组里的域名共用条目，新登录仍保存在当前网页的域名下。",
   "options.sites.domains.delete": "删除这一组等价域名",
   "options.sites.domains.edit": "编辑这一组等价域名",
-  "options.sites.domains.editChip": "点击修改",
+  "options.sites.domains.editChip": "编辑",
   "options.sites.domains.empty": "还没有等价域名。",
   "options.sites.domainDialog.title": "添加等价域名",
   "options.sites.domainDialog.editTitle": "编辑等价域名",

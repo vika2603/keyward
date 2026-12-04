@@ -14,7 +14,7 @@ export const en = {
   "error.interrupted": "The action was interrupted.",
   "error.invalidInput": "The input is not valid.",
   "error.invalidSite": "Enter a valid web address.",
-  "error.notFound": "Can't find this login.",
+  "error.notFound": "Can't find this item.",
   "error.unknownVault": "This vault is not available right now.",
   "error.notWebPage": "This page is not a web page.",
   "error.fillDisabled": "Filling is not allowed on this page.",

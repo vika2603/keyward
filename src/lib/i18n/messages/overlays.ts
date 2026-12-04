@@ -92,7 +92,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "overlay.prompt.unlockAndSave": "解锁并保存",
   "overlay.prompt.connectAndSave": "配对并保存",
   "overlay.prompt.willUpdate": "将更新 {vault} 里的这个条目",
-  "overlay.prompt.updateIn": "同时更新以下密码库",
+  "overlay.prompt.updateIn": "更新到",
   "overlay.prompt.saveTo": "保存到",
   "overlay.prompt.name": "名称",
   "overlay.prompt.folder": "文件夹",

@@ -162,9 +162,7 @@ describe("E2E 05 — Generator, Strength Meter, History, Forwarded Aliases & Sec
       await popup.getByText("Unlock Bitwarden").waitFor({ timeout: 10_000 })
       await popup.close()
       popup = await openForwarding()
-      await popup
-        .getByText("Unlock Personal BW to use the API keys saved there")
-        .waitFor()
+      await popup.getByText("The API keys in Personal BW are locked.").waitFor()
       await popup.getByRole("button", { name: "Unlock" }).click()
       await popup.getByLabel("Master password").fill(bitwarden.masterPassword)
       await popup.getByRole("button", { name: "Unlock" }).click()
