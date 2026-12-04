@@ -11,6 +11,8 @@
  * again, so a passing fault keeps no later sync out of it.
  */
 
+import { isRecord } from "@/lib/guards"
+
 const DATABASE_NAME = "keyward"
 const DATABASE_VERSION = 1
 const STORE_NAME = "bitwardenSyncs"
@@ -19,10 +21,6 @@ const STORE_NAME = "bitwardenSyncs"
 export interface SyncPayload {
   version: string
   data: Record<string, unknown>
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null
 }
 
 function isSyncPayload(value: unknown): value is SyncPayload {
