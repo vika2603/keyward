@@ -289,6 +289,7 @@ function AddressField({
   autoFocus?: boolean
 }) {
   const id = useId()
+  const invalidId = `${id}-invalid`
   return (
     <Field>
       <Label htmlFor={id}>{label}</Label>
@@ -301,10 +302,11 @@ function AddressField({
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         aria-invalid={invalid}
+        aria-describedby={invalid ? invalidId : undefined}
         autoFocus={autoFocus}
       />
       {invalid && (
-        <span className="text-xs text-destructive">
+        <span id={invalidId} className="text-xs text-destructive">
           {t("options.onboard.server.invalid")}
         </span>
       )}

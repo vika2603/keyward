@@ -1,7 +1,7 @@
 import { PlusIcon, XIcon } from "lucide-react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
-import { Field } from "@/components/ui/field"
+import { Field, FieldError } from "@/components/ui/field"
 import { Label } from "@/components/ui/label"
 import { t } from "@/lib/i18n"
 import { parseSiteEntry } from "@/lib/site-rules"
@@ -167,7 +167,7 @@ export function SitesEditor({
           {t("options.sites.ruleDialog.addSite")}
         </Button>
       </div>
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      <FieldError className="text-xs">{error}</FieldError>
     </Field>
   )
 }

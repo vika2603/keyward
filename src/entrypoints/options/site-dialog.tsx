@@ -9,7 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Field } from "@/components/ui/field"
+import { Field, FieldError } from "@/components/ui/field"
 import { Label } from "@/components/ui/label"
 import { t } from "@/lib/i18n"
 import type { VaultInfo } from "@/lib/providers/types"
@@ -221,9 +221,7 @@ export function SiteDialog({
                 }
                 aria-invalid={siteError !== null || undefined}
               />
-              {siteError && (
-                <p className="text-xs text-destructive">{siteError}</p>
-              )}
+              <FieldError className="text-xs">{siteError}</FieldError>
             </Field>
           ) : (
             <SitesEditor

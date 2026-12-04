@@ -134,10 +134,11 @@ function ExportBackupDialog({
               value={passphrase}
               onChange={(event) => setPassphrase(event.target.value)}
               disabled={busy}
+              aria-describedby={tooShort ? `${ids}-too-short` : undefined}
               autoFocus
             />
             {tooShort && (
-              <p className="text-xs text-destructive">
+              <p id={`${ids}-too-short`} className="text-xs text-destructive">
                 {t("options.vaults.backup.tooShort")}
               </p>
             )}
@@ -151,9 +152,10 @@ function ExportBackupDialog({
               value={confirmPassphrase}
               onChange={(event) => setConfirmPassphrase(event.target.value)}
               disabled={busy}
+              aria-describedby={mismatch ? `${ids}-mismatch` : undefined}
             />
             {mismatch && (
-              <p className="text-xs text-destructive">
+              <p id={`${ids}-mismatch`} className="text-xs text-destructive">
                 {t("options.vaults.backup.mismatch")}
               </p>
             )}

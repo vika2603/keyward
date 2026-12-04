@@ -80,6 +80,7 @@ export function SiteLookup({
   const typed = input.trim()
   const host = typed ? (normalizeSiteInput(typed)?.hostname ?? null) : null
   const invalid = typed !== "" && host === null
+  const invalidId = `${id}-invalid`
 
   return (
     <Card>
@@ -96,10 +97,11 @@ export function SiteLookup({
           autoComplete="off"
           spellCheck={false}
           aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? invalidId : undefined}
           className="pl-9"
         />
         {invalid && (
-          <p className="mt-1.5 text-xs text-destructive">
+          <p id={invalidId} className="mt-1.5 text-xs text-destructive">
             {t("options.sites.lookup.invalid")}
           </p>
         )}

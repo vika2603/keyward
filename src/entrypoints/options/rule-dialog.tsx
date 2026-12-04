@@ -8,7 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Field } from "@/components/ui/field"
+import { Field, FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { t } from "@/lib/i18n"
@@ -129,9 +129,7 @@ export function RuleDialog({
                 setNameError(null)
               }}
             />
-            {nameError && (
-              <p className="text-xs text-destructive">{nameError}</p>
-            )}
+            <FieldError className="text-xs">{nameError}</FieldError>
           </Field>
           <Field>
             <Label>{t("options.sites.ruleDialog.settings")}</Label>
