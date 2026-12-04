@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useAction } from "@/hooks/use-action"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
-import { currentLanguage, t } from "@/lib/i18n"
+import { t } from "@/lib/i18n"
 import type { SecurityAuditFinding } from "@/lib/providers/bitwarden/bitwarden-provider"
 import type { LoginSummary, VaultInfo } from "@/lib/providers/types"
 import { cn } from "@/lib/utils"
@@ -147,12 +147,20 @@ function AuditSection({
 const conflictKeyOf = (conflict: CrossVaultConflict) =>
   `${conflict.site}:${conflict.username}`
 
+/** The names as one list, such as "A, B and C". */
+function listOf(names: readonly string[]): string {
+  const [first, ...rest] = names
+  if (first === undefined) return ""
+  const [second, ...more] = rest
+  if (second === undefined) return first
+  if (more.length === 0) return t("popup.security.vaultPair", { first, second })
+  return t("popup.security.vaultListHead", { first, rest: listOf(rest) })
+}
+
 /** The vaults' names as one list, each vault once. */
 function vaultListOf(vaults: readonly VaultInfo[]): string {
   const byId = new Map(vaults.map((vault) => [vault.id, vaultLabel(vault)]))
-  return new Intl.ListFormat(currentLanguage(), {
-    type: "conjunction",
-  }).format(byId.values())
+  return listOf([...byId.values()])
 }
 
 /**

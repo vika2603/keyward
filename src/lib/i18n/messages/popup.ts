@@ -341,6 +341,8 @@ export const en = {
   "popup.security.duplicateBadge": "Duplicate",
   "popup.security.syncNewer": "Sync newer password",
   "popup.security.synced": "Synced password to {vault}.",
+  "popup.security.vaultPair": "{first} and {second}",
+  "popup.security.vaultListHead": "{first}, {rest}",
 } as const
 
 export const zhCN: Record<keyof typeof en, string> = {
@@ -673,4 +675,6 @@ export const zhCN: Record<keyof typeof en, string> = {
   "popup.security.duplicateBadge": "重复条目",
   "popup.security.syncNewer": "同步较新密码",
   "popup.security.synced": "已将密码同步到 {vault}。",
+  "popup.security.vaultPair": "{first} 和 {second}",
+  "popup.security.vaultListHead": "{first}、{rest}",
 }
