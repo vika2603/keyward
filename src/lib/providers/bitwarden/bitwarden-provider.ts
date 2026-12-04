@@ -1,3 +1,4 @@
+import { isStringArray } from "@/lib/guards"
 import { uriMatches } from "@/lib/matching"
 import type {
   PasskeyCreateRequest,
@@ -1019,9 +1020,11 @@ export class BitwardenProvider implements VaultProvider {
       typeof organizationId === "string" && organizationId
         ? organizationId
         : null
-    const collectionIds = ownerOrgId
-      ? ((valueAt(cipher, "CollectionIds") as string[] | undefined) ?? [])
-      : []
+    const listedCollectionIds = valueAt(cipher, "CollectionIds")
+    const collectionIds =
+      ownerOrgId && isStringArray(listedCollectionIds)
+        ? listedCollectionIds
+        : []
     await this.write(vaultId, async ({ api, accessToken, account }) =>
       savedItem(
         await createOwnedCipher(

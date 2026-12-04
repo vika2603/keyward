@@ -1,3 +1,4 @@
+import { isRecord, recordAt } from "./guards"
 import { VaultError } from "./providers/types"
 import { isLoopbackHost } from "./site"
 
@@ -118,8 +119,7 @@ async function requestJson(
   let parsed: Record<string, unknown> | null = null
   try {
     const json: unknown = text ? JSON.parse(text) : null
-    if (json && typeof json === "object")
-      parsed = json as Record<string, unknown>
+    if (isRecord(json)) parsed = json
   } catch {
     parsed = null
   }
@@ -171,8 +171,7 @@ async function createAddyIo(config: ForwardingConfig): Promise<string> {
     },
     { domain, description: aliasNote(config.website) },
   )
-  const data = body.data as Record<string, unknown> | undefined
-  return requireAlias(data?.email, "Addy.io")
+  return requireAlias(recordAt(body, "data")?.email, "Addy.io")
 }
 
 async function createFastmail(config: ForwardingConfig): Promise<string> {
@@ -186,10 +185,7 @@ async function createFastmail(config: ForwardingConfig): Promise<string> {
     headers,
   })
   const apiUrl = session.apiUrl
-  const primaryAccounts = session.primaryAccounts as
-    | Record<string, unknown>
-    | undefined
-  const accountId = primaryAccounts?.[capability]
+  const accountId = recordAt(session, "primaryAccounts")?.[capability]
   if (typeof apiUrl !== "string" || typeof accountId !== "string") {
     throw new VaultError(
       "Fastmail session lacked Masked Email access",
@@ -219,13 +215,11 @@ async function createFastmail(config: ForwardingConfig): Promise<string> {
       ],
     },
   )
-  const responses = jmap.methodResponses as unknown[] | undefined
-  const first = Array.isArray(responses?.[0]) ? responses[0] : null
-  const result = first?.[1] as Record<string, unknown> | undefined
-  const created = result?.created as
-    | Record<string, Record<string, unknown>>
-    | undefined
-  return requireAlias(created?.["keyward-alias"]?.email, "Fastmail")
+  const responses = jmap.methodResponses
+  const first = Array.isArray(responses) ? responses[0] : null
+  const result = Array.isArray(first) ? first[1] : null
+  const created = recordAt(recordAt(result, "created"), "keyward-alias")
+  return requireAlias(created?.email, "Fastmail")
 }
 
 async function createFirefoxRelay(config: ForwardingConfig): Promise<string> {

@@ -5,6 +5,7 @@
  */
 
 import type { ErrorCode } from "./error-codes"
+import { isRecord } from "./guards"
 
 export type SenderKind =
   | "popup"
@@ -154,9 +155,7 @@ export async function sendRequest<
 
 /** A payload that is not an object reads as one without fields, so handlers can always destructure it. */
 function fieldsOf(payload: unknown): Record<string, unknown> {
-  return typeof payload === "object" && payload !== null
-    ? (payload as Record<string, unknown>)
-    : {}
+  return isRecord(payload) ? payload : {}
 }
 
 function errorReply(error: string, code: ErrorCode): Reply<never> {
@@ -165,9 +164,8 @@ function errorReply(error: string, code: ErrorCode): Reply<never> {
 
 function isEnvelope(message: unknown): message is Envelope {
   return (
-    typeof message === "object" &&
-    message !== null &&
-    (message as Envelope).keyward === 1 &&
-    typeof (message as Envelope).type === "string"
+    isRecord(message) &&
+    message.keyward === 1 &&
+    typeof message.type === "string"
   )
 }
