@@ -40,7 +40,7 @@ import {
   FolderSelectField,
   RepromptSwitchField,
 } from "./item-organization-fields"
-import { loadEditDraft, saveEditDraft } from "./view-cache"
+import { itemDraftKey, loadEditDraft, saveEditDraft } from "./view-cache"
 
 const DEFAULT_MATCH = "default"
 
@@ -134,7 +134,7 @@ export function EditView({
     vaultId: vault.id,
   })
 
-  const draftKey = `${vault.id}:${login.id}`
+  const draftKey = itemDraftKey(vault.id, login.id)
   // Without the login there is nothing to edit; its draft stays for the next try.
   const leaveUnloaded = useEffectEvent((error: unknown) => {
     notifyError(error)
@@ -208,8 +208,9 @@ export function EditView({
     })
   }
 
-  const leave = () => {
-    void saveEditDraft(draftKey, null)
+  /** Leaves without saving: the change is dropped, so Edit opens on the saved login again. */
+  const leave = async () => {
+    await saveEditDraft(draftKey, null)
     onDone()
   }
 
@@ -221,7 +222,11 @@ export function EditView({
         void save()
       }}
     >
-      <BackHeader focusTitle title={t("popup.edit.title")} onBack={leave} />
+      <BackHeader
+        focusTitle
+        title={t("popup.edit.title")}
+        onBack={() => void leave()}
+      />
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3">
         {!form && (
           <div role="status" className="flex flex-col gap-4 py-1">
@@ -382,7 +387,7 @@ export function EditView({
           type="button"
           variant="outline"
           className="flex-1"
-          onClick={onDone}
+          onClick={() => void leave()}
         >
           {t("popup.edit.cancel")}
         </Button>

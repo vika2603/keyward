@@ -39,8 +39,10 @@ import { TransferNoteView, TransferView } from "./transfer-view"
 import {
   clearViewCache,
   deserializeListPlace,
+  itemDraftKey,
   loadViewCache,
   saveNavigationState,
+  saveNoteDraft,
 } from "./view-cache"
 import type { View } from "./views"
 
@@ -114,12 +116,17 @@ function EditNoteView({
   note: NoteSummary
   onBack: () => void
 }) {
+  /** Leaves without saving: the change is dropped, so the form opens on the saved note again. */
+  const leave = async () => {
+    await saveNoteDraft(itemDraftKey(vault.id, note.id), null)
+    onBack()
+  }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <BackHeader
         focusTitle
         title={t("popup.note.editTitle")}
-        onBack={onBack}
+        onBack={() => void leave()}
       />
       <NoteForm
         target={{ mode: "edit", vault, note }}

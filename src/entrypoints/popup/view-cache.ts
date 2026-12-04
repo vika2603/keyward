@@ -55,6 +55,11 @@ export interface PopupViewCache {
   noteDrafts?: Record<string, EditableNote>
 }
 
+/** Names the draft of an existing login or note being edited. */
+export function itemDraftKey(vaultId: string, itemId: string): string {
+  return `${vaultId}:${itemId}`
+}
+
 export function serializeListPlace(place: ListPlace): SerializedListPlace {
   return {
     tab: place.tab,
@@ -98,8 +103,21 @@ async function writeRawCache(cache: PopupViewCache): Promise<void> {
   }
 }
 
+/** The end of the last access to the cache that was asked for. */
+let lastAccess: Promise<unknown> = Promise.resolve()
+
+/**
+ * Runs `access` once every access asked for before it has finished. Each save reads the cache and
+ * writes it back whole, so two at once would write back what the other one changed.
+ */
+function inTurn<T>(access: () => Promise<T>): Promise<T> {
+  const result = lastAccess.then(access)
+  lastAccess = result.catch(() => {})
+  return result
+}
+
 export async function loadViewCache(): Promise<PopupViewCache | null> {
-  return readRawCache()
+  return inTurn(readRawCache)
 }
 
 export async function saveNavigationState(
@@ -108,90 +126,101 @@ export async function saveNavigationState(
   place: ListPlace,
 ): Promise<void> {
   if (!CACHEABLE_VIEWS.has(view.name)) return
-  const existing = await readRawCache()
-  await writeRawCache({
-    savedAt: Date.now(),
-    view,
-    query,
-    place: serializeListPlace(place),
-    addDraft: existing?.addDraft,
-    editDrafts: existing?.editDrafts,
-    noteDrafts: existing?.noteDrafts,
+  const serializedPlace = serializeListPlace(place)
+  await inTurn(async () => {
+    const existing = await readRawCache()
+    await writeRawCache({
+      savedAt: Date.now(),
+      view,
+      query,
+      place: serializedPlace,
+      addDraft: existing?.addDraft,
+      editDrafts: existing?.editDrafts,
+      noteDrafts: existing?.noteDrafts,
+    })
   })
 }
 
 export async function loadAddDraft(): Promise<AddLoginDraft | null> {
-  return (await readRawCache())?.addDraft ?? null
+  return (await inTurn(readRawCache))?.addDraft ?? null
 }
 
 export async function saveAddDraft(draft: AddLoginDraft | null): Promise<void> {
-  const existing = await readRawCache()
-  if (!existing && !draft) return
-  await writeRawCache({
-    savedAt: Date.now(),
-    view: existing?.view ?? { name: "add" },
-    query: existing?.query ?? "",
-    place: existing?.place ?? serializeListPlace(newListPlace()),
-    addDraft: draft,
-    editDrafts: existing?.editDrafts,
-    noteDrafts: existing?.noteDrafts,
+  await inTurn(async () => {
+    const existing = await readRawCache()
+    if (!existing && !draft) return
+    await writeRawCache({
+      savedAt: Date.now(),
+      view: existing?.view ?? { name: "add" },
+      query: existing?.query ?? "",
+      place: existing?.place ?? serializeListPlace(newListPlace()),
+      addDraft: draft,
+      editDrafts: existing?.editDrafts,
+      noteDrafts: existing?.noteDrafts,
+    })
   })
 }
 
 export async function loadEditDraft(
   key: string,
 ): Promise<EditableLogin | null> {
-  return (await readRawCache())?.editDrafts?.[key] ?? null
+  return (await inTurn(readRawCache))?.editDrafts?.[key] ?? null
 }
 
 export async function saveEditDraft(
   key: string,
   draft: EditableLogin | null,
 ): Promise<void> {
-  const existing = await readRawCache()
-  if (!existing && !draft) return
-  const nextDrafts = { ...(existing?.editDrafts ?? {}) }
-  if (draft) nextDrafts[key] = draft
-  else delete nextDrafts[key]
-  await writeRawCache({
-    savedAt: Date.now(),
-    view: existing?.view ?? { name: "main" },
-    query: existing?.query ?? "",
-    place: existing?.place ?? serializeListPlace(newListPlace()),
-    addDraft: existing?.addDraft,
-    editDrafts: nextDrafts,
-    noteDrafts: existing?.noteDrafts,
+  await inTurn(async () => {
+    const existing = await readRawCache()
+    if (!existing && !draft) return
+    const nextDrafts = { ...(existing?.editDrafts ?? {}) }
+    if (draft) nextDrafts[key] = draft
+    else delete nextDrafts[key]
+    await writeRawCache({
+      savedAt: Date.now(),
+      view: existing?.view ?? { name: "main" },
+      query: existing?.query ?? "",
+      place: existing?.place ?? serializeListPlace(newListPlace()),
+      addDraft: existing?.addDraft,
+      editDrafts: nextDrafts,
+      noteDrafts: existing?.noteDrafts,
+    })
   })
 }
 
 export async function loadNoteDraft(key: string): Promise<EditableNote | null> {
-  return (await readRawCache())?.noteDrafts?.[key] ?? null
+  return (await inTurn(readRawCache))?.noteDrafts?.[key] ?? null
 }
 
 export async function saveNoteDraft(
   key: string,
   draft: EditableNote | null,
 ): Promise<void> {
-  const existing = await readRawCache()
-  if (!existing && !draft) return
-  const nextDrafts = { ...(existing?.noteDrafts ?? {}) }
-  if (draft) nextDrafts[key] = draft
-  else delete nextDrafts[key]
-  await writeRawCache({
-    savedAt: Date.now(),
-    view: existing?.view ?? { name: "main" },
-    query: existing?.query ?? "",
-    place: existing?.place ?? serializeListPlace(newListPlace()),
-    addDraft: existing?.addDraft,
-    editDrafts: existing?.editDrafts,
-    noteDrafts: nextDrafts,
+  await inTurn(async () => {
+    const existing = await readRawCache()
+    if (!existing && !draft) return
+    const nextDrafts = { ...(existing?.noteDrafts ?? {}) }
+    if (draft) nextDrafts[key] = draft
+    else delete nextDrafts[key]
+    await writeRawCache({
+      savedAt: Date.now(),
+      view: existing?.view ?? { name: "main" },
+      query: existing?.query ?? "",
+      place: existing?.place ?? serializeListPlace(newListPlace()),
+      addDraft: existing?.addDraft,
+      editDrafts: existing?.editDrafts,
+      noteDrafts: nextDrafts,
+    })
   })
 }
 
 export async function clearViewCache(): Promise<void> {
-  try {
-    await browser.storage.session.remove(VIEW_CACHE_KEY)
-  } catch {
-    // Ignore cleanup errors.
-  }
+  await inTurn(async () => {
+    try {
+      await browser.storage.session.remove(VIEW_CACHE_KEY)
+    } catch {
+      // Ignore cleanup errors.
+    }
+  })
 }

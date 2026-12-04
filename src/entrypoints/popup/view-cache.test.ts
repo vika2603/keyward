@@ -94,4 +94,26 @@ describe("popup view cache", () => {
     expect(await loadEditDraft("bitwarden:a:item-1")).toBeNull()
     expect(await loadNoteDraft("new")).toBeNull()
   })
+
+  it("keeps a dropped draft dropped when the view changes at the same time", async () => {
+    const draft = {
+      name: "Abandoned",
+      username: "alice",
+      password: "pw",
+      uris: [],
+      notes: "",
+      totp: "",
+      customFields: [],
+    }
+    await saveEditDraft("bitwarden:a:item-1", draft)
+
+    // Leaving the edit view drops its draft as the popup records the view it returns to.
+    await Promise.all([
+      saveEditDraft("bitwarden:a:item-1", null),
+      saveNavigationState({ name: "main" }, "", newListPlace()),
+    ])
+
+    expect(await loadEditDraft("bitwarden:a:item-1")).toBeNull()
+    expect((await loadViewCache())?.view).toEqual({ name: "main" })
+  })
 })

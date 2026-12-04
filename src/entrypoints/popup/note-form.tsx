@@ -26,7 +26,7 @@ import {
   OwnerAndCollectionsField,
   RepromptSwitchField,
 } from "./item-organization-fields"
-import { loadNoteDraft, saveNoteDraft } from "./view-cache"
+import { itemDraftKey, loadNoteDraft, saveNoteDraft } from "./view-cache"
 
 const EMPTY_NOTE: EditableNote = { name: "", text: "", customFields: [] }
 
@@ -56,7 +56,9 @@ function useNoteDraft(
   const editedVaultId = editing?.vault.id
   const editedNoteId = editing?.note.id
   const draftKey =
-    editedVaultId && editedNoteId ? `${editedVaultId}:${editedNoteId}` : "new"
+    editedVaultId && editedNoteId
+      ? itemDraftKey(editedVaultId, editedNoteId)
+      : "new"
   const leaveUnloaded = useEffectEvent(onUnloaded)
   useEffect(() => {
     let active = true
@@ -170,6 +172,12 @@ export function NoteForm({
     })
   }
 
+  /** Leaves without saving: the change is dropped, so the form opens on the saved note again. */
+  const cancel = async () => {
+    await saveNoteDraft(draftKey, null)
+    onCancel?.()
+  }
+
   const activeVaultId = editing ? editing.vault.id : vaultId
   const { data: groups } = useBackgroundQuery(
     "popup.groups",
@@ -265,7 +273,7 @@ export function NoteForm({
             type="button"
             variant="outline"
             className="flex-1"
-            onClick={onCancel}
+            onClick={() => void cancel()}
           >
             {t("popup.edit.cancel")}
           </Button>
