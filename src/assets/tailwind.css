@@ -191,6 +191,25 @@
 }
 
 /*
+ * Base UI waits for a layer's animation to end before it removes the layer, so the motion is
+ * shortened rather than turned off. Outside any layer, so it wins over the components' utilities.
+ */
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="toast"],
+  [data-slot="dialog-overlay"],
+  [data-slot="dialog-content"],
+  [data-slot="alert-dialog-overlay"],
+  [data-slot="alert-dialog-content"],
+  [data-slot="select-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="dropdown-menu-sub-content"],
+  [data-slot="popover-content"] {
+    animation-duration: 1ms;
+    transition-duration: 1ms;
+  }
+}
+
+/*
  * Chrome injects a stylesheet into extension pages that sets the body's font family and a 75% font
  * size. That stylesheet is unlayered, so it wins over Tailwind's layered styles; this rule has to
  * stay outside any layer to override it.
