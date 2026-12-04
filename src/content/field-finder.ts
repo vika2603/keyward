@@ -39,7 +39,7 @@ import {
 } from "./site-fixes"
 
 /** Elements smaller than this, in CSS pixels, either way are taken as hidden. */
-const MIN_VISIBLE_SIZE = 8
+export const MIN_VISIBLE_SIZE = 8
 /** Elements at or below this opacity are taken as hidden. */
 const MAX_HIDDEN_OPACITY = 0.05
 /** A link sign-in forms have and sign-up forms do not. */

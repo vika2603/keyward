@@ -34,6 +34,7 @@ afterEach(() => {
   ctx = undefined
   vi.useRealTimers()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   document.head.innerHTML = ""
   document.body.innerHTML = ""
 })
@@ -222,9 +223,47 @@ describe("watching the page for fields", () => {
     })
   })
 
-  it("scans when the user focuses a field the page revealed through a change it does not watch", async () => {
+  it.each([
+    ["aria-hidden", '[aria-hidden="true"]', "false"],
+    ["inert", "[inert]", null],
+  ])(
+    "finds a sign-in form once a change of its wrapper's %s reveals it",
+    async (attribute, hiddenSelector, shownValue) => {
+      document.body.innerHTML = `
+      <style>${hiddenSelector} { display: none }</style>
+      <div class="modal" ${attribute}="true">${SIGN_IN}</div>`
+      const page = await startContentScript()
+      ctx = page.ctx
+
+      const modal = document.querySelector(".modal")
+      if (shownValue === null) modal?.removeAttribute(attribute)
+      else modal?.setAttribute(attribute, shownValue)
+      await vi.advanceTimersByTimeAsync(SETTLE_MS)
+      expect(await page.send({ type: "fieldInfo" })).toMatchObject({
+        hasField: true,
+      })
+    },
+  )
+
+  it("finds a sign-in form once a change it does not watch lays out the form's fields", async () => {
+    const layOut = fakeResizeObservers()
     document.body.innerHTML = `
       <style>.modal:not([data-open]) { display: none }</style>
+      <div class="modal">${SIGN_IN}</div>`
+    const page = await startContentScript()
+    ctx = page.ctx
+
+    document.querySelector(".modal")?.setAttribute("data-open", "")
+    layOut()
+    await vi.advanceTimersByTimeAsync(SETTLE_MS)
+    expect(await page.send({ type: "fieldInfo" })).toMatchObject({
+      hasField: true,
+    })
+  })
+
+  it("scans when the user focuses a field the page revealed through a change it does not watch", async () => {
+    document.body.innerHTML = `
+      <style>.modal:not([data-open]) { opacity: 0 }</style>
       <div class="modal">${SIGN_IN}</div>`
     const page = await startContentScript()
     ctx = page.ctx
@@ -353,6 +392,46 @@ function filled(): Record<string, string> {
 
 function menuIsOpen(): boolean {
   return document.querySelector("iframe") !== null
+}
+
+/**
+ * Replaces happy-dom's ResizeObserver, which never reports, with one the test runs. The returned
+ * function reports every watched element as laid out at the size of a text field, as the browser
+ * does once the page shows it.
+ */
+function fakeResizeObservers(): () => void {
+  const observers = new Set<FakeResizeObserver>()
+  class FakeResizeObserver implements ResizeObserver {
+    readonly targets = new Set<Element>()
+    constructor(readonly callback: ResizeObserverCallback) {
+      observers.add(this)
+    }
+    observe(target: Element): void {
+      this.targets.add(target)
+    }
+    unobserve(target: Element): void {
+      this.targets.delete(target)
+    }
+    disconnect(): void {
+      this.targets.clear()
+    }
+  }
+  vi.stubGlobal("ResizeObserver", FakeResizeObserver)
+  const fieldSize: ResizeObserverSize = { inlineSize: 200, blockSize: 32 }
+  return () => {
+    for (const observer of observers) {
+      const entries = [...observer.targets].map(
+        (target): ResizeObserverEntry => ({
+          target,
+          contentRect: new DOMRect(0, 0, 200, 32),
+          borderBoxSize: [fieldSize],
+          contentBoxSize: [fieldSize],
+          devicePixelContentBoxSize: [fieldSize],
+        }),
+      )
+      if (entries.length > 0) observer.callback(entries, observer)
+    }
+  }
 }
 
 async function openMenuOn(field: HTMLInputElement): Promise<void> {

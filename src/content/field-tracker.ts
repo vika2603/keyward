@@ -1,7 +1,7 @@
 import type { ContentScriptContext } from "wxt/utils/content-script-context"
 import { hasPendingShadowHosts } from "./deep-dom"
 import { isContextAlive } from "./extension-messages"
-import { type FoundFields, findFields } from "./field-finder"
+import { type FoundFields, findFields, MIN_VISIBLE_SIZE } from "./field-finder"
 import { buttonGroupOf } from "./form-kind"
 
 /** How long a scan waits after a change to the page, so that a burst of changes scans once. */
@@ -25,8 +25,21 @@ const OBSERVE_OPTIONS: MutationObserverInit = {
     "disabled",
     "readonly",
     "open",
+    // Dialogs and drawers that hide with visibility or opacity often key it on these.
+    "aria-hidden",
+    "inert",
   ],
 }
+
+/** Inputs that start a login form once shown: password fields and those the page marks for an account. */
+const CANDIDATE_SELECTOR = [
+  'input[type="password"]',
+  'input[type="email"]',
+  'input[autocomplete~="username" i]:not([type="hidden"])',
+  'input[autocomplete~="one-time-code" i]:not([type="hidden"])',
+].join(", ")
+/** The most hidden inputs watched for being shown, so that a page full of hidden forms costs little. */
+const MAX_WATCHED_HIDDEN = 32
 
 const NO_FIELDS: FoundFields = { login: [], newPassword: [], code: [] }
 
@@ -93,6 +106,27 @@ function touchesFields(target: Node, inputHosts: readonly Element[]): boolean {
 }
 
 /**
+ * Whether the page lays out no box the size of a field for `input`, as when it or a container is
+ * not displayed. Reads the layout size, without transforms, as a ResizeObserver reports it.
+ */
+function hasNoBox(input: HTMLInputElement): boolean {
+  return (
+    input.offsetWidth < MIN_VISIBLE_SIZE ||
+    input.offsetHeight < MIN_VISIBLE_SIZE
+  )
+}
+
+/** Whether a ResizeObserver entry reports a box the size of a field. */
+function gotBox(entry: ResizeObserverEntry): boolean {
+  const [box] = entry.borderBoxSize
+  return (
+    box !== undefined &&
+    box.inlineSize >= MIN_VISIBLE_SIZE &&
+    box.blockSize >= MIN_VISIBLE_SIZE
+  )
+}
+
+/**
  * Whether a node the page added or removed may hold fields: it is or contains a field, a form, a
  * frame, a style sheet or an element with a shadow root, which a later scan looks into.
  */
@@ -117,9 +151,11 @@ function mayHoldFields(node: Node, inputHosts: readonly Element[]): boolean {
  * Keeps the page's login, new-password and code fields up to date while the page changes. Only
  * changes that reach fields, forms, style sheets, shadow hosts or the text that classifies the
  * fields scan the page again, so a page that keeps changing elsewhere, as with a clock or a feed,
- * costs no scans. Discovered shadow roots are observed directly; custom elements still awaiting
- * shadow-root hydration are polled with bounded exponential backoff instead of an unbounded
- * interval.
+ * costs no scans. A page can also show a hidden form through changes no mutation reports, such as
+ * a sibling's class, a checked box or a media query, so the few hidden inputs that would start a
+ * login are watched for getting a box. Discovered shadow roots are observed directly; custom
+ * elements still awaiting shadow-root hydration are polled with bounded exponential backoff
+ * instead of an unbounded interval.
  */
 export class FieldTracker {
   private fields = NO_FIELDS
@@ -128,6 +164,8 @@ export class FieldTracker {
   private askingCodes = false
   private running = false
   private observer: MutationObserver | null = null
+  /** Watches the hidden inputs the last scan left out for being shown. */
+  private hiddenWatcher: ResizeObserver | null = null
   private observedRoots = new WeakSet<Node>()
   /** The shadow hosts around the inputs the last scan found in shadow roots. */
   private inputHosts: Element[] = []
@@ -150,6 +188,7 @@ export class FieldTracker {
   ) {
     ctx.onInvalidated(() => {
       this.observer?.disconnect()
+      this.hiddenWatcher?.disconnect()
       clearTimeout(this.scanTimer)
       clearTimeout(this.hydrationTimer)
     })
@@ -193,6 +232,9 @@ export class FieldTracker {
       if (!isContextAlive(this.ctx)) return
       if (records.some(this.mayChangeFields)) this.requestScan()
     })
+    this.hiddenWatcher = new ResizeObserver((entries) => {
+      if (isContextAlive(this.ctx) && entries.some(gotBox)) this.requestScan()
+    })
     this.observeRoot(document.documentElement)
     this.scan()
   }
@@ -201,6 +243,8 @@ export class FieldTracker {
     this.running = false
     this.observer?.disconnect()
     this.observer = null
+    this.hiddenWatcher?.disconnect()
+    this.hiddenWatcher = null
     this.observedRoots = new WeakSet<Node>()
     this.inputHosts = []
     this.textContexts = []
@@ -232,6 +276,8 @@ export class FieldTracker {
       shadowRoots.add(root)
       this.observeRoot(root)
     })
+    // Before the scan's listeners change the page, while its layout is still current.
+    this.watchHiddenInputs([document, ...shadowRoots])
     this.inputHosts = inputHostsOf(shadowRoots)
     this.textContexts = textContextsOf([
       ...found.login,
@@ -251,6 +297,28 @@ export class FieldTracker {
    */
   forgetCodes(): void {
     this.codesAvailable = null
+  }
+
+  /**
+   * Watches the inputs in `roots` that would start a login form but have no box, so that one
+   * getting a box scans again. An input is watched only while it has no box, so one that a scan
+   * finds still hidden, as by its opacity, sets off no further scans.
+   */
+  private watchHiddenInputs(roots: readonly ParentNode[]): void {
+    const watcher = this.hiddenWatcher
+    if (!watcher) return
+    watcher.disconnect()
+    let watched = 0
+    for (const root of roots) {
+      for (const input of root.querySelectorAll<HTMLInputElement>(
+        CANDIDATE_SELECTOR,
+      )) {
+        if (watched === MAX_WATCHED_HIDDEN) return
+        if (!hasNoBox(input)) continue
+        watcher.observe(input, { box: "border-box" })
+        watched++
+      }
+    }
   }
 
   private observeRoot(root: Node): void {
