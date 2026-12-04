@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react"
-import type { BackgroundApi, FieldKind, VaultView } from "@/background/api"
+import type { VaultView } from "@/background/api"
 import { AnnounceOnce } from "@/components/keyward/announcer"
 import { useAppearance } from "@/components/keyward/appearance"
 import { openConnectPasswords } from "@/components/keyward/connect-passwords"
@@ -17,36 +17,25 @@ import {
   useOverlayNotice,
 } from "@/components/keyward/overlay-notice"
 import { useReplaceableRequest } from "@/components/keyward/replaceable-request"
-import { confirmsWithSystem } from "@/components/keyward/vault-traits"
 import { t } from "@/lib/i18n"
-import { vaultsToOffer } from "@/lib/offered-vaults"
 import { cn } from "@/lib/utils"
 import { MenuCard } from "./menu-card"
-import {
-  vaultOfLogin,
-  vaultsMatchingFilter,
-  vaultsWithUsernames,
-} from "./menu-filter"
 import { menuRows, useMenuKeyboard } from "./menu-keyboard"
 import {
   EmbeddedFrameNotice,
+  EmptyMenu,
   InsecureHttpConfirm,
   MenuFilterBar,
   MenuMessage,
-  NewLoginRow,
   PasskeyMenuSection,
   PasswordSuggestionRow,
 } from "./menu-sections"
+import { type MenuState, menuView } from "./menu-view"
 import { VaultSection } from "./vault-section"
-
-/** Show a quick filter box once the menu lists at least this many logins. */
-const FILTER_THRESHOLD = 5
 
 /** The busy markers of the suggested password's and the passkey's rows; login IDs never take this form. */
 const SUGGESTION_ID = "\nsuggestion"
 const PASSKEY_ID = "\npasskey"
-
-type MenuState = BackgroundApi["menu.state"]["result"]
 
 /**
  * The menu under a login field. It runs inside the web page as a frame of the extension and gets
@@ -148,47 +137,30 @@ export function App() {
     )
 
   if (!language) return null
-  const allVaults = state?.vaults ?? []
-  const anyReady = allVaults.some((vault) => vault.status === "ready")
-  const offeredVaults = vaultsToOffer(allVaults)
-  const totalLogins = offeredVaults.reduce(
-    (sum, vault) => sum + (vault.status === "ready" ? vault.logins.length : 0),
-    0,
-  )
-  // While the user types into the field, the menu lists only the logins whose username matches and
-  // hides altogether when none does.
-  const typed = fieldQuery !== ""
-  const showFilter = !typed && totalLogins >= FILTER_THRESHOLD
-  const activeFilter = showFilter ? filter.trim() : ""
-  let shownVaults = offeredVaults
-  if (typed) shownVaults = vaultsWithUsernames(offeredVaults, fieldQuery)
-  else if (activeFilter)
-    shownVaults = vaultsMatchingFilter(offeredVaults, activeFilter)
-  const hidden =
-    typed && !pendingInsecure && (state === null || !shownVaults.length)
+  const {
+    loading,
+    anyReady,
+    showFilter,
+    shownVaults,
+    hidden,
+    suggestion,
+    headed,
+    isEmpty,
+    noFilterMatches,
+    offersPasskey,
+    waitsForTouchId,
+    vaultRowsDisabled,
+    status,
+  } = menuView({
+    state,
+    filter,
+    fieldQuery,
+    busyId: busy,
+    confirmingInsecure: pendingInsecure !== null,
+    hasNotice: Boolean(notice),
+  })
   const compact = density === "compact"
-  const suggestion = typed ? undefined : state?.suggestion
-  // A lone list of logins needs no heading saying where they come from.
-  const headed = shownVaults.length > 1 || Boolean(suggestion)
-  const isEmpty =
-    !typed && !activeFilter && !shownVaults.length && !notice && !suggestion
-  const noFilterMatches = Boolean(activeFilter) && !shownVaults.length
-  // Only a code is waited for here: a Passwords login closes the menu with its user name before
-  // Touch ID is asked for.
-  const busyVault = busy === null ? undefined : vaultOfLogin(shownVaults, busy)
-  const waitsForTouchId =
-    state?.kind === "code" &&
-    busyVault !== undefined &&
-    confirmsWithSystem(busyVault)
   const listing = state !== null && !pendingInsecure
-  // A vault that failed to load lists no rows, whatever logins it still holds.
-  const listedLogins = shownVaults
-    .filter((vault) => vault.status === "ready" && !vault.error)
-    .reduce((sum, vault) => sum + vault.logins.length, 0)
-  const status =
-    listing && !hidden
-      ? statusOf(state.kind, state.host, listedLogins, isEmpty)
-      : ""
 
   return (
     <MenuCard
@@ -197,9 +169,7 @@ export function App() {
       header={
         listing && (
           <div className={FADE_IN}>
-            {state.embeddedInHost && (
-              <EmbeddedFrameNotice host={state.embeddedInHost} />
-            )}
+            <EmbeddedFrameNotice host={state.embeddedInHost} />
             {showFilter && (
               <MenuFilterBar
                 value={filter}
@@ -225,9 +195,7 @@ export function App() {
         </>
       }
     >
-      {state === null && !typed && (
-        <LoginListSkeleton compact={compact} heading={false} />
-      )}
+      {loading && <LoginListSkeleton compact={compact} heading={false} />}
       {state !== null && pendingInsecure && (
         <InsecureHttpConfirm
           host={state.host}
@@ -254,14 +222,12 @@ export function App() {
             />
           )}
           {isEmpty && (
-            <MenuMessage>
-              {state.kind === "code"
-                ? t("overlay.menu.noCodes", { host: state.host })
-                : t("overlay.menu.noLogins", { host: state.host })}
-            </MenuMessage>
-          )}
-          {isEmpty && state.kind === "login" && anyReady && (
-            <NewLoginRow onClick={newLogin} />
+            <EmptyMenu
+              kind={state.kind}
+              host={state.host}
+              canAddLogin={anyReady}
+              onNewLogin={newLogin}
+            />
           )}
           {shownVaults.map((vault) => (
             <VaultSection
@@ -272,12 +238,12 @@ export function App() {
               headingId={`${ids}-${vault.id}`}
               compact={compact}
               busyId={busy}
-              disabled={busy !== null && !waitsForTouchId}
+              disabled={vaultRowsDisabled}
               onFill={(loginId) => void fill(vault.id, loginId)}
               onConnect={() => connect(vault)}
             />
           ))}
-          {state.passkey && !typed && (
+          {offersPasskey && (
             <PasskeyMenuSection
               passkeys={state.passkeys ?? []}
               compact={compact}
@@ -298,32 +264,6 @@ export function App() {
       )}
     </MenuCard>
   )
-}
-
-/**
- * What a screen reader reads as the menu shows: how many logins or codes it lists, or that the site
- * has none. Empty while it lists neither, as when only a vault to unlock shows.
- */
-function statusOf(
-  kind: FieldKind,
-  host: string,
-  listedLogins: number,
-  isEmpty: boolean,
-): string {
-  const forCodes = kind === "code"
-  if (listedLogins === 1)
-    return t(forCodes ? "overlay.menu.oneCode" : "overlay.menu.oneLogin", {
-      host,
-    })
-  if (listedLogins > 1)
-    return t(forCodes ? "overlay.menu.codeCount" : "overlay.menu.loginCount", {
-      count: listedLogins,
-      host,
-    })
-  if (!isEmpty) return ""
-  return t(forCodes ? "overlay.menu.noCodes" : "overlay.menu.noLogins", {
-    host,
-  })
 }
 
 /**

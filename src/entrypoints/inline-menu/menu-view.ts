@@ -1,0 +1,172 @@
+import type { BackgroundApi, FieldKind, VaultView } from "@/background/api"
+import { confirmsWithSystem } from "@/components/keyward/vault-traits"
+import { t } from "@/lib/i18n"
+import { vaultsToOffer } from "@/lib/offered-vaults"
+import {
+  vaultOfLogin,
+  vaultsMatchingFilter,
+  vaultsWithUsernames,
+} from "./menu-filter"
+
+/** Show a quick filter box once the menu lists at least this many logins. */
+const FILTER_THRESHOLD = 5
+
+export type MenuState = BackgroundApi["menu.state"]["result"]
+
+/** What the menu's view is derived from. */
+export interface MenuInput {
+  /** What the background sent; null while it loads. */
+  state: MenuState | null
+  /** The menu's own filter, as typed. */
+  filter: string
+  /** What the page's field holds, trimmed. */
+  fieldQuery: string
+  /** The row whose fill runs, by login ID or a row marker; null while none runs. */
+  busyId: string | null
+  /** Whether the menu asks before filling a page without HTTPS. */
+  confirmingInsecure: boolean
+  /** Whether a notice shows under the rows. */
+  hasNotice: boolean
+}
+
+/** What the menu shows, derived from its state. */
+export interface MenuView {
+  /** Whether placeholder rows show while the logins load. */
+  loading: boolean
+  /** Whether any vault is open, so that a new login can be saved to it. */
+  anyReady: boolean
+  /** Whether the menu's own filter box shows. */
+  showFilter: boolean
+  /** The vaults the menu lists, with only the logins that match. */
+  shownVaults: VaultView[]
+  /** Whether the menu hides altogether, as when no username matches what the field holds. */
+  hidden: boolean
+  /** The generated password offered, if any. */
+  suggestion: string | undefined
+  /** Whether each vault's logins show under its name. */
+  headed: boolean
+  /** Whether the menu says the site has no logins or codes. */
+  isEmpty: boolean
+  /** Whether the menu says no login matches its filter. */
+  noFilterMatches: boolean
+  /** Whether the menu offers the passkey sign-in the page waits for. */
+  offersPasskey: boolean
+  /** Whether the menu says Touch ID is asked for. */
+  waitsForTouchId: boolean
+  /**
+   * Whether the vaults' rows ignore clicks, as while a fill runs. While a code waits for Touch ID
+   * they stay active, so that a row picked again asks again after a dismissed prompt.
+   */
+  vaultRowsDisabled: boolean
+  /** What a screen reader reads as the menu shows; empty for nothing. */
+  status: string
+}
+
+/** The vaults the menu lists: those matching what the field holds, else its own filter. */
+function shownVaultsOf(
+  offeredVaults: VaultView[],
+  fieldQuery: string,
+  activeFilter: string,
+): VaultView[] {
+  if (fieldQuery) return vaultsWithUsernames(offeredVaults, fieldQuery)
+  if (activeFilter) return vaultsMatchingFilter(offeredVaults, activeFilter)
+  return offeredVaults
+}
+
+/** How many logins the ready vaults among `vaults` hold. */
+function readyLoginCount(vaults: readonly VaultView[]): number {
+  return vaults
+    .filter((vault) => vault.status === "ready")
+    .reduce((sum, vault) => sum + vault.logins.length, 0)
+}
+
+/**
+ * Whether the menu waits for Touch ID. Only a code is waited for here: a Passwords login closes
+ * the menu with its user name before Touch ID is asked for.
+ */
+function waitsForTouchIdOf(
+  state: MenuState | null,
+  shownVaults: readonly VaultView[],
+  busyId: string | null,
+): boolean {
+  if (state?.kind !== "code" || busyId === null) return false
+  const busyVault = vaultOfLogin(shownVaults, busyId)
+  return busyVault !== undefined && confirmsWithSystem(busyVault)
+}
+
+/**
+ * What the in-page menu shows for its state. While the user types into the field, the menu lists
+ * only the logins whose username matches and hides altogether when none does.
+ */
+export function menuView({
+  state,
+  filter,
+  fieldQuery,
+  busyId,
+  confirmingInsecure,
+  hasNotice,
+}: MenuInput): MenuView {
+  const allVaults = state?.vaults ?? []
+  const offeredVaults = vaultsToOffer(allVaults)
+  const typed = fieldQuery !== ""
+  const showFilter =
+    !typed && readyLoginCount(offeredVaults) >= FILTER_THRESHOLD
+  const activeFilter = showFilter ? filter.trim() : ""
+  const shownVaults = shownVaultsOf(offeredVaults, fieldQuery, activeFilter)
+  const nothingShown = shownVaults.length === 0
+  const hidden =
+    typed && !confirmingInsecure && (state === null || nothingShown)
+  const suggestion = typed ? undefined : state?.suggestion
+  const isEmpty =
+    !typed && !activeFilter && nothingShown && !hasNotice && !suggestion
+  const listing = state !== null && !confirmingInsecure && !hidden
+  // A vault that failed to load lists no rows, whatever logins it still holds.
+  const listedLogins = readyLoginCount(
+    shownVaults.filter((vault) => !vault.error),
+  )
+  const waitsForTouchId = waitsForTouchIdOf(state, shownVaults, busyId)
+  return {
+    loading: state === null && !typed,
+    anyReady: allVaults.some((vault) => vault.status === "ready"),
+    showFilter,
+    shownVaults,
+    hidden,
+    suggestion,
+    // A lone list of logins needs no heading saying where they come from.
+    headed: shownVaults.length > 1 || Boolean(suggestion),
+    isEmpty,
+    noFilterMatches: Boolean(activeFilter) && nothingShown,
+    offersPasskey: Boolean(state?.passkey) && !typed,
+    waitsForTouchId,
+    vaultRowsDisabled: busyId !== null && !waitsForTouchId,
+    status: listing
+      ? statusOf(state.kind, state.host, listedLogins, isEmpty)
+      : "",
+  }
+}
+
+/**
+ * What a screen reader reads as the menu shows: how many logins or codes it lists, or that the site
+ * has none. Empty while it lists neither, as when only a vault to unlock shows.
+ */
+function statusOf(
+  kind: FieldKind,
+  host: string,
+  listedLogins: number,
+  isEmpty: boolean,
+): string {
+  const forCodes = kind === "code"
+  if (listedLogins === 1)
+    return t(forCodes ? "overlay.menu.oneCode" : "overlay.menu.oneLogin", {
+      host,
+    })
+  if (listedLogins > 1)
+    return t(forCodes ? "overlay.menu.codeCount" : "overlay.menu.loginCount", {
+      count: listedLogins,
+      host,
+    })
+  if (!isEmpty) return ""
+  return t(forCodes ? "overlay.menu.noCodes" : "overlay.menu.noLogins", {
+    host,
+  })
+}

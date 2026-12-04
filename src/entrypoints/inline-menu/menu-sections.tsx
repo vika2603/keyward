@@ -8,6 +8,7 @@ import {
   XIcon,
 } from "lucide-react"
 import { type ReactNode, useRef } from "react"
+import type { FieldKind } from "@/background/api"
 import { FADE_IN } from "@/components/keyward/loading"
 import { LoginLabel } from "@/components/keyward/login-label"
 import { Button } from "@/components/ui/button"
@@ -83,8 +84,9 @@ export function MenuMessage({ children }: { children: ReactNode }) {
   return <p className="px-3 py-3 text-sm text-muted-foreground">{children}</p>
 }
 
-/** Says that the field sits in a frame of another site than the page's. */
-export function EmbeddedFrameNotice({ host }: { host: string }) {
+/** Says that the field sits in a frame of another site than the page's; nothing without one. */
+export function EmbeddedFrameNotice({ host }: { host: string | undefined }) {
+  if (!host) return null
   return (
     <div className="flex items-center gap-1.5 border-b border-border/60 px-3 py-1.5 text-xs text-muted-foreground">
       <ShieldAlertIcon className="size-3.5 shrink-0" />
@@ -104,6 +106,31 @@ export function NewLoginRow({ onClick }: { onClick: () => void }) {
         <span className="truncate text-sm">{t("overlay.menu.newLogin")}</span>
       </MenuRow>
     </div>
+  )
+}
+
+/**
+ * Says the site has no logins or codes, and offers a new login for a login field while a vault is
+ * open to keep it.
+ */
+export function EmptyMenu({
+  kind,
+  host,
+  canAddLogin,
+  onNewLogin,
+}: {
+  kind: FieldKind
+  host: string
+  canAddLogin: boolean
+  onNewLogin: () => void
+}) {
+  if (kind === "code")
+    return <MenuMessage>{t("overlay.menu.noCodes", { host })}</MenuMessage>
+  return (
+    <>
+      <MenuMessage>{t("overlay.menu.noLogins", { host })}</MenuMessage>
+      {canAddLogin && <NewLoginRow onClick={onNewLogin} />}
+    </>
   )
 }
 

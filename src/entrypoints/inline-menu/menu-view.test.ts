@@ -1,0 +1,150 @@
+import { describe, expect, it } from "vitest"
+import type { VaultView } from "@/background/api"
+import type { LoginSummary } from "@/lib/providers/types"
+import { type MenuInput, type MenuState, menuView } from "./menu-view"
+
+function login(id: string, username: string): LoginSummary {
+  return { id, username, title: "example.com", host: "example.com" }
+}
+
+function vault(
+  id: string,
+  logins: LoginSummary[],
+  details: Partial<VaultView> = {},
+): VaultView {
+  return {
+    id,
+    kind: "bitwarden",
+    label: id,
+    status: "ready",
+    logins,
+    ...details,
+  }
+}
+
+function state(vaults: VaultView[], details: Partial<MenuState> = {}) {
+  return { host: "example.com", kind: "login" as const, vaults, ...details }
+}
+
+function viewOf(input: Partial<MenuInput>) {
+  return menuView({
+    state: null,
+    filter: "",
+    fieldQuery: "",
+    busyId: null,
+    confirmingInsecure: false,
+    hasNotice: false,
+    ...input,
+  })
+}
+
+const FIVE_LOGINS = ["ann", "bob", "cat", "dan", "eve"].map((name) =>
+  login(name, name),
+)
+
+describe("in-page menu view", () => {
+  it("shows placeholder rows while the logins load, unless the field holds text", () => {
+    expect(viewOf({}).loading).toBe(true)
+    expect(viewOf({ fieldQuery: "an" }).loading).toBe(false)
+    expect(viewOf({ fieldQuery: "an" }).hidden).toBe(true)
+  })
+
+  it("offers its own filter from five logins and says when nothing matches it", () => {
+    const four = viewOf({
+      state: state([vault("bw", FIVE_LOGINS.slice(0, 4))]),
+    })
+    expect(four.showFilter).toBe(false)
+
+    const filtered = viewOf({
+      state: state([vault("bw", FIVE_LOGINS)]),
+      filter: " zed ",
+    })
+    expect(filtered.showFilter).toBe(true)
+    expect(filtered.noFilterMatches).toBe(true)
+    expect(filtered.isEmpty).toBe(false)
+  })
+
+  it("lists only the usernames matching the field, and hides when none does", () => {
+    const menuState = state([vault("bw", FIVE_LOGINS)])
+
+    const matching = viewOf({ state: menuState, fieldQuery: "an" })
+    expect(matching.showFilter).toBe(false)
+    expect(matching.shownVaults[0]?.logins.map((each) => each.id)).toEqual([
+      "ann",
+      "dan",
+    ])
+
+    expect(viewOf({ state: menuState, fieldQuery: "zed" }).hidden).toBe(true)
+    expect(
+      viewOf({ state: menuState, fieldQuery: "zed", confirmingInsecure: true })
+        .hidden,
+    ).toBe(false)
+  })
+
+  it("says the site has no logins, unless a notice or a suggested password shows", () => {
+    const empty = viewOf({ state: state([]) })
+    expect(empty.isEmpty).toBe(true)
+    expect(empty.status).toBe("No passwords for example.com.")
+
+    expect(viewOf({ state: state([]), hasNotice: true }).isEmpty).toBe(false)
+    const suggested = viewOf({
+      state: state([], { suggestion: "generated" }),
+    })
+    expect(suggested.isEmpty).toBe(false)
+    expect(suggested.headed).toBe(true)
+  })
+
+  it("heads the logins with their vault only when they come from several", () => {
+    const one = viewOf({ state: state([vault("bw", [login("a", "ann")])]) })
+    expect(one.headed).toBe(false)
+
+    const two = viewOf({
+      state: state([
+        vault("bw", [login("a", "ann")]),
+        vault("work", [login("b", "bob")]),
+      ]),
+    })
+    expect(two.headed).toBe(true)
+  })
+
+  it("counts the listed logins for a screen reader, leaving out a vault that failed to load", () => {
+    const view = viewOf({
+      state: state([
+        vault("bw", [login("a", "ann"), login("b", "bob")]),
+        vault("work", [login("c", "cat")], { error: "Sync failed" }),
+      ]),
+    })
+    expect(view.status).toBe("2 logins for example.com.")
+    expect(viewOf({ state: state([]), confirmingInsecure: true }).status).toBe(
+      "",
+    )
+  })
+
+  it("waits for Touch ID only for a code from a vault the system confirms, and keeps its rows active", () => {
+    const passwords = vault("apple", [login("a", "ann")], {
+      kind: "apple",
+      confirmsWithSystem: true,
+    })
+
+    const code = viewOf({
+      state: state([passwords], { kind: "code" }),
+      busyId: "a",
+    })
+    expect(code.waitsForTouchId).toBe(true)
+    expect(code.vaultRowsDisabled).toBe(false)
+
+    const filling = viewOf({ state: state([passwords]), busyId: "a" })
+    expect(filling.waitsForTouchId).toBe(false)
+    expect(filling.vaultRowsDisabled).toBe(true)
+  })
+
+  it("offers the page's passkey sign-in only while the field is empty", () => {
+    const menuState = state([vault("bw", [login("a", "ann")])], {
+      passkey: true,
+    })
+    expect(viewOf({ state: menuState }).offersPasskey).toBe(true)
+    expect(viewOf({ state: menuState, fieldQuery: "ann" }).offersPasskey).toBe(
+      false,
+    )
+  })
+})
