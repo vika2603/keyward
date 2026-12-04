@@ -299,7 +299,7 @@ export class BitwardenApi {
     if (!options || typeof token !== "string")
       throw new VaultError(
         "The server sent no passkey challenge",
-        "bitwarden.auth",
+        "bitwarden.signInFailed",
       )
     return { options, token }
   }

@@ -140,11 +140,11 @@ describe("BitwardenApi", () => {
     })
   })
 
-  it("reports a passkey sign-in reply without a challenge as an authentication failure", async () => {
+  it("reports a passkey sign-in reply without a challenge as a sign-in that did not finish", async () => {
     replyWith('{"options": null}', 200)
     const api = new BitwardenApi(serverUrls("https://vault.example.test"))
     await expect(api.passkeyAssertionOptions()).rejects.toMatchObject({
-      code: "bitwarden.auth",
+      code: "bitwarden.signInFailed",
     })
   })
 })
