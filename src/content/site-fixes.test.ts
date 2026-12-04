@@ -92,6 +92,35 @@ describe("declarative site fixes", () => {
     const found = findFields(document, undefined, active)
     expect(found).toEqual({ login: [], newPassword: [], code: [] })
   })
+
+  it("takes a password field as new or current as the fixes say, over the page's own marks", () => {
+    const active = siteFixesFor(
+      { hostname: "example.com", pathname: "/", search: "" },
+      [
+        {
+          domain: "example.com",
+          inputTypeSettings: {
+            'input[name="marked-new"]': "currentPassword",
+            'input[name="marked-current"]': "newPassword",
+          },
+          formTypeSettings: { ".forced-login": "login" },
+        },
+      ],
+    )
+    document.body.innerHTML = `
+      <form class="forced-login">
+        <input name="user" autocomplete="username">
+        <input type="password" name="in-login-form" autocomplete="new-password">
+      </form>
+      <form>
+        <input type="password" name="marked-new" autocomplete="new-password">
+        <input type="password" name="marked-current" autocomplete="current-password">
+      </form>`
+    const found = findFields(document, undefined, active)
+    expect(found.newPassword.map((field) => field.name)).toEqual([
+      "marked-current",
+    ])
+  })
 })
 
 describe("DOM recognition edge cases", () => {

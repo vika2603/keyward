@@ -217,6 +217,23 @@ export interface FoundFields {
   code: HTMLInputElement[]
 }
 
+/**
+ * Whether the site's fixes take a password field for a new password, by the field's kind or else its
+ * form's; null when they name neither.
+ */
+function forcedNewPassword(
+  input: HTMLInputElement,
+  fixes: ActiveSiteFixes,
+): boolean | null {
+  const forced = forcedFieldKind(input, fixes)
+  if (forced === "newPassword") return true
+  if (forced === "currentPassword" || forced === "unknown") return false
+  const forcedForm = forcedFormKind(input, fixes)
+  if (forcedForm === "signup") return true
+  if (forcedForm === "login") return false
+  return null
+}
+
 /** The fillable inputs of each scope, a form or the document, found once per lookup. */
 export class FieldIndex {
   private readonly cache = new Map<ParentNode, HTMLInputElement[]>()
@@ -310,12 +327,8 @@ export class FieldIndex {
    * mark gives way only to a form that clearly signs up, as on Twitch's sign-up form.
    */
   isNewPassword(input: HTMLInputElement): boolean {
-    const forced = forcedFieldKind(input, this.fixes)
-    if (forced === "newPassword") return true
-    if (forced === "currentPassword" || forced === "unknown") return false
-    const forcedForm = forcedFormKind(input, this.fixes)
-    if (forcedForm === "signup") return true
-    if (forcedForm === "login") return false
+    const forced = forcedNewPassword(input, this.fixes)
+    if (forced !== null) return forced
 
     if (hasAutocomplete(input, "current-password"))
       return this.signUpPoints(input) > CLEAR_SIGN_UP_POINTS
