@@ -581,6 +581,9 @@ describe("E2E 07 — UI layout in each language and theme", () => {
       })
       .click()
     await check(settings, "options-sites-lookup")
+    await settings.setViewportSize({ width: 560, height: 900 })
+    await check(settings, "options-sites-lookup-560")
+    await settings.setViewportSize({ width: 1100, height: 900 })
     await lookup.fill("")
 
     await settings

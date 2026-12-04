@@ -1,5 +1,6 @@
 import { ChevronDownIcon, PlusIcon, SearchIcon } from "lucide-react"
 import { useId, useState } from "react"
+import { BreakAfterDots } from "@/components/keyward/break-after-dots"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { t } from "@/lib/i18n"
@@ -156,17 +157,28 @@ function LookupResult({
       <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 bg-muted/30 px-4 py-2">
         <span className="text-sm">
           {covered ? (
-            <span className="font-medium">{host}</span>
+            <span className="font-medium">
+              <BreakAfterDots text={host} />
+            </span>
           ) : (
             <span className="text-muted-foreground">
-              {t("options.sites.lookup.none", { host })}
+              <BreakAfterDots text={t("options.sites.lookup.none", { host })} />
             </span>
           )}
         </span>
         {!listed && (
-          <Button variant="ghost" size="sm" onClick={() => onAddSite(host)}>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-auto min-h-7 max-w-full min-w-0 shrink py-1 text-left whitespace-normal"
+            onClick={() => onAddSite(host)}
+          >
             <PlusIcon />
-            {t("options.sites.lookup.addSite", { host })}
+            <span className="min-w-0">
+              <BreakAfterDots
+                text={t("options.sites.lookup.addSite", { host })}
+              />
+            </span>
           </Button>
         )}
       </div>
