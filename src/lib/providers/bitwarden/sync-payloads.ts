@@ -5,9 +5,10 @@
  * sync; IndexedDB announces nothing. Content scripts use the page's IndexedDB, so they cannot read
  * this one.
  *
- * Once the database fails, as when the profile's IndexedDB cannot be opened, the responses are
- * kept in memory until the worker stops. Unlocked accounts then work from a fresh sync, which the
- * stored state asks for whenever its data is missing.
+ * When the database fails, as when the profile's IndexedDB cannot be opened, a response whose write
+ * failed is held in memory until a later write reaches the database or the worker stops, and a
+ * failed read finds no response, so the account syncs afresh. Every request tries the database
+ * again, so a passing fault keeps no later sync out of it.
  */
 
 const DATABASE_NAME = "keyward"
@@ -69,48 +70,34 @@ async function inTransaction<T>(
   })
 }
 
-/** The payloads held in memory since the database failed; null while it works. */
-let inMemory: Map<string, SyncPayload> | null = null
+/** Payloads whose database write failed; each is newer than the database's record. */
+const unstored = new Map<string, SyncPayload>()
 
-/** Runs `inDatabase` while the database works; from its first failure on, `fromMemory`. */
-async function withPayloads<T>(
-  inDatabase: () => Promise<T>,
-  fromMemory: (payloads: Map<string, SyncPayload>) => T,
-): Promise<T> {
-  if (!inMemory) {
-    try {
-      return await inDatabase()
-    } catch {
-      inMemory = new Map()
-    }
+export async function loadPayload(
+  accountId: string,
+): Promise<SyncPayload | null> {
+  const held = unstored.get(accountId)
+  if (held) return held
+  try {
+    const stored = await inTransaction("readonly", (store) =>
+      store.get(accountId),
+    )
+    return isSyncPayload(stored) ? stored : null
+  } catch {
+    return null
   }
-  return fromMemory(inMemory)
 }
 
-export function loadPayload(accountId: string): Promise<SyncPayload | null> {
-  return withPayloads(
-    async () => {
-      const stored = await inTransaction("readonly", (store) =>
-        store.get(accountId),
-      )
-      return isSyncPayload(stored) ? stored : null
-    },
-    (payloads) => payloads.get(accountId) ?? null,
-  )
-}
-
-export function savePayload(
+export async function savePayload(
   accountId: string,
   payload: SyncPayload,
 ): Promise<void> {
-  return withPayloads(
-    async () => {
-      await inTransaction("readwrite", (store) => store.put(payload, accountId))
-    },
-    (payloads) => {
-      payloads.set(accountId, payload)
-    },
-  )
+  try {
+    await inTransaction("readwrite", (store) => store.put(payload, accountId))
+    unstored.delete(accountId)
+  } catch {
+    unstored.set(accountId, payload)
+  }
 }
 
 /**
@@ -118,7 +105,7 @@ export function savePayload(
  * read, since the state naming it is removed first, and the account's next sync replaces it.
  */
 export async function removePayload(accountId: string): Promise<void> {
-  inMemory?.delete(accountId)
+  unstored.delete(accountId)
   await inTransaction("readwrite", (store) => store.delete(accountId)).catch(
     () => {},
   )

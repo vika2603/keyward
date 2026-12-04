@@ -46,20 +46,34 @@ const unopenableIndexedDB = {
   },
 }
 
-/**
- * A service worker started anew, with storage.local as the last one left it, in which IndexedDB
- * cannot be opened.
- */
-async function restartWithoutIndexedDB(): Promise<{
+/** An IndexedDB whose first open fails, as after a passing fault, and whose later opens work. */
+function indexedDBFailingOnce(working: IDBFactory) {
+  let failed = false
+  return {
+    open(name: string, version?: number) {
+      if (failed) return working.open(name, version)
+      failed = true
+      return unopenableIndexedDB.open()
+    },
+  }
+}
+
+/** A service worker started anew, with storage.local and IndexedDB as the last one left them. */
+async function restartWorker(): Promise<{
   provider: BitwardenProvider
   newProvider: () => BitwardenProvider
 }> {
-  vi.stubGlobal("indexedDB", unopenableIndexedDB)
   vi.resetModules()
   const restarted = await import("./bitwarden-provider")
   const newProvider = () =>
     new restarted.BitwardenProvider(async () => testVaultCrypto)
   return { provider: newProvider(), newProvider }
+}
+
+/** A restarted service worker in which IndexedDB cannot be opened. */
+function restartWithoutIndexedDB(): ReturnType<typeof restartWorker> {
+  vi.stubGlobal("indexedDB", unopenableIndexedDB)
+  return restartWorker()
 }
 
 /** A server that answers each sync with `syncData`. */
@@ -130,5 +144,29 @@ describe("synced data while IndexedDB cannot be opened", () => {
     await provider.signOut(accountId)
 
     expect(await provider.accounts()).toEqual([])
+  })
+
+  it("stores later syncs in the database when only one open failed, so the next worker reads them offline", async () => {
+    const { vaultId } = await seedUnlockedAccount({
+      userId: "user-passing-fault",
+      userKey,
+      syncData,
+    })
+    vi.stubGlobal("indexedDB", indexedDBFailingOnce(indexedDB))
+    const { provider } = await restartWorker()
+    syncingServer()
+    await provider.allItems(vaultId)
+
+    vi.unstubAllGlobals()
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("Failed to fetch")
+      }),
+    )
+    const { provider: nextWorker } = await restartWorker()
+    const { logins } = await nextWorker.allItems(vaultId)
+
+    expect(logins.map((login) => login.id)).toEqual(["login-1"])
   })
 })
