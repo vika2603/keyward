@@ -483,7 +483,7 @@ function trashDetail(item: TrashedItem): string {
       ? t("popup.note.title")
       : item.username || (item.host !== item.name ? item.host : "") || ""
   let status = ""
-  if (!item.editable) status = t("popup.trash.readOnly")
+  if (!item.editable) status = t("popup.trash.readOnlyStatus")
   else if (item.deletedAt !== undefined)
     status = t("popup.trash.deletedOn", { date: formatDay(item.deletedAt) })
   return [status, lead].filter(Boolean).join(" · ")
