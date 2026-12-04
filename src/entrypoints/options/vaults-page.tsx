@@ -337,12 +337,20 @@ function accountDetail(account: AccountSummary): string {
   if (account.unlocked && account.syncedAt !== undefined)
     parts.push(
       t("options.vaults.bitwarden.syncedAt", {
-        time: new Date(account.syncedAt).toLocaleTimeString(currentLanguage(), {
-          timeStyle: "short",
-        }),
+        time: syncTime(account.syncedAt),
       }),
     )
   return parts.join(" · ")
+}
+
+/** When a sync happened: the time of day for today's, with the date for an older one. */
+function syncTime(syncedAt: number): string {
+  const synced = new Date(syncedAt)
+  const syncedToday = synced.toDateString() === new Date().toDateString()
+  const format: Intl.DateTimeFormatOptions = syncedToday
+    ? { timeStyle: "short" }
+    : { dateStyle: "medium", timeStyle: "short" }
+  return synced.toLocaleString(currentLanguage(), format)
 }
 
 function RenameDialog({
