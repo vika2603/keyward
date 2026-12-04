@@ -119,6 +119,18 @@ describe("auto-lock alarm", () => {
     expect(await loadSession(accountId)).not.toBeNull()
   })
 
+  it("is due at the moment the idle account locks", async () => {
+    const { accountId } = await seedUsedAccount()
+    const provider = new BitwardenProvider(async () => testVaultCrypto)
+    const lockAt = await provider.nextIdleLockAt(1)
+    if (lockAt === null) throw new Error("No lock is due")
+
+    vi.setSystemTime(lockAt)
+    await provider.lockIdle(1)
+
+    expect(await loadSession(accountId)).toBeNull()
+  })
+
   it("locks an idle account although the worker starts again every 40 seconds", async () => {
     const { accountId } = await seedUsedAccount()
     await updateSettings({ autoLockMinutes: 1 })

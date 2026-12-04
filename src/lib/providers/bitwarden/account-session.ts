@@ -220,7 +220,7 @@ export class AccountSessions {
     const cutoff = Date.now() - minutes * 60_000
     const idle: string[] = []
     for (const account of accounts) {
-      if ((activity[account.id] ?? 0) >= cutoff) continue
+      if ((activity[account.id] ?? 0) > cutoff) continue
       if (await loadSession(account.id)) idle.push(account.id)
     }
     return idle

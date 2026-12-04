@@ -21,7 +21,7 @@ async function nextLockAt(
  * and clears it while there is nothing to lock. An alarm due no later is kept: activity since it
  * was set only makes it fire early, and the schedule is evaluated again when it fires.
  */
-export function scheduleAutoLock(bitwarden: BitwardenProvider): Promise<void> {
+function scheduleAutoLock(bitwarden: BitwardenProvider): Promise<void> {
   return scheduling(async () => {
     const lockAt = await nextLockAt(bitwarden)
     if (lockAt === null) {
