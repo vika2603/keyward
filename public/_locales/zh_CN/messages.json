@@ -7,5 +7,6 @@
     "message": "填充当前站点的登录，再按一次换下一个"
   },
   "commandOpenGenerator": { "message": "打开生成器" },
-  "commandLockAll": { "message": "锁定全部密码库" }
+  "commandLockAll": { "message": "锁定全部密码库" },
+  "commandFocusSavePrompt": { "message": "将焦点移到保存提示" }
 }

@@ -418,7 +418,7 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
 
     const promptFrame = page.frameLocator(`iframe[src*="save-prompt.html"]`)
     await promptFrame
-      .getByText("Save this login?")
+      .getByRole("heading", { name: "Save this login?" })
       .waitFor({ state: "visible", timeout: 10_000 })
     await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
     await promptFrame.getByRole("button", { name: "Save" }).click()

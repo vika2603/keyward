@@ -20,6 +20,7 @@ function commandNames(): [string, string][] {
     ["fill-first", t("options.keys.command.fillFirst")],
     ["open-generator", t("options.keys.command.openGenerator")],
     ["lock-all", t("options.keys.command.lockAll")],
+    ["focus-save-prompt", t("options.keys.command.focusSavePrompt")],
   ]
 }
 

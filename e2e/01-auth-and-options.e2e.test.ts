@@ -517,7 +517,7 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
     await page.locator("#submit-ok").click()
     const promptFrame = page.frameLocator(`iframe[src*="save-prompt.html"]`)
     await promptFrame
-      .getByText("Unlock to save this login?")
+      .getByRole("heading", { name: "Unlock to save this login?" })
       .waitFor({ state: "visible", timeout: 10_000 })
     await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
     await promptFrame

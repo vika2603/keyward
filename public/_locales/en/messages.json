@@ -7,5 +7,6 @@
     "message": "Fill a login for the current site; press again for the next"
   },
   "commandOpenGenerator": { "message": "Open the generator" },
-  "commandLockAll": { "message": "Lock all vaults" }
+  "commandLockAll": { "message": "Lock all vaults" },
+  "commandFocusSavePrompt": { "message": "Move focus to the save prompt" }
 }

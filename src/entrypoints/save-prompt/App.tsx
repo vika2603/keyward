@@ -1,10 +1,11 @@
-import { useId, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import type { BackgroundApi } from "@/background/api"
 import { useAppearance } from "@/components/keyward/appearance"
 import { errorMessage } from "@/components/keyward/errors"
 import { useLanguage } from "@/components/keyward/language"
 import {
   callOverlay,
+  onOverlayFocus,
   useClickGuard,
   useReportHeight,
 } from "@/components/keyward/overlay-frame"
@@ -89,6 +90,11 @@ export function App() {
     selectOpen ? OPEN_SELECT_MIN_HEIGHT : 0,
   )
   const clickCounts = useClickGuard(card, shown)
+  // The shortcut that moves the focus into the prompt starts at its first field.
+  useEffect(
+    () => onOverlayFocus(() => card.current?.querySelector("input")?.focus()),
+    [],
+  )
   const guarded = (action: () => void) => () => {
     if (clickCounts()) action()
     else showNotice(t("overlay.prompt.guard"))

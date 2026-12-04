@@ -74,6 +74,9 @@ export default defineConfig({
       "lock-all": {
         description: "__MSG_commandLockAll__",
       },
+      "focus-save-prompt": {
+        description: "__MSG_commandFocusSavePrompt__",
+      },
     },
     // A public key gives the build one extension ID wherever it is loaded from, so the host manifest
     // that the Passwords setup command writes for that ID keeps applying. It stays in .env.local.

@@ -22,6 +22,7 @@ import { refreshLockedPrompts } from "./locked-save"
 import { LoginMenus } from "./login-menus"
 import { watchOmnibox } from "./omnibox"
 import { menuSessions, promptSessions } from "./overlays"
+import { activeTab, sendToFrame } from "./page"
 import { PasskeyPrompt } from "./passkey-prompt"
 import type { PopupPromptLifecycle } from "./popup-prompt"
 import { openPopup } from "./popup-window"
@@ -71,6 +72,13 @@ async function runCommand(
     case "lock-all":
       await providers.lockAll()
       return
+    case "focus-save-prompt": {
+      // The save prompt shows only in the top frame, whose content script ignores this without one.
+      const tab = await activeTab()
+      if (tab?.id !== undefined)
+        await sendToFrame(tab.id, 0, { type: "prompt.focus" })
+      return
+    }
   }
 }
 

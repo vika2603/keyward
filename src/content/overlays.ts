@@ -592,6 +592,11 @@ export class SavePrompt {
     this.overlay.placeTopRight()
   }
 
+  /** Moves the focus into the prompt, if one is open. */
+  focus(): void {
+    this.overlay.focusFirst()
+  }
+
   owns(node: Node): boolean {
     return this.overlay.owns(node)
   }

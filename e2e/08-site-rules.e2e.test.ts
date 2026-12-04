@@ -133,7 +133,9 @@ function menuRow(scope: Page | FrameLocator, text: string): Locator {
 }
 
 function promptTitle(page: Page, title: string): Locator {
-  return page.frameLocator(SAVE_PROMPT_FRAME).getByText(title)
+  return page
+    .frameLocator(SAVE_PROMPT_FRAME)
+    .getByRole("heading", { name: title })
 }
 
 /** How many field icon hosts and menus Keyward has put in the page or frame. */

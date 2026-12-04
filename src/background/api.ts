@@ -849,6 +849,7 @@ export type ContentMessage =
   | { type: "prompt.show"; token: string }
   | { type: "prompt.resize"; height: number }
   | { type: "prompt.close" }
+  | { type: "prompt.focus" }
   | { type: "fieldInfo" }
 
 export interface FieldInfo {

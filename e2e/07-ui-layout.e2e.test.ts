@@ -344,7 +344,9 @@ describe("E2E 07 — UI layout in each language and theme", () => {
     )
     await suggestion.click()
     await page.locator("#submit-signup").click()
-    await prompt.getByText(text("overlay.prompt.saveTitle")).waitFor()
+    await prompt
+      .getByRole("heading", { name: text("overlay.prompt.saveTitle") })
+      .waitFor()
     await check(
       page,
       "overlay-save-prompt",

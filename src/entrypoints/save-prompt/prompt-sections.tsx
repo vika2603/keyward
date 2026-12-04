@@ -1,6 +1,7 @@
 import { KeyRoundIcon, XIcon } from "lucide-react"
 import { useId } from "react"
 import type { PromptState } from "@/background/api"
+import { AnnounceOnce } from "@/components/keyward/announcer"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
 import { nestedFolderChoices } from "@/components/keyward/folder-tree"
 import { FormField } from "@/components/keyward/form-field"
@@ -29,7 +30,10 @@ function promptTitle(mode: PromptState["mode"]): string {
   return t("overlay.prompt.saveTitle")
 }
 
-/** The prompt's question, which names its dialog, and its close button. */
+/**
+ * The prompt's question, which names its dialog and is announced as the prompt shows, and its close
+ * button.
+ */
 export function PromptHeading({
   id,
   mode,
@@ -41,6 +45,7 @@ export function PromptHeading({
 }) {
   return (
     <div className="flex items-center gap-2">
+      <AnnounceOnce text={promptTitle(mode)} />
       <h1 id={id} className="flex-1 text-sm font-medium">
         {promptTitle(mode)}
       </h1>

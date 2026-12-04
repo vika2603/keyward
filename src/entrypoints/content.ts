@@ -268,6 +268,9 @@ export default defineContentScript({
         case "prompt.close":
           savePrompt?.close()
           return
+        case "prompt.focus":
+          savePrompt?.focus()
+          return
         case "fieldInfo": {
           const focused = deepActiveElement()
           return {

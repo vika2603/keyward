@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { PromptState } from "@/background/api"
+import { Announcer } from "@/components/keyward/announcer"
 import type { VaultInfo } from "@/lib/providers/types"
 import { App } from "./App"
 
@@ -15,12 +16,18 @@ import { App } from "./App"
 const overlay = vi.hoisted(() => ({
   requests: [] as [string, unknown][],
   answer: (_type: string, _payload: unknown): unknown => null,
+  /** Hands the focus to the frame, as the content script does with the session token. */
+  focus: () => {},
 }))
 
 vi.mock("@/components/keyward/overlay-frame", () => ({
   callOverlay: async (type: string, payload: unknown) => {
     overlay.requests.push([type, payload])
     return overlay.answer(type, payload)
+  },
+  onOverlayFocus: (onFocus: () => void) => {
+    overlay.focus = onFocus
+    return () => {}
   },
   useClickGuard: () => () => true,
   useReportHeight: () => {},
@@ -95,6 +102,22 @@ describe("save prompt", () => {
     expect(
       await screen.findByRole("dialog", { name: "Save this login?" }),
     ).toBeTruthy()
+  })
+
+  it("announces its question once it shows", async () => {
+    render(<Announcer />)
+    showPrompt({ mode: "update", updateVault: WORK })
+    const status = screen.getByRole("status")
+    await waitFor(() =>
+      expect(status.textContent).toBe("Update the saved password?"),
+    )
+  })
+
+  it("moves the focus to its first field when the content script hands it the focus", async () => {
+    showPrompt({ targets: [WORK], defaultTarget: "work" })
+    const username = await screen.findByLabelText("Username")
+    overlay.focus()
+    expect(document.activeElement).toBe(username)
   })
 
   it("leaves the focus on the page when it asks for a locked vault's master password", async () => {

@@ -74,7 +74,7 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
     await page.locator("#submit-signup").click()
     const promptFrame = page.frameLocator(`iframe[src*="save-prompt.html"]`)
     await promptFrame
-      .getByText("Save this login?")
+      .getByRole("heading", { name: "Save this login?" })
       .waitFor({ state: "visible", timeout: 10_000 })
 
     // Edit the username inside the save prompt before clicking Save.
@@ -129,7 +129,7 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
 
     const promptFrame = page.frameLocator(`iframe[src*="save-prompt.html"]`)
     await promptFrame
-      .getByText("Update the saved password?")
+      .getByRole("heading", { name: "Update the saved password?" })
       .waitFor({ state: "visible", timeout: 10_000 })
     await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
     await promptFrame.getByRole("button", { name: "Update" }).click()
@@ -166,7 +166,7 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
 
     const promptFrame = page.frameLocator(`iframe[src*="save-prompt.html"]`)
     await promptFrame
-      .getByText("Unlock to save this login?")
+      .getByRole("heading", { name: "Unlock to save this login?" })
       .waitFor({ state: "visible", timeout: 10_000 })
 
     await promptFrame
@@ -212,7 +212,7 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
 
     const promptFrame = page.frameLocator(`iframe[src*="save-prompt.html"]`)
     await promptFrame
-      .getByText("Save this login?")
+      .getByRole("heading", { name: "Save this login?" })
       .waitFor({ state: "visible", timeout: 10_000 })
     await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
     await promptFrame.getByRole("checkbox", { name: /Second Vault/ }).click()
@@ -301,7 +301,7 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
 
     const promptFrame = page.frameLocator(`iframe[src*="save-prompt.html"]`)
     await promptFrame
-      .getByText("Save this login?")
+      .getByRole("heading", { name: "Save this login?" })
       .waitFor({ state: "visible", timeout: 10_000 })
     await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
     await promptFrame
