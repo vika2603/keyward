@@ -10,7 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { PromptState } from "@/background/api"
 import { Announcer } from "@/components/keyward/announcer"
-import type { VaultInfo } from "@/lib/providers/types"
+import { VaultError, type VaultInfo } from "@/lib/providers/types"
 import { App } from "./App"
 
 /** What the frame asks the background, and how the test answers. */
@@ -253,6 +253,30 @@ describe("save prompt", () => {
     fireEvent.click(unlock)
     await waitFor(() => expect(unlock.getAttribute("aria-busy")).toBe("true"))
     expect(master).toHaveProperty("readOnly", true)
+  })
+
+  it("marks the master password the vault refused until it is changed", async () => {
+    const state = promptStateOf({
+      mode: "locked",
+      lockedVaults: [LOCKED_BITWARDEN],
+    })
+    overlay.answer = (type) => {
+      if (type === "prompt.state") return state
+      if (type === "prompt.unlockAndSave")
+        throw new VaultError("Wrong", "bitwarden.wrongPassword")
+      return null
+    }
+    render(<App />)
+    const master = await screen.findByLabelText("Master password")
+    fireEvent.change(master, { target: { value: "wrong secret" } })
+    expect(master.getAttribute("aria-invalid")).toBeNull()
+
+    fireEvent.click(screen.getByRole("button", { name: "Unlock and save" }))
+
+    await screen.findByText("The master password is not correct.")
+    expect(master.getAttribute("aria-invalid")).toBe("true")
+    fireEvent.change(master, { target: { value: "wrong secret!" } })
+    expect(master.getAttribute("aria-invalid")).toBeNull()
   })
 
   it("unlocks the chosen Bitwarden vault with its master password and saves", async () => {

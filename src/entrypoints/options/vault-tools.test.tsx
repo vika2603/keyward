@@ -79,4 +79,21 @@ describe("vault tools", () => {
     )
     expect(shown.closest('[data-slot="toast"]')).not.toBeNull()
   })
+
+  it("marks the export passphrase that is too short and the confirmation that differs", async () => {
+    render(<VaultToolsSection accounts={[ACCOUNT]} />)
+    fireEvent.click(screen.getByRole("button", { name: "Export backup" }))
+    const passphrase = await screen.findByLabelText("Backup passphrase")
+    const confirmation = screen.getByLabelText("Confirm passphrase")
+
+    fireEvent.change(passphrase, { target: { value: "short" } })
+    fireEvent.change(confirmation, { target: { value: "shorter" } })
+    expect(passphrase.getAttribute("aria-invalid")).toBe("true")
+    expect(confirmation.getAttribute("aria-invalid")).toBe("true")
+
+    fireEvent.change(passphrase, { target: { value: "long enough" } })
+    fireEvent.change(confirmation, { target: { value: "long enough" } })
+    expect(passphrase.getAttribute("aria-invalid")).toBeNull()
+    expect(confirmation.getAttribute("aria-invalid")).toBeNull()
+  })
 })

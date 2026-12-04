@@ -193,6 +193,7 @@ export function LockedVaultUnlock({
   onSelectOpenChange,
   asksMasterPassword,
   masterPassword,
+  masterPasswordRefused,
   onMasterPasswordChange,
   canUsePasskey,
   disabled,
@@ -204,6 +205,8 @@ export function LockedVaultUnlock({
   onSelectOpenChange: (open: boolean) => void
   asksMasterPassword: boolean
   masterPassword: string
+  /** The vault refused this master password; the field shows it as invalid. */
+  masterPasswordRefused: boolean
   onMasterPasswordChange: (value: string) => void
   canUsePasskey: boolean
   disabled: boolean
@@ -235,6 +238,7 @@ export function LockedVaultUnlock({
             value={masterPassword}
             // Read-only rather than disabled: a disabled field drops the focus of a user who submitted from it.
             readOnly={disabled}
+            aria-invalid={masterPasswordRefused || undefined}
             onChange={(event) => onMasterPasswordChange(event.target.value)}
           />
         </FormField>

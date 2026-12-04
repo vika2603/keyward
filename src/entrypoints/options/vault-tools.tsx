@@ -146,6 +146,7 @@ function ExportBackupDialog({
               value={passphrase}
               onChange={(event) => setPassphrase(event.target.value)}
               readOnly={busy}
+              aria-invalid={tooShort || undefined}
               aria-describedby={tooShort ? `${ids}-too-short` : undefined}
               autoFocus
             />
@@ -164,6 +165,7 @@ function ExportBackupDialog({
               value={confirmPassphrase}
               onChange={(event) => setConfirmPassphrase(event.target.value)}
               readOnly={busy}
+              aria-invalid={mismatch || undefined}
               aria-describedby={mismatch ? `${ids}-mismatch` : undefined}
             />
             {mismatch && (

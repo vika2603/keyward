@@ -1,7 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react"
 import type { BackgroundApi } from "@/background/api"
 import { useAppearance } from "@/components/keyward/appearance"
-import { errorMessage, failureMessage } from "@/components/keyward/errors"
+import {
+  errorCodeOf,
+  errorMessage,
+  failureMessage,
+} from "@/components/keyward/errors"
 import { useLanguage } from "@/components/keyward/language"
 import {
   callOverlay,
@@ -62,6 +66,10 @@ export function App() {
   const prompt = usePromptState()
   const { state, target, username, password } = prompt
   const [masterPassword, setMasterPassword] = useState("")
+  /** The master password the vault refused, marked on its field until it is changed. */
+  const [refusedMasterPassword, setRefusedMasterPassword] = useState<
+    string | null
+  >(null)
   /** The new login's name; empty names it after the site. */
   const [name, setName] = useState("")
   const [vaultSelectOpen, setVaultSelectOpen] = useState(false)
@@ -163,6 +171,8 @@ export function App() {
       }
       await callOverlay("prompt.confirm", confirmation())
     } catch (error) {
+      if (errorCodeOf(error) === "bitwarden.wrongPassword")
+        setRefusedMasterPassword(masterPassword)
       showNotice(errorMessage(error))
       endRun()
       // Vaults that saved the login before the failure are no longer offered.
@@ -240,6 +250,7 @@ export function App() {
                 onSelectOpenChange={setVaultSelectOpen}
                 asksMasterPassword={lockedBitwarden}
                 masterPassword={masterPassword}
+                masterPasswordRefused={refusedMasterPassword === masterPassword}
                 onMasterPasswordChange={setMasterPassword}
                 canUsePasskey={passkeyUnlock !== null}
                 disabled={busy}
