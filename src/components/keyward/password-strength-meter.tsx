@@ -1,9 +1,6 @@
-import { useMemo } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { type MessageKey, t } from "@/lib/i18n"
-import {
-  evaluatePasswordStrength,
-  type StrengthLevel,
-} from "@/lib/security-check"
+import type { StrengthLevel } from "@/lib/password-strength"
 import { cn } from "@/lib/utils"
 
 const LEVEL_LABELS: Record<StrengthLevel, MessageKey> = {
@@ -20,6 +17,34 @@ const LEVEL_COLORS: Record<StrengthLevel, string> = {
   strong: "bg-emerald-600",
 }
 
+/** Holds the label's line while there is no level yet, so the meter keeps its height. */
+const NO_LABEL = " "
+
+type StrengthEvaluator =
+  typeof import("@/lib/password-strength").evaluatePasswordStrength
+
+let loadedEvaluator: StrengthEvaluator | null = null
+
+/** The zxcvbn scorer, loaded on the first meter's first render; null until it has loaded. */
+function useStrengthEvaluator(): StrengthEvaluator | null {
+  const [evaluator, setEvaluator] = useState(() => loadedEvaluator)
+  useEffect(() => {
+    if (evaluator) return
+    let mounted = true
+    import("@/lib/password-strength")
+      .then(({ evaluatePasswordStrength }) => {
+        loadedEvaluator = evaluatePasswordStrength
+        if (mounted) setEvaluator(() => evaluatePasswordStrength)
+      })
+      // Without the scorer the meter stays empty.
+      .catch(() => {})
+    return () => {
+      mounted = false
+    }
+  }, [evaluator])
+  return evaluator
+}
+
 /** Local zxcvbn strength bar for password inputs and generated passwords. */
 export function PasswordStrengthMeter({
   password,
@@ -28,17 +53,19 @@ export function PasswordStrengthMeter({
   password: string
   userInputs?: readonly string[]
 }) {
+  const evaluate = useStrengthEvaluator()
   const result = useMemo(
-    () => (password ? evaluatePasswordStrength(password, userInputs) : null),
-    [password, userInputs],
+    () => (password && evaluate ? evaluate(password, userInputs) : null),
+    [password, userInputs, evaluate],
   )
-  if (!result) return null
-  const filledBars = Math.max(1, result.score)
-  const label = t(LEVEL_LABELS[result.level])
+  if (!password) return null
+  const level = result?.level
+  const filledBars = result ? Math.max(1, result.score) : 0
+  const filledColor = level ? LEVEL_COLORS[level] : "bg-muted"
   return (
     <div
       data-testid="password-strength-meter"
-      data-level={result.level}
+      data-level={level}
       className="flex items-center gap-2 pt-0.5"
     >
       <div className="flex flex-1 gap-1" aria-hidden="true">
@@ -47,12 +74,14 @@ export function PasswordStrengthMeter({
             key={bar}
             className={cn(
               "h-1 flex-1 rounded-full transition-colors",
-              bar <= filledBars ? LEVEL_COLORS[result.level] : "bg-muted",
+              bar <= filledBars ? filledColor : "bg-muted",
             )}
           />
         ))}
       </div>
-      <span className="text-xs font-medium text-muted-foreground">{label}</span>
+      <span className="text-xs font-medium text-muted-foreground">
+        {level ? t(LEVEL_LABELS[level]) : NO_LABEL}
+      </span>
     </div>
   )
 }

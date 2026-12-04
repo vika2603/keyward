@@ -1,10 +1,6 @@
 import { sha256, utf8 } from "@/lib/bytes"
-import {
-  changePasswordUrlFor,
-  evaluatePasswordStrength,
-  isInsecureHttpUri,
-  type StrengthScore,
-} from "@/lib/security-check"
+import type { StrengthScore } from "@/lib/password-strength"
+import { changePasswordUrlFor, isInsecureHttpUri } from "@/lib/security-check"
 import { siteDomainOf } from "@/lib/site"
 import type { LoginSummary, VaultInfo } from "../types"
 import { valueAt } from "./api"
@@ -59,6 +55,9 @@ export async function runSecurityAudit(
   vaults: readonly AuditedVault[],
   summaryOf: (item: LoginItem) => LoginSummary,
 ): Promise<SecurityAuditReport> {
+  // A service worker cannot import() at run time. The background is built as one classic script,
+  // into which the bundler inlines this module and runs it on the first audit.
+  const { evaluatePasswordStrength } = await import("@/lib/password-strength")
   const weak: SecurityAuditFinding[] = []
   const insecureHttp: SecurityAuditFinding[] = []
   const byPasswordDigest = new Map<
