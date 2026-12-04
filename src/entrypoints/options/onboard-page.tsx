@@ -85,9 +85,6 @@ export function OnboardPage() {
           <h1 className="text-2xl leading-8 font-semibold tracking-tight">
             {t("options.onboard.title")}
           </h1>
-          <p className="text-sm text-muted-foreground">
-            {t("options.onboard.description")}
-          </p>
         </header>
         <section className="rounded-xl border border-border/80 bg-card p-5 shadow-2xs">
           <SignIn onSignedIn={done} />

@@ -299,10 +299,7 @@ export function VaultsPage() {
       {targets.length > 0 && (
         <Section title={t("options.vaults.saveTarget.title")}>
           <Card>
-            <Option
-              name={t("options.vaults.saveTarget.name")}
-              description={t("options.vaults.saveTarget.description")}
-            >
+            <Option name={t("options.vaults.saveTarget.name")}>
               <div className="w-64 max-w-full">
                 <VaultSelect
                   vaults={targets}

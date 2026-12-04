@@ -129,9 +129,6 @@ export function FolderManagerDialog({
             title={t("popup.folders.create")}
           />
         </form>
-        <p className="text-xs text-muted-foreground">
-          {t("popup.folders.nestingHint")}
-        </p>
         <div className="flex max-h-56 flex-col gap-1 overflow-y-auto">
           {choices.length === 0 ? (
             <p className="py-2 text-xs text-muted-foreground">

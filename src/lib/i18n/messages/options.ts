@@ -53,8 +53,6 @@ export const en = {
     "Lock Bitwarden accounts when the computer's screen locks.",
   "options.vaults.saveTarget.title": "Save location",
   "options.vaults.saveTarget.name": "Save new logins to",
-  "options.vaults.saveTarget.description":
-    "You can still choose another location in the save prompt.",
 
   "options.fill.title": "Fill and save",
   "options.fill.description":
@@ -120,8 +118,7 @@ export const en = {
   "options.sites.lookup.label": "Web address",
   "options.sites.lookup.placeholder": "github.com or https://github.com/login",
   "options.sites.lookup.invalid": "Enter a web address.",
-  "options.sites.lookup.none":
-    "No site here covers {host}, so the general settings apply.",
+  "options.sites.lookup.none": "General settings apply to {host}.",
   "options.sites.lookup.general": "General setting",
   "options.sites.lookup.showGeneral":
     "{count} more items follow the general settings",
@@ -236,8 +233,6 @@ export const en = {
   "options.sites.domains.empty": "No equivalent domains yet.",
   "options.sites.domainDialog.title": "Add equivalent domains",
   "options.sites.domainDialog.editTitle": "Edit equivalent domains",
-  "options.sites.domainDialog.description":
-    "Add domains that share accounts. Supports * and ? wildcards, or toggle .* for regex.",
   "options.sites.domainDialog.input": "Domain",
   "options.sites.domainDialog.placeholder": "example.com or *.example.net",
   "options.sites.domainDialog.addDomain": "Add",
@@ -289,7 +284,7 @@ export const en = {
   "options.vaults.migrate.skip": "Skip",
   "options.vaults.migrate.update": "Update password",
   "options.vaults.migrate.create": "Save copy",
-  "options.vaults.migrate.move": "Move (trash source items after transfer)",
+  "options.vaults.migrate.move": "Move",
   "options.vaults.migrate.start": "Start migration",
   "options.vaults.migrate.running": "Migrating…",
   "options.vaults.migrate.done":
@@ -388,8 +383,6 @@ export const en = {
   "welcome.open": "Open Keyward",
 
   "options.onboard.title": "Sign in to Bitwarden",
-  "options.onboard.description":
-    "After signing in, the account is unlocked with its master password.",
   "options.onboard.backToSettings": "Back to settings",
   "options.onboard.method.securityKey": "Passkey or security key",
   "options.onboard.method.securityKeyHint":
@@ -490,7 +483,6 @@ export const zhCN: Record<keyof typeof en, string> = {
     "电脑锁屏时锁定 Bitwarden 账号。",
   "options.vaults.saveTarget.title": "保存位置",
   "options.vaults.saveTarget.name": "新登录默认保存到",
-  "options.vaults.saveTarget.description": "保存提示里仍可临时改选。",
 
   "options.fill.title": "填充与保存",
   "options.fill.description": "除非站点规则另有设置，否则对所有站点生效。",
@@ -553,7 +545,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.sites.lookup.label": "网址",
   "options.sites.lookup.placeholder": "github.com 或 https://github.com/login",
   "options.sites.lookup.invalid": "请输入网址。",
-  "options.sites.lookup.none": "{host} 没有对应的网站，使用通用设置。",
+  "options.sites.lookup.none": "{host} 使用通用设置。",
   "options.sites.lookup.general": "通用设置",
   "options.sites.lookup.showGeneral": "其余 {count} 项用通用设置",
   "options.sites.lookup.hideGeneral": "收起通用设置",
@@ -664,8 +656,6 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.sites.domains.empty": "还没有等价域名。",
   "options.sites.domainDialog.title": "添加等价域名",
   "options.sites.domainDialog.editTitle": "编辑等价域名",
-  "options.sites.domainDialog.description":
-    "添加共用账号的域名；支持 *、? 通配符，点右侧 .* 可切正则。",
   "options.sites.domainDialog.input": "域名",
   "options.sites.domainDialog.placeholder": "example.com 或 *.example.net",
   "options.sites.domainDialog.addDomain": "加入",
@@ -715,7 +705,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.vaults.migrate.skip": "跳过",
   "options.vaults.migrate.update": "覆盖更新密码",
   "options.vaults.migrate.create": "另存副本",
-  "options.vaults.migrate.move": "移动（迁移成功后将源条目移入回收站）",
+  "options.vaults.migrate.move": "移动",
   "options.vaults.migrate.start": "开始迁移",
   "options.vaults.migrate.running": "迁移中…",
   "options.vaults.migrate.done":
@@ -809,7 +799,6 @@ export const zhCN: Record<keyof typeof en, string> = {
   "welcome.open": "打开 Keyward",
 
   "options.onboard.title": "登录 Bitwarden",
-  "options.onboard.description": "登录后，这个账号用主密码就能解锁。",
   "options.onboard.backToSettings": "返回设置",
   "options.onboard.method.securityKey": "通行密钥或安全密钥",
   "options.onboard.method.securityKeyHint":
