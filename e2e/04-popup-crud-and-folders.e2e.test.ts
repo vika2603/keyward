@@ -170,7 +170,7 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     await popup.close()
   })
 
-  it("keeps a new login's draft when the server fails to save it, and saves it once when tried again", async () => {
+  it("keeps a new login's draft and the focus on Save when the server fails to save it, and saves it once when tried again", async () => {
     await seedBaseVault()
     bitwarden.failNext({ method: "POST", path: "/api/ciphers", kind: "500" })
     const popup = await extension.openExtensionPage("popup.html")
@@ -182,11 +182,17 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     await site.fill("retry.example.com")
     await username.fill("retry@example.test")
     await password.fill("Retry!Save#2026")
-    await popup.getByRole("button", { name: "Save" }).click()
+    const save = popup.getByRole("button", { name: "Save" })
+    // Unlike a click, a key press does not wait for the button to take it.
+    await expect.poll(() => save.isEnabled(), { timeout: 5000 }).toBe(true)
+    await save.press("Enter")
 
     await popup
       .getByText(SERVER_ERROR_TOAST)
       .waitFor({ state: "visible", timeout: 10_000 })
+    expect(
+      await save.evaluate((button) => button === document.activeElement),
+    ).toBe(true)
     expect(await site.inputValue()).toBe("retry.example.com")
     expect(await username.inputValue()).toBe("retry@example.test")
     expect(await password.inputValue()).toBe("Retry!Save#2026")

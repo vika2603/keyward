@@ -123,7 +123,7 @@ describe("popup action failures", () => {
 
     expect(requested("popup.saveLogin")).toHaveLength(1)
     expect(save.getAttribute("aria-busy")).toBe("true")
-    expect(save.hasAttribute("disabled")).toBe(true)
+    expect(save.getAttribute("aria-disabled")).toBe("true")
     await act(async () => finishSave())
     await waitFor(() => expect(onBack).toHaveBeenCalledOnce())
   })
