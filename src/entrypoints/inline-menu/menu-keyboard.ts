@@ -10,6 +10,69 @@ export function menuRows(card: HTMLElement | null): HTMLButtonElement[] {
 }
 
 /**
+ * Where `key` moves the focus from row `index` of `count` rows, with -1 for no focused row: the row
+ * to focus, the page's field the menu belongs to, or null when the key moves nothing and keeps its
+ * default action. ArrowUp from the top row or in an empty menu goes back to the field.
+ */
+export function nextRowIndex(
+  key: string,
+  index: number,
+  count: number,
+): number | "field" | null {
+  const onRow = index >= 0
+  switch (key) {
+    case "Home":
+      return onRow ? 0 : null
+    case "End":
+      return onRow ? count - 1 : null
+    case "ArrowDown":
+      if (count === 0) return null
+      return onRow ? Math.min(index + 1, count - 1) : 0
+    case "ArrowUp":
+      if (count === 0 || index === 0) return "field"
+      return onRow ? index - 1 : count - 1
+    default:
+      return null
+  }
+}
+
+/**
+ * Whether the key is a Tab that closes the menu: from a row or the filter it would leave the menu
+ * open behind the focus, while elsewhere, as in the confirmation before filling a page without
+ * HTTPS, it moves on.
+ */
+function closesOnTab(
+  key: string,
+  focused: Element | null,
+  onRow: boolean,
+): boolean {
+  return key === "Tab" && (onRow || focused instanceof HTMLInputElement)
+}
+
+/** Moves the focus between the rows and the field, or closes the menu, for a key pressed in it. */
+function handleMenuKey(event: KeyboardEvent, card: HTMLElement | null): void {
+  if (event.isComposing) return
+  const rows = menuRows(card)
+  const focused = document.activeElement
+  const index =
+    focused instanceof HTMLButtonElement ? rows.indexOf(focused) : -1
+  if (event.key === "Escape" || closesOnTab(event.key, focused, index >= 0)) {
+    event.preventDefault()
+    void callOverlay("menu.close", { focusField: true }).catch(() => {})
+    return
+  }
+  const next = nextRowIndex(event.key, index, rows.length)
+  if (next === null) return
+  event.preventDefault()
+  if (next !== "field") {
+    rows[next]?.focus()
+    return
+  }
+  rows[index]?.blur()
+  void callOverlay("menu.focusField", {}).catch(() => {})
+}
+
+/**
  * Focuses the first row when the content script hands focus here on ArrowDown (proven by the
  * session token, so a page calling `iframe.focus()` selects nothing), moves between the rows with
  * the arrow keys, Home and End, and returns focus to the field on Escape or ArrowUp from the top
@@ -43,53 +106,7 @@ export function useMenuKeyboard(
   }, [card])
 
   useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.isComposing) return
-      if (event.key === "Escape") {
-        event.preventDefault()
-        void callOverlay("menu.close", { focusField: true }).catch(() => {})
-        return
-      }
-      const rows = menuRows(card.current)
-      const focused = document.activeElement
-      const index =
-        focused instanceof HTMLButtonElement ? rows.indexOf(focused) : -1
-      if (event.key === "Tab") {
-        // Elsewhere, as in the confirmation before filling a page without HTTPS, Tab moves on.
-        const inFilter = focused instanceof HTMLInputElement
-        if (index < 0 && !inFilter) return
-        event.preventDefault()
-        void callOverlay("menu.close", { focusField: true }).catch(() => {})
-        return
-      }
-      if (event.key === "Home" || event.key === "End") {
-        if (index < 0) return
-        event.preventDefault()
-        const target = event.key === "Home" ? rows[0] : rows.at(-1)
-        target?.focus()
-        return
-      }
-      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
-      if (!rows.length) {
-        if (event.key === "ArrowUp") {
-          event.preventDefault()
-          void callOverlay("menu.focusField", {}).catch(() => {})
-        }
-        return
-      }
-      event.preventDefault()
-      if (event.key === "ArrowUp" && index === 0) {
-        rows[0]?.blur()
-        void callOverlay("menu.focusField", {}).catch(() => {})
-        return
-      }
-      const step = event.key === "ArrowDown" ? 1 : -1
-      const next =
-        index < 0
-          ? rows[step > 0 ? 0 : rows.length - 1]
-          : rows[Math.min(Math.max(index + step, 0), rows.length - 1)]
-      next?.focus()
-    }
+    const onKey = (event: KeyboardEvent) => handleMenuKey(event, card.current)
     addEventListener("keydown", onKey)
     return () => removeEventListener("keydown", onKey)
   }, [card])
