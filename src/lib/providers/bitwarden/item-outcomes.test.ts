@@ -107,4 +107,13 @@ describe("applyOutcome", () => {
       applyOutcome({ Profile: {} }, { kind: "purged", id: "login-1" }, NOW),
     ).toBeNull()
   })
+
+  it("applies no reply without an item type and no purge of an item it does not have", () => {
+    const data = syncWith([stored])
+
+    expect(applyOutcome(data, savedItem({ Id: "login-5" }), NOW)).toBeNull()
+    expect(
+      applyOutcome(data, { kind: "purged", id: "missing" }, NOW),
+    ).toBeNull()
+  })
 })

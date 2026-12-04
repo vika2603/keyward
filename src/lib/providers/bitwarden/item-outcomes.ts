@@ -70,6 +70,40 @@ function lacksCollections(cipher: Record<string, unknown>): boolean {
   return isShared && !Array.isArray(valueAt(cipher, "CollectionIds"))
 }
 
+/** The item list of a sync's data, under whatever case of `Ciphers` it has. */
+function cipherListOf(
+  data: Record<string, unknown>,
+): { key: string; list: unknown[] } | null {
+  const key = Object.keys(data).find(
+    (candidate) => candidate.toLowerCase() === "ciphers",
+  )
+  const list = key === undefined ? undefined : data[key]
+  if (key === undefined || !Array.isArray(list)) return null
+  return { key, list }
+}
+
+/**
+ * The item as stored after it was trashed or saved, or null when it cannot be: a trashed item is
+ * not in the data, or the reply is not an item, names another item, or lacks what the lists need.
+ */
+function changedCipher(
+  outcome: Exclude<ItemOutcome, { kind: "purged" }>,
+  id: string,
+  stored: unknown,
+  now: Date,
+): Record<string, unknown> | null {
+  if (outcome.kind === "trashed") {
+    if (!isRecord(stored)) return null
+    return withField(stored, "DeletedDate", now.toISOString())
+  }
+  const reply = outcome.reply
+  const namesAnotherItem = outcome.id !== undefined && outcome.id !== id
+  if (!isRecord(reply) || namesAnotherItem) return null
+  if (typeof valueAt(reply, "Type") !== "number") return null
+  const cipher = savedCipher(reply, isRecord(stored) ? stored : undefined)
+  return lacksCollections(cipher) ? null : cipher
+}
+
 /**
  * The sync's data with the outcome applied, or null when it cannot be: the reply is not an item,
  * names another item, or lacks what the lists need, or the item is not in the data.
@@ -79,11 +113,9 @@ export function applyOutcome(
   outcome: ItemOutcome,
   now: Date,
 ): AppliedOutcome | null {
-  const ciphersKey = Object.keys(data).find(
-    (key) => key.toLowerCase() === "ciphers",
-  )
-  const ciphers = ciphersKey === undefined ? undefined : data[ciphersKey]
-  if (ciphersKey === undefined || !Array.isArray(ciphers)) return null
+  const cipherList = cipherListOf(data)
+  if (!cipherList) return null
+  const { key: ciphersKey, list: ciphers } = cipherList
   const id =
     outcome.kind === "saved" ? valueAt(outcome.reply, "Id") : outcome.id
   if (typeof id !== "string" || !id) return null
@@ -100,18 +132,8 @@ export function applyOutcome(
     }
   }
 
-  let cipher: Record<string, unknown>
-  if (outcome.kind === "trashed") {
-    if (!isRecord(stored)) return null
-    cipher = withField(stored, "DeletedDate", now.toISOString())
-  } else {
-    const reply = outcome.reply
-    const namesAnotherItem = outcome.id !== undefined && outcome.id !== id
-    if (!isRecord(reply) || namesAnotherItem) return null
-    if (typeof valueAt(reply, "Type") !== "number") return null
-    cipher = savedCipher(reply, isRecord(stored) ? stored : undefined)
-    if (lacksCollections(cipher)) return null
-  }
+  const cipher = changedCipher(outcome, id, stored, now)
+  if (!cipher) return null
   const next =
     index < 0
       ? [...ciphers, cipher]
