@@ -406,6 +406,46 @@ describe("transferLogin", () => {
   })
 })
 
+describe("reading a login Keyward may not edit", () => {
+  it("gives a bare host as its https origin, keeps a full address as saved, and leaves a missing name empty", async () => {
+    const { providers, calls } = makeProviders([
+      {
+        info: personalBw,
+        details: {
+          username: "alice",
+          uris: ["https://github.com/login", "gist.github.com"],
+          hasCode: false,
+          secretsWithheld: false,
+          editable: false,
+        },
+      },
+      { info: workBw, existing: null },
+    ])
+
+    await transferLogin(providers, {
+      sourceVaultId: personalBw.id,
+      loginId: "login-1",
+      targetVaultId: workBw.id,
+      conflict: "create",
+      move: false,
+      folderId: null,
+    })
+
+    expect(calls.save).toHaveBeenCalledWith(
+      workBw.id,
+      expect.objectContaining({
+        details: expect.objectContaining({
+          name: "",
+          uris: [
+            { uri: "https://github.com/login", match: null },
+            { uri: "https://gist.github.com", match: null },
+          ],
+        }),
+      }),
+    )
+  })
+})
+
 describe("note transfer", () => {
   it("lists only other note-capable vaults and moves a secure note between Bitwarden vaults", async () => {
     const { providers, calls } = makeProviders([

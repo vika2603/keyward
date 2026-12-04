@@ -14,12 +14,10 @@ import type {
   VaultProvider,
 } from "@/lib/providers/types"
 import { decryptVaultBackup } from "@/lib/vault-backup"
-import {
-  batchTransferVault,
-  exportEncryptedVaultBackup,
-} from "./batch-transfer"
+import { batchTransferVault } from "./batch-transfer"
 import { Providers } from "./providers"
 import { transferLogin, transferTargets } from "./transfer"
+import { exportEncryptedVaultBackup } from "./vault-backup-export"
 
 const SAMPLE_PASSKEY: StoredPasskey = {
   credentialId: "cred-abc",
@@ -398,6 +396,63 @@ describe("batchTransferVault", () => {
       targetInfo.id,
       "dst-1",
       expect.objectContaining({ password: "new-password" }),
+    )
+    expect(src.calls.remove).not.toHaveBeenCalled()
+  })
+})
+
+describe("batch reading a login Keyward may not edit", () => {
+  it("reads it as a single transfer does", async () => {
+    const src = makeBitwardenVault({
+      info: sourceInfo,
+      logins: [
+        {
+          summary: { id: "l-1", title: "Shared", username: "alice" },
+          details: {
+            username: "alice",
+            uris: ["https://github.com/login", "gist.github.com"],
+            hasCode: false,
+            secretsWithheld: false,
+            editable: false,
+          },
+          editable: {
+            name: "Shared",
+            username: "alice",
+            password: "pw-1",
+            uris: [],
+            notes: "",
+            totp: "",
+            customFields: [],
+          },
+        },
+      ],
+    })
+    const dst = makeBitwardenVault({ info: targetInfo })
+    const providers = new Providers([src.provider, dst.provider])
+
+    const result = await batchTransferVault(providers, {
+      sourceVaultId: sourceInfo.id,
+      targetVaultId: targetInfo.id,
+      folderId: "all",
+      includeSubfolders: false,
+      conflict: "create",
+      move: true,
+    })
+
+    expect(result).toMatchObject({ created: 1, moved: 0 })
+    expect(dst.calls.save).toHaveBeenCalledWith(
+      targetInfo.id,
+      expect.objectContaining({
+        username: "alice",
+        password: "pw-1",
+        details: expect.objectContaining({
+          name: "",
+          uris: [
+            { uri: "https://github.com/login", match: null },
+            { uri: "https://gist.github.com", match: null },
+          ],
+        }),
+      }),
     )
     expect(src.calls.remove).not.toHaveBeenCalled()
   })

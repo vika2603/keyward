@@ -1,11 +1,14 @@
 import {
-  type EditableNote,
   type Folder,
+  type LoginSummary,
   type NewLogin,
+  type NoteSummary,
   VaultError,
+  type VaultProvider,
+  type Website,
 } from "@/lib/providers/types"
 import { normalizeSiteInput } from "@/lib/site"
-import { type BackupLogin, encryptVaultBackup } from "@/lib/vault-backup"
+import { readFullLogin, readFullNote } from "./full-item"
 import type { Providers } from "./providers"
 
 export type BatchConflictMode = "skip" | "update" | "create"
@@ -26,14 +29,6 @@ export interface BatchTransferResult {
   skipped: number
   moved: number
   failed: number
-}
-
-export interface EncryptedBackupResult {
-  filename: string
-  content: string
-  loginCount: number
-  noteCount: number
-  folderCount: number
 }
 
 const FALLBACK_URL = new URL("https://localhost/")
@@ -66,12 +61,192 @@ function matchesFolderSelection(
   return Boolean(itemFolderId && matchingIds?.has(itemFolderId))
 }
 
-function primaryUrlOf(uris: readonly { uri: string }[]): URL | null {
+function primaryUrlOf(uris: readonly Website[]): URL | null {
   for (const website of uris) {
     const parsed = normalizeSiteInput(website.uri)
     if (parsed) return parsed
   }
   return null
+}
+
+/** The target vault's folders matched to source folders by name; a missing one is created on first use. */
+class TargetFolders {
+  private readonly sourceNames: Map<string, string>
+  private readonly targetIdsByName: Map<string, string>
+
+  constructor(
+    private readonly provider: VaultProvider,
+    private readonly vaultId: string,
+    sourceFolders: readonly Folder[],
+    targetFolders: readonly Folder[],
+  ) {
+    this.sourceNames = new Map(
+      sourceFolders.map((folder) => [folder.id, folder.name]),
+    )
+    this.targetIdsByName = new Map(
+      targetFolders.map((folder) => [folder.name, folder.id]),
+    )
+  }
+
+  /** The target folder for an item filed in `sourceFolderId`; null for an unfiled item. */
+  async folderFor(
+    sourceFolderId: string | null | undefined,
+  ): Promise<string | null> {
+    if (!sourceFolderId) return null
+    const name = this.sourceNames.get(sourceFolderId)
+    if (!name) return null
+    const existingId = this.targetIdsByName.get(name)
+    if (existingId) return existingId
+    if (!this.provider.createFolder) return null
+    const created = await this.provider.createFolder(this.vaultId, name)
+    this.targetIdsByName.set(name, created.id)
+    return created.id
+  }
+}
+
+/** One batch migration between two vaults and the counts it reports. */
+interface Batch {
+  source: VaultProvider
+  sourceVaultId: string
+  target: VaultProvider
+  targetVaultId: string
+  conflict: BatchConflictMode
+  move: boolean
+  folders: TargetFolders
+  result: BatchTransferResult
+}
+
+async function transferOneLogin(
+  batch: Batch,
+  summary: LoginSummary,
+): Promise<void> {
+  const { source, target, result } = batch
+  const read = await readFullLogin(source, batch.sourceVaultId, summary.id)
+  if (read.withheld) {
+    result.skipped++
+    return
+  }
+  const login = read.item
+  const lookupUrl = primaryUrlOf(login.uris)
+  const existing =
+    lookupUrl && login.username
+      ? await target
+          .findExisting(
+            batch.targetVaultId,
+            lookupUrl,
+            login.username,
+            login.password,
+          )
+          .catch(() => null)
+      : null
+  if (existing && batch.conflict === "skip") {
+    result.skipped++
+    return
+  }
+
+  const targetFolderId = await batch.folders.folderFor(
+    summary.grouping?.folderId,
+  )
+  const newLogin: NewLogin = {
+    url: lookupUrl ?? FALLBACK_URL,
+    username: login.username,
+    password: login.password,
+    details: {
+      name: login.name,
+      notes: login.notes,
+      totp: login.totp,
+      customFields: login.customFields,
+      folderId: targetFolderId,
+      reprompt: login.reprompt,
+      uris: login.uris,
+      fido2Credentials: login.fido2Credentials,
+    },
+  }
+
+  const updatesExisting =
+    existing !== null &&
+    batch.conflict === "update" &&
+    existing.editable !== false
+  if (updatesExisting) {
+    await target.update(batch.targetVaultId, existing.loginId, newLogin)
+    result.updated++
+    // Only trash the source when a full copy was created; password-only updates keep source metadata safe.
+    return
+  }
+  await target.save(batch.targetVaultId, newLogin)
+  result.created++
+  if (batch.move && read.editable && source.remove) {
+    await source.remove(batch.sourceVaultId, summary.id)
+    result.moved++
+  }
+}
+
+async function transferOneNote(
+  batch: Batch,
+  summary: NoteSummary,
+  existingNoteNames: Set<string>,
+): Promise<void> {
+  const { source, target, result } = batch
+  if (!target.saveNote)
+    throw new VaultError("This vault does not keep secure notes", "unsupported")
+  const read = await readFullNote(source, batch.sourceVaultId, summary.id)
+  if (read.withheld) {
+    result.skipped++
+    return
+  }
+  const normalizedName = read.item.name.trim().toLowerCase()
+  if (batch.conflict === "skip" && existingNoteNames.has(normalizedName)) {
+    result.skipped++
+    return
+  }
+  const targetFolderId = await batch.folders.folderFor(
+    summary.grouping?.folderId,
+  )
+  await target.saveNote(batch.targetVaultId, {
+    ...read.item,
+    folderId: targetFolderId,
+  })
+  existingNoteNames.add(normalizedName)
+  result.created++
+  if (batch.move && read.editable && source.remove) {
+    await source.remove(batch.sourceVaultId, summary.id)
+    result.moved++
+  }
+}
+
+/** Transfers each login on its own; one that fails is counted and the rest go on. */
+async function transferLoginBatch(
+  batch: Batch,
+  logins: readonly LoginSummary[],
+): Promise<void> {
+  for (const summary of logins) {
+    try {
+      await transferOneLogin(batch, summary)
+    } catch {
+      batch.result.failed++
+    }
+  }
+}
+
+/** Transfers each note on its own; with `skip`, a note named like one in the target stays out. */
+async function transferNoteBatch(
+  batch: Batch,
+  notes: readonly NoteSummary[],
+): Promise<void> {
+  if (!batch.source.note) return
+  const targetContents = batch.target.allItems
+    ? await batch.target.allItems(batch.targetVaultId)
+    : null
+  const existingNoteNames = new Set(
+    (targetContents?.notes ?? []).map((note) => note.name.trim().toLowerCase()),
+  )
+  for (const summary of notes) {
+    try {
+      await transferOneNote(batch, summary, existingNoteNames)
+    } catch {
+      batch.result.failed++
+    }
+  }
 }
 
 /**
@@ -82,14 +257,7 @@ export async function batchTransferVault(
   providers: Providers,
   input: BatchTransferInput,
 ): Promise<BatchTransferResult> {
-  const {
-    sourceVaultId,
-    targetVaultId,
-    folderId,
-    includeSubfolders,
-    conflict,
-    move,
-  } = input
+  const { sourceVaultId, targetVaultId, folderId, includeSubfolders } = input
   if (sourceVaultId === targetVaultId) {
     throw new VaultError(
       "Choose a different vault as the destination",
@@ -97,14 +265,14 @@ export async function batchTransferVault(
     )
   }
 
-  const sourceProvider = providers.providerOf(sourceVaultId)
-  const targetProvider = providers.providerOf(targetVaultId)
+  const source = providers.providerOf(sourceVaultId)
+  const target = providers.providerOf(targetVaultId)
   if (
-    sourceProvider.kind !== "bitwarden" ||
-    targetProvider.kind !== "bitwarden" ||
-    !sourceProvider.allItems ||
-    !sourceProvider.editable ||
-    !targetProvider.saveNote
+    source.kind !== "bitwarden" ||
+    target.kind !== "bitwarden" ||
+    !source.allItems ||
+    !source.editable ||
+    !target.saveNote
   ) {
     throw new VaultError(
       "Batch migration is supported between unlocked Bitwarden vaults only",
@@ -112,274 +280,32 @@ export async function batchTransferVault(
     )
   }
 
-  const sourceContents = await sourceProvider.allItems(sourceVaultId)
+  const sourceContents = await source.allItems(sourceVaultId)
   const sourceFolders = sourceContents.groups?.folders ?? []
   const matchingFolderIds = selectedFolderIds(
     sourceFolders,
     folderId,
     includeSubfolders,
   )
+  const isSelected = (item: LoginSummary | NoteSummary) =>
+    matchesFolderSelection(item.grouping?.folderId, folderId, matchingFolderIds)
 
-  const sourceFolderNames = new Map(
-    sourceFolders.map((folder) => [folder.id, folder.name]),
-  )
-  const existingTargetFolders = targetProvider.folders
-    ? await targetProvider.folders(targetVaultId)
-    : []
-  const targetFolderByName = new Map(
-    existingTargetFolders.map((folder) => [folder.name, folder.id]),
-  )
-
-  const ensureTargetFolder = async (
-    srcFolderId: string | null | undefined,
-  ): Promise<string | null> => {
-    if (!srcFolderId) return null
-    const name = sourceFolderNames.get(srcFolderId)
-    if (!name) return null
-    const existingId = targetFolderByName.get(name)
-    if (existingId) return existingId
-    if (!targetProvider.createFolder) return null
-    const created = await targetProvider.createFolder(targetVaultId, name)
-    targetFolderByName.set(name, created.id)
-    return created.id
-  }
-
-  const targetContents = targetProvider.allItems
-    ? await targetProvider.allItems(targetVaultId)
-    : null
-  const existingNoteNames = new Set(
-    (targetContents?.notes ?? []).map((note) => note.name.trim().toLowerCase()),
-  )
-
-  const result: BatchTransferResult = {
-    created: 0,
-    updated: 0,
-    skipped: 0,
-    moved: 0,
-    failed: 0,
-  }
-
-  const loginsToTransfer = sourceContents.logins.filter((login) =>
-    matchesFolderSelection(
-      login.grouping?.folderId,
-      folderId,
-      matchingFolderIds,
+  const batch: Batch = {
+    source,
+    sourceVaultId,
+    target,
+    targetVaultId,
+    conflict: input.conflict,
+    move: input.move,
+    folders: new TargetFolders(
+      target,
+      targetVaultId,
+      sourceFolders,
+      target.folders ? await target.folders(targetVaultId) : [],
     ),
-  )
-  for (const summary of loginsToTransfer) {
-    try {
-      const details = await sourceProvider.details(
-        sourceVaultId,
-        summary.id,
-        null,
-      )
-      if (details.secretsWithheld) {
-        result.skipped++
-        continue
-      }
-      const editable = details.editable
-        ? await sourceProvider.editable(sourceVaultId, summary.id)
-        : null
-      const credential = editable
-        ? null
-        : await sourceProvider.credential(sourceVaultId, summary.id, null)
-      const uris = editable
-        ? editable.uris
-        : details.uris.map((uri) => ({ uri, match: null }))
-      const lookupUrl = primaryUrlOf(uris)
-      const username = editable?.username ?? credential?.username ?? ""
-      const password = editable?.password ?? credential?.password ?? ""
-
-      const existing =
-        lookupUrl && username
-          ? await targetProvider
-              .findExisting(targetVaultId, lookupUrl, username, password)
-              .catch(() => null)
-          : null
-
-      if (existing && conflict === "skip") {
-        result.skipped++
-        continue
-      }
-
-      const passkeys = sourceProvider.passkeys
-        ? await sourceProvider.passkeys(sourceVaultId, summary.id)
-        : []
-      const destFolderId = await ensureTargetFolder(summary.grouping?.folderId)
-      const newLogin: NewLogin = {
-        url: lookupUrl ?? FALLBACK_URL,
-        username,
-        password,
-        details: {
-          name: editable?.name ?? details.name ?? summary.title,
-          notes: editable?.notes ?? details.notes ?? "",
-          totp: editable?.totp ?? "",
-          customFields: editable?.customFields ?? details.customFields ?? [],
-          folderId: destFolderId,
-          reprompt: editable?.reprompt === true,
-          uris,
-          fido2Credentials: passkeys.length ? passkeys : undefined,
-        },
-      }
-
-      let updatedOnly = false
-      if (existing && conflict === "update" && existing.editable !== false) {
-        await targetProvider.update(targetVaultId, existing.loginId, newLogin)
-        result.updated++
-        updatedOnly = true
-      } else {
-        await targetProvider.save(targetVaultId, newLogin)
-        result.created++
-      }
-
-      // Only trash the source when a full copy was created; password-only updates keep source metadata safe.
-      if (move && !updatedOnly && details.editable && sourceProvider.remove) {
-        await sourceProvider.remove(sourceVaultId, summary.id)
-        result.moved++
-      }
-    } catch {
-      result.failed++
-    }
+    result: { created: 0, updated: 0, skipped: 0, moved: 0, failed: 0 },
   }
-
-  const notesToTransfer = sourceContents.notes.filter((note) =>
-    matchesFolderSelection(
-      note.grouping?.folderId,
-      folderId,
-      matchingFolderIds,
-    ),
-  )
-  for (const summary of notesToTransfer) {
-    try {
-      if (!sourceProvider.note) continue
-      const details = await sourceProvider.note(sourceVaultId, summary.id)
-      if (details.withheld) {
-        result.skipped++
-        continue
-      }
-      const normalizedName = details.name.trim().toLowerCase()
-      if (conflict === "skip" && existingNoteNames.has(normalizedName)) {
-        result.skipped++
-        continue
-      }
-      const editable =
-        details.editable && sourceProvider.editableNote
-          ? await sourceProvider.editableNote(sourceVaultId, summary.id)
-          : null
-      const destFolderId = await ensureTargetFolder(summary.grouping?.folderId)
-      const payload: EditableNote = {
-        name: editable?.name ?? details.name,
-        text: editable?.text ?? details.text ?? "",
-        customFields: editable?.customFields ?? details.customFields ?? [],
-        folderId: destFolderId,
-        reprompt: editable?.reprompt === true,
-      }
-      await targetProvider.saveNote(targetVaultId, payload)
-      existingNoteNames.add(normalizedName)
-      result.created++
-      if (move && details.editable && sourceProvider.remove) {
-        await sourceProvider.remove(sourceVaultId, summary.id)
-        result.moved++
-      }
-    } catch {
-      result.failed++
-    }
-  }
-
-  return result
-}
-
-/** Exports an unlocked Bitwarden vault as a passphrase-encrypted JSON backup. */
-export async function exportEncryptedVaultBackup(
-  providers: Providers,
-  vaultId: string,
-  passphrase: string,
-): Promise<EncryptedBackupResult> {
-  if (passphrase.length < 8) {
-    throw new VaultError(
-      "Backup passphrase must be at least 8 characters",
-      "invalidInput",
-    )
-  }
-  const vault = await providers.vault(vaultId)
-  const provider = providers.providerOf(vaultId)
-  if (provider.kind !== "bitwarden" || !provider.allItems) {
-    throw new VaultError(
-      "Encrypted backup is supported for unlocked Bitwarden vaults only",
-      "unsupported",
-    )
-  }
-  const contents = await provider.allItems(vaultId)
-  const folders = contents.groups?.folders ?? []
-
-  const logins: BackupLogin[] = []
-  for (const summary of contents.logins) {
-    const details = await provider.details(vaultId, summary.id, null)
-    if (details.secretsWithheld) continue
-    const passkeys = provider.passkeys
-      ? await provider.passkeys(vaultId, summary.id)
-      : []
-    const extraPasskeys = passkeys.length ? { fido2Credentials: passkeys } : {}
-    if (details.editable && provider.editable) {
-      logins.push({
-        ...(await provider.editable(vaultId, summary.id)),
-        ...extraPasskeys,
-      })
-      continue
-    }
-    const credential = await provider.credential(vaultId, summary.id, null)
-    logins.push({
-      name: details.name ?? summary.title,
-      username: credential.username,
-      password: credential.password,
-      uris: details.uris.map((uri) => ({ uri, match: null })),
-      notes: details.notes ?? "",
-      totp: "",
-      customFields: details.customFields ?? [],
-      folderId: summary.grouping?.folderId ?? null,
-      ...extraPasskeys,
-    })
-  }
-
-  const notes: EditableNote[] = []
-  if (provider.note) {
-    for (const summary of contents.notes) {
-      const details = await provider.note(vaultId, summary.id)
-      if (details.withheld) continue
-      if (details.editable && provider.editableNote) {
-        notes.push(await provider.editableNote(vaultId, summary.id))
-      } else {
-        notes.push({
-          name: details.name,
-          text: details.text ?? "",
-          customFields: details.customFields ?? [],
-          folderId: summary.grouping?.folderId ?? null,
-        })
-      }
-    }
-  }
-
-  const exportedAt = new Date().toISOString()
-  const encrypted = await encryptVaultBackup(
-    {
-      vaultLabel: vault.label,
-      exportedAt,
-      folders,
-      logins,
-      notes,
-    },
-    passphrase,
-  )
-  const dateStamp = exportedAt.slice(0, 10)
-  const safeName = vault.label
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-  return {
-    filename: `keyward-backup-${safeName || "vault"}-${dateStamp}.json`,
-    content: JSON.stringify(encrypted, null, 2),
-    loginCount: logins.length,
-    noteCount: notes.length,
-    folderCount: folders.length,
-  }
+  await transferLoginBatch(batch, sourceContents.logins.filter(isSelected))
+  await transferNoteBatch(batch, sourceContents.notes.filter(isSelected))
+  return batch.result
 }

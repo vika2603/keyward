@@ -1,16 +1,13 @@
-import type { StoredPasskey } from "@/lib/passkeys/types"
 import {
-  type CustomField,
-  type EditableNote,
   type LoginDetails,
   type NewLogin,
   VaultError,
   type VaultInfo,
   type VaultProvider,
-  type Website,
 } from "@/lib/providers/types"
 import { normalizeSiteInput } from "@/lib/site"
 import { otpauthUriOf } from "@/lib/totp"
+import { readFullLogin, readFullNote } from "./full-item"
 import type { Providers } from "./providers"
 
 export type TransferOmittedField =
@@ -122,71 +119,6 @@ function omittedFieldsFor(
   return omitted
 }
 
-interface SourceLoginPayload {
-  name: string
-  username: string
-  password: string
-  uris: Website[]
-  notes: string
-  totp: string
-  customFields: CustomField[]
-  reprompt: boolean
-  editable: boolean
-  fido2Credentials?: StoredPasskey[]
-}
-
-async function readSourceLogin(
-  provider: VaultProvider,
-  vaultId: string,
-  loginId: string,
-): Promise<SourceLoginPayload> {
-  const details = await provider.details(vaultId, loginId, null)
-  if (details.secretsWithheld) {
-    throw new VaultError(
-      "Confirm the master password before transferring this login",
-      "bitwarden.reprompt",
-    )
-  }
-  const passkeys = provider.passkeys
-    ? await provider.passkeys(vaultId, loginId)
-    : []
-  const fido2Credentials = passkeys.length ? passkeys : undefined
-  if (details.editable && provider.editable) {
-    const editable = await provider.editable(vaultId, loginId)
-    return {
-      name: editable.name,
-      username: editable.username,
-      password: editable.password,
-      uris: editable.uris,
-      notes: editable.notes,
-      totp: editable.totp,
-      customFields: editable.customFields,
-      reprompt: editable.reprompt === true,
-      editable: true,
-      fido2Credentials,
-    }
-  }
-  const credential = await provider.credential(vaultId, loginId, null)
-  const uris: Website[] = details.uris
-    .filter((uri) => uri.trim() !== "")
-    .map((uri) => ({
-      uri: normalizeSiteInput(uri)?.origin ?? uri,
-      match: null,
-    }))
-  return {
-    name: details.name ?? "",
-    username: credential.username,
-    password: credential.password,
-    uris,
-    notes: details.notes ?? "",
-    totp: "",
-    customFields: details.customFields ?? [],
-    reprompt: false,
-    editable: details.editable,
-    fido2Credentials,
-  }
-}
-
 /** Lists ready vaults that can receive a copy or move of the given login. */
 export async function transferTargets(
   providers: Providers,
@@ -278,7 +210,14 @@ export async function transferLogin(
   }
   const sourceProvider = providers.providerOf(sourceVaultId)
   const targetProvider = providers.providerOf(targetVaultId)
-  const source = await readSourceLogin(sourceProvider, sourceVaultId, loginId)
+  const read = await readFullLogin(sourceProvider, sourceVaultId, loginId)
+  if (read.withheld) {
+    throw new VaultError(
+      "Confirm the master password before transferring this login",
+      "bitwarden.reprompt",
+    )
+  }
+  const source = read.item
 
   const uriStrings = source.uris.map((website) => website.uri)
   const targetUrl = savableUrlFor(targetProvider, uriStrings)
@@ -298,7 +237,7 @@ export async function transferLogin(
       : null
 
   const canDeleteSource =
-    source.editable && typeof sourceProvider.remove === "function"
+    read.editable && typeof sourceProvider.remove === "function"
   if (move && !canDeleteSource) {
     throw new VaultError("This login cannot be deleted", "notEditable")
   }
@@ -416,42 +355,18 @@ export async function transferNote(
   if (!targetVault || !targetProvider.saveNote) {
     throw new VaultError("The chosen place is not available", "unknownVault")
   }
-  if (!sourceProvider.note) {
-    throw new VaultError("This vault does not keep secure notes", "unsupported")
-  }
-
-  const details = await sourceProvider.note(sourceVaultId, noteId)
-  if (details.withheld) {
+  const read = await readFullNote(sourceProvider, sourceVaultId, noteId)
+  if (read.withheld) {
     throw new VaultError(
       "Confirm the master password before transferring this note",
       "bitwarden.reprompt",
     )
   }
-  if (move && (!details.editable || !sourceProvider.remove)) {
+  if (move && (!read.editable || !sourceProvider.remove)) {
     throw new VaultError("This note cannot be deleted", "notEditable")
   }
 
-  let payload: EditableNote
-  if (details.editable && sourceProvider.editableNote) {
-    const editable = await sourceProvider.editableNote(sourceVaultId, noteId)
-    payload = {
-      name: editable.name,
-      text: editable.text,
-      customFields: editable.customFields,
-      folderId,
-      reprompt: editable.reprompt === true,
-    }
-  } else {
-    payload = {
-      name: details.name,
-      text: details.text ?? "",
-      customFields: details.customFields ?? [],
-      folderId,
-      reprompt: false,
-    }
-  }
-
-  await targetProvider.saveNote(targetVaultId, payload)
+  await targetProvider.saveNote(targetVaultId, { ...read.item, folderId })
   if (move && sourceProvider.remove) {
     await sourceProvider.remove(sourceVaultId, noteId)
     return { moved: true }

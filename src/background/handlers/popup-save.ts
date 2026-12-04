@@ -2,10 +2,7 @@ import type { Handlers } from "@/lib/messaging"
 import { VaultError, type VaultInfo } from "@/lib/providers/types"
 import { keyLabel } from "@/lib/totp"
 import type { BackgroundApi } from "../api"
-import {
-  batchTransferVault,
-  exportEncryptedVaultBackup,
-} from "../batch-transfer"
+import { batchTransferVault } from "../batch-transfer"
 import { finishSetup, pendingSetup } from "../code-setup"
 import { MAX_PASSWORD_LENGTH } from "../limits"
 import type { Providers } from "../providers"
@@ -16,6 +13,7 @@ import {
   transferNoteTargets,
   transferTargets,
 } from "../transfer"
+import { exportEncryptedVaultBackup } from "../vault-backup-export"
 import { namedVault, namedVaultWith } from "./capabilities"
 import { connectPages, popupOnly } from "./request-context"
 import {

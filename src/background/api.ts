@@ -48,11 +48,7 @@ import type {
   VaultInfo,
 } from "@/lib/providers/types"
 import type { MenuTrigger } from "@/lib/settings"
-import type {
-  BatchConflictMode,
-  BatchTransferResult,
-  EncryptedBackupResult,
-} from "./batch-transfer"
+import type { BatchConflictMode, BatchTransferResult } from "./batch-transfer"
 import type { MasterPasswordLogin } from "./master-password"
 import type {
   NoteTransferTarget,
@@ -63,6 +59,7 @@ import type {
   TransferTarget,
   TransferTargetsResult,
 } from "./transfer"
+import type { EncryptedBackupResult } from "./vault-backup-export"
 
 export type {
   BatchConflictMode,
