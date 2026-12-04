@@ -47,6 +47,12 @@ function failedView(vault: VaultInfo, error: unknown): VaultView {
   }
 }
 
+/** A provider's vaults with what its methods say they can do. */
+async function vaultsOf(provider: VaultProvider): Promise<VaultInfo[]> {
+  const keepsFolders = typeof provider.createFolder === "function"
+  return (await provider.vaults()).map((vault) => ({ ...vault, keepsFolders }))
+}
+
 /** All providers behind one lookup by vault ID; vaults are listed in the order of their providers. */
 export class Providers {
   constructor(private readonly all: readonly VaultProvider[]) {}
@@ -59,7 +65,7 @@ export class Providers {
 
   async vaults(): Promise<VaultInfo[]> {
     return (
-      await Promise.all(this.all.map((provider) => provider.vaults()))
+      await Promise.all(this.all.map((provider) => vaultsOf(provider)))
     ).flat()
   }
 

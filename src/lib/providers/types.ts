@@ -43,6 +43,11 @@ export interface VaultInfo {
    * hands out or stores a password. Left out by a background older than the view.
    */
   confirmsWithSystem?: boolean
+  /**
+   * Items can be filed in folders that the user creates, renames and deletes. Set by the
+   * background from the provider's methods; left out by a background older than the view.
+   */
+  keepsFolders?: boolean
 }
 
 /**

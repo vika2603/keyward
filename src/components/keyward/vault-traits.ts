@@ -11,6 +11,14 @@ export function confirmsWithSystem(vault: VaultInfo): boolean {
 }
 
 /**
+ * Whether the vault files items in folders the user manages, so the popup filters and manages
+ * them. A background older than the view leaves the flag out; Bitwarden accounts then keep folders.
+ */
+export function keepsFolders(vault: VaultInfo): boolean {
+  return vault.keepsFolders ?? vault.kind === "bitwarden"
+}
+
+/**
  * Whether the vault keeps a new login's name, folder, notes and other details, so the add form
  * asks for them. Without the flag from an older background, Bitwarden accounts keep them.
  */

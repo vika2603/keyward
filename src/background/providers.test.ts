@@ -102,3 +102,27 @@ describe("Providers.loginsForPage", () => {
     expect(other?.keepsPageLogins).toBeUndefined()
   })
 })
+
+describe("Providers.vaults", () => {
+  it("says which vaults keep folders by whether their provider creates them", async () => {
+    const passwords: VaultInfo = {
+      id: "apple",
+      kind: "apple",
+      label: "Passwords",
+      status: "ready",
+    }
+    const providers = new Providers([
+      { ownsVault: () => false, vaults: async () => [passwords] },
+      {
+        ownsVault: () => false,
+        vaults: async () => [VAULT],
+        createFolder: async () => ({ id: "folder", name: "Work" }),
+      },
+    ] as unknown as VaultProvider[])
+    const listed = await providers.vaults()
+    expect(listed.map((vault) => [vault.id, vault.keepsFolders])).toEqual([
+      [passwords.id, false],
+      [VAULT.id, true],
+    ])
+  })
+})

@@ -7,6 +7,7 @@ import {
   nestedFolderChoices,
 } from "@/components/keyward/folder-tree"
 import { compareNames } from "@/components/keyward/format"
+import { keepsFolders } from "@/components/keyward/vault-traits"
 import { Button } from "@/components/ui/button"
 import {
   Select,
@@ -108,10 +109,10 @@ export function narrowed(
   }
 }
 
-/** Whether an account has anything to filter by (or Bitwarden folders that can be managed). */
+/** Whether an account has anything to filter by (or folders that can be managed). */
 function canFilter(vault: VaultView | undefined): boolean {
   if (!vault) return false
-  if (vault.kind === "bitwarden" && vault.status === "ready") return true
+  if (keepsFolders(vault) && vault.status === "ready") return true
   const groups = vault.groups
   return Boolean(
     groups &&
@@ -295,7 +296,7 @@ export function GroupFilterBar({ vaultId }: { vaultId: string }) {
           </SelectContent>
         </Select>
       ))}
-      {vault.kind === "bitwarden" && (
+      {keepsFolders(vault) && (
         <>
           <Button
             type="button"

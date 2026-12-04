@@ -566,7 +566,9 @@ describe("note transfer", () => {
     ])
 
     const targets = await transferNoteTargets(providers, personalBw.id, "n-1")
-    expect(targets.targets).toEqual([{ vault: workBw, canMove: true }])
+    expect(targets.targets).toEqual([
+      { vault: expect.objectContaining(workBw), canMove: true },
+    ])
 
     const result = await transferNote(providers, {
       sourceVaultId: personalBw.id,
