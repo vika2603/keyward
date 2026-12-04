@@ -224,6 +224,11 @@ export interface PromptState {
   updateVault: VaultInfo | null
   /** Every vault holding a matching login whose password can be updated together. */
   updateVaults?: VaultInfo[]
+  /**
+   * Why the save confirmed in a page the tab has left since failed, for the prompt shown again
+   * after it; given once.
+   */
+  failure?: ErrorCode
 }
 
 /** Requests the background answers; `messaging.ts` checks which senders may use each one. */

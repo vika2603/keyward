@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
+import { VaultError } from "@/lib/providers/types"
 import {
   getSettings,
   MatchType,
@@ -453,6 +454,58 @@ describe("a prompt that is saving", () => {
     await vi.waitFor(() =>
       expect(pageModule.sendToFrame).toHaveBeenCalledWith(TAB, 0, promptShown),
     )
+  })
+
+  it("reports once why the save failed to the prompt shown again on a page loaded during it", async () => {
+    const { providers, calls } = fakeProviders([{ info: accountVault }])
+    const save = pendingSave()
+    calls.save.mockImplementationOnce(() => save.promise)
+    await onSubmitted(providers, TAB, 0, login)
+
+    const saving = confirmPrompt(
+      providers,
+      await pendingPrompt(),
+      accountVault.id,
+    ).catch(() => {})
+    await vi.waitFor(() => expect(calls.save).toHaveBeenCalledOnce())
+    await showPrompt(TAB)
+    save.reject(new VaultError("The server did not answer", "network"))
+    await saving
+    await vi.waitFor(() =>
+      expect(pageModule.sendToFrame).toHaveBeenCalledWith(TAB, 0, promptShown),
+    )
+
+    const shownAgain = await promptState(providers, await pendingPrompt())
+    expect(shownAgain.failure).toBe("network")
+    const loadedAgain = await promptState(providers, await pendingPrompt())
+    expect(loadedAgain.failure).toBeUndefined()
+  })
+
+  it("reports no failure to a later prompt of the tab after a save that succeeded during a page load", async () => {
+    const { providers, calls } = fakeProviders([{ info: accountVault }])
+    const save = pendingSave()
+    calls.save.mockImplementationOnce(() => save.promise)
+    await onSubmitted(providers, TAB, 0, login)
+    const saving = confirmPrompt(
+      providers,
+      await pendingPrompt(),
+      accountVault.id,
+    )
+    await vi.waitFor(() => expect(calls.save).toHaveBeenCalledOnce())
+    await showPrompt(TAB)
+    save.resolve()
+    await saving
+
+    // The next login in the tab fails to save in the prompt that shows it.
+    calls.save.mockRejectedValueOnce(new VaultError("Refused", "network"))
+    await onSubmitted(providers, TAB, 0, { ...login, username: "other" })
+    pageModule.sendToFrame.mockClear()
+    await expect(
+      confirmPrompt(providers, await pendingPrompt(), accountVault.id),
+    ).rejects.toThrow()
+    expect(pageModule.sendToFrame).not.toHaveBeenCalledWith(TAB, 0, promptShown)
+    const state = await promptState(providers, await pendingPrompt())
+    expect(state.failure).toBeUndefined()
   })
 
   it("stays locked while its unlock saves, and saves on a retry after the save fails", async () => {

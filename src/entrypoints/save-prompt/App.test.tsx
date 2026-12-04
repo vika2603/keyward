@@ -186,6 +186,12 @@ describe("save prompt", () => {
     expect(requested("prompt.confirm")).toHaveLength(1)
   })
 
+  it("says why the save confirmed before the page loaded again failed", async () => {
+    showPrompt({ targets: [WORK], defaultTarget: "work", failure: "network" })
+    const notice = await screen.findByRole("alert")
+    expect(notice.textContent).toBe("Can't reach the server.")
+  })
+
   it("offers only the vaults that did not save the login after a save failed, keeping the edited login", async () => {
     let state = promptStateOf({
       targets: [WORK, HOME],

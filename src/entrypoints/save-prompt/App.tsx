@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react"
 import type { BackgroundApi } from "@/background/api"
 import { useAppearance } from "@/components/keyward/appearance"
-import { errorMessage } from "@/components/keyward/errors"
+import { errorMessage, failureMessage } from "@/components/keyward/errors"
 import { useLanguage } from "@/components/keyward/language"
 import {
   callOverlay,
@@ -84,6 +84,11 @@ export function App() {
     show: showNotice,
     dismiss: dismissNotice,
   } = useOverlayNotice()
+  // A prompt shown again in a new page says why the save confirmed in the page before failed.
+  const failure = state?.failure
+  useEffect(() => {
+    if (failure) showNotice(failureMessage(failure))
+  }, [failure, showNotice])
   const selection = promptSelection(
     state,
     target,

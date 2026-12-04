@@ -1,3 +1,4 @@
+import type { ErrorCode } from "@/lib/error-codes"
 import {
   type Folder,
   type NewLogin,
@@ -8,6 +9,7 @@ import { getSettings, siteSettingsFor, updateSettings } from "@/lib/settings"
 import { siteDomainOf } from "@/lib/site"
 import { withoutSavePrompt } from "@/lib/site-rules"
 import type { PromptState } from "./api"
+import { errorCode } from "./error-code"
 import { MAX_PASSWORD_LENGTH, MAX_TEXT_LENGTH } from "./limits"
 import { type PromptSession, promptSessions } from "./overlays"
 import { frameUrl, sendToFrame } from "./page"
@@ -37,8 +39,11 @@ export function isPromptExpired(session: PromptSession): boolean {
  * then leaves no prompt marked as saving.
  */
 const runningSaves = new Map<number, Promise<void>>()
-/** Tabs whose prompt was not shown again while it saved; it shows once the save fails. */
-const showsAfterSave = new Set<number>()
+/**
+ * Tabs whose prompt was not shown again while it saved, each with the code its save failed with
+ * once it did: the prompt shows then, and its next state reports the failure, once.
+ */
+const showsAfterSave = new Map<number, ErrorCode | null>()
 
 /** Whether the tab's prompt is saving the login. */
 export function isSaving(tabId: number): boolean {
@@ -58,9 +63,12 @@ export function saveOnce(
   const started = (async () => {
     try {
       await save()
+    } catch (error) {
+      if (showsAfterSave.has(tabId)) showsAfterSave.set(tabId, errorCode(error))
+      throw error
     } finally {
       runningSaves.delete(tabId)
-      if (showsAfterSave.delete(tabId)) void showPrompt(tabId).catch(() => {})
+      if (showsAfterSave.has(tabId)) void showPrompt(tabId).catch(() => {})
     }
   })()
   runningSaves.set(tabId, started)
@@ -105,6 +113,14 @@ async function submittedPassword(
   return { password, isNewPassword }
 }
 
+/** How the tab's prompt last failed to save while it was not shown; given once. */
+function takeSaveFailure(tabId: number): ErrorCode | undefined {
+  const failure = showsAfterSave.get(tabId)
+  if (!failure) return undefined
+  showsAfterSave.delete(tabId)
+  return failure
+}
+
 /** Starts a prompt session for a submission on the tab's page and shows it. */
 async function openPromptSession(
   tabId: number,
@@ -118,6 +134,7 @@ async function openPromptSession(
     updates?: StoredLogin[]
   },
 ): Promise<void> {
+  showsAfterSave.delete(tabId)
   await promptSessions.set({
     tabId,
     frameId: 0,
@@ -233,7 +250,7 @@ export async function showPrompt(tabId: number): Promise<void> {
   )
     return
   if (isSaving(tabId)) {
-    showsAfterSave.add(tabId)
+    showsAfterSave.set(tabId, null)
     return
   }
   const token = crypto.randomUUID()
@@ -287,7 +304,9 @@ export async function promptState(
   const updateVault = resolvedUpdateVaults[0] ?? null
   const defaultSaveIds =
     session.mode === "save" ? await defaultTargetsForPage(targets, page) : []
+  const failure = takeSaveFailure(session.tabId)
   return {
+    ...(failure ? { failure } : {}),
     mode: session.mode,
     username: session.username,
     password: session.password,
@@ -536,6 +555,7 @@ export async function neverForSite(session: PromptSession): Promise<void> {
 
 /** Ends the tab's prompt session and removes the prompt from the page; a tab that is gone is fine. */
 export async function closePrompt(tabId: number): Promise<void> {
+  showsAfterSave.delete(tabId)
   await promptSessions.remove(tabId)
   await sendToFrame(tabId, 0, { type: "prompt.close" }).catch(() => {})
 }
