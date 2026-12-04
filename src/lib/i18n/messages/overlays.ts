@@ -1,6 +1,6 @@
 export const en = {
   "overlay.menu.guard":
-    "The menu had just appeared, moved or was covered by the page, so nothing was filled. Choose again.",
+    "The menu had just appeared, moved or was covered by the page, so nothing was filled.",
   "overlay.menu.noLogins": "No passwords for {host}",
   "overlay.menu.filterPlaceholder": "Filter logins…",
   "overlay.menu.clearFilter": "Clear filter",
@@ -18,11 +18,11 @@ export const en = {
   "overlay.menu.embeddedFrame": "Embedded form on {host}",
   "overlay.menu.insecureHttpTitle": "Unencrypted HTTP page",
   "overlay.menu.insecureHttpBody":
-    "This login is saved for HTTPS, but {host} uses HTTP. Fill anyway?",
+    "This login is saved for HTTPS, but {host} uses HTTP.",
   "overlay.menu.fillAnyway": "Fill anyway",
   "overlay.menu.cancel": "Cancel",
   "overlay.prompt.guard":
-    "The prompt had just appeared, moved or was covered by the page. Click again.",
+    "The prompt had just appeared, moved or was covered by the page, so the click was ignored.",
   "overlay.prompt.updateTitle": "Update the saved password?",
   "overlay.prompt.saveTitle": "Save this login?",
   "overlay.prompt.lockedTitle": "Unlock to save this login?",
@@ -45,8 +45,7 @@ export const en = {
 } as const
 
 export const zhCN: Record<keyof typeof en, string> = {
-  "overlay.menu.guard":
-    "菜单刚出现、移动过或被页面遮挡，没有填入。请再选一次。",
+  "overlay.menu.guard": "菜单刚出现、移动过或被页面遮挡，没有填入。",
   "overlay.menu.noLogins": "没有 {host} 的密码",
   "overlay.menu.filterPlaceholder": "筛选登录…",
   "overlay.menu.clearFilter": "清除筛选",
@@ -58,16 +57,16 @@ export const zhCN: Record<keyof typeof en, string> = {
   "overlay.menu.suggest": "使用强密码",
   "overlay.menu.regenerate": "换一个密码",
   "overlay.menu.passkey": "使用通行密钥登录",
-  "overlay.menu.systemPasskey": "系统 / 密码 App 通行密钥",
+  "overlay.menu.systemPasskey": "系统 / Passwords App 通行密钥",
   "overlay.menu.passkeyFromVault": "通行密钥 · {vault}",
   "overlay.menu.confirmTouchId": "用触控 ID 或 Mac 密码确认。",
   "overlay.menu.embeddedFrame": "嵌入自 {host} 的表单",
   "overlay.menu.insecureHttpTitle": "未加密的 HTTP 页面",
   "overlay.menu.insecureHttpBody":
-    "这条登录保存的是 HTTPS 地址，但当前 {host} 使用 HTTP。仍要填充吗？",
+    "这条登录保存的是 HTTPS 地址，但当前 {host} 使用 HTTP。",
   "overlay.menu.fillAnyway": "仍要填充",
   "overlay.menu.cancel": "取消",
-  "overlay.prompt.guard": "提示刚出现、移动过或被页面遮挡，请再点一次。",
+  "overlay.prompt.guard": "提示刚出现、移动过或被页面遮挡，这次点击未生效。",
   "overlay.prompt.updateTitle": "更新已保存的密码？",
   "overlay.prompt.saveTitle": "保存这个登录？",
   "overlay.prompt.lockedTitle": "解锁后保存这个登录？",
