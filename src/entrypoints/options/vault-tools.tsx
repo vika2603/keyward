@@ -1,6 +1,7 @@
 import { ArrowRightLeftIcon, DownloadIcon, ShieldCheckIcon } from "lucide-react"
 import { useEffect, useId, useRef, useState } from "react"
 import { type BatchConflictMode, callBackground } from "@/background/api"
+import { vaultInfoOfAccount } from "@/components/keyward/configured-vaults"
 import { nestedFolderChoices } from "@/components/keyward/folder-tree"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { SecretInput } from "@/components/keyward/secret-input"
@@ -40,17 +41,6 @@ function downloadTextFile(filename: string, content: string): void {
   link.download = filename
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
-
-function unlockedVaultsOf(accounts: readonly AccountSummary[]): VaultInfo[] {
-  return accounts
-    .filter((account) => account.unlocked)
-    .map((account) => ({
-      id: account.vaultId,
-      kind: "bitwarden",
-      label: account.label,
-      status: "ready",
-    }))
 }
 
 /** Dialog for exporting an unlocked Bitwarden vault as a passphrase-encrypted JSON backup. */
@@ -553,7 +543,9 @@ export function VaultToolsSection({
 }: {
   accounts: readonly AccountSummary[]
 }) {
-  const unlocked = unlockedVaultsOf(accounts)
+  const unlocked = accounts
+    .filter((account) => account.unlocked)
+    .map(vaultInfoOfAccount)
   const [exportOpen, setExportOpen] = useState(false)
   const [verifyOpen, setVerifyOpen] = useState(false)
   const [migrateOpen, setMigrateOpen] = useState(false)

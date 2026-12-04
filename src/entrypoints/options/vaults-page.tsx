@@ -2,6 +2,7 @@ import { CheckIcon, PencilIcon, PlusIcon, RefreshCwIcon } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { callBackground } from "@/background/api"
 import { BrandIcon, providerName } from "@/components/keyward/brand-icon"
+import { configuredVaults } from "@/components/keyward/configured-vaults"
 import { notifyError } from "@/components/keyward/notify"
 import {
   RemovalDetails,
@@ -37,10 +38,8 @@ import {
 } from "@/hooks/use-transient-value"
 import { openConnectPasswords } from "@/lib/connect-passwords"
 import { currentLanguage, t } from "@/lib/i18n"
-import { APPLE_VAULT_ID } from "@/lib/providers/apple/vault-id"
 import type { AccountSummary } from "@/lib/providers/bitwarden/bitwarden-provider"
 import { isCloudServer, serverHost } from "@/lib/providers/bitwarden/server"
-import type { VaultInfo } from "@/lib/providers/types"
 import { AUTO_LOCK_MINUTES, type AutoLockMinutes } from "@/lib/settings"
 import { cn } from "@/lib/utils"
 import { navigate } from "./navigation"
@@ -122,24 +121,7 @@ export function VaultsPage() {
     }
   }
 
-  const targets: VaultInfo[] = [
-    ...(settings.appleEnabled
-      ? [
-          {
-            id: APPLE_VAULT_ID,
-            kind: "apple" as const,
-            label: providerName("apple"),
-            status: "ready" as const,
-          },
-        ]
-      : []),
-    ...accounts.map((account) => ({
-      id: account.vaultId,
-      kind: "bitwarden" as const,
-      label: account.label,
-      status: "ready" as const,
-    })),
-  ]
+  const targets = configuredVaults(settings, accounts)
   const defaultTarget =
     targets.find((target) => target.id === settings.defaultSaveTarget)?.id ??
     targets[0]?.id ??

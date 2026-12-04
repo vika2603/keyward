@@ -1,15 +1,13 @@
 import { LayersIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
 import { callBackground } from "@/background/api"
-import { providerName } from "@/components/keyward/brand-icon"
+import { configuredVaults } from "@/components/keyward/configured-vaults"
 import { matchNames } from "@/components/keyward/match-names"
 import { notifyWithUndo } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
 import { useSettings } from "@/hooks/use-settings"
 import { t } from "@/lib/i18n"
-import { APPLE_VAULT_ID } from "@/lib/providers/apple/vault-id"
 import type { AccountSummary } from "@/lib/providers/bitwarden/bitwarden-provider"
-import type { VaultInfo } from "@/lib/providers/types"
 import { getSettings, updateSettings } from "@/lib/settings"
 import {
   type SiteEntry,
@@ -247,24 +245,7 @@ export function SitesPage() {
 
   if (!settings) return null
 
-  const saveVaults: VaultInfo[] = [
-    ...(settings.appleEnabled
-      ? [
-          {
-            id: APPLE_VAULT_ID,
-            kind: "apple" as const,
-            label: providerName("apple"),
-            status: "ready" as const,
-          },
-        ]
-      : []),
-    ...accounts.map((account) => ({
-      id: account.vaultId,
-      kind: "bitwarden" as const,
-      label: account.label,
-      status: "ready" as const,
-    })),
-  ]
+  const saveVaults = configuredVaults(settings, accounts)
   const vaultNames: VaultNames = new Map(
     saveVaults.map((vault) => [vault.id, vault.label]),
   )
