@@ -59,7 +59,8 @@ export function GeneratedValueCard({
     useCallback(() => void copy(), [copy]),
   )
 
-  const copyLabel = copied ? t("popup.copied") : t("popup.generator.copy")
+  // The copy is announced on its own; a label that changed too would be read out twice.
+  const copyLabel = t("popup.generator.copy")
   return (
     <div className="flex min-h-16 items-center gap-1.5 overflow-hidden rounded-xl border border-border/80 bg-card py-3 pr-2 pl-3.5 shadow-2xs">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">

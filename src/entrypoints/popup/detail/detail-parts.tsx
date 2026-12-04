@@ -288,7 +288,10 @@ export function RevealButton({
   )
 }
 
-/** A copy button that shows a check for a moment once the copy went through. */
+/**
+ * A copy button that shows a check for a moment once the copy went through. Its label stays, as
+ * the copy is announced on its own and a changed label would be read out a second time.
+ */
 export function CopyButton({
   label,
   copy,
@@ -301,7 +304,7 @@ export function CopyButton({
   const [done, showDone] = useCopiedFeedback<true>()
   return (
     <IconButton
-      label={done ? t("popup.copied") : label}
+      label={label}
       disabled={disabled}
       onClick={() =>
         void copy().then((copied) => {
