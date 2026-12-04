@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils"
 
 /**
  * A row that fills something into the page: a login, the suggested password or a passkey. The
- * menu's keyboard moves between its items by their `menuitem` role.
+ * menu's keyboard moves between its items by their `menuitem` role, so they take no Tab stops.
  */
 export function MenuRow({
   compact,
@@ -44,6 +44,7 @@ export function MenuRow({
     <button
       type="button"
       role="menuitem"
+      tabIndex={-1}
       disabled={disabled}
       onClick={onClick}
       className={cn(
@@ -261,6 +262,7 @@ export function PasswordSuggestionRow({
         variant="ghost"
         size="icon"
         role="menuitem"
+        tabIndex={-1}
         disabled={disabled}
         aria-label={t("overlay.menu.regenerate")}
         title={t("overlay.menu.regenerate")}

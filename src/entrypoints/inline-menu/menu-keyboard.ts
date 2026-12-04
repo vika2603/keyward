@@ -11,8 +11,10 @@ export function menuRows(card: HTMLElement | null): HTMLButtonElement[] {
 
 /**
  * Focuses the first row when the content script hands focus here on ArrowDown (proven by the
- * session token, so a page calling `iframe.focus()` selects nothing), and returns focus to the
- * field on Escape or ArrowUp from the top row.
+ * session token, so a page calling `iframe.focus()` selects nothing), moves between the rows with
+ * the arrow keys, Home and End, and returns focus to the field on Escape or ArrowUp from the top
+ * row. Tab and Shift+Tab from a row or the filter close the menu and return focus to the field:
+ * the rows take no Tab stops, and Tab would otherwise leave the menu open behind the focus.
  */
 export function useMenuKeyboard(
   card: RefObject<HTMLElement | null>,
@@ -48,8 +50,26 @@ export function useMenuKeyboard(
         void callOverlay("menu.close", { focusField: true }).catch(() => {})
         return
       }
-      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
       const rows = menuRows(card.current)
+      const focused = document.activeElement
+      const index =
+        focused instanceof HTMLButtonElement ? rows.indexOf(focused) : -1
+      if (event.key === "Tab") {
+        // Elsewhere, as in the confirmation before filling a page without HTTPS, Tab moves on.
+        const inFilter = focused instanceof HTMLInputElement
+        if (index < 0 && !inFilter) return
+        event.preventDefault()
+        void callOverlay("menu.close", { focusField: true }).catch(() => {})
+        return
+      }
+      if (event.key === "Home" || event.key === "End") {
+        if (index < 0) return
+        event.preventDefault()
+        const target = event.key === "Home" ? rows[0] : rows.at(-1)
+        target?.focus()
+        return
+      }
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
       if (!rows.length) {
         if (event.key === "ArrowUp") {
           event.preventDefault()
@@ -58,9 +78,6 @@ export function useMenuKeyboard(
         return
       }
       event.preventDefault()
-      const focused = document.activeElement
-      const index =
-        focused instanceof HTMLButtonElement ? rows.indexOf(focused) : -1
       if (event.key === "ArrowUp" && index === 0) {
         rows[0]?.blur()
         void callOverlay("menu.focusField", {}).catch(() => {})

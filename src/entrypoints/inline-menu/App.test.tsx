@@ -114,6 +114,49 @@ describe("inline menu", () => {
     expect(document.activeElement?.textContent).toContain("home assistant")
   })
 
+  it("closes on Tab or Shift+Tab from a row and hands the focus back to the field", async () => {
+    showMenu({
+      vaults: [vault(["home", "cuiko", "home assistant"])],
+      suggestion: "Generated-Secret-1",
+    })
+    const rows = await screen.findAllByRole("menuitem")
+    for (const row of rows) expect(row.tabIndex).toBe(-1)
+    rows[1]?.focus()
+    const tab = new KeyboardEvent("keydown", { key: "Tab", cancelable: true })
+    window.dispatchEvent(tab)
+    expect(tab.defaultPrevented).toBe(true)
+    rows[2]?.focus()
+    fireEvent.keyDown(window, { key: "Tab", shiftKey: true })
+    expect(requested("menu.close")).toEqual([
+      { focusField: true },
+      { focusField: true },
+    ])
+  })
+
+  it("leaves Tab to the confirmation before filling an unencrypted page", async () => {
+    showMenu({ vaults: [vault(["home", "cuiko", "home assistant"])] })
+    overlay.answer = (type) => {
+      if (type === "menu.fill")
+        throw new RequestError("Unencrypted", "insecureHttp")
+      return null
+    }
+    fireEvent.click(await screen.findByRole("menuitem"))
+    const cancel = await screen.findByRole("button", { name: "Cancel" })
+    cancel.focus()
+    fireEvent.keyDown(window, { key: "Tab" })
+    expect(requested("menu.close")).toEqual([])
+  })
+
+  it("moves to the first and last row on Home and End", async () => {
+    showMenu({ vaults: [SIX_LOGINS] })
+    const rows = await screen.findAllByRole("menuitem")
+    rows[2]?.focus()
+    fireEvent.keyDown(window, { key: "End" })
+    expect(document.activeElement).toBe(rows[5])
+    fireEvent.keyDown(window, { key: "Home" })
+    expect(document.activeElement).toBe(rows[0])
+  })
+
   it("reads as just used on the login marked so only", async () => {
     const used = vault(["qnap", "cuiko", "QNAP"])
     used.logins.unshift({
