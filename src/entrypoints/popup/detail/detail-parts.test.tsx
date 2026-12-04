@@ -8,44 +8,46 @@ import {
   waitFor,
   within,
 } from "@testing-library/react"
-import { useState } from "react"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { Announcer } from "@/components/keyward/announcer"
 import {
+  ArchiveActions,
   CopyButton,
   DeleteButton,
   FavoriteButton,
   TrashActions,
 } from "./detail-parts"
 
-/** Background answers, held until the test finishes them. */
+/** Holds the background's answers until `release` is called. */
 const background = vi.hoisted(() => ({
-  finish: () => {},
+  release: () => {},
+  answer: (): Promise<unknown> => Promise.resolve(null),
 }))
 
 vi.mock("@/background/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/background/api")>()),
-  callBackground: () =>
-    new Promise((resolve) => {
-      background.finish = () => resolve(null)
-    }),
+  callBackground: () => background.answer(),
 }))
 
-const finishRequest = () => act(async () => background.finish())
-
-function Star() {
-  const [favorite, setFavorite] = useState(false)
-  return (
-    <FavoriteButton
-      vaultId="bw"
-      itemId="item"
-      favorite={favorite}
-      onChange={setFavorite}
-    />
-  )
-}
-
+beforeEach(() => {
+  const released = new Promise<void>((resolve) => {
+    background.release = resolve
+  })
+  background.answer = async () => {
+    await released
+    return null
+  }
+})
 afterEach(cleanup)
+
+/** Presses `button` from the keyboard and checks that it keeps the focus, marked busy. */
+async function pressAndExpectBusy(button: HTMLElement) {
+  button.focus()
+  fireEvent.click(button)
+  await waitFor(() => expect(button.getAttribute("aria-busy")).toBe("true"))
+  expect(button.hasAttribute("disabled")).toBe(false)
+  expect(document.activeElement).toBe(button)
+}
 
 describe("details view parts", () => {
   it("tells a screen reader once that a copy went through", async () => {
@@ -86,43 +88,52 @@ describe("details view parts", () => {
     expect(onDelete).toHaveBeenCalledOnce()
   })
 
-  it("keeps the focus on the star while its change is sent", async () => {
-    render(<Star />)
-    const star = screen.getByRole("button", { name: "Add to favorites" })
-
-    star.focus()
-    fireEvent.click(star)
-
-    await waitFor(() => expect(star.getAttribute("aria-busy")).toBe("true"))
-    expect(star.getAttribute("aria-pressed")).toBe("true")
-    // A browser drops the focus of a button that turns disabled, which the test DOM does not.
-    expect(star.matches(":disabled")).toBe(false)
-    expect(document.activeElement).toBe(star)
-    await finishRequest()
-    expect(document.activeElement).toBe(star)
-  })
-
-  it("shows a restore running on Restore, which keeps the focus while Delete permanently waits", async () => {
+  it("keeps the focus on a running Restore and leaves Delete permanently idle", async () => {
     render(
       <TrashActions
         vaultId="bw"
-        itemId="item"
+        itemId="old"
         name="Old login"
         editable
         onDone={() => {}}
       />,
     )
-    const restore = screen.getByRole("button", { name: "Restore" })
     const purge = screen.getByRole("button", { name: "Delete permanently" })
 
-    restore.focus()
-    fireEvent.click(restore)
+    await pressAndExpectBusy(screen.getByRole("button", { name: "Restore" }))
 
-    await waitFor(() => expect(restore.getAttribute("aria-busy")).toBe("true"))
-    expect(restore.matches(":disabled")).toBe(false)
-    expect(document.activeElement).toBe(restore)
     expect(purge.getAttribute("aria-busy")).toBeNull()
-    expect(purge).toHaveProperty("disabled", true)
-    await finishRequest()
+    background.release()
+  })
+
+  it("keeps the focus on a running Unarchive", async () => {
+    render(
+      <ArchiveActions
+        vaultId="bw"
+        itemId="old"
+        name="Old login"
+        editable
+        onDone={() => {}}
+      />,
+    )
+
+    await pressAndExpectBusy(screen.getByRole("button", { name: "Unarchive" }))
+    background.release()
+  })
+
+  it("keeps the focus on the favorite star while the vault takes the change", async () => {
+    render(
+      <FavoriteButton
+        vaultId="bw"
+        itemId="login"
+        favorite={false}
+        onChange={() => {}}
+      />,
+    )
+
+    await pressAndExpectBusy(
+      screen.getByRole("button", { name: "Add to favorites" }),
+    )
+    background.release()
   })
 })

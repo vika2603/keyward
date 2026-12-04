@@ -125,25 +125,28 @@ export function IconButton({
   label,
   onClick,
   disabled,
+  busy = false,
   children,
 }: {
   label: string
   onClick: () => void
   disabled?: boolean
+  /** Shows a spinner in place of the icon and keeps the focus while the button's request runs. */
+  busy?: boolean
   children: ReactNode
 }) {
   return (
-    <Button
+    <BusyButton
       variant="ghost"
       size="icon-sm"
       className="text-muted-foreground hover:text-foreground"
       aria-label={label}
       title={label}
+      busy={busy}
       disabled={disabled}
+      icon={children}
       onClick={onClick}
-    >
-      {children}
-    </Button>
+    />
   )
 }
 
@@ -180,18 +183,22 @@ export function FavoriteButton({
         throw error
       }
     })
+  // The star turns at once, so it shows no spinner; it keeps the focus while the vault answers, as
+  // BusyButton does.
   return (
     <Button
       variant="ghost"
       size="icon-sm"
-      className={cn(!favorite && "text-muted-foreground hover:text-foreground")}
+      className={cn(
+        "data-disabled:pointer-events-none data-disabled:opacity-50",
+        !favorite && "text-muted-foreground hover:text-foreground",
+      )}
       aria-label={label}
       title={label}
       aria-pressed={favorite}
-      disabled={busy}
-      // The star has turned already, so it keeps its look and the focus while the change is sent.
-      focusableWhenDisabled
       aria-busy={busy || undefined}
+      disabled={busy}
+      focusableWhenDisabled={busy}
       onClick={() => void toggle()}
     >
       <StarIcon className={cn(favorite && "fill-current")} />
@@ -474,7 +481,7 @@ export function TrashActions({
   editable: boolean
   onDone: () => void
 }) {
-  const { busy, running, restore, purge } = useTrashActions({
+  const { running, restore, purge } = useTrashActions({
     vaultId,
     itemId,
     name,
@@ -495,7 +502,7 @@ export function TrashActions({
       <BusyButton
         variant="outline"
         busy={running === "restore"}
-        disabled={busy}
+        disabled={running !== null}
         icon={<ArchiveRestoreIcon />}
         onClick={() => void restore()}
       >
@@ -504,7 +511,7 @@ export function TrashActions({
       <BusyButton
         variant={armed ? "destructive" : "outline"}
         busy={running === "purge"}
-        disabled={busy}
+        disabled={running !== null}
         icon={<Trash2Icon />}
         {...buttonProps}
       >

@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useState } from "react"
 import { callBackground, type ForwardingView } from "@/background/api"
+import { BusyButton } from "@/components/keyward/busy-button"
 import { OptionRow } from "@/components/keyward/generator-option-row"
 import { notifyError } from "@/components/keyward/notify"
 import { SecretInput } from "@/components/keyward/secret-input"
@@ -97,7 +98,6 @@ export function ForwardingOptions({
   const settings = view?.saved?.[service] ?? emptyForwardingSettings
   const needsDomain = service === "addyio" || service === "forwardEmail"
   const canGenerate =
-    !generating &&
     Boolean(settings.apiKey.trim()) &&
     (!needsDomain || Boolean(settings.domain.trim()))
 
@@ -212,15 +212,16 @@ export function ForwardingOptions({
           </OptionRow>
         )}
         <div className="border-t px-3 py-2.5">
-          <Button
+          <BusyButton
             type="button"
             className="w-full"
             size="sm"
+            busy={generating}
             disabled={!canGenerate}
             onClick={onGenerate}
           >
             {t("popup.generator.generateAlias")}
-          </Button>
+          </BusyButton>
         </div>
       </>
     )

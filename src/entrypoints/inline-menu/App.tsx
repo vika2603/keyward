@@ -189,7 +189,7 @@ export function App() {
         state !== null && pendingInsecure ? (
           <InsecureHttpConfirm
             host={state.host}
-            disabled={busy !== null}
+            filling={busy !== null}
             onCancel={cancelInsecure}
             onConfirm={() =>
               void fill(pendingInsecure.vaultId, pendingInsecure.loginId, true)

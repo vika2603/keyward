@@ -9,6 +9,7 @@ import {
 } from "lucide-react"
 import { type ReactNode, useEffect, useId, useRef } from "react"
 import type { FieldKind } from "@/background/api"
+import { BusyButton } from "@/components/keyward/busy-button"
 import { FADE_IN } from "@/components/keyward/loading"
 import { LoginLabel, rowDetailClass } from "@/components/keyward/login-label"
 import { Button } from "@/components/ui/button"
@@ -144,12 +145,13 @@ export function EmptyMenu({
  */
 export function InsecureHttpConfirm({
   host,
-  disabled,
+  filling,
   onCancel,
   onConfirm,
 }: {
   host: string
-  disabled: boolean
+  /** The confirmed fill runs; Fill anyway shows it and keeps the focus meanwhile. */
+  filling: boolean
   onCancel: () => void
   onConfirm: () => void
 }) {
@@ -180,14 +182,14 @@ export function InsecureHttpConfirm({
           ref={cancel}
           variant="outline"
           size="sm"
-          disabled={disabled}
+          disabled={filling}
           onClick={onCancel}
         >
           {t("overlay.menu.cancel")}
         </Button>
-        <Button size="sm" disabled={disabled} onClick={onConfirm}>
+        <BusyButton size="sm" busy={filling} onClick={onConfirm}>
           {t("overlay.menu.fillAnyway")}
-        </Button>
+        </BusyButton>
       </div>
     </div>
   )

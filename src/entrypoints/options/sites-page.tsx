@@ -54,6 +54,19 @@ function NothingSet() {
   )
 }
 
+/**
+ * Moves the focus from a row about to be deleted to the edit button of the next row, else of the
+ * previous one, else to the first button of the row's section, which adds to its list.
+ */
+function moveFocusOffRow(row: HTMLElement | null): void {
+  const neighbor = row?.nextElementSibling ?? row?.previousElementSibling
+  // A row's buttons come last in it, the edit button first.
+  const target =
+    neighbor?.lastElementChild?.querySelector("button") ??
+    row?.closest("section")?.querySelector("button")
+  target?.focus()
+}
+
 /** A row of a list, with buttons to change or delete what it shows. */
 function ListRow({
   children,
@@ -91,7 +104,10 @@ function ListRow({
           size="icon-sm"
           aria-label={deleteLabel}
           title={deleteLabel}
-          onClick={onDelete}
+          onClick={(event) => {
+            moveFocusOffRow(event.currentTarget.closest("li"))
+            onDelete()
+          }}
         >
           <Trash2Icon />
         </Button>

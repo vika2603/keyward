@@ -4,12 +4,12 @@ import { notify } from "@/components/keyward/notify"
 import { useAction } from "@/hooks/use-action"
 import { t } from "@/lib/i18n"
 
-export type TrashAction = "restore" | "purge"
+type TrashAction = "restore" | "purge"
 
 /**
  * Restores an item from the trash or deletes it for good, says so, and calls `onDone`. A failure
  * shows as a toast, and the action returns false. `running` names the action under way, whose
- * button shows it; the other button waits.
+ * button shows it busy; the other one waits.
  */
 export function useTrashActions({
   vaultId,
@@ -22,29 +22,29 @@ export function useTrashActions({
   name: string
   onDone: () => void
 }) {
-  const { busy, run } = useAction()
+  const { run } = useAction()
   const [running, setRunning] = useState<TrashAction | null>(null)
   const ids = { vaultId, itemId }
-  const runAs = (action: TrashAction, work: () => Promise<void>) =>
+  const runAction = (action: TrashAction, request: () => Promise<void>) =>
     run(async () => {
       setRunning(action)
       try {
-        await work()
+        await request()
       } finally {
         setRunning(null)
       }
     })
   const restore = () =>
-    runAs("restore", async () => {
+    runAction("restore", async () => {
       await callBackground("popup.restoreItem", ids)
       notify(t("popup.trash.restored", { name }), "success")
       onDone()
     })
   const purge = () =>
-    runAs("purge", async () => {
+    runAction("purge", async () => {
       await callBackground("popup.purgeItem", ids)
       notify(t("popup.trash.purged", { name }), "success")
       onDone()
     })
-  return { busy, running, restore, purge }
+  return { running, restore, purge }
 }

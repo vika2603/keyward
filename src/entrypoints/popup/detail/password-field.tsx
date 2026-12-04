@@ -103,7 +103,8 @@ export function PasswordField({
         <>
           <IconButton
             label={t("popup.security.checkBreach")}
-            disabled={waits || checkingBreach}
+            busy={checkingBreach}
+            disabled={waits}
             onClick={() => void checkBreach()}
           >
             <ShieldAlertIcon />

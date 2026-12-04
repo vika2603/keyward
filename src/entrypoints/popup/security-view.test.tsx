@@ -46,6 +46,7 @@ const CONFLICT: CrossVaultConflict = {
 /** How the background answers a conflict's sync. */
 const background = vi.hoisted(() => ({
   syncConflict: (): Promise<unknown> => new Promise(() => {}),
+  weak: [] as unknown[],
 }))
 
 vi.mock("@/background/api", async (importOriginal) => ({
@@ -53,18 +54,20 @@ vi.mock("@/background/api", async (importOriginal) => ({
   callBackground: async (type: string) => {
     if (type === "popup.securityAudit")
       return {
-        weak: [],
+        weak: background.weak,
         reused: [],
         insecureHttp: [],
         conflicts: [CONFLICT],
         totalChecked: 3,
       }
     if (type === "popup.syncConflict") return background.syncConflict()
+    if (type === "popup.checkBreach") return new Promise(() => {})
     return null
   },
 }))
 
 beforeEach(() => {
+  background.weak = []
   // Site icons come from the browser's favicon cache, which a test does not have.
   vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("No favicons"))
 })
@@ -96,5 +99,27 @@ describe("security checkup", () => {
     expect(sync.matches(":disabled")).toBe(false)
     expect(sync.getAttribute("aria-disabled")).toBe("true")
     expect(document.activeElement).toBe(sync)
+  })
+
+  it("keeps the focus on a login's breach check while it runs", async () => {
+    background.weak = [
+      {
+        vault: WORK,
+        login: { id: "mail", title: "Example Mail", username: "alice" },
+        score: 1,
+        changePasswordUrl: null,
+      },
+    ]
+    render(<SecurityView onBack={() => {}} onOpenLogin={() => {}} />)
+    const check = await screen.findByRole("button", {
+      name: "Check for breaches (HIBP)",
+    })
+
+    check.focus()
+    fireEvent.click(check)
+
+    await waitFor(() => expect(check.getAttribute("aria-busy")).toBe("true"))
+    expect(check.matches(":disabled")).toBe(false)
+    expect(document.activeElement).toBe(check)
   })
 })

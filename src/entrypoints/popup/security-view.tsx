@@ -82,17 +82,16 @@ function FindingRow({
         </span>
       </button>
       <div className="flex shrink-0 items-center gap-0.5">
-        <Button
+        <BusyButton
           type="button"
           variant="ghost"
           size="icon-xs"
-          disabled={checking}
+          busy={checking}
+          icon={<ShieldAlertIcon />}
           aria-label={t("popup.security.checkBreach")}
           title={t("popup.security.checkBreach")}
           onClick={() => void checkBreach()}
-        >
-          <ShieldAlertIcon />
-        </Button>
+        />
         {finding.changePasswordUrl && (
           <Button
             type="button"
