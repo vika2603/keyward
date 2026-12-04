@@ -399,6 +399,81 @@ describe("batchTransferVault", () => {
     )
     expect(src.calls.remove).not.toHaveBeenCalled()
   })
+
+  it("reports the logins it moved when the target vault locks before the notes", async () => {
+    const src = makeBitwardenVault({
+      info: sourceInfo,
+      logins: [
+        {
+          summary: { id: "l-1", title: "GitHub", username: "alice" },
+          details: {
+            username: "alice",
+            name: "GitHub",
+            uris: ["https://github.com"],
+            hasCode: false,
+            secretsWithheld: false,
+            editable: true,
+          },
+          editable: {
+            name: "GitHub",
+            username: "alice",
+            password: "pw-1",
+            uris: [{ uri: "https://github.com", match: null }],
+            notes: "",
+            totp: "",
+            customFields: [],
+          },
+        },
+      ],
+      notes: [
+        {
+          summary: { id: "n-1", name: "SSH Config" },
+          details: {
+            name: "SSH Config",
+            text: "Host prod",
+            customFields: [],
+            withheld: false,
+            editable: true,
+          },
+          editable: { name: "SSH Config", text: "Host prod", customFields: [] },
+        },
+      ],
+    })
+    const dst = makeBitwardenVault({ info: targetInfo })
+    let targetLocked = false
+    const lockedError = () => new Error("The vault is locked")
+    dst.calls.save.mockImplementation(async () => {
+      targetLocked = true
+    })
+    dst.calls.saveNote.mockImplementation(async () => {
+      if (targetLocked) throw lockedError()
+    })
+    const listTargetItems = dst.provider.allItems
+    dst.provider.allItems = async (vaultId) => {
+      if (targetLocked || !listTargetItems) throw lockedError()
+      return listTargetItems(vaultId)
+    }
+    const providers = new Providers([src.provider, dst.provider])
+
+    const result = await batchTransferVault(providers, {
+      sourceVaultId: sourceInfo.id,
+      targetVaultId: targetInfo.id,
+      folderId: "all",
+      includeSubfolders: false,
+      conflict: "skip",
+      move: true,
+    })
+
+    expect(result).toEqual({
+      created: 1,
+      updated: 0,
+      skipped: 0,
+      moved: 1,
+      failed: 1,
+    })
+    expect(src.calls.remove).toHaveBeenCalledOnce()
+    expect(src.calls.remove).toHaveBeenCalledWith(sourceInfo.id, "l-1")
+  })
 })
 
 describe("batch reading a login Keyward may not edit", () => {

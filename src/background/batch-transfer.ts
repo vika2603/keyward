@@ -228,18 +228,26 @@ async function transferLoginBatch(
   }
 }
 
+/** The names of the target vault's notes, as a `skip` batch compares them. */
+async function targetNoteNames(
+  target: VaultProvider,
+  targetVaultId: string,
+): Promise<Set<string>> {
+  const targetContents = target.allItems
+    ? await target.allItems(targetVaultId)
+    : null
+  return new Set(
+    (targetContents?.notes ?? []).map((note) => note.name.trim().toLowerCase()),
+  )
+}
+
 /** Transfers each note on its own; with `skip`, a note named like one in the target stays out. */
 async function transferNoteBatch(
   batch: Batch,
   notes: readonly NoteSummary[],
+  existingNoteNames: Set<string>,
 ): Promise<void> {
   if (!batch.source.note) return
-  const targetContents = batch.target.allItems
-    ? await batch.target.allItems(batch.targetVaultId)
-    : null
-  const existingNoteNames = new Set(
-    (targetContents?.notes ?? []).map((note) => note.name.trim().toLowerCase()),
-  )
   for (const summary of notes) {
     try {
       await transferOneNote(batch, summary, existingNoteNames)
@@ -305,7 +313,14 @@ export async function batchTransferVault(
     ),
     result: { created: 0, updated: 0, skipped: 0, moved: 0, failed: 0 },
   }
+  // Read before any item is transferred: a read that fails afterwards would report the whole
+  // batch as failed although its logins are already in the target.
+  const existingNoteNames = await targetNoteNames(target, targetVaultId)
   await transferLoginBatch(batch, sourceContents.logins.filter(isSelected))
-  await transferNoteBatch(batch, sourceContents.notes.filter(isSelected))
+  await transferNoteBatch(
+    batch,
+    sourceContents.notes.filter(isSelected),
+    existingNoteNames,
+  )
   return batch.result
 }
