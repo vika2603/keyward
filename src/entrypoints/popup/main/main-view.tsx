@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from "react"
 import { callBackground } from "@/background/api"
+import { announce } from "@/components/keyward/announcer"
 import { BrandIcon, providerName } from "@/components/keyward/brand-icon"
 import { notifyError } from "@/components/keyward/notify"
 import { Separator } from "@/components/ui/separator"
@@ -74,14 +75,16 @@ export function MainView({
   )
 
   // The lists load again after a failed sync too, as some accounts may have synced.
-  const syncAll = () =>
-    runSync(async () => {
+  const syncAll = async () => {
+    const synced = await runSync(async () => {
       try {
         await callBackground("popup.syncAll", null)
       } finally {
         lists.load()
       }
     })
+    if (synced) announce(t("popup.main.synced"))
+  }
 
   const lockAll = async () => {
     try {

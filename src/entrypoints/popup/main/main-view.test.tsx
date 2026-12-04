@@ -263,6 +263,36 @@ describe("popup main view", () => {
     )
   })
 
+  it("keeps the focus on Sync while it runs and tells a screen reader it synced", async () => {
+    answerWith([vault("bw", "Personal", "ready", "First")])
+    const answerPage = background.answer
+    let finishSync = () => {}
+    background.answer = (type, payload) =>
+      type === "popup.syncAll"
+        ? new Promise((resolve) => {
+            finishSync = () => resolve(null)
+          })
+        : answerPage(type, payload)
+    render(
+      <>
+        <Popup place={newListPlace()} />
+        <Announcer />
+      </>,
+    )
+    const sync = await screen.findByRole("button", { name: "Sync vaults" })
+    const region = screen.getByRole("status")
+
+    sync.focus()
+    fireEvent.click(sync)
+    await waitFor(() => expect(sync.getAttribute("aria-busy")).toBe("true"))
+    expect(sync.matches(":disabled")).toBe(false)
+    expect(document.activeElement).toBe(sync)
+
+    finishSync()
+    await within(region).findByText("Synced.")
+    expect(document.activeElement).toBe(sync)
+  })
+
   it("offers Add once a vault is unlocked", async () => {
     answerWith([vault("bw", "Personal", "ready", "First")])
     render(<Popup place={newListPlace()} />)

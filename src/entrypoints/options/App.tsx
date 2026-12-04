@@ -6,6 +6,7 @@ import {
 } from "lucide-react"
 import { useEffect, useState } from "react"
 import keywardIcon from "@/assets/icon.svg"
+import { Announcer } from "@/components/keyward/announcer"
 import { useAppearance } from "@/components/keyward/appearance"
 import { useLanguage } from "@/components/keyward/language"
 import { Toaster } from "@/components/ui/toast"
@@ -61,6 +62,7 @@ export function App() {
     // Toasts sit above a dialog's backdrop.
     <Toaster closeLabel={t("common.close")} viewportClassName="z-[60]">
       {hash === "onboard" ? <OnboardPage /> : <Settings hash={hash} />}
+      <Announcer />
     </Toaster>
   )
 }

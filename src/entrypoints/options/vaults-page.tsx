@@ -1,6 +1,7 @@
 import { CheckIcon, PencilIcon, PlusIcon, RefreshCwIcon } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { callBackground } from "@/background/api"
+import { announce } from "@/components/keyward/announcer"
 import { BrandIcon, providerName } from "@/components/keyward/brand-icon"
 import { configuredVaults } from "@/components/keyward/configured-vaults"
 import { openConnectPasswords } from "@/components/keyward/connect-passwords"
@@ -113,6 +114,7 @@ export function VaultsPage() {
     try {
       await callBackground("bitwarden.sync", { accountId: account.id })
       showSynced(account.id)
+      announce(t("options.vaults.bitwarden.syncedNotice"))
     } catch (error) {
       notifyError(error)
     } finally {
@@ -216,6 +218,7 @@ export function VaultsPage() {
                 <Button
                   variant="ghost"
                   size="icon"
+                  className="data-disabled:pointer-events-none data-disabled:opacity-50"
                   aria-label={syncLabel}
                   title={
                     account.unlocked
@@ -223,6 +226,9 @@ export function VaultsPage() {
                       : t("options.vaults.bitwarden.syncLocked")
                   }
                   disabled={!account.unlocked || syncing !== null}
+                  // Focusable while it syncs, as a BusyButton is, but with its own icon turning.
+                  focusableWhenDisabled={syncing === account.id}
+                  aria-busy={syncing === account.id || undefined}
                   onClick={() => void syncNow(account)}
                 >
                   {justSynced ? (

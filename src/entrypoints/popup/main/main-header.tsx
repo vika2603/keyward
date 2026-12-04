@@ -85,14 +85,17 @@ export function MainHeader({
           <ShieldCheckIcon />
         </Button>
       )}
+      {/* Focusable while it syncs, as a BusyButton is, but with its own icon turning. */}
       {syncShown && (
         <Button
           variant="ghost"
           size="icon-sm"
-          className="text-muted-foreground hover:text-foreground"
+          className="text-muted-foreground hover:text-foreground data-disabled:pointer-events-none data-disabled:opacity-50"
           aria-label={t("popup.main.sync")}
           title={t("popup.main.sync")}
           disabled={syncing}
+          focusableWhenDisabled={syncing}
+          aria-busy={syncing || undefined}
           onClick={onSync}
         >
           <RefreshCwIcon className={cn(syncing && "animate-spin")} />
