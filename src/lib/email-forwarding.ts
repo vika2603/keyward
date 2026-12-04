@@ -216,8 +216,8 @@ async function createFastmail(config: ForwardingConfig): Promise<string> {
     },
   )
   const responses = jmap.methodResponses
-  const first = Array.isArray(responses) ? responses[0] : null
-  const result = Array.isArray(first) ? first[1] : null
+  const first: unknown = Array.isArray(responses) ? responses[0] : null
+  const result: unknown = Array.isArray(first) ? first[1] : null
   const created = recordAt(recordAt(result, "created"), "keyward-alias")
   return requireAlias(created?.email, "Fastmail")
 }
