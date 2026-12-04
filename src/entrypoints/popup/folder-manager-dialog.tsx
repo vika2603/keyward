@@ -5,7 +5,7 @@ import {
   Trash2Icon,
   XIcon,
 } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
 import { BusyButton } from "@/components/keyward/busy-button"
 import { nestedFolderChoices } from "@/components/keyward/folder-tree"
@@ -40,6 +40,16 @@ export function FolderManagerDialog({
   const [editingName, setEditingName] = useState("")
   const [creating, setCreating] = useState(false)
   const { busy, run } = useAction()
+  const nameRef = useRef<HTMLInputElement>(null)
+  const focusNameWhenDone = useRef(false)
+
+  // The name field is disabled while the folder is created, and the cleared name disables the
+  // create button, so either loses the focus; the field takes it back for the next name.
+  useEffect(() => {
+    if (busy || !focusNameWhenDone.current) return
+    focusNameWhenDone.current = false
+    nameRef.current?.focus()
+  }, [busy])
 
   const choices = nestedFolderChoices(folders)
 
@@ -57,6 +67,7 @@ export function FolderManagerDialog({
       try {
         await callBackground("popup.createFolder", { vaultId, name: trimmed })
         setNewName("")
+        focusNameWhenDone.current = true
       } finally {
         setCreating(false)
       }
@@ -99,6 +110,7 @@ export function FolderManagerDialog({
           }}
         >
           <Input
+            ref={nameRef}
             value={newName}
             onChange={(event) => setNewName(event.target.value)}
             placeholder={t("popup.folders.newPlaceholder")}
