@@ -3,7 +3,7 @@ import { callBackground } from "@/background/api"
 import { BusyButton } from "@/components/keyward/busy-button"
 import { FormField } from "@/components/keyward/form-field"
 import { FADE_IN } from "@/components/keyward/loading"
-import { notifyError } from "@/components/keyward/notify"
+import { notify, notifyError } from "@/components/keyward/notify"
 import { VaultSelect } from "@/components/keyward/vault-select"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -111,6 +111,7 @@ export function NoteForm({
         })
       } else if (vaultId) {
         await callBackground("popup.saveNote", { vaultId, note: form })
+        notify(t("popup.add.saved", { name: form.name }), "success")
       }
       await saveNoteDraft(draftKey, null)
       onDone()

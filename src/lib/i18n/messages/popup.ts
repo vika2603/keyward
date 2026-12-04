@@ -170,6 +170,7 @@ export const en = {
   "popup.add.noTarget": "No unlocked vault can save this login.",
   "popup.add.confirmOnMac": "Confirm saving in the window on your Mac.",
   "popup.add.save": "Save",
+  "popup.add.saved": "Saved {name}.",
   "popup.add.openNewPasswordSheet": "Create in the Passwords app",
   "popup.add.appleNeedsPassword":
     "Passwords saves a login from here only with a password.",
@@ -512,6 +513,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "popup.add.noTarget": "没有已解锁的密码库能保存这个登录。",
   "popup.add.confirmOnMac": "在 Mac 弹出的窗口中确认保存。",
   "popup.add.save": "保存",
+  "popup.add.saved": "已保存 {name}。",
   "popup.add.openNewPasswordSheet": "在 Passwords App 中新建",
   "popup.add.appleNeedsPassword": "从这里保存到 Passwords 必须填写密码。",
   "popup.generator.title": "生成器",

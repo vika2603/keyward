@@ -12,6 +12,7 @@ import type { SaveTarget } from "@/background/api"
 import { Toaster } from "@/components/ui/toast"
 import { RequestError } from "@/lib/messaging"
 import { AddView } from "./add-view"
+import { NoteForm } from "./note-form"
 
 const background = vi.hoisted(() => ({
   target: null as SaveTarget | null,
@@ -78,6 +79,48 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe("adding a login", () => {
+  it("says which login it saved and goes back", async () => {
+    background.target = ACCOUNT
+    const onBack = vi.fn()
+    render(
+      <Toaster>
+        <AddView onBack={onBack} />
+      </Toaster>,
+    )
+    fireEvent.change(await screen.findByLabelText("Username"), {
+      target: { value: "alice" },
+    })
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "correct horse" },
+    })
+    await screen.findByText(ACCOUNT.label)
+
+    fireEvent.click(saveButton())
+
+    expect(await screen.findByText("Saved example.com.")).toBeTruthy()
+    expect(onBack).toHaveBeenCalledOnce()
+  })
+
+  it("says which secure note it saved", async () => {
+    const onDone = vi.fn()
+    render(
+      <Toaster>
+        <NoteForm
+          target={{ mode: "create", targets: [ACCOUNT] }}
+          onDone={onDone}
+        />
+      </Toaster>,
+    )
+    fireEvent.change(await screen.findByLabelText("Name"), {
+      target: { value: "Door code" },
+    })
+
+    fireEvent.click(saveButton())
+
+    expect(await screen.findByText("Saved Door code.")).toBeTruthy()
+    expect(onDone).toHaveBeenCalledOnce()
+  })
+
   it("follows what the chosen vault says it needs and keeps", async () => {
     await addUsernameOnly({
       ...ACCOUNT,

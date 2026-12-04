@@ -4,7 +4,11 @@ import { callBackground, type SaveTarget } from "@/background/api"
 import { BusyButton } from "@/components/keyward/busy-button"
 import { isUnsupportedRequest } from "@/components/keyward/errors"
 import { FormField } from "@/components/keyward/form-field"
-import { notifyError, requestOrNotify } from "@/components/keyward/notify"
+import {
+  notify,
+  notifyError,
+  requestOrNotify,
+} from "@/components/keyward/notify"
 import { PasswordStrengthMeter } from "@/components/keyward/password-strength-meter"
 import { SecretInput } from "@/components/keyward/secret-input"
 import { VaultSelect } from "@/components/keyward/vault-select"
@@ -297,6 +301,10 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
         attempt: saveAttempt,
       })
       await saveAddDraft(null)
+      // The vault names a login without a name of its own after its site's host.
+      const typedName = keepsDetails ? details.name.trim() : ""
+      const savedName = typedName || hostOfSavedUri(site) || site
+      notify(t("popup.add.saved", { name: savedName }), "success")
       onDone()
     })
   }
