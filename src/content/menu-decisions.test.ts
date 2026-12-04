@@ -6,6 +6,8 @@ import {
   inputEffect,
   type KeyedField,
   menuRequestOf,
+  type OpeningField,
+  opensMenuByItself,
   opensMenuOnKey,
   runsOwnSuggestions,
 } from "./menu-decisions"
@@ -87,6 +89,34 @@ describe("input into a field", () => {
     const emptied = typed({ filtersByTyping: false, hasValue: false })
     expect(inputEffect(emptied)).toBe("open")
     expect(inputEffect({ ...emptied, opensByItself: false })).toBe("none")
+  })
+})
+
+describe("opening the menu without a click on the icon", () => {
+  const FOCUSED: OpeningField = {
+    active: true,
+    menuTrigger: "focus",
+    filling: false,
+    tracked: true,
+    menuOpen: false,
+  }
+
+  it("opens for a tracked field when the menu opens on the focus", () => {
+    expect(opensMenuByItself(FOCUSED)).toBe(true)
+  })
+
+  it("leaves the menu to the icon with another trigger", () => {
+    expect(opensMenuByItself({ ...FOCUSED, menuTrigger: "click" })).toBe(false)
+    expect(opensMenuByItself({ ...FOCUSED, menuTrigger: "off" })).toBe(false)
+  })
+
+  it.each([
+    ["Keyward is off for the page", { active: false }],
+    ["a fill moves through the fields", { filling: true }],
+    ["the field is not tracked", { tracked: false }],
+    ["the menu is open or opening for the field", { menuOpen: true }],
+  ])("does not open while %s", (_case, change: Partial<OpeningField>) => {
+    expect(opensMenuByItself({ ...FOCUSED, ...change })).toBe(false)
   })
 })
 

@@ -22,6 +22,7 @@ import { FieldIcons } from "@/content/icons"
 import {
   inputEffect,
   menuRequestOf,
+  opensMenuByItself,
   opensMenuOnKey,
   runsOwnSuggestions,
 } from "@/content/menu-decisions"
@@ -170,14 +171,13 @@ export default defineContentScript({
     /** Whether the menu may open without a click on the icon, as the settings allow. */
     function opensByItself(field: HTMLInputElement): boolean {
       const { active, menuTrigger } = configuration.current
-      return (
-        active &&
-        menuTrigger === "focus" &&
-        !fills.filling &&
-        fields.has(field) &&
-        menu.openFor !== field &&
-        openingField !== field
-      )
+      return opensMenuByItself({
+        active,
+        menuTrigger,
+        filling: fills.filling,
+        tracked: fields.has(field),
+        menuOpen: menu.openFor === field || openingField === field,
+      })
     }
 
     /**

@@ -38,6 +38,34 @@ export function menuRequestOf(
   }
 }
 
+/** A field the menu may open for without a click on its icon. */
+export interface OpeningField {
+  /** Keyward is on for the page. */
+  active: boolean
+  menuTrigger: MenuTrigger
+  /** A fill is moving through the page's fields. */
+  filling: boolean
+  /** The field tracker tracks the field. */
+  tracked: boolean
+  /** A menu is open, or opening, for the field. */
+  menuOpen: boolean
+}
+
+/**
+ * Whether the menu opens for a field by itself, as on the focus, rather than from a click on the
+ * field's icon: the settings ask for it, no fill is moving through the fields, and the tracked
+ * field has no menu open or opening yet.
+ */
+export function opensMenuByItself(field: OpeningField): boolean {
+  return (
+    field.active &&
+    field.menuTrigger === "focus" &&
+    !field.filling &&
+    field.tracked &&
+    !field.menuOpen
+  )
+}
+
 /** What input into a field does to the in-page menu. */
 export type InputEffect = "filter" | "openFiltered" | "open" | "close" | "none"
 
