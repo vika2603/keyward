@@ -93,40 +93,38 @@ export function PasswordField({
   const waits = pending && !confirmsWithSystem
 
   return (
-    <>
-      <DetailRow
-        label={t("popup.detail.password")}
-        valueRef={valueRef}
-        actions={
-          <>
-            <IconButton
-              label={t("popup.security.checkBreach")}
-              disabled={waits || checkingBreach}
-              onClick={() => void checkBreach()}
-            >
-              <ShieldAlertIcon />
-            </IconButton>
-            <RevealButton
-              shown={revealed}
-              showLabel={t("popup.detail.showPassword")}
-              hideLabel={t("popup.detail.hidePassword")}
-              disabled={waits}
-              onClick={() => void toggle()}
-            />
-            <CopyButton
-              label={t("popup.copyPassword")}
-              disabled={waits}
-              copy={copyPassword}
-            />
-          </>
-        }
-      >
-        <PasswordValue
-          password={revealed ? password : null}
-          awaitingTouchId={pending && confirmsWithSystem}
-        />
-      </DetailRow>
-    </>
+    <DetailRow
+      label={t("popup.detail.password")}
+      valueRef={valueRef}
+      actions={
+        <>
+          <IconButton
+            label={t("popup.security.checkBreach")}
+            disabled={waits || checkingBreach}
+            onClick={() => void checkBreach()}
+          >
+            <ShieldAlertIcon />
+          </IconButton>
+          <RevealButton
+            shown={revealed}
+            showLabel={t("popup.detail.showPassword")}
+            hideLabel={t("popup.detail.hidePassword")}
+            disabled={waits}
+            onClick={() => void toggle()}
+          />
+          <CopyButton
+            label={t("popup.copyPassword")}
+            disabled={waits}
+            copy={copyPassword}
+          />
+        </>
+      }
+    >
+      <PasswordValue
+        password={revealed ? password : null}
+        awaitingTouchId={pending && confirmsWithSystem}
+      />
+    </DetailRow>
   )
 }
 

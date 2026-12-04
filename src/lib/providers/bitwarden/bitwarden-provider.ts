@@ -1165,7 +1165,7 @@ export class BitwardenProvider implements VaultProvider {
   ): Promise<{ passkeys: PasskeyOption[]; lockedVaults: VaultInfo[] }> {
     const allowSet =
       allowCredentials.length > 0
-        ? new Set(allowCredentials.map((cred) => cred.id))
+        ? new Set(allowCredentials.map((descriptor) => descriptor.id))
         : null
     const passkeys: PasskeyOption[] = []
     const lockedVaults: VaultInfo[] = []
@@ -1242,11 +1242,11 @@ export class BitwardenProvider implements VaultProvider {
     requireWithin(vaultId, within)
     const { vault, item, cipher } = await this.pageItem(vaultId, loginId, null)
     refuseReprompt(item)
-    const creds = decryptFido2Credentials(cipher, vault.keys)
-    const target = creds.find(
-      (cred) =>
-        cred.credentialId === credentialId ||
-        credentialIdBase64Url(cred.credentialId) === credentialId,
+    const storedCredentials = decryptFido2Credentials(cipher, vault.keys)
+    const target = storedCredentials.find(
+      (stored) =>
+        stored.credentialId === credentialId ||
+        credentialIdBase64Url(stored.credentialId) === credentialId,
     )
     if (!target) throw new VaultError("Passkey not found", "notFound")
     const { credential, nextCounter } = await assertPasskeyCredential(
@@ -1254,8 +1254,10 @@ export class BitwardenProvider implements VaultProvider {
       request,
     )
     if (nextCounter > 0 && isEditable(item, cipher)) {
-      const updated = creds.map((cred) =>
-        cred === target ? { ...cred, counter: String(nextCounter) } : cred,
+      const updated = storedCredentials.map((stored) =>
+        stored === target
+          ? { ...stored, counter: String(nextCounter) }
+          : stored,
       )
       await this.change(vaultId, vault.keys, cipher, {
         fido2Credentials: updated,

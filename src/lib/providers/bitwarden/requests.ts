@@ -161,8 +161,8 @@ export function newLoginRequest(
       totp: keys.encrypt(login.totp ?? "", key),
       ...(login.fido2Credentials?.length
         ? {
-            fido2Credentials: login.fido2Credentials.map((cred) =>
-              encryptFido2Credential(cred, keys, key),
+            fido2Credentials: login.fido2Credentials.map((credential) =>
+              encryptFido2Credential(credential, keys, key),
             ),
           }
         : {}),
@@ -400,8 +400,8 @@ export async function itemUpdateRequest(
       autofillOnPageLoad: valueAt(login, "AutofillOnPageLoad") ?? null,
       fido2Credentials:
         change.fido2Credentials !== undefined
-          ? change.fido2Credentials.map((cred) =>
-              encryptFido2Credential(cred, keys, key),
+          ? change.fido2Credentials.map((credential) =>
+              encryptFido2Credential(credential, keys, key),
             )
           : (valueAt(login, "Fido2Credentials") ?? null),
       uris: await urisRequest(valueAt(login, "Uris"), change.uris, keys, key),

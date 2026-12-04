@@ -77,10 +77,15 @@ export function OwnerAndCollectionsField({
   if (!groups.organizations.length) return null
   const ownerChoices = [
     { value: PERSONAL_OWNER, label: t("popup.main.filter.myVault") },
-    ...groups.organizations.map((org) => ({ value: org.id, label: org.name })),
+    ...groups.organizations.map((organization) => ({
+      value: organization.id,
+      label: organization.name,
+    })),
   ]
   const orgCollections = organizationId
-    ? groups.collections.filter((c) => c.organizationId === organizationId)
+    ? groups.collections.filter(
+        (collection) => collection.organizationId === organizationId,
+      )
     : []
 
   const toggleCollection = (id: string, checked: boolean) => {
@@ -96,15 +101,18 @@ export function OwnerAndCollectionsField({
         <Select
           value={organizationId ?? PERSONAL_OWNER}
           onValueChange={(next) => {
-            const nextOrg = next === PERSONAL_OWNER ? null : next
-            const defaultCollections = nextOrg
+            const nextOrganization = next === PERSONAL_OWNER ? null : next
+            const defaultCollections = nextOrganization
               ? groups.collections
-                  .filter((c) => c.organizationId === nextOrg)
+                  .filter(
+                    (collection) =>
+                      collection.organizationId === nextOrganization,
+                  )
                   .slice(0, 1)
-                  .map((c) => c.id)
+                  .map((collection) => collection.id)
               : []
             onChange({
-              organizationId: nextOrg,
+              organizationId: nextOrganization,
               collectionIds: defaultCollections,
             })
           }}

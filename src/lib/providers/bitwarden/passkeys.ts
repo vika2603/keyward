@@ -20,20 +20,24 @@ export function collectVaultPasskeys(
     if (item.reprompt) continue
     const cipher = cipherById.get(item.id)
     if (!cipher) continue
-    for (const cred of decryptFido2Credentials(cipher, vault.keys)) {
-      if (cred.rpId.trim().toLowerCase() !== normalizedRp) continue
-      if (allowSet && !allowSet.has(credentialIdBase64Url(cred.credentialId)))
+    for (const credential of decryptFido2Credentials(cipher, vault.keys)) {
+      if (credential.rpId.trim().toLowerCase() !== normalizedRp) continue
+      if (
+        allowSet &&
+        !allowSet.has(credentialIdBase64Url(credential.credentialId))
+      )
         continue
       options.push({
         vaultId: vaultInfo.id,
         vaultName: vaultInfo.label,
         loginId: item.id,
         itemName: item.name,
-        credentialId: cred.credentialId,
-        rpId: cred.rpId,
-        userName: cred.userName || item.username,
-        userDisplayName: cred.userDisplayName || cred.userName || item.name,
-        creationDate: cred.creationDate,
+        credentialId: credential.credentialId,
+        rpId: credential.rpId,
+        userName: credential.userName || item.username,
+        userDisplayName:
+          credential.userDisplayName || credential.userName || item.name,
+        creationDate: credential.creationDate,
       })
     }
   }
@@ -48,12 +52,14 @@ export function hasExcludedPasskey(
 ): boolean {
   if (!excludeCredentials.length) return false
   const normalizedRp = rpId.trim().toLowerCase()
-  const excluded = new Set(excludeCredentials.map((cred) => cred.id))
+  const excluded = new Set(
+    excludeCredentials.map((descriptor) => descriptor.id),
+  )
   for (const cipher of vault.ciphers) {
-    for (const cred of decryptFido2Credentials(cipher, vault.keys)) {
+    for (const credential of decryptFido2Credentials(cipher, vault.keys)) {
       if (
-        cred.rpId.trim().toLowerCase() === normalizedRp &&
-        excluded.has(credentialIdBase64Url(cred.credentialId))
+        credential.rpId.trim().toLowerCase() === normalizedRp &&
+        excluded.has(credentialIdBase64Url(credential.credentialId))
       ) {
         return true
       }

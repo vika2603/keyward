@@ -92,7 +92,6 @@ export interface VaultView extends VaultInfo {
   archived?: ArchivedItem[]
 }
 
-/** A site that asks for a login through the browser's sign-in dialog, with its logins. */
 /** A Bitwarden account that can keep the email forwarding settings. */
 export interface ForwardingAccount {
   id: string
@@ -114,6 +113,7 @@ export type ForwardingView =
       saved: SavedForwarding | null
     }
 
+/** A site that asks for a login through the browser's sign-in dialog, with its logins. */
 export interface HttpAuthView {
   /** The request the view shows, which answers name. */
   requestId: string
