@@ -231,15 +231,25 @@ describe("inline menu", () => {
       )
     })
 
-    it("gives the reason a vault failed to load", async () => {
-      showMenu({
-        vaults: [
-          { ...vault(["home", "cuiko", "home assistant"]), error: "Timed out" },
-        ],
-      })
+    it("gives the reason a vault failed to load in the user's words, never the error's own text", async () => {
+      const failed: VaultView = {
+        ...vault(["home", "cuiko", "home assistant"]),
+        error: "Failed to fetch",
+      }
+      showMenu({ vaults: [{ ...failed, errorCode: "network" }] })
       expect(
-        await screen.findByRole("group", { description: "Timed out" }),
+        await screen.findByRole("group", {
+          description: "Can't reach the server.",
+        }),
       ).toBeTruthy()
+      expect(document.body.innerHTML).not.toContain("Failed to fetch")
+      cleanup()
+
+      showMenu({ vaults: [{ ...failed, errorCode: "bitwarden.auth" }] })
+      expect(
+        await screen.findByRole("group", { description: "Couldn't load" }),
+      ).toBeTruthy()
+      expect(document.body.innerHTML).not.toContain("Failed to fetch")
     })
   })
 

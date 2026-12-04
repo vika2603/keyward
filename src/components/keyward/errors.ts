@@ -112,6 +112,24 @@ export function codeMessage(code: string): string | null {
 }
 
 /**
+ * Codes a vault's listing fails with whose message says why the vault did not load. Other codes,
+ * such as a sync's authentication reply, have messages meant for a form or quote the server.
+ */
+const LOAD_FAILURE_CODES: ReadonlySet<string> = new Set<ErrorCode>([
+  "network",
+  "apple.unavailable",
+  "apple.query",
+  "bitwarden.signedOut",
+  "bitwarden.noData",
+])
+
+/** Why a vault did not load, translated; null when its error has no code that says so. */
+export function loadFailureMessage(code: string | undefined): string | null {
+  if (code === undefined || !LOAD_FAILURE_CODES.has(code)) return null
+  return codeMessage(code)
+}
+
+/**
  * The code of an error from the background or of a VaultError thrown in the view; null for any
  * other error.
  */

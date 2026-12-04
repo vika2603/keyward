@@ -2,6 +2,7 @@ import { ChevronRightIcon, TimerIcon } from "lucide-react"
 import type { FieldKind, VaultView } from "@/background/api"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
 import { connectTexts } from "@/components/keyward/connect-texts"
+import { loadFailureMessage } from "@/components/keyward/errors"
 import { LoginLabel } from "@/components/keyward/login-label"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { t } from "@/lib/i18n"
@@ -50,6 +51,9 @@ export function VaultSection({
   }
   if (vault.status !== "ready" || vault.error) {
     const errorId = `${headingId}-error`
+    const failure = loadFailureMessage(vault.errorCode)
+    // Without a code that says why, the state shown, such as "Couldn't load", describes the error.
+    const stateDescribesError = Boolean(vault.error) && failure === null
     return (
       <fieldset
         aria-labelledby={headingId}
@@ -57,14 +61,14 @@ export function VaultSection({
         className="flex min-w-0 items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-muted-foreground first:pt-2"
       >
         <VaultHeading vault={vault} id={headingId} className="min-w-0 flex-1" />
-        <span className="py-1.5" title={vault.error}>
+        <span id={stateDescribesError ? errorId : undefined} className="py-1.5">
           {vault.status === "ready"
             ? t("vault.failed")
             : t("vault.unavailable")}
         </span>
-        {vault.error && (
+        {vault.error && failure !== null && (
           <span id={errorId} className="sr-only">
-            {vault.error}
+            {failure}
           </span>
         )}
       </fieldset>

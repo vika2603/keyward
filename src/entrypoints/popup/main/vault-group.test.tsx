@@ -58,7 +58,7 @@ describe("a vault that failed to load", () => {
     for (const vault of vaults) {
       renderGroup(vault)
       expect(screen.getByText("Couldn't load")).toBeTruthy()
-      expect(document.body.textContent).not.toContain("Failed to fetch")
+      expect(document.body.innerHTML).not.toContain("Failed to fetch")
       cleanup()
     }
   })
