@@ -201,6 +201,26 @@ describe("save prompt", () => {
     })
   })
 
+  it("shows the unlock running on its button and keeps the master password as typed meanwhile", async () => {
+    const state = promptStateOf({
+      mode: "locked",
+      lockedVaults: [LOCKED_BITWARDEN],
+    })
+    overlay.answer = (type) => {
+      if (type === "prompt.state") return state
+      if (type === "prompt.unlockAndSave") return new Promise(() => {})
+      return null
+    }
+    render(<App />)
+    const master = await screen.findByLabelText("Master password")
+    const unlock = screen.getByRole("button", { name: "Unlock and save" })
+    expect(unlock.getAttribute("aria-busy")).toBeNull()
+    fireEvent.change(master, { target: { value: "master secret" } })
+    fireEvent.click(unlock)
+    await waitFor(() => expect(unlock.getAttribute("aria-busy")).toBe("true"))
+    expect(master).toHaveProperty("readOnly", true)
+  })
+
   it("unlocks the chosen Bitwarden vault with its master password and saves", async () => {
     showPrompt({ mode: "locked", lockedVaults: [LOCKED_BITWARDEN] })
     const master = await screen.findByLabelText("Master password")

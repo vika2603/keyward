@@ -171,11 +171,11 @@ export function App() {
     }
   }
 
-  const canSubmit =
-    !busy &&
+  const readyToSubmit =
     Boolean(password) &&
     selection.hasSelection &&
     (!lockedBitwarden || Boolean(masterPassword))
+  const canSubmit = !busy && readyToSubmit
 
   return (
     <div className="p-2" role="dialog" aria-labelledby={titleId}>
@@ -264,7 +264,7 @@ export function App() {
             )}
             <PromptActions
               submitLabel={submitLabelOf(selection)}
-              canSubmit={canSubmit}
+              readyToSubmit={readyToSubmit}
               busy={busy}
               onNever={guarded(
                 () => void callOverlay("prompt.never", {}).catch(() => {}),

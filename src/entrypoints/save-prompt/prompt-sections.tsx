@@ -3,6 +3,7 @@ import { useId } from "react"
 import type { PromptState } from "@/background/api"
 import { AnnounceOnce } from "@/components/keyward/announcer"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
+import { BusyButton } from "@/components/keyward/busy-button"
 import { nestedFolderChoices } from "@/components/keyward/folder-tree"
 import { FormField } from "@/components/keyward/form-field"
 import { SecretInput } from "@/components/keyward/secret-input"
@@ -232,6 +233,8 @@ export function LockedVaultUnlock({
           <SecretInput
             id={masterId}
             value={masterPassword}
+            // Read-only rather than disabled: a disabled field drops the focus of a user who submitted from it.
+            readOnly={disabled}
             onChange={(event) => onMasterPasswordChange(event.target.value)}
           />
         </FormField>
@@ -369,12 +372,13 @@ export function FolderField({
 /** "Never for this site" and the button that saves, updates or unlocks. */
 export function PromptActions({
   submitLabel,
-  canSubmit,
+  readyToSubmit,
   busy,
   onNever,
 }: {
   submitLabel: string
-  canSubmit: boolean
+  /** Whether the prompt holds all it needs to submit, whether or not a submit is running. */
+  readyToSubmit: boolean
   busy: boolean
   onNever: () => void
 }) {
@@ -390,9 +394,14 @@ export function PromptActions({
       >
         {t("overlay.prompt.never")}
       </Button>
-      <Button type="submit" className="ml-auto" disabled={!canSubmit}>
+      <BusyButton
+        type="submit"
+        className="ml-auto"
+        busy={busy}
+        disabled={!readyToSubmit}
+      >
         {submitLabel}
-      </Button>
+      </BusyButton>
     </div>
   )
 }
