@@ -1,5 +1,5 @@
 import { CheckIcon, ChevronRightIcon, CopyIcon } from "lucide-react"
-import { type ReactNode, useEffect, useState } from "react"
+import { Fragment, type ReactNode, useEffect, useState } from "react"
 import { callBackground } from "@/background/api"
 import { Button } from "@/components/ui/button"
 import {
@@ -111,8 +111,15 @@ export function CommandBox({ command }: { command: string }) {
 
   return (
     <div className="flex items-start gap-2 rounded-lg border border-border/60 bg-muted/70 py-1.5 pr-1.5 pl-3">
-      <code className="min-w-0 flex-1 py-1 font-mono text-xs leading-5 break-all select-all">
-        {command}
+      {/* Lines end after a slash of the address where they can, not inside a path segment. */}
+      <code className="min-w-0 flex-1 py-1 font-mono text-xs leading-5 [overflow-wrap:anywhere] select-all">
+        {command.split(/(?<=\/)/).map((part, index) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: parts repeat; their position is their identity.
+          <Fragment key={index}>
+            {index > 0 && <wbr />}
+            {part}
+          </Fragment>
+        ))}
       </code>
       <Button
         variant="ghost"
