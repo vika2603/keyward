@@ -43,6 +43,7 @@ function failedView(vault: VaultInfo, error: unknown): VaultView {
     ...vault,
     logins: [],
     error: error instanceof Error ? error.message : String(error),
+    ...(error instanceof VaultError ? { errorCode: error.code } : {}),
   }
 }
 

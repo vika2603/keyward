@@ -3,6 +3,7 @@ import type {
   ForwardingSettings,
   SavedForwarding,
 } from "@/lib/email-forwarding"
+import type { ErrorCode } from "@/lib/error-codes"
 import type { GeneratorKind } from "@/lib/generator"
 import type { Language } from "@/lib/i18n/language"
 import { sendRequest } from "@/lib/messaging"
@@ -82,6 +83,11 @@ export type {
 
 export interface VaultView extends VaultInfo {
   logins: LoginSummary[]
+  /**
+   * The code of the error that kept a ready vault from listing, next to `error`; left out for an
+   * error without one, and by an older background.
+   */
+  errorCode?: ErrorCode
   /** A vault that is not open keeps logins for the page, as far as it can tell. */
   keepsPageLogins?: boolean
   /** Secure notes, listed only in search results and the whole vault. */

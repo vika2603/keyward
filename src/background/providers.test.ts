@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { vaultIdOf } from "@/lib/providers/bitwarden/vault-id"
-import type {
-  LoginSummary,
-  VaultInfo,
-  VaultProvider,
+import {
+  type LoginSummary,
+  VaultError,
+  type VaultInfo,
+  type VaultProvider,
 } from "@/lib/providers/types"
 import { Providers } from "./providers"
 
@@ -46,6 +47,31 @@ describe("Providers.allItems", () => {
     const [view] = await providers.allItems()
     expect(view?.error).toBeUndefined()
     expect(view?.logins.map((login) => login.id)).toEqual(["item-1"])
+  })
+
+  it("gives the code of the error a vault failed to list with, when the error has one", async () => {
+    const failing = (error: Error) =>
+      new Providers([
+        {
+          ownsVault: (vaultId: string) => vaultId === VAULT.id,
+          vaults: async () => [VAULT],
+          allItems: async () => {
+            throw error
+          },
+        },
+      ] as unknown as VaultProvider[])
+
+    const [offline] = await failing(
+      new VaultError("Failed to fetch", "network"),
+    ).allItems()
+    expect(offline).toMatchObject({
+      status: "ready",
+      error: "Failed to fetch",
+      errorCode: "network",
+    })
+    const [broken] = await failing(new TypeError("x is undefined")).allItems()
+    expect(broken?.error).toBe("x is undefined")
+    expect(broken).not.toHaveProperty("errorCode")
   })
 })
 

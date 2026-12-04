@@ -79,10 +79,19 @@ export function errorMessage(error: unknown): string | null {
   const text = error instanceof Error ? error.message : String(error)
   if (code === null) return t("error.other", { message: text })
   if (SILENT_CODES.has(code)) return null
-  if (isMessagedCode(code)) return t(MESSAGES[code])
+  const translated = codeMessage(code)
+  if (translated !== null) return translated
   if (code === "bitwarden.api")
     return t("error.bitwarden.api", { message: text })
   return t("error.other", { message: text })
+}
+
+/**
+ * The translated message of an error code; null for a code without one of its own, such as one
+ * whose message quotes the error's text.
+ */
+export function codeMessage(code: string): string | null {
+  return isMessagedCode(code) ? t(MESSAGES[code]) : null
 }
 
 /**

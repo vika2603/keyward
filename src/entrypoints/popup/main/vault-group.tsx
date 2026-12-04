@@ -2,6 +2,7 @@ import { ExternalLinkIcon, LockIcon } from "lucide-react"
 import { type RefObject, useMemo } from "react"
 import { callBackground, type VaultView } from "@/background/api"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
+import { codeMessage } from "@/components/keyward/errors"
 import { notifyError } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
 import {
@@ -9,11 +10,31 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible"
+import type { ErrorCode } from "@/lib/error-codes"
 import { t } from "@/lib/i18n"
 import type { LoginSummary, NoteSummary } from "@/lib/providers/types"
 import type { Settings } from "@/lib/settings"
 import { rowsOfVault, VirtualRows } from "./all-items"
 import { FoldToggle } from "./fold-toggle"
+
+/**
+ * Codes a vault's listing fails with whose message says why the vault did not load. Other codes,
+ * such as a sync's authentication reply, have messages meant for a form or quote the server.
+ */
+const LOAD_FAILURE_CODES: ReadonlySet<string> = new Set<ErrorCode>([
+  "network",
+  "apple.unavailable",
+  "apple.query",
+  "bitwarden.signedOut",
+  "bitwarden.noData",
+])
+
+/** Why a ready vault did not load, translated; null when its error has no code that says so. */
+function loadFailureText(vault: VaultView): string | null {
+  const code = vault.errorCode
+  if (code === undefined || !LOAD_FAILURE_CODES.has(code)) return null
+  return codeMessage(code)
+}
 
 /** One vault's logins for the site or the search, under the vault's name and buttons. */
 export function VaultGroup({
@@ -63,17 +84,26 @@ export function VaultGroup({
   }
 
   if (vault.status !== "ready" || vault.error) {
+    const failure = loadFailureText(vault)
     return (
       <section>
-        <h2 className="flex items-center gap-1.5 px-3 pt-1.5 pb-0.5 text-xs font-medium text-muted-foreground">
+        <h2 className="flex min-h-9 items-center gap-1.5 px-3 pt-1.5 pb-0.5 text-xs font-medium text-muted-foreground">
           <BrandIcon kind={vault.kind} className="size-3.5" />
           <span className="min-w-0 flex-1 truncate">{vaultLabel(vault)}</span>
-          <span className="py-1.5" title={vault.error}>
-            {vault.status === "ready"
-              ? t("vault.failed")
-              : t("vault.unavailable")}
-          </span>
+          {failure === null && (
+            <span className="py-1.5" title={vault.error}>
+              {vault.status === "ready"
+                ? t("vault.failed")
+                : t("vault.unavailable")}
+            </span>
+          )}
         </h2>
+        {/* Lined up with the name: past the padding, the icon (size-3.5) and the gap (1.5). */}
+        {failure !== null && (
+          <p className="truncate pr-3 pb-1.5 pl-8 text-xs text-muted-foreground">
+            {failure}
+          </p>
+        )}
       </section>
     )
   }
