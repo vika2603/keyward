@@ -159,6 +159,8 @@ export class VaultCache {
   >()
   /** How many one-item changes each account stored, so a sync can tell one landed during it. */
   private readonly itemChanges = new Map<string, number>()
+  /** The stored version a passive read of each account last left encrypted. */
+  private readonly passiveReadVersions = new Map<string, string>()
 
   constructor(
     private readonly sessions: AccountSessions,
@@ -169,6 +171,7 @@ export class VaultCache {
 
   forget(accountId: string): void {
     this.decrypted.delete(accountId)
+    this.passiveReadVersions.delete(accountId)
   }
 
   /** Fetches the account's items; one sync runs per account at a time. */
@@ -331,8 +334,10 @@ export class VaultCache {
    * The account's listed logins whose saved addresses `matcherFor` accepts; it is given the
    * vault's equivalent domains. With no current vault in memory, as in a worker that just
    * started, only addresses are decrypted until a login matches, and the whole vault is decrypted
-   * once the answer is out, unless the read is `passive`: such reads, as the toolbar's, come
-   * without the user asking for the account. Partly decrypted logins never enter the cache.
+   * once the answer is out. A `passive` read, as the toolbar's, comes without the user asking for
+   * the account, so the first one of a stored version leaves the vault encrypted; a second one
+   * decrypts it, since a worker kept busy by page loads would otherwise read and decrypt every
+   * address at each load. Partly decrypted logins never enter the cache.
    */
   async matchingLogins(
     accountId: string,
@@ -353,8 +358,12 @@ export class VaultCache {
         return false
       }
     })
-    // A timer rather than a promise, so the answer is sent before the vault is decrypted.
-    if (!passive) {
+    const isFirstPassiveRead =
+      passive && this.passiveReadVersions.get(accountId) !== stored.version
+    if (isFirstPassiveRead) {
+      this.passiveReadVersions.set(accountId, stored.version)
+    } else {
+      // A timer rather than a promise, so the answer is sent before the vault is decrypted.
       setTimeout(() => {
         void this.decryptStored(accountId, opened).catch(() => {})
       })

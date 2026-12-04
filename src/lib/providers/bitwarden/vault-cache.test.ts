@@ -508,4 +508,25 @@ describe("VaultCache answering a page with no decrypted vault in memory", () => 
     await provider.allItems(vaultId)
     expect(cold.decrypted()).toBe(decryptedForAnswer + decryptedForVault)
   })
+
+  it("decrypts the rest of the vault once a second passive read asks for the same data", async () => {
+    const { vaultId, decryptedForVault } = await seedSites()
+    const cold = countingCrypto()
+    const provider = new BitwardenProvider(async () => cold.vaultCrypto)
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+
+    for (const page of ["https://site-3.test/", "https://site-7.test/"]) {
+      await provider.logins(vaultId, new URL(page), { passive: true })
+      await vi.runAllTimersAsync()
+    }
+    vi.useRealTimers()
+
+    const decryptedForReads = cold.decrypted()
+    await provider.logins(vaultId, new URL("https://site-9.test/"), {
+      passive: true,
+    })
+    await provider.allItems(vaultId)
+    expect(cold.decrypted()).toBe(decryptedForReads)
+    expect(decryptedForReads).toBeGreaterThan(decryptedForVault)
+  })
 })
