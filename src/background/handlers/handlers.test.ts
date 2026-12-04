@@ -256,9 +256,27 @@ describe("request checks", () => {
     expect(calls.save).toHaveBeenCalledWith(
       accountVault.id,
       expect.objectContaining({ username: "someone", password: "" }),
+      undefined,
     )
     await expect(save("  ")).rejects.toMatchObject({ code: "invalidInput" })
     expect(calls.save).toHaveBeenCalledOnce()
+  })
+
+  it("hands the vault the attempt a form's Save names, so a repeated Save can find an earlier copy", async () => {
+    const { providers, calls } = fakeProviders([{ info: accountVault }])
+    const payload = {
+      vaultId: accountVault.id,
+      site: "https://example.com/",
+      username: "someone",
+      password: "secret",
+      attempt: "form-1",
+    }
+    await request("popup.saveLogin", payload, popup, providers)
+    expect(calls.save).toHaveBeenCalledWith(
+      accountVault.id,
+      expect.objectContaining({ username: "someone" }),
+      "form-1",
+    )
   })
 
   it("offers to save a submitted login with a password as long as a vault keeps, and saves it", async () => {
@@ -300,6 +318,7 @@ describe("request checks", () => {
     expect(calls.save).toHaveBeenCalledWith(
       accountVault.id,
       expect.objectContaining({ password }),
+      expect.any(String),
     )
   })
 

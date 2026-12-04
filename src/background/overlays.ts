@@ -109,6 +109,8 @@ export interface PromptSession extends OverlayBase {
   updates?: { vaultId: string; loginId: string }[]
   /** For saves: vaults that saved the login before a save to another vault failed. */
   savedVaultIds?: string[]
+  /** Names the session's one attempt to store its login, through every retry and every vault. */
+  saveAttempt?: string
   /** Set when the user triggered unlock from a locked prompt to auto-save once ready. */
   pendingAutoSave?: {
     vaultId: string

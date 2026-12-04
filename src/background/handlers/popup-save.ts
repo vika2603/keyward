@@ -48,7 +48,14 @@ export function popupSaveHandlers(providers: Providers) {
     },
     "popup.saveLogin": {
       allow: popupOnly,
-      handle: async ({ vaultId, site, username, password, details }) => {
+      handle: async ({
+        vaultId,
+        site,
+        username,
+        password,
+        details,
+        attempt,
+      }) => {
         const url = siteInput(site)
         if (!url) throw new VaultError("Not a web address", "invalidSite")
         const checkedUsername = requireText(username, "username").trim()
@@ -67,12 +74,16 @@ export function popupSaveHandlers(providers: Providers) {
             "unknownVault",
           )
         }
-        await vault.provider.save(vault.vaultId, {
-          url,
-          username: checkedUsername,
-          password: checkedPassword,
-          details: newLoginDetailsInput(details),
-        })
+        await vault.provider.save(
+          vault.vaultId,
+          {
+            url,
+            username: checkedUsername,
+            password: checkedPassword,
+            details: newLoginDetailsInput(details),
+          },
+          optionalText(attempt, "attempt") ?? undefined,
+        )
         return null
       },
     },

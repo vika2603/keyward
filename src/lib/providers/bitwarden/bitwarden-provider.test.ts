@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import {
   accountIdOf,
@@ -289,6 +297,125 @@ describe("save", () => {
       }),
     ).rejects.toMatchObject({ code: "notFound" })
     expect(writes()).toEqual([])
+  })
+})
+
+describe("a save whose outcome the reply does not tell", () => {
+  const login = {
+    url: new URL("https://new.example.com/signup"),
+    username: "newcomer",
+    password: "{{SECRET_5dcfwpk5}}",
+  }
+  const fields = {
+    name: "new.example.com",
+    username: login.username,
+    password: login.password,
+    uri: "https://new.example.com",
+  }
+
+  /**
+   * A server whose create requests store the login and then answer as `answerCreate` says: with
+   * the stored item, by dropping the connection, or never. One that drops the connection before
+   * storing stands for a request that never reached the server.
+   */
+  function server(
+    answerCreate: (attempt: number) => "stored" | "lost" | "cut" | "unsent",
+  ) {
+    const state = { ciphers: [...ciphers], creates: 0 }
+    // A request still waiting when the test ends fails, as its connection would.
+    const pending = Promise.withResolvers<never>()
+    pending.promise.catch(() => {})
+    onTestFinished(() => pending.reject(new TypeError("Failed to fetch")))
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit = {}) => {
+        const isCreate = init.method === "POST" && url.endsWith("/api/ciphers")
+        if (!isCreate) {
+          const sync = { Profile: {}, Ciphers: state.ciphers }
+          return Response.json(url.includes("/sync") ? sync : {})
+        }
+        state.creates++
+        const answer = answerCreate(state.creates)
+        if (answer === "unsent") throw new TypeError("Failed to fetch")
+        const created = cipher(`created-${state.creates}`, fields)
+        state.ciphers.push(created)
+        if (answer === "lost") throw new TypeError("Failed to fetch")
+        if (answer === "cut") return pending.promise
+        return Response.json(created)
+      }),
+    )
+    const copies = () =>
+      state.ciphers.filter((saved) => dec(saved.Login.Username) === "newcomer")
+    return { state, copies }
+  }
+
+  it("counts as saved once a sync shows the login the lost reply was for", async () => {
+    const { state, copies } = server((attempt) =>
+      attempt === 1 ? "lost" : "stored",
+    )
+    await provider().save(VAULT, login, "attempt-1")
+    expect(state.creates).toBe(1)
+    expect(copies()).toHaveLength(1)
+    const listed = await provider().logins(VAULT, login.url)
+    expect(listed.map((each) => each.id)).toContain("created-1")
+  })
+
+  it("stores no second copy on a retry after a try the stopped service worker cut short", async () => {
+    const { state, copies } = server((attempt) =>
+      attempt === 1 ? "cut" : "stored",
+    )
+    // The first try's request reaches the server, and the service worker running it stops.
+    void provider()
+      .save(VAULT, login, "attempt-1")
+      .catch(() => {})
+    await vi.waitFor(() => expect(state.creates).toBe(1))
+
+    await provider().save(VAULT, login, "attempt-1")
+    expect(state.creates).toBe(1)
+    expect(copies()).toHaveLength(1)
+  })
+
+  it("stores the login on a retry after a request that never reached the server", async () => {
+    const { state, copies } = server((attempt) =>
+      attempt === 1 ? "unsent" : "stored",
+    )
+    await expect(
+      provider().save(VAULT, login, "attempt-1"),
+    ).rejects.toMatchObject({ code: "network" })
+    await provider().save(VAULT, login, "attempt-1")
+    expect(state.creates).toBe(2)
+    expect(copies()).toHaveLength(1)
+  })
+
+  it("counts a password change as made once a sync shows it, though its reply was lost", async () => {
+    const changed = cipher("item-1", {
+      name: "Example Mail",
+      username: "someone@example.com",
+      password: "changed-password",
+      uri: "https://example.com",
+    })
+    let changes = 0
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit = {}) => {
+        if (init.method === "PUT") {
+          changes++
+          throw new TypeError("Failed to fetch")
+        }
+        const current = changes > 0 ? [changed, ...ciphers.slice(1)] : ciphers
+        const sync = { Profile: {}, Ciphers: current }
+        return Response.json(url.includes("/sync") ? sync : {})
+      }),
+    )
+    const page = new URL("https://example.com/login")
+    await expect(
+      provider().update(VAULT, "item-1", {
+        url: page,
+        username: "someone@example.com",
+        password: "changed-password",
+      }),
+    ).resolves.toBe("item-1")
+    expect(changes).toBe(1)
   })
 })
 

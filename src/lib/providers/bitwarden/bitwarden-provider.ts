@@ -52,7 +52,7 @@ import {
   saveSecret,
   updateAccount,
 } from "./account-store"
-import { type BitwardenApi, valueAt } from "./api"
+import { type BitwardenApi, NetworkError, valueAt } from "./api"
 import {
   type CrossVaultConflict,
   type CrossVaultConflictEntry,
@@ -113,6 +113,7 @@ import {
   newLoginRequest,
   newNoteRequest,
 } from "./requests"
+import { createUnlessStored } from "./save-attempts"
 import { type CustomEndpoints, webVaultUrl } from "./server"
 import {
   type PasskeyChallenge,
@@ -160,6 +161,14 @@ interface WriteAccess {
 function requireWithin(vaultId: string, within: readonly VaultInfo[]): void {
   if (!within.some((vault) => vault.id === vaultId))
     throw new VaultError("The vault does not serve this site", "unknownVault")
+}
+
+/** Whether the vault's item with this ID has this password. */
+function hasPassword(vault: Vault, itemId: string, password: string): boolean {
+  const cipher = vault.ciphers.find((saved) => valueAt(saved, "Id") === itemId)
+  return (
+    cipher !== undefined && decryptPassword(cipher, vault.keys) === password
+  )
 }
 
 /** An account keeps every field of a login, its passkeys too, and any number of logins per site. */
@@ -1056,7 +1065,11 @@ export class BitwardenProvider implements VaultProvider {
     )
   }
 
-  async save(vaultId: string, login: NewLogin): Promise<void> {
+  async save(
+    vaultId: string,
+    login: NewLogin,
+    attempt?: string,
+  ): Promise<void> {
     const { keys, groups } = await this.vaultOf(vaultId)
     const details = login.details
     const totp = details?.totp.trim() ?? ""
@@ -1066,34 +1079,64 @@ export class BitwardenProvider implements VaultProvider {
     const collectionIds = organizationId
       ? checkedCollections(groups, organizationId, details?.collectionIds ?? [])
       : []
-    await this.write(vaultId, async ({ api, accessToken, account }) =>
-      savedItem(
-        await createOwnedCipher(
-          api,
-          accessToken,
-          newLoginRequest(
-            {
-              name: details?.name.trim() || login.url.hostname,
-              username: login.username,
-              password: login.password,
-              uri: login.url.origin,
-              uris: details?.uris,
-              notes: details?.notes,
-              totp,
-              customFields: details?.customFields,
-              folderId,
-              reprompt: details?.reprompt,
-              organizationId,
-              fido2Credentials: details?.fido2Credentials,
-            },
-            keys,
-            account.userId,
+    const copies = {
+      current: () => this.storedCopies(vaultId, login),
+      afterSync: async () => {
+        await this.syncAgain(vaultId)
+        return this.storedCopies(vaultId, login)
+      },
+    }
+    const create = () =>
+      this.write(vaultId, async ({ api, accessToken, account }) =>
+        savedItem(
+          await createOwnedCipher(
+            api,
+            accessToken,
+            newLoginRequest(
+              {
+                name: details?.name.trim() || login.url.hostname,
+                username: login.username,
+                password: login.password,
+                uri: login.url.origin,
+                uris: details?.uris,
+                notes: details?.notes,
+                totp,
+                customFields: details?.customFields,
+                folderId,
+                reprompt: details?.reprompt,
+                organizationId,
+                fido2Credentials: details?.fido2Credentials,
+              },
+              keys,
+              account.userId,
+            ),
+            organizationId,
+            collectionIds,
           ),
-          organizationId,
-          collectionIds,
         ),
-      ),
-    )
+      )
+    if (attempt === undefined) await create()
+    else await createUnlessStored(vaultId, attempt, copies, create)
+  }
+
+  /** IDs of the vault's logins for the login's site with its username and password. */
+  private async storedCopies(
+    vaultId: string,
+    login: NewLogin,
+  ): Promise<string[]> {
+    const { vault, items } = await this.matching(vaultId, login.url)
+    return items
+      .filter(
+        (item) =>
+          item.username === login.username &&
+          hasPassword(vault, item.id, login.password),
+      )
+      .map((item) => item.id)
+  }
+
+  /** Brings the account's stored items up to date with the server. */
+  private async syncAgain(vaultId: string): Promise<void> {
+    await this.cache.refreshIfChanged(accountIdOfVault(vaultId))
   }
 
   async update(
@@ -1106,8 +1149,36 @@ export class BitwardenProvider implements VaultProvider {
     const changes: ItemChange = { password: login.password }
     if (login.username && login.username !== item.username)
       changes.username = login.username
-    await this.change(vaultId, vault.keys, cipher, changes)
+    const username = changes.username ?? item.username
+    try {
+      await this.change(vaultId, vault.keys, cipher, changes)
+    } catch (error) {
+      // The server may have made the change and lost its reply on the way.
+      const outcomeUnknown = error instanceof NetworkError
+      const changedAnyway =
+        outcomeUnknown &&
+        (await this.changedOnServer(
+          vaultId,
+          loginId,
+          username,
+          login.password,
+        ).catch(() => false))
+      if (!changedAnyway) throw error
+    }
     return loginId
+  }
+
+  /** Whether the vault, synced again, has the login with this username and password. */
+  private async changedOnServer(
+    vaultId: string,
+    loginId: string,
+    username: string,
+    password: string,
+  ): Promise<boolean> {
+    await this.syncAgain(vaultId)
+    const synced = await this.vaultOf(vaultId)
+    const item = synced.items.find((candidate) => candidate.id === loginId)
+    return item?.username === username && hasPassword(synced, loginId, password)
   }
 
   /**

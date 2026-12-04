@@ -460,7 +460,13 @@ export interface VaultProvider {
   canSave(url: URL): boolean
   /** Whether the user told the provider never to save logins for the page's site; a save prompt leaves it out. */
   refusesSaving?(vaultId: string, page: URL): Promise<boolean>
-  save(vaultId: string, login: NewLogin): Promise<void>
+  /**
+   * Stores a new login. `attempt` names one attempt to store it that may take several tries, such
+   * as a prompt's or a form's Save pressed again after a failure: a provider that can tell whether
+   * an earlier try stored the login without a result, as when the reply was lost, stores no second
+   * copy.
+   */
+  save(vaultId: string, login: NewLogin, attempt?: string): Promise<void>
   /** Changes a login's password, and its username when given; resolves to its ID afterwards. */
   update(vaultId: string, loginId: string, login: NewLogin): Promise<string>
   findExisting(

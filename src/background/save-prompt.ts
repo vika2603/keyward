@@ -149,6 +149,7 @@ async function openPromptSession(
     update: offer.update,
     updates: offer.updates,
     pendingAutoSave: null,
+    saveAttempt: crypto.randomUUID(),
     createdAt: Date.now(),
   })
   await showPrompt(tabId)
@@ -481,7 +482,9 @@ async function saveFromPrompt(
             },
           }
         : login
-      await providers.providerOf(vaultId).save(vaultId, targetLogin)
+      await providers
+        .providerOf(vaultId)
+        .save(vaultId, targetLogin, session.saveAttempt)
       succeeded.push(vaultId)
     }
   } catch (error) {

@@ -341,6 +341,7 @@ describe("confirmPrompt", () => {
           folderId: "folder-1",
         }),
       }),
+      expect.any(String),
     )
   })
 
@@ -363,7 +364,11 @@ describe("confirmPrompt", () => {
     await expect(
       confirmPrompt(providers, await pendingPrompt(), null, choices),
     ).rejects.toThrow()
-    expect(calls.save).toHaveBeenCalledWith(accountVault.id, expect.anything())
+    expect(calls.save).toHaveBeenCalledWith(
+      accountVault.id,
+      expect.anything(),
+      expect.any(String),
+    )
     const state = await promptState(providers, await pendingPrompt())
     expect(state.targets.map((target) => target.id)).toEqual([appleVault.id])
 
@@ -371,8 +376,31 @@ describe("confirmPrompt", () => {
     calls.save.mockClear()
     await confirmPrompt(providers, await pendingPrompt(), null, choices)
     expect(calls.save).toHaveBeenCalledOnce()
-    expect(calls.save).toHaveBeenCalledWith(appleVault.id, expect.anything())
+    expect(calls.save).toHaveBeenCalledWith(
+      appleVault.id,
+      expect.anything(),
+      expect.any(String),
+    )
     expect(await promptSessions.get(TAB)).toBeNull()
+  })
+
+  it("names one save attempt for each prompt, the same on a retry after a failure", async () => {
+    const { providers, calls } = fakeProviders([{ info: accountVault }])
+    calls.save.mockRejectedValueOnce(new VaultError("No answer", "network"))
+    await onSubmitted(providers, TAB, 0, login)
+    await expect(
+      confirmPrompt(providers, await pendingPrompt(), accountVault.id),
+    ).rejects.toThrow()
+    await confirmPrompt(providers, await pendingPrompt(), accountVault.id)
+    await onSubmitted(providers, TAB, 0, { ...login, username: "other" })
+    await confirmPrompt(providers, await pendingPrompt(), accountVault.id)
+
+    const [first, retry, next] = calls.save.mock.calls.map(
+      ([, , attempt]) => attempt,
+    )
+    expect(first).toEqual(expect.any(String))
+    expect(retry).toBe(first)
+    expect(next).not.toBe(first)
   })
 
   it("lists folders only for a vault the prompt offers", async () => {
@@ -644,6 +672,7 @@ describe("Phase 2 save & update matrix, editable prompt, locked deferral and gen
         username: "edited@example.com",
         password: "edited-password",
       }),
+      expect.any(String),
     )
   })
 
@@ -683,6 +712,7 @@ describe("Phase 2 save & update matrix, editable prompt, locked deferral and gen
         username: "alice-edited",
         password: "typed-password",
       }),
+      expect.any(String),
     )
     expect(await promptSessions.get(TAB)).toBeNull()
   })
@@ -833,6 +863,7 @@ describe("Phase 2 save & update matrix, editable prompt, locked deferral and gen
       expect.objectContaining({
         details: expect.objectContaining({ name: "Example", folderId: "f-1" }),
       }),
+      expect.any(String),
     )
   })
 

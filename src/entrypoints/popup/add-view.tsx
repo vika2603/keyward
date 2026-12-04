@@ -178,6 +178,7 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
   const initialFocusDone = useRef(false)
   const request = useRef(0)
   const { busy, run } = useAction()
+  const [saveAttempt] = useState(() => crypto.randomUUID())
 
   useEffect(() => {
     void loadAddDraft().then((draft) => {
@@ -289,6 +290,7 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
         details: keepsDetails
           ? { ...details, folderId: destination.folderId }
           : undefined,
+        attempt: saveAttempt,
       })
       await saveAddDraft(null)
       onDone()

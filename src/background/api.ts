@@ -539,6 +539,11 @@ export type BackgroundApi = {
       password: string
       /** The rest of the login, for a vault that keeps it. */
       details?: NewLoginDetails
+      /**
+       * Names this login's attempt to be saved, the same for each Save of the form, so a Save
+       * pressed again after a failure does not store it twice; left out by an older view.
+       */
+      attempt?: string
     }
     result: null
   }

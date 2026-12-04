@@ -74,7 +74,9 @@ async function completeDeferredSave(
       targets.find((candidate) => candidate.id === vaultId) ?? targets[0]
     if (!chosen)
       throw new VaultError("The chosen place is not available", "unknownVault")
-    await providers.providerOf(chosen.id).save(chosen.id, login)
+    await providers
+      .providerOf(chosen.id)
+      .save(chosen.id, login, session.saveAttempt)
   }
   await forgetGenerated(session.tabId)
   await closePrompt(session.tabId)
