@@ -1,9 +1,10 @@
 import { ArrowRightLeftIcon, DownloadIcon, ShieldCheckIcon } from "lucide-react"
 import { useEffect, useId, useRef, useState } from "react"
 import { type BatchConflictMode, callBackground } from "@/background/api"
+import { BusyButton } from "@/components/keyward/busy-button"
 import { vaultInfoOfAccount } from "@/components/keyward/configured-vaults"
 import { nestedFolderChoices } from "@/components/keyward/folder-tree"
-import { notify, notifyError } from "@/components/keyward/notify"
+import { notify } from "@/components/keyward/notify"
 import { SecretInput } from "@/components/keyward/secret-input"
 import { VaultSelect } from "@/components/keyward/vault-select"
 import { Button } from "@/components/ui/button"
@@ -27,10 +28,14 @@ import {
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { useAction } from "@/hooks/use-action"
 import { t } from "@/lib/i18n"
 import type { AccountSummary } from "@/lib/providers/bitwarden/bitwarden-provider"
 import type { Folder, VaultInfo } from "@/lib/providers/types"
-import { verifyVaultBackup } from "@/lib/vault-backup"
+import {
+  type BackupVerificationSummary,
+  verifyVaultBackup,
+} from "@/lib/vault-backup"
 import { Card, Option, Section } from "./parts"
 
 function downloadTextFile(filename: string, content: string): void {
@@ -41,6 +46,18 @@ function downloadTextFile(filename: string, content: string): void {
   link.download = filename
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+/** What a backup file holds, or null when it is not a backup or the passphrase does not open it. */
+async function backupSummaryOf(
+  rawFile: string,
+  passphrase: string,
+): Promise<BackupVerificationSummary | null> {
+  try {
+    return await verifyVaultBackup(JSON.parse(rawFile), passphrase)
+  } catch {
+    return null
+  }
 }
 
 /** Dialog for exporting an unlocked Bitwarden vault as a passphrase-encrypted JSON backup. */
@@ -57,14 +74,13 @@ function ExportBackupDialog({
   const [vaultId, setVaultId] = useState<string | null>(null)
   const [passphrase, setPassphrase] = useState("")
   const [confirmPassphrase, setConfirmPassphrase] = useState("")
-  const [busy, setBusy] = useState(false)
+  const { busy, run } = useAction()
 
   useEffect(() => {
     if (!open) return
     setVaultId(vaults[0]?.id ?? null)
     setPassphrase("")
     setConfirmPassphrase("")
-    setBusy(false)
   }, [open, vaults])
 
   const activeVaultId =
@@ -73,15 +89,13 @@ function ExportBackupDialog({
   const mismatch =
     confirmPassphrase.length > 0 && passphrase !== confirmPassphrase
   const canExport =
-    !busy &&
     activeVaultId !== null &&
     passphrase.length >= 8 &&
     passphrase === confirmPassphrase
 
-  const exportNow = async () => {
+  const exportNow = () => {
     if (!canExport || !activeVaultId) return
-    setBusy(true)
-    try {
+    void run(async () => {
       const result = await callBackground("options.exportEncryptedBackup", {
         vaultId: activeVaultId,
         passphrase,
@@ -94,10 +108,7 @@ function ExportBackupDialog({
         }),
       )
       onClose()
-    } catch (error) {
-      notifyError(error)
-      setBusy(false)
-    }
+    })
   }
 
   return (
@@ -107,7 +118,7 @@ function ExportBackupDialog({
           className="flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault()
-            void exportNow()
+            exportNow()
           }}
         >
           <DialogHeader>
@@ -169,10 +180,14 @@ function ExportBackupDialog({
             >
               {t("options.sites.dialog.cancel")}
             </Button>
-            <Button type="submit" disabled={!canExport}>
-              <DownloadIcon />
+            <BusyButton
+              type="submit"
+              busy={busy}
+              disabled={!canExport}
+              icon={<DownloadIcon />}
+            >
               {t("options.vaults.backup.export")}
-            </Button>
+            </BusyButton>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -195,7 +210,7 @@ function VerifyBackupDialog({
   const [passphrase, setPassphrase] = useState("")
   /** What the last check found; a failed check shows as a toast. */
   const [verified, setVerified] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+  const { busy, run } = useAction()
 
   useEffect(() => {
     if (!open) return
@@ -203,15 +218,17 @@ function VerifyBackupDialog({
     setFileName("")
     setPassphrase("")
     setVerified(null)
-    setBusy(false)
   }, [open])
 
-  const verify = async () => {
-    if (!rawFile || !passphrase || busy) return
-    setBusy(true)
-    setVerified(null)
-    try {
-      const summary = await verifyVaultBackup(JSON.parse(rawFile), passphrase)
+  const verify = () => {
+    if (!rawFile || !passphrase) return
+    void run(async () => {
+      setVerified(null)
+      const summary = await backupSummaryOf(rawFile, passphrase)
+      if (!summary) {
+        notify(t("options.vaults.backup.verifyFailed"), "error")
+        return
+      }
       setVerified(
         t("options.vaults.backup.verified", {
           vault: summary.vaultLabel,
@@ -220,11 +237,7 @@ function VerifyBackupDialog({
           folders: summary.folderCount,
         }),
       )
-    } catch {
-      notify(t("options.vaults.backup.verifyFailed"), "error")
-    } finally {
-      setBusy(false)
-    }
+    })
   }
 
   return (
@@ -234,7 +247,7 @@ function VerifyBackupDialog({
           className="flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault()
-            void verify()
+            verify()
           }}
         >
           <DialogHeader>
@@ -292,10 +305,14 @@ function VerifyBackupDialog({
             <Button type="button" variant="outline" onClick={onClose}>
               {t("options.sites.dialog.cancel")}
             </Button>
-            <Button type="submit" disabled={!rawFile || !passphrase || busy}>
-              <ShieldCheckIcon />
+            <BusyButton
+              type="submit"
+              busy={busy}
+              disabled={!rawFile || !passphrase}
+              icon={<ShieldCheckIcon />}
+            >
               {t("options.vaults.backup.verify")}
-            </Button>
+            </BusyButton>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -321,7 +338,7 @@ function BatchMigrateDialog({
   const [includeSubfolders, setIncludeSubfolders] = useState(true)
   const [conflict, setConflict] = useState<BatchConflictMode>("skip")
   const [move, setMove] = useState(false)
-  const [busy, setBusy] = useState(false)
+  const { busy, run } = useAction()
 
   useEffect(() => {
     if (!open) return
@@ -331,7 +348,6 @@ function BatchMigrateDialog({
     setIncludeSubfolders(true)
     setConflict("skip")
     setMove(false)
-    setBusy(false)
   }, [open, vaults])
 
   const activeSourceId =
@@ -375,10 +391,9 @@ function BatchMigrateDialog({
   ]
   const specificFolder = folderId !== "all" && folderId !== "none"
 
-  const runMigration = async () => {
-    if (!activeSourceId || !activeTargetId || busy) return
-    setBusy(true)
-    try {
+  const runMigration = () => {
+    if (!activeSourceId || !activeTargetId) return
+    void run(async () => {
       const result = await callBackground("options.batchTransfer", {
         sourceVaultId: activeSourceId,
         targetVaultId: activeTargetId,
@@ -396,10 +411,7 @@ function BatchMigrateDialog({
         }),
       )
       onClose()
-    } catch (error) {
-      notifyError(error)
-      setBusy(false)
-    }
+    })
   }
 
   return (
@@ -409,7 +421,7 @@ function BatchMigrateDialog({
           className="flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault()
-            void runMigration()
+            runMigration()
           }}
         >
           <DialogHeader>
@@ -523,15 +535,16 @@ function BatchMigrateDialog({
             >
               {t("options.sites.dialog.cancel")}
             </Button>
-            <Button
+            <BusyButton
               type="submit"
-              disabled={!activeSourceId || !activeTargetId || busy}
+              busy={busy}
+              disabled={!activeSourceId || !activeTargetId}
+              icon={<ArrowRightLeftIcon />}
             >
-              <ArrowRightLeftIcon />
               {busy
                 ? t("options.vaults.migrate.running")
                 : t("options.vaults.migrate.start")}
-            </Button>
+            </BusyButton>
           </DialogFooter>
         </form>
       </DialogContent>
