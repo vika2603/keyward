@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { useAction } from "@/hooks/use-action"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { t } from "@/lib/i18n"
 import type {
@@ -190,6 +191,77 @@ function TransferFooter({
   )
 }
 
+/**
+ * A transfer view: the header, the item beside its vault, the form's own fields, and the footer
+ * whose button submits the form.
+ */
+function TransferFrame({
+  title,
+  source,
+  submitLabel,
+  canSubmit,
+  busy,
+  onBack,
+  onSubmit,
+  children,
+}: {
+  title: string
+  source: ReactNode
+  submitLabel: string
+  canSubmit: boolean
+  busy: boolean
+  onBack: () => void
+  onSubmit: () => void
+  children: ReactNode
+}) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      <BackHeader focusTitle title={title} onBack={onBack} />
+      <form
+        className="flex min-h-0 flex-1 flex-col"
+        onSubmit={(event) => {
+          event.preventDefault()
+          onSubmit()
+        }}
+      >
+        <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto bg-canvas p-3">
+          {source}
+          {children}
+        </div>
+        <TransferFooter
+          submitLabel={submitLabel}
+          canSubmit={canSubmit}
+          busy={busy}
+          onCancel={onBack}
+        />
+      </form>
+    </div>
+  )
+}
+
+/**
+ * Says where the item went and leaves the view: to the list when the item moved, as it is gone
+ * from its vault, and back to the item otherwise.
+ */
+function finishTransfer(
+  target: VaultInfo,
+  result: { moved: boolean; outcome?: "created" | "updated" },
+  leave: { onBack: () => void; onMoved: () => void },
+): void {
+  const vault = vaultLabel(target)
+  if (result.moved) {
+    notify(t("popup.transfer.moved", { vault }))
+    leave.onMoved()
+    return
+  }
+  notify(
+    result.outcome === "updated"
+      ? t("popup.transfer.updated", { vault })
+      : t("popup.transfer.copied", { vault }),
+  )
+  leave.onBack()
+}
+
 /** Transfers a login from one ready vault to another: copy, update an existing match, or move. */
 export function TransferView({
   vault,
@@ -204,17 +276,16 @@ export function TransferView({
 }) {
   const choice = useTransferTarget(vault.id, login.id)
   const { selected } = choice
-  const [busy, setBusy] = useState(false)
+  const { busy, run } = useAction()
   const { data: targetGroups } = useBackgroundQuery(
     "popup.groups",
     { vaultId: selected?.vault.id ?? "" },
     { enabled: choice.showsFolders },
   )
 
-  const submit = async () => {
-    if (!selected || busy) return
-    setBusy(true)
-    try {
+  const submit = () => {
+    if (!selected) return
+    void run(async () => {
       const result = await callBackground("popup.transferLogin", {
         sourceVaultId: vault.id,
         loginId: login.id,
@@ -224,128 +295,100 @@ export function TransferView({
         folderId: choice.folderId,
         importTotp: choice.importTotp,
       })
-      const targetName = vaultLabel(selected.vault)
-      if (result.moved) {
-        notify(t("popup.transfer.moved", { vault: targetName }))
-        onMoved()
-        return
-      }
-      notify(
-        result.outcome === "updated"
-          ? t("popup.transfer.updated", { vault: targetName })
-          : t("popup.transfer.copied", { vault: targetName }),
-      )
-      onBack()
-    } catch (transferError) {
-      notifyError(transferError)
-      setBusy(false)
-    }
+      finishTransfer(selected.vault, result, { onBack, onMoved })
+    })
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <BackHeader
-        focusTitle
-        title={t("popup.transfer.title")}
-        onBack={onBack}
-      />
-      <form
-        className="flex min-h-0 flex-1 flex-col"
-        onSubmit={(event) => {
-          event.preventDefault()
-          void submit()
-        }}
-      >
-        <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto bg-canvas p-3">
-          <SourceCard
-            vault={vault}
-            icon={
-              <SiteIcon
-                host={login.host}
-                text={login.title}
-                className="size-9 rounded-lg text-sm"
-              />
-            }
-          >
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-medium">{login.title}</div>
-              <div className="truncate text-xs text-muted-foreground">
-                {login.username || t("common.noUsername")}
-              </div>
-            </div>
-          </SourceCard>
-
-          {choice.loading && <Skeleton className="h-24 w-full rounded-xl" />}
-
-          {!choice.loading && choice.targets.length === 0 && (
-            <NoTargets text={t("popup.transfer.noTargets")} />
-          )}
-
-          {selected && (
-            <>
-              <FormField label={t("popup.transfer.destination")}>
-                <VaultSelect
-                  vaults={choice.targets.map((candidate) => candidate.vault)}
-                  value={selected.vault.id}
-                  onChange={choice.select}
-                  label={t("popup.transfer.destination")}
-                />
-              </FormField>
-
-              <ExistingLoginCard
-                target={selected}
-                conflict={choice.chosenConflict}
-                disabled={busy}
-                onConflictChange={choice.setConflict}
-              />
-
-              {choice.showsFolders && targetGroups && (
-                <FolderSelectField
-                  folders={targetGroups.folders}
-                  value={choice.folderId}
-                  onChange={choice.setFolderId}
-                />
-              )}
-
-              {selected.canImportTotp && (
-                <SwitchCard
-                  label={t("popup.transfer.importTotpLabel")}
-                  hint={t("popup.transfer.importTotpHint")}
-                  checked={choice.importTotp}
-                  disabled={busy}
-                  onCheckedChange={choice.setImportTotp}
-                />
-              )}
-
-              {choice.canMove && (
-                <SwitchCard
-                  label={t("popup.transfer.moveLabel")}
-                  hint={t("popup.transfer.moveHint")}
-                  checked={choice.move}
-                  disabled={busy}
-                  onCheckedChange={choice.setMove}
-                />
-              )}
-
-              <TransferNotices
-                notices={transferNotices(vault, selected, choice.importTotp)}
-              />
-            </>
-          )}
-        </div>
-
-        <TransferFooter
-          submitLabel={
-            selected
-              ? submitActionLabel(selected, choice.conflict, choice.move)
-              : t("popup.transfer.title")
+    <TransferFrame
+      title={t("popup.transfer.title")}
+      source={
+        <SourceCard
+          vault={vault}
+          icon={
+            <SiteIcon
+              host={login.host}
+              text={login.title}
+              className="size-9 rounded-lg text-sm"
+            />
           }
-          canSubmit={selected !== null}
-          busy={busy}
-          onCancel={onBack}
-        />
-      </form>
-    </div>
+        >
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-medium">{login.title}</div>
+            <div className="truncate text-xs text-muted-foreground">
+              {login.username || t("common.noUsername")}
+            </div>
+          </div>
+        </SourceCard>
+      }
+      submitLabel={
+        selected
+          ? submitActionLabel(selected, choice.conflict, choice.move)
+          : t("popup.transfer.title")
+      }
+      canSubmit={selected !== null}
+      busy={busy}
+      onBack={onBack}
+      onSubmit={submit}
+    >
+      {choice.loading && <Skeleton className="h-24 w-full rounded-xl" />}
+
+      {!choice.loading && choice.targets.length === 0 && (
+        <NoTargets text={t("popup.transfer.noTargets")} />
+      )}
+
+      {selected && (
+        <>
+          <FormField label={t("popup.transfer.destination")}>
+            <VaultSelect
+              vaults={choice.targets.map((candidate) => candidate.vault)}
+              value={selected.vault.id}
+              onChange={choice.select}
+              label={t("popup.transfer.destination")}
+            />
+          </FormField>
+
+          <ExistingLoginCard
+            target={selected}
+            conflict={choice.chosenConflict}
+            disabled={busy}
+            onConflictChange={choice.setConflict}
+          />
+
+          {choice.showsFolders && targetGroups && (
+            <FolderSelectField
+              folders={targetGroups.folders}
+              value={choice.folderId}
+              onChange={choice.setFolderId}
+            />
+          )}
+
+          {selected.canImportTotp && (
+            <SwitchCard
+              label={t("popup.transfer.importTotpLabel")}
+              hint={t("popup.transfer.importTotpHint")}
+              checked={choice.importTotp}
+              disabled={busy}
+              onCheckedChange={choice.setImportTotp}
+            />
+          )}
+
+          {choice.canMove && (
+            <SwitchCard
+              label={t("popup.transfer.moveLabel")}
+              hint={t("popup.transfer.moveHint")}
+              checked={choice.move}
+              disabled={busy}
+              onCheckedChange={choice.setMove}
+            />
+          )}
+
+          <TransferNotices
+            notices={transferNotices(vault, selected, choice.importTotp)}
+          />
+        </>
+      )}
+    </TransferFrame>
   )
 }
 
@@ -381,7 +424,7 @@ export function TransferNoteView({
   const { selected, select } = useChosenTarget(targets)
   const [move, setMove] = useState(false)
   const [folderId, setFolderId] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+  const { busy, run } = useAction()
 
   useEffect(() => {
     if (!selected) return
@@ -395,10 +438,9 @@ export function TransferNoteView({
     { enabled: selected !== null },
   )
 
-  const submit = async () => {
-    if (!selected || busy) return
-    setBusy(true)
-    try {
+  const submit = () => {
+    if (!selected) return
+    void run(async () => {
       const result = await callBackground("popup.transferNote", {
         sourceVaultId: vault.id,
         noteId: note.id,
@@ -406,89 +448,65 @@ export function TransferNoteView({
         move: move && selected.canMove,
         folderId,
       })
-      const targetName = vaultLabel(selected.vault)
-      if (result.moved) {
-        notify(t("popup.transfer.moved", { vault: targetName }))
-        onMoved()
-        return
-      }
-      notify(t("popup.transfer.copied", { vault: targetName }))
-      onBack()
-    } catch (transferError) {
-      notifyError(transferError)
-      setBusy(false)
-    }
+      finishTransfer(selected.vault, result, { onBack, onMoved })
+    })
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <BackHeader
-        focusTitle
-        title={t("popup.transfer.noteTitle")}
-        onBack={onBack}
-      />
-      <form
-        className="flex min-h-0 flex-1 flex-col"
-        onSubmit={(event) => {
-          event.preventDefault()
-          void submit()
-        }}
-      >
-        <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto bg-canvas p-3">
-          <SourceCard
-            vault={vault}
-            icon={<NoteIcon className="size-9 rounded-lg" />}
-          >
-            <div className="min-w-0 flex-1 truncate text-sm font-medium">
-              {note.name}
-            </div>
-          </SourceCard>
+    <TransferFrame
+      title={t("popup.transfer.noteTitle")}
+      source={
+        <SourceCard
+          vault={vault}
+          icon={<NoteIcon className="size-9 rounded-lg" />}
+        >
+          <div className="min-w-0 flex-1 truncate text-sm font-medium">
+            {note.name}
+          </div>
+        </SourceCard>
+      }
+      submitLabel={noteSubmitLabel(selected, move)}
+      canSubmit={selected !== null}
+      busy={busy}
+      onBack={onBack}
+      onSubmit={submit}
+    >
+      {loading && <Skeleton className="h-24 w-full rounded-xl" />}
 
-          {loading && <Skeleton className="h-24 w-full rounded-xl" />}
+      {!loading && targets.length === 0 && (
+        <NoTargets text={t("popup.transfer.noNoteTargets")} />
+      )}
 
-          {!loading && targets.length === 0 && (
-            <NoTargets text={t("popup.transfer.noNoteTargets")} />
+      {selected && (
+        <>
+          <FormField label={t("popup.transfer.destination")}>
+            <VaultSelect
+              vaults={targets.map((candidate) => candidate.vault)}
+              value={selected.vault.id}
+              onChange={select}
+              label={t("popup.transfer.destination")}
+            />
+          </FormField>
+
+          {targetGroups && (
+            <FolderSelectField
+              folders={targetGroups.folders}
+              value={folderId}
+              onChange={setFolderId}
+            />
           )}
 
-          {selected && (
-            <>
-              <FormField label={t("popup.transfer.destination")}>
-                <VaultSelect
-                  vaults={targets.map((candidate) => candidate.vault)}
-                  value={selected.vault.id}
-                  onChange={select}
-                  label={t("popup.transfer.destination")}
-                />
-              </FormField>
-
-              {targetGroups && (
-                <FolderSelectField
-                  folders={targetGroups.folders}
-                  value={folderId}
-                  onChange={setFolderId}
-                />
-              )}
-
-              {selected.canMove && (
-                <SwitchCard
-                  label={t("popup.transfer.moveLabel")}
-                  hint={t("popup.transfer.moveNoteHint")}
-                  checked={move}
-                  disabled={busy}
-                  onCheckedChange={setMove}
-                />
-              )}
-            </>
+          {selected.canMove && (
+            <SwitchCard
+              label={t("popup.transfer.moveLabel")}
+              hint={t("popup.transfer.moveNoteHint")}
+              checked={move}
+              disabled={busy}
+              onCheckedChange={setMove}
+            />
           )}
-        </div>
-
-        <TransferFooter
-          submitLabel={noteSubmitLabel(selected, move)}
-          canSubmit={selected !== null}
-          busy={busy}
-          onCancel={onBack}
-        />
-      </form>
-    </div>
+        </>
+      )}
+    </TransferFrame>
   )
 }
