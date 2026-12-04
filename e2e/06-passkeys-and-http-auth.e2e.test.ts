@@ -1,4 +1,6 @@
+import type { Page } from "playwright-core"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { PASSKEY_CONTROL_EVENT } from "@/content/passkey-events"
 import { p1363FromDerSignature } from "@/lib/passkeys/test-support"
 import {
   COSE_ALG_ES256,
@@ -14,6 +16,28 @@ import {
 } from "./harness"
 import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
 import { startTestSite, type TestSiteServer } from "./test-site"
+
+/**
+ * Opens the page and waits until the content script has told the page's passkey bridge whether it
+ * takes modal requests, which it first does once it has its configuration.
+ */
+async function openConfiguredPage(page: Page, url: string): Promise<void> {
+  await page.addInitScript((eventName) => {
+    document.addEventListener(eventName, (event) => {
+      const detail = (event as CustomEvent<{ type?: unknown } | null>).detail
+      if (detail?.type !== "config") return
+      ;(
+        window as unknown as { __passkeyConfigured: boolean }
+      ).__passkeyConfigured = true
+    })
+  }, PASSKEY_CONTROL_EVENT)
+  await page.goto(url, { waitUntil: "networkidle" })
+  await page.waitForFunction(
+    () =>
+      (window as unknown as { __passkeyConfigured?: boolean })
+        .__passkeyConfigured === true,
+  )
+}
 
 async function verifyDerAssertion(
   spkiBase64Url: string,
@@ -148,10 +172,7 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
     await extension.seedBitwarden({ server: bitwarden })
 
     const page = await extension.context.newPage()
-    await page.goto(`${site.origin}/passkey?noConditional=1`, {
-      waitUntil: "networkidle",
-    })
-    await page.waitForTimeout(400)
+    await openConfiguredPage(page, `${site.origin}/passkey?noConditional=1`)
 
     // 1. Trigger modal navigator.credentials.create() -> open popup on pending PasskeyView.
     const createPromise = page.evaluate(async () => {
@@ -237,10 +258,7 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
     })
 
     const page = await extension.context.newPage()
-    await page.goto(`${site.origin}/passkey?noConditional=1`, {
-      waitUntil: "networkidle",
-    })
-    await page.waitForTimeout(400)
+    await openConfiguredPage(page, `${site.origin}/passkey?noConditional=1`)
 
     // The browser's own passkey stands in for one in Passwords.
     const keyPair = await crypto.subtle.generateKey(
@@ -315,10 +333,7 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
         ;(window as unknown as { __bridgeRequests: number }).__bridgeRequests++
       })
     })
-    await page.goto(`${site.origin}/passkey?noConditional=1`, {
-      waitUntil: "networkidle",
-    })
-    await page.waitForTimeout(400)
+    await openConfiguredPage(page, `${site.origin}/passkey?noConditional=1`)
 
     const errorName = await page.evaluate(async () => {
       const controller = new AbortController()
