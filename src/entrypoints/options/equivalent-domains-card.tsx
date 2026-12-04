@@ -67,6 +67,58 @@ function displayLabelOf(entry: string): string {
   return parseRegexDomainEntry(entry) ?? entry
 }
 
+/**
+ * What adding typed text to a group gives: the group's entries after it, the message to show, and
+ * whether the typed text is used up. A regex is added whole; other text may name several domains.
+ */
+interface Addition {
+  domains: string[]
+  feedback: string | null
+  clearsDraft: boolean
+}
+
+function duplicateAddition(domains: string[], duplicate: string): Addition {
+  return {
+    domains,
+    feedback: t("options.sites.domainDialog.duplicate", {
+      domain: displayLabelOf(duplicate),
+    }),
+    clearsDraft: true,
+  }
+}
+
+function regexAddition(text: string, current: string[]): Addition {
+  const parsed = parseDomainEntry(text, true)
+  if (!parsed)
+    return {
+      domains: current,
+      feedback: t("options.sites.ruleDialog.invalidRegex"),
+      clearsDraft: false,
+    }
+  if (current.includes(parsed)) return duplicateAddition(current, parsed)
+  return { domains: [...current, parsed], feedback: null, clearsDraft: true }
+}
+
+function domainsAddition(text: string, current: string[]): Addition {
+  const parsed = parseDomainTokens(text)
+  if (parsed.domains.length === 0)
+    return {
+      domains: current,
+      feedback: t("options.sites.domainDialog.invalid"),
+      clearsDraft: false,
+    }
+  const added = parsed.domains.filter((domain) => !current.includes(domain))
+  if (added.length === 0)
+    return duplicateAddition(current, parsed.domains[0] ?? text)
+  return {
+    domains: [...current, ...added],
+    feedback: parsed.hasInvalid
+      ? t("options.sites.domainDialog.invalid")
+      : null,
+    clearsDraft: true,
+  }
+}
+
 /** Inline editor for one equivalent-domain group: click any chip to edit it in place. */
 function InlineGroupEditor({
   initialDomains,
@@ -149,52 +201,13 @@ function InlineGroupEditor({
   const commitAddDraft = (raw: string, currentDomains = domains): string[] => {
     const trimmed = raw.trim()
     if (!trimmed) return currentDomains
-    if (addRegex) {
-      const parsed = parseDomainEntry(trimmed, true)
-      if (!parsed) {
-        setFeedback(t("options.sites.ruleDialog.invalidRegex"))
-        return currentDomains
-      }
-      if (currentDomains.includes(parsed)) {
-        setFeedback(
-          t("options.sites.domainDialog.duplicate", {
-            domain: displayLabelOf(parsed),
-          }),
-        )
-        setAddDraft("")
-        return currentDomains
-      }
-      const next = [...currentDomains, parsed]
-      setDomains(next)
-      setAddDraft("")
-      setFeedback(null)
-      return next
-    }
-    const parsed = parseDomainTokens(trimmed)
-    if (parsed.domains.length === 0) {
-      setFeedback(t("options.sites.domainDialog.invalid"))
-      return currentDomains
-    }
-    const added = parsed.domains.filter(
-      (domain) => !currentDomains.includes(domain),
-    )
-    if (added.length === 0) {
-      const duplicate = parsed.domains[0] ?? trimmed
-      setFeedback(
-        t("options.sites.domainDialog.duplicate", {
-          domain: displayLabelOf(duplicate),
-        }),
-      )
-      setAddDraft("")
-      return currentDomains
-    }
-    const next = [...currentDomains, ...added]
-    setDomains(next)
-    setAddDraft("")
-    setFeedback(
-      parsed.hasInvalid ? t("options.sites.domainDialog.invalid") : null,
-    )
-    return next
+    const addition = addRegex
+      ? regexAddition(trimmed, currentDomains)
+      : domainsAddition(trimmed, currentDomains)
+    if (addition.domains !== currentDomains) setDomains(addition.domains)
+    if (addition.clearsDraft) setAddDraft("")
+    setFeedback(addition.feedback)
+    return addition.domains
   }
 
   const removeChip = (index: number) => {
