@@ -106,12 +106,41 @@ export function generatorSummary(options: GeneratorOptions): string {
   return parts.join(" · ")
 }
 
-function pick(
-  value: boolean,
-  whenTrue: MessageKey,
-  whenFalse: MessageKey,
-): string {
-  return value ? t(whenTrue) : t(whenFalse)
+type OnOffKey =
+  | "enabled"
+  | "autoSubmit"
+  | "crossSiteFrames"
+  | "httpAuth"
+  | "takeOverPasskeys"
+  | "askSave"
+  | "askUpdate"
+
+/** The chip of each on/off item: when it is on, then when it is off. */
+const ON_OFF_CHIPS: Record<OnOffKey, readonly [MessageKey, MessageKey]> = {
+  enabled: ["options.sites.chip.enabled", "options.sites.chip.disabled"],
+  autoSubmit: [
+    "options.sites.chip.autoSubmit",
+    "options.sites.chip.noAutoSubmit",
+  ],
+  crossSiteFrames: [
+    "options.sites.chip.crossSiteFrames",
+    "options.sites.chip.noCrossSiteFrames",
+  ],
+  httpAuth: ["options.sites.chip.httpAuth", "options.sites.chip.noHttpAuth"],
+  takeOverPasskeys: [
+    "options.sites.chip.passkeysMenu",
+    "options.sites.chip.passkeysBrowser",
+  ],
+  askSave: ["options.sites.chip.askSave", "options.sites.chip.noSave"],
+  askUpdate: ["options.sites.chip.askUpdate", "options.sites.chip.noUpdate"],
+}
+
+function onOffChip(
+  on: boolean | undefined,
+  [whenOn, whenOff]: readonly [MessageKey, MessageKey],
+): string | null {
+  if (on === undefined) return null
+  return on ? t(whenOn) : t(whenOff)
 }
 
 /** The label of an item's value as a tag or chip shows it, such as "Keyward off". */
@@ -121,66 +150,10 @@ export function valueChip(
   vaults: VaultNames,
 ): string | null {
   switch (key) {
-    case "enabled":
-      return behavior.enabled === undefined
-        ? null
-        : pick(
-            behavior.enabled,
-            "options.sites.chip.enabled",
-            "options.sites.chip.disabled",
-          )
     case "menuTrigger":
       return behavior.menuTrigger === undefined
         ? null
         : menuTriggerChip(behavior.menuTrigger)
-    case "autoSubmit":
-      return behavior.autoSubmit === undefined
-        ? null
-        : pick(
-            behavior.autoSubmit,
-            "options.sites.chip.autoSubmit",
-            "options.sites.chip.noAutoSubmit",
-          )
-    case "crossSiteFrames":
-      return behavior.crossSiteFrames === undefined
-        ? null
-        : pick(
-            behavior.crossSiteFrames,
-            "options.sites.chip.crossSiteFrames",
-            "options.sites.chip.noCrossSiteFrames",
-          )
-    case "httpAuth":
-      return behavior.httpAuth === undefined
-        ? null
-        : pick(
-            behavior.httpAuth,
-            "options.sites.chip.httpAuth",
-            "options.sites.chip.noHttpAuth",
-          )
-    case "takeOverPasskeys":
-      return behavior.takeOverPasskeys === undefined
-        ? null
-        : pick(
-            behavior.takeOverPasskeys,
-            "options.sites.chip.passkeysMenu",
-            "options.sites.chip.passkeysBrowser",
-          )
-    case "askSave":
-      return behavior.askSave === undefined
-        ? null
-        : pick(
-            behavior.askSave,
-            "options.sites.chip.askSave",
-            "options.sites.chip.noSave",
-          )
-    case "askUpdate":
-      return behavior.askUpdate === undefined
-        ? null
-        : pick(
-            behavior.askUpdate,
-            "options.sites.chip.askUpdate",
-            "options.sites.chip.noUpdate",
-          )
     case "saveTargets":
       return behavior.saveTargets === undefined
         ? null
@@ -205,6 +178,8 @@ export function valueChip(
         : t("options.sites.chip.match", {
             match: nameOf(matchNames(), behavior.match),
           })
+    default:
+      return onOffChip(behavior[key], ON_OFF_CHIPS[key])
   }
 }
 
