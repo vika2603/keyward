@@ -220,7 +220,7 @@ describe("inline menu", () => {
     expect(rowNames()).toEqual([expect.stringContaining("gitea")])
     fireEvent.change(filter, { target: { value: "nothing like it" } })
     expect(screen.queryAllByRole("menuitem")).toHaveLength(0)
-    expect(screen.getByText("No matching logins")).toBeTruthy()
+    expect(screen.getByText("No matching logins.")).toBeTruthy()
   })
 
   it("clears the filter on Escape without closing the menu", async () => {
