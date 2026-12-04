@@ -13,6 +13,7 @@ import { fakeBrowser } from "wxt/testing/fake-browser"
 import type { VaultView } from "@/background/api"
 import { Announcer } from "@/components/keyward/announcer"
 import { isRecord } from "@/lib/guards"
+import { t } from "@/lib/i18n"
 import type { View } from "../views"
 import { type ListPlace, newListPlace } from "./list-place"
 import { MainView } from "./main-view"
@@ -222,35 +223,10 @@ describe("popup main view", () => {
     await within(region).findByText("Found 1 item.", {}, { timeout: 2000 })
     fireEvent.change(search, { target: { value: "rz" } })
     await within(region).findByText(
-      "Nothing matches “rz”",
+      t("popup.main.noResults", { query: "rz" }),
       {},
       { timeout: 2000 },
     )
-  })
-
-  it("shows why a vault could not be loaded", async () => {
-    const failed = {
-      ...vault("bw", "Personal", "ready"),
-      error: "Can't reach the server.",
-    }
-    background.answer = (type) => {
-      switch (type) {
-        case "popup.state":
-          return {
-            page: { url: "https://example.com", host: "example.com" },
-            vaults: [failed],
-          }
-        case "popup.allItems":
-          return []
-        case "apple.checkSetup":
-          return { reached: true }
-        default:
-          return null
-      }
-    }
-    render(<Popup place={newListPlace()} />)
-
-    expect(await screen.findByText("Can't reach the server.")).toBeTruthy()
   })
 
   it("offers Add once a vault is unlocked", async () => {

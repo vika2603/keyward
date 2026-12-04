@@ -68,20 +68,12 @@ export function VaultGroup({
         <h2 className="flex items-center gap-1.5 px-3 pt-1.5 pb-0.5 text-xs font-medium text-muted-foreground">
           <BrandIcon kind={vault.kind} className="size-3.5" />
           <span className="min-w-0 flex-1 truncate">{vaultLabel(vault)}</span>
-          <span className="py-1.5">
+          <span className="py-1.5" title={vault.error}>
             {vault.status === "ready"
               ? t("vault.failed")
               : t("vault.unavailable")}
           </span>
         </h2>
-        {vault.error && (
-          <p
-            className="truncate pr-3 pb-1.5 pl-8 text-xs text-muted-foreground"
-            title={vault.error}
-          >
-            {vault.error}
-          </p>
-        )}
       </section>
     )
   }
