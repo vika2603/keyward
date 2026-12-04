@@ -341,6 +341,9 @@ describe("VaultCache answering a page with no decrypted vault in memory", () => 
     const { vaultId, decryptedForVault } = await seedSites()
     const cold = countingCrypto()
     const provider = new BitwardenProvider(async () => cold.vaultCrypto)
+    // IndexedDB answers in tasks of its own, so without this the first answer's decryption of the
+    // vault, which waits for a timer, could start before the second page is answered.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
 
     await Promise.all(
       ["https://site-3.test/", "https://site-7.test/"].map((page) =>
@@ -349,6 +352,8 @@ describe("VaultCache answering a page with no decrypted vault in memory", () => 
     )
 
     const decryptedForAnswers = cold.decrypted()
+    await vi.runAllTimersAsync()
+    vi.useRealTimers()
     await vi.waitFor(() => {
       expect(cold.decrypted()).toBe(decryptedForAnswers + decryptedForVault)
     })

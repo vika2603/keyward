@@ -3,7 +3,7 @@ import { fakeBrowser } from "wxt/testing/fake-browser"
 import { loadSync, removeAccount, saveAccount, saveSync } from "./account-store"
 import { KdfType } from "./crypto"
 import { loadPayload } from "./sync-payloads"
-import "./test-indexeddb"
+import "fake-indexeddb/auto"
 
 const ACCOUNT_ID = "https://vault.example.test|user-1"
 const data = {
