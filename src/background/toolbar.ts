@@ -1,3 +1,4 @@
+import { storage } from "wxt/utils/storage"
 import { getSettings } from "@/lib/settings"
 import type { VaultView } from "./api"
 import { activeTab, webPage } from "./page"
@@ -14,6 +15,14 @@ const BADGE_COLOR = "#404040"
 const BADGE_TEXT_COLOR = "#ffffff"
 /** Tab events come in bursts, such as an activation followed by a load. */
 const REFRESH_DELAY_MS = 150
+/**
+ * Whether the toolbar button was drawn in this browser session. Chrome keeps the icon and the
+ * badges while the service worker restarts, and resets them when the browser starts or the
+ * extension is reloaded or updated, which clear storage.session too.
+ */
+const drawnItem = storage.defineItem<boolean>("session:toolbar.drawn", {
+  fallback: false,
+})
 
 let fadedIconDrawing: Promise<Record<number, ImageData>> | null = null
 
@@ -59,13 +68,14 @@ export function watchToolbar(
   let ready: boolean | null = null
   /** Counts refreshes; one that finishes after a later one started is dropped. */
   let refreshes = 0
-  const update = async () => {
+  /** Draws the button; false when a later refresh took over. */
+  const update = async (): Promise<boolean> => {
     const refreshId = ++refreshes
     const tab = await activeTab()
     const vaults = await providers.loginsForPage(webPage(tab?.url), {
       passive: true,
     })
-    if (refreshId !== refreshes) return
+    if (refreshId !== refreshes) return false
     void Promise.resolve(onLogins?.(vaults, tab)).catch(() => {})
     const anyReady = vaults.some((vault) => vault.status === "ready")
     if (anyReady !== ready) {
@@ -74,17 +84,25 @@ export function watchToolbar(
         anyReady ? { path: READY_ICON } : { imageData: await fadedIcon() },
       )
     }
-    if (tab?.id === undefined) return
+    if (tab?.id === undefined) return true
     const count = vaults.reduce((sum, vault) => sum + vault.logins.length, 0)
     const { loginCountBadge } = await getSettings()
     await browser.action.setBadgeText({
       tabId: tab.id,
       text: count && loginCountBadge ? String(count) : "",
     })
+    return true
+  }
+  let notedDrawn = false
+  const draw = async () => {
+    if (!(await update())) return
+    if (notedDrawn) return
+    notedDrawn = true
+    await drawnItem.setValue(true)
   }
   const refresh = () => {
     clearTimeout(timer)
-    timer = setTimeout(() => void update().catch(() => {}), REFRESH_DELAY_MS)
+    timer = setTimeout(() => void draw().catch(() => {}), REFRESH_DELAY_MS)
   }
 
   browser.tabs.onActivated.addListener(refresh)
@@ -92,6 +110,9 @@ export function watchToolbar(
     if (tab.active && (change.url || change.status === "complete")) refresh()
   })
   browser.windows.onFocusChanged.addListener(refresh)
-  refresh()
+  // A worker that restarted within the browser session finds the button as the last one left it.
+  void drawnItem.getValue().then((wasDrawn) => {
+    if (!wasDrawn) refresh()
+  }, refresh)
   return refresh
 }
