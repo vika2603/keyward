@@ -41,16 +41,32 @@ export function Announcer() {
 }
 
 /**
- * Announces `text` the first time it is not empty, as a frame does when its content first shows.
- * The region comes from `Announcer`, rendered from the page's start: a live region that already
- * holds text when it appears is usually not read.
+ * How long an overlay's frame shows before its first announcement, so that screen readers have
+ * taken in the empty region before text arrives in it.
+ */
+const FIRST_ANNOUNCEMENT_DELAY_MS = 100
+
+function subscribeToResize(listener: () => void): () => void {
+  addEventListener("resize", listener)
+  return () => removeEventListener("resize", listener)
+}
+
+/**
+ * Announces `text` the first time it is not empty once the frame shows, as an overlay does when
+ * its content first appears. The region comes from `Announcer`, rendered from the page's start. The
+ * content script holds an overlay's frame at a height of 0 until the frame reports its own, and a
+ * live region that already holds text when it appears is usually not read.
  */
 export function AnnounceOnce({ text }: { text: string }) {
   const announced = useRef(false)
+  const shows = useSyncExternalStore(subscribeToResize, () => innerHeight > 0)
   useEffect(() => {
-    if (announced.current || !text) return
-    announced.current = true
-    announce(text)
-  }, [text])
+    if (announced.current || !text || !shows) return
+    const timer = setTimeout(() => {
+      announced.current = true
+      announce(text)
+    }, FIRST_ANNOUNCEMENT_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [text, shows])
   return null
 }

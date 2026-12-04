@@ -104,13 +104,26 @@ describe("save prompt", () => {
     ).toBeTruthy()
   })
 
-  it("announces its question once it shows", async () => {
-    render(<Announcer />)
-    showPrompt({ mode: "update", updateVault: WORK })
-    const status = screen.getByRole("status")
-    await waitFor(() =>
-      expect(status.textContent).toBe("Update the saved password?"),
-    )
+  it("announces its question once the page shows its frame", async () => {
+    const shownHeight = window.innerHeight
+    // The content script holds the frame at a height of 0 until the prompt reports its own.
+    window.innerHeight = 0
+    try {
+      render(<Announcer />)
+      showPrompt({ mode: "update", updateVault: WORK })
+      const status = screen.getByRole("status")
+      await screen.findByRole("heading", { name: "Update the saved password?" })
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      expect(status.textContent).toBe("")
+
+      window.innerHeight = shownHeight
+      window.dispatchEvent(new Event("resize"))
+      await waitFor(() =>
+        expect(status.textContent).toBe("Update the saved password?"),
+      )
+    } finally {
+      window.innerHeight = shownHeight
+    }
   })
 
   it("moves the focus to its first field when the content script hands it the focus", async () => {
