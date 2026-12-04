@@ -18,6 +18,7 @@ import {
 import type {
   PasskeyBridgeOutcome,
   PasskeyGetRequest,
+  SerializedGetResult,
 } from "@/lib/passkeys/types"
 
 /** How long a conditional request waits for content script config before falling back to browser. */
@@ -287,28 +288,40 @@ export default defineContentScript({
       )
     }
 
+    const applyConfig = (
+      config: Extract<PasskeyControlDetail, { type: "config" }>,
+    ) => {
+      holdConditional = config.holdConditional
+      interceptModal = config.interceptModal
+      while (configWaiters.length) configWaiters.shift()?.()
+      applyConditionalMode()
+    }
+
+    /** The menu's native choice: the held request goes to the browser's own dialog. */
+    const useNativeForHeld = () => {
+      if (held && !held.attempt) attemptConditionalNative(held, false)
+      reportState()
+    }
+
+    const resolveHeld = (credential: SerializedGetResult) => {
+      if (!held) return
+      const target = held
+      const controller = target.attempt?.controller
+      target.attempt = null
+      controller?.abort()
+      finishConditional(target, () =>
+        target.resolve(buildAssertionCredential(credential)),
+      )
+    }
+
     document.addEventListener(PASSKEY_CONTROL_EVENT, (event) => {
       const control = (event as CustomEvent<unknown>)
         .detail as PasskeyControlDetail | null
       if (!control || typeof control !== "object") return
-      if (control.type === "config") {
-        holdConditional = control.holdConditional
-        interceptModal = control.interceptModal
-        while (configWaiters.length) configWaiters.shift()?.()
-        applyConditionalMode()
-      } else if (control.type === "useNative") {
-        if (held && !held.attempt) attemptConditionalNative(held, false)
-        reportState()
-      } else if (control.type === "resolveConditional") {
-        if (!held) return
-        const target = held
-        const controller = target.attempt?.controller
-        target.attempt = null
-        controller?.abort()
-        finishConditional(target, () =>
-          target.resolve(buildAssertionCredential(control.credential)),
-        )
-      }
+      if (control.type === "config") applyConfig(control)
+      else if (control.type === "useNative") useNativeForHeld()
+      else if (control.type === "resolveConditional")
+        resolveHeld(control.credential)
     })
 
     document.addEventListener(PASSKEY_BRIDGE_RESPONSE_EVENT, (event) => {
