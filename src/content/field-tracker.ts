@@ -372,7 +372,20 @@ export class FieldTracker {
     return [...record.addedNodes, ...record.removedNodes].some(
       (node) =>
         !this.options.isKeywardNode(node) &&
-        mayHoldFields(node, this.inputHosts),
+        (this.holdsPageText(node) || mayHoldFields(node, this.inputHosts)),
+    )
+  }
+
+  /**
+   * Whether a node the page added or removed is or holds the page's title or main headings while
+   * fields are found, as when the page swaps its heading for another to switch to signing up.
+   */
+  private readonly holdsPageText = (node: Node): boolean => {
+    if (this.textContexts.length === 0 || !(node instanceof Element))
+      return false
+    return (
+      node.matches(PAGE_TEXT_SELECTOR) ||
+      node.querySelector(PAGE_TEXT_SELECTOR) !== null
     )
   }
 

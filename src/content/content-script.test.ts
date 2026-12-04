@@ -168,6 +168,28 @@ describe("watching the page for fields", () => {
     ).toMatchObject({ newPassword: true })
   })
 
+  it("takes a sign-in form for a sign-up once the page replaces its heading", async () => {
+    document.body.innerHTML = `
+      <header><h1>Sign in</h1></header>
+      <form>
+        <input type="email" name="email">
+        <input type="password" name="password">
+        <button>Continue</button>
+      </form>`
+    const page = await startContentScript()
+    ctx = page.ctx
+
+    const heading = document.createElement("h1")
+    heading.textContent = "Create your account"
+    document.querySelector("header h1")?.replaceWith(heading)
+    await vi.advanceTimersByTimeAsync(SETTLE_MS)
+    await openMenuOn(input("[name=password]"))
+    expect(
+      page.requests.find((request) => request.type === "content.openMenu")
+        ?.payload,
+    ).toMatchObject({ newPassword: true })
+  })
+
   it("finds a sign-in form the page inserts later", async () => {
     ;({ ctx } = await startContentScript())
     const container = document.createElement("div")
