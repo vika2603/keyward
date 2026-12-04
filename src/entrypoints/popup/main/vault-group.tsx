@@ -25,6 +25,7 @@ export function VaultGroup({
   scrollElement,
   open,
   onOpenChange,
+  lockShown,
   onLocked,
   onOpen,
   onOpenNote,
@@ -44,6 +45,8 @@ export function VaultGroup({
   scrollElement: RefObject<HTMLDivElement | null>
   open: boolean
   onOpenChange: (open: boolean) => void
+  /** Gives the vault a lock of its own, for when more than one vault is unlocked. */
+  lockShown: boolean
   onLocked: () => void
   onOpen: (login: LoginSummary) => void
   onOpenNote: (note: NoteSummary) => void
@@ -85,8 +88,7 @@ export function VaultGroup({
       onOpenNote={(_, note) => onOpenNote(note)}
     />
   )
-  const lockLabel =
-    vault.kind === "apple" ? t("popup.main.lockApple") : t("popup.main.lock")
+  const lockLabel = t("popup.main.lockVault", { vault: vaultLabel(vault) })
   const actions = (
     <>
       {vault.kind === "apple" && (
@@ -103,16 +105,18 @@ export function VaultGroup({
           <ExternalLinkIcon />
         </Button>
       )}
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        className="text-muted-foreground"
-        aria-label={lockLabel}
-        title={lockLabel}
-        onClick={() => void lock()}
-      >
-        <LockIcon />
-      </Button>
+      {lockShown && (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="text-muted-foreground"
+          aria-label={lockLabel}
+          title={lockLabel}
+          onClick={() => void lock()}
+        >
+          <LockIcon />
+        </Button>
+      )}
     </>
   )
 
@@ -125,12 +129,10 @@ export function VaultGroup({
           {title && (
             <h2 className="min-w-0 truncate text-xs font-semibold">{title}</h2>
           )}
-          <span className="ml-auto flex shrink-0 items-center gap-0.5">
-            {actions}
-          </span>
-          <span className="shrink-0 pl-1.5 text-xs text-muted-foreground tabular-nums">
+          <span className="ml-auto shrink-0 pr-1.5 text-xs text-muted-foreground tabular-nums">
             {rows.length}
           </span>
+          <span className="flex shrink-0 items-center gap-0.5">{actions}</span>
         </div>
         {rowList}
       </section>

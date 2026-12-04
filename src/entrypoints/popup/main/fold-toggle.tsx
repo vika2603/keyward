@@ -16,7 +16,6 @@ export function FoldToggle({
   return (
     <button
       type="button"
-      tabIndex={-1}
       aria-label={t("popup.main.toggleGroup")}
       title={t("popup.main.toggleGroup")}
       className={cn(
@@ -24,6 +23,8 @@ export function FoldToggle({
         className,
       )}
       {...props}
+      // After the props: a trigger that renders this button passes a tab index of its own.
+      tabIndex={-1}
     >
       <ChevronDownIcon
         className={cn("transition-transform", !open && "-rotate-90")}

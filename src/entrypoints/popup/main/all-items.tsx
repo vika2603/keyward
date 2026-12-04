@@ -190,23 +190,20 @@ function keyOf(row: ListRow): string {
   }
 }
 
-/**
- * Rows of logins and notes in the popup's list area. Only the rows near the visible part are drawn,
- * so thousands of rows scroll as smoothly as a few. The rows scroll with the list area, below
- * whatever comes before them there.
- */
+/** Locks one vault, named in its label so that several such buttons tell apart. */
 function LockVaultButton({
-  vaultId,
+  vault,
   size = "icon-xs",
   onLocked,
 }: {
-  vaultId: string
+  vault: VaultView
   size?: "icon-xs" | "icon-sm"
   onLocked?: () => void
 }) {
+  const label = t("popup.main.lockVault", { vault: vaultLabel(vault) })
   const lock = async () => {
     try {
-      await callBackground("popup.lock", { vaultId })
+      await callBackground("popup.lock", { vaultId: vault.id })
     } catch (error) {
       notifyError(error)
     }
@@ -217,8 +214,8 @@ function LockVaultButton({
       variant="ghost"
       size={size}
       className="text-muted-foreground"
-      aria-label={t("popup.main.lock")}
-      title={t("popup.main.lock")}
+      aria-label={label}
+      title={label}
       onClick={() => void lock()}
     >
       <LockIcon />
@@ -226,11 +223,17 @@ function LockVaultButton({
   )
 }
 
+/**
+ * Rows of logins and notes in the popup's list area. Only the rows near the visible part are drawn,
+ * so thousands of rows scroll as smoothly as a few. The rows scroll with the list area, below
+ * whatever comes before them there.
+ */
 export function VirtualRows({
   rows,
   density,
   scrollElement,
   nameFirst = false,
+  lockEach = false,
   onToggleVault,
   onOpenLogin,
   onOpenNote,
@@ -244,6 +247,8 @@ export function VirtualRows({
   scrollElement: RefObject<HTMLDivElement | null>
   /** Shows each login's name above its username, as in a list sorted by name. */
   nameFirst?: boolean
+  /** Gives each account's heading a lock, for when more than one vault is unlocked. */
+  lockEach?: boolean
   /** Folds or unfolds an account's part of the rows, from its heading. */
   onToggleVault?: (vaultId: string) => void
   onOpenLogin: (vault: VaultView, login: LoginSummary) => void
@@ -330,10 +335,12 @@ export function VirtualRows({
                   </span>
                 </button>
                 <GroupFilterButton vaultId={row.vault.id} />
-                <LockVaultButton vaultId={row.vault.id} onLocked={onChanged} />
                 <span className="px-1 text-xs text-muted-foreground tabular-nums">
                   {row.count}
                 </span>
+                {lockEach && (
+                  <LockVaultButton vault={row.vault} onLocked={onChanged} />
+                )}
                 <FoldToggle
                   open={row.open}
                   onClick={() => onToggleVault?.(row.vault.id)}
@@ -402,6 +409,7 @@ export function ItemBrowser({
   site,
   density,
   scrollElement,
+  lockEach,
   onOpenLogin,
   onOpenNote,
   onOpenTrashed,
@@ -422,6 +430,8 @@ export function ItemBrowser({
   site: ReactNode
   density: Settings["density"]
   scrollElement: RefObject<HTMLDivElement | null>
+  /** Gives each account a lock of its own, for when more than one vault is unlocked. */
+  lockEach: boolean
   onOpenLogin: (vault: VaultView, login: LoginSummary) => void
   onOpenNote: (vault: VaultView, note: NoteSummary) => void
   onOpenTrashed: (vault: VaultView, item: TrashedItem) => void
@@ -489,6 +499,7 @@ export function ItemBrowser({
         density={density}
         scrollElement={scrollElement}
         nameFirst
+        lockEach={lockEach}
         onToggleVault={toggleVault}
         onOpenLogin={onOpenLogin}
         onOpenNote={onOpenNote}
@@ -539,17 +550,17 @@ export function ItemBrowser({
         {onlyVault && (
           <GroupFilterButton vaultId={onlyVault.id} size="icon-sm" />
         )}
-        <span className="ml-auto flex shrink-0 items-center gap-1">
-          {onlyVault && (
+        <span className="ml-auto flex shrink-0 items-center gap-1.5">
+          <span className="text-xs text-muted-foreground tabular-nums">
+            {itemCount}
+          </span>
+          {onlyVault && lockEach && (
             <LockVaultButton
-              vaultId={onlyVault.id}
+              vault={onlyVault}
               size="icon-xs"
               onLocked={onChanged}
             />
           )}
-          <span className="text-xs text-muted-foreground tabular-nums">
-            {itemCount}
-          </span>
         </span>
       </div>
       {onlyVault && (

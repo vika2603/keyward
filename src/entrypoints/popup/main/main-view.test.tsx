@@ -129,6 +129,38 @@ describe("popup main view", () => {
     ).toBe(true)
   })
 
+  it("gives each unlocked vault a lock named after it only while several are unlocked", async () => {
+    answerWith([
+      vault("bw-work", "Work", "ready", "Intranet"),
+      vault("bw-home", "Home", "ready", "Router"),
+    ])
+    render(<Popup place={newListPlace()} />)
+
+    expect(
+      await screen.findByRole("button", { name: "Lock Work" }),
+    ).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Lock Home" })).toBeTruthy()
+    cleanup()
+
+    answerWith([vault("bw", "Personal", "ready", "Intranet")])
+    render(<Popup place={newListPlace()} />)
+    await screen.findByText("Intranet")
+    expect(screen.queryByRole("button", { name: "Lock Personal" })).toBeNull()
+  })
+
+  it("folds a vault from its name alone in the Tab order", async () => {
+    answerWith([
+      vault("bw-work", "Work", "ready", "Intranet"),
+      vault("bw-home", "Home", "ready", "Router"),
+    ])
+    render(<Popup place={newListPlace()} />)
+
+    const chevrons = await screen.findAllByRole("button", {
+      name: "Show or hide",
+    })
+    expect(chevrons.map((chevron) => chevron.tabIndex)).toEqual([-1, -1])
+  })
+
   it("offers Add once a vault is unlocked", async () => {
     answerWith([vault("bw", "Personal", "ready", "First")])
     render(<Popup place={newListPlace()} />)

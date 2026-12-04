@@ -129,6 +129,9 @@ export function ListArea({
   if (!lists.vaults.length) return <NoVault onNavigate={onNavigate} />
 
   const { search, page } = lists
+  // With one vault unlocked, the header's Lock all locks it.
+  const lockEach =
+    lists.vaults.filter((vault) => vault.status === "ready").length > 1
   // With nothing unlocked there is no search box, and the first card takes the focus instead.
   const lockedCards = lists.locked.map((vault, index) => (
     <LockedVaultCard
@@ -157,6 +160,7 @@ export function ListArea({
       scrollElement={scrollElement}
       open={!foldedSiteVaults.has(vault.id)}
       onOpenChange={(open) => onFoldSiteVault(vault.id, open)}
+      lockShown={lockEach}
       onLocked={lists.load}
       onOpen={(login) => onNavigate({ name: "detail", vault, login })}
       onOpenNote={(note) => onNavigate({ name: "note", vault, note })}
@@ -189,6 +193,7 @@ export function ListArea({
             }
             density={density}
             scrollElement={scrollElement}
+            lockEach={lockEach}
             onOpenLogin={(vault, login) =>
               onNavigate({ name: "detail", vault, login })
             }
