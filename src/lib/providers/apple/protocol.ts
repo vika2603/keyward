@@ -1,4 +1,5 @@
 import { concat, fromUtf8, randomBytes, utf8 } from "@/lib/bytes"
+import { isRecord } from "@/lib/guards"
 import { type BinaryCodec, sameSessionId } from "./srp"
 
 /** Command numbers of the helper's native messaging protocol. */
@@ -160,10 +161,6 @@ export function isNeverSavedEntry(entry: Record<string, unknown>): boolean {
  */
 export function isLoginEntry(entry: Record<string, unknown>): boolean {
   return typeof entry.USR === "string" && !isNeverSavedEntry(entry)
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
 /** Login entries of a query reply; older helpers list them as `Entry_<n>` keys instead of `Entries`. */

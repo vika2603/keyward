@@ -80,3 +80,17 @@ describe("overlay sessions", () => {
     })
   })
 })
+
+describe("stored overlay sessions", () => {
+  it("count a stored value that is not a session as none", async () => {
+    await fakeBrowser.storage.session.set({
+      [`overlay.menu.${TAB}`]: { tabId: TAB, token: 5, kind: "login" },
+      "overlay.menu.4": { tabId: 4, frameId: 0, token: "t", kind: "login" },
+    })
+    expect(await menuSessions.get(TAB)).toBeNull()
+    expect(await menuSessions.all()).toEqual([])
+    await expect(
+      menuSessions.claim(senderIn(5), "secret"),
+    ).rejects.toMatchObject({ code: "overlay.closed" })
+  })
+})

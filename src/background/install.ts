@@ -1,4 +1,5 @@
 import { storage } from "wxt/utils/storage"
+import { isRecord } from "@/lib/guards"
 import type { HelperCheck } from "@/lib/providers/apple/helper-port"
 import { updateSettings } from "@/lib/settings"
 
@@ -42,13 +43,13 @@ async function dropUnencryptedForwarding(): Promise<void> {
     "local:generatorChoices",
   )
   const username = choices?.username
-  if (typeof username !== "object" || username === null) return
+  if (!isRecord(username)) return
   const {
     forwardingApiKey: _apiKey,
     forwardingDomain: _domain,
     forwardingBaseUrl: _baseUrl,
     ...kept
-  } = username as Record<string, unknown>
+  } = username
   if (Object.keys(kept).length === Object.keys(username).length) return
   await storage.setItem("local:generatorChoices", {
     ...choices,

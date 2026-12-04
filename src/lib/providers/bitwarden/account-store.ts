@@ -1,3 +1,4 @@
+import { isOptionalString, isRecord } from "@/lib/guards"
 import { serialQueue } from "@/lib/serial-queue"
 import type { KdfConfig } from "./crypto"
 import type { CustomEndpoints } from "./server"
@@ -65,9 +66,52 @@ export function accountIdOf(server: string, userId: string): string {
   return `${server || "official"}|${userId}`
 }
 
+function isKdfConfig(value: unknown): value is KdfConfig {
+  const isOptionalNumber = (field: unknown) =>
+    field === undefined || typeof field === "number"
+  return (
+    isRecord(value) &&
+    typeof value.type === "number" &&
+    typeof value.iterations === "number" &&
+    isOptionalNumber(value.memory) &&
+    isOptionalNumber(value.parallelism)
+  )
+}
+
+function isOptionalEndpoints(
+  value: unknown,
+): value is CustomEndpoints | undefined {
+  if (value === undefined) return true
+  return (
+    isRecord(value) &&
+    isOptionalString(value.api) &&
+    isOptionalString(value.identity)
+  )
+}
+
+function isStoredAccount(value: unknown): value is StoredAccount {
+  if (!isRecord(value)) return false
+  const requiredTexts = [
+    value.id,
+    value.userId,
+    value.email,
+    value.server,
+    value.salt,
+    value.wrappedUserKey,
+    value.encryptedRefreshToken,
+  ]
+  return (
+    requiredTexts.every((text) => typeof text === "string") &&
+    isKdfConfig(value.kdf) &&
+    isOptionalString(value.name) &&
+    isOptionalEndpoints(value.endpoints)
+  )
+}
+
+/** The signed-in accounts; an entry this version cannot read, as one a later version changed, is left out. */
 export async function loadAccounts(): Promise<StoredAccount[]> {
   const stored = (await browser.storage.local.get(ACCOUNTS_KEY))[ACCOUNTS_KEY]
-  return Array.isArray(stored) ? (stored as StoredAccount[]) : []
+  return Array.isArray(stored) ? stored.filter(isStoredAccount) : []
 }
 
 export function saveAccount(account: StoredAccount): Promise<void> {
@@ -110,7 +154,7 @@ export async function loadSecret(
 ): Promise<string | null> {
   const key = secretsKey(accountId)
   const secrets = (await browser.storage.local.get(key))[key]
-  const secret = (secrets as Record<string, unknown> | undefined)?.[name]
+  const secret = isRecord(secrets) ? secrets[name] : undefined
   return typeof secret === "string" ? secret : null
 }
 
@@ -125,23 +169,27 @@ export function saveSecret(
     const key = secretsKey(accountId)
     const stored = (await browser.storage.local.get(key))[key]
     await browser.storage.local.set({
-      [key]: {
-        ...(stored as Record<string, string> | undefined),
-        [name]: encrypted,
-      },
+      [key]: { ...(isRecord(stored) ? stored : {}), [name]: encrypted },
     })
   })
+}
+
+function isAccountSession(value: unknown): value is AccountSession {
+  return (
+    isRecord(value) &&
+    typeof value.userKey === "string" &&
+    typeof value.accessToken === "string" &&
+    typeof value.accessTokenExpiresAt === "number" &&
+    typeof value.refreshToken === "string"
+  )
 }
 
 export async function loadSession(
   accountId: string,
 ): Promise<AccountSession | null> {
   const key = sessionKey(accountId)
-  return (
-    ((await browser.storage.session.get(key))[key] as
-      | AccountSession
-      | undefined) ?? null
-  )
+  const stored = (await browser.storage.session.get(key))[key]
+  return isAccountSession(stored) ? stored : null
 }
 
 export async function saveSession(
@@ -174,10 +222,6 @@ export interface SyncState {
 
 export interface LoadedSync extends SyncState {
   data: Record<string, unknown>
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null
 }
 
 function isLegacySync(value: unknown): value is StoredSync {

@@ -1,5 +1,6 @@
 import { storage } from "wxt/utils/storage"
 import type { GeneratorKind } from "@/lib/generator"
+import { isRecord } from "@/lib/guards"
 import { serialQueue } from "@/lib/serial-queue"
 import type { HistoryEntry } from "./api"
 
@@ -26,9 +27,30 @@ interface Unsettled {
 /** The latest value of each kind the generator showed that has not settled yet, oldest first. */
 const unsettled = new Map<GeneratorKind, Unsettled>()
 
+const GENERATOR_KINDS: readonly GeneratorKind[] = [
+  "password",
+  "passphrase",
+  "username",
+]
+
+/** A stored entry as this version reads it; null for one it cannot read, as one a later version changed. */
+function storedEntryOf(stored: unknown): HistoryEntry | null {
+  if (!isRecord(stored)) return null
+  const { id, value, host, at } = stored
+  const kind = GENERATOR_KINDS.find((known) => known === stored.kind)
+  const readable =
+    typeof id === "string" &&
+    typeof value === "string" &&
+    kind !== undefined &&
+    (host === null || typeof host === "string") &&
+    typeof at === "number"
+  return readable ? { id, value, kind, host, at } : null
+}
+
 export async function listHistory(): Promise<HistoryEntry[]> {
-  const stored = await historyItem.getValue()
-  return Array.isArray(stored) ? stored : []
+  const stored: unknown = await historyItem.getValue()
+  if (!Array.isArray(stored)) return []
+  return stored.flatMap((entry) => storedEntryOf(entry) ?? [])
 }
 
 /** Changes to the stored list run one after another, so none is lost. */

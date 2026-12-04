@@ -3,6 +3,7 @@ import {
   isPasswordOptions,
   keptPasswordOptions,
 } from "./generator"
+import { isRecord } from "./guards"
 import {
   isMatchType,
   isMenuTrigger,
@@ -340,10 +341,6 @@ export function withRuleSites(
     .filter((site) => !sites.some((entry) => entry.site === site))
     .map((site) => ({ site, rules: [ruleId], behavior: {} }))
   return [...updated, ...added]
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
 function isBoolean(value: unknown): value is boolean {

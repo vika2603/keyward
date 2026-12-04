@@ -1,4 +1,5 @@
 import { storage } from "wxt/utils/storage"
+import { isRecord } from "@/lib/guards"
 import type { Sender } from "@/lib/messaging"
 import type { PasskeyGetRequest } from "@/lib/passkeys/types"
 import type { FieldRules } from "@/lib/password-rules"
@@ -22,14 +23,18 @@ interface OverlayBase {
  * only the frame the content script created. The first frame to present it claims the session.
  */
 class OverlaySessions<T extends OverlayBase> {
-  constructor(private readonly kind: string) {}
+  constructor(
+    private readonly kind: string,
+    private readonly isSession: (value: unknown) => value is T,
+  ) {}
 
   private key(tabId: number): `session:${string}` {
     return `session:overlay.${this.kind}.${tabId}`
   }
 
-  get(tabId: number): Promise<T | null> {
-    return storage.getItem<T>(this.key(tabId))
+  async get(tabId: number): Promise<T | null> {
+    const stored: unknown = await storage.getItem(this.key(tabId))
+    return this.isSession(stored) ? stored : null
   }
 
   async set(session: T): Promise<void> {
@@ -43,14 +48,10 @@ class OverlaySessions<T extends OverlayBase> {
   /** All active sessions of this overlay kind across open tabs. */
   async all(): Promise<T[]> {
     const prefix = `overlay.${this.kind}.`
-    const all = (await browser.storage.session.get(null)) as Record<
-      string,
-      unknown
-    >
+    const all: Record<string, unknown> = await browser.storage.session.get(null)
     const sessions: T[] = []
     for (const [key, value] of Object.entries(all)) {
-      if (key.startsWith(prefix) && value && typeof value === "object")
-        sessions.push(value as T)
+      if (key.startsWith(prefix) && this.isSession(value)) sessions.push(value)
     }
     return sessions
   }
@@ -117,5 +118,58 @@ export interface PromptSession extends OverlayBase {
   createdAt: number
 }
 
-export const menuSessions = new OverlaySessions<MenuSession>("menu")
-export const promptSessions = new OverlaySessions<PromptSession>("prompt")
+/** Whether a stored record has the fields every overlay session has. */
+function hasOverlayBase(record: Record<string, unknown>): boolean {
+  return (
+    typeof record.tabId === "number" &&
+    typeof record.frameId === "number" &&
+    typeof record.token === "string" &&
+    (record.overlayFrameId === null ||
+      typeof record.overlayFrameId === "number")
+  )
+}
+
+function isMenuSession(value: unknown): value is MenuSession {
+  return (
+    isRecord(value) &&
+    hasOverlayBase(value) &&
+    (value.kind === "login" || value.kind === "code")
+  )
+}
+
+const PROMPT_MODES: readonly PromptSession["mode"][] = [
+  "save",
+  "update",
+  "locked",
+]
+
+function isStoredLogin(
+  value: unknown,
+): value is NonNullable<PromptSession["update"]> {
+  return (
+    isRecord(value) &&
+    typeof value.vaultId === "string" &&
+    typeof value.loginId === "string"
+  )
+}
+
+function isPromptSession(value: unknown): value is PromptSession {
+  if (!isRecord(value) || !hasOverlayBase(value)) return false
+  return (
+    PROMPT_MODES.some((mode) => mode === value.mode) &&
+    typeof value.url === "string" &&
+    typeof value.username === "string" &&
+    typeof value.password === "string" &&
+    typeof value.createdAt === "number" &&
+    (value.update === null || isStoredLogin(value.update))
+  )
+}
+
+export const menuSessions = new OverlaySessions<MenuSession>(
+  "menu",
+  isMenuSession,
+)
+export const promptSessions = new OverlaySessions<PromptSession>(
+  "prompt",
+  isPromptSession,
+)

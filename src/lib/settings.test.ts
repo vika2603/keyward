@@ -112,6 +112,33 @@ describe("site rules saved by earlier versions", () => {
   })
 })
 
+describe("stored settings", () => {
+  it("keep a setting only with a value it can hold", async () => {
+    await fakeBrowser.storage.local.set({
+      settings: {
+        askSave: false,
+        theme: "dark",
+        clipboardClearSeconds: null,
+        defaultSaveTarget: "apple",
+        menuTrigger: "hover",
+        autoLockMinutes: 7,
+        density: 1,
+        askUpdate: "no",
+      },
+    })
+    expect(await getSettings()).toMatchObject({
+      askSave: false,
+      theme: "dark",
+      clipboardClearSeconds: null,
+      defaultSaveTarget: "apple",
+      menuTrigger: defaultSettings.menuTrigger,
+      autoLockMinutes: defaultSettings.autoLockMinutes,
+      density: defaultSettings.density,
+      askUpdate: defaultSettings.askUpdate,
+    })
+  })
+})
+
 describe("siteSettingsFor", () => {
   it("takes what the site and its rules set and the general settings for the rest", () => {
     const settings: Settings = {

@@ -178,6 +178,25 @@ describe("the history", () => {
     ])
   })
 
+  it("leaves out a stored entry it cannot read and keeps the others", async () => {
+    const entry = {
+      id: "entry-1",
+      value: "kept-value",
+      kind: "passphrase",
+      host: null,
+      at: 1,
+    }
+    await fakeBrowser.storage.local.set({
+      "generator.history": [
+        entry,
+        { ...entry, id: "entry-2", kind: "pin" },
+        { ...entry, id: "entry-3", value: 42 },
+        "a value",
+      ],
+    })
+    expect(await listHistory()).toEqual([entry])
+  })
+
   it("keeps the newest 200 entries", async () => {
     for (let index = 1; index <= 205; index++) {
       await addHistory(`password-${index}`, null)

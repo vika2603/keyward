@@ -84,3 +84,32 @@ describe("stored sync", () => {
     expect(await loadPayload(ACCOUNT_ID)).toBeNull()
   })
 })
+
+describe("stored accounts", () => {
+  it("leaves out an entry it cannot read and keeps the others", async () => {
+    const account = {
+      id: ACCOUNT_ID,
+      userId: "user-1",
+      email: "user-1@example.test",
+      server: "https://vault.example.test",
+      endpoints: { api: "https://api.example.test" },
+      name: "Work",
+      kdf: { type: KdfType.Argon2id, iterations: 3, memory: 64 },
+      salt: "",
+      wrappedUserKey: "wrapped",
+      encryptedRefreshToken: "encrypted",
+    }
+    await fakeBrowser.storage.local.set({
+      "bitwarden.accounts": [
+        account,
+        { ...account, id: "no-kdf", kdf: "argon2" },
+        { ...account, id: "no-key", wrappedUserKey: undefined },
+        "an account",
+        null,
+      ],
+    })
+
+    const { loadAccounts } = await import("./account-store")
+    expect(await loadAccounts()).toEqual([account])
+  })
+})

@@ -1,3 +1,4 @@
+import { isRecord } from "@/lib/guards"
 import type { StoredPasskey } from "@/lib/passkeys/types"
 import type {
   ArchivedItem,
@@ -84,8 +85,6 @@ function ciphersOf(
   sync: unknown,
   keep: (cipher: Record<string, unknown>) => boolean,
 ): Record<string, unknown>[] {
-  const isRecord = (value: unknown): value is Record<string, unknown> =>
-    typeof value === "object" && value !== null
   return listOf(valueAt(sync, "Ciphers")).filter(
     (cipher): cipher is Record<string, unknown> =>
       isRecord(cipher) && keep(cipher),

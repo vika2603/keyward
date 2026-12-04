@@ -1,3 +1,4 @@
+import { isRecord } from "@/lib/guards"
 import type { Handlers } from "@/lib/messaging"
 import type {
   PasskeyCreateRequest,
@@ -9,10 +10,6 @@ import type { BackgroundApi } from "../api"
 import type { PasskeyPrompt } from "../passkey-prompt"
 import { tabFrame } from "./request-context"
 import { optionalText, requireText } from "./validation"
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
 
 function stringOrEmpty(value: unknown): string {
   return typeof value === "string" ? value : ""

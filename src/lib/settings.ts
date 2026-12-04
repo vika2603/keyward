@@ -1,5 +1,6 @@
 import { storage } from "wxt/utils/storage"
 import { type GeneratorOptions, getGeneratorOptions } from "./generator"
+import { isRecord } from "./guards"
 import {
   isMatchType,
   isMenuTrigger,
@@ -123,10 +124,6 @@ export const settingsItem = storage.defineItem<StoredSettings>(
   { fallback: defaultSettings },
 )
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null
-}
-
 /** The general settings of stored settings or a file that its site rules of versions before 1.5 left in force. */
 function legacyGeneralOf(
   source: Record<string, unknown>,
@@ -191,16 +188,81 @@ function domainGroupsFrom(value: unknown): string[][] {
   return Array.isArray(value) ? value.filter(isDomainGroup) : []
 }
 
+type GeneralKey = Exclude<
+  keyof Settings,
+  "rules" | "sites" | "equivalentDomains"
+>
+type GeneralSettings = Pick<Settings, GeneralKey>
+
+function isBoolean(value: unknown): value is boolean {
+  return typeof value === "boolean"
+}
+
+function orNull<T>(check: (value: unknown) => value is T) {
+  return (value: unknown): value is T | null => value === null || check(value)
+}
+
+/** Which stored values each general setting takes; any other gives way to its default. */
+const generalChecks: {
+  [Key in GeneralKey]: (value: unknown) => value is Settings[Key]
+} = {
+  appleEnabled: isBoolean,
+  menuTrigger: isMenuTrigger,
+  crossSiteFrames: isBoolean,
+  autoSubmit: isBoolean,
+  askSave: isBoolean,
+  askUpdate: isBoolean,
+  takeOverSaving: isBoolean,
+  takeOverPasskeys: isBoolean,
+  contextMenu: isBoolean,
+  httpAuth: isBoolean,
+  clipboardClearSeconds: orNull(oneOf(CLIPBOARD_CLEAR_SECONDS)),
+  defaultMatch: isMatchType,
+  defaultSaveTarget: orNull(
+    (value: unknown): value is string => typeof value === "string",
+  ),
+  autoLockMinutes: orNull(oneOf(AUTO_LOCK_MINUTES)),
+  lockOnSystemLock: isBoolean,
+  loginCountBadge: isBoolean,
+  theme: oneOf(["system", "light", "dark"] as const),
+  density: oneOf(["standard", "compact"] as const),
+  language: oneOf(["system", "zh-CN", "en"] as const),
+}
+
+function keepStored<Key extends GeneralKey>(
+  general: GeneralSettings,
+  stored: Record<string, unknown>,
+  key: Key,
+): void {
+  const value = stored[key]
+  if (generalChecks[key](value)) general[key] = value
+}
+
+/**
+ * The general settings as stored, each with a value it can hold; a value this version cannot read,
+ * as one a later version wrote, gives way to the default.
+ */
+function generalSettingsFrom(stored: Record<string, unknown>): GeneralSettings {
+  const {
+    rules: _rules,
+    sites: _sites,
+    equivalentDomains: _domains,
+    ...general
+  } = defaultSettings
+  for (const key of Object.keys(generalChecks) as GeneralKey[])
+    keepStored(general, stored, key)
+  return general
+}
+
 export async function getSettings(): Promise<Settings> {
-  const { rules, sites, equivalentDomains, siteRules, ...saved } =
-    await settingsItem.getValue()
-  const savedRules = siteRulesFrom(rules)
+  const stored: unknown = await settingsItem.getValue()
+  const saved = isRecord(stored) ? stored : {}
+  const savedRules = siteRulesFrom(saved.rules)
   return {
-    ...defaultSettings,
-    ...saved,
+    ...generalSettingsFrom(saved),
     rules: savedRules,
-    sites: sitesFrom(sites, savedRules, { ...saved, siteRules }),
-    equivalentDomains: domainGroupsFrom(equivalentDomains),
+    sites: sitesFrom(saved.sites, savedRules, saved),
+    equivalentDomains: domainGroupsFrom(saved.equivalentDomains),
   }
 }
 

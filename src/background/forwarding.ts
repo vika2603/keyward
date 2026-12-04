@@ -6,6 +6,7 @@ import {
   type ForwardingSettings,
   type SavedForwarding,
 } from "@/lib/email-forwarding"
+import { isRecord } from "@/lib/guards"
 import type { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
 import { VaultError } from "@/lib/providers/types"
 import { serialQueue } from "@/lib/serial-queue"
@@ -20,10 +21,6 @@ const sessionItem = storage.defineItem<SavedForwarding>(
   "session:generator.forwarding",
   { fallback: {} },
 )
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
 
 function textAt(record: Record<string, unknown>, key: string): string {
   const value = record[key]

@@ -1,3 +1,4 @@
+import { isRecord } from "@/lib/guards"
 import { valueAt } from "./api"
 
 /**
@@ -34,10 +35,6 @@ const ACCOUNT_FIELDS = [
   "ViewPassword",
   "Permissions",
 ]
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
 
 /** The record with `name` set, whatever the case of the key it had for it. */
 function withField(

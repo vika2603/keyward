@@ -1,5 +1,6 @@
 import { storage } from "wxt/utils/storage"
 import { generatePassword } from "@/lib/generator"
+import { isStringArray } from "@/lib/guards"
 import { type Language, resolveLanguage } from "@/lib/i18n/language"
 import { passwordLimitsFor } from "@/lib/password-rules"
 import type { FrameRef, ProviderKind } from "@/lib/providers/types"
@@ -379,7 +380,8 @@ function create(
 
 /** Takes away the menus made here, which removes their submenus too; the extension's others stay. */
 async function removeOwn(): Promise<void> {
-  const made = await madeMenusItem.getValue()
+  const stored: unknown = await madeMenusItem.getValue()
+  const made = isStringArray(stored) ? stored : []
   await Promise.all(
     [
       ...new Set([GENERATE_ID, GENERATE_FILL_ID, COPY_IDENTIFIER_ID, ...made]),
