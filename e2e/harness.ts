@@ -16,9 +16,6 @@ import type { MockBitwardenServer } from "./mock-bitwarden"
 
 const EXTENSION_DIR = path.resolve(import.meta.dirname, "../.output/chrome-mv3")
 
-/** Must exceed overlay-frame's SETTLE_MS (500ms) + IntersectionObserver delay (100ms). */
-export const OVERLAY_SETTLE_WAIT_MS = 850
-
 /**
  * How long a case waits before taking it that Keyward shows nothing. The control cases show the
  * same icon, menu or prompt well within it.

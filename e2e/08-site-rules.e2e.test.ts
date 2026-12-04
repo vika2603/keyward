@@ -18,7 +18,6 @@ import {
   clickOverlay,
   type ExtensionHarness,
   launchExtension,
-  OVERLAY_SETTLE_WAIT_MS,
   promptHeading,
   savePromptClosed,
 } from "./harness"
@@ -320,7 +319,10 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
     return password
   }
 
-  /** The usernames the menu of the login page lists, once it shows `expectedFirst`. */
+  /**
+   * The usernames the menu of the login page lists, once it shows `expectedFirst`. The menu draws
+   * the rows of every vault from one reply, so the others are there with the first.
+   */
   async function menuUsernames(expectedFirst: string): Promise<string[]> {
     const page = await openPage("/login")
     await page.locator("#username").click()
@@ -328,7 +330,6 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       state: "visible",
       timeout: VISIBLE_TIMEOUT_MS,
     })
-    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
     const rows = await menuOf(page).getByRole("menuitem").allInnerTexts()
     await page.close()
     return [FIRST_VAULT_USER, SECOND_VAULT_USER].filter((username) =>

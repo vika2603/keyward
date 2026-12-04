@@ -8,9 +8,9 @@ import * as optionsMessages from "@/lib/i18n/messages/options"
 import * as overlayMessages from "@/lib/i18n/messages/overlays"
 import * as popupMessages from "@/lib/i18n/messages/popup"
 import {
+  clickOverlay,
   type ExtensionHarness,
   launchExtension,
-  OVERLAY_SETTLE_WAIT_MS,
   promptHeading,
 } from "./harness"
 import { documentLayoutFaults } from "./layout-faults"
@@ -56,6 +56,28 @@ interface ChromeWindowsGlobal {
       }): Promise<unknown>
     }
   }
+}
+
+/**
+ * Resolves in a document once it has drawn its latest changes, its fonts have loaded and its
+ * animations that end, such as a view's fade-in, have ended. Endless ones, as a spinner's, are
+ * left running. Passed to `evaluate`, so it uses nothing from this file.
+ */
+async function animationsEnded(): Promise<void> {
+  await new Promise((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(resolve)),
+  )
+  await document.fonts.ready
+  const ending = document
+    .getAnimations()
+    .filter(
+      (animation) =>
+        animation.effect?.getComputedTiming().endTime !==
+        Number.POSITIVE_INFINITY,
+    )
+  await Promise.all(
+    ending.map((animation) => animation.finished.catch(() => undefined)),
+  )
 }
 
 /** A message as a pattern that matches it with any value in its placeholders. */
@@ -261,7 +283,8 @@ describe("E2E 07 — UI layout in each language and theme", () => {
 
     /** Records the view's layout faults, and its screenshot when screenshots are kept. */
     const check = async (page: Page, view: string, frame?: Frame) => {
-      await page.waitForTimeout(300)
+      await page.evaluate(animationsEnded)
+      if (frame) await frame.evaluate(animationsEnded)
       const found = await (frame ?? page).evaluate(documentLayoutFaults)
       faults.push(...found.map((fault) => `${view}: ${fault}`))
       if (shotsDir)
@@ -285,11 +308,11 @@ describe("E2E 07 — UI layout in each language and theme", () => {
 
       await walkOverlays(extension, check, text)
       await walkPopup(extension, check, text, vaultName)
-      await walkSettings(extension, check, text, language)
+      await walkSettings(extension, check, text, language, vaultName)
       for (const pagePath of ["welcome.html", "connect-passwords.html"]) {
         const opened = await extension.openExtensionPage(pagePath)
         await opened.setViewportSize({ width: 1100, height: 900 })
-        await opened.waitForTimeout(800)
+        await opened.getByRole("heading", { level: 1 }).waitFor()
         await check(opened, pagePath.replace(".html", ""))
         await opened.close()
       }
@@ -302,13 +325,18 @@ describe("E2E 07 — UI layout in each language and theme", () => {
   type Check = (page: Page, view: string, frame?: Frame) => Promise<void>
   type Text = (key: MessageKey, params?: Record<string, string>) => string
 
-  /** The frame of an in-page overlay once it has settled, found by its page's path. */
+  /**
+   * The frame of an in-page overlay, found by its page's path, once the page has sized it to its
+   * content. A click on the overlay goes through `clickOverlay`, which waits for it to settle.
+   */
   async function overlayFrame(page: Page, pagePath: string): Promise<Frame> {
-    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
     const frame = page
       .frames()
       .find((candidate) => candidate.url().includes(pagePath))
     if (!frame) throw new Error(`No ${pagePath} frame on ${page.url()}`)
+    await frame.waitForFunction(
+      () => document.documentElement.scrollHeight <= innerHeight,
+    )
     return frame
   }
 
@@ -344,7 +372,7 @@ describe("E2E 07 — UI layout in each language and theme", () => {
       "overlay-signup-suggestion",
       await overlayFrame(page, "inline-menu.html"),
     )
-    await suggestion.click()
+    await clickOverlay(menu, suggestion)
     await page.locator("#submit-signup").click()
     await promptHeading(prompt, text("overlay.prompt.saveTitle")).waitFor()
     await check(
@@ -406,6 +434,9 @@ describe("E2E 07 — UI layout in each language and theme", () => {
       .click()
 
     await search.fill("zzzz-no-match")
+    await popup
+      .getByText(text("popup.main.noResults", { query: "zzzz-no-match" }))
+      .waitFor()
     await check(popup, "popup-search-empty")
     await search.fill("")
 
@@ -421,13 +452,15 @@ describe("E2E 07 — UI layout in each language and theme", () => {
       .click()
     await check(popup, "popup-detail")
     await popup.getByRole("button", { name: text("popup.detail.edit") }).click()
-    await popup.waitForTimeout(500)
+    await popup.locator("#edit-name").waitFor()
     await check(popup, "popup-edit")
     await popup
       .getByRole("button", { name: text("popup.edit.cancel") })
       .first()
       .click()
-    await popup.waitForTimeout(300)
+    await popup
+      .getByRole("button", { name: text("popup.detail.edit") })
+      .waitFor()
     await back()
 
     await popup
@@ -453,35 +486,52 @@ describe("E2E 07 — UI layout in each language and theme", () => {
     await popup
       .getByRole("button", { name: text("popup.generator.title") })
       .click()
-    await popup.getByTestId("generated-value").waitFor()
+    const generated = popup.getByTestId("generated-value")
+    await generated.waitFor()
     await check(popup, "popup-generator-password")
     for (const [kind, view] of [
       ["popup.generator.kind.passphrase", "popup-generator-passphrase"],
       ["popup.generator.kind.username", "popup-generator-username"],
     ] as const) {
+      const previous = await generated.textContent()
       await popup.getByRole("tab", { name: text(kind) }).click()
+      await expect.poll(() => generated.textContent()).not.toBe(previous)
       await check(popup, view)
     }
     await popup
       .getByRole("button", { name: new RegExp(text("popup.history.title")) })
       .first()
       .click()
+    await popup
+      .locator("[data-entry]")
+      .or(popup.getByText(text("popup.history.empty")))
+      .first()
+      .waitFor()
     await check(popup, "popup-generator-history")
+    // The history goes back to the generator, and the generator to the list.
     await back()
-    await popup.waitForTimeout(300)
-    if (await popup.getByTestId("generated-value").count()) await back()
+    await generated.waitFor()
+    await back()
 
     await popup
       .getByRole("button", { name: text("popup.security.title") })
       .click()
-    await popup.waitForTimeout(2000)
+    await popup
+      .getByRole("heading", { name: text("popup.security.title") })
+      .waitFor()
+    await popup
+      .getByRole("status")
+      .filter({ hasText: text("common.loading") })
+      .waitFor({ state: "detached" })
     await check(popup, "popup-security")
     await back()
 
     await popup
       .getByRole("button", { name: text("popup.main.lockAll") })
       .click()
-    await popup.waitForTimeout(800)
+    await popup
+      .getByText(text("popup.main.unlockBitwarden"), { exact: true })
+      .waitFor()
     await check(popup, "popup-locked")
     await popup.close()
   }
@@ -491,17 +541,29 @@ describe("E2E 07 — UI layout in each language and theme", () => {
     check: Check,
     text: Text,
     language: Language,
+    vaultName: string,
   ) {
     const settings = await extension.openExtensionPage("options.html#vaults")
     settings.setDefaultTimeout(10_000)
-    const open = async (hash: string) => {
+    const titles = {
+      vaults: "options.vaults.title",
+      fill: "options.fill.title",
+      sites: "options.sites.title",
+      keys: "options.keys.title",
+    } as const
+    const open = async (hash: keyof typeof titles) => {
       await settings.goto(extension.extensionUrl(`options.html#${hash}`))
       await settings.reload()
-      await settings.waitForTimeout(800)
+      await settings
+        .getByRole("heading", { level: 1, name: text(titles[hash]) })
+        .waitFor()
+      // The vaults page lists the accounts once the background names them.
+      if (hash === "vaults")
+        await settings.getByText(vaultName, { exact: true }).first().waitFor()
     }
     for (const width of [1100, 700]) {
       await settings.setViewportSize({ width, height: 900 })
-      for (const hash of ["vaults", "fill", "sites", "keys"]) {
+      for (const hash of ["vaults", "fill", "sites", "keys"] as const) {
         await open(hash)
         await check(settings, `options-${hash}-${width}`)
       }
