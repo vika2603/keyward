@@ -298,7 +298,7 @@ export default defineContentScript({
     }
 
     /** The menu's native choice: the held request goes to the browser's own dialog. */
-    const useNativeForHeld = () => {
+    const passHeldToBrowser = () => {
       if (held && !held.attempt) attemptConditionalNative(held, false)
       reportState()
     }
@@ -319,7 +319,7 @@ export default defineContentScript({
         .detail as PasskeyControlDetail | null
       if (!control || typeof control !== "object") return
       if (control.type === "config") applyConfig(control)
-      else if (control.type === "useNative") useNativeForHeld()
+      else if (control.type === "useNative") passHeldToBrowser()
       else if (control.type === "resolveConditional")
         resolveHeld(control.credential)
     })

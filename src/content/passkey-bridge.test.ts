@@ -7,7 +7,7 @@ import {
   type PasskeyControlDetail,
   type PasskeyStateDetail,
 } from "@/content/passkey-events"
-import passkeysScript from "./passkeys.content"
+import passkeysScript from "@/entrypoints/passkeys.content"
 
 /** Sends a control message as the content script does. */
 function control(detail: PasskeyControlDetail): void {
