@@ -90,6 +90,7 @@ export function VaultSection({
             compact={compact}
             disabled={disabled}
             busy={busyId === login.id}
+            loginId={login.id}
             onClick={() => onFill(login.id)}
           >
             <SiteIcon

@@ -79,6 +79,22 @@ export function App() {
     })
   }, [showNotice])
 
+  /** The login whose row takes the focus back once the rows replace the HTTP confirmation. */
+  const refocusLoginId = useRef<string | null>(null)
+  useEffect(() => {
+    const loginId = refocusLoginId.current
+    if (pendingInsecure !== null || loginId === null) return
+    refocusLoginId.current = null
+    const rows = menuRows(card.current)
+    const loginRow = rows.find((row) => row.dataset.loginId === loginId)
+    const target = loginRow ?? rows[0]
+    target?.focus()
+  }, [pendingInsecure])
+  const cancelInsecure = () => {
+    refocusLoginId.current = pendingInsecure?.loginId ?? null
+    setPendingInsecure(null)
+  }
+
   /** Runs a fill after a click the page could not have faked; `id` marks the row as busy. */
   const run = (id: string, task: () => Promise<unknown>) =>
     guardClick(
@@ -168,18 +184,30 @@ export function App() {
       cardRef={card}
       hidden={hidden}
       header={
-        listing && (
-          <div className={FADE_IN}>
-            <EmbeddedFrameNotice host={state.embeddedInHost} />
-            {showFilter && (
-              <MenuFilterBar
-                value={filter}
-                onChange={setFilter}
-                onFocusFirstRow={() => menuRows(card.current)[0]?.focus()}
-                onChooseFirstRow={() => menuRows(card.current)[0]?.click()}
-              />
-            )}
-          </div>
+        // The confirmation sits outside the menu, which holds only rows.
+        state !== null && pendingInsecure ? (
+          <InsecureHttpConfirm
+            host={state.host}
+            disabled={busy !== null}
+            onCancel={cancelInsecure}
+            onConfirm={() =>
+              void fill(pendingInsecure.vaultId, pendingInsecure.loginId, true)
+            }
+          />
+        ) : (
+          listing && (
+            <div className={FADE_IN}>
+              <EmbeddedFrameNotice host={state.embeddedInHost} />
+              {showFilter && (
+                <MenuFilterBar
+                  value={filter}
+                  onChange={setFilter}
+                  onFocusFirstRow={() => menuRows(card.current)[0]?.focus()}
+                  onChooseFirstRow={() => menuRows(card.current)[0]?.click()}
+                />
+              )}
+            </div>
+          )
         )
       }
       footer={
@@ -197,16 +225,6 @@ export function App() {
       }
     >
       {loading && <LoginListSkeleton compact={compact} heading={false} />}
-      {state !== null && pendingInsecure && (
-        <InsecureHttpConfirm
-          host={state.host}
-          disabled={busy !== null}
-          onCancel={() => setPendingInsecure(null)}
-          onConfirm={() =>
-            void fill(pendingInsecure.vaultId, pendingInsecure.loginId, true)
-          }
-        />
-      )}
       {listing && (
         <div className={cn("flex flex-col", FADE_IN)}>
           {noFilterMatches && (

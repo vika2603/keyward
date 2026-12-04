@@ -148,6 +148,34 @@ describe("inline menu", () => {
     expect(requested("menu.close")).toEqual([])
   })
 
+  it("focuses Cancel in the confirmation before filling an unencrypted page, and the login's row after it", async () => {
+    showMenu({
+      vaults: [
+        vault(["home", "cuiko", "home assistant"], ["qnap", "cuiko", "QNAP"]),
+      ],
+    })
+    overlay.answer = (type) => {
+      if (type === "menu.fill")
+        throw new RequestError("Unencrypted", "insecureHttp")
+      return null
+    }
+    const [, qnap] = await screen.findAllByRole("menuitem")
+    if (!qnap) throw new Error("The menu lists no second row")
+    qnap.focus()
+    fireEvent.click(qnap)
+    await screen.findByRole("alertdialog", {
+      name: "Unencrypted HTTP page",
+      description: "This login is saved for HTTPS, but nas.example uses HTTP.",
+    })
+    const cancel = screen.getByRole("button", { name: "Cancel" })
+    await waitFor(() => expect(document.activeElement).toBe(cancel))
+
+    fireEvent.click(cancel)
+    await waitFor(() =>
+      expect(document.activeElement?.textContent).toContain("QNAP"),
+    )
+  })
+
   it("moves to the first and last row on Home and End", async () => {
     showMenu({ vaults: [SIX_LOGINS] })
     const rows = await screen.findAllByRole("menuitem")

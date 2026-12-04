@@ -7,7 +7,7 @@ import {
   ShieldAlertIcon,
   XIcon,
 } from "lucide-react"
-import { type ReactNode, useRef } from "react"
+import { type ReactNode, useEffect, useId, useRef } from "react"
 import type { FieldKind } from "@/background/api"
 import { FADE_IN } from "@/components/keyward/loading"
 import { LoginLabel } from "@/components/keyward/login-label"
@@ -30,6 +30,7 @@ export function MenuRow({
   compact,
   disabled,
   busy,
+  loginId,
   onClick,
   children,
 }: {
@@ -38,6 +39,8 @@ export function MenuRow({
   disabled: boolean
   /** Whether this row's fill is running. */
   busy: boolean
+  /** The login the row fills, by which the menu finds the row again. */
+  loginId?: string
   onClick: () => void
   children: ReactNode
 }) {
@@ -46,6 +49,7 @@ export function MenuRow({
       type="button"
       role="menuitem"
       tabIndex={-1}
+      data-login-id={loginId}
       disabled={disabled}
       onClick={onClick}
       className={cn(
@@ -134,7 +138,10 @@ export function EmptyMenu({
   )
 }
 
-/** Confirmation card shown before filling an HTTPS-saved login onto an unencrypted HTTP page. */
+/**
+ * Confirmation card shown before filling an HTTPS-saved login onto an unencrypted HTTP page. It
+ * takes the focus on Cancel, the choice that fills nothing.
+ */
 export function InsecureHttpConfirm({
   host,
   disabled,
@@ -146,21 +153,31 @@ export function InsecureHttpConfirm({
   onCancel: () => void
   onConfirm: () => void
 }) {
+  const titleId = useId()
+  const bodyId = useId()
+  const cancel = useRef<HTMLButtonElement>(null)
+  useEffect(() => cancel.current?.focus(), [])
   return (
-    <div className={cn("flex flex-col gap-2.5 p-3", FADE_IN)}>
+    <div
+      role="alertdialog"
+      aria-labelledby={titleId}
+      aria-describedby={bodyId}
+      className={cn("flex flex-col gap-2.5 p-3", FADE_IN)}
+    >
       <div className="flex items-start gap-2">
         <ShieldAlertIcon className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <p className="text-sm font-medium">
+          <p id={titleId} className="text-sm font-medium">
             {t("overlay.menu.insecureHttpTitle")}
           </p>
-          <p className="text-xs text-muted-foreground">
+          <p id={bodyId} className="text-xs text-muted-foreground">
             {t("overlay.menu.insecureHttpBody", { host })}
           </p>
         </div>
       </div>
       <div className="flex justify-end gap-1.5">
         <Button
+          ref={cancel}
           variant="outline"
           size="sm"
           disabled={disabled}
