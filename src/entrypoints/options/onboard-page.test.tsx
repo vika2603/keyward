@@ -78,4 +78,22 @@ describe("Bitwarden sign-in form", () => {
     expect(background.signIns).toBe(1)
     expect(document.activeElement).toBe(email)
   })
+
+  it("keeps the focus on Sign in while the sign-in runs", async () => {
+    background.signIn = () => new Promise(() => {})
+    const { form } = await signInForm()
+    const submit = screen.getByRole("button", { name: "Sign in" })
+    const passkey = screen.getByRole("button", {
+      name: "Sign in with a passkey",
+    })
+
+    // A click on the button moves the focus to it, which a submitted form does not.
+    submit.focus()
+    fireEvent.submit(form)
+
+    await waitFor(() => expect(submit.getAttribute("aria-busy")).toBe("true"))
+    expect(submit.matches(":disabled")).toBe(false)
+    expect(document.activeElement).toBe(submit)
+    expect(passkey.matches(":disabled")).toBe(true)
+  })
 })

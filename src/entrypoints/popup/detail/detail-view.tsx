@@ -1,6 +1,7 @@
 import { ExternalLinkIcon, KeyRoundIcon, Trash2Icon } from "lucide-react"
 import { useMemo, useState } from "react"
 import { callBackground } from "@/background/api"
+import { BusyButton } from "@/components/keyward/busy-button"
 import { errorCodeOf } from "@/components/keyward/errors"
 import { formatDate } from "@/components/keyward/format"
 import { FADE_IN } from "@/components/keyward/loading"
@@ -90,15 +91,15 @@ function PasskeysSection({
             {editable &&
               (confirming ? (
                 <div className="flex shrink-0 items-center gap-1">
-                  <Button
+                  <BusyButton
                     type="button"
                     size="xs"
                     variant="destructive"
-                    disabled={busy}
+                    busy={busy}
                     onClick={() => void remove(passkey.credentialId)}
                   >
                     {t("popup.detail.confirmRemovePasskey")}
-                  </Button>
+                  </BusyButton>
                   <Button
                     type="button"
                     size="xs"

@@ -129,7 +129,7 @@ export function CredentialsEditView({
             id="edit-username"
             value={username}
             onChange={(event) => setUsername(event.target.value)}
-            disabled={saving}
+            readOnly={saving}
             autoComplete="off"
           />
         </FormField>
@@ -145,7 +145,7 @@ export function CredentialsEditView({
             onShownChange={setRevealed}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            disabled={saving}
+            readOnly={saving}
             autoFocus
             action={
               <Button

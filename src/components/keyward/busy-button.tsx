@@ -37,3 +37,17 @@ export function BusyButton({
     </Button>
   )
 }
+
+/**
+ * The state of one of several native buttons whose requests run one at a time, where `running` is
+ * the key of the button whose request runs. That button keeps the focus, as `BusyButton` does, and
+ * the others are disabled. Its click handler still has to ignore a click while a request runs.
+ */
+export function busyRowState(running: string | null, key: string) {
+  const isRunning = running === key
+  return {
+    disabled: running !== null && !isRunning,
+    "aria-disabled": isRunning || undefined,
+    "aria-busy": isRunning || undefined,
+  }
+}

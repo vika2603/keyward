@@ -38,13 +38,14 @@ export function FolderManagerDialog({
   const [newName, setNewName] = useState("")
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editingName, setEditingName] = useState("")
-  const [creating, setCreating] = useState(false)
+  /** The running action, as `create`, `rename:<id>` or `remove:<id>`; its button shows the run. */
+  const [runningKey, setRunningKey] = useState<string | null>(null)
   const { busy, run } = useAction()
   const nameRef = useRef<HTMLInputElement>(null)
   const focusNameWhenDone = useRef(false)
 
-  // The name field is disabled while the folder is created, and the cleared name disables the
-  // create button, so either loses the focus; the field takes it back for the next name.
+  // The cleared name disables the create button, which loses the focus; the name field takes it
+  // back for the next name.
   useEffect(() => {
     if (busy || !focusNameWhenDone.current) return
     focusNameWhenDone.current = false
@@ -53,31 +54,31 @@ export function FolderManagerDialog({
 
   const choices = nestedFolderChoices(folders)
 
-  const runAction = (task: () => Promise<void>) =>
+  const runAction = (key: string, task: () => Promise<void>) =>
     run(async () => {
-      await task()
-      onChanged()
+      setRunningKey(key)
+      try {
+        await task()
+        onChanged()
+      } finally {
+        setRunningKey(null)
+      }
     })
 
   const create = () => {
     const trimmed = newName.trim()
     if (!trimmed) return
-    void runAction(async () => {
-      setCreating(true)
-      try {
-        await callBackground("popup.createFolder", { vaultId, name: trimmed })
-        setNewName("")
-        focusNameWhenDone.current = true
-      } finally {
-        setCreating(false)
-      }
+    void runAction("create", async () => {
+      await callBackground("popup.createFolder", { vaultId, name: trimmed })
+      setNewName("")
+      focusNameWhenDone.current = true
     })
   }
 
   const rename = (folderId: string) => {
     const trimmed = editingName.trim()
     if (!trimmed) return
-    void runAction(async () => {
+    void runAction(`rename:${folderId}`, async () => {
       await callBackground("popup.renameFolder", {
         vaultId,
         folderId,
@@ -88,7 +89,7 @@ export function FolderManagerDialog({
   }
 
   const remove = (folderId: string) => {
-    void runAction(async () => {
+    void runAction(`remove:${folderId}`, async () => {
       await callBackground("popup.deleteFolder", { vaultId, folderId })
       if (editingId === folderId) setEditingId(null)
     })
@@ -115,13 +116,13 @@ export function FolderManagerDialog({
             onChange={(event) => setNewName(event.target.value)}
             placeholder={t("popup.folders.newPlaceholder")}
             aria-label={t("popup.folders.newPlaceholder")}
-            disabled={busy}
+            readOnly={busy}
             autoComplete="off"
           />
           <BusyButton
             type="submit"
             size="icon"
-            busy={creating}
+            busy={runningKey === "create"}
             disabled={busy || !newName.trim()}
             icon={<PlusIcon />}
             aria-label={t("popup.folders.create")}
@@ -150,19 +151,19 @@ export function FolderManagerDialog({
                   <Input
                     value={editingName}
                     onChange={(event) => setEditingName(event.target.value)}
-                    disabled={busy}
+                    readOnly={busy}
                     className="h-8 text-xs"
                     autoFocus
                   />
-                  <Button
+                  <BusyButton
                     type="submit"
                     variant="ghost"
                     size="icon-xs"
+                    busy={runningKey === `rename:${folder.id}`}
                     disabled={busy || !editingName.trim()}
+                    icon={<CheckIcon />}
                     aria-label={t("popup.folders.save")}
-                  >
-                    <CheckIcon />
-                  </Button>
+                  />
                   <Button
                     type="button"
                     variant="ghost"
@@ -199,17 +200,17 @@ export function FolderManagerDialog({
                   >
                     <PencilIcon />
                   </Button>
-                  <Button
+                  <BusyButton
                     type="button"
                     variant="ghost"
                     size="icon-xs"
+                    busy={runningKey === `remove:${folder.id}`}
                     disabled={busy}
+                    icon={<Trash2Icon />}
                     aria-label={t("popup.folders.delete")}
                     title={t("popup.folders.delete")}
                     onClick={() => remove(folder.id)}
-                  >
-                    <Trash2Icon />
-                  </Button>
+                  />
                 </div>
               ),
             )

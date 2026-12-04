@@ -145,7 +145,7 @@ function ExportBackupDialog({
               id={`${ids}-pass`}
               value={passphrase}
               onChange={(event) => setPassphrase(event.target.value)}
-              disabled={busy}
+              readOnly={busy}
               aria-describedby={tooShort ? `${ids}-too-short` : undefined}
               autoFocus
             />
@@ -163,7 +163,7 @@ function ExportBackupDialog({
               id={`${ids}-confirm`}
               value={confirmPassphrase}
               onChange={(event) => setConfirmPassphrase(event.target.value)}
-              disabled={busy}
+              readOnly={busy}
               aria-describedby={mismatch ? `${ids}-mismatch` : undefined}
             />
             {mismatch && (
@@ -294,7 +294,7 @@ function VerifyBackupDialog({
               id={inputId}
               value={passphrase}
               onChange={(event) => setPassphrase(event.target.value)}
-              disabled={busy}
+              readOnly={busy}
             />
           </Field>
           {verified && (

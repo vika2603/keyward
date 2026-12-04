@@ -9,6 +9,7 @@ import { t } from "@/lib/i18n"
 import { serverHost } from "@/lib/providers/bitwarden/server"
 import { cn } from "@/lib/utils"
 import { BrandIcon, vaultLabel } from "./brand-icon"
+import { BusyButton } from "./busy-button"
 import { errorMessage } from "./errors"
 import { FormError } from "./form-field"
 import { FADE_IN, FieldsSkeleton } from "./loading"
@@ -39,17 +40,17 @@ function PasskeyUnlockButton({
       if (await unlockWithPasskey(accountId, request)) onUnlocked()
     })
   return (
-    <Button
+    <BusyButton
       type="button"
       variant="outline"
       size="lg"
       className="w-full"
-      disabled={busy}
+      busy={busy}
+      icon={<KeyRoundIcon />}
       onClick={() => void unlock()}
     >
-      <KeyRoundIcon />
       {t("unlock.passkey")}
-    </Button>
+    </BusyButton>
   )
 }
 
@@ -241,9 +242,9 @@ export function BitwardenUnlock({
             className="h-9"
           />
           <FormError>{fieldMessage}</FormError>
-          <Button type="submit" size="lg" className="w-full" disabled={busy}>
+          <BusyButton type="submit" size="lg" className="w-full" busy={busy}>
             {busy ? t("unlock.busy") : t("unlock.unlock")}
-          </Button>
+          </BusyButton>
           <VaultUnlockButtons
             key={`vault:${account.id}`}
             accountId={account.id}

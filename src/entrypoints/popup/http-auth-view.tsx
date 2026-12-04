@@ -8,6 +8,7 @@ import {
 } from "@/background/api"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
 import { BreakAfterDots } from "@/components/keyward/break-after-dots"
+import { BusyButton, busyRowState } from "@/components/keyward/busy-button"
 import { FormField } from "@/components/keyward/form-field"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { SecretInput } from "@/components/keyward/secret-input"
@@ -60,6 +61,7 @@ export function HttpAuthView({
   }, [])
 
   const choose = async (vault: VaultView, login: LoginSummary) => {
+    if (busy !== null) return
     setBusy(login.id)
     try {
       await callBackground("popup.answerHttpAuth", {
@@ -118,7 +120,8 @@ export function HttpAuthView({
   const hasSavedLogins = challenge.vaults.some(
     (vault) => vault.logins.length > 0,
   )
-  const canSignIn = busy === null && (username !== "" || password !== "")
+  const hasTypedLogin = username !== "" || password !== ""
+  const canSignIn = busy === null && hasTypedLogin
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex flex-col gap-2 px-5 pt-6 pb-4">
@@ -165,9 +168,9 @@ export function HttpAuthView({
                     <button
                       key={login.id}
                       type="button"
-                      disabled={busy !== null}
+                      {...busyRowState(busy, login.id)}
                       onClick={() => void choose(vault, login)}
-                      className="group/row flex min-h-12 w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted disabled:cursor-wait"
+                      className="group/row flex min-h-12 w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted disabled:cursor-wait aria-disabled:cursor-wait"
                     >
                       <SiteIcon
                         host={login.host}
@@ -232,12 +235,13 @@ export function HttpAuthView({
               autoFocus={refused}
             />
           </FormField>
-          <Button type="submit" disabled={!canSignIn}>
-            {busy === TYPED && (
-              <LoaderCircleIcon className="animate-spin" aria-hidden="true" />
-            )}
+          <BusyButton
+            type="submit"
+            busy={busy === TYPED}
+            disabled={busy !== null || !hasTypedLogin}
+          >
             {t("popup.httpAuth.signIn")}
-          </Button>
+          </BusyButton>
         </form>
       </div>
       <footer className="border-t border-border/70 p-3">

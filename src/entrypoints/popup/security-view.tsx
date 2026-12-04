@@ -10,6 +10,7 @@ import {
 import { useState } from "react"
 import { type CrossVaultConflict, callBackground } from "@/background/api"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
+import { BusyButton } from "@/components/keyward/busy-button"
 import { formatDate } from "@/components/keyward/format"
 import { FADE_IN } from "@/components/keyward/loading"
 import { notify, notifyError } from "@/components/keyward/notify"
@@ -153,26 +154,33 @@ function CrossVaultSection({
   onSynced: () => void
 }) {
   const { busy: syncing, run } = useAction()
+  /** The conflict whose newer password is being synced, whose button shows the run. */
+  const [syncingKey, setSyncingKey] = useState<string | null>(null)
   if (!conflicts.length) return null
 
-  const syncNewer = (conflict: CrossVaultConflict) => {
+  const syncNewer = (conflict: CrossVaultConflict, key: string) => {
     const newest = conflict.entries[0]
     if (!newest) return
     void run(async () => {
-      for (const target of conflict.entries.slice(1)) {
-        if (!target.editable) continue
-        await callBackground("popup.syncConflict", {
-          sourceVaultId: newest.vault.id,
-          sourceLoginId: newest.login.id,
-          targetVaultId: target.vault.id,
-          targetLoginId: target.login.id,
-        })
-        notify(
-          t("popup.security.synced", { vault: vaultLabel(target.vault) }),
-          "success",
-        )
+      setSyncingKey(key)
+      try {
+        for (const target of conflict.entries.slice(1)) {
+          if (!target.editable) continue
+          await callBackground("popup.syncConflict", {
+            sourceVaultId: newest.vault.id,
+            sourceLoginId: newest.login.id,
+            targetVaultId: target.vault.id,
+            targetLoginId: target.login.id,
+          })
+          notify(
+            t("popup.security.synced", { vault: vaultLabel(target.vault) }),
+            "success",
+          )
+        }
+        onSynced()
+      } finally {
+        setSyncingKey(null)
       }
-      onSynced()
     })
   }
 
@@ -246,16 +254,17 @@ function CrossVaultSection({
                 })}
                 {canSync && (
                   <div className="pt-0.5">
-                    <Button
+                    <BusyButton
                       type="button"
                       size="xs"
                       variant="outline"
+                      busy={syncingKey === key}
                       disabled={syncing}
-                      onClick={() => syncNewer(conflict)}
+                      icon={<ArrowRightLeftIcon />}
+                      onClick={() => syncNewer(conflict, key)}
                     >
-                      <ArrowRightLeftIcon />
                       {t("popup.security.syncNewer")}
-                    </Button>
+                    </BusyButton>
                   </div>
                 )}
               </div>

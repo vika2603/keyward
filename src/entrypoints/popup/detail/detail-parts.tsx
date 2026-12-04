@@ -440,16 +440,16 @@ export function DeleteButton({
   const confirming = armed || busy
   return (
     <div ref={containerRef} className="flex flex-col gap-1.5">
-      <Button
+      <BusyButton
         variant={confirming ? "destructive" : "outline"}
-        disabled={busy}
+        busy={busy}
+        icon={<Trash2Icon />}
         {...buttonProps}
       >
-        <Trash2Icon />
         {confirming
           ? t("popup.detail.confirmDelete")
           : t("popup.detail.delete")}
-      </Button>
+      </BusyButton>
       {confirming && (
         <p className="px-1 text-xs text-muted-foreground">{hint}</p>
       )}

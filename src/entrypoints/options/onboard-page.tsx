@@ -117,6 +117,8 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
   const [method, setMethod] = useState<SecondStepMethod | null>(null)
   const [code, setCode] = useState("")
   const { busy, run: runAction } = useAction()
+  /** Whether the running step is the passkey sign-in, whose button then shows the run. */
+  const [passkeyRunning, setPasskeyRunning] = useState(false)
   const passwordRef = useRef<HTMLInputElement>(null)
   const codeRef = useRef<HTMLInputElement>(null)
   const ids = useId()
@@ -292,6 +294,8 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
   const server = serverAddressOf(serverChoice, selfHosted)
   const endpoints =
     serverChoice === "selfHosted" ? selfHosted.endpoints : undefined
+  const missingServer = serverChoice === "selfHosted" && !server
+  const signingInWithPassword = busy && !passkeyRunning
   return (
     <form
       className="flex flex-col gap-4"
@@ -339,39 +343,41 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
           required
         />
       </Field>
-      <Button
+      <BusyButton
         type="submit"
         className="w-full"
-        disabled={
-          busy ||
-          !email ||
-          !password ||
-          (serverChoice === "selfHosted" && !server)
-        }
+        busy={signingInWithPassword}
+        disabled={busy || !email || !password || missingServer}
       >
-        {busy
+        {signingInWithPassword
           ? t("options.onboard.signIn.busy")
           : t("options.onboard.signIn.submit")}
-      </Button>
-      <Button
+      </BusyButton>
+      <BusyButton
         type="button"
         variant="outline"
         className="w-full"
-        disabled={busy || (serverChoice === "selfHosted" && !server)}
+        busy={passkeyRunning}
+        disabled={busy || missingServer}
+        icon={<KeyRoundIcon />}
         onClick={() =>
           void run(async () => {
-            await callBackground("bitwarden.signInWithPasskey", {
-              server,
-              endpoints,
-            })
-            await lastServerItem.setValue(server)
-            onSignedIn()
+            setPasskeyRunning(true)
+            try {
+              await callBackground("bitwarden.signInWithPasskey", {
+                server,
+                endpoints,
+              })
+              await lastServerItem.setValue(server)
+              onSignedIn()
+            } finally {
+              setPasskeyRunning(false)
+            }
           })
         }
       >
-        <KeyRoundIcon />
         {t("options.onboard.signIn.passkey")}
-      </Button>
+      </BusyButton>
       <ServerPicker
         choice={serverChoice}
         selfHosted={selfHosted}

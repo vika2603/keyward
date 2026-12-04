@@ -8,6 +8,7 @@ import { useEffect, useState } from "react"
 import { callBackground, PASSKEY_PORT } from "@/background/api"
 import { BrandIcon, providerName } from "@/components/keyward/brand-icon"
 import { BreakAfterDots } from "@/components/keyward/break-after-dots"
+import { busyRowState } from "@/components/keyward/busy-button"
 import { notifyError } from "@/components/keyward/notify"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { Button } from "@/components/ui/button"
@@ -38,6 +39,7 @@ export function PasskeyView({
   }, [])
 
   const signWith = async (option: PasskeyOption) => {
+    if (busy !== null) return
     setBusy(option.credentialId)
     try {
       await callBackground("popup.answerPasskeyGet", {
@@ -54,6 +56,7 @@ export function PasskeyView({
   }
 
   const saveTo = async (vaultId: string, loginId: string | null) => {
+    if (busy !== null) return
     const key = `${vaultId}:${loginId ?? "new"}`
     setBusy(key)
     try {
@@ -120,9 +123,9 @@ export function PasskeyView({
               <button
                 key={`${option.vaultId}:${option.credentialId}`}
                 type="button"
-                disabled={busy !== null}
+                {...busyRowState(busy, option.credentialId)}
                 onClick={() => void signWith(option)}
-                className="group/row flex min-h-12 w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted disabled:cursor-wait"
+                className="group/row flex min-h-12 w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted disabled:cursor-wait aria-disabled:cursor-wait"
               >
                 <SiteIcon
                   host={option.rpId}
@@ -164,9 +167,9 @@ export function PasskeyView({
                 </h2>
                 <button
                   type="button"
-                  disabled={busy !== null}
+                  {...busyRowState(busy, newKey)}
                   onClick={() => void saveTo(vault.id, null)}
-                  className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted disabled:cursor-wait"
+                  className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted disabled:cursor-wait aria-disabled:cursor-wait"
                 >
                   <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
                     <PlusIcon className="size-4" />
@@ -189,9 +192,9 @@ export function PasskeyView({
                     <button
                       key={login.id}
                       type="button"
-                      disabled={busy !== null}
+                      {...busyRowState(busy, attachKey)}
                       onClick={() => void saveTo(vault.id, login.id)}
-                      className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted disabled:cursor-wait"
+                      className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted disabled:cursor-wait aria-disabled:cursor-wait"
                     >
                       <SiteIcon host={prompt.rpId} text={login.title} />
                       <span className="flex min-w-0 flex-1 flex-col">
