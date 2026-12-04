@@ -92,6 +92,7 @@ export const en = {
   "unlock.unlock": "Unlock",
   "unlock.busy": "Unlocking…",
   "unlock.passkey": "Unlock with a passkey",
+  "unlock.fromVault": "Unlock with {vault}",
   "unlock.alreadyUnlocked":
     "This account is unlocked. Choosing another account doesn't lock it again.",
 } as const
@@ -186,5 +187,6 @@ export const zhCN: Record<keyof typeof en, string> = {
   "unlock.unlock": "解锁",
   "unlock.busy": "正在解锁…",
   "unlock.passkey": "使用通行密钥解锁",
+  "unlock.fromVault": "使用 {vault} 解锁",
   "unlock.alreadyUnlocked": "这个账号已解锁。切换到其他账号不会让它重新锁定。",
 }

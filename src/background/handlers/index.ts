@@ -46,7 +46,7 @@ export function createHandlers(
     ...popupNoteHandlers(providers),
     ...popupSaveHandlers(providers),
     ...appleHandlers(named.apple),
-    ...bitwardenHandlers(named.bitwarden),
+    ...bitwardenHandlers(named.bitwarden, providers),
     ...generatorHandlers(new ForwardingStore(named.bitwarden)),
     ...menuHandlers(providers, named.bitwarden),
     ...promptHandlers(providers, named.bitwarden),

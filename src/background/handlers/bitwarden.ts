@@ -11,7 +11,9 @@ import {
   MAX_PASSKEY_PART_LENGTH,
   MAX_SECOND_STEP_CODE_LENGTH,
 } from "../limits"
+import { masterPasswordLogins, unlockFromVault } from "../master-password"
 import { signInWithPasskey, signInWithSecurityKey } from "../passkey-sign-in"
+import type { Providers } from "../providers"
 import { connectPages, signInPages } from "./request-context"
 import {
   codeSecondStepMethod,
@@ -20,7 +22,10 @@ import {
   requireText,
 } from "./validation"
 
-export function bitwardenHandlers(bitwarden: BitwardenProvider) {
+export function bitwardenHandlers(
+  bitwarden: BitwardenProvider,
+  providers: Providers,
+) {
   const knownAccount = async (accountId: unknown): Promise<AccountSummary> => {
     const checkedId = requireText(accountId, "accountId")
     const account = (await bitwarden.accounts()).find(
@@ -41,6 +46,24 @@ export function bitwardenHandlers(bitwarden: BitwardenProvider) {
         await bitwarden.unlock(
           requireText(accountId, "accountId"),
           requireText(password, "password"),
+        )
+        return null
+      },
+    },
+    "bitwarden.masterPasswordLogins": {
+      allow: connectPages,
+      handle: async ({ accountId }) =>
+        masterPasswordLogins(providers, await knownAccount(accountId)),
+    },
+    "bitwarden.unlockFromVault": {
+      allow: connectPages,
+      handle: async ({ accountId, vaultId, loginId }) => {
+        await unlockFromVault(
+          providers,
+          bitwarden,
+          await knownAccount(accountId),
+          requireText(vaultId, "vaultId"),
+          requireText(loginId, "loginId"),
         )
         return null
       },

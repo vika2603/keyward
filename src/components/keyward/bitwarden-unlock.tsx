@@ -7,12 +7,13 @@ import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { t } from "@/lib/i18n"
 import { serverHost } from "@/lib/providers/bitwarden/server"
 import { cn } from "@/lib/utils"
-import { BrandIcon } from "./brand-icon"
+import { BrandIcon, vaultLabel } from "./brand-icon"
 import { errorMessage } from "./errors"
 import { FormError } from "./form-field"
 import { FADE_IN, FieldsSkeleton } from "./loading"
 import { notifyError } from "./notify"
 import { unlockWithPasskey } from "./passkey-unlock"
+import { useReplaceableRequest } from "./replaceable-request"
 import { SecretInput } from "./secret-input"
 import { VaultSelect } from "./vault-select"
 
@@ -53,6 +54,59 @@ function PasskeyUnlockButton({
       {t("unlock.passkey")}
     </Button>
   )
+}
+
+/**
+ * Unlocks the account with the master password another vault keeps for it, as a login saved for
+ * the account's own sign-in; nothing while no open vault keeps one. Passwords asks for Touch ID
+ * first and does not report a prompt the user dismissed, so the button stays active and asks
+ * again.
+ */
+function VaultUnlockButtons({
+  accountId,
+  onUnlocked,
+}: {
+  accountId: string
+  onUnlocked: () => void
+}) {
+  // A background without it fails the query, which leaves the buttons out.
+  const { data: logins } = useBackgroundQuery(
+    "bitwarden.masterPasswordLogins",
+    { accountId },
+  )
+  const requests = useReplaceableRequest()
+  if (!logins?.length) return null
+  const unlock = async (vaultId: string, loginId: string) => {
+    const request = requests.begin()
+    if (request === null) return
+    try {
+      await callBackground("bitwarden.unlockFromVault", {
+        accountId,
+        vaultId,
+        loginId,
+      })
+      onUnlocked()
+    } catch (error) {
+      notifyError(error)
+    } finally {
+      requests.end(request)
+    }
+  }
+  return logins.map((login) => (
+    <Button
+      key={login.vaultId}
+      type="button"
+      variant="outline"
+      size="lg"
+      className="w-full"
+      onClick={() => void unlock(login.vaultId, login.loginId)}
+    >
+      <BrandIcon kind={login.kind} className="size-4 shrink-0" />
+      <span className="truncate">
+        {t("unlock.fromVault", { vault: vaultLabel(login) })}
+      </span>
+    </Button>
+  ))
 }
 
 /**
@@ -193,6 +247,14 @@ export function BitwardenUnlock({
           <Button type="submit" size="lg" className="w-full" disabled={busy}>
             {busy ? t("unlock.busy") : t("unlock.unlock")}
           </Button>
+          <VaultUnlockButtons
+            key={`vault:${account.id}`}
+            accountId={account.id}
+            onUnlocked={() => {
+              setPassword("")
+              onUnlocked()
+            }}
+          />
           <PasskeyUnlockButton
             key={account.id}
             accountId={account.id}

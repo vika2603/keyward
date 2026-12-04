@@ -53,6 +53,7 @@ import type {
   BatchTransferResult,
   EncryptedBackupResult,
 } from "./batch-transfer"
+import type { MasterPasswordLogin } from "./master-password"
 import type {
   NoteTransferTarget,
   NoteTransferTargetsResult,
@@ -569,6 +570,19 @@ export type BackgroundApi = {
   "bitwarden.accounts": { payload: null; result: AccountSummary[] }
   "bitwarden.unlock": {
     payload: { accountId: string; password: string }
+    result: null
+  }
+  /**
+   * The logins other vaults keep for the account's own sign-in, whose password is its master
+   * password; a vault that is not open lists none.
+   */
+  "bitwarden.masterPasswordLogins": {
+    payload: { accountId: string }
+    result: MasterPasswordLogin[]
+  }
+  /** Unlocks an account with the master password a vault keeps; the vault may ask the user first. */
+  "bitwarden.unlockFromVault": {
+    payload: { accountId: string; vaultId: string; loginId: string }
     result: null
   }
   "bitwarden.signOut": { payload: { accountId: string }; result: null }

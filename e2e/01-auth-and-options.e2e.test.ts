@@ -409,6 +409,83 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
     await extension.clearStorage()
   })
 
+  it("unlocks an account with the master password another vault keeps for it", async () => {
+    const kept = await startMockBitwarden({
+      email: "kept@keyward.test",
+      masterPassword: "KeptMaster!2026#E2E",
+      userId: "user-kept-account",
+    })
+    try {
+      kept.reset({
+        ciphers: [
+          {
+            Id: "kept-vault-login",
+            Type: 1,
+            Edit: true,
+            Reprompt: 0,
+            Name: kept.encrypt("Kept Vault Site"),
+            Login: {
+              Username: kept.encrypt("kept-user@example.test"),
+              Password: kept.encrypt("Kept!Site#2026"),
+              Uris: [{ Uri: kept.encrypt(site.origin), Match: null }],
+            },
+          },
+        ],
+      })
+      // The other account keeps a login for the first one's server under its email address.
+      bitwarden.reset({
+        ciphers: [
+          {
+            Id: "kept-master-password",
+            Type: 1,
+            Edit: true,
+            Reprompt: 0,
+            Name: bitwarden.encrypt("My other Bitwarden"),
+            Login: {
+              Username: bitwarden.encrypt(kept.email),
+              Password: bitwarden.encrypt(kept.masterPassword),
+              Uris: [{ Uri: bitwarden.encrypt(kept.url), Match: null }],
+            },
+          },
+        ],
+      })
+      await extension.seedBitwarden({ server: kept, unlocked: false })
+      const options = await extension.openExtensionPage("options.html")
+      options.setDefaultTimeout(5000)
+      await options.getByRole("button", { name: "Add account" }).click()
+      await options.getByRole("button", { name: /Server:/ }).click()
+      await options.getByRole("menuitem", { name: "Self-hosted" }).click()
+      await options.getByLabel("Server URL").fill(localServer(bitwarden))
+      await options.getByRole("button", { name: "Save" }).click()
+      await signInWithMasterPassword(options, bitwarden)
+      await options.close()
+
+      const popup = await extension.openExtensionPage("popup.html")
+      popup.setDefaultTimeout(5000)
+      await popup.getByText("Unlock Bitwarden").click()
+      const fromVault = popup.getByRole("button", {
+        name: `Unlock with ${bitwarden.email}`,
+      })
+      await fromVault.waitFor({ state: "visible" })
+      // The button keeps within the popup, however long the other vault's name is.
+      const [button, viewport] = [
+        await fromVault.boundingBox(),
+        popup.viewportSize(),
+      ]
+      expect(
+        button && viewport && button.x + button.width <= viewport.width,
+      ).toBe(true)
+      await fromVault.click()
+      await popup
+        .getByText("Kept Vault Site")
+        .waitFor({ state: "visible", timeout: 10_000 })
+      await popup.close()
+    } finally {
+      await kept.close()
+      await extension.clearStorage()
+    }
+  })
+
   it("unlocks from a locked save prompt with a passkey and saves the login", async () => {
     await extension.clearStorage()
     bitwarden.reset({ ciphers: [] })
