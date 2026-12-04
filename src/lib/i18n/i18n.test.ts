@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest"
-import { resolveLanguage, setLanguage, t } from "."
+import { joinSentences, resolveLanguage, setLanguage, t } from "."
 import * as common from "./messages/common"
 import * as options from "./messages/options"
 import * as overlays from "./messages/overlays"
@@ -69,6 +69,18 @@ describe("t", () => {
     setLanguage("en")
     expect(t("popup.transfer.copied", { vault: "工作" })).toBe(
       "Copied to 工作.",
+    )
+  })
+})
+
+describe("joinSentences", () => {
+  it("spaces English sentences and runs Chinese ones together, skipping empty ones", () => {
+    expect(
+      joinSentences(["Found 2 items.", "", "Work couldn't be searched."]),
+    ).toBe("Found 2 items. Work couldn't be searched.")
+    setLanguage("zh-CN")
+    expect(joinSentences(["找到 2 个条目。", "无法搜索工作。"])).toBe(
+      "找到 2 个条目。无法搜索工作。",
     )
   })
 })

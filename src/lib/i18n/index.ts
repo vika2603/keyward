@@ -80,3 +80,8 @@ export function t(
     name in params ? String(params[name]) : match,
   )
 }
+
+/** Sentences read as one text: spaced apart in English and run together in Chinese. */
+export function joinSentences(sentences: readonly string[]): string {
+  return sentences.filter(Boolean).join(current === "zh-CN" ? "" : " ")
+}

@@ -1,6 +1,6 @@
 import type { BackgroundApi, FieldKind, VaultView } from "@/background/api"
 import { confirmsWithSystem } from "@/components/keyward/vault-traits"
-import { t } from "@/lib/i18n"
+import { joinSentences, t } from "@/lib/i18n"
 import { vaultsToOffer, waitsForUser } from "@/lib/offered-vaults"
 import {
   vaultOfLogin,
@@ -156,9 +156,9 @@ export function menuView({
 
 /**
  * What a screen reader reads as the menu shows: how many logins or codes it lists, that none
- * matches the filter, that a strong password is suggested, that no open vault has any, or that the
- * site has none. Empty while it lists none of these, as when only a vault that failed to load
- * shows.
+ * matches the filter, that a strong password is suggested, after the count when logins show too,
+ * that no open vault has any, or that the site has none. Empty while it lists none of these, as
+ * when only a vault that failed to load shows.
  */
 function statusOf({
   kind,
@@ -179,17 +179,22 @@ function statusOf({
   asksToConnect: boolean
 }): string {
   const forCodes = kind === "code"
+  const suggestion = suggested ? t("overlay.menu.suggested") : ""
   if (listedLogins === 1)
-    return t(forCodes ? "overlay.menu.oneCode" : "overlay.menu.oneLogin", {
-      host,
-    })
+    return joinSentences([
+      t(forCodes ? "overlay.menu.oneCode" : "overlay.menu.oneLogin", { host }),
+      suggestion,
+    ])
   if (listedLogins > 1)
-    return t(forCodes ? "overlay.menu.codeCount" : "overlay.menu.loginCount", {
-      count: listedLogins,
-      host,
-    })
+    return joinSentences([
+      t(forCodes ? "overlay.menu.codeCount" : "overlay.menu.loginCount", {
+        count: listedLogins,
+        host,
+      }),
+      suggestion,
+    ])
   if (noFilterMatches) return t("overlay.menu.noFilterMatches")
-  if (suggested) return t("overlay.menu.suggested")
+  if (suggested) return suggestion
   if (asksToConnect)
     return t(
       forCodes

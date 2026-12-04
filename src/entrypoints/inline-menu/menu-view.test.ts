@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it } from "vitest"
 import type { VaultView } from "@/background/api"
+import { setLanguage } from "@/lib/i18n"
 import type { LoginSummary } from "@/lib/providers/types"
 import { type MenuInput, type MenuState, menuView } from "./menu-view"
 
@@ -41,6 +42,8 @@ function viewOf(input: Partial<MenuInput>) {
 const FIVE_LOGINS = ["ann", "bob", "cat", "dan", "eve"].map((name) =>
   login(name, name),
 )
+
+afterEach(() => setLanguage("en"))
 
 describe("in-page menu view", () => {
   it("shows placeholder rows while the logins load, unless the field holds text", () => {
@@ -139,6 +142,22 @@ describe("in-page menu view", () => {
       filter: "zed",
     })
     expect(filtered.status).toBe("No matching logins.")
+  })
+
+  it("tells a screen reader of a suggested password shown above logins, after their count", () => {
+    const signUp = {
+      state: state([vault("bw", [login("a", "ann"), login("b", "bob")])], {
+        suggestion: "generated",
+      }),
+    }
+    expect(viewOf(signUp).status).toBe(
+      "2 logins for example.com. Strong password suggested.",
+    )
+
+    setLanguage("zh-CN")
+    expect(viewOf(signUp).status).toBe(
+      "example.com 有 2 条登录。已推荐强密码。",
+    )
   })
 
   it("waits for Touch ID only for a code from a vault the system confirms, and keeps its rows active", () => {

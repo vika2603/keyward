@@ -207,6 +207,10 @@ export function App() {
                   onChooseFirstRow={() => menuRows(card.current)[0]?.click()}
                 />
               )}
+              {/* Outside the menu, which holds only rows. */}
+              {noFilterMatches && (
+                <MenuMessage>{t("overlay.menu.noFilterMatches")}</MenuMessage>
+              )}
             </div>
           )
         )
@@ -232,9 +236,6 @@ export function App() {
       {loading && <LoginListSkeleton compact={compact} heading={false} />}
       {listing && (
         <div className={cn("flex flex-col", FADE_IN)}>
-          {noFilterMatches && (
-            <MenuMessage>{t("overlay.menu.noFilterMatches")}</MenuMessage>
-          )}
           {suggestion && (
             <PasswordSuggestionRow
               suggestion={suggestion}

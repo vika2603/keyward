@@ -2,6 +2,7 @@ import { PlusIcon } from "lucide-react"
 import { type ReactNode, type RefObject, useMemo } from "react"
 import keywardIcon from "@/assets/icon.svg"
 import type { VaultView } from "@/background/api"
+import { vaultLabel } from "@/components/keyward/brand-icon"
 import { FADE_IN, LoginListSkeleton } from "@/components/keyward/loading"
 import { usePasswordsAvailability } from "@/components/keyward/passwords-setup"
 import { Button } from "@/components/ui/button"
@@ -130,7 +131,11 @@ export function ListArea({
           0,
         )
       : null
-  useResultAnnouncement(lists.search, listedCount)
+  // A vault that failed to load says so in place of its items, which the count leaves out.
+  const unsearched = lists.listed
+    .filter((vault) => vault.status !== "ready" || vault.error)
+    .map(vaultLabel)
+  useResultAnnouncement(lists.search, listedCount, unsearched)
 
   if (!lists.listReady)
     return lists.failed ? null : (
