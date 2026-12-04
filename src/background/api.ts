@@ -322,7 +322,15 @@ export type BackgroundApi = {
   /** Vaults a new secure note can be saved to. */
   "popup.noteTargets": { payload: null; result: VaultInfo[] }
   "popup.saveNote": {
-    payload: { vaultId: string; note: EditableNote }
+    payload: {
+      vaultId: string
+      note: EditableNote
+      /**
+       * Names this note's attempt to be saved, the same for each Save of the form, so a Save
+       * pressed again after a failure does not store it twice; left out by an older view.
+       */
+      attempt?: string
+    }
     result: null
   }
   "popup.editNote": {
@@ -385,6 +393,11 @@ export type BackgroundApi = {
       move: boolean
       folderId?: string | null
       importTotp?: boolean
+      /**
+       * Names this attempt to store the copy, the same for each try, so a retry after a failure
+       * does not store it twice; left out by an older view.
+       */
+      attempt?: string
     }
     result: TransferLoginResult
   }
@@ -401,6 +414,11 @@ export type BackgroundApi = {
       targetVaultId: string
       move: boolean
       folderId?: string | null
+      /**
+       * Names this attempt to store the copy, the same for each try, so a retry after a failure
+       * does not store it twice; left out by an older view.
+       */
+      attempt?: string
     }
     result: TransferNoteResult
   }

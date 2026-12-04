@@ -3,8 +3,8 @@ import { serialQueue } from "@/lib/serial-queue"
 import { NetworkError } from "./api"
 
 /**
- * For each attempt to save a login that may have stored it without a result, by `vaultId|attempt`:
- * the IDs of the vault's copies of the login from before the attempt. Session storage outlasts a
+ * For each attempt to save an item that may have stored it without a result, by `vaultId|attempt`:
+ * the IDs of the vault's copies of the item from before the attempt. Session storage outlasts a
  * service worker that stops during the save, so its retry still tells a copy that try stored from
  * one the vault had before.
  */
@@ -48,16 +48,16 @@ function forgetAttempt(vaultId: string, attempt: string): Promise<void> {
   })
 }
 
-/** Where a vault keeps copies of the login being saved: their IDs as last synced, and after a sync. */
+/** Where a vault keeps copies of the item being saved: their IDs as last synced, and after a sync. */
 export interface StoredCopies {
   current(): Promise<string[]>
   afterSync(): Promise<string[]>
 }
 
 /**
- * Stores a new login with `create` for an attempt that may take more than one try. `create` can
- * store the login on the server and still fail, as when the server's reply comes after the request
- * gave up; such a try counts as done once a sync shows a copy of the login that the vault did not
+ * Stores a new item with `create` for an attempt that may take more than one try. `create` can
+ * store the item on the server and still fail, as when the server's reply comes after the request
+ * gave up; such a try counts as done once a sync shows a copy of the item that the vault did not
  * have before the attempt. A try that ended without any result, as one a stopped service worker cut
  * short, leaves the next try to look for that copy first and create none when it finds one.
  */

@@ -72,18 +72,18 @@ function makeBitwardenVault(options: {
 }) {
   const createdFolders: Folder[] = [...(options.folders ?? [])]
   const calls = {
-    save: vi.fn<(vaultId: string, login: NewLogin) => Promise<void>>(
-      async () => {},
-    ),
+    save: vi.fn<
+      (vaultId: string, login: NewLogin, attempt?: string) => Promise<void>
+    >(async () => {}),
     update: vi.fn<
       (vaultId: string, loginId: string, login: NewLogin) => Promise<string>
     >(async (_vaultId, loginId) => loginId),
     remove: vi.fn<(vaultId: string, itemId: string) => Promise<void>>(
       async () => {},
     ),
-    saveNote: vi.fn<(vaultId: string, note: EditableNote) => Promise<void>>(
-      async () => {},
-    ),
+    saveNote: vi.fn<
+      (vaultId: string, note: EditableNote, attempt?: string) => Promise<void>
+    >(async () => {}),
     createFolder: vi.fn<(vaultId: string, name: string) => Promise<Folder>>(
       async (_vaultId, name) => {
         const folder = { id: `dst-folder-${createdFolders.length + 1}`, name }
@@ -332,9 +332,17 @@ describe("batchTransferVault", () => {
           fido2Credentials: [SAMPLE_PASSKEY],
         }),
       }),
+      expect.any(String),
     )
     expect(dst.calls.saveNote).toHaveBeenCalledTimes(1)
     expect(src.calls.remove).toHaveBeenCalledTimes(3)
+    // Each item is its own attempt to be stored, so a lost reply is looked for in the run.
+    const attempts = [
+      ...dst.calls.save.mock.calls.map(([, , attempt]) => attempt),
+      ...dst.calls.saveNote.mock.calls.map(([, , attempt]) => attempt),
+    ]
+    expect(attempts.every((attempt) => typeof attempt === "string")).toBe(true)
+    expect(new Set(attempts).size).toBe(3)
   })
 
   it("does not trash source items when conflict is update and only password was updated", async () => {
@@ -530,6 +538,7 @@ describe("batch reading a login Keyward may not edit", () => {
           ],
         }),
       }),
+      expect.any(String),
     )
     expect(src.calls.remove).not.toHaveBeenCalled()
   })
@@ -686,6 +695,7 @@ describe("lossless Bitwarden passkey transfer", () => {
           fido2Credentials: [SAMPLE_PASSKEY],
         }),
       }),
+      undefined,
     )
     expect(src.calls.remove).toHaveBeenCalledWith(sourceInfo.id, "l-1")
   })

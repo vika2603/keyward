@@ -408,7 +408,12 @@ export interface VaultProvider {
   searchNotes?(vaultId: string, query: string): Promise<NoteSummary[]>
   note?(vaultId: string, noteId: string): Promise<NoteDetails>
   editableNote?(vaultId: string, noteId: string): Promise<EditableNote>
-  saveNote?(vaultId: string, note: EditableNote): Promise<void>
+  /** Stores a new note; `attempt` names one attempt to store it, as for `save`. */
+  saveNote?(
+    vaultId: string,
+    note: EditableNote,
+    attempt?: string,
+  ): Promise<void>
   editNote?(vaultId: string, noteId: string, note: EditableNote): Promise<void>
   /** A login's fields for an edit form; only providers whose details say `editable` have it. */
   editable?(vaultId: string, loginId: string): Promise<EditableLogin>

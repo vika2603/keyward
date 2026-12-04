@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { TransferTarget } from "@/background/api"
 import { Toaster } from "@/components/ui/toast"
 import { t } from "@/lib/i18n"
+import { RequestError } from "@/lib/messaging"
 import type { VaultInfo } from "@/lib/providers/types"
 import { TransferNoteView, TransferView } from "./transfer-view"
 
@@ -30,12 +31,15 @@ const WORK: VaultInfo = {
 /** What the view asks the background, and what a transfer answers. */
 const background = vi.hoisted(() => ({
   transfers: [] as string[],
+  attempts: [] as unknown[],
   transferResult: {} as unknown,
+  /** Transfers that fail, as one whose reply was lost, before one goes through. */
+  failures: 0,
 }))
 
 vi.mock("@/background/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/background/api")>()),
-  callBackground: async (type: string) => {
+  callBackground: async (type: string, payload: { attempt?: unknown }) => {
     if (type === "popup.transferTargets") {
       const target: TransferTarget = {
         vault: WORK,
@@ -51,6 +55,11 @@ vi.mock("@/background/api", async (importOriginal) => ({
       return { targets: [{ vault: WORK, canMove: true }], sourceEditable: true }
     if (type === "popup.transferLogin" || type === "popup.transferNote") {
       background.transfers.push(type)
+      background.attempts.push(payload.attempt)
+      if (background.failures > 0) {
+        background.failures--
+        throw new RequestError("Failed to fetch", "network")
+      }
       return background.transferResult
     }
     return null
@@ -70,6 +79,8 @@ async function submitTwice(submitName: string) {
 
 beforeEach(() => {
   background.transfers = []
+  background.attempts = []
+  background.failures = 0
   // Site icons come from the browser's favicon cache, which a test does not have.
   vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("No favicons"))
 })
@@ -180,5 +191,64 @@ describe("transfer views", () => {
     await waitFor(() => expect(onMoved).toHaveBeenCalledOnce())
     expect(background.transfers).toEqual(["popup.transferNote"])
     expect(onBack).not.toHaveBeenCalled()
+  })
+
+  it("names a retry of a failed transfer as the same attempt, so the target stores one copy", async () => {
+    background.transferResult = { moved: false }
+    background.failures = 1
+    const onBack = vi.fn()
+    render(
+      <Toaster>
+        <TransferNoteView
+          vault={PERSONAL}
+          note={{ id: "note", name: "Door code" }}
+          onBack={onBack}
+          onMoved={() => {}}
+        />
+      </Toaster>,
+    )
+    const submit = await screen.findByRole("button", { name: "Copy to Work" })
+
+    fireEvent.click(submit)
+    await waitFor(() => expect(background.attempts).toHaveLength(1))
+    await waitFor(() => expect(submit.getAttribute("aria-busy")).toBeNull())
+    fireEvent.click(submit)
+
+    await waitFor(() => expect(onBack).toHaveBeenCalledOnce())
+    const [first, retry] = background.attempts
+    expect(first).toEqual(expect.any(String))
+    expect(retry).toBe(first)
+  })
+
+  it("names a login transfer's attempt, the same for each try", async () => {
+    background.transferResult = { outcome: "updated", moved: false }
+    background.failures = 1
+    const onBack = vi.fn()
+    render(
+      <Toaster>
+        <TransferView
+          vault={PERSONAL}
+          login={{
+            id: "login",
+            title: "example.com",
+            username: "alice",
+            host: "example.com",
+          }}
+          onBack={onBack}
+          onMoved={() => {}}
+        />
+      </Toaster>,
+    )
+    const submit = await screen.findByRole("button", { name: "Update in Work" })
+
+    fireEvent.click(submit)
+    await waitFor(() => expect(background.attempts).toHaveLength(1))
+    await waitFor(() => expect(submit.getAttribute("aria-busy")).toBeNull())
+    fireEvent.click(submit)
+
+    await waitFor(() => expect(onBack).toHaveBeenCalledOnce())
+    const [first, retry] = background.attempts
+    expect(first).toEqual(expect.any(String))
+    expect(retry).toBe(first)
   })
 })

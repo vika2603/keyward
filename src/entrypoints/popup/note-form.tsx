@@ -153,6 +153,7 @@ export function NoteForm({
     target.mode === "create" ? (target.targets[0]?.id ?? null) : null,
   )
   const { busy, run } = useAction()
+  const [saveAttempt] = useState(() => crypto.randomUUID())
 
   const save = async () => {
     if (!form) return
@@ -165,7 +166,11 @@ export function NoteForm({
         })
         notify(t("popup.add.saved", { name: form.name.trim() }), "success")
       } else if (vaultId) {
-        await callBackground("popup.saveNote", { vaultId, note: form })
+        await callBackground("popup.saveNote", {
+          vaultId,
+          note: form,
+          attempt: saveAttempt,
+        })
         notify(t("popup.add.saved", { name: form.name.trim() }), "success")
       }
       await saveNoteDraft(draftKey, null)

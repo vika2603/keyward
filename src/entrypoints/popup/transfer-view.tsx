@@ -280,6 +280,18 @@ function finishTransfer(
   leave.onBack()
 }
 
+/**
+ * The attempt to store the item where the user sends it. A retry to the same vault and folder looks
+ * for a copy an earlier try stored without a reply; another destination is a new attempt.
+ */
+function attemptFor(
+  transferId: string,
+  target: VaultInfo,
+  folderId: string | null,
+): string {
+  return `${transferId}:${target.id}:${folderId ?? ""}`
+}
+
 /** Transfers a login from one ready vault to another: copy, update an existing match, or move. */
 export function TransferView({
   vault,
@@ -295,6 +307,7 @@ export function TransferView({
   const choice = useTransferTarget(vault.id, login.id)
   const { selected } = choice
   const { busy, run } = useAction()
+  const [transferId] = useState(() => crypto.randomUUID())
   const { data: targetGroups } = useBackgroundQuery(
     "popup.groups",
     { vaultId: selected?.vault.id ?? "" },
@@ -312,6 +325,7 @@ export function TransferView({
         move: choice.move,
         folderId: choice.folderId,
         importTotp: choice.importTotp,
+        attempt: attemptFor(transferId, selected.vault, choice.folderId),
       })
       finishTransfer(selected.vault, result, { onBack, onMoved })
     })
@@ -443,6 +457,7 @@ export function TransferNoteView({
   const [move, setMove] = useState(false)
   const [folderId, setFolderId] = useState<string | null>(null)
   const { busy, run } = useAction()
+  const [transferId] = useState(() => crypto.randomUUID())
 
   useEffect(() => {
     if (!selected) return
@@ -465,6 +480,7 @@ export function TransferNoteView({
         targetVaultId: selected.vault.id,
         move: move && selected.canMove,
         folderId,
+        attempt: attemptFor(transferId, selected.vault, folderId),
       })
       finishTransfer(selected.vault, result, { onBack, onMoved })
     })

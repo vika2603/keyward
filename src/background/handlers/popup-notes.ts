@@ -3,7 +3,7 @@ import type { BackgroundApi } from "../api"
 import type { Providers } from "../providers"
 import { namedVaultWith, noNotes } from "./capabilities"
 import { popupOnly } from "./request-context"
-import { noteInput, requireText } from "./validation"
+import { noteInput, optionalText, requireText } from "./validation"
 
 export function popupNoteHandlers(providers: Providers) {
   return {
@@ -35,9 +35,13 @@ export function popupNoteHandlers(providers: Providers) {
     },
     "popup.saveNote": {
       allow: popupOnly,
-      handle: async ({ vaultId, note }) => {
+      handle: async ({ vaultId, note, attempt }) => {
         const vault = namedVaultWith(providers, vaultId, "saveNote", noNotes)
-        await vault.provider.saveNote(vault.vaultId, noteInput(note))
+        await vault.provider.saveNote(
+          vault.vaultId,
+          noteInput(note),
+          optionalText(attempt, "attempt") ?? undefined,
+        )
         return null
       },
     },

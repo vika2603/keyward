@@ -108,6 +108,7 @@ export function popupSaveHandlers(providers: Providers) {
         move,
         folderId,
         importTotp,
+        attempt,
       }) => {
         const source = namedVault(providers, sourceVaultId)
         const target = namedVault(providers, targetVaultId)
@@ -122,6 +123,7 @@ export function popupSaveHandlers(providers: Providers) {
             importTotp === undefined
               ? false
               : requireBoolean(importTotp, "importTotp"),
+          attempt: optionalText(attempt, "attempt") ?? undefined,
         })
       },
     },
@@ -144,6 +146,7 @@ export function popupSaveHandlers(providers: Providers) {
         targetVaultId,
         move,
         folderId,
+        attempt,
       }) => {
         const source = namedVault(providers, sourceVaultId)
         const target = namedVault(providers, targetVaultId)
@@ -153,6 +156,7 @@ export function popupSaveHandlers(providers: Providers) {
           targetVaultId: target.vaultId,
           move: requireBoolean(move, "move"),
           folderId: optionalFolderId(folderId),
+          attempt: optionalText(attempt, "attempt") ?? undefined,
         })
       },
     },

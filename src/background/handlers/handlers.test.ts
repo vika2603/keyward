@@ -279,6 +279,26 @@ describe("request checks", () => {
     )
   })
 
+  it("hands the vault the attempt a note form's Save names", async () => {
+    const { providers } = fakeProviders([{ info: accountVault }])
+    const saveNote = vi.fn(async () => {})
+    providers.providerOf(accountVault.id).saveNote = saveNote
+    const note = { name: "Door", text: "Code 1234", customFields: [] }
+
+    await request(
+      "popup.saveNote",
+      { vaultId: accountVault.id, note, attempt: "note-form-1" },
+      popup,
+      providers,
+    )
+
+    expect(saveNote).toHaveBeenCalledWith(
+      accountVault.id,
+      expect.objectContaining({ name: "Door", text: "Code 1234" }),
+      "note-form-1",
+    )
+  })
+
   it("offers to save a submitted login with a password as long as a vault keeps, and saves it", async () => {
     setFrame(TAB, 0, "https://example.com/login")
     const password = "p".repeat(MAX_PASSWORD_LENGTH)

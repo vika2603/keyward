@@ -104,7 +104,12 @@ interface Batch {
   move: boolean
   folders: TargetFolders
   result: BatchTransferResult
+  /** Names this run; each item's attempt to be stored is the run's and the item's ID. */
+  runId: string
 }
+
+/** The attempt to store the item, so a try whose reply was lost stores no second copy. */
+const attemptOf = (batch: Batch, itemId: string) => `${batch.runId}:${itemId}`
 
 async function transferOneLogin(
   batch: Batch,
@@ -163,7 +168,7 @@ async function transferOneLogin(
     // Only trash the source when a full copy was created; password-only updates keep source metadata safe.
     return
   }
-  await target.save(batch.targetVaultId, newLogin)
+  await target.save(batch.targetVaultId, newLogin, attemptOf(batch, summary.id))
   result.created++
   if (batch.move && read.editable && source.remove) {
     await source.remove(batch.sourceVaultId, summary.id)
@@ -192,10 +197,11 @@ async function transferOneNote(
   const targetFolderId = await batch.folders.folderFor(
     summary.grouping?.folderId,
   )
-  await target.saveNote(batch.targetVaultId, {
-    ...read.item,
-    folderId: targetFolderId,
-  })
+  await target.saveNote(
+    batch.targetVaultId,
+    { ...read.item, folderId: targetFolderId },
+    attemptOf(batch, summary.id),
+  )
   existingNoteNames.add(normalizedName)
   result.created++
   if (batch.move && read.editable && source.remove) {
@@ -302,6 +308,7 @@ export async function batchTransferVault(
       target.folders ? await target.folders(targetVaultId) : [],
     ),
     result: { created: 0, updated: 0, skipped: 0, moved: 0, failed: 0 },
+    runId: crypto.randomUUID(),
   }
   // Read before any item is transferred: a read that fails afterwards would report the whole
   // batch as failed although its logins are already in the target.

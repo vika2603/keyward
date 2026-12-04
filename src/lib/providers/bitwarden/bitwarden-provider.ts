@@ -171,6 +171,16 @@ function hasPassword(vault: Vault, itemId: string, password: string): boolean {
   )
 }
 
+/** Whether the vault's note with this ID has this text. */
+function hasNoteText(vault: Vault, noteId: string, text: string): boolean {
+  const cipher = vault.noteCiphers.find(
+    (saved) => valueAt(saved, "Id") === noteId,
+  )
+  return (
+    cipher !== undefined && decryptDetails(cipher, vault.keys).notes === text
+  )
+}
+
 /** An account keeps every field of a login, its passkeys too, and any number of logins per site. */
 export const BITWARDEN_TRAITS: VaultTraits = {
   keepsLoginDetails: true,
@@ -605,28 +615,57 @@ export class BitwardenProvider implements VaultProvider {
     return editableNoteOf(vault.keys, note, cipher)
   }
 
-  async saveNote(vaultId: string, note: EditableNote): Promise<void> {
+  async saveNote(
+    vaultId: string,
+    note: EditableNote,
+    attempt?: string,
+  ): Promise<void> {
     const { keys, groups } = await this.vaultOf(vaultId)
     const folderId = requireFolder(groups, note.folderId ?? null)
     const organizationId = note.organizationId ?? null
     const collectionIds = organizationId
       ? checkedCollections(groups, organizationId, note.collectionIds ?? [])
       : []
-    await this.write(vaultId, async ({ api, accessToken, account }) =>
-      savedItem(
-        await createOwnedCipher(
-          api,
-          accessToken,
-          newNoteRequest(
-            { ...note, folderId, organizationId },
-            keys,
-            account.userId,
+    const copies = {
+      current: () => this.storedNoteCopies(vaultId, note),
+      afterSync: async () => {
+        await this.syncAgain(vaultId)
+        return this.storedNoteCopies(vaultId, note)
+      },
+    }
+    const create = () =>
+      this.write(vaultId, async ({ api, accessToken, account }) =>
+        savedItem(
+          await createOwnedCipher(
+            api,
+            accessToken,
+            newNoteRequest(
+              { ...note, folderId, organizationId },
+              keys,
+              account.userId,
+            ),
+            organizationId,
+            collectionIds,
           ),
-          organizationId,
-          collectionIds,
         ),
-      ),
-    )
+      )
+    if (attempt === undefined) await create()
+    else await createUnlessStored(vaultId, attempt, copies, create)
+  }
+
+  /** IDs of the vault's notes with the note's name and text. */
+  private async storedNoteCopies(
+    vaultId: string,
+    note: EditableNote,
+  ): Promise<string[]> {
+    const vault = await this.vaultOf(vaultId)
+    return vault.notes
+      .filter(
+        (candidate) =>
+          candidate.name === note.name &&
+          hasNoteText(vault, candidate.id, note.text),
+      )
+      .map((candidate) => candidate.id)
   }
 
   /** Saves the parts of the note that differ from what is saved. */

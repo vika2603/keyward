@@ -62,6 +62,8 @@ export interface TransferLoginInput {
   move: boolean
   folderId: string | null
   importTotp?: boolean
+  /** Names the attempt to store the copy, the same for each try, so a retry stores no second one. */
+  attempt?: string
 }
 
 export interface TransferLoginResult {
@@ -88,6 +90,8 @@ export interface TransferNoteInput {
   targetVaultId: string
   move: boolean
   folderId: string | null
+  /** Names the attempt to store the copy, the same for each try, so a retry stores no second one. */
+  attempt?: string
 }
 
 export interface TransferNoteResult {
@@ -361,7 +365,7 @@ async function writeLogin(
     existing !== null &&
     (input.conflict === "update" || target.traits.replacesExisting)
   if (!updates) {
-    await target.save(targetVaultId, newLogin)
+    await target.save(targetVaultId, newLogin, input.attempt)
     return "created"
   }
   if (!existing.editable) throw new VaultError("Read-only item", "notEditable")
@@ -452,7 +456,8 @@ export async function transferNote(
   providers: Providers,
   input: TransferNoteInput,
 ): Promise<TransferNoteResult> {
-  const { sourceVaultId, noteId, targetVaultId, move, folderId } = input
+  const { sourceVaultId, noteId, targetVaultId, move, folderId, attempt } =
+    input
   if (sourceVaultId === targetVaultId) {
     throw new VaultError(
       "Choose a different vault as the destination",
@@ -478,7 +483,11 @@ export async function transferNote(
     throw new VaultError("This note cannot be deleted", "notEditable")
   }
 
-  await targetProvider.saveNote(targetVaultId, { ...read.item, folderId })
+  await targetProvider.saveNote(
+    targetVaultId,
+    { ...read.item, folderId },
+    attempt,
+  )
   if (!move) return { moved: false }
   const trashed = await trashOriginal(sourceProvider, sourceVaultId, noteId)
   return trashed ? { moved: true } : { moved: false, originalKept: true }

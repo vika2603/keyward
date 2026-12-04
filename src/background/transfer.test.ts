@@ -35,18 +35,18 @@ interface MockVaultConfig {
 
 function makeProviders(configs: MockVaultConfig[]) {
   const calls = {
-    save: vi.fn<(vaultId: string, login: NewLogin) => Promise<void>>(
-      async () => {},
-    ),
+    save: vi.fn<
+      (vaultId: string, login: NewLogin, attempt?: string) => Promise<void>
+    >(async () => {}),
     update: vi.fn<
       (vaultId: string, loginId: string, login: NewLogin) => Promise<string>
     >(async (_vaultId, loginId) => loginId),
     remove: vi.fn<(vaultId: string, itemId: string) => Promise<void>>(
       async () => {},
     ),
-    saveNote: vi.fn<(vaultId: string, note: EditableNote) => Promise<void>>(
-      async () => {},
-    ),
+    saveNote: vi.fn<
+      (vaultId: string, note: EditableNote, attempt?: string) => Promise<void>
+    >(async () => {}),
     setUpCode: vi.fn<
       (
         vaultId: string,
@@ -336,6 +336,7 @@ describe("transferLogin", () => {
       conflict: "create",
       move: true,
       folderId: "work-folder",
+      attempt: "transfer-1",
     })
 
     expect(result).toEqual({ outcome: "created", moved: true })
@@ -354,6 +355,7 @@ describe("transferLogin", () => {
           customFields: editableLogin.customFields,
         }),
       }),
+      "transfer-1",
     )
     expect(calls.remove).toHaveBeenCalledWith(personalBw.id, "login-1")
   })
@@ -545,6 +547,7 @@ describe("reading a login Keyward may not edit", () => {
           ],
         }),
       }),
+      undefined,
     )
   })
 })
@@ -576,15 +579,20 @@ describe("note transfer", () => {
       targetVaultId: workBw.id,
       move: true,
       folderId: "work-notes",
+      attempt: "transfer-1",
     })
     expect(result).toEqual({ moved: true })
-    expect(calls.saveNote).toHaveBeenCalledWith(workBw.id, {
-      name: "SSH key",
-      text: "private-text",
-      customFields: [{ kind: "text", name: "host", value: "bastion" }],
-      folderId: "work-notes",
-      reprompt: true,
-    })
+    expect(calls.saveNote).toHaveBeenCalledWith(
+      workBw.id,
+      {
+        name: "SSH key",
+        text: "private-text",
+        customFields: [{ kind: "text", name: "host", value: "bastion" }],
+        folderId: "work-notes",
+        reprompt: true,
+      },
+      "transfer-1",
+    )
     expect(calls.remove).toHaveBeenCalledWith(personalBw.id, "n-1")
   })
 

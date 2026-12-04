@@ -417,6 +417,57 @@ describe("a save whose outcome the reply does not tell", () => {
     ).resolves.toBe("item-1")
     expect(changes).toBe(1)
   })
+
+  describe("of a note", () => {
+    const note = { name: "Door", text: "Code 1234", customFields: [] }
+
+    /** A server that stores each note created and loses the reply to the first create. */
+    function noteServer() {
+      const state = { ciphers: [...ciphers] as unknown[], creates: 0 }
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (url: string, init: RequestInit = {}) => {
+          const isCreate =
+            init.method === "POST" && url.endsWith("/api/ciphers")
+          if (!isCreate) {
+            const sync = { Profile: {}, Ciphers: state.ciphers }
+            return Response.json(url.includes("/sync") ? sync : {})
+          }
+          state.creates++
+          const body = JSON.parse(String(init.body))
+          const created = {
+            Id: `note-${state.creates}`,
+            Type: 2,
+            Edit: true,
+            Reprompt: 0,
+            Name: body.name,
+            Notes: body.notes,
+            SecureNote: { Type: 0 },
+          }
+          state.ciphers.push(created)
+          if (state.creates === 1) throw new TypeError("Failed to fetch")
+          return Response.json(created)
+        }),
+      )
+      return state
+    }
+
+    it("counts as saved once a sync shows the note the lost reply was for", async () => {
+      const state = noteServer()
+      await provider().saveNote(VAULT, note, "attempt-1")
+      expect(state.creates).toBe(1)
+      const { notes } = await provider().allItems(VAULT)
+      expect(notes.map((each) => each.id)).toEqual(["note-1"])
+    })
+
+    it("fails as before without an attempt", async () => {
+      const state = noteServer()
+      await expect(provider().saveNote(VAULT, note)).rejects.toMatchObject({
+        code: "network",
+      })
+      expect(state.creates).toBe(1)
+    })
+  })
 })
 
 describe("passReprompt", () => {
