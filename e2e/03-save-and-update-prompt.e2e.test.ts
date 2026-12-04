@@ -4,6 +4,7 @@ import {
   clickOverlay,
   type ExtensionHarness,
   launchExtension,
+  promptHeading,
   savePromptClosed,
 } from "./harness"
 import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
@@ -73,16 +74,17 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
 
     await page.locator("#submit-signup").click()
     const promptFrame = page.frameLocator(`iframe[src*="save-prompt.html"]`)
-    await promptFrame
-      .getByRole("heading", { name: "Save this login?" })
-      .waitFor({ state: "visible", timeout: 10_000 })
+    await promptHeading(promptFrame, "Save this login?").waitFor({
+      state: "visible",
+      timeout: 10_000,
+    })
 
     // Edit the username inside the save prompt before clicking Save.
     const usernameInput = promptFrame.getByLabel("Username")
     await usernameInput.fill("edited-signup@example.test")
     await clickOverlay(
       promptFrame,
-      promptFrame.getByRole("button", { name: "Save" }),
+      promptFrame.getByRole("button", { name: "Save", exact: true }),
     )
     await savePromptClosed(page)
 
@@ -130,9 +132,10 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
     await page.locator("#submit-change-pw").click()
 
     const promptFrame = page.frameLocator(`iframe[src*="save-prompt.html"]`)
-    await promptFrame
-      .getByRole("heading", { name: "Update the saved password?" })
-      .waitFor({ state: "visible", timeout: 10_000 })
+    await promptHeading(promptFrame, "Update the saved password?").waitFor({
+      state: "visible",
+      timeout: 10_000,
+    })
     await clickOverlay(
       promptFrame,
       promptFrame.getByRole("button", { name: "Update" }),
@@ -169,9 +172,10 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
     await page.locator("#submit-ok").click()
 
     const promptFrame = page.frameLocator(`iframe[src*="save-prompt.html"]`)
-    await promptFrame
-      .getByRole("heading", { name: "Unlock to save this login?" })
-      .waitFor({ state: "visible", timeout: 10_000 })
+    await promptHeading(promptFrame, "Unlock to save this login?").waitFor({
+      state: "visible",
+      timeout: 10_000,
+    })
 
     await promptFrame
       .getByLabel("Master password")
@@ -217,9 +221,10 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
     await page.locator("#submit-ok").click()
 
     const promptFrame = page.frameLocator(`iframe[src*="save-prompt.html"]`)
-    await promptFrame
-      .getByRole("heading", { name: "Save this login?" })
-      .waitFor({ state: "visible", timeout: 10_000 })
+    await promptHeading(promptFrame, "Save this login?").waitFor({
+      state: "visible",
+      timeout: 10_000,
+    })
     await promptFrame.getByRole("checkbox", { name: /Second Vault/ }).click()
     const save = promptFrame.getByRole("button", { name: "Save", exact: true })
     await clickOverlay(promptFrame, save)
@@ -267,9 +272,10 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
 
     const promptFrame = page.frameLocator(`iframe[src*="save-prompt.html"]`)
     const save = promptFrame.getByRole("button", { name: "Save", exact: true })
-    await promptFrame
-      .getByRole("heading", { name: "Save this login?" })
-      .waitFor({ state: "visible", timeout: 10_000 })
+    await promptHeading(promptFrame, "Save this login?").waitFor({
+      state: "visible",
+      timeout: 10_000,
+    })
     await clickOverlay(promptFrame, save)
     await expect.poll(() => save.isDisabled()).toBe(true)
     await page.reload({ waitUntil: "networkidle" })
@@ -301,9 +307,10 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
     await page.locator("#submit-ok").click()
 
     const promptFrame = page.frameLocator(`iframe[src*="save-prompt.html"]`)
-    await promptFrame
-      .getByRole("heading", { name: "Save this login?" })
-      .waitFor({ state: "visible", timeout: 10_000 })
+    await promptHeading(promptFrame, "Save this login?").waitFor({
+      state: "visible",
+      timeout: 10_000,
+    })
     await clickOverlay(
       promptFrame,
       promptFrame.getByRole("button", { name: "Never for this site" }),

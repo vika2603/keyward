@@ -19,6 +19,7 @@ import {
   type ExtensionHarness,
   launchExtension,
   OVERLAY_SETTLE_WAIT_MS,
+  promptHeading,
   savePromptClosed,
 } from "./harness"
 import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
@@ -130,9 +131,7 @@ function menuRow(scope: Page | FrameLocator, text: string): Locator {
 }
 
 function promptTitle(page: Page, title: string): Locator {
-  return page
-    .frameLocator(SAVE_PROMPT_FRAME)
-    .getByRole("heading", { name: title })
+  return promptHeading(page.frameLocator(SAVE_PROMPT_FRAME), title)
 }
 
 /** How many field icon hosts and menus Keyward has put in the page or frame. */

@@ -10,6 +10,7 @@ import {
   type ExtensionHarness,
   launchExtension,
   OVERLAY_SETTLE_WAIT_MS,
+  promptHeading,
 } from "./harness"
 import { documentLayoutFaults } from "./layout-faults"
 import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
@@ -345,9 +346,7 @@ describe("E2E 07 — UI layout in each language and theme", () => {
     )
     await suggestion.click()
     await page.locator("#submit-signup").click()
-    await prompt
-      .getByRole("heading", { name: text("overlay.prompt.saveTitle") })
-      .waitFor()
+    await promptHeading(prompt, text("overlay.prompt.saveTitle")).waitFor()
     await check(
       page,
       "overlay-save-prompt",

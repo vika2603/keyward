@@ -55,6 +55,14 @@ export async function savePromptClosed(page: Page): Promise<void> {
 }
 
 /**
+ * The save prompt's heading when it reads exactly `title`. Role names otherwise match any name
+ * that contains them, case aside, and "Save this login?" is part of "Unlock to save this login?".
+ */
+export function promptHeading(frame: FrameLocator, title: string): Locator {
+  return frame.getByRole("heading", { name: title, exact: true })
+}
+
+/**
  * Clicks `target` in the frame of an in-page overlay, or does `act` on it instead, as pressing
  * Enter on it. The overlay takes a click only once it has been visible and still for a moment and
  * otherwise shows a notice, so the notice is dismissed and the click repeated until the overlay

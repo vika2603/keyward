@@ -6,7 +6,12 @@ import {
   fromBase64Url,
   toBase64Url,
 } from "@/lib/passkeys/webauthn"
-import { clickOverlay, type ExtensionHarness, launchExtension } from "./harness"
+import {
+  clickOverlay,
+  type ExtensionHarness,
+  launchExtension,
+  promptHeading,
+} from "./harness"
 import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
 import { startTestSite, type TestSiteServer } from "./test-site"
 
@@ -412,12 +417,13 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
       .toBe("typed-admin:Typed!Secret#7")
 
     const promptFrame = page.frameLocator(`iframe[src*="save-prompt.html"]`)
-    await promptFrame
-      .getByRole("heading", { name: "Save this login?" })
-      .waitFor({ state: "visible", timeout: 10_000 })
+    await promptHeading(promptFrame, "Save this login?").waitFor({
+      state: "visible",
+      timeout: 10_000,
+    })
     await clickOverlay(
       promptFrame,
-      promptFrame.getByRole("button", { name: "Save" }),
+      promptFrame.getByRole("button", { name: "Save", exact: true }),
     )
     await expect
       .poll(() => bitwarden.state.ciphers.length, { timeout: 10_000 })
