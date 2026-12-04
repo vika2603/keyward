@@ -10,6 +10,13 @@ const CLIENT_ID = "browser"
 const CLIENT_VERSION = "2026.11.0"
 const DEVICE_TYPE_CHROME_EXTENSION = 2
 const NEW_DEVICE_VERIFICATION_REQUIRED = "new device verification required"
+/**
+ * How long a request waits for the server's reply to begin. Chrome stops an extension service
+ * worker whose fetch() response takes more than 30 seconds to arrive, so a request gives up first
+ * and fails as a network error the views report. Reading the body is not limited: a large vault's
+ * sync can take longer than this to download on a slow link.
+ */
+const RESPONSE_TIMEOUT_MS = 20_000
 
 /** The server answered with an error; one about the account's tokens or sign-in is an auth error. */
 export class ApiError extends VaultError {
@@ -127,17 +134,28 @@ export class BitwardenApi {
     if (init.accessToken)
       headers.set("Authorization", `Bearer ${init.accessToken}`)
     const { accessToken: _token, ...rest } = init
+    const unanswered = new AbortController()
+    const timeout = setTimeout(
+      () =>
+        unanswered.abort(
+          new DOMException("The server did not answer in time", "TimeoutError"),
+        ),
+      RESPONSE_TIMEOUT_MS,
+    )
     try {
       return await fetch(url, {
         ...rest,
         headers,
         cache: "no-store",
         credentials: "omit",
+        signal: unanswered.signal,
       })
     } catch (error) {
       throw new NetworkError("The server could not be reached", {
         cause: error,
       })
+    } finally {
+      clearTimeout(timeout)
     }
   }
 
