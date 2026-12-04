@@ -17,8 +17,9 @@ import {
   type AppleState,
   needsSetup,
 } from "@/lib/providers/apple/helper-session"
-import { errorCodeOf, errorMessage } from "./errors"
+import { errorCodeOf } from "./errors"
 import { FormError } from "./form-field"
+import { notifyError } from "./notify"
 
 /** The digits of the code the Mac shows. */
 const CODE_LENGTH = 6
@@ -57,7 +58,7 @@ export function ApplePairing({
       setState(next)
       if (next.phase === "paired") onPaired()
     } catch (error) {
-      setMessage(errorMessage(error))
+      notifyError(error)
       setState(await callBackground("apple.state", null).catch(() => null))
     } finally {
       setBusy(false)
@@ -93,7 +94,7 @@ export function ApplePairing({
         await start(true)
         return
       }
-      setMessage(errorMessage(error))
+      notifyError(error)
       setState(await callBackground("apple.state", null).catch(() => null))
     } finally {
       setBusy(false)

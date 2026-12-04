@@ -1,5 +1,4 @@
 import { HistoryIcon } from "lucide-react"
-import { FormError } from "@/components/keyward/form-field"
 import { PasswordOptionsForm } from "@/components/keyward/password-options"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -77,9 +76,7 @@ export function GeneratorView({
           value={generator.value}
           missingInputHint={missingInputHint}
           onRegenerate={generator.regenerate}
-          onMessage={generator.setMessage}
         />
-        <FormError>{generator.message}</FormError>
         <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-2xs">
           {kind === "password" && (
             <PasswordOptionsForm

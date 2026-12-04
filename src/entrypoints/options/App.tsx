@@ -58,7 +58,8 @@ export function App() {
 
   if (!language) return null
   return (
-    <Toaster closeLabel={t("common.close")}>
+    // Toasts sit above a dialog's backdrop.
+    <Toaster closeLabel={t("common.close")} viewportClassName="z-[60]">
       {hash === "onboard" ? <OnboardPage /> : <Settings hash={hash} />}
     </Toaster>
   )

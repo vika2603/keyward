@@ -9,7 +9,7 @@ import { callBackground } from "@/background/api"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
 import { formatDate } from "@/components/keyward/format"
 import { FADE_IN } from "@/components/keyward/loading"
-import { notify } from "@/components/keyward/notify"
+import { notify, requestOrNotify } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
 import { t } from "@/lib/i18n"
 import type { CustomField, VaultInfo } from "@/lib/providers/types"
@@ -23,7 +23,6 @@ import {
   FavoriteButton,
   IconButton,
   InfoRow,
-  requestOrNotify,
   Section,
   TrashActions,
   toggled,

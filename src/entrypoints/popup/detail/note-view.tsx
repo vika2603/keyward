@@ -4,7 +4,7 @@ import { errorCodeOf } from "@/components/keyward/errors"
 import { formatDate } from "@/components/keyward/format"
 import { FADE_IN } from "@/components/keyward/loading"
 import { NoteIcon } from "@/components/keyward/note-icon"
-import { notifyError } from "@/components/keyward/notify"
+import { notifyError, requestOrNotify } from "@/components/keyward/notify"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { t } from "@/lib/i18n"
@@ -17,7 +17,6 @@ import {
   DetailRow,
   InfoRow,
   RepromptForm,
-  requestOrNotify,
   Section,
 } from "./detail-parts"
 import {

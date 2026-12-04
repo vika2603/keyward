@@ -10,7 +10,11 @@ import { callBackground } from "@/background/api"
 import { errorCodeOf } from "@/components/keyward/errors"
 import { formatDate } from "@/components/keyward/format"
 import { FADE_IN } from "@/components/keyward/loading"
-import { notify, notifyError } from "@/components/keyward/notify"
+import {
+  notify,
+  notifyError,
+  requestOrNotify,
+} from "@/components/keyward/notify"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -31,7 +35,6 @@ import {
   IconButton,
   InfoRow,
   RepromptForm,
-  requestOrNotify,
   Section,
 } from "./detail-parts"
 import {

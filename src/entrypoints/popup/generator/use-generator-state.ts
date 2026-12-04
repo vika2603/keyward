@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 import { callBackground } from "@/background/api"
-import { errorMessage, isUnsupportedRequest } from "@/components/keyward/errors"
+import { isUnsupportedRequest } from "@/components/keyward/errors"
 import { notifyError } from "@/components/keyward/notify"
 import {
   defaultGeneratorChoices,
@@ -68,7 +68,6 @@ export function useGeneratorState() {
   const [choices, setChoices] = useState<GeneratorChoices | null>(null)
   const [values, setValues] = useState<ShownValues>({})
   const [words, setWords] = useState<string[] | null>(null)
-  const [message, setMessage] = useState<string | null>(null)
   const [generatingAlias, setGeneratingAlias] = useState(false)
 
   useEffect(() => {
@@ -97,9 +96,7 @@ export function useGeneratorState() {
       setValues(next)
       void generatedItem.setValue(next)
       if (value !== null)
-        void recordShown(value, which, recording).catch((error) =>
-          setMessage(errorMessage(error)),
-        )
+        void recordShown(value, which, recording).catch(notifyError)
     },
     [values],
   )
@@ -166,8 +163,6 @@ export function useGeneratorState() {
     value: values[kind] ?? null,
     passwordOptions,
     choices,
-    message,
-    setMessage,
     generatingAlias,
     generateForwardedAlias,
     regenerate: () => {

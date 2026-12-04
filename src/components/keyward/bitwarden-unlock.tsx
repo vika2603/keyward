@@ -2,13 +2,13 @@ import { KeyRoundIcon } from "lucide-react"
 import { useRef, useState } from "react"
 import { callBackground } from "@/background/api"
 import { Button } from "@/components/ui/button"
-import { useAsyncAction } from "@/hooks/use-async-action"
+import { useAction } from "@/hooks/use-action"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
+import type { ErrorCode } from "@/lib/error-codes"
 import { t } from "@/lib/i18n"
 import { serverHost } from "@/lib/providers/bitwarden/server"
 import { cn } from "@/lib/utils"
 import { BrandIcon, vaultLabel } from "./brand-icon"
-import { errorMessage } from "./errors"
 import { FormError } from "./form-field"
 import { FADE_IN, FieldsSkeleton } from "./loading"
 import { notifyError } from "./notify"
@@ -16,6 +16,8 @@ import { unlockWithPasskey } from "./passkey-unlock"
 import { useReplaceableRequest } from "./replaceable-request"
 import { SecretInput } from "./secret-input"
 import { VaultSelect } from "./vault-select"
+
+const WRONG_PASSWORD: readonly ErrorCode[] = ["bitwarden.wrongPassword"]
 
 /** Unlocks the account with a passkey set up for vault encryption; nothing when it has none. */
 function PasskeyUnlockButton({
@@ -125,21 +127,16 @@ export function BitwardenUnlock({
   const { data: accounts, error: loadError } = useBackgroundQuery(
     "bitwarden.accounts",
     null,
+    { onError: notifyError },
   )
   const [chosenId, setChosenId] = useState(initialAccountId)
   const [password, setPassword] = useState("")
   const [shown, setShown] = useState(false)
   const passwordRef = useRef<HTMLInputElement>(null)
-  const { busy, message, setMessage, run } = useAsyncAction()
+  const { busy, fieldMessage, setFieldMessage, run } = useAction(WRONG_PASSWORD)
 
-  // Without its accounts the view has nothing else to show, so the error takes the form's place.
-  if (!accounts) {
-    return loadError ? (
-      <FormError className="text-center">{errorMessage(loadError)}</FormError>
-    ) : (
-      <FieldsSkeleton rows={2} />
-    )
-  }
+  // Without its accounts the view has nothing to show; a toast says why they did not load.
+  if (!accounts) return loadError ? null : <FieldsSkeleton rows={2} />
   if (!accounts.length) {
     return (
       <div className="flex flex-col items-center gap-4 text-center">
@@ -170,7 +167,7 @@ export function BitwardenUnlock({
   const unlock = async () => {
     if (!account || busy) return
     if (!password) {
-      setMessage(t("unlock.enterPassword"))
+      setFieldMessage(t("unlock.enterPassword"))
       passwordRef.current?.focus()
       return
     }
@@ -217,7 +214,7 @@ export function BitwardenUnlock({
             setChosenId(id)
             setPassword("")
             setShown(false)
-            setMessage(null)
+            setFieldMessage(null)
           }}
           label={t("unlock.accountLabel")}
         />
@@ -243,7 +240,7 @@ export function BitwardenUnlock({
             onChange={(event) => setPassword(event.target.value)}
             className="h-9"
           />
-          <FormError>{message}</FormError>
+          <FormError>{fieldMessage}</FormError>
           <Button type="submit" size="lg" className="w-full" disabled={busy}>
             {busy ? t("unlock.busy") : t("unlock.unlock")}
           </Button>

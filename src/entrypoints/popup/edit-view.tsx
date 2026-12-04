@@ -1,10 +1,11 @@
 import { PlusIcon, RefreshCcwDotIcon, XIcon } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useEffect, useEffectEvent, useState } from "react"
 import { callBackground } from "@/background/api"
-import { errorMessage } from "@/components/keyward/errors"
-import { FormError, FormField } from "@/components/keyward/form-field"
+import { BusyButton } from "@/components/keyward/busy-button"
+import { FormField } from "@/components/keyward/form-field"
 import { FADE_IN } from "@/components/keyward/loading"
 import { matchNames } from "@/components/keyward/match-names"
+import { notifyError } from "@/components/keyward/notify"
 import { PasswordStrengthMeter } from "@/components/keyward/password-strength-meter"
 import { SecretInput } from "@/components/keyward/secret-input"
 import { Button } from "@/components/ui/button"
@@ -20,7 +21,7 @@ import {
 import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
-import { useAsyncAction } from "@/hooks/use-async-action"
+import { useAction } from "@/hooks/use-action"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { generatePassword } from "@/lib/generator"
 import { t } from "@/lib/i18n"
@@ -122,7 +123,7 @@ export function EditView({
   onDone: () => void
 }) {
   const [form, setForm] = useState<EditableLogin | null>(null)
-  const { busy, message, setMessage, run } = useAsyncAction()
+  const { busy, run } = useAction()
   /** The password shows only when asked for, or once a new one was generated. */
   const [revealed, setRevealed] = useState(false)
   /**
@@ -135,6 +136,11 @@ export function EditView({
   })
 
   const draftKey = `${vault.id}:${login.id}`
+  // Without the login there is nothing to edit; its draft stays for the next try.
+  const leaveUnloaded = useEffectEvent((error: unknown) => {
+    notifyError(error)
+    onDone()
+  })
   useEffect(() => {
     let active = true
     Promise.all([
@@ -155,12 +161,12 @@ export function EditView({
           },
         )
       },
-      (error) => active && setMessage(errorMessage(error)),
+      (error) => active && leaveUnloaded(error),
     )
     return () => {
       active = false
     }
-  }, [vault.id, login.id, draftKey, setMessage])
+  }, [vault.id, login.id, draftKey])
 
   const update = (change: Partial<EditableLogin>) =>
     setForm((current) => {
@@ -218,7 +224,7 @@ export function EditView({
     >
       <BackHeader title={t("popup.edit.title")} onBack={leave} />
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3">
-        {!form && !message && (
+        {!form && (
           <div role="status" className="flex flex-col gap-4 py-1">
             <span className="sr-only">{t("common.loading")}</span>
             {["w-12", "w-16", "w-10"].map((width) => (
@@ -370,7 +376,6 @@ export function EditView({
             />
           </div>
         )}
-        <FormError>{message}</FormError>
       </div>
       <Separator />
       <div className="flex gap-2 px-3 pt-2.5 pb-3">
@@ -382,9 +387,14 @@ export function EditView({
         >
           {t("popup.edit.cancel")}
         </Button>
-        <Button type="submit" className="flex-1" disabled={busy || !form}>
+        <BusyButton
+          type="submit"
+          className="flex-1"
+          busy={busy}
+          disabled={!form}
+        >
           {t("popup.add.save")}
-        </Button>
+        </BusyButton>
       </div>
     </form>
   )

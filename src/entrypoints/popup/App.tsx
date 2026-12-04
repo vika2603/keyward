@@ -404,7 +404,11 @@ export function App() {
 
   if (!language) return null
   return (
-    <Toaster closeLabel={t("common.close")}>
+    // Toasts sit above the Save footer of the form views, and above a dialog's backdrop.
+    <Toaster
+      closeLabel={t("common.close")}
+      viewportClassName="bottom-16 z-[60]"
+    >
       <PopOutContext
         value={
           isPoppedOut || !view || STAYS_IN_POPUP.has(view.name)

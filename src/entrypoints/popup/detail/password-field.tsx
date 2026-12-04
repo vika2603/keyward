@@ -2,7 +2,7 @@ import { ShieldAlertIcon } from "lucide-react"
 import { useCallback, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
 import { useCopyThrough } from "@/components/keyward/copy-through"
-import { notify } from "@/components/keyward/notify"
+import { notify, requestOrNotify } from "@/components/keyward/notify"
 import { useReplaceableRequest } from "@/components/keyward/replaceable-request"
 import { t } from "@/lib/i18n"
 import {
@@ -12,7 +12,6 @@ import {
   IconButton,
   MaskText,
   RevealButton,
-  requestOrNotify,
   SecretText,
 } from "./detail-parts"
 

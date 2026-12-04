@@ -2,6 +2,7 @@ import { RefreshCwIcon } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
 import { useCopyThrough } from "@/components/keyward/copy-through"
+import { requestOrNotify } from "@/components/keyward/notify"
 import { useReplaceableRequest } from "@/components/keyward/replaceable-request"
 import { t } from "@/lib/i18n"
 import type { OneTimeCode } from "@/lib/providers/types"
@@ -12,7 +13,6 @@ import {
   DetailRow,
   IconButton,
   RevealButton,
-  requestOrNotify,
 } from "./detail-parts"
 
 /** The countdown ring's radius in the 24-unit box it is drawn in. */

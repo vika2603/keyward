@@ -1,10 +1,11 @@
 import { ExternalLinkIcon } from "lucide-react"
 import { type ChangeEvent, useEffect, useRef, useState } from "react"
+import { notify } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import { Switch } from "@/components/ui/switch"
 import { useSettings } from "@/hooks/use-settings"
-import { type MessageKey, t } from "@/lib/i18n"
+import { t } from "@/lib/i18n"
 import {
   getSettings,
   importedSettings,
@@ -39,7 +40,6 @@ function keysOf(shortcut: string): string[] {
 export function KeysPage() {
   const [settings, update] = useSettings()
   const [commands, setCommands] = useState<Browser.commands.Command[]>([])
-  const [message, setMessage] = useState<MessageKey | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -68,9 +68,9 @@ export function KeysPage() {
       const imported = importedSettings(JSON.parse(await file.text()))
       if (!imported) throw new Error("not a Keyward settings file")
       await updateSettings(imported)
-      setMessage("options.keys.import.done")
+      notify(t("options.keys.import.done"))
     } catch {
-      setMessage("options.keys.import.failed")
+      notify(t("options.keys.import.failed"), "error")
     }
   }
 
@@ -201,11 +201,6 @@ export function KeysPage() {
               onChange={(event) => void importSettings(event)}
             />
           </Option>
-          {message && (
-            <p className="px-4 pb-3 text-sm text-muted-foreground">
-              {t(message)}
-            </p>
-          )}
         </Card>
       </Section>
     </>

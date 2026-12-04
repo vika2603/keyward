@@ -40,3 +40,15 @@ export function notifyError(error: unknown): void {
   const text = errorMessage(error)
   if (text) notify(text, "error")
 }
+
+/** Runs a request and shows its error as a toast; null when it failed. */
+export async function requestOrNotify<T>(
+  request: () => Promise<T>,
+): Promise<T | null> {
+  try {
+    return await request()
+  } catch (error) {
+    notifyError(error)
+    return null
+  }
+}

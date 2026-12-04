@@ -15,15 +15,21 @@ import {
   useState,
 } from "react"
 import { callBackground } from "@/background/api"
+import { BusyButton } from "@/components/keyward/busy-button"
 import { FormError } from "@/components/keyward/form-field"
-import { notify, notifyError } from "@/components/keyward/notify"
+import {
+  notify,
+  notifyError,
+  requestOrNotify,
+} from "@/components/keyward/notify"
 import { SecretInput } from "@/components/keyward/secret-input"
 import { Button } from "@/components/ui/button"
-import { useAsyncAction } from "@/hooks/use-async-action"
+import { useAction } from "@/hooks/use-action"
 import {
   COPIED_FEEDBACK_MS,
   useTransientValue,
 } from "@/hooks/use-transient-value"
+import type { ErrorCode } from "@/lib/error-codes"
 import { t } from "@/lib/i18n"
 import type { CustomField } from "@/lib/providers/types"
 import { cn } from "@/lib/utils"
@@ -53,18 +59,6 @@ export function SecretText({ value }: { value: string }) {
       ))}
     </span>
   )
-}
-
-/** Runs a request and shows its error as a toast; null when it failed. */
-export async function requestOrNotify<T>(
-  request: () => Promise<T>,
-): Promise<T | null> {
-  try {
-    return await request()
-  } catch (error) {
-    notifyError(error)
-    return null
-  }
 }
 
 /**
@@ -209,6 +203,8 @@ export function FavoriteButton({
   )
 }
 
+const WRONG_PASSWORD: readonly ErrorCode[] = ["bitwarden.wrongPassword"]
+
 /**
  * Asks for the master password of an item that wants it again, and opens the item for a few
  * minutes once it is right.
@@ -226,7 +222,7 @@ export function RepromptForm({
 }) {
   const [password, setPassword] = useState("")
   const passwordRef = useRef<HTMLInputElement>(null)
-  const { busy, message, run } = useAsyncAction()
+  const { busy, fieldMessage, run } = useAction(WRONG_PASSWORD)
   const submit = async () => {
     const passed = await run(() =>
       callBackground("popup.passReprompt", { vaultId, itemId, password }),
@@ -260,11 +256,11 @@ export function RepromptForm({
             autoFocus
           />
         </div>
-        <Button type="submit" disabled={busy || !password}>
+        <BusyButton type="submit" busy={busy} disabled={!password}>
           {t("popup.reprompt.submit")}
-        </Button>
+        </BusyButton>
       </div>
-      <FormError>{message}</FormError>
+      <FormError>{fieldMessage}</FormError>
     </form>
   )
 }

@@ -1,9 +1,10 @@
 import { ExternalLinkIcon, RefreshCcwDotIcon } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
-import { errorMessage, isUnsupportedRequest } from "@/components/keyward/errors"
-import { FormError, FormField } from "@/components/keyward/form-field"
-import { notifyError } from "@/components/keyward/notify"
+import { BusyButton } from "@/components/keyward/busy-button"
+import { isUnsupportedRequest } from "@/components/keyward/errors"
+import { FormField } from "@/components/keyward/form-field"
+import { notifyError, requestOrNotify } from "@/components/keyward/notify"
 import { PasswordStrengthMeter } from "@/components/keyward/password-strength-meter"
 import { SecretInput } from "@/components/keyward/secret-input"
 import { VaultSelect } from "@/components/keyward/vault-select"
@@ -12,7 +13,7 @@ import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
-import { useAsyncAction } from "@/hooks/use-async-action"
+import { useAction } from "@/hooks/use-action"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { generatePassword } from "@/lib/generator"
 import { t } from "@/lib/i18n"
@@ -167,13 +168,11 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
   )
   const [details, setDetails] = useState(EMPTY_DETAILS)
   const [draftLoaded, setDraftLoaded] = useState(false)
-  /** Why no place could be found for the site; the site's places are unknown meanwhile. */
-  const [targetsError, setTargetsError] = useState<string | null>(null)
   const siteRef = useRef<HTMLInputElement>(null)
   const usernameRef = useRef<HTMLInputElement>(null)
   const initialFocusDone = useRef(false)
   const request = useRef(0)
-  const { busy, message, setMessage, run } = useAsyncAction()
+  const { busy, run } = useAction()
 
   useEffect(() => {
     void loadAddDraft().then((draft) => {
@@ -241,7 +240,6 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
             if (id !== request.current) return
             setTargets(result.targets)
             setUnsupported(result.unsupported)
-            setTargetsError(null)
             chooseTarget((current) =>
               result.targets.some((candidate) => candidate.id === current)
                 ? current
@@ -250,11 +248,11 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
           },
           (error) => {
             if (id !== request.current) return
-            // The places found for the previous site may not take this one.
-            setTargets([])
+            // The places found for the previous site may not take this one; this site's are unknown.
+            setTargets(null)
             setUnsupported([])
             chooseTarget(() => null)
-            setTargetsError(errorMessage(error))
+            notifyError(error)
           },
         ),
       // The first request runs at once; later ones wait for typing to pause.
@@ -302,14 +300,10 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
   const appleNeedsPassword = apple && !password && Boolean(username.trim())
 
   // The Passwords app's own form also takes a title and notes, which Keyward cannot save there.
-  const openNewPasswordSheet = async () => {
-    setMessage(null)
-    try {
-      await callBackground("apple.openNewPasswordSheet", { site })
-    } catch (error) {
-      setMessage(errorMessage(error))
-    }
-  }
+  const openNewPasswordSheet = () =>
+    requestOrNotify(() =>
+      callBackground("apple.openNewPasswordSheet", { site }),
+    )
   return (
     <form
       className="flex min-h-0 flex-1 flex-col"
@@ -394,7 +388,6 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
             </div>
           )}
           <TargetsNote
-            error={targetsError}
             appleRefusesSite={unsupported.some(
               (vault) => vault.kind === "apple",
             )}
@@ -418,17 +411,17 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
             {t("popup.add.confirmOnMac")}
           </p>
         )}
-        <FormError>{message}</FormError>
       </div>
       <Separator />
       <div className="px-3 pt-2.5 pb-3">
-        <Button
+        <BusyButton
           type="submit"
           className="w-full"
-          disabled={busy || !target || !site || !hasCredential}
+          busy={busy}
+          disabled={!target || !site || !hasCredential}
         >
           {t("popup.add.save")}
-        </Button>
+        </BusyButton>
       </div>
     </form>
   )
@@ -477,17 +470,14 @@ export function AddView({ onBack }: { onBack: () => void }) {
   )
 }
 
-/** Why the login has fewer places to go, or none: the targets' error, Apple refusing the site, or no place. */
+/** Why the login has fewer places to go, or none: Apple refusing the site, or no place. */
 function TargetsNote({
-  error,
   appleRefusesSite,
   noTarget,
 }: {
-  error: string | null
   appleRefusesSite: boolean
   noTarget: boolean
 }) {
-  if (error) return <FormError>{error}</FormError>
   if (appleRefusesSite)
     return (
       <p className="text-xs text-muted-foreground">

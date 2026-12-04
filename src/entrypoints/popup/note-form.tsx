@@ -1,15 +1,16 @@
-import { useEffect, useState } from "react"
+import { useEffect, useEffectEvent, useState } from "react"
 import { callBackground } from "@/background/api"
-import { errorMessage } from "@/components/keyward/errors"
-import { FormError, FormField } from "@/components/keyward/form-field"
+import { BusyButton } from "@/components/keyward/busy-button"
+import { FormField } from "@/components/keyward/form-field"
 import { FADE_IN } from "@/components/keyward/loading"
+import { notifyError } from "@/components/keyward/notify"
 import { VaultSelect } from "@/components/keyward/vault-select"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
-import { useAsyncAction } from "@/hooks/use-async-action"
+import { useAction } from "@/hooks/use-action"
 import { t } from "@/lib/i18n"
 import type {
   EditableNote,
@@ -33,7 +34,10 @@ type NoteFormTarget =
   | { mode: "edit"; vault: VaultInfo; note: NoteSummary }
   | { mode: "create"; targets: VaultInfo[] }
 
-/** A secure note's name, text and custom fields, with the button that saves them. */
+/**
+ * A secure note's name, text and custom fields, with the button that saves them. A note to edit
+ * that cannot be loaded leaves the form through `onCancel`, or `onDone` without it.
+ */
 export function NoteForm({
   target,
   onDone,
@@ -51,12 +55,18 @@ export function NoteForm({
   const [vaultId, setVaultId] = useState<string | null>(
     target.mode === "create" ? (target.targets[0]?.id ?? null) : null,
   )
-  const { busy, message, setMessage, run } = useAsyncAction()
+  const { busy, run } = useAction()
 
   const editedVaultId = editing?.vault.id
   const editedNoteId = editing?.note.id
   const draftKey =
     editedVaultId && editedNoteId ? `${editedVaultId}:${editedNoteId}` : "new"
+  // Without the note there is nothing to edit; its draft stays for the next try.
+  const leaveUnloaded = useEffectEvent((error: unknown) => {
+    notifyError(error)
+    const leave = onCancel ?? onDone
+    leave()
+  })
   useEffect(() => {
     let active = true
     if (!editedVaultId || !editedNoteId) {
@@ -75,12 +85,12 @@ export function NoteForm({
       loadNoteDraft(draftKey),
     ]).then(
       ([loaded, draft]) => active && setForm(draft ?? loaded),
-      (error) => active && setMessage(errorMessage(error)),
+      (error) => active && leaveUnloaded(error),
     )
     return () => {
       active = false
     }
-  }, [editedVaultId, editedNoteId, draftKey, setMessage])
+  }, [editedVaultId, editedNoteId, draftKey])
 
   const update = (change: Partial<EditableNote>) =>
     setForm((current) => {
@@ -127,7 +137,7 @@ export function NoteForm({
     Boolean(form?.organizationId) &&
     (form?.collectionIds?.length ?? 0) === 0
   const canSave =
-    !busy && form !== null && !needsCollection && (editing !== null || vaultId)
+    form !== null && !needsCollection && (editing !== null || vaultId)
 
   return (
     <form
@@ -138,7 +148,7 @@ export function NoteForm({
       }}
     >
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3">
-        {!form && !message && (
+        {!form && (
           <div role="status" className="flex flex-col gap-4 py-1">
             <span className="sr-only">{t("common.loading")}</span>
             <Skeleton className="h-8 w-full" />
@@ -213,7 +223,6 @@ export function NoteForm({
             />
           </div>
         )}
-        <FormError>{message}</FormError>
       </div>
       <Separator />
       <div className="flex gap-2 px-3 pt-2.5 pb-3">
@@ -227,9 +236,14 @@ export function NoteForm({
             {t("popup.edit.cancel")}
           </Button>
         )}
-        <Button type="submit" className="flex-1" disabled={!canSave}>
+        <BusyButton
+          type="submit"
+          className="flex-1"
+          busy={busy}
+          disabled={!canSave}
+        >
           {t("popup.add.save")}
-        </Button>
+        </BusyButton>
       </div>
     </form>
   )

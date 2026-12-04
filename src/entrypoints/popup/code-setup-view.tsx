@@ -2,13 +2,13 @@ import { CheckIcon } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import { callBackground } from "@/background/api"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
-import { errorMessage } from "@/components/keyward/errors"
-import { FormError } from "@/components/keyward/form-field"
+import { BusyButton } from "@/components/keyward/busy-button"
 import { FADE_IN, LoginListSkeleton } from "@/components/keyward/loading"
 import { LoginLabel } from "@/components/keyward/login-label"
+import { notifyError } from "@/components/keyward/notify"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { Button } from "@/components/ui/button"
-import { useAsyncAction } from "@/hooks/use-async-action"
+import { useAction } from "@/hooks/use-action"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { t } from "@/lib/i18n"
 import { APPLE_VAULT_ID } from "@/lib/providers/apple/vault-id"
@@ -63,12 +63,20 @@ export function CodeSetupView({
   /** Pairs or unlocks a vault, then comes back here; the key waits in the background. */
   onConnect: (vault: VaultInfo) => void
 }) {
+  // Without the key there is nothing to set up here.
   const { data: setup, error: loadError } = useBackgroundQuery(
     "popup.codeSetup",
     null,
+    {
+      onError: (error) => {
+        notifyError(error)
+        onBack()
+      },
+    },
   )
-  const { busy, message: chooseMessage, run } = useAsyncAction()
-  const message = chooseMessage ?? (loadError ? errorMessage(loadError) : null)
+  const { busy, run } = useAction()
+  /** The choice whose request runs; its button shows that it is busy. */
+  const [runningChoiceId, setRunningChoiceId] = useState<string | null>(null)
   /** The choice waiting for a second click, because it replaces a login's current code. */
   const [confirmingChoiceId, setConfirmingChoiceId] = useState<string | null>(
     null,
@@ -82,11 +90,16 @@ export function CodeSetupView({
       return
     }
     await run(async () => {
-      await callBackground("popup.setUpCode", {
-        vaultId: choice.vaultId,
-        loginId: choice.loginId,
-      })
-      setDone(choice)
+      setRunningChoiceId(id)
+      try {
+        await callBackground("popup.setUpCode", {
+          vaultId: choice.vaultId,
+          loginId: choice.loginId,
+        })
+        setDone(choice)
+      } finally {
+        setRunningChoiceId(null)
+      }
     })
     setConfirmingChoiceId(null)
   }
@@ -111,9 +124,10 @@ export function CodeSetupView({
             detail={replaces ? t("popup.codeSetup.hasCode") : login.title}
             compact={false}
           />
-          <Button
+          <BusyButton
             size="sm"
             variant={confirmingChoiceId === id ? "destructive" : "outline"}
+            busy={runningChoiceId === id}
             disabled={busy}
             onClick={() => void choose(choice, replaces)}
             onBlur={() =>
@@ -129,7 +143,7 @@ export function CodeSetupView({
             }}
           >
             {choiceLabel(confirmingChoiceId === id, replaces)}
-          </Button>
+          </BusyButton>
         </div>
         {/* Lined up with the login's name: past the icon (size-8) and the gap after it (2.5). */}
         {confirmingChoiceId === id && (
@@ -141,6 +155,10 @@ export function CodeSetupView({
     )
   }
 
+  const appleChoice: Choice = {
+    vaultId: APPLE_VAULT_ID,
+    name: t("common.applePasswords"),
+  }
   const label = [setup?.issuer, setup?.account].filter(Boolean).join(" · ")
   const empty = setup !== null && !setup.apple && setup.vaults.length === 0
 
@@ -165,8 +183,7 @@ export function CodeSetupView({
             </div>
           </div>
         )}
-        <FormError className="px-1">{message}</FormError>
-        {!setup && !message && (
+        {!setup && !loadError && (
           <LoginListSkeleton compact={false} heading={false} />
         )}
         {done ? (
@@ -208,22 +225,15 @@ export function CodeSetupView({
                     <p className="min-w-0 flex-1 text-xs text-muted-foreground">
                       {t("popup.codeSetup.apple")}
                     </p>
-                    <Button
+                    <BusyButton
                       size="sm"
                       variant="outline"
+                      busy={runningChoiceId === choiceId(appleChoice)}
                       disabled={busy}
-                      onClick={() =>
-                        void choose(
-                          {
-                            vaultId: APPLE_VAULT_ID,
-                            name: t("common.applePasswords"),
-                          },
-                          false,
-                        )
-                      }
+                      onClick={() => void choose(appleChoice, false)}
                     >
                       {t("popup.codeSetup.add")}
-                    </Button>
+                    </BusyButton>
                   </div>
                 </Group>
               )}

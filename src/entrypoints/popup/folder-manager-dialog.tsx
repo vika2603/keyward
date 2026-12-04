@@ -7,9 +7,7 @@ import {
 } from "lucide-react"
 import { useState } from "react"
 import { callBackground } from "@/background/api"
-import { errorMessage } from "@/components/keyward/errors"
 import { nestedFolderChoices } from "@/components/keyward/folder-tree"
-import { FormError } from "@/components/keyward/form-field"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -18,6 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { useAction } from "@/hooks/use-action"
 import { t } from "@/lib/i18n"
 import type { Folder } from "@/lib/providers/types"
 
@@ -38,23 +37,15 @@ export function FolderManagerDialog({
   const [newName, setNewName] = useState("")
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editingName, setEditingName] = useState("")
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const { busy, run } = useAction()
 
   const choices = nestedFolderChoices(folders)
 
-  const runAction = async (task: () => Promise<void>) => {
-    setBusy(true)
-    setError(null)
-    try {
+  const runAction = (task: () => Promise<void>) =>
+    run(async () => {
       await task()
       onChanged()
-    } catch (caught) {
-      setError(errorMessage(caught))
-    } finally {
-      setBusy(false)
-    }
-  }
+    })
 
   const create = () => {
     const trimmed = newName.trim()
@@ -205,7 +196,6 @@ export function FolderManagerDialog({
             )
           )}
         </div>
-        <FormError>{error}</FormError>
       </DialogContent>
     </Dialog>
   )

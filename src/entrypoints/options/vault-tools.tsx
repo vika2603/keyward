@@ -201,9 +201,8 @@ function VerifyBackupDialog({
   const [rawFile, setRawFile] = useState<string | null>(null)
   const [fileName, setFileName] = useState("")
   const [passphrase, setPassphrase] = useState("")
-  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(
-    null,
-  )
+  /** What the last check found; a failed check shows as a toast. */
+  const [verified, setVerified] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
@@ -211,27 +210,26 @@ function VerifyBackupDialog({
     setRawFile(null)
     setFileName("")
     setPassphrase("")
-    setStatus(null)
+    setVerified(null)
     setBusy(false)
   }, [open])
 
   const verify = async () => {
     if (!rawFile || !passphrase || busy) return
     setBusy(true)
-    setStatus(null)
+    setVerified(null)
     try {
       const summary = await verifyVaultBackup(JSON.parse(rawFile), passphrase)
-      setStatus({
-        ok: true,
-        text: t("options.vaults.backup.verified", {
+      setVerified(
+        t("options.vaults.backup.verified", {
           vault: summary.vaultLabel,
           logins: summary.loginCount,
           notes: summary.noteCount,
           folders: summary.folderCount,
         }),
-      })
+      )
     } catch {
-      setStatus({ ok: false, text: t("options.vaults.backup.verifyFailed") })
+      notify(t("options.vaults.backup.verifyFailed"), "error")
     } finally {
       setBusy(false)
     }
@@ -263,7 +261,7 @@ function VerifyBackupDialog({
                 const file = event.target.files?.[0]
                 if (!file) return
                 setFileName(file.name)
-                setStatus(null)
+                setVerified(null)
                 void file.text().then(setRawFile)
               }}
             />
@@ -293,15 +291,9 @@ function VerifyBackupDialog({
               disabled={busy}
             />
           </Field>
-          {status && (
-            <p
-              className={
-                status.ok
-                  ? "text-xs text-emerald-700 dark:text-emerald-400"
-                  : "text-xs text-destructive"
-              }
-            >
-              {status.text}
+          {verified && (
+            <p className="text-xs text-emerald-700 dark:text-emerald-400">
+              {verified}
             </p>
           )}
           <DialogFooter>

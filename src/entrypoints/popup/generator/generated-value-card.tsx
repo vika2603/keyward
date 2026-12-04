@@ -2,7 +2,7 @@ import { CheckIcon, CopyIcon, RefreshCwIcon } from "lucide-react"
 import { Fragment, useCallback, useRef } from "react"
 import { callBackground } from "@/background/api"
 import { useCopyThrough } from "@/components/keyward/copy-through"
-import { errorMessage } from "@/components/keyward/errors"
+import { notifyError } from "@/components/keyward/notify"
 import { PasswordStrengthMeter } from "@/components/keyward/password-strength-meter"
 import { Button } from "@/components/ui/button"
 import {
@@ -32,7 +32,6 @@ export function GeneratedValueCard({
   value,
   missingInputHint,
   onRegenerate,
-  onMessage,
 }: {
   kind: GeneratorKind
   /** Null while it cannot be generated yet. */
@@ -40,8 +39,6 @@ export function GeneratedValueCard({
   /** What the kind needs before it can be generated, if anything. */
   missingInputHint: string | null
   onRegenerate: () => void
-  /** Shows a copy's error, or clears it with null. */
-  onMessage: (message: string | null) => void
 }) {
   const [copiedValue, showCopied] =
     useTransientValue<string>(COPIED_FEEDBACK_MS)
@@ -50,7 +47,6 @@ export function GeneratedValueCard({
 
   const copy = useCallback(async () => {
     if (value === null) return
-    onMessage(null)
     try {
       // Kept with its kind right away, since another value may replace it before it settles.
       await recordShown(value, kind)
@@ -59,9 +55,9 @@ export function GeneratedValueCard({
       else await callBackground("generator.copy", { password: value })
       showCopied(value)
     } catch (error) {
-      onMessage(errorMessage(error))
+      notifyError(error)
     }
-  }, [value, kind, onMessage, showCopied])
+  }, [value, kind, showCopied])
   useCopyThrough(
     valueRef,
     useCallback(() => void copy(), [copy]),
