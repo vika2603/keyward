@@ -101,7 +101,7 @@ describe("adding a login", () => {
     expect(onBack).toHaveBeenCalledOnce()
   })
 
-  it("says which secure note it saved", async () => {
+  it("says which secure note it saved, by the name the vault keeps", async () => {
     const onDone = vi.fn()
     render(
       <Toaster>
@@ -111,8 +111,9 @@ describe("adding a login", () => {
         />
       </Toaster>,
     )
+    // The vault saves the name without the spaces around it.
     fireEvent.change(await screen.findByLabelText("Name"), {
-      target: { value: "Door code" },
+      target: { value: " Door code " },
     })
 
     fireEvent.click(saveButton())
