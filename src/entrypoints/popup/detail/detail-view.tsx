@@ -7,6 +7,7 @@ import {
 } from "lucide-react"
 import { useMemo, useState } from "react"
 import { callBackground } from "@/background/api"
+import { BreakAfterDots } from "@/components/keyward/break-after-dots"
 import { errorCodeOf } from "@/components/keyward/errors"
 import { formatDate } from "@/components/keyward/format"
 import { FADE_IN } from "@/components/keyward/loading"
@@ -291,7 +292,9 @@ export function DetailView({
                   )
                 }
               >
-                {details.username || (
+                {details.username ? (
+                  <BreakAfterDots text={details.username} />
+                ) : (
                   <span className="text-muted-foreground">
                     {t("common.noUsername")}
                   </span>
