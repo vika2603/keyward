@@ -413,9 +413,9 @@ describe("request checks", () => {
       )
       await expect(result).resolves.toBeNull()
       expect(calls.setUpCode).toHaveBeenCalledOnce()
-      const [vaultId, loginId, site, keyUri] =
+      const [vaultId, itemId, site, keyUri] =
         calls.setUpCode.mock.calls[0] ?? []
-      expect([vaultId, loginId, String(site)]).toEqual([
+      expect([vaultId, itemId, String(site)]).toEqual([
         appleVault.id,
         "item-1",
         "https://accounts.example.com/login",
