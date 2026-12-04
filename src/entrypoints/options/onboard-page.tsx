@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { Field } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { useAction } from "@/hooks/use-action"
 import { t } from "@/lib/i18n"
 import type { SecondStepMethod } from "@/lib/providers/bitwarden/auth"
 import type { PendingSignInView } from "@/lib/providers/bitwarden/bitwarden-provider"
@@ -115,7 +116,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
   const [pending, setPending] = useState<PendingSignInView | null>(null)
   const [method, setMethod] = useState<SecondStepMethod | null>(null)
   const [code, setCode] = useState("")
-  const [busy, setBusy] = useState(false)
+  const { busy, run: runAction } = useAction()
   const passwordRef = useRef<HTMLInputElement>(null)
   const codeRef = useRef<HTMLInputElement>(null)
   const ids = useId()
@@ -177,20 +178,14 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
       .catch(notifyError)
   }, [])
 
+  /** Runs a sign-in step; a failure shows as a toast and selects `onErrorField` to type again. */
   const run = async (
     task: () => Promise<void>,
     onErrorField?: HTMLInputElement | null,
   ) => {
-    setBusy(true)
-    try {
-      await task()
-    } catch (error) {
-      notifyError(error)
-      onErrorField?.focus()
-      onErrorField?.select()
-    } finally {
-      setBusy(false)
-    }
+    if (await runAction(task)) return
+    onErrorField?.focus()
+    onErrorField?.select()
   }
 
   if (pending && method) {

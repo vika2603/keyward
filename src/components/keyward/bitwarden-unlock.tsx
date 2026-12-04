@@ -32,18 +32,12 @@ function PasskeyUnlockButton({
   const { data: request } = useBackgroundQuery("bitwarden.passkeyUnlock", {
     accountId,
   })
-  const [busy, setBusy] = useState(false)
+  const { busy, run } = useAction()
   if (!request) return null
-  const unlock = async () => {
-    setBusy(true)
-    try {
+  const unlock = () =>
+    run(async () => {
       if (await unlockWithPasskey(accountId, request)) onUnlocked()
-    } catch (error) {
-      notifyError(error)
-    } finally {
-      setBusy(false)
-    }
-  }
+    })
   return (
     <Button
       type="button"
