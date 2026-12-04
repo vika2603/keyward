@@ -162,13 +162,17 @@ export interface StoredSync {
   data: Record<string, unknown>
 }
 
-/** The last encrypted sync response, persisted in storage.local for offline unlock and filling. */
+/**
+ * The last encrypted sync response, persisted in storage.local for offline unlock and filling.
+ * `syncedAt` is when the server was last asked, which can be later than when the data was stored.
+ */
 export async function loadSync(accountId: string): Promise<StoredSync | null> {
   const key = syncKey(accountId)
-  return (
-    ((await browser.storage.local.get(key))[key] as StoredSync | undefined) ??
-    null
-  )
+  const stored = await browser.storage.local.get([key, syncedAtKey(accountId)])
+  const sync = stored[key] as StoredSync | undefined
+  if (!sync) return null
+  const syncedAt = stored[syncedAtKey(accountId)]
+  return typeof syncedAt === "number" ? { ...sync, syncedAt } : sync
 }
 
 export async function saveSync(
@@ -179,6 +183,14 @@ export async function saveSync(
     [syncKey(accountId)]: sync,
     [syncedAtKey(accountId)]: sync.syncedAt,
   })
+}
+
+/** Notes that the server was asked and had nothing new, leaving the stored data as it is. */
+export async function markSynced(
+  accountId: string,
+  syncedAt: number,
+): Promise<void> {
+  await browser.storage.local.set({ [syncedAtKey(accountId)]: syncedAt })
 }
 
 export async function loadSyncedAt(accountId: string): Promise<number | null> {

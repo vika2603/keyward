@@ -5,7 +5,13 @@ import {
   type VaultGroups,
 } from "../types"
 import { type AccountSessions, apiOf } from "./account-session"
-import { loadSync, loadSyncedAt, saveSync, touchAccount } from "./account-store"
+import {
+  loadSync,
+  loadSyncedAt,
+  markSynced,
+  saveSync,
+  touchAccount,
+} from "./account-store"
 import { valueAt } from "./api"
 import type { VaultCrypto } from "./crypto"
 import {
@@ -119,7 +125,7 @@ export class VaultCache {
       revisionDate === stored.revisionDate
     ) {
       const now = Date.now()
-      await saveSync(accountId, { ...stored, syncedAt: now })
+      await markSynced(accountId, now)
       const cached = this.decrypted.get(accountId)
       if (cached) this.decrypted.set(accountId, { ...cached, syncedAt: now })
       return false
