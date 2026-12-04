@@ -9,7 +9,10 @@ import type { ErrorCode } from "@/lib/error-codes"
 import type { StoredPasskey } from "@/lib/passkeys/types"
 import type { MatchType } from "@/lib/settings"
 
-export type ProviderKind = "apple" | "bitwarden"
+/** Every provider, in the order views list them. */
+export const PROVIDER_KINDS = ["apple", "bitwarden"] as const
+
+export type ProviderKind = (typeof PROVIDER_KINDS)[number]
 
 export type VaultStatus =
   /** Logins can be listed and read. */

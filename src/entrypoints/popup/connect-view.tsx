@@ -7,33 +7,45 @@ import {
 import type { ProviderKind } from "@/lib/providers/types"
 import { BackHeader, openConnectPage, openOptions } from "./header"
 
-/** Pairs Apple Passwords or unlocks one account, each on a page of its own. */
-export function ConnectView({
-  kind,
-  vaultId,
-  onDone,
-}: {
+interface ConnectProps {
   kind: ProviderKind
   vaultId?: string
   onDone: () => void
-}) {
-  const accountId =
-    vaultId && isBitwardenVault(vaultId) ? accountIdOfVault(vaultId) : undefined
+}
 
+/** Pairs Apple Passwords or unlocks one account, each on a page of its own. */
+export function ConnectView(props: ConnectProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <BackHeader bordered={false} onBack={onDone} />
+      <BackHeader bordered={false} onBack={props.onDone} />
       <div className="flex min-h-0 flex-1 flex-col justify-center overflow-y-auto px-5 pb-12">
-        {kind === "apple" ? (
-          <ApplePairing onPaired={onDone} onSetUp={openConnectPage} />
-        ) : (
-          <BitwardenUnlock
-            initialAccountId={accountId}
-            onUnlocked={onDone}
-            onSignIn={() => openOptions("onboard")}
-          />
-        )}
+        <ConnectPanel {...props} />
       </div>
     </div>
   )
+}
+
+/** The provider's own way to open its vaults. */
+function ConnectPanel({ kind, vaultId, onDone }: ConnectProps) {
+  switch (kind) {
+    case "apple":
+      return <ApplePairing onPaired={onDone} onSetUp={openConnectPage} />
+    case "bitwarden": {
+      const accountId =
+        vaultId && isBitwardenVault(vaultId)
+          ? accountIdOfVault(vaultId)
+          : undefined
+      return (
+        <BitwardenUnlock
+          initialAccountId={accountId}
+          onUnlocked={onDone}
+          onSignIn={() => openOptions("onboard")}
+        />
+      )
+    }
+    default: {
+      const unknown: never = kind
+      return unknown
+    }
+  }
 }

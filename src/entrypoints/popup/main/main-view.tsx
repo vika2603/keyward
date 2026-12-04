@@ -7,6 +7,7 @@ import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useAction } from "@/hooks/use-action"
 import { t } from "@/lib/i18n"
+import { PROVIDER_KINDS } from "@/lib/providers/types"
 import type { Settings } from "@/lib/settings"
 import { clearViewCache, saveNavigationState } from "../view-cache"
 import type { View } from "../views"
@@ -183,7 +184,7 @@ export function MainView({
           >
             <TabsList className="w-full">
               <TabsTrigger value="all">{t("popup.main.all")}</TabsTrigger>
-              {(["apple", "bitwarden"] as const).map((kind) => (
+              {PROVIDER_KINDS.map((kind) => (
                 <TabsTrigger key={kind} value={kind}>
                   <BrandIcon kind={kind} />
                   {providerName(kind)}

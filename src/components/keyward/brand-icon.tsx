@@ -1,12 +1,17 @@
 import applePasswordsIcon from "@/assets/brands/apple-passwords.svg"
 import bitwardenIcon from "@/assets/brands/bitwarden.svg"
-import { t } from "@/lib/i18n"
+import { type MessageKey, t } from "@/lib/i18n"
 import type { ProviderKind, VaultInfo } from "@/lib/providers/types"
 import { cn } from "@/lib/utils"
 
 const ICONS: Record<ProviderKind, string> = {
   apple: applePasswordsIcon,
   bitwarden: bitwardenIcon,
+}
+
+const NAME_KEYS: Record<ProviderKind, MessageKey> = {
+  apple: "common.applePasswords",
+  bitwarden: "common.bitwarden",
 }
 
 /** The provider's app icon. */
@@ -29,7 +34,7 @@ export function BrandIcon({
 }
 
 export function providerName(kind: ProviderKind): string {
-  return kind === "apple" ? t("common.applePasswords") : t("common.bitwarden")
+  return t(NAME_KEYS[kind])
 }
 
 /** A vault's name: Apple Passwords in the interface language, or a Bitwarden account's email. */
