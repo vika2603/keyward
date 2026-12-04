@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { setLanguage } from "@/lib/i18n"
 import { RequestError } from "@/lib/messaging"
+import { ApiError } from "@/lib/providers/bitwarden/api"
 import { VaultError } from "@/lib/providers/types"
 import { errorCodeOf, errorMessage } from "./errors"
 
@@ -48,6 +49,28 @@ describe("errorMessage", () => {
         expect(message).not.toContain("TypeError")
       }
     }
+  })
+
+  it("says the server failed without quoting anything when the server wrote no message", () => {
+    const fromProxy = new ApiError(502, null)
+    const relayed = new RequestError(fromProxy.message, fromProxy.code)
+    for (const [language, expected] of [
+      ["en", "The server returned an error."],
+      ["zh-CN", "服务器返回错误。"],
+    ] as const) {
+      setLanguage(language)
+      expect(errorMessage(fromProxy)).toBe(expected)
+      expect(errorMessage(relayed)).toBe(expected)
+    }
+  })
+
+  it("quotes a message the server wrote for users", () => {
+    const error = new ApiError(400, {
+      message: "The item was changed elsewhere.",
+    })
+    expect(errorMessage(error)).toBe(
+      "The server returned an error: The item was changed elsewhere.",
+    )
   })
 
   it("says a request the background stopped answering was interrupted", () => {

@@ -83,8 +83,8 @@ function isMessagedCode(code: string): code is MessagedCode {
 export function errorMessage(error: unknown): string | null {
   const code = errorCodeOf(error)
   const text = error instanceof Error ? error.message : String(error)
-  if (code === "bitwarden.api")
-    return t("error.bitwarden.api", { message: text })
+  const quotesServer = code === "bitwarden.api" && text !== ""
+  if (quotesServer) return t("error.bitwarden.api", { message: text })
   const isExpected =
     code !== null &&
     (SILENT_CODES.has(code) || isMessagedCode(code) || code === "bitwarden.api")
@@ -99,6 +99,7 @@ export function errorMessage(error: unknown): string | null {
 export function failureMessage(code: string | null): string | null {
   if (code === null) return t("error.internal")
   if (SILENT_CODES.has(code)) return null
+  if (code === "bitwarden.api") return t("error.bitwarden.apiWithoutMessage")
   return codeMessage(code) ?? t("error.internal")
 }
 

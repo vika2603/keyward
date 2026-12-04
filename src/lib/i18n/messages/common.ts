@@ -65,6 +65,7 @@ export const en = {
   "error.bitwarden.noMasterPassword": "This account has no master password.",
   "error.bitwarden.signInFailed": "The sign-in didn't finish.",
   "error.bitwarden.api": "The server returned an error: {message}",
+  "error.bitwarden.apiWithoutMessage": "The server returned an error.",
   "error.internal": "Something went wrong.",
   "pairing.wrongCodeRestarted":
     "The code is not correct; the Mac shows a new one.",
@@ -152,6 +153,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "error.bitwarden.noMasterPassword": "这个账号没有主密码。",
   "error.bitwarden.signInFailed": "登录没有完成。",
   "error.bitwarden.api": "服务器返回错误：{message}",
+  "error.bitwarden.apiWithoutMessage": "服务器返回错误。",
   "error.internal": "出错了。",
   "pairing.wrongCodeRestarted": "验证码不正确，Mac 上已显示新的验证码。",
   "pairing.enterCode": "输入 Mac 上显示的六位验证码。",

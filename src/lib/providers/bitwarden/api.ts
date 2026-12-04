@@ -70,7 +70,7 @@ export class ApiError extends VaultError {
     readonly body: Record<string, unknown> | null,
   ) {
     super(
-      apiErrorMessage(status, body),
+      apiErrorMessage(body),
       isAuthReply(status, body) ? "bitwarden.auth" : "bitwarden.api",
     )
   }
@@ -98,18 +98,17 @@ export class NetworkError extends VaultError {
   }
 }
 
-function apiErrorMessage(
-  status: number,
-  body: Record<string, unknown> | null,
-): string {
+/**
+ * The message the server wrote for users; empty when it wrote none, as a proxy's error page does.
+ * The views show a message of their own then, and the error keeps the status.
+ */
+function apiErrorMessage(body: Record<string, unknown> | null): string {
   const text =
     valueAt(objectAt(body, "ErrorModel"), "Message") ??
     valueAt(body, "error_description") ??
     valueAt(body, "message") ??
     valueAt(body, "error")
-  return typeof text === "string" && text
-    ? text
-    : `Server responded with status ${status}`
+  return typeof text === "string" ? text : ""
 }
 
 /** Reads a property of a server response, which uses PascalCase or camelCase depending on the endpoint. */
