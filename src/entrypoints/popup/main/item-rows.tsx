@@ -7,8 +7,9 @@ import {
   Trash2Icon,
   UserIcon,
 } from "lucide-react"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, type Ref, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
+import { BusyButton } from "@/components/keyward/busy-button"
 import { errorCodeOf } from "@/components/keyward/errors"
 import { formatDay } from "@/components/keyward/format"
 import { LoginLabel } from "@/components/keyward/login-label"
@@ -16,7 +17,6 @@ import { NoteIcon } from "@/components/keyward/note-icon"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { confirmsWithSystem } from "@/components/keyward/vault-traits"
-import { Button } from "@/components/ui/button"
 import { useAction } from "@/hooks/use-action"
 import { useArmedConfirm } from "@/hooks/use-armed-confirm"
 import { useCopiedFeedback } from "@/hooks/use-copied-feedback"
@@ -36,13 +36,16 @@ import { listedItemKey } from "./list-place"
 /** A row of the list, highlighted while the pointer or the focus is on it. */
 function RowShell({
   compact,
+  ref,
   children,
 }: {
   compact: boolean
+  ref?: Ref<HTMLDivElement>
   children: ReactNode
 }) {
   return (
     <div
+      ref={ref}
       className={cn(
         "group/row relative flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 transition-colors hover:bg-muted/80 focus-within:bg-muted/80",
         compact ? "min-h-9" : "min-h-12",
@@ -115,6 +118,7 @@ function RowActions({
 function RowActionButton({
   label,
   accessibleLabel = label,
+  busy = false,
   disabled,
   onClick,
   children,
@@ -123,23 +127,39 @@ function RowActionButton({
   label: string
   /** A name that says which item the button acts on, for a list of buttons out of their rows. */
   accessibleLabel?: string
+  /** The button's request runs: a spinner replaces its icon, and it keeps the focus. */
+  busy?: boolean
   disabled?: boolean
   onClick: () => void
+  /** The button's icon. */
   children: ReactNode
 }) {
   return (
-    <Button
+    <BusyButton
       variant="ghost"
       size="icon-sm"
       className="hover:bg-background"
       aria-label={accessibleLabel}
       title={label}
+      busy={busy}
       disabled={disabled}
+      icon={children}
       onClick={onClick}
-    >
-      {children}
-    </Button>
+    />
   )
+}
+
+/**
+ * Moves the focus from a row that is leaving the list to the row after it, or else the one before
+ * it, so that a keyboard user stays in the list. The focus stays put when it is elsewhere.
+ */
+function passFocusFrom(row: HTMLElement | null) {
+  if (!row?.contains(document.activeElement)) return
+  const rowButtons = [...document.querySelectorAll<HTMLElement>("[data-row]")]
+  const index = rowButtons.findIndex((button) => row.contains(button))
+  if (index < 0) return
+  const neighbour = rowButtons[index + 1] ?? rowButtons[index - 1]
+  neighbour?.focus()
 }
 
 /** The part of a trashed or archived item's row that opens it: its icon, name and detail line. */
@@ -190,18 +210,22 @@ export function TrashedRow({
   /** The item left the trash; the list loads again. */
   onChanged: () => void
 }) {
-  const { busy, restore, purge } = useTrashActions({
+  const rowRef = useRef<HTMLDivElement>(null)
+  const { busy, running, restore, purge } = useTrashActions({
     vaultId: vault.id,
     itemId: item.id,
     name: item.name,
-    onDone: onChanged,
+    onDone: () => {
+      passFocusFrom(rowRef.current)
+      onChanged()
+    },
   })
   const { armed, buttonProps } = useArmedConfirm(purge)
   const compact = density === "compact"
   const detail = trashDetail(item)
 
   return (
-    <RowShell compact={compact}>
+    <RowShell compact={compact} ref={rowRef}>
       <ItemRowLink
         vaultId={vault.id}
         item={item}
@@ -214,24 +238,26 @@ export function TrashedRow({
           {!armed && (
             <RowActionButton
               label={t("popup.trash.restore")}
+              busy={running === "restore"}
               disabled={busy}
               onClick={() => void restore()}
             >
               <ArchiveRestoreIcon />
             </RowActionButton>
           )}
-          <Button
+          <BusyButton
             variant={armed ? "destructive" : "ghost"}
             size={armed ? "sm" : "icon-sm"}
             className={cn(!armed && "hover:bg-background")}
             aria-label={t("popup.trash.purge")}
             title={t("popup.trash.purge")}
+            busy={running === "purge"}
             disabled={busy}
+            icon={<Trash2Icon />}
             {...buttonProps}
           >
-            <Trash2Icon />
             {armed && t("popup.trash.confirmPurge")}
-          </Button>
+          </BusyButton>
         </RowActions>
       )}
     </RowShell>
@@ -252,6 +278,7 @@ export function ArchivedRow({
   onOpen: () => void
   onChanged: () => void
 }) {
+  const rowRef = useRef<HTMLDivElement>(null)
   const { busy, run } = useAction()
   const compact = density === "compact"
   const detail = item.username || item.host || ""
@@ -263,11 +290,12 @@ export function ArchivedRow({
         itemId: item.id,
       })
       notify(t("popup.archive.unarchived", { name: item.name }), "success")
+      passFocusFrom(rowRef.current)
       onChanged()
     })
 
   return (
-    <RowShell compact={compact}>
+    <RowShell compact={compact} ref={rowRef}>
       <ItemRowLink
         vaultId={vault.id}
         item={item}
@@ -279,7 +307,7 @@ export function ArchivedRow({
         <RowActions>
           <RowActionButton
             label={t("popup.archive.unarchive")}
-            disabled={busy}
+            busy={busy}
             onClick={() => void unarchive()}
           >
             <ArchiveRestoreIcon />

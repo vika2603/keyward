@@ -189,6 +189,9 @@ export function FavoriteButton({
       title={label}
       aria-pressed={favorite}
       disabled={busy}
+      // The star has turned already, so it keeps its look and the focus while the change is sent.
+      focusableWhenDisabled
+      aria-busy={busy || undefined}
       onClick={() => void toggle()}
     >
       <StarIcon className={cn(favorite && "fill-current")} />
@@ -471,7 +474,7 @@ export function TrashActions({
   editable: boolean
   onDone: () => void
 }) {
-  const { busy, restore, purge } = useTrashActions({
+  const { busy, running, restore, purge } = useTrashActions({
     vaultId,
     itemId,
     name,
@@ -489,18 +492,24 @@ export function TrashActions({
 
   return (
     <div className="flex flex-col gap-2">
-      <Button variant="outline" disabled={busy} onClick={() => void restore()}>
-        <ArchiveRestoreIcon />
-        {t("popup.trash.restore")}
-      </Button>
-      <Button
-        variant={armed ? "destructive" : "outline"}
+      <BusyButton
+        variant="outline"
+        busy={running === "restore"}
         disabled={busy}
+        icon={<ArchiveRestoreIcon />}
+        onClick={() => void restore()}
+      >
+        {t("popup.trash.restore")}
+      </BusyButton>
+      <BusyButton
+        variant={armed ? "destructive" : "outline"}
+        busy={running === "purge"}
+        disabled={busy}
+        icon={<Trash2Icon />}
         {...buttonProps}
       >
-        <Trash2Icon />
         {armed ? t("popup.trash.confirmPurge") : t("popup.trash.purge")}
-      </Button>
+      </BusyButton>
     </div>
   )
 }
@@ -538,14 +547,14 @@ export function ArchiveActions({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <Button
+      <BusyButton
         variant="outline"
-        disabled={busy}
+        busy={busy}
+        icon={<ArchiveRestoreIcon />}
         onClick={() => void unarchive()}
       >
-        <ArchiveRestoreIcon />
         {t("popup.archive.unarchive")}
-      </Button>
+      </BusyButton>
       <p className="px-1 text-xs text-muted-foreground">
         {t("popup.archive.hint")}
       </p>
