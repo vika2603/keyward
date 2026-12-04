@@ -114,11 +114,15 @@ function RowActions({
 
 function RowActionButton({
   label,
+  accessibleLabel = label,
   disabled,
   onClick,
   children,
 }: {
+  /** The tooltip, and the name read out unless `accessibleLabel` gives one. */
   label: string
+  /** A name that says which item the button acts on, for a list of buttons out of their rows. */
+  accessibleLabel?: string
   disabled?: boolean
   onClick: () => void
   children: ReactNode
@@ -128,7 +132,7 @@ function RowActionButton({
       variant="ghost"
       size="icon-sm"
       className="hover:bg-background"
-      aria-label={label}
+      aria-label={accessibleLabel}
       title={label}
       disabled={disabled}
       onClick={onClick}
@@ -415,6 +419,7 @@ export function LoginRow({
         {login.username && (
           <RowActionButton
             label={t("popup.copyUsername")}
+            accessibleLabel={t("popup.copyUsernameFor", { name: login.title })}
             onClick={() => void copy("username")}
           >
             {copied === "username" ? <CheckIcon /> : <UserIcon />}
@@ -422,6 +427,7 @@ export function LoginRow({
         )}
         <RowActionButton
           label={t("popup.copyPassword")}
+          accessibleLabel={t("popup.copyPasswordFor", { name: login.title })}
           onClick={() => void copy("password")}
         >
           {copied === "password" ? <CheckIcon /> : <KeyRoundIcon />}

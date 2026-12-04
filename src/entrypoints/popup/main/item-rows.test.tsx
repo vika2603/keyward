@@ -54,10 +54,37 @@ describe("popup list rows", () => {
       </>,
     )
 
-    fireEvent.click(screen.getByRole("button", { name: "Copy username" }))
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy username for Example" }),
+    )
 
     const announced = await screen.findByText("Copied")
     expect(announced.closest("[aria-live=polite]")).not.toBeNull()
+  })
+
+  it("names each row's copy buttons after its login and keeps the short tooltip", () => {
+    for (const title of ["Bank", "Example Mail"])
+      render(
+        <LoginRow
+          vault={PERSONAL}
+          login={{ id: title, username: "dave", title }}
+          density="standard"
+          onOpen={() => {}}
+        />,
+      )
+
+    const bankPassword = screen.getByRole("button", {
+      name: "Copy password for Bank",
+    })
+    const mailPassword = screen.getByRole("button", {
+      name: "Copy password for Example Mail",
+    })
+    expect(bankPassword.title).toBe("Copy password")
+    expect(mailPassword.title).toBe("Copy password")
+    expect(
+      screen.getByRole("button", { name: "Copy username for Example Mail" })
+        .title,
+    ).toBe("Copy username")
   })
 
   it("deletes a trashed item for good only on a second click, which Escape takes back", async () => {
