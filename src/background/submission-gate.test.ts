@@ -5,13 +5,26 @@ import {
   SETTLE_AFTER_OK_MS,
   SubmissionGate,
 } from "./submission-gate"
-import { resetBackground, setFrame } from "./test-support"
+import { pageModule, resetBackground, setFrame } from "./test-support"
 
 vi.mock("./page", async () => (await import("./test-support")).pageModule)
 
 const TAB = 12
 const LOGIN_URL = "https://accounts.example.com/login"
 const login = { username: "alice", password: "secret" }
+const signInRequest = {
+  tabId: TAB,
+  url: "https://api.example.com/v1/login",
+  method: "POST",
+  type: "xmlhttprequest",
+}
+
+/** Makes the next page lookup wait until the returned function is called. */
+function delayPageLookup(): () => void {
+  const lookup = Promise.withResolvers<URL>()
+  pageModule.frameUrl.mockReturnValueOnce(lookup.promise)
+  return () => lookup.resolve(new URL(LOGIN_URL))
+}
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -149,6 +162,44 @@ describe("SubmissionGate", () => {
       type: "xmlhttprequest",
       error: "net::ERR_ABORTED",
     })
+    await vi.advanceTimersByTimeAsync(NO_REQUEST_TIMEOUT_MS)
+    expect(onReady).toHaveBeenCalledTimes(1)
+  })
+
+  it("discards a submission whose request failed while its page was looked up", async () => {
+    const onReady = vi.fn()
+    const gate = new SubmissionGate(onReady)
+    const answerLookup = delayPageLookup()
+    const submitting = gate.submit(TAB, 0, login)
+    gate.onBeforeRequest(signInRequest)
+    gate.onCompleted({ ...signInRequest, statusCode: 401 })
+    answerLookup()
+    await submitting
+    await vi.advanceTimersByTimeAsync(NAV_MAX_WAIT_MS)
+    expect(onReady).not.toHaveBeenCalled()
+  })
+
+  it("flushes shortly after a request that succeeded while the page was looked up", async () => {
+    const onReady = vi.fn()
+    const gate = new SubmissionGate(onReady)
+    const answerLookup = delayPageLookup()
+    const submitting = gate.submit(TAB, 0, login)
+    gate.onBeforeRequest(signInRequest)
+    gate.onCompleted({ ...signInRequest, statusCode: 200 })
+    answerLookup()
+    await submitting
+    await vi.advanceTimersByTimeAsync(SETTLE_AFTER_OK_MS)
+    expect(onReady).toHaveBeenCalledTimes(1)
+  })
+
+  it("leaves out the requests of a tab from before the submission", async () => {
+    const onReady = vi.fn()
+    const gate = new SubmissionGate(onReady)
+    gate.onCompleted({ ...signInRequest, statusCode: 401 })
+    const answerLookup = delayPageLookup()
+    const submitting = gate.submit(TAB, 0, login)
+    answerLookup()
+    await submitting
     await vi.advanceTimersByTimeAsync(NO_REQUEST_TIMEOUT_MS)
     expect(onReady).toHaveBeenCalledTimes(1)
   })

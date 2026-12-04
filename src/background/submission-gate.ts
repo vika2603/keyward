@@ -8,6 +8,8 @@ export const NO_REQUEST_TIMEOUT_MS = 1200
 export const SETTLE_AFTER_OK_MS = 250
 /** Maximum time to wait for a PRG navigation or in-flight auth request to finish. */
 export const NAV_MAX_WAIT_MS = 5000
+/** How long request and tab events are kept for a submission whose page is still being looked up. */
+const RECENT_EVENTS_MS = 2000
 
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH"])
 
@@ -30,6 +32,14 @@ interface PendingSubmission {
   timer: ReturnType<typeof setTimeout>
 }
 
+/** A request or tab event, kept to be applied to a submission registered after it arrived. */
+interface RecentEvent {
+  sequence: number
+  tabId: number
+  at: number
+  apply: () => void
+}
+
 export type ReadySubmissionHandler = (
   tabId: number,
   frameId: number,
@@ -49,9 +59,14 @@ function hostOf(url: string): string | null {
  * Delays showing a save prompt until the site's login request or Post-Redirect-Get navigation
  * finishes, discarding submissions whose auth request returns 4xx/5xx or fails on the network.
  * Falls back after a short timeout when a page signs in without an observed HTTP request.
+ *
+ * The login request can finish while the submission's page is still being looked up, so events
+ * of the tab that arrive meanwhile are applied once the submission waits.
  */
 export class SubmissionGate {
   private readonly pending = new Map<number, PendingSubmission>()
+  private readonly recent: RecentEvent[] = []
+  private nextSequence = 0
 
   constructor(private readonly onReady: ReadySubmissionHandler) {}
 
@@ -61,6 +76,7 @@ export class SubmissionGate {
     submitted: SubmittedLoginInput,
     knownPage?: URL,
   ): Promise<void> {
+    const firstEvent = this.nextSequence
     const page = knownPage ?? (await frameUrl(tabId, frameId))
     if (!page) return
     // Username-only steps never show a prompt and must be remembered before the next step loads.
@@ -79,16 +95,48 @@ export class SubmissionGate {
       timer: setTimeout(() => void this.flush(tabId), NO_REQUEST_TIMEOUT_MS),
     }
     this.pending.set(tabId, entry)
+    for (const event of this.recent) {
+      if (event.sequence >= firstEvent && event.tabId === tabId) event.apply()
+    }
   }
 
   onBeforeRequest(details: RequestDetails): void {
+    this.observe(details.tabId, () => this.beforeRequest(details))
+  }
+
+  onBeforeRedirect(details: RequestDetails): void {
+    this.observe(details.tabId, () => this.beforeRedirect(details))
+  }
+
+  onCompleted(details: RequestDetails): void {
+    this.observe(details.tabId, () => this.completed(details))
+  }
+
+  onErrorOccurred(details: RequestDetails): void {
+    this.observe(details.tabId, () => this.errorOccurred(details))
+  }
+
+  onTabUpdated(tabId: number, status?: string): void {
+    this.observe(tabId, () => this.tabUpdated(tabId, status))
+  }
+
+  /** Applies an event to the tab's waiting submission and keeps it for one still being registered. */
+  private observe(tabId: number, apply: () => void): void {
+    const now = Date.now()
+    while (this.recent[0] && now - this.recent[0].at > RECENT_EVENTS_MS)
+      this.recent.shift()
+    this.recent.push({ sequence: this.nextSequence++, tabId, at: now, apply })
+    apply()
+  }
+
+  private beforeRequest(details: RequestDetails): void {
     const entry = this.pending.get(details.tabId)
     if (!entry || !this.isRelevant(entry, details)) return
     if (details.type === "main_frame") entry.awaitingComplete = true
     this.reschedule(entry, NAV_MAX_WAIT_MS)
   }
 
-  onBeforeRedirect(details: RequestDetails): void {
+  private beforeRedirect(details: RequestDetails): void {
     const entry = this.pending.get(details.tabId)
     if (!entry || !this.isRelevant(entry, details)) return
     if (details.type === "main_frame") {
@@ -97,7 +145,7 @@ export class SubmissionGate {
     }
   }
 
-  onCompleted(details: RequestDetails): void {
+  private completed(details: RequestDetails): void {
     const entry = this.pending.get(details.tabId)
     if (!entry || !this.isRelevant(entry, details)) return
     const status = details.statusCode ?? 0
@@ -115,7 +163,7 @@ export class SubmissionGate {
     }
   }
 
-  onErrorOccurred(details: RequestDetails): void {
+  private errorOccurred(details: RequestDetails): void {
     const entry = this.pending.get(details.tabId)
     if (!entry || !this.isRelevant(entry, details)) return
     // A redirect or page navigation frequently cancels in-flight requests with ERR_ABORTED.
@@ -123,7 +171,7 @@ export class SubmissionGate {
     this.cancel(details.tabId)
   }
 
-  onTabUpdated(tabId: number, status?: string): void {
+  private tabUpdated(tabId: number, status?: string): void {
     const entry = this.pending.get(tabId)
     if (!entry) return
     if (status === "loading") {
