@@ -462,6 +462,66 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await emptyPage.close()
   })
 
+  it("opens the menu on its first row with ArrowDown, with the click trigger and after Escape", async () => {
+    bitwarden.reset({
+      ciphers: [
+        {
+          Id: "kbd-login",
+          Type: 1,
+          Edit: true,
+          Reprompt: 0,
+          Name: bitwarden.encrypt("Keyboard Site"),
+          Login: {
+            Username: bitwarden.encrypt("kbd@example.test"),
+            Password: bitwarden.encrypt("KbdPass!2026"),
+            Uris: [{ Uri: bitwarden.encrypt(site.origin), Match: null }],
+          },
+        },
+      ],
+    })
+    await extension.seedBitwarden({
+      server: bitwarden,
+      settings: { menuTrigger: "click" },
+    })
+    const page = await extension.context.newPage()
+    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    const frameSelector = `iframe[src*="chrome-extension://${extension.extensionId}/inline-menu.html"]`
+    const menuFrame = page.frameLocator(frameSelector)
+    const focusedRowText = () =>
+      menuFrame
+        .locator(":root")
+        .evaluate(() =>
+          document.activeElement?.getAttribute("role") === "menuitem"
+            ? document.activeElement.textContent
+            : null,
+        )
+        .catch(() => null)
+
+    const username = page.locator("#username")
+    await username.focus()
+    await username.press("ArrowDown")
+    await expect
+      .poll(focusedRowText, { timeout: 10_000 })
+      .toContain("kbd@example.test")
+
+    await page.keyboard.press("Escape")
+    await expect.poll(() => page.locator(frameSelector).count()).toBe(0)
+    await expect
+      .poll(() => page.evaluate(() => document.activeElement?.id))
+      .toBe("username")
+
+    await page.keyboard.press("ArrowDown")
+    await expect
+      .poll(focusedRowText, { timeout: 10_000 })
+      .toContain("kbd@example.test")
+    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
+    await page.keyboard.press("Enter")
+    await expect
+      .poll(() => username.inputValue(), { timeout: 5000 })
+      .toBe("kbd@example.test")
+    await page.close()
+  })
+
   it("suggests a password made with the options a site rule sets", async () => {
     bitwarden.reset({ ciphers: [] })
     await extension.seedBitwarden({

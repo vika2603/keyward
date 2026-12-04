@@ -19,7 +19,12 @@ import { FieldTracker } from "@/content/field-tracker"
 import { elementIdentifierOf } from "@/content/fill-dom"
 import { FillHandlers } from "@/content/fill-handlers"
 import { FieldIcons } from "@/content/icons"
-import { inputEffect, menuRequestOf } from "@/content/menu-decisions"
+import {
+  inputEffect,
+  menuRequestOf,
+  opensMenuOnKey,
+  runsOwnSuggestions,
+} from "@/content/menu-decisions"
 import { InlineMenu, SavePrompt } from "@/content/overlays"
 import { PageEvents } from "@/content/page-events"
 import { PasskeySteering } from "@/content/passkey-steering"
@@ -308,6 +313,27 @@ export default defineContentScript({
       if (deepActiveElement() === target && opensOnFocus(target))
         void openMenu(target)
     })
+    events.on(
+      "keydown",
+      (event) => {
+        if (!isContextAlive(ctx)) return
+        const target = eventOrigin(event)
+        if (!(target instanceof HTMLInputElement)) return
+        const { active, menuTrigger } = configuration.current
+        const opens = opensMenuOnKey(event, {
+          offersLogins: active && !fills.filling && fields.has(target),
+          menuOpen: menu.openFor === target || openingField === target,
+          menuTrigger,
+          ownSuggestions: runsOwnSuggestions(target),
+        })
+        if (!opens) return
+        event.preventDefault()
+        void openMenu(target).then(() => {
+          if (menu.openFor === target) menu.focusFirst()
+        })
+      },
+      { capture: true },
+    )
     events.on("input", (event) => {
       if (fills.filling || !isContextAlive(ctx)) return
       const target = eventOrigin(event)

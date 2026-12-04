@@ -158,13 +158,7 @@ class Overlay {
             this.origin,
           )
           if (this.query) this.postQuery()
-          if (this.pendingFocus) {
-            this.pendingFocus = false
-            iframe.contentWindow?.postMessage(
-              { keywardOverlayFocus: token },
-              this.origin,
-            )
-          }
+          this.handOverFocus()
         })
       },
     })
@@ -175,19 +169,31 @@ class Overlay {
     this.guard(ui)
   }
 
-  /** Moves the focus into the frame and tells it, with the session token, to select its first item. */
+  /**
+   * Moves the focus into the frame and tells it, with the session token, to select its first item,
+   * as soon as the frame shows.
+   */
   focusFirst(): void {
+    if (!this.ui) return
+    this.pendingFocus = true
+    this.handOverFocus()
+  }
+
+  /**
+   * Hands a pending focus to the frame once it has loaded and shows; a frame the wrapper still
+   * hides at height 0 cannot take the focus.
+   */
+  private handOverFocus(): void {
     const iframe = this.ui?.iframe
-    if (!iframe) return
-    iframe.focus()
-    if (this.loaded) {
-      iframe.contentWindow?.postMessage(
-        { keywardOverlayFocus: this.token },
-        this.origin,
-      )
-    } else {
-      this.pendingFocus = true
-    }
+    if (!iframe || !this.pendingFocus || !this.loaded || this.height === 0)
+      return
+    this.pendingFocus = false
+    // The wrapper is fixed in the viewport, so scrolling the page would not bring it closer.
+    iframe.focus({ preventScroll: true })
+    iframe.contentWindow?.postMessage(
+      { keywardOverlayFocus: this.token },
+      this.origin,
+    )
   }
 
   /** Tells the frame what to filter its list by; it reports a height of 0 when nothing matches. */
@@ -240,6 +246,7 @@ class Overlay {
       height: this.height ? `${this.height + SHADOW_MARGIN * 2}px` : "0",
       visibility: this.height ? "visible" : "hidden",
     })
+    this.handOverFocus()
   }
 
   /**
@@ -457,6 +464,11 @@ export class InlineMenu {
 
   get openFor(): HTMLInputElement | null {
     return this.field
+  }
+
+  /** Moves the focus to the menu's first row as soon as the menu shows. */
+  focusFirst(): void {
+    if (this.field) this.overlay.focusFirst()
   }
 
   owns(node: Node): boolean {

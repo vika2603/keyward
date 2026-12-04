@@ -1,6 +1,7 @@
 import type { BackgroundApi } from "@/background/api"
 import type { PasskeyGetRequest } from "@/lib/passkeys/types"
 import type { FieldRules } from "@/lib/password-rules"
+import type { MenuTrigger } from "@/lib/setting-values"
 
 type MenuRequest = BackgroundApi["content.openMenu"]["payload"]
 
@@ -64,4 +65,62 @@ export function inputEffect(field: InputField): InputEffect {
   if (field.menuOpen && field.hasValue) return "close"
   if (!field.hasValue && field.opensByItself) return "open"
   return "none"
+}
+
+/** A key pressed in a field, as far as opening the menu from the keyboard goes. */
+export type FieldKey = Pick<
+  KeyboardEvent,
+  | "key"
+  | "isTrusted"
+  | "isComposing"
+  | "altKey"
+  | "ctrlKey"
+  | "metaKey"
+  | "shiftKey"
+>
+
+/** A field a key is pressed in. */
+export interface KeyedField {
+  /** Keyward offers logins in the field: it tracks the field, is on for the page and is not filling. */
+  offersLogins: boolean
+  /** A menu is open, or opening, for the field. */
+  menuOpen: boolean
+  menuTrigger: MenuTrigger
+  /** The page runs a suggestion list of its own on the field, which its arrow keys move through. */
+  ownSuggestions: boolean
+}
+
+/**
+ * Whether a key opens the field's menu: ArrowDown, alone or with Alt, as it opens a list box. It
+ * does with every trigger but off, so that the keyboard opens the menu where only a click on the
+ * field's icon would, and after Escape closed it.
+ */
+export function opensMenuOnKey(key: FieldKey, field: KeyedField): boolean {
+  const otherModifier = key.ctrlKey || key.metaKey || key.shiftKey
+  if (key.key !== "ArrowDown" || otherModifier) return false
+  if (!key.isTrusted || key.isComposing) return false
+  return (
+    field.offersLogins &&
+    !field.menuOpen &&
+    field.menuTrigger !== "off" &&
+    !field.ownSuggestions
+  )
+}
+
+/**
+ * Whether the page runs a suggestion list of its own on a field, as a combobox, an autocomplete or
+ * an input with a `datalist` does.
+ */
+export function runsOwnSuggestions(
+  field: Pick<Element, "getAttribute" | "hasAttribute">,
+): boolean {
+  const roles = field.getAttribute("role")?.trim().split(/\s+/) ?? []
+  const autocomplete = field.getAttribute("aria-autocomplete")
+  const announcesAutocomplete = autocomplete !== null && autocomplete !== "none"
+  return (
+    roles.includes("combobox") ||
+    announcesAutocomplete ||
+    field.hasAttribute("list") ||
+    field.hasAttribute("aria-expanded")
+  )
 }
