@@ -11,6 +11,7 @@ import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { useAction } from "@/hooks/use-action"
+import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { t } from "@/lib/i18n"
 import type {
   EditableNote,
@@ -29,44 +30,34 @@ import { loadNoteDraft, saveNoteDraft } from "./view-cache"
 
 const EMPTY_NOTE: EditableNote = { name: "", text: "", customFields: [] }
 
+/** A note the form edits, in the vault that holds it. */
+interface EditedNote {
+  vault: VaultInfo
+  note: NoteSummary
+}
+
 /** What the form works on: an existing note, or a new one saved to one of `targets`. */
 type NoteFormTarget =
   | { mode: "edit"; vault: VaultInfo; note: NoteSummary }
   | { mode: "create"; targets: VaultInfo[] }
 
 /**
- * A secure note's name, text and custom fields, with the button that saves them. A note to edit
- * that cannot be loaded leaves the form through `onCancel`, or `onDone` without it.
+ * The note in the form, and the change that also keeps it as a draft: the draft kept for the note,
+ * else the note as loaded when editing, else an empty note. `onUnloaded` hears why a note to edit
+ * could not be loaded.
  */
-export function NoteForm({
-  target,
-  onDone,
-  onCancel,
-}: {
-  target: NoteFormTarget
-  onDone: () => void
-  /** Shown as a second button when given. */
-  onCancel?: () => void
-}) {
-  const editing = target.mode === "edit" ? target : null
+function useNoteDraft(
+  editing: EditedNote | null,
+  onUnloaded: (error: unknown) => void,
+) {
   const [form, setForm] = useState<EditableNote | null>(
     editing ? null : EMPTY_NOTE,
   )
-  const [vaultId, setVaultId] = useState<string | null>(
-    target.mode === "create" ? (target.targets[0]?.id ?? null) : null,
-  )
-  const { busy, run } = useAction()
-
   const editedVaultId = editing?.vault.id
   const editedNoteId = editing?.note.id
   const draftKey =
     editedVaultId && editedNoteId ? `${editedVaultId}:${editedNoteId}` : "new"
-  // Without the note there is nothing to edit; its draft stays for the next try.
-  const leaveUnloaded = useEffectEvent((error: unknown) => {
-    notifyError(error)
-    const leave = onCancel ?? onDone
-    leave()
-  })
+  const leaveUnloaded = useEffectEvent(onUnloaded)
   useEffect(() => {
     let active = true
     if (!editedVaultId || !editedNoteId) {
@@ -99,6 +90,67 @@ export function NoteForm({
       void saveNoteDraft(draftKey, next)
       return next
     })
+  return { form, update, draftKey }
+}
+
+/** The note's folder, and for a new note its owner and collections. */
+function NoteGroupFields({
+  groups,
+  form,
+  withOwner,
+  onChange,
+}: {
+  groups: VaultGroups
+  form: EditableNote
+  withOwner: boolean
+  onChange: (change: Partial<EditableNote>) => void
+}) {
+  return (
+    <>
+      <FolderSelectField
+        folders={groups.folders}
+        value={form.folderId ?? null}
+        onChange={(folderId) => onChange({ folderId })}
+      />
+      {withOwner && (
+        <OwnerAndCollectionsField
+          groups={groups}
+          organizationId={form.organizationId ?? null}
+          collectionIds={form.collectionIds ?? []}
+          onChange={({ organizationId, collectionIds }) =>
+            onChange({ organizationId, collectionIds })
+          }
+        />
+      )}
+    </>
+  )
+}
+
+/**
+ * A secure note's name, text and custom fields, with the button that saves them. A note to edit
+ * that cannot be loaded leaves the form through `onCancel`, or `onDone` without it.
+ */
+export function NoteForm({
+  target,
+  onDone,
+  onCancel,
+}: {
+  target: NoteFormTarget
+  onDone: () => void
+  /** Shown as a second button when given. */
+  onCancel?: () => void
+}) {
+  const editing = target.mode === "edit" ? target : null
+  // Without the note there is nothing to edit; its draft stays for the next try.
+  const { form, update, draftKey } = useNoteDraft(editing, (error) => {
+    notifyError(error)
+    const leave = onCancel ?? onDone
+    leave()
+  })
+  const [vaultId, setVaultId] = useState<string | null>(
+    target.mode === "create" ? (target.targets[0]?.id ?? null) : null,
+  )
+  const { busy, run } = useAction()
 
   const save = async () => {
     if (!form) return
@@ -119,19 +171,11 @@ export function NoteForm({
   }
 
   const activeVaultId = editing ? editing.vault.id : vaultId
-  const [groups, setGroups] = useState<VaultGroups | null>(null)
-  useEffect(() => {
-    setGroups(null)
-    if (!activeVaultId) return
-    let active = true
-    callBackground("popup.groups", { vaultId: activeVaultId }).then(
-      (loaded) => active && setGroups(loaded),
-      () => {},
-    )
-    return () => {
-      active = false
-    }
-  }, [activeVaultId])
+  const { data: groups } = useBackgroundQuery(
+    "popup.groups",
+    { vaultId: activeVaultId ?? "" },
+    { enabled: Boolean(activeVaultId) },
+  )
 
   const needsCollection =
     !editing &&
@@ -200,23 +244,12 @@ export function NoteForm({
               </FormField>
             )}
             {groups && (
-              <>
-                <FolderSelectField
-                  folders={groups.folders}
-                  value={form.folderId ?? null}
-                  onChange={(folderId) => update({ folderId })}
-                />
-                {target.mode === "create" && (
-                  <OwnerAndCollectionsField
-                    groups={groups}
-                    organizationId={form.organizationId ?? null}
-                    collectionIds={form.collectionIds ?? []}
-                    onChange={({ organizationId, collectionIds }) =>
-                      update({ organizationId, collectionIds })
-                    }
-                  />
-                )}
-              </>
+              <NoteGroupFields
+                groups={groups}
+                form={form}
+                withOwner={target.mode === "create"}
+                onChange={update}
+              />
             )}
             <RepromptSwitchField
               checked={form.reprompt === true}
