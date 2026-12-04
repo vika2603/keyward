@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { callBackground, type PopupView } from "@/background/api"
+import { Announcer } from "@/components/keyward/announcer"
 import { useAppearance } from "@/components/keyward/appearance"
 import { useLanguage } from "@/components/keyward/language"
 import { notifyError } from "@/components/keyward/notify"
@@ -436,6 +437,7 @@ export function App() {
             />
           )}
         </div>
+        <Announcer />
       </PopOutContext>
     </Toaster>
   )

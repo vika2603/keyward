@@ -25,10 +25,7 @@ import {
 import { SecretInput } from "@/components/keyward/secret-input"
 import { Button } from "@/components/ui/button"
 import { useAction } from "@/hooks/use-action"
-import {
-  COPIED_FEEDBACK_MS,
-  useTransientValue,
-} from "@/hooks/use-transient-value"
+import { useCopiedFeedback } from "@/hooks/use-copied-feedback"
 import type { ErrorCode } from "@/lib/error-codes"
 import { t } from "@/lib/i18n"
 import type { CustomField } from "@/lib/providers/types"
@@ -299,7 +296,7 @@ export function CopyButton({
   copy: () => Promise<boolean>
   disabled?: boolean
 }) {
-  const [done, showDone] = useTransientValue<true>(COPIED_FEEDBACK_MS)
+  const [done, showDone] = useCopiedFeedback<true>()
   return (
     <IconButton
       label={done ? t("popup.copied") : label}

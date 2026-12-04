@@ -8,10 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { Toggle } from "@/components/ui/toggle"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
-import {
-  COPIED_FEEDBACK_MS,
-  useTransientValue,
-} from "@/hooks/use-transient-value"
+import { useCopiedFeedback } from "@/hooks/use-copied-feedback"
 import type { GeneratorKind } from "@/lib/generator"
 import { type MessageKey, t } from "@/lib/i18n"
 import { SECRET_MASK } from "./detail/detail-parts"
@@ -44,7 +41,7 @@ export function HistoryView({ onBack }: { onBack: () => void }) {
   const entries = useMemo(() => received?.map(historyEntryOf), [received])
   const [shown, setShown] = useState(false)
   const [confirming, setConfirming] = useState(false)
-  const [copiedId, showCopied] = useTransientValue<string>(COPIED_FEEDBACK_MS)
+  const [copiedId, showCopied] = useCopiedFeedback<string>()
 
   const copy = useCallback(
     async (id: string) => {

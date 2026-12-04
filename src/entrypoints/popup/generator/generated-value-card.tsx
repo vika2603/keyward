@@ -5,10 +5,7 @@ import { useCopyThrough } from "@/components/keyward/copy-through"
 import { notifyError } from "@/components/keyward/notify"
 import { PasswordStrengthMeter } from "@/components/keyward/password-strength-meter"
 import { Button } from "@/components/ui/button"
-import {
-  COPIED_FEEDBACK_MS,
-  useTransientValue,
-} from "@/hooks/use-transient-value"
+import { useCopiedFeedback } from "@/hooks/use-copied-feedback"
 import type { GeneratorKind } from "@/lib/generator"
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
@@ -40,8 +37,7 @@ export function GeneratedValueCard({
   missingInputHint: string | null
   onRegenerate: () => void
 }) {
-  const [copiedValue, showCopied] =
-    useTransientValue<string>(COPIED_FEEDBACK_MS)
+  const [copiedValue, showCopied] = useCopiedFeedback<string>()
   const copied = value !== null && copiedValue === value
   const valueRef = useRef<HTMLDivElement>(null)
 

@@ -16,10 +16,7 @@ import { NoteIcon } from "@/components/keyward/note-icon"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { Button } from "@/components/ui/button"
-import {
-  COPIED_FEEDBACK_MS,
-  useTransientValue,
-} from "@/hooks/use-transient-value"
+import { useCopiedFeedback } from "@/hooks/use-copied-feedback"
 import { t } from "@/lib/i18n"
 import type {
   ArchivedItem,
@@ -308,7 +305,7 @@ export function NoteRow({
   density: Settings["density"]
   onOpen: () => void
 }) {
-  const [copied, showCopied] = useTransientValue<true>(COPIED_FEEDBACK_MS)
+  const [copied, showCopied] = useCopiedFeedback<true>()
   const compact = density === "compact"
 
   const copy = async () => {
@@ -376,7 +373,7 @@ export function LoginRow({
   nameFirst?: boolean
   onOpen: () => void
 }) {
-  const [copied, showCopied] = useTransientValue<Copyable>(COPIED_FEEDBACK_MS)
+  const [copied, showCopied] = useCopiedFeedback<Copyable>()
   // Apple asks for Touch ID before it hands out a password; the row says so meanwhile.
   const [confirming, setConfirming] = useState(false)
   const compact = density === "compact"
