@@ -13,4 +13,10 @@ describe("loginEdit", () => {
       expect.objectContaining({ code: "invalidInput" }),
     )
   })
+
+  it("refuses a change sent as a list rather than as named fields", () => {
+    expect(() => loginEdit([])).toThrow(
+      expect.objectContaining({ code: "invalidInput" }),
+    )
+  })
 })
