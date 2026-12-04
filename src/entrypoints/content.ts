@@ -19,6 +19,7 @@ import { FieldTracker } from "@/content/field-tracker"
 import { elementIdentifierOf } from "@/content/fill-dom"
 import { FillHandlers } from "@/content/fill-handlers"
 import { FieldIcons } from "@/content/icons"
+import { inputEffect, menuRequestOf } from "@/content/menu-decisions"
 import { InlineMenu, SavePrompt } from "@/content/overlays"
 import { PageEvents } from "@/content/page-events"
 import { PasskeySteering } from "@/content/passkey-steering"
@@ -130,19 +131,18 @@ export default defineContentScript({
       menu.close()
       lastMenuField = field
       openingField = field
-      const newPassword = fields.isNewPassword(field)
-      const session = await callBackground("content.openMenu", {
-        kind: fields.isCode(field) ? "code" : "login",
-        newPassword,
-        passkey: passkeys.waiting && fields.isLogin(field),
-        passkeyRequest:
-          passkeys.waiting && fields.isLogin(field)
-            ? passkeys.waitingRequest
-            : null,
-        fieldRules: newPassword
-          ? fieldRulesOf(newPasswordTargets(field, fields.newPassword))
-          : undefined,
-      }).catch(() => null)
+      const request = menuRequestOf(
+        {
+          isCode: fields.isCode(field),
+          isLogin: fields.isLogin(field),
+          isNewPassword: fields.isNewPassword(field),
+        },
+        { waiting: passkeys.waiting, request: passkeys.waitingRequest },
+        () => fieldRulesOf(newPasswordTargets(field, fields.newPassword)),
+      )
+      const session = await callBackground("content.openMenu", request).catch(
+        () => null,
+      )
       if (openingField === field && opening === menuOpenings)
         openingField = null
       if (opening !== menuOpenings || !session || !isContextAlive(ctx)) return
@@ -312,17 +312,28 @@ export default defineContentScript({
       if (fills.filling || !isContextAlive(ctx)) return
       const target = eventOrigin(event)
       if (!(target instanceof HTMLInputElement)) return
-      if (event.isTrusted && filtersByTyping(target)) {
-        if (menu.openFor === target) menu.filter(target.value)
-        else if (opensByItself(target)) void openMenu(target, true)
-        return
-      }
-      if (menu.openFor === target && target.value) {
-        ++menuOpenings
-        openingField = null
-        menu.close()
-      } else if (!target.value && opensOnFocus(target)) {
-        void openMenu(target)
+      const effect = inputEffect({
+        trusted: event.isTrusted,
+        filtersByTyping: filtersByTyping(target),
+        menuOpen: menu.openFor === target,
+        hasValue: target.value !== "",
+        opensByItself: opensByItself(target),
+      })
+      switch (effect) {
+        case "filter":
+          menu.filter(target.value)
+          return
+        case "openFiltered":
+          void openMenu(target, true)
+          return
+        case "open":
+          void openMenu(target)
+          return
+        case "close":
+          ++menuOpenings
+          openingField = null
+          menu.close()
+          return
       }
     })
 
