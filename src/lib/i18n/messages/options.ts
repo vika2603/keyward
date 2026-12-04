@@ -294,9 +294,9 @@ export const en = {
   "options.vaults.migrate.done":
     "Done: {created} created, {updated} updated, {skipped} skipped, {failed} failed.",
   "options.vaults.tools.needUnlocked":
-    "Unlock at least one Bitwarden account first.",
+    "Exporting a backup needs an unlocked Bitwarden account.",
   "options.vaults.tools.needTwoUnlocked":
-    "Unlock two Bitwarden accounts to migrate between them.",
+    "Migrating needs two unlocked Bitwarden accounts.",
 
   "options.keys.title": "Shortcuts and appearance",
   "options.keys.shortcuts.title": "Keyboard shortcuts",
@@ -718,7 +718,8 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.vaults.migrate.running": "迁移中…",
   "options.vaults.migrate.done":
     "迁移完成：新建 {created}、更新 {updated}、跳过 {skipped}、失败 {failed}。",
-  "options.vaults.tools.needUnlocked": "请先解锁至少一个 Bitwarden 账号。",
+  "options.vaults.tools.needUnlocked":
+    "导出备份需要一个已解锁的 Bitwarden 账号。",
   "options.vaults.tools.needTwoUnlocked":
     "需要同时解锁两个 Bitwarden 账号才能批量迁移。",
 
