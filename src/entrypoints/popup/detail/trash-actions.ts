@@ -23,13 +23,13 @@ export function useTrashActions({
   const restore = () =>
     run(async () => {
       await callBackground("popup.restoreItem", ids)
-      notify(t("popup.trash.restored", { name }))
+      notify(t("popup.trash.restored", { name }), "success")
       onDone()
     })
   const purge = () =>
     run(async () => {
       await callBackground("popup.purgeItem", ids)
-      notify(t("popup.trash.purged", { name }))
+      notify(t("popup.trash.purged", { name }), "success")
       onDone()
     })
   return { busy, restore, purge }

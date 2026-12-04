@@ -167,7 +167,10 @@ function CrossVaultSection({
           targetVaultId: target.vault.id,
           targetLoginId: target.login.id,
         })
-        notify(t("popup.security.synced", { vault: vaultLabel(target.vault) }))
+        notify(
+          t("popup.security.synced", { vault: vaultLabel(target.vault) }),
+          "success",
+        )
       }
       onSynced()
     })

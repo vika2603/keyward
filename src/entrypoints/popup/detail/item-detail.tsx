@@ -37,7 +37,7 @@ export function cloneVaultItem(
 ): void {
   void requestOrNotify(async () => {
     await callBackground("popup.cloneItem", { vaultId, itemId })
-    notify(t("popup.detail.cloned", { name }))
+    notify(t("popup.detail.cloned", { name }), "success")
     onDone()
   })
 }
@@ -221,7 +221,7 @@ export function ItemLifecycleActions({
   const archive = () =>
     void requestOrNotify(async () => {
       await callBackground("popup.archiveItem", { vaultId, itemId })
-      notify(t("popup.detail.archivedNotice", { name }))
+      notify(t("popup.detail.archivedNotice", { name }), "success")
       onDone()
     })
   return (

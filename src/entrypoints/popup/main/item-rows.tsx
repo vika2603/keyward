@@ -258,7 +258,7 @@ export function ArchivedRow({
         vaultId: vault.id,
         itemId: item.id,
       })
-      notify(t("popup.archive.unarchived", { name: item.name }))
+      notify(t("popup.archive.unarchived", { name: item.name }), "success")
       onChanged()
     })
 

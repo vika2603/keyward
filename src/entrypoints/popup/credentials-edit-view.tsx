@@ -94,6 +94,7 @@ export function CredentialsEditView({
           renamed
             ? t("popup.detail.loginUpdated")
             : t("popup.detail.passwordUpdated"),
+          "success",
         )
       }
       if (typedKey) {

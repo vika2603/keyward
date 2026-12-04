@@ -72,7 +72,7 @@ export function NoteView({
   const remove = async () =>
     (await requestOrNotify(async () => {
       await callBackground("popup.removeNote", ids)
-      notify(t("popup.detail.deletedNotice", { name }))
+      notify(t("popup.detail.deletedNotice", { name }), "success")
       onBack()
       return true
     })) === true

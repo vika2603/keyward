@@ -196,7 +196,7 @@ export function DetailView({
   const remove = async () =>
     (await requestOrNotify(async () => {
       await callBackground("popup.removeLogin", ids)
-      notify(t("popup.detail.deletedNotice", { name }))
+      notify(t("popup.detail.deletedNotice", { name }), "success")
       onBack()
       return true
     })) === true
@@ -218,7 +218,7 @@ export function DetailView({
   const linkToPage = (host: string) =>
     requestOrNotify(async () => {
       await callBackground("popup.linkToPage", ids)
-      notify(t("popup.detail.linkedToPage", { host }))
+      notify(t("popup.detail.linkedToPage", { host }), "success")
       onBack()
     })
 
@@ -276,7 +276,7 @@ export function DetailView({
                     ...ids,
                     credentialId,
                   })
-                  notify(t("popup.detail.passkeyRemoved"))
+                  notify(t("popup.detail.passkeyRemoved"), "success")
                   reload()
                 })
               }}

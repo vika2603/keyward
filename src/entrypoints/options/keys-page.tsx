@@ -69,7 +69,7 @@ export function KeysPage() {
       const imported = importedSettings(JSON.parse(await file.text()))
       if (!imported) throw new Error("not a Keyward settings file")
       await updateSettings(imported)
-      notify(t("options.keys.import.done"))
+      notify(t("options.keys.import.done"), "success")
     } catch {
       notify(t("options.keys.import.failed"), "error")
     }

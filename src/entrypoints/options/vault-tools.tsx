@@ -106,6 +106,7 @@ function ExportBackupDialog({
           logins: result.loginCount,
           notes: result.noteCount,
         }),
+        "success",
       )
       onClose()
     })
@@ -409,6 +410,7 @@ function BatchMigrateDialog({
           skipped: result.skipped,
           failed: result.failed,
         }),
+        "success",
       )
       onClose()
     })

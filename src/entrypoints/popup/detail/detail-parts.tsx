@@ -532,7 +532,7 @@ export function ArchiveActions({
   const unarchive = () =>
     run(async () => {
       await callBackground("popup.unarchiveItem", { vaultId, itemId })
-      notify(t("popup.archive.unarchived", { name }))
+      notify(t("popup.archive.unarchived", { name }), "success")
       onDone()
     })
 
