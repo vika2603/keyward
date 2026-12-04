@@ -40,6 +40,7 @@ import {
 } from "./use-prompt-state"
 
 type UnlockAndSavePayload = BackgroundApi["prompt.unlockAndSave"]["payload"]
+type ConfirmPayload = BackgroundApi["prompt.confirm"]["payload"]
 
 /** Frame height while a dropdown is open, so a folder list is not clipped to the card's height. */
 const OPEN_SELECT_MIN_HEIGHT = 480
@@ -137,6 +138,19 @@ export function App() {
     if (!completed) endRun()
   }
 
+  /** The save or update as chosen in the prompt's open vaults. */
+  const confirmation = (): Omit<ConfirmPayload, "token"> => {
+    const { chosenIds } = selection
+    return {
+      targetId: chosenIds[0] ?? target,
+      targetIds: chosenIds.length > 0 ? chosenIds : undefined,
+      username,
+      password,
+      name: selection.namesLogin ? name : "",
+      folderId: selection.folderVaultId ? folders.folderId : null,
+    }
+  }
+
   const confirm = async () => {
     if (!startRun()) return
     dismissNotice()
@@ -147,15 +161,7 @@ export function App() {
         })
         return
       }
-      const { chosenIds } = selection
-      await callOverlay("prompt.confirm", {
-        targetId: chosenIds[0] ?? target,
-        targetIds: chosenIds.length > 0 ? chosenIds : undefined,
-        username,
-        password,
-        name: selection.namesLogin ? name : "",
-        folderId: selection.folderVaultId ? folders.folderId : null,
-      })
+      await callOverlay("prompt.confirm", confirmation())
     } catch (error) {
       showNotice(errorMessage(error))
       endRun()
