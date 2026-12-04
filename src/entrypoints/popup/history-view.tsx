@@ -156,10 +156,16 @@ export function HistoryView({ onBack }: { onBack: () => void }) {
                   >
                     {visible ? entry.value : SECRET_MASK}
                   </span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {[entry.host, whenText(entry.at)]
-                      .filter(Boolean)
-                      .join(" · ")}
+                  {/* A long host is cut, never the time after it. */}
+                  <span className="flex min-w-0 gap-1 text-xs text-muted-foreground">
+                    {entry.host && (
+                      <span className="truncate">{entry.host}</span>
+                    )}
+                    <span className="shrink-0">
+                      {entry.host
+                        ? `· ${whenText(entry.at)}`
+                        : whenText(entry.at)}
+                    </span>
                   </span>
                 </div>
                 <Button
