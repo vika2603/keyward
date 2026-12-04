@@ -298,7 +298,10 @@ export class BitwardenApi {
     const options = objectAt(body, "options")
     const token = valueAt(body, "token")
     if (!options || typeof token !== "string")
-      throw new Error("The server sent no passkey challenge")
+      throw new VaultError(
+        "The server sent no passkey challenge",
+        "bitwarden.auth",
+      )
     return { options, token }
   }
 

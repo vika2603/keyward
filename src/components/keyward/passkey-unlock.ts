@@ -4,6 +4,7 @@ import {
   type PasskeyUnlockRequest,
   passkeyPrfSalt,
 } from "@/lib/providers/bitwarden/passkey-login"
+import { VaultError } from "@/lib/providers/types"
 
 /** What unlocks an account: the passkey's base64url ID and PRF output, null when the browser gave none. */
 export interface PasskeyUnlockAnswer {
@@ -51,7 +52,8 @@ export async function askForUnlockPasskey(
     prfSalt: await passkeyPrfSalt(),
   })
   if (outcome.kind === "cancelled") return null
-  if (outcome.kind === "failed") throw new Error(outcome.message)
+  if (outcome.kind === "failed")
+    throw new VaultError(outcome.message, "bitwarden.signInFailed")
   return {
     credentialId: outcome.assertion.id,
     prfOutput: outcome.prfOutput,
