@@ -167,6 +167,15 @@ describe("a sign-in a script sends", () => {
     expect(reports).toEqual([typed])
   })
 
+  it("is not waited for when the pressed control is labelled as sending the sign-in", () => {
+    signInForm()
+    const button = document.getElementById("go")
+    if (button) button.textContent = "Sign in"
+    const { reports } = watch()
+    press()
+    expect(reports).toEqual([typed])
+  })
+
   it("is passed over when no press came just before it, or the page polls its path", () => {
     signInForm()
     const { reports, deliver } = watch()

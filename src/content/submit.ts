@@ -142,13 +142,14 @@ export function watchSubmissions(
     (event) => {
       const target = eventOrigin(event)
       if (!event.isTrusted || !(target instanceof Element)) return
-      const control = pressedControlOf(target)
-      if (control && isSubmitControl(control)) {
+      const submitControl = submitControlOf(target)
+      if (submitControl) {
         lastPress = null
-        reportCredentialsAround(control)
-      } else {
-        lastPress = control && { control, at: performance.now() }
+        reportCredentialsAround(submitControl)
+        return
       }
+      const control = pressedControlOf(target)
+      lastPress = control && { control, at: performance.now() }
     },
     { capture: true },
   )
