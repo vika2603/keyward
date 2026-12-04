@@ -100,6 +100,47 @@ describe("watching the page for fields", () => {
     expect(walks()).toBe(0)
   })
 
+  it("takes a sign-in form for a sign-up once its button says so", async () => {
+    document.body.innerHTML = `
+      <form>
+        <input type="email" name="email">
+        <input type="password" name="password">
+        <button>Sign in</button>
+      </form>`
+    const page = await startContentScript()
+    ctx = page.ctx
+
+    const button = document.querySelector("button")
+    if (button) button.textContent = "Create account"
+    await vi.advanceTimersByTimeAsync(SETTLE_MS)
+    await openMenuOn(input("[name=password]"))
+    expect(
+      page.requests.find((request) => request.type === "content.openMenu")
+        ?.payload,
+    ).toMatchObject({ newPassword: true })
+  })
+
+  it("takes a sign-in form for a sign-up once the page's heading says so", async () => {
+    document.body.innerHTML = `
+      <h1>Sign in</h1>
+      <form>
+        <input type="email" name="email">
+        <input type="password" name="password">
+        <button>Continue</button>
+      </form>`
+    const page = await startContentScript()
+    ctx = page.ctx
+
+    const heading = document.querySelector("h1")
+    if (heading) heading.textContent = "Create your account"
+    await vi.advanceTimersByTimeAsync(SETTLE_MS)
+    await openMenuOn(input("[name=password]"))
+    expect(
+      page.requests.find((request) => request.type === "content.openMenu")
+        ?.payload,
+    ).toMatchObject({ newPassword: true })
+  })
+
   it("finds a sign-in form the page inserts later", async () => {
     ;({ ctx } = await startContentScript())
     const container = document.createElement("div")

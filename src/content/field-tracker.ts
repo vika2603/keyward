@@ -2,6 +2,7 @@ import type { ContentScriptContext } from "wxt/utils/content-script-context"
 import { hasPendingShadowHosts } from "./deep-dom"
 import { isContextAlive } from "./extension-messages"
 import { type FoundFields, findFields } from "./field-finder"
+import { buttonGroupOf } from "./form-kind"
 
 /** How long a scan waits after a change to the page, so that a burst of changes scans once. */
 const SCAN_DELAY_MS = 300
@@ -29,6 +30,8 @@ const NO_FIELDS: FoundFields = { login: [], newPassword: [], code: [] }
 
 /** Elements whose arrival or removal can add, remove or reveal fields. */
 const FIELD_CHANGE_SELECTOR = "input, form, iframe, style, link"
+/** The page's text that the field finder reads to tell a sign-up from a sign-in. */
+const PAGE_TEXT_SELECTOR = "title, h1, h2"
 
 function isParentNode(node: Node): node is Node & ParentNode {
   return (
@@ -59,6 +62,20 @@ function inputHostsOf(roots: Iterable<ShadowRoot>): Element[] {
       hosts.add(host)
   }
   return [...hosts]
+}
+
+/**
+ * The elements whose text classifies `fields`: the form or the group of buttons that goes with each
+ * field, and its labels.
+ */
+function textContextsOf(fields: readonly HTMLInputElement[]): Element[] {
+  const contexts = new Set<Element>()
+  for (const field of fields) {
+    const group = buttonGroupOf(field)
+    if (group) contexts.add(group)
+    for (const label of field.labels ?? []) contexts.add(label)
+  }
+  return [...contexts]
 }
 
 /**
@@ -96,10 +113,11 @@ function mayHoldFields(node: Node, inputHosts: readonly Element[]): boolean {
 
 /**
  * Keeps the page's login, new-password and code fields up to date while the page changes. Only
- * changes that reach fields, forms, style sheets or shadow hosts scan the page again, so a page
- * that keeps changing elsewhere, as with a clock or a feed, costs no scans. Discovered shadow roots
- * are observed directly; custom elements still awaiting shadow-root hydration are polled with
- * bounded exponential backoff instead of an unbounded interval.
+ * changes that reach fields, forms, style sheets, shadow hosts or the text that classifies the
+ * fields scan the page again, so a page that keeps changing elsewhere, as with a clock or a feed,
+ * costs no scans. Discovered shadow roots are observed directly; custom elements still awaiting
+ * shadow-root hydration are polled with bounded exponential backoff instead of an unbounded
+ * interval.
  */
 export class FieldTracker {
   private fields = NO_FIELDS
@@ -111,6 +129,8 @@ export class FieldTracker {
   private observedRoots = new WeakSet<Node>()
   /** The shadow hosts around the inputs the last scan found in shadow roots. */
   private inputHosts: Element[] = []
+  /** The forms, button groups and labels of the fields the last scan found. */
+  private textContexts: Element[] = []
   private scanTimer = 0
   private hydrationTimer = 0
   private hydrationDelayMs = HYDRATION_INITIAL_MS
@@ -181,6 +201,7 @@ export class FieldTracker {
     this.observer = null
     this.observedRoots = new WeakSet<Node>()
     this.inputHosts = []
+    this.textContexts = []
     clearTimeout(this.hydrationTimer)
     this.hydrationTimer = 0
     clearTimeout(this.scanTimer)
@@ -210,6 +231,11 @@ export class FieldTracker {
       this.observeRoot(root)
     })
     this.inputHosts = inputHostsOf(shadowRoots)
+    this.textContexts = textContextsOf([
+      ...found.login,
+      ...found.newPassword,
+      ...found.code,
+    ])
     if (found.code.length && this.codesAvailable === null)
       void this.checkCodes()
     this.fields = { ...found, code: this.codesAvailable ? found.code : [] }
@@ -269,11 +295,24 @@ export class FieldTracker {
   private readonly mayChangeFields = (record: MutationRecord): boolean => {
     if (this.isKeywardChange(record)) return false
     if (touchesFields(record.target, this.inputHosts)) return true
+    if (this.changesFieldText(record.target)) return true
     if (record.type !== "childList") return false
     return [...record.addedNodes, ...record.removedNodes].some(
       (node) =>
         !this.options.isKeywardNode(node) &&
         mayHoldFields(node, this.inputHosts),
     )
+  }
+
+  /**
+   * Whether a change to `target` reaches text that tells a sign-up from a sign-in: the page's title
+   * or main headings, or the form, buttons or labels of a field found, as when a form switches
+   * between signing in and signing up by its words alone.
+   */
+  private readonly changesFieldText = (target: Node): boolean => {
+    const inPageText =
+      target instanceof Element && target.closest(PAGE_TEXT_SELECTOR) !== null
+    if (inPageText) return true
+    return this.textContexts.some((context) => context.contains(target))
   }
 }
