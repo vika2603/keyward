@@ -293,8 +293,13 @@ export default defineContentScript({
         menu.isReturningFocus(target)
       )
         return
-      if (!fields.has(target)) focusedEarly = target
-      else if (opensOnFocus(target)) void openMenu(target)
+      if (fields.has(target)) {
+        if (opensOnFocus(target)) void openMenu(target)
+        return
+      }
+      // A page can reveal a field in ways no observed change shows, as through a sibling's class.
+      focusedEarly = target
+      fields.requestScan()
     })
     events.on("click", (event) => {
       if (!event.isTrusted || !isContextAlive(ctx)) return

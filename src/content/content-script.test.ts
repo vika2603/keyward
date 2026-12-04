@@ -80,6 +80,99 @@ describe("watching the page for fields", () => {
     await vi.advanceTimersByTimeAsync(SETTLE_MS)
     expect(walks()).toBeGreaterThan(0)
   })
+
+  it("does not scan again for changes away from the fields, as of a ticker", async () => {
+    document.body.innerHTML = `
+      <div class="card"><span>Item 1</span></div>
+      <ul id="feed"></ul>
+      ${SIGN_IN}`
+    ;({ ctx } = await startContentScript())
+    const walks = countDocumentWalks()
+
+    const card = document.querySelector(".card")
+    card?.classList.toggle("active")
+    card?.setAttribute("style", "color: red")
+    if (card?.firstElementChild) card.firstElementChild.textContent = "Item 2"
+    const item = document.createElement("li")
+    item.textContent = "tick"
+    document.getElementById("feed")?.append(item)
+    await vi.advanceTimersByTimeAsync(SETTLE_MS)
+    expect(walks()).toBe(0)
+  })
+
+  it("finds a sign-in form the page inserts later", async () => {
+    ;({ ctx } = await startContentScript())
+    const container = document.createElement("div")
+    container.innerHTML = SIGN_IN
+    document.body.append(container)
+    await vi.advanceTimersByTimeAsync(SETTLE_MS)
+    await openMenuOn(input("[name=username]"))
+  })
+
+  it("finds a sign-in form once the class of its wrapper reveals it", async () => {
+    document.body.innerHTML = `
+      <style>.modal:not(.open) { display: none }</style>
+      <div class="modal"><div class="body">${SIGN_IN}</div></div>`
+    const page = await startContentScript()
+    ctx = page.ctx
+    expect(await page.send({ type: "fieldInfo" })).toMatchObject({
+      hasField: false,
+    })
+
+    document.querySelector(".modal")?.classList.add("open")
+    await vi.advanceTimersByTimeAsync(SETTLE_MS)
+    await openMenuOn(input("[name=username]"))
+  })
+
+  it("finds fields in a shadow root once the class of a wrapper around its host reveals them", async () => {
+    document.body.innerHTML = `
+      <style>.modal:not(.open) { display: none }</style>
+      <div class="modal"><div id="host"></div></div>`
+    const root = document.getElementById("host")?.attachShadow({ mode: "open" })
+    if (!root) throw new Error("No shadow host")
+    root.innerHTML = SIGN_IN
+    ;({ ctx } = await startContentScript())
+
+    document.querySelector(".modal")?.classList.add("open")
+    await vi.advanceTimersByTimeAsync(SETTLE_MS)
+    const username = root.querySelector<HTMLInputElement>("[name=username]")
+    if (!username) throw new Error("No username field")
+    await openMenuOn(username)
+  })
+
+  it("drops the fields the page removes", async () => {
+    document.body.innerHTML = `<div class="dialog">${SIGN_IN}</div>`
+    const page = await startContentScript()
+    ctx = page.ctx
+    expect(await page.send({ type: "fieldInfo" })).toMatchObject({
+      hasField: true,
+    })
+
+    document.querySelector(".dialog")?.remove()
+    await vi.advanceTimersByTimeAsync(SETTLE_MS)
+    expect(await page.send({ type: "fieldInfo" })).toMatchObject({
+      hasField: false,
+    })
+  })
+
+  it("scans when the user focuses a field the page revealed through a change it does not watch", async () => {
+    document.body.innerHTML = `
+      <style>.modal:not([data-open]) { display: none }</style>
+      <div class="modal">${SIGN_IN}</div>`
+    const page = await startContentScript()
+    ctx = page.ctx
+    document.querySelector(".modal")?.setAttribute("data-open", "")
+    await vi.advanceTimersByTimeAsync(SETTLE_MS)
+    expect(await page.send({ type: "fieldInfo" })).toMatchObject({
+      hasField: false,
+    })
+
+    const username = input("[name=username]")
+    username.focus()
+    focusByUser(username)
+    await vi.advanceTimersByTimeAsync(SETTLE_MS)
+    expect(menuIsOpen()).toBe(true)
+  })
 })
 
 describe("placing the field icons", () => {
