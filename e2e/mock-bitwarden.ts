@@ -33,17 +33,20 @@ export interface MockBitwardenState {
 
 /**
  * How the server fails a request: `500` answers with a server error, `reset` drops the connection
- * without an answer, and `hang` never answers until the test resets or closes the server.
+ * without an answer, `hang` never answers until the test resets or closes the server, and `delay`
+ * handles the request as usual after `delayMs`.
  */
-export type MockFailureKind = "500" | "reset" | "hang"
+export type MockFailureKind = "500" | "reset" | "hang" | "delay"
 
-/** A request the server fails instead of handling it. */
+/** A request the server fails instead of handling it, or handles late. */
 export interface MockFailure {
   /** The HTTP method, such as `POST`. */
   method: string
   /** The request's path, such as `/api/ciphers`. */
   path: string
   kind: MockFailureKind
+  /** How long a `delay` holds the request before handling it. */
+  delayMs?: number
 }
 
 /** A passkey the account set up for signing in and unlocking, as the test made it. */
@@ -411,7 +414,9 @@ export async function startMockBitwarden(options?: {
 
     if (isResetArmed()) response.setHeader("Connection", "close")
     const failure = takeFailure(method, pathname)
-    if (failure) return fail(request, response, failure.kind)
+    if (failure?.kind === "delay")
+      await new Promise((resolve) => setTimeout(resolve, failure.delayMs ?? 0))
+    else if (failure) return fail(request, response, failure.kind)
 
     if (pathname === "/" && method === "GET") {
       response.writeHead(200, { "Content-Type": "text/html" })

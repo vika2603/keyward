@@ -246,6 +246,49 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
     await page.close()
   })
 
+  it("offers no second save to a page loaded while a save runs, and saves the login once", async () => {
+    bitwarden.reset({ ciphers: [] })
+    await extension.seedBitwarden({ server: bitwarden })
+    bitwarden.failNext({
+      method: "POST",
+      path: "/api/ciphers",
+      kind: "delay",
+      delayMs: 4000,
+    })
+
+    const page = await extension.context.newPage()
+    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    await page.locator("#username").fill("reload@example.test")
+    await page.locator("#password").fill("{{SECRET_yzfrylb8}}")
+    await page.locator("#submit-ok").click()
+
+    const promptFrame = page.frameLocator(`iframe[src*="save-prompt.html"]`)
+    const save = promptFrame.getByRole("button", { name: "Save", exact: true })
+    await promptFrame
+      .getByText("Save this login?")
+      .waitFor({ state: "visible", timeout: 10_000 })
+    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
+    await save.click()
+    await expect.poll(() => save.isDisabled()).toBe(true)
+    await page.reload({ waitUntil: "networkidle" })
+
+    // A prompt that shows enabled before the first save ends is used, as a user would use it.
+    let enabledPromptShown = false
+    while (bitwarden.state.ciphers.length === 0) {
+      const enabled = await save.isEnabled({ timeout: 100 }).catch(() => false)
+      if (enabled) {
+        enabledPromptShown = true
+        await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
+        await save.click().catch(() => {})
+      }
+      await page.waitForTimeout(100)
+    }
+    await savePromptClosed(page)
+    expect(enabledPromptShown).toBe(false)
+    expect(bitwarden.state.ciphers).toHaveLength(1)
+    await page.close()
+  })
+
   it("honors 'Never for this site' and suppresses future save prompts", async () => {
     bitwarden.reset({ ciphers: [] })
     await extension.seedBitwarden({ server: bitwarden })
