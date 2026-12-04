@@ -1,9 +1,25 @@
-import type { PasskeyDescriptor, PasskeyOption } from "@/lib/passkeys/types"
+import type {
+  PasskeyDescriptor,
+  PasskeyOption,
+  StoredPasskey,
+} from "@/lib/passkeys/types"
 import { credentialIdBase64Url } from "@/lib/passkeys/webauthn"
 import type { VaultInfo } from "../types"
 import { ciphersById } from "./audit"
 import { decryptFido2Credentials } from "./decrypt"
 import type { Vault } from "./vault-cache"
+
+/** Whether a passkey is for the relying party and, given an allow list, on it. */
+function isOffered(
+  credential: StoredPasskey,
+  normalizedRp: string,
+  allowSet: ReadonlySet<string> | null,
+): boolean {
+  if (credential.rpId.trim().toLowerCase() !== normalizedRp) return false
+  return (
+    !allowSet || allowSet.has(credentialIdBase64Url(credential.credentialId))
+  )
+}
 
 /** Collects matching non-reprompt passkeys for `rpId` from one unlocked Bitwarden vault. */
 export function collectVaultPasskeys(
@@ -21,12 +37,7 @@ export function collectVaultPasskeys(
     const cipher = cipherById.get(item.id)
     if (!cipher) continue
     for (const credential of decryptFido2Credentials(cipher, vault.keys)) {
-      if (credential.rpId.trim().toLowerCase() !== normalizedRp) continue
-      if (
-        allowSet &&
-        !allowSet.has(credentialIdBase64Url(credential.credentialId))
-      )
-        continue
+      if (!isOffered(credential, normalizedRp, allowSet)) continue
       options.push({
         vaultId: vaultInfo.id,
         vaultName: vaultInfo.label,

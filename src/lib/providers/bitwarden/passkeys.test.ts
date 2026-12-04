@@ -214,4 +214,42 @@ describe("Bitwarden passkey storage and signing", () => {
       ),
     ).rejects.toMatchObject({ code: "invalidInput" })
   })
+
+  it("lists a passkey only for its relying party, and with an allow list only when the list names it", async () => {
+    await seedUnlockedBitwarden()
+    const created = await provider.createPasskey(
+      VAULT,
+      "login-1",
+      {
+        rpId: "example.com",
+        rpName: "Example",
+        challenge: toBase64Url(new Uint8Array([1, 2, 3, 4])),
+        userId: toBase64Url(new TextEncoder().encode("uid-alice")),
+        userName: "alice@example.com",
+        userDisplayName: "Alice",
+        pubKeyCredParams: [COSE_ALG_ES256],
+        excludeCredentials: [],
+        origin: "https://example.com",
+        crossOrigin: false,
+      },
+      await provider.vaults(),
+    )
+    const listedCount = async (rpId: string, allowedIds: string[]) => {
+      const allowCredentials = allowedIds.map((id) => ({
+        type: "public-key" as const,
+        id,
+      }))
+      const { passkeys } = await provider.passkeysForRp(
+        rpId,
+        allowCredentials,
+        await provider.vaults(),
+      )
+      return passkeys.length
+    }
+
+    expect(await listedCount("Example.COM", [])).toBe(1)
+    expect(await listedCount("other.example", [])).toBe(0)
+    expect(await listedCount("example.com", ["AAAA"])).toBe(0)
+    expect(await listedCount("example.com", ["AAAA", created.id])).toBe(1)
+  })
 })
