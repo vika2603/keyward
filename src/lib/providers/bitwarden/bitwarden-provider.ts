@@ -38,6 +38,7 @@ import {
   type VaultGroups,
   type VaultInfo,
   type VaultProvider,
+  type VaultTraits,
 } from "../types"
 import { AccountSessions, apiOf } from "./account-session"
 import {
@@ -160,12 +161,22 @@ function requireWithin(vaultId: string, within: readonly VaultInfo[]): void {
     throw new VaultError("The vault does not serve this site", "unknownVault")
 }
 
+/** An account keeps every field of a login, its passkeys too, and any number of logins per site. */
+export const BITWARDEN_TRAITS: VaultTraits = {
+  keepsLoginDetails: true,
+  keepsPasskeys: true,
+  needsUsernameAndSite: false,
+  replacesExisting: false,
+  confirmsWithSystem: false,
+}
+
 /**
  * Accounts of Bitwarden-compatible servers, any number signed in at once. Each account is a vault
  * of its own and is locked or unlocked on its own; unlocking one never locks another.
  */
 export class BitwardenProvider implements VaultProvider {
   readonly kind = "bitwarden" as const
+  readonly traits = BITWARDEN_TRAITS
   private readonly listeners = new Set<() => void>()
   private readonly sessions: AccountSessions
   private readonly cache: VaultCache
@@ -224,6 +235,7 @@ export class BitwardenProvider implements VaultProvider {
       label: account.label,
       labelLines: account.labelLines,
       status: account.unlocked ? "ready" : "locked",
+      confirmsWithSystem: this.traits.confirmsWithSystem,
     }))
   }
 

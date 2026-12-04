@@ -275,13 +275,13 @@ export async function batchTransferVault(
 
   const source = providers.providerOf(sourceVaultId)
   const target = providers.providerOf(targetVaultId)
-  if (
-    source.kind !== "bitwarden" ||
-    target.kind !== "bitwarden" ||
-    !source.allItems ||
-    !source.editable ||
-    !target.saveNote
-  ) {
+  const { traits } = target
+  const targetKeepsEverything =
+    traits.keepsLoginDetails &&
+    traits.keepsPasskeys &&
+    !traits.replacesExisting &&
+    Boolean(target.saveNote)
+  if (!source.allItems || !source.editable || !targetKeepsEverything) {
     throw new VaultError(
       "Batch migration is supported between unlocked Bitwarden vaults only",
       "unsupported",

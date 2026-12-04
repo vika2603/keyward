@@ -51,6 +51,7 @@ import type { MenuTrigger } from "@/lib/settings"
 import type { BatchConflictMode, BatchTransferResult } from "./batch-transfer"
 import type { MasterPasswordLogin } from "./master-password"
 import type {
+  ExistingLoginChoice,
   NoteTransferTarget,
   NoteTransferTargetsResult,
   TransferLoginResult,
@@ -67,6 +68,7 @@ export type {
   CrossVaultConflict,
   CrossVaultConflictEntry,
   EncryptedBackupResult,
+  ExistingLoginChoice,
   NoteTransferTarget,
   NoteTransferTargetsResult,
   TransferLoginResult,
@@ -202,6 +204,8 @@ export interface PromptState {
   password: string
   host: string
   targets: VaultInfo[]
+  /** The targets that keep a new login's name and folder; left out by an older background. */
+  detailTargetIds?: string[]
   defaultTarget: string | null
   /** Default vault IDs to pre-select for saving, honoring site rules with multi-vault targets. */
   defaultTargets?: string[]

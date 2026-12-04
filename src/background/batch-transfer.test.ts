@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import type { StoredPasskey } from "@/lib/passkeys/types"
+import { BITWARDEN_TRAITS } from "@/lib/providers/bitwarden/bitwarden-provider"
 import type {
   EditableLogin,
   EditableNote,
@@ -101,6 +102,7 @@ function makeBitwardenVault(options: {
 
   const provider: VaultProvider = {
     kind: "bitwarden",
+    traits: BITWARDEN_TRAITS,
     ownsVault: (vaultId) => vaultId === options.info.id,
     vaults: async () => [options.info],
     logins: async () => [],

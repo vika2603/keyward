@@ -35,6 +35,31 @@ export interface VaultInfo {
   awaitingUser?: boolean
   /** It cannot connect until a one-time setup outside the browser is done. */
   needsSetup?: boolean
+  /**
+   * The system asks the user to confirm, with Touch ID or a window of its own, before the vault
+   * hands out or stores a password. Left out by a background older than the view.
+   */
+  confirmsWithSystem?: boolean
+}
+
+/**
+ * What a provider's vaults keep of a login another vault hands them, declared by each provider so
+ * that transfers between vaults follow these instead of naming providers.
+ */
+export interface VaultTraits {
+  /**
+   * Keeps a login's name, notes, custom fields, authenticator key and every address; a vault
+   * without it keeps the user name and password for one site.
+   */
+  keepsLoginDetails: boolean
+  /** Keeps the passkeys of a login. */
+  keepsPasskeys: boolean
+  /** Takes a login only with a user name and for an address its `canSave` accepts. */
+  needsUsernameAndSite: boolean
+  /** Keeps one login per site and user name, so saving one it has replaces that login. */
+  replacesExisting: boolean
+  /** As `VaultInfo.confirmsWithSystem`. */
+  confirmsWithSystem: boolean
 }
 
 /** Where a Bitwarden item sits; the popup narrows its list by these. */
@@ -308,6 +333,7 @@ export interface ListOptions {
 
 export interface VaultProvider {
   readonly kind: ProviderKind
+  readonly traits: VaultTraits
   /** Whether a vault ID names one of this provider's vaults. */
   ownsVault(vaultId: string): boolean
   vaults(): Promise<VaultInfo[]>

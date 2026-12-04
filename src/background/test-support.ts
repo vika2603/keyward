@@ -1,7 +1,13 @@
 import { vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
-import { AppleProvider } from "@/lib/providers/apple/apple-provider"
-import { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
+import {
+  APPLE_TRAITS,
+  AppleProvider,
+} from "@/lib/providers/apple/apple-provider"
+import {
+  BITWARDEN_TRAITS,
+  BitwardenProvider,
+} from "@/lib/providers/bitwarden/bitwarden-provider"
 import type {
   CodeSetup,
   Credential,
@@ -9,12 +15,19 @@ import type {
   LoginDetails,
   LoginSummary,
   OneTimeCode,
+  ProviderKind,
   VaultInfo,
   VaultProvider,
+  VaultTraits,
 } from "@/lib/providers/types"
 import type { SiteBehavior, SiteEntry } from "@/lib/site-rules"
 import type { NamedProviders } from "./handlers"
 import type { Providers } from "./providers"
+
+/** The traits the real provider of `kind` declares, for fake providers standing in for it. */
+export function traitsOf(kind: ProviderKind): VaultTraits {
+  return kind === "apple" ? APPLE_TRAITS : BITWARDEN_TRAITS
+}
 
 /** URLs of frames, keyed by "tabId:frameId", which the mocked `frameUrl` reads. */
 export const frames = new Map<string, string>()
@@ -171,6 +184,7 @@ export function fakeProviders(vaults: FakeVault[]) {
   }
   const providerFor = (vault: FakeVault): VaultProvider => ({
     kind: vault.info.kind,
+    traits: traitsOf(vault.info.kind),
     ownsVault: (vaultId) => vaultId === vault.info.id,
     vaults: async () => [vault.info],
     logins: async () => [],

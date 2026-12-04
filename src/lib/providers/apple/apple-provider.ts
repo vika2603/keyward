@@ -15,6 +15,7 @@ import {
   type VaultInfo,
   type VaultProvider,
   type VaultStatus,
+  type VaultTraits,
 } from "../types"
 import { HelperApi } from "./helper-api"
 import { type ApplePhase, HelperSession, needsSetup } from "./helper-session"
@@ -40,9 +41,22 @@ const STATUS_OF_PHASE: Record<ApplePhase, VaultStatus> = {
   paired: "ready",
 }
 
+/**
+ * Passwords keeps a user name and password per site, and macOS asks the user to confirm each read
+ * with Touch ID and each save in a window of its own.
+ */
+export const APPLE_TRAITS: VaultTraits = {
+  keepsLoginDetails: false,
+  keepsPasskeys: false,
+  needsUsernameAndSite: true,
+  replacesExisting: true,
+  confirmsWithSystem: true,
+}
+
 /** Apple Passwords, read and written through the system helper's paired session. */
 export class AppleProvider implements VaultProvider {
   readonly kind = "apple" as const
+  readonly traits = APPLE_TRAITS
   readonly api: HelperApi
   private readonly saveQueue = serialQueue()
 
@@ -67,6 +81,7 @@ export class AppleProvider implements VaultProvider {
         error,
         awaitingUser: phase === "awaitingCode",
         needsSetup: needsSetup(state),
+        confirmsWithSystem: this.traits.confirmsWithSystem,
       },
     ]
   }

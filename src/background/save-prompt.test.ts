@@ -663,4 +663,18 @@ describe("Phase 2 save & update matrix, editable prompt, locked deferral and gen
       }),
     )
   })
+
+  it("tells the prompt which of its vaults keep a login's name and folder", async () => {
+    const { providers } = fakeProviders([
+      { info: appleVault },
+      { info: accountVault },
+    ])
+    await onSubmitted(providers, TAB, 0, login)
+    const state = await promptState(providers, await pendingPrompt())
+    expect(state.targets.map((vault) => vault.id)).toEqual([
+      appleVault.id,
+      accountVault.id,
+    ])
+    expect(state.detailTargetIds).toEqual([accountVault.id])
+  })
 })

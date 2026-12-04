@@ -4,10 +4,11 @@ import {
   VaultError,
   type VaultInfo,
   type VaultProvider,
+  type VaultTraits,
 } from "@/lib/providers/types"
 import { normalizeSiteInput } from "@/lib/site"
 import { otpauthUriOf } from "@/lib/totp"
-import { readFullLogin, readFullNote } from "./full-item"
+import { type FullLogin, readFullLogin, readFullNote } from "./full-item"
 import type { Providers } from "./providers"
 
 export type TransferOmittedField =
@@ -17,6 +18,13 @@ export type TransferOmittedField =
   | "totp"
   | "passkeys"
 
+/**
+ * What a transfer does with the target's login for the same site and user name: replaces it, lets
+ * the user choose between updating it and saving a copy, or saves a copy beside a login Keyward
+ * may not change.
+ */
+export type ExistingLoginChoice = "replace" | "choose" | "copy"
+
 export interface TransferTarget {
   vault: VaultInfo
   /** Existing login in the target vault with the same site and username, if any. */
@@ -24,6 +32,10 @@ export interface TransferTarget {
     loginId: string
     editable: boolean
   } | null
+  /** What the transfer does with `existing`; left out without one, and by an older background. */
+  onExisting?: ExistingLoginChoice
+  /** Whether the copy can be filed in one of the target's folders; left out by an older background. */
+  keepsFolders?: boolean
   /** Whether the source login can be safely moved to the trash after transfer. */
   canMove: boolean
   /** Whether the source login's TOTP key can be handed to the Passwords app after transfer. */
@@ -98,25 +110,121 @@ function savableUrlFor(
   return null
 }
 
+/** The target's login for the site and user name; a lookup that fails counts as none. */
+async function existingLoginIn(
+  target: VaultProvider,
+  targetVaultId: string,
+  url: URL | null,
+  username: string,
+): Promise<TransferTarget["existing"]> {
+  if (!url || !username) return null
+  const found = await target
+    .findExisting(targetVaultId, url, username, "")
+    .catch(() => null)
+  return found
+    ? { loginId: found.loginId, editable: found.editable !== false }
+    : null
+}
+
+function existingChoiceOf(
+  target: VaultTraits,
+  existing: NonNullable<TransferTarget["existing"]>,
+): ExistingLoginChoice {
+  if (target.replacesExisting) return "replace"
+  return existing.editable ? "choose" : "copy"
+}
+
+/**
+ * Whether the source hands over the login's authenticator key: only a login read from its edit
+ * form has it, as `readFullLogin` reads one Keyward may edit.
+ */
+function givesCodeKey(source: VaultProvider, details: LoginDetails): boolean {
+  return details.editable && typeof source.editable === "function"
+}
+
 function omittedFieldsFor(
-  sourceProvider: VaultProvider,
-  targetKind: VaultInfo["kind"],
+  source: VaultProvider,
   details: LoginDetails,
+  target: VaultTraits,
 ): TransferOmittedField[] {
   const omitted: TransferOmittedField[] = []
-  if (sourceProvider.kind === "apple" && details.hasCode) omitted.push("totp")
-  if (targetKind === "apple") {
-    if (details.notes) omitted.push("notes")
-    if (details.customFields?.length) omitted.push("customFields")
-    if (details.uris.length > 1) omitted.push("extraUris")
-    if (details.hasCode && !omitted.includes("totp")) omitted.push("totp")
-  }
-  const canTransferPasskeys =
-    sourceProvider.kind === "bitwarden" &&
-    targetKind === "bitwarden" &&
-    typeof sourceProvider.passkeys === "function"
-  if (details.hasPasskey && !canTransferPasskeys) omitted.push("passkeys")
+  const keepsDetails = target.keepsLoginDetails
+  if (!keepsDetails && details.notes) omitted.push("notes")
+  if (!keepsDetails && details.customFields?.length)
+    omitted.push("customFields")
+  if (!keepsDetails && details.uris.length > 1) omitted.push("extraUris")
+  const codeKeyTravels = keepsDetails && givesCodeKey(source, details)
+  if (details.hasCode && !codeKeyTravels) omitted.push("totp")
+  const passkeysTravel =
+    target.keepsPasskeys && typeof source.passkeys === "function"
+  if (details.hasPasskey && !passkeysTravel) omitted.push("passkeys")
   return omitted
+}
+
+/** The login being transferred, as its source vault describes it. */
+interface TransferSource {
+  provider: VaultProvider
+  details: LoginDetails
+  /** Whether the source login may go to the trash once copied. */
+  canDelete: boolean
+}
+
+/**
+ * Whether the target takes the login's authenticator key through its own app after the copy, as
+ * Passwords does for a vault that does not keep the key with the login.
+ */
+function importsCodeThroughApp(
+  source: TransferSource,
+  target: VaultProvider,
+  targetVaultId: string,
+  targetUrl: URL | null,
+): boolean {
+  if (!targetUrl || !source.details.hasCode) return false
+  if (target.traits.keepsLoginDetails || !target.setUpCode) return false
+  return (
+    givesCodeKey(source.provider, source.details) &&
+    target.codeSetup?.(targetVaultId, targetUrl) === "app"
+  )
+}
+
+/** What a transfer of the login to `vault` would do; null when the vault cannot take it. */
+async function transferTargetFor(
+  providers: Providers,
+  source: TransferSource,
+  vault: VaultInfo,
+): Promise<TransferTarget | null> {
+  const { details } = source
+  const target = providers.providerOf(vault.id)
+  const savableUrl = savableUrlFor(target, details.uris)
+  const refusesLogin =
+    target.traits.needsUsernameAndSite &&
+    (!savableUrl || !details.username.trim())
+  if (refusesLogin) return null
+
+  const existing = await existingLoginIn(
+    target,
+    vault.id,
+    savableUrl ?? primaryUrlOf(details.uris),
+    details.username,
+  )
+  const replacesExisting = existing !== null && target.traits.replacesExisting
+  const canImportTotp = importsCodeThroughApp(
+    source,
+    target,
+    vault.id,
+    savableUrl,
+  )
+  return {
+    vault,
+    existing,
+    ...(existing
+      ? { onExisting: existingChoiceOf(target.traits, existing) }
+      : {}),
+    keepsFolders: typeof target.folders === "function",
+    canMove: source.canDelete && !replacesExisting,
+    ...(canImportTotp ? { canImportTotp: true } : {}),
+    omittedFields: omittedFieldsFor(source.provider, details, target.traits),
+  }
 }
 
 /** Lists ready vaults that can receive a copy or move of the given login. */
@@ -125,60 +233,155 @@ export async function transferTargets(
   sourceVaultId: string,
   loginId: string,
 ): Promise<TransferTargetsResult> {
-  const sourceVault = await providers.vault(sourceVaultId)
-  const sourceProvider = providers.providerOf(sourceVaultId)
-  const details = await sourceProvider.details(sourceVaultId, loginId, null)
+  const provider = providers.providerOf(sourceVaultId)
+  const details = await provider.details(sourceVaultId, loginId, null)
   if (details.secretsWithheld) {
     return { targets: [], sourceEditable: details.editable }
   }
 
-  const sourceCanDelete =
-    details.editable && typeof sourceProvider.remove === "function"
+  const source: TransferSource = {
+    provider,
+    details,
+    canDelete: details.editable && typeof provider.remove === "function",
+  }
   const savableVaults = (await providers.savable()).filter(
     (vault) => vault.id !== sourceVaultId,
   )
-
   const targets: TransferTarget[] = []
-  for (const targetVault of savableVaults) {
-    const targetProvider = providers.providerOf(targetVault.id)
-    const savableUrl = savableUrlFor(targetProvider, details.uris)
-    if (targetVault.kind === "apple" && !savableUrl) continue
-    if (targetVault.kind === "apple" && !details.username.trim()) continue
+  for (const vault of savableVaults) {
+    const target = await transferTargetFor(providers, source, vault)
+    if (target) targets.push(target)
+  }
+  return { targets, sourceEditable: details.editable }
+}
 
-    const lookupUrl = savableUrl ?? primaryUrlOf(details.uris)
-    const found =
-      lookupUrl && details.username
-        ? await targetProvider
-            .findExisting(targetVault.id, lookupUrl, details.username, "")
-            .catch(() => null)
-        : null
-    const existing = found
-      ? { loginId: found.loginId, editable: found.editable !== false }
-      : null
-    const targetConfirmable = targetVault.kind !== "apple" || existing === null
-    const canImportTotp =
-      sourceVault.kind === "bitwarden" &&
-      targetVault.kind === "apple" &&
-      details.hasCode &&
-      details.editable &&
-      savableUrl !== null &&
-      targetProvider.codeSetup?.(targetVault.id, savableUrl) === "app" &&
-      typeof targetProvider.setUpCode === "function"
+/** A checked login transfer: the login read in full and where it goes. */
+interface LoginTransfer {
+  input: TransferLoginInput
+  source: VaultProvider
+  target: VaultProvider
+  login: FullLogin
+  /** The address the target saves the login for, when it accepts one of the login's. */
+  targetUrl: URL | null
+  /** The address the login is saved and looked up for. */
+  url: URL | null
+  existing: TransferTarget["existing"]
+}
 
-    targets.push({
-      vault: targetVault,
-      existing,
-      canMove: sourceCanDelete && targetConfirmable,
-      ...(canImportTotp ? { canImportTotp: true } : {}),
-      omittedFields: omittedFieldsFor(
-        sourceProvider,
-        targetVault.kind,
-        details,
-      ),
-    })
+/** Reads the login and checks that the target can take it as the input asks. */
+async function prepareLoginTransfer(
+  providers: Providers,
+  input: TransferLoginInput,
+): Promise<LoginTransfer> {
+  const { sourceVaultId, loginId, targetVaultId } = input
+  if (sourceVaultId === targetVaultId) {
+    throw new VaultError(
+      "Choose a different vault as the destination",
+      "invalidInput",
+    )
+  }
+  const targetVault = (await providers.savable()).find(
+    (vault) => vault.id === targetVaultId,
+  )
+  if (!targetVault) {
+    throw new VaultError("The chosen place is not available", "unknownVault")
+  }
+  const source = providers.providerOf(sourceVaultId)
+  const target = providers.providerOf(targetVaultId)
+  const read = await readFullLogin(source, sourceVaultId, loginId)
+  if (read.withheld) {
+    throw new VaultError(
+      "Confirm the master password before transferring this login",
+      "bitwarden.reprompt",
+    )
   }
 
-  return { targets, sourceEditable: details.editable }
+  const login = read.item
+  const uriStrings = login.uris.map((website) => website.uri)
+  const targetUrl = savableUrlFor(target, uriStrings)
+  if (target.traits.needsUsernameAndSite && !targetUrl) {
+    throw new VaultError(
+      "Apple Passwords does not store logins for this host",
+      "apple.unsupportedSite",
+    )
+  }
+  const url = targetUrl ?? primaryUrlOf(uriStrings)
+  const existing = await existingLoginIn(
+    target,
+    targetVaultId,
+    url,
+    login.username,
+  )
+
+  if (input.move && !(read.editable && source.remove)) {
+    throw new VaultError("This login cannot be deleted", "notEditable")
+  }
+  const overwrites =
+    existing !== null &&
+    (target.traits.replacesExisting || input.conflict === "update")
+  if (input.move && overwrites) {
+    throw new VaultError(
+      "Cannot move while overwriting an existing login",
+      "invalidInput",
+    )
+  }
+  return { input, source, target, login, targetUrl, url, existing }
+}
+
+/** The login as the target saves it, with the details and passkeys the target keeps. */
+function newLoginOf(transfer: LoginTransfer): NewLogin {
+  const { login, target, input } = transfer
+  return {
+    url: transfer.url ?? FALLBACK_URL,
+    username: login.username,
+    password: login.password,
+    details: {
+      name: login.name,
+      notes: login.notes,
+      totp: login.totp,
+      customFields: login.customFields,
+      folderId: target.folders ? input.folderId : null,
+      reprompt: login.reprompt,
+      uris: login.uris,
+      fido2Credentials: target.traits.keepsPasskeys
+        ? login.fido2Credentials
+        : undefined,
+    },
+  }
+}
+
+/** Saves the login in the target, over its existing login when asked to or when it must. */
+async function writeLogin(
+  transfer: LoginTransfer,
+): Promise<TransferLoginResult["outcome"]> {
+  const { existing, target, input } = transfer
+  const targetVaultId = input.targetVaultId
+  const newLogin = newLoginOf(transfer)
+  const updates =
+    existing !== null &&
+    (input.conflict === "update" || target.traits.replacesExisting)
+  if (!updates) {
+    await target.save(targetVaultId, newLogin)
+    return "created"
+  }
+  if (!existing.editable) throw new VaultError("Read-only item", "notEditable")
+  await target.update(targetVaultId, existing.loginId, newLogin)
+  return "updated"
+}
+
+/** Hands the login's authenticator key to the target's own app; false when there is none to give. */
+async function importCodeKey(transfer: LoginTransfer): Promise<boolean> {
+  const { login, target, targetUrl, input } = transfer
+  const takesKeyThroughApp =
+    !target.traits.keepsLoginDetails && target.setUpCode
+  if (!targetUrl || !login.totp || !takesKeyThroughApp) return false
+  const otpauthUri = otpauthUriOf(login.totp, {
+    issuer: login.name || targetUrl.hostname,
+    account: login.username,
+  })
+  if (!otpauthUri) return false
+  await target.setUpCode?.(input.targetVaultId, null, targetUrl, otpauthUri)
+  return true
 }
 
 /** Copies or moves a login from one ready vault to another. */
@@ -186,127 +389,14 @@ export async function transferLogin(
   providers: Providers,
   input: TransferLoginInput,
 ): Promise<TransferLoginResult> {
-  const {
-    sourceVaultId,
-    loginId,
-    targetVaultId,
-    conflict,
-    move,
-    folderId,
-    importTotp = false,
-  } = input
-  if (sourceVaultId === targetVaultId) {
-    throw new VaultError(
-      "Choose a different vault as the destination",
-      "invalidInput",
-    )
-  }
-
-  const targetVault = (await providers.savable()).find(
-    (vault) => vault.id === targetVaultId,
-  )
-  if (!targetVault) {
-    throw new VaultError("The chosen place is not available", "unknownVault")
-  }
-  const sourceProvider = providers.providerOf(sourceVaultId)
-  const targetProvider = providers.providerOf(targetVaultId)
-  const read = await readFullLogin(sourceProvider, sourceVaultId, loginId)
-  if (read.withheld) {
-    throw new VaultError(
-      "Confirm the master password before transferring this login",
-      "bitwarden.reprompt",
-    )
-  }
-  const source = read.item
-
-  const uriStrings = source.uris.map((website) => website.uri)
-  const targetUrl = savableUrlFor(targetProvider, uriStrings)
-  if (targetVault.kind === "apple" && !targetUrl) {
-    throw new VaultError(
-      "Apple Passwords does not store logins for this host",
-      "apple.unsupportedSite",
-    )
-  }
-
-  const lookupUrl = targetUrl ?? primaryUrlOf(uriStrings)
-  const existing =
-    lookupUrl && source.username
-      ? await targetProvider
-          .findExisting(targetVaultId, lookupUrl, source.username, "")
-          .catch(() => null)
-      : null
-
-  const canDeleteSource =
-    read.editable && typeof sourceProvider.remove === "function"
-  if (move && !canDeleteSource) {
-    throw new VaultError("This login cannot be deleted", "notEditable")
-  }
-  if (
-    move &&
-    existing !== null &&
-    (targetVault.kind === "apple" || conflict === "update")
-  ) {
-    throw new VaultError(
-      "Cannot move while overwriting an existing login",
-      "invalidInput",
-    )
-  }
-
-  const newLogin: NewLogin = {
-    url: targetUrl ?? lookupUrl ?? FALLBACK_URL,
-    username: source.username,
-    password: source.password,
-    details: {
-      name: source.name,
-      notes: source.notes,
-      totp: source.totp,
-      customFields: source.customFields,
-      folderId: targetVault.kind === "bitwarden" ? folderId : null,
-      reprompt: source.reprompt,
-      uris: source.uris,
-      fido2Credentials:
-        targetVault.kind === "bitwarden" ? source.fido2Credentials : undefined,
-    },
-  }
-
-  let outcome: "created" | "updated"
-  if (conflict === "update" && existing) {
-    if (existing.editable === false) {
-      throw new VaultError("Read-only item", "notEditable")
-    }
-    await targetProvider.update(targetVaultId, existing.loginId, newLogin)
-    outcome = "updated"
-  } else if (targetVault.kind === "apple" && existing) {
-    await targetProvider.update(targetVaultId, existing.loginId, newLogin)
-    outcome = "updated"
-  } else {
-    await targetProvider.save(targetVaultId, newLogin)
-    outcome = "created"
-  }
-
-  let totpImported = false
-  if (
-    importTotp &&
-    targetVault.kind === "apple" &&
-    targetUrl &&
-    source.totp &&
-    targetProvider.setUpCode
-  ) {
-    const otpauthUri = otpauthUriOf(source.totp, {
-      issuer: source.name || targetUrl.hostname,
-      account: source.username,
-    })
-    if (otpauthUri) {
-      await targetProvider.setUpCode(targetVaultId, null, targetUrl, otpauthUri)
-      totpImported = true
-    }
-  }
-
-  if (move && sourceProvider.remove) {
-    await sourceProvider.remove(sourceVaultId, loginId)
-    return { outcome, moved: true, ...(totpImported ? { totpImported } : {}) }
-  }
-  return { outcome, moved: false, ...(totpImported ? { totpImported } : {}) }
+  const transfer = await prepareLoginTransfer(providers, input)
+  const outcome = await writeLogin(transfer)
+  const totpImported =
+    input.importTotp === true && (await importCodeKey(transfer))
+  const totp = totpImported ? { totpImported } : {}
+  if (!input.move) return { outcome, moved: false, ...totp }
+  await transfer.source.remove?.(input.sourceVaultId, input.loginId)
+  return { outcome, moved: true, ...totp }
 }
 
 /** Lists other ready vaults that support storing secure notes. */

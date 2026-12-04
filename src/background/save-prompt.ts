@@ -245,6 +245,9 @@ export async function promptState(
     password: session.password,
     host: page.hostname,
     targets,
+    detailTargetIds: targets
+      .filter((vault) => keepsLoginDetails(providers, vault.id))
+      .map((vault) => vault.id),
     defaultTarget: defaultSaveIds[0] ?? (await defaultTarget(targets, page)),
     defaultTargets: defaultSaveIds,
     lockedVaults,
@@ -285,18 +288,32 @@ export function editedCredentials(
   return { username, password }
 }
 
-/** Runs non-Apple updates first so Bitwarden saves finish before macOS takes focus for a confirmation alert. */
+function keepsLoginDetails(providers: Providers, vaultId: string): boolean {
+  return providers.providerOf(vaultId).traits.keepsLoginDetails
+}
+
+/**
+ * `items` with those of vaults the system confirms for last, so the other vaults finish before the
+ * system takes the focus for its confirmation.
+ */
+function systemConfirmedLast<Item extends { vaultId: string }>(
+  providers: Providers,
+  items: readonly Item[],
+): Item[] {
+  const confirmsWithSystem = (item: Item) =>
+    providers.providerOf(item.vaultId).traits.confirmsWithSystem
+  return [
+    ...items.filter((item) => !confirmsWithSystem(item)),
+    ...items.filter(confirmsWithSystem),
+  ]
+}
+
+/** Runs the updates of vaults the system confirms for, as Passwords, after the others. */
 export function orderedUpdates(
   providers: Providers,
   updates: readonly StoredLogin[],
 ): StoredLogin[] {
-  const nonApple: StoredLogin[] = []
-  const apple: StoredLogin[] = []
-  for (const item of updates) {
-    if (providers.providerOf(item.vaultId).kind === "apple") apple.push(item)
-    else nonApple.push(item)
-  }
-  return [...nonApple, ...apple]
+  return systemConfirmedLast(providers, updates)
 }
 
 /** What the user chose in a save or update prompt. */
@@ -352,9 +369,9 @@ async function updateFromPrompt(
 }
 
 /**
- * Saves the login to the vaults the user chose, Bitwarden before Apple, leaving out any that saved
- * it already. When one fails after others saved it, the session records those, so a retry does not
- * save the login there a second time.
+ * Saves the login to the vaults the user chose, those the system confirms for last, leaving out any
+ * that saved it already. When one fails after others saved it, the session records those, so a
+ * retry does not save the login there a second time.
  */
 async function saveFromPrompt(
   providers: Providers,
@@ -373,30 +390,32 @@ async function saveFromPrompt(
     .filter((vault): vault is VaultInfo => vault !== undefined)
   if (!chosenTargets.length)
     throw new VaultError("The chosen place is not available", "unknownVault")
-  const nonApple = chosenTargets.filter((vault) => vault.kind !== "apple")
-  const apple = chosenTargets.filter((vault) => vault.kind === "apple")
-  const savedIds = new Set(session.savedVaultIds ?? [])
-  const pending = [...nonApple, ...apple].filter(
-    (vault) => !savedIds.has(vault.id),
+  // The prompt offers a folder only while one chosen vault keeps it.
+  const detailTargets = chosenTargets.filter((vault) =>
+    keepsLoginDetails(providers, vault.id),
   )
+  const savedIds = new Set(session.savedVaultIds ?? [])
+  const pending = systemConfirmedLast(
+    providers,
+    chosenTargets.map((vault) => ({ vaultId: vault.id })),
+  ).filter((target) => !savedIds.has(target.vaultId))
   const succeeded: string[] = []
   try {
-    for (const target of pending) {
-      const targetLogin: NewLogin =
-        target.kind === "bitwarden"
-          ? {
-              ...login,
-              details: {
-                name: choices.name,
-                folderId: nonApple.length === 1 ? choices.folderId : null,
-                notes: "",
-                totp: "",
-                customFields: [],
-              },
-            }
-          : login
-      await providers.providerOf(target.id).save(target.id, targetLogin)
-      succeeded.push(target.id)
+    for (const { vaultId } of pending) {
+      const targetLogin: NewLogin = keepsLoginDetails(providers, vaultId)
+        ? {
+            ...login,
+            details: {
+              name: choices.name,
+              folderId: detailTargets.length === 1 ? choices.folderId : null,
+              notes: "",
+              totp: "",
+              customFields: [],
+            },
+          }
+        : login
+      await providers.providerOf(vaultId).save(vaultId, targetLogin)
+      succeeded.push(vaultId)
     }
   } catch (error) {
     if (succeeded.length > 0) {

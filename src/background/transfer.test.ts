@@ -11,6 +11,7 @@ import type {
   VaultProvider,
 } from "@/lib/providers/types"
 import { Providers } from "./providers"
+import { traitsOf } from "./test-support"
 import {
   transferLogin,
   transferNote,
@@ -60,6 +61,7 @@ function makeProviders(configs: MockVaultConfig[]) {
   const list: VaultProvider[] = configs.map((config) => {
     const base: VaultProvider = {
       kind: config.info.kind,
+      traits: traitsOf(config.info.kind),
       ownsVault: (vaultId) => vaultId === config.info.id,
       vaults: async () => [config.info],
       logins: async () => [],
@@ -91,6 +93,7 @@ function makeProviders(configs: MockVaultConfig[]) {
     if (config.editableLogin) {
       base.editable = async () => config.editableLogin as EditableLogin
     }
+    if (config.info.kind === "bitwarden") base.folders = async () => []
     if (config.supportsRemove ?? config.info.kind === "bitwarden") {
       base.remove = calls.remove
     }
@@ -160,6 +163,18 @@ describe("transferTargets", () => {
           secretsWithheld: false,
           editable: true,
         },
+        editableLogin: {
+          name: "GitHub",
+          username: "alice",
+          password: "pw",
+          uris: [
+            { uri: "https://github.com", match: null },
+            { uri: "https://gist.github.com", match: null },
+          ],
+          notes: "recovery note",
+          totp: "JBSWY3DPEHPK3PXP",
+          customFields: [{ kind: "text", name: "pin", value: "42" }],
+        },
       },
       {
         info: appleInfo,
@@ -226,6 +241,70 @@ describe("transferTargets", () => {
       canMove: false,
       omittedFields: ["totp"],
     })
+  })
+
+  it("says per target what happens to its existing login and whether it files the copy in a folder", async () => {
+    const readOnlyBw: VaultInfo = { ...workBw, id: "bitwarden:shared" }
+    const { providers } = makeProviders([
+      { info: personalBw },
+      {
+        info: appleInfo,
+        existing: { loginId: "apple-1", samePassword: undefined },
+      },
+      { info: workBw, existing: { loginId: "bw-1", samePassword: false } },
+      {
+        info: readOnlyBw,
+        existing: { loginId: "bw-2", samePassword: false, editable: false },
+      },
+    ])
+
+    const { targets } = await transferTargets(
+      providers,
+      personalBw.id,
+      "login-1",
+    )
+    const byId = new Map(targets.map((target) => [target.vault.id, target]))
+    expect(byId.get(appleInfo.id)).toMatchObject({
+      onExisting: "replace",
+      keepsFolders: false,
+    })
+    expect(byId.get(workBw.id)).toMatchObject({
+      onExisting: "choose",
+      keepsFolders: true,
+    })
+    expect(byId.get(readOnlyBw.id)).toMatchObject({
+      onExisting: "copy",
+      keepsFolders: true,
+    })
+  })
+
+  it("flags the authenticator key as omitted when the source login is read-only", async () => {
+    const { providers } = makeProviders([
+      {
+        info: personalBw,
+        details: {
+          username: "alice",
+          name: "GitHub",
+          uris: ["https://github.com"],
+          hasCode: true,
+          secretsWithheld: false,
+          editable: false,
+        },
+        editableLogin: {
+          name: "GitHub",
+          username: "alice",
+          password: "pw",
+          uris: [{ uri: "https://github.com", match: null }],
+          notes: "",
+          totp: "JBSWY3DPEHPK3PXP",
+          customFields: [],
+        },
+      },
+      { info: workBw, existing: null },
+    ])
+
+    const result = await transferTargets(providers, personalBw.id, "login-1")
+    expect(result.targets[0]?.omittedFields).toEqual(["totp"])
   })
 })
 
