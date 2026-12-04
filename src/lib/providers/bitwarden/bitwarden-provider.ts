@@ -629,7 +629,7 @@ export class BitwardenProvider implements VaultProvider {
     const copies = {
       current: () => this.storedNoteCopies(vaultId, note),
       afterSync: async () => {
-        await this.syncAgain(vaultId)
+        await this.refresh(vaultId)
         return this.storedNoteCopies(vaultId, note)
       },
     }
@@ -1121,7 +1121,7 @@ export class BitwardenProvider implements VaultProvider {
     const copies = {
       current: () => this.storedCopies(vaultId, login),
       afterSync: async () => {
-        await this.syncAgain(vaultId)
+        await this.refresh(vaultId)
         return this.storedCopies(vaultId, login)
       },
     }
@@ -1174,7 +1174,7 @@ export class BitwardenProvider implements VaultProvider {
   }
 
   /** Brings the account's stored items up to date with the server. */
-  private async syncAgain(vaultId: string): Promise<void> {
+  async refresh(vaultId: string): Promise<void> {
     await this.cache.refreshIfChanged(accountIdOfVault(vaultId))
   }
 
@@ -1214,7 +1214,7 @@ export class BitwardenProvider implements VaultProvider {
     username: string,
     password: string,
   ): Promise<boolean> {
-    await this.syncAgain(vaultId)
+    await this.refresh(vaultId)
     const synced = await this.vaultOf(vaultId)
     const item = synced.items.find((candidate) => candidate.id === loginId)
     return item?.username === username && hasPassword(synced, loginId, password)

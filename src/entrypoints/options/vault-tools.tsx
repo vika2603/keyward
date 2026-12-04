@@ -405,15 +405,22 @@ function BatchMigrateDialog({
         conflict,
         move,
       })
-      notify(
-        t("options.vaults.migrate.done", {
-          created: result.created,
-          updated: result.updated,
-          skipped: result.skipped,
-          failed: result.failed,
-        }),
-        "success",
-      )
+      const counts = {
+        created: result.created,
+        updated: result.updated,
+        skipped: result.skipped,
+        failed: result.failed,
+      }
+      const kept = result.kept ?? 0
+      const summary = move
+        ? t("options.vaults.migrate.doneMove", {
+            ...counts,
+            moved: result.moved,
+            kept,
+          })
+        : t("options.vaults.migrate.done", counts)
+      const wentThrough = result.failed === 0 && kept === 0
+      notify(summary, wentThrough ? "success" : "error")
       onClose()
     })
   }

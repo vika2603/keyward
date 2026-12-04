@@ -1,4 +1,5 @@
 import {
+  type ExistingLogin,
   type Folder,
   type LoginSummary,
   type NewLogin,
@@ -6,7 +7,12 @@ import {
   VaultError,
   type VaultProvider,
 } from "@/lib/providers/types"
-import { primaryUrlOf, readFullLogin, readFullNote } from "./full-item"
+import {
+  type FullLogin,
+  primaryUrlOf,
+  readFullLogin,
+  readFullNote,
+} from "./full-item"
 import type { Providers } from "./providers"
 
 export type BatchConflictMode = "skip" | "update" | "create"
@@ -26,6 +32,11 @@ export interface BatchTransferResult {
   updated: number
   skipped: number
   moved: number
+  /**
+   * Items the target took whose originals a move could not put in the trash; left out by an older
+   * background.
+   */
+  kept?: number
   failed: number
 }
 
@@ -111,6 +122,75 @@ interface Batch {
 /** The attempt to store the item, so a try whose reply was lost stores no second copy. */
 const attemptOf = (batch: Batch, itemId: string) => `${batch.runId}:${itemId}`
 
+const normalizedName = (name: string) => name.trim().toLowerCase()
+
+/** The target's login with the summary's name, user name and site, when its password is the same too. */
+async function sameLoginByName(
+  batch: Batch,
+  summary: LoginSummary,
+  password: string,
+): Promise<ExistingLogin | null> {
+  const { target, targetVaultId } = batch
+  if (!target.allItems) return null
+  const { logins } = await target.allItems(targetVaultId)
+  const candidates = logins.filter(
+    (candidate) =>
+      normalizedName(candidate.title) === normalizedName(summary.title) &&
+      candidate.username === summary.username &&
+      candidate.host === summary.host,
+  )
+  for (const candidate of candidates) {
+    const credential = await target
+      .credential(targetVaultId, candidate.id, null)
+      .catch(() => null)
+    if (credential?.password === password)
+      return { loginId: candidate.id, samePassword: true }
+  }
+  return null
+}
+
+/**
+ * The target's copy of a login, which `skip` leaves alone and `update` changes; a lookup that
+ * fails counts as none. `findExisting` needs a site and a user name, so a login without either
+ * is matched by its name, user name, site and password.
+ */
+function existingLoginOf(
+  batch: Batch,
+  summary: LoginSummary,
+  login: FullLogin,
+  lookupUrl: URL | null,
+): Promise<ExistingLogin | null> {
+  const lookup =
+    lookupUrl && login.username
+      ? batch.target.findExisting(
+          batch.targetVaultId,
+          lookupUrl,
+          login.username,
+          login.password,
+        )
+      : sameLoginByName(batch, summary, login.password)
+  return lookup.catch(() => null)
+}
+
+/**
+ * Puts the original of an item the target took in the trash when the batch moves. One that
+ * cannot be trashed stays as it was and counts as kept, as the item itself went through.
+ */
+async function trashMovedOriginal(
+  batch: Batch,
+  itemId: string,
+  editable: boolean,
+): Promise<void> {
+  const { source, result } = batch
+  if (!batch.move || !editable || !source.remove) return
+  try {
+    await source.remove(batch.sourceVaultId, itemId)
+    result.moved++
+  } catch {
+    result.kept = (result.kept ?? 0) + 1
+  }
+}
+
 async function transferOneLogin(
   batch: Batch,
   summary: LoginSummary,
@@ -123,17 +203,7 @@ async function transferOneLogin(
   }
   const login = read.item
   const lookupUrl = primaryUrlOf(login.uris.map((website) => website.uri))
-  const existing =
-    lookupUrl && login.username
-      ? await target
-          .findExisting(
-            batch.targetVaultId,
-            lookupUrl,
-            login.username,
-            login.password,
-          )
-          .catch(() => null)
-      : null
+  const existing = await existingLoginOf(batch, summary, login, lookupUrl)
   if (existing && batch.conflict === "skip") {
     result.skipped++
     return
@@ -170,10 +240,7 @@ async function transferOneLogin(
   }
   await target.save(batch.targetVaultId, newLogin, attemptOf(batch, summary.id))
   result.created++
-  if (batch.move && read.editable && source.remove) {
-    await source.remove(batch.sourceVaultId, summary.id)
-    result.moved++
-  }
+  await trashMovedOriginal(batch, summary.id, read.editable)
 }
 
 async function transferOneNote(
@@ -189,8 +256,8 @@ async function transferOneNote(
     result.skipped++
     return
   }
-  const normalizedName = read.item.name.trim().toLowerCase()
-  if (batch.conflict === "skip" && existingNoteNames.has(normalizedName)) {
+  const noteName = normalizedName(read.item.name)
+  if (batch.conflict === "skip" && existingNoteNames.has(noteName)) {
     result.skipped++
     return
   }
@@ -202,12 +269,9 @@ async function transferOneNote(
     { ...read.item, folderId: targetFolderId },
     attemptOf(batch, summary.id),
   )
-  existingNoteNames.add(normalizedName)
+  existingNoteNames.add(noteName)
   result.created++
-  if (batch.move && read.editable && source.remove) {
-    await source.remove(batch.sourceVaultId, summary.id)
-    result.moved++
-  }
+  await trashMovedOriginal(batch, summary.id, read.editable)
 }
 
 /** Transfers each login on its own; one that fails is counted and the rest go on. */
@@ -233,7 +297,7 @@ async function targetNoteNames(
     ? await target.allItems(targetVaultId)
     : null
   return new Set(
-    (targetContents?.notes ?? []).map((note) => note.name.trim().toLowerCase()),
+    (targetContents?.notes ?? []).map((note) => normalizedName(note.name)),
   )
 }
 
@@ -284,6 +348,12 @@ export async function batchTransferVault(
     )
   }
 
+  // Another device may have changed either vault since the last sync, and a `skip` run compares
+  // against the target. A refresh that fails leaves the run to the items as last synced.
+  await Promise.allSettled([
+    source.refresh?.(sourceVaultId),
+    target.refresh?.(targetVaultId),
+  ])
   const sourceContents = await source.allItems(sourceVaultId)
   const sourceFolders = sourceContents.groups?.folders ?? []
   const matchingFolderIds = selectedFolderIds(
@@ -307,7 +377,14 @@ export async function batchTransferVault(
       sourceFolders,
       target.folders ? await target.folders(targetVaultId) : [],
     ),
-    result: { created: 0, updated: 0, skipped: 0, moved: 0, failed: 0 },
+    result: {
+      created: 0,
+      updated: 0,
+      skipped: 0,
+      moved: 0,
+      kept: 0,
+      failed: 0,
+    },
     runId: crypto.randomUUID(),
   }
   // Read before any item is transferred: a read that fails afterwards would report the whole

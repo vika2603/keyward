@@ -404,6 +404,8 @@ export interface VaultProvider {
   passwordHistory?(vaultId: string, loginId: string): Promise<PastPassword[]>
   /** Every login and note of a vault; only providers that can list a whole vault have it. */
   allItems?(vaultId: string): Promise<VaultContents>
+  /** Brings the vault's stored items up to date with the server; only providers that store them have it. */
+  refresh?(vaultId: string): Promise<void>
   /** Secure notes whose name contains every word of the query; only providers with notes have these. */
   searchNotes?(vaultId: string, query: string): Promise<NoteSummary[]>
   note?(vaultId: string, noteId: string): Promise<NoteDetails>

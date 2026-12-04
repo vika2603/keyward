@@ -316,6 +316,7 @@ describe("batchTransferVault", () => {
       updated: 0,
       skipped: 0,
       moved: 3,
+      kept: 0,
       failed: 0,
     })
     expect(dst.calls.createFolder).toHaveBeenCalledTimes(1)
@@ -400,6 +401,7 @@ describe("batchTransferVault", () => {
       updated: 1,
       skipped: 0,
       moved: 0,
+      kept: 0,
       failed: 0,
     })
     expect(dst.calls.update).toHaveBeenCalledWith(
@@ -479,10 +481,156 @@ describe("batchTransferVault", () => {
       updated: 0,
       skipped: 0,
       moved: 1,
+      kept: 0,
       failed: 1,
     })
     expect(src.calls.remove).toHaveBeenCalledOnce()
     expect(src.calls.remove).toHaveBeenCalledWith(sourceInfo.id, "l-1")
+  })
+})
+
+/** A login of `title` whose user name, site and password may be left out, as in a vault's own list. */
+function loginFixture(
+  id: string,
+  title: string,
+  options: { username?: string; site?: string; password?: string } = {},
+): ItemFixture {
+  const username = options.username ?? ""
+  const uris = options.site ? [options.site] : []
+  return {
+    summary: {
+      id,
+      title,
+      username,
+      host: options.site ? new URL(options.site).hostname : undefined,
+    },
+    details: {
+      username,
+      name: title,
+      uris,
+      hasCode: false,
+      secretsWithheld: false,
+      editable: true,
+    },
+    editable: {
+      name: title,
+      username,
+      password: options.password ?? "pw",
+      uris: uris.map((uri) => ({ uri, match: null })),
+      notes: "",
+      totp: "",
+      customFields: [],
+    },
+  }
+}
+
+describe("a batch run against what the target already holds", () => {
+  const runSkip = (providers: Providers, move = false) =>
+    batchTransferVault(providers, {
+      sourceVaultId: sourceInfo.id,
+      targetVaultId: targetInfo.id,
+      folderId: "all",
+      includeSubfolders: false,
+      conflict: "skip",
+      move,
+    })
+
+  it("skips a login without a site or a user name that the target holds with the same password", async () => {
+    const src = makeBitwardenVault({
+      info: sourceInfo,
+      logins: [
+        loginFixture("router", "Router", { username: "admin" }),
+        loginFixture("door", "Door code", { site: "https://door.example" }),
+        loginFixture("alarm", "Alarm", { password: "new-code" }),
+      ],
+    })
+    const dst = makeBitwardenVault({
+      info: targetInfo,
+      logins: [
+        loginFixture("t-router", "router", { username: "admin" }),
+        loginFixture("t-door", "Door code", { site: "https://door.example" }),
+        loginFixture("t-alarm", "Alarm", { password: "old-code" }),
+      ],
+    })
+
+    const result = await runSkip(new Providers([src.provider, dst.provider]))
+
+    expect(result).toMatchObject({ created: 1, skipped: 2, failed: 0 })
+    expect(dst.calls.save).toHaveBeenCalledOnce()
+    expect(dst.calls.save).toHaveBeenCalledWith(
+      targetInfo.id,
+      expect.objectContaining({ password: "new-code" }),
+      expect.any(String),
+    )
+  })
+
+  it("brings the target up to date first, so a login stored there elsewhere is skipped", async () => {
+    const src = makeBitwardenVault({
+      info: sourceInfo,
+      logins: [
+        loginFixture("github", "GitHub", {
+          username: "alice",
+          site: "https://github.com",
+        }),
+      ],
+    })
+    const storedElsewhere = new Map<string, ExistingLogin>()
+    const dst = makeBitwardenVault({
+      info: targetInfo,
+      existingByUrl: storedElsewhere,
+    })
+    dst.provider.refresh = async () => {
+      storedElsewhere.set("github.com:alice", {
+        loginId: "t-github",
+        samePassword: true,
+      })
+    }
+
+    const result = await runSkip(new Providers([src.provider, dst.provider]))
+
+    expect(result).toMatchObject({ created: 0, skipped: 1 })
+    expect(dst.calls.save).not.toHaveBeenCalled()
+  })
+
+  it("runs on the items as last synced when the refresh fails", async () => {
+    const src = makeBitwardenVault({
+      info: sourceInfo,
+      logins: [loginFixture("router", "Router", { username: "admin" })],
+    })
+    const dst = makeBitwardenVault({ info: targetInfo })
+    dst.provider.refresh = async () => {
+      throw new Error("The server did not answer")
+    }
+
+    const result = await runSkip(new Providers([src.provider, dst.provider]))
+
+    expect(result).toMatchObject({ created: 1, failed: 0 })
+  })
+
+  it("counts a moved login whose original stays out of the trash as kept, not failed", async () => {
+    const src = makeBitwardenVault({
+      info: sourceInfo,
+      logins: [
+        loginFixture("router", "Router", { username: "admin" }),
+        loginFixture("door", "Door code", { site: "https://door.example" }),
+      ],
+    })
+    src.calls.remove.mockRejectedValueOnce(new Error("Internal error"))
+    const dst = makeBitwardenVault({ info: targetInfo })
+
+    const result = await runSkip(
+      new Providers([src.provider, dst.provider]),
+      true,
+    )
+
+    expect(result).toEqual({
+      created: 2,
+      updated: 0,
+      skipped: 0,
+      moved: 1,
+      kept: 1,
+      failed: 0,
+    })
   })
 })
 

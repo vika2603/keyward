@@ -1,11 +1,23 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { Toaster } from "@/components/ui/toast"
 import type { AccountSummary } from "@/lib/providers/bitwarden/bitwarden-provider"
 import { encryptVaultBackup } from "@/lib/vault-backup"
 import { VaultToolsSection } from "./vault-tools"
+
+/** What a batch migration answers. */
+const background = vi.hoisted(() => ({ batchResult: {} as unknown }))
+
+vi.mock("@/background/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/background/api")>()),
+  callBackground: async (type: string) => {
+    if (type === "options.batchTransfer") return background.batchResult
+    if (type === "options.vaultFolders") return []
+    return null
+  },
+}))
 
 const ACCOUNT: AccountSummary = {
   id: "alice",
@@ -44,6 +56,40 @@ async function verifyBackup(content: string, passphrase: string) {
   await expect.poll(() => submit.hasAttribute("disabled")).toBe(false)
   fireEvent.click(submit)
 }
+
+const SECOND_ACCOUNT: AccountSummary = {
+  ...ACCOUNT,
+  id: "bob",
+  vaultId: "bitwarden:bob",
+  email: "bob@example.com",
+  label: "bob@example.com",
+  labelLines: ["bob@example.com"],
+}
+
+/** Runs a batch migration, moving the originals when `move`, and gives the toast it ends with. */
+async function migrate(move: boolean): Promise<Element> {
+  render(
+    <Toaster>
+      <VaultToolsSection accounts={[ACCOUNT, SECOND_ACCOUNT]} />
+    </Toaster>,
+  )
+  fireEvent.click(screen.getByRole("button", { name: "Migrate" }))
+  await screen.findByRole("dialog")
+  const moveSwitch = screen.getByRole("switch", { name: "Move" })
+  if (move) fireEvent.click(screen.getByText("Move"))
+  await expect
+    .poll(() => moveSwitch.getAttribute("aria-checked"))
+    .toBe(String(move))
+  fireEvent.click(screen.getByRole("button", { name: "Start migration" }))
+  const toast = (await screen.findByText(/^Done:/)).closest(
+    '[data-slot="toast"]',
+  )
+  if (!toast) throw new Error("The result is not a toast")
+  return toast
+}
+
+const marksFailure = (toast: Element) =>
+  toast.querySelector(".lucide-octagon-x") !== null
 
 beforeEach(() => fakeBrowser.reset())
 afterEach(cleanup)
@@ -95,5 +141,55 @@ describe("vault tools", () => {
     fireEvent.change(confirmation, { target: { value: "long enough" } })
     expect(passphrase.getAttribute("aria-invalid")).toBeNull()
     expect(confirmation.getAttribute("aria-invalid")).toBeNull()
+  })
+
+  it("marks a migration with a failed item as failed", async () => {
+    background.batchResult = {
+      created: 2,
+      updated: 0,
+      skipped: 0,
+      moved: 0,
+      kept: 0,
+      failed: 1,
+    }
+
+    const toast = await migrate(false)
+
+    expect(toast.textContent).toContain(
+      "Done: 2 created, 0 updated, 0 skipped, 1 failed.",
+    )
+    expect(marksFailure(toast)).toBe(true)
+  })
+
+  it("says how many originals a move deleted and kept, and marks a kept one as failed", async () => {
+    background.batchResult = {
+      created: 2,
+      updated: 0,
+      skipped: 0,
+      moved: 1,
+      kept: 1,
+      failed: 0,
+    }
+
+    const toast = await migrate(true)
+
+    expect(toast.textContent).toContain(
+      "Done: 2 created, 0 updated, 0 skipped, 0 failed; 1 originals deleted, 1 not deleted.",
+    )
+    expect(marksFailure(toast)).toBe(true)
+  })
+
+  it("marks a migration where every item went through as done", async () => {
+    background.batchResult = {
+      created: 2,
+      updated: 0,
+      skipped: 1,
+      moved: 0,
+      failed: 0,
+    }
+
+    const toast = await migrate(false)
+
+    expect(marksFailure(toast)).toBe(false)
   })
 })
