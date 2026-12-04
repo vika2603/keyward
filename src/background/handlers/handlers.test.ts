@@ -368,6 +368,66 @@ describe("request checks", () => {
     ).toEqual(["new", "old", "old"])
   })
 
+  describe("setting up a login's code", () => {
+    function setUpCode(uris: string[], key: string) {
+      const { providers, calls } = fakeProviders([
+        {
+          info: appleVault,
+          details: {
+            username: "alice",
+            uris,
+            hasCode: false,
+            secretsWithheld: false,
+            editable: false,
+          },
+        },
+      ])
+      const result = request(
+        "popup.setUpLoginCode",
+        { vaultId: appleVault.id, loginId: "item-1", key },
+        popup,
+        providers,
+      )
+      return { result, calls }
+    }
+
+    it("refuses a login without a web address", async () => {
+      const { result, calls } = setUpCode(["ssh://bastion"], "JBSWY3DPEHPK3PXP")
+      await expect(result).rejects.toMatchObject({ code: "invalidSite" })
+      expect(calls.setUpCode).not.toHaveBeenCalled()
+    })
+
+    it("refuses a key it cannot read", async () => {
+      const { result, calls } = setUpCode(
+        ["https://example.com/login"],
+        "steam://JBSWY3DPEHPK3PXP",
+      )
+      await expect(result).rejects.toMatchObject({ code: "invalidCodeKey" })
+      expect(calls.setUpCode).not.toHaveBeenCalled()
+    })
+
+    it("hands the vault the key as an otpauth address named after the site and the user", async () => {
+      const { result, calls } = setUpCode(
+        ["ssh://bastion", "https://accounts.example.com/login"],
+        "JBSWY3DPEHPK3PXP",
+      )
+      await expect(result).resolves.toBeNull()
+      expect(calls.setUpCode).toHaveBeenCalledOnce()
+      const [vaultId, loginId, site, keyUri] =
+        calls.setUpCode.mock.calls[0] ?? []
+      expect([vaultId, loginId, String(site)]).toEqual([
+        appleVault.id,
+        "item-1",
+        "https://accounts.example.com/login",
+      ])
+      const address = new URL(String(keyUri))
+      expect(address.protocol).toBe("otpauth:")
+      expect(address.searchParams.get("issuer")).toBe("accounts.example.com")
+      expect(address.searchParams.get("secret")).toBe("JBSWY3DPEHPK3PXP")
+      expect(decodeURIComponent(address.pathname)).toMatch(/:alice$/)
+    })
+  })
+
   it("does not give a login's password to another when it has none", async () => {
     const { providers, calls } = fakeProviders([
       {

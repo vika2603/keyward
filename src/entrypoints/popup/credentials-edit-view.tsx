@@ -10,6 +10,7 @@ import { confirmsWithSystem } from "@/components/keyward/vault-traits"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
+import { useAction } from "@/hooks/use-action"
 import { generatePassword } from "@/lib/generator"
 import { t } from "@/lib/i18n"
 import {
@@ -42,7 +43,7 @@ export function CredentialsEditView({
   const [password, setPassword] = useState("")
   const [revealed, setRevealed] = useState(false)
   const [codeKey, setCodeKey] = useState("")
-  const [saving, setSaving] = useState(false)
+  const { busy: saving, run } = useAction()
   const site = login.host ?? ""
   const apple = vault.kind === "apple"
 
@@ -64,8 +65,8 @@ export function CredentialsEditView({
   const hasChange = password !== "" || typedKey !== ""
 
   /** Changes the username and password, then hands the key on; each step reports its own result. */
-  const save = async () => {
-    if (!hasChange || saving) return
+  const save = () => {
+    if (!hasChange) return
     if (renamed && !password) {
       notifyError(
         new VaultError(
@@ -75,43 +76,43 @@ export function CredentialsEditView({
       )
       return
     }
-    setSaving(true)
-    let current = login
-    try {
-      if (password) {
-        const result = await callBackground("popup.updatePassword", {
-          vaultId: vault.id,
-          loginId: login.id,
-          password,
-          ...(renamed ? { username: typedUsername } : {}),
-        })
-        current = {
-          ...login,
-          id: result?.loginId ?? login.id,
-          username: renamed ? typedUsername : login.username,
+    void run(async () => {
+      let current = login
+      try {
+        if (password) {
+          const result = await callBackground("popup.updatePassword", {
+            vaultId: vault.id,
+            loginId: login.id,
+            password,
+            ...(renamed ? { username: typedUsername } : {}),
+          })
+          current = {
+            ...login,
+            id: result?.loginId ?? login.id,
+            username: renamed ? typedUsername : login.username,
+          }
+          notify(
+            renamed
+              ? t("popup.detail.loginUpdated")
+              : t("popup.detail.passwordUpdated"),
+            "success",
+          )
         }
-        notify(
-          renamed
-            ? t("popup.detail.loginUpdated")
-            : t("popup.detail.passwordUpdated"),
-          "success",
-        )
-      }
-      if (typedKey) {
-        await callBackground("popup.setUpLoginCode", {
-          vaultId: vault.id,
-          loginId: current.id,
-          key: typedKey,
-        })
-        notify(t("popup.codeSetup.appleOpened"))
+        if (typedKey) {
+          await callBackground("popup.setUpLoginCode", {
+            vaultId: vault.id,
+            loginId: current.id,
+            key: typedKey,
+          })
+          notify(t("popup.codeSetup.appleOpened"))
+        }
+      } catch (error) {
+        // A step that went through already changed the login; the view goes on from it.
+        if (current !== login) onDone(current)
+        throw error
       }
       onDone(current)
-    } catch (error) {
-      notifyError(error)
-      // A step that went through already changed the login; the view goes on from it.
-      if (current !== login) onDone(current)
-      else setSaving(false)
-    }
+    })
   }
 
   return (
@@ -119,7 +120,7 @@ export function CredentialsEditView({
       className="flex min-h-0 flex-1 flex-col"
       onSubmit={(event) => {
         event.preventDefault()
-        void save()
+        save()
       }}
     >
       <BackHeader title={t("popup.edit.title")} onBack={onCancel} />
