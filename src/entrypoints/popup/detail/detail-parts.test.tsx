@@ -95,6 +95,8 @@ describe("details view parts", () => {
 
     await waitFor(() => expect(star.getAttribute("aria-busy")).toBe("true"))
     expect(star.getAttribute("aria-pressed")).toBe("true")
+    // A browser drops the focus of a button that turns disabled, which the test DOM does not.
+    expect(star.matches(":disabled")).toBe(false)
     expect(document.activeElement).toBe(star)
     await finishRequest()
     expect(document.activeElement).toBe(star)
@@ -117,6 +119,7 @@ describe("details view parts", () => {
     fireEvent.click(restore)
 
     await waitFor(() => expect(restore.getAttribute("aria-busy")).toBe("true"))
+    expect(restore.matches(":disabled")).toBe(false)
     expect(document.activeElement).toBe(restore)
     expect(purge.getAttribute("aria-busy")).toBeNull()
     expect(purge).toHaveProperty("disabled", true)

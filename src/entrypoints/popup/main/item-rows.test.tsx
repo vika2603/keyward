@@ -180,6 +180,8 @@ describe("popup list rows", () => {
     fireEvent.click(restore)
 
     await waitFor(() => expect(restore.getAttribute("aria-busy")).toBe("true"))
+    // A browser drops the focus of a button that turns disabled, which the test DOM does not.
+    expect(restore.matches(":disabled")).toBe(false)
     expect(document.activeElement).toBe(restore)
     await finish()
     expect(onChanged).toHaveBeenCalledOnce()
@@ -198,6 +200,7 @@ describe("popup list rows", () => {
     await waitFor(() =>
       expect(last.purge.getAttribute("aria-busy")).toBe("true"),
     )
+    expect(last.purge.matches(":disabled")).toBe(false)
     expect(document.activeElement).toBe(last.purge)
     await finish()
     expect(document.activeElement).toBe(first.open)
