@@ -1,6 +1,7 @@
 import type { ErrorCode } from "@/lib/error-codes"
 import { type MessageKey, t } from "@/lib/i18n"
 import { RequestError } from "@/lib/messaging"
+import { VaultError } from "@/lib/providers/types"
 
 /** Codes that mean the user replaced or closed the action; they need no message. */
 type SilentCode = "cancelled" | "overlay.closed"
@@ -74,18 +75,24 @@ function isMessagedCode(code: string): code is MessagedCode {
 
 /** A message for the user, or null when the error needs none. */
 export function errorMessage(error: unknown): string | null {
-  if (error instanceof RequestError) {
-    if (SILENT_CODES.has(error.code)) return null
-    if (isMessagedCode(error.code)) return t(MESSAGES[error.code])
-    if (error.code === "bitwarden.api")
-      return t("error.bitwarden.api", { message: error.message })
-  }
+  const code = errorCodeOf(error)
   const text = error instanceof Error ? error.message : String(error)
+  if (code === null) return t("error.other", { message: text })
+  if (SILENT_CODES.has(code)) return null
+  if (isMessagedCode(code)) return t(MESSAGES[code])
+  if (code === "bitwarden.api")
+    return t("error.bitwarden.api", { message: text })
   return t("error.other", { message: text })
 }
 
+/**
+ * The code of an error from the background or of a VaultError thrown in the view; null for any
+ * other error.
+ */
 export function errorCodeOf(error: unknown): string | null {
-  return error instanceof RequestError ? error.code : null
+  const carriesCode =
+    error instanceof RequestError || error instanceof VaultError
+  return carriesCode ? error.code : null
 }
 
 /**
