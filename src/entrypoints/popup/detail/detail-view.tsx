@@ -379,9 +379,7 @@ export function DetailView({
                     />
                   }
                 >
-                  <span className="break-words whitespace-pre-wrap">
-                    {details.notes}
-                  </span>
+                  <span className="whitespace-pre-wrap">{details.notes}</span>
                 </DetailRow>
               </Section>
             )}

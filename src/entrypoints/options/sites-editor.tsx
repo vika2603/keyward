@@ -114,7 +114,7 @@ export function SitesEditor({
               key={site}
               className="inline-flex max-w-full items-center gap-1 rounded-md border border-border/80 bg-background py-0.5 pr-1 pl-2 text-xs font-medium shadow-2xs"
             >
-              <span className="inline-flex min-w-0 items-center gap-1.5 break-all">
+              <span className="inline-flex min-w-0 items-center gap-1.5 [overflow-wrap:anywhere]">
                 <DomainChipContent entry={site} />
                 {noteOf?.(site) && (
                   <span className="text-xs font-normal text-muted-foreground">

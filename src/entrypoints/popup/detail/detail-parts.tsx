@@ -114,7 +114,7 @@ export function DetailRow({
         {label && (
           <span className="text-xs text-muted-foreground">{label}</span>
         )}
-        <div ref={valueRef} className="text-sm break-all">
+        <div ref={valueRef} className="text-sm [overflow-wrap:anywhere]">
           {children}
         </div>
       </div>

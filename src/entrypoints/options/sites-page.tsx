@@ -31,7 +31,7 @@ import { behaviorChips, type VaultNames } from "./site-rule-names"
 
 function SiteChip({ site }: { site: string }) {
   return (
-    <span className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-border/70 bg-muted/40 px-2 py-0.5 text-xs font-medium break-all">
+    <span className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-border/70 bg-muted/40 px-2 py-0.5 text-xs font-medium [overflow-wrap:anywhere]">
       <DomainChipContent entry={site} />
     </span>
   )

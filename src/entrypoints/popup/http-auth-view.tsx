@@ -7,6 +7,7 @@ import {
   type VaultView,
 } from "@/background/api"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
+import { BreakAfterDots } from "@/components/keyward/break-after-dots"
 import { FormField } from "@/components/keyward/form-field"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { SecretInput } from "@/components/keyward/secret-input"
@@ -120,8 +121,10 @@ export function HttpAuthView({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex flex-col gap-2 px-5 pt-6 pb-4">
-        <h1 className="text-base leading-6 font-semibold tracking-tight break-all">
-          {t("popup.httpAuth.title", { host: challenge.host })}
+        <h1 className="text-base leading-6 font-semibold tracking-tight [overflow-wrap:anywhere]">
+          <BreakAfterDots
+            text={t("popup.httpAuth.title", { host: challenge.host })}
+          />
         </h1>
         {!challenge.encrypted && (
           <p className="flex items-start gap-2 text-xs text-muted-foreground">

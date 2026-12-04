@@ -1,5 +1,6 @@
 import { RegexIcon } from "lucide-react"
 import type { ComponentProps } from "react"
+import { BreakAfterDots } from "@/components/keyward/break-after-dots"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { Input } from "@/components/ui/input"
 import { Toggle } from "@/components/ui/toggle"
@@ -58,7 +59,9 @@ export function DomainChipContent({ entry }: { entry: string }) {
   if (normalizeGlobHost(entry) !== null) {
     return (
       <>
-        <span className="font-mono text-xs">{entry}</span>
+        <span className="font-mono text-xs">
+          <BreakAfterDots text={entry} />
+        </span>
         <span className="rounded bg-muted px-1 py-px text-xs font-medium text-foreground/70">
           {t("options.sites.rules.globBadge")}
         </span>
@@ -72,7 +75,9 @@ export function DomainChipContent({ entry }: { entry: string }) {
         text={entry}
         className="size-3.5 rounded-xs text-[9px]"
       />
-      <span>{entry}</span>
+      <span>
+        <BreakAfterDots text={entry} />
+      </span>
     </>
   )
 }

@@ -7,6 +7,7 @@ import {
 import { useEffect, useState } from "react"
 import { callBackground, PASSKEY_PORT } from "@/background/api"
 import { BrandIcon, providerName } from "@/components/keyward/brand-icon"
+import { BreakAfterDots } from "@/components/keyward/break-after-dots"
 import { notifyError } from "@/components/keyward/notify"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { Button } from "@/components/ui/button"
@@ -99,10 +100,14 @@ export function PasskeyView({
       <header className="flex flex-col gap-1.5 px-5 pt-6 pb-4">
         <div className="flex items-center gap-2">
           <FingerprintPatternIcon className="size-4 shrink-0 text-muted-foreground" />
-          <h1 className="text-base leading-6 font-semibold tracking-tight break-all">
-            {isCreate
-              ? t("popup.passkey.createTitle", { host: prompt.rpId })
-              : t("popup.passkey.getTitle", { host: prompt.rpId })}
+          <h1 className="text-base leading-6 font-semibold tracking-tight [overflow-wrap:anywhere]">
+            <BreakAfterDots
+              text={
+                isCreate
+                  ? t("popup.passkey.createTitle", { host: prompt.rpId })
+                  : t("popup.passkey.getTitle", { host: prompt.rpId })
+              }
+            />
           </h1>
         </div>
         <p className="text-sm text-muted-foreground">{subtitle}</p>

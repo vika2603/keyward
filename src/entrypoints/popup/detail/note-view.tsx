@@ -134,9 +134,7 @@ export function NoteView({
                     />
                   }
                 >
-                  <span className="break-words whitespace-pre-wrap">
-                    {text}
-                  </span>
+                  <span className="whitespace-pre-wrap">{text}</span>
                 </DetailRow>
               </Section>
             )}
