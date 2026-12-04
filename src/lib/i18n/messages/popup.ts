@@ -118,6 +118,8 @@ export const en = {
   "popup.main.filter.collection": "Collection",
   "popup.main.filter.allCollections": "All collections",
   "popup.main.noResults": "Nothing matches “{query}”",
+  "popup.main.oneResult": "Found 1 item.",
+  "popup.main.resultCount": "Found {count} items.",
   "popup.main.appleSearchHint":
     "Passwords can only be searched by website address, such as github.com.",
   "popup.detail.edit": "Edit",
@@ -458,6 +460,8 @@ export const zhCN: Record<keyof typeof en, string> = {
   "popup.main.filter.collection": "集合",
   "popup.main.filter.allCollections": "全部集合",
   "popup.main.noResults": "没有与「{query}」匹配的条目",
+  "popup.main.oneResult": "找到 1 个条目。",
+  "popup.main.resultCount": "找到 {count} 个条目。",
   "popup.main.appleSearchHint": "Passwords 只能按网址搜索，例如 github.com。",
   "popup.detail.edit": "编辑",
   "popup.detail.favorite": "加入收藏",

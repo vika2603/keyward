@@ -38,6 +38,7 @@ import {
   GroupFilterContext,
 } from "./group-filter"
 import { ArchivedRow, LoginRow, NoteRow, TrashedRow } from "./item-rows"
+import { useResultAnnouncement } from "./use-result-announcement"
 
 type ItemKind = "all" | "favorites" | "logins" | "notes" | "archive" | "trash"
 /** What the list shows: the site's items, or every item of a kind. */
@@ -470,6 +471,7 @@ export function ItemBrowser({
         : rowsOf(vaults, filter, foldedVaults, filtersShown ?? []),
     [vaults, filter, foldedVaults, siteItemCount, filtersShown],
   )
+  useResultAnnouncement(search, itemCount)
   // One account's list has no heading of its own, so its group filter sits in the list's header.
   // The site's few logins need none.
   const onlyVault =

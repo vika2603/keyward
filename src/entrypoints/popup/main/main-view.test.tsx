@@ -5,11 +5,14 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react"
 import { useState } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import type { VaultView } from "@/background/api"
+import { Announcer } from "@/components/keyward/announcer"
+import { isRecord } from "@/lib/guards"
 import type { View } from "../views"
 import { type ListPlace, newListPlace } from "./list-place"
 import { MainView } from "./main-view"
@@ -159,6 +162,42 @@ describe("popup main view", () => {
       name: "Show or hide",
     })
     expect(chevrons.map((chevron) => chevron.tabIndex)).toEqual([-1, -1])
+  })
+
+  it("tells a screen reader how many items a search found once it settles", async () => {
+    const personal = vault("bw", "Personal", "ready", "Intranet", "Router")
+    answerWith([personal])
+    const answerPage = background.answer
+    background.answer = (type, payload) => {
+      if (type !== "popup.search") return answerPage(type, payload)
+      const query =
+        isRecord(payload) && typeof payload.query === "string"
+          ? payload.query
+          : ""
+      const logins = personal.logins.filter((login) =>
+        login.title.toLowerCase().includes(query),
+      )
+      return [{ ...personal, logins }]
+    }
+    render(
+      <>
+        <Popup place={newListPlace()} />
+        <Announcer />
+      </>,
+    )
+    const search = await screen.findByRole("searchbox", { name: "Search" })
+    const region = screen.getByRole("status")
+
+    fireEvent.change(search, { target: { value: "r" } })
+    await within(region).findByText("Found 2 items.", {}, { timeout: 2000 })
+    fireEvent.change(search, { target: { value: "ro" } })
+    await within(region).findByText("Found 1 item.", {}, { timeout: 2000 })
+    fireEvent.change(search, { target: { value: "rz" } })
+    await within(region).findByText(
+      "Nothing matches “rz”",
+      {},
+      { timeout: 2000 },
+    )
   })
 
   it("offers Add once a vault is unlocked", async () => {

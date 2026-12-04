@@ -13,6 +13,7 @@ import type { View } from "../views"
 import { ItemBrowser, type ItemFilter } from "./all-items"
 import { type AccountFilters, GroupFilterContext } from "./group-filter"
 import type { MainListsState } from "./use-main-lists"
+import { useResultAnnouncement } from "./use-result-announcement"
 import { VaultGroup } from "./vault-group"
 
 /** A centred message in the list area, with the actions that follow from it below. */
@@ -120,6 +121,16 @@ export function ListArea({
     }),
     [groupFilters, filterable, onGroupFiltersChange, lists.load],
   )
+  // Whole vaults count their results in the item browser.
+  const listedCount =
+    lists.listReady && !lists.browsable
+      ? lists.listed.reduce(
+          (sum, vault) =>
+            sum + vault.logins.length + (vault.notes?.length ?? 0),
+          0,
+        )
+      : null
+  useResultAnnouncement(lists.search, listedCount)
 
   if (!lists.listReady)
     return lists.failed ? null : (
