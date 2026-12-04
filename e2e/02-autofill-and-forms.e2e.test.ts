@@ -426,6 +426,9 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       .filter({ hasText: "kbd@example.test" })
     await kbdRow.waitFor({ state: "visible", timeout: 10_000 })
     await page.keyboard.press("ArrowDown")
+    await expect
+      .poll(() => kbdRow.evaluate((row) => row === document.activeElement))
+      .toBe(true)
     await clickOverlay(menuFrame, kbdRow, (row) => row.press("Enter"))
 
     await expect
