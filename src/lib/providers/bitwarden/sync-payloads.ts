@@ -68,7 +68,10 @@ async function inTransaction<T>(
   })
 }
 
-/** Payloads whose database write failed; each is newer than the database's record. */
+/**
+ * Payloads newer than the database's record: ones whose write is put off, and ones whose write
+ * failed.
+ */
 const unstored = new Map<string, SyncPayload>()
 
 export async function loadPayload(
@@ -96,6 +99,17 @@ export async function savePayload(
   } catch {
     unstored.set(accountId, payload)
   }
+}
+
+/** Keeps a payload in memory, read before the database's record, until `storeHeldPayload`. */
+export function holdPayload(accountId: string, payload: SyncPayload): void {
+  unstored.set(accountId, payload)
+}
+
+/** Writes the payload held for the account, if there is one, to the database. */
+export async function storeHeldPayload(accountId: string): Promise<void> {
+  const held = unstored.get(accountId)
+  if (held) await savePayload(accountId, held)
 }
 
 /**

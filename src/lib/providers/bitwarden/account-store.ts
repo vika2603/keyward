@@ -2,7 +2,14 @@ import { isOptionalString, isRecord } from "@/lib/guards"
 import { serialQueue } from "@/lib/serial-queue"
 import type { KdfConfig } from "./crypto"
 import type { CustomEndpoints } from "./server"
-import { loadPayload, removePayload, savePayload } from "./sync-payloads"
+import {
+  holdPayload,
+  loadPayload,
+  removePayload,
+  type SyncPayload,
+  savePayload,
+  storeHeldPayload,
+} from "./sync-payloads"
 
 /**
  * A signed-in account. Persisted in storage.local, which is not encrypted, so it holds nothing
@@ -242,10 +249,53 @@ function revisionDateOf(value: unknown): number | null {
  */
 const syncChange = serialQueue()
 
+/** A one-item change is written this long after the last one, so a run of changes writes once. */
+const CHANGE_WRITE_DELAY_MS = 1000
+
+/**
+ * The state naming each account's changed data while its write is put off; sync-payloads holds
+ * the data. Both are written together, the data first, so a stored state never names data that is
+ * not stored. Losing both, as when the worker stops first, leaves the earlier sync, whose revision
+ * makes the next check against the server download again.
+ */
+const pendingStates = new Map<
+  string,
+  Pick<SyncState, "version" | "revisionDate">
+>()
+const pendingWrites = new Map<string, ReturnType<typeof setTimeout>>()
+
+function dropPending(accountId: string): void {
+  clearTimeout(pendingWrites.get(accountId))
+  pendingWrites.delete(accountId)
+  pendingStates.delete(accountId)
+}
+
+async function writePending(accountId: string): Promise<void> {
+  const state = pendingStates.get(accountId)
+  if (!state) return
+  await storeHeldPayload(accountId)
+  await browser.storage.local.set({ [syncStateKey(accountId)]: state })
+  dropPending(accountId)
+}
+
+function putOffWrite(
+  accountId: string,
+  payload: SyncPayload,
+  revisionDate: number | null,
+): void {
+  holdPayload(accountId, payload)
+  pendingStates.set(accountId, { version: payload.version, revisionDate })
+  clearTimeout(pendingWrites.get(accountId))
+  const write = () =>
+    void syncChange(() => writePending(accountId)).catch(() => {})
+  pendingWrites.set(accountId, setTimeout(write, CHANGE_WRITE_DELAY_MS))
+}
+
 async function writeSync(
   accountId: string,
   sync: StoredSync,
 ): Promise<SyncState> {
+  dropPending(accountId)
   const version = crypto.randomUUID()
   const revisionDate = sync.revisionDate ?? null
   // The state goes last: until it names the new copy, readers keep to the old state.
@@ -274,7 +324,7 @@ async function readState(accountId: string): Promise<SyncState | null> {
     await browser.storage.local.remove(legacySyncKey(accountId))
     return state
   }
-  const state = stored[syncStateKey(accountId)]
+  const state = pendingStates.get(accountId) ?? stored[syncStateKey(accountId)]
   if (!isRecord(state) || typeof state.version !== "string") return null
   if (typeof syncedAt !== "number") return null
   return {
@@ -314,7 +364,8 @@ export function saveSync(
  * Changes the stored sync's data without a sync: its sync time and server revision stay, so the
  * next check against the server still fetches whatever else changed there. `change` returns null
  * when it cannot apply, and so does this when there is no stored sync. The result tells the
- * version changed from and the one written.
+ * version changed from and the one written. The changed data is read from memory at once and
+ * written a moment after the last change, unless a sync or a removal comes first.
  */
 export function updateSync<Changed extends { data: Record<string, unknown> }>(
   accountId: string,
@@ -328,10 +379,7 @@ export function updateSync<Changed extends { data: Record<string, unknown> }>(
     const changed = change(payload.data)
     if (!changed) return null
     const version = crypto.randomUUID()
-    await savePayload(accountId, { version, data: changed.data })
-    await browser.storage.local.set({
-      [syncStateKey(accountId)]: { version, revisionDate: state.revisionDate },
-    })
+    putOffWrite(accountId, { version, data: changed.data }, state.revisionDate)
     return { ...changed, previousVersion: state.version, version }
   })
 }
@@ -345,6 +393,7 @@ export function markSynced(accountId: string, syncedAt: number): Promise<void> {
 
 function removeSync(accountId: string): Promise<void> {
   return syncChange(async () => {
+    dropPending(accountId)
     await browser.storage.local.remove([
       legacySyncKey(accountId),
       syncStateKey(accountId),
