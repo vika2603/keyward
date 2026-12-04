@@ -12,20 +12,24 @@ import {
   SETTLE_DELAY_MS,
 } from "./history"
 import { HttpAuth } from "./http-auth"
+import { PasskeyPrompt } from "./passkey-prompt"
 import { fakeProviders, idleNamedProviders, pageModule } from "./test-support"
 
 vi.mock("./page", async () => (await import("./test-support")).pageModule)
 vi.mock("./clipboard", () => ({ copyText: vi.fn(async () => {}) }))
 
 const { providers } = fakeProviders([])
+const named = idleNamedProviders()
 const handlers = createHandlers(
   providers,
-  idleNamedProviders(),
+  named,
   new HttpAuth(
     providers,
     async () => {},
     async () => {},
   ),
+  undefined,
+  new PasskeyPrompt(named.bitwarden, async () => {}),
 )
 const popup = { kind: "popup" } as Sender
 

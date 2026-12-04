@@ -11,6 +11,7 @@ import { listHistory } from "../history"
 import { HttpAuth } from "../http-auth"
 import { MAX_PASSWORD_LENGTH } from "../limits"
 import { menuSessions, promptSessions } from "../overlays"
+import { PasskeyPrompt } from "../passkey-prompt"
 import { Providers } from "../providers"
 import {
   accountVault,
@@ -35,14 +36,17 @@ function request<Type extends keyof BackgroundApi>(
   sender: Sender,
   providers = fakeProviders([{ info: accountVault }]).providers,
 ): Promise<unknown> {
+  const named = idleNamedProviders()
   const handlers = createHandlers(
     providers,
-    idleNamedProviders(),
+    named,
     new HttpAuth(
       providers,
       async () => {},
       async () => {},
     ),
+    undefined,
+    new PasskeyPrompt(named.bitwarden, async () => {}),
   )
   return Promise.resolve().then(() =>
     handlers[type].handle(payload as never, sender),
@@ -73,6 +77,8 @@ describe("connecting Passwords", () => {
         async () => {},
         async () => {},
       ),
+      undefined,
+      new PasskeyPrompt(named.bitwarden, async () => {}),
     )
     return { handlers, setEnabled, startPairing, named }
   }
@@ -116,14 +122,17 @@ describe("connecting Passwords", () => {
 describe("the welcome page", () => {
   const handlers = () => {
     const { providers } = fakeProviders([])
+    const named = idleNamedProviders()
     return createHandlers(
       providers,
-      idleNamedProviders(),
+      named,
       new HttpAuth(
         providers,
         async () => {},
         async () => {},
       ),
+      undefined,
+      new PasskeyPrompt(named.bitwarden, async () => {}),
     )
   }
 

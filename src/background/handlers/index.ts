@@ -35,8 +35,8 @@ export function createHandlers(
   providers: Providers,
   named: NamedProviders,
   httpAuth: HttpAuth,
-  submissionGate?: SubmissionGate,
-  passkeyPrompt?: PasskeyPrompt,
+  submissionGate: SubmissionGate | undefined,
+  passkeyPrompt: PasskeyPrompt,
 ): Handlers<BackgroundApi> {
   return {
     ...popupItemHandlers(providers, named.bitwarden, {
@@ -53,6 +53,6 @@ export function createHandlers(
     ...contentHandlers(providers, submissionGate),
     ...welcomeHandlers(),
     ...httpAuthHandlers(httpAuth),
-    ...(passkeyPrompt ? passkeyHandlers(passkeyPrompt) : {}),
-  } as Handlers<BackgroundApi>
+    ...passkeyHandlers(passkeyPrompt),
+  }
 }

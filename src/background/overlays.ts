@@ -79,7 +79,7 @@ function forbidden(): VaultError {
   )
 }
 
-interface MenuSession extends OverlayBase {
+export interface MenuSession extends OverlayBase {
   kind: FieldKind
   /** Whether the field takes a new password. */
   newPassword?: boolean
