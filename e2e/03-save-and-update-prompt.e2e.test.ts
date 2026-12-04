@@ -7,14 +7,20 @@ import {
 } from "./harness"
 import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
 import { startTestSite, type TestSiteServer } from "./test-site"
+import { seedTwoVaults } from "./two-vaults"
 
 describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock-to-Save", () => {
   let extension: ExtensionHarness
   let bitwarden: MockBitwardenServer
+  let secondBitwarden: MockBitwardenServer
   let site: TestSiteServer
 
   beforeAll(async () => {
     bitwarden = await startMockBitwarden()
+    secondBitwarden = await startMockBitwarden({
+      email: "second@keyward.test",
+      userId: "user-e2e-second",
+    })
     site = await startTestSite()
     extension = await launchExtension()
   })
@@ -22,6 +28,7 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
   afterAll(async () => {
     await extension?.close()
     await bitwarden?.close()
+    await secondBitwarden?.close()
     await site?.close()
   })
 
@@ -180,6 +187,62 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
       "locked-user@example.test",
     )
     expect(bitwarden.decrypt(savedLogin.Password)).toBe("LockedSave!2026")
+    await page.close()
+  })
+
+  it("saves a login once to each of two vaults when one vault's save fails and the user saves again", async () => {
+    bitwarden.reset({ ciphers: [] })
+    secondBitwarden.reset({ ciphers: [] })
+    await seedTwoVaults(
+      extension,
+      { server: bitwarden, name: "First Vault" },
+      { server: secondBitwarden, name: "Second Vault" },
+    )
+    secondBitwarden.failNext({
+      method: "POST",
+      path: "/api/ciphers",
+      kind: "reset",
+    })
+
+    const page = await extension.context.newPage()
+    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    await page.locator("#username").fill("both@example.test")
+    await page.locator("#password").fill("BothVaults!2026")
+    await page.locator("#submit-ok").click()
+
+    const promptFrame = page.frameLocator(`iframe[src*="save-prompt.html"]`)
+    await promptFrame
+      .getByText("Save this login?")
+      .waitFor({ state: "visible", timeout: 10_000 })
+    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
+    await promptFrame.getByRole("checkbox", { name: /Second Vault/ }).click()
+    // A change of the vaults can change the prompt's height, which the click guard waits out.
+    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
+    await promptFrame.getByRole("button", { name: "Save", exact: true }).click()
+
+    await promptFrame
+      .getByText("Can't reach the server.")
+      .waitFor({ state: "visible", timeout: 10_000 })
+    expect(bitwarden.state.ciphers).toHaveLength(1)
+    expect(secondBitwarden.state.ciphers).toHaveLength(0)
+    // The vault that saved the login drops out of the prompt.
+    await expect
+      .poll(() => promptFrame.getByText("First Vault").count(), {
+        timeout: 5000,
+      })
+      .toBe(0)
+
+    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
+    await promptFrame.getByRole("button", { name: "Save", exact: true }).click()
+    await savePromptClosed(page)
+    expect(bitwarden.state.ciphers).toHaveLength(1)
+    expect(secondBitwarden.state.ciphers).toHaveLength(1)
+    expect(
+      secondBitwarden.decrypt(
+        (secondBitwarden.state.ciphers[0]?.Login as Record<string, unknown>)
+          ?.Username,
+      ),
+    ).toBe("both@example.test")
     await page.close()
   })
 

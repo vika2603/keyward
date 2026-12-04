@@ -31,6 +31,21 @@ export interface MockBitwardenState {
   passkeyOrigins: string[]
 }
 
+/**
+ * How the server fails a request: `500` answers with a server error, `reset` drops the connection
+ * without an answer, and `hang` never answers until the test resets or closes the server.
+ */
+export type MockFailureKind = "500" | "reset" | "hang"
+
+/** A request the server fails instead of handling it. */
+export interface MockFailure {
+  /** The HTTP method, such as `POST`. */
+  method: string
+  /** The request's path, such as `/api/ciphers`. */
+  path: string
+  kind: MockFailureKind
+}
+
 /** A passkey the account set up for signing in and unlocking, as the test made it. */
 export interface MockSignInPasskey {
   /** The credential ID in base64url, as the browser's `credential.id`. */
@@ -62,6 +77,11 @@ export interface MockBitwardenServer {
    * `reset`.
    */
   requireSecurityKey: () => void
+  /**
+   * Fails the next request with the failure's method and path instead of handling it; each call
+   * fails one more such request. Cleared by `reset`, which also ends the requests left hanging.
+   */
+  failNext: (failure: MockFailure) => void
   state: MockBitwardenState
   reset: (seed?: {
     ciphers?: Record<string, unknown>[]
@@ -273,6 +293,8 @@ export async function startMockBitwarden(options?: {
   }
   let nextCipherSeq = 1
   let nextFolderSeq = 1
+  const failures: MockFailure[] = []
+  const hangingResponses = new Set<http.ServerResponse>()
 
   const touchRevision = () => {
     state.revisionDate = Date.now() + 1000
@@ -285,6 +307,50 @@ export async function startMockBitwarden(options?: {
   ) => {
     response.writeHead(status, { "Content-Type": "application/json" })
     response.end(JSON.stringify(payload))
+  }
+
+  /** Takes the first armed failure for the request off the list. */
+  const takeFailure = (method: string, pathname: string) => {
+    const index = failures.findIndex(
+      (failure) => failure.method === method && failure.path === pathname,
+    )
+    return index < 0 ? null : (failures.splice(index, 1)[0] ?? null)
+  }
+
+  /**
+   * The browser sends a request again, unseen, when a connection it reused drops without an
+   * answer. Arming a reset therefore closes the idle connections, and while it is armed every
+   * answer closes its connection, so the request the reset drops is the first on its connection
+   * and its failure reaches the page.
+   */
+  const isResetArmed = () =>
+    failures.some((failure) => failure.kind === "reset")
+
+  const fail = (
+    request: http.IncomingMessage,
+    response: http.ServerResponse,
+    kind: MockFailureKind,
+  ) => {
+    switch (kind) {
+      case "500":
+        sendJson(response, 500, {
+          message: "An error has occurred.",
+          object: "error",
+        })
+        return
+      case "reset":
+        request.socket.resetAndDestroy()
+        return
+      case "hang":
+        hangingResponses.add(response)
+        response.on("close", () => hangingResponses.delete(response))
+        return
+    }
+  }
+
+  const endHangingRequests = () => {
+    for (const response of hangingResponses) response.destroy()
+    hangingResponses.clear()
   }
 
   /** Checks a passkey sign-in the way the real server does, short of the signature. */
@@ -342,6 +408,10 @@ export async function startMockBitwarden(options?: {
   const server = http.createServer(async (request, response) => {
     const method = request.method ?? "GET"
     const pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname
+
+    if (isResetArmed()) response.setHeader("Connection", "close")
+    const failure = takeFailure(method, pathname)
+    if (failure) return fail(request, response, failure.kind)
 
     if (pathname === "/" && method === "GET") {
       response.writeHead(200, { "Content-Type": "text/html" })
@@ -638,6 +708,10 @@ export async function startMockBitwarden(options?: {
     requireSecurityKey() {
       securityKey.required = true
     },
+    failNext(failure) {
+      failures.push(failure)
+      if (failure.kind === "reset") server.closeIdleConnections()
+    },
     state,
     reset(seed) {
       state.ciphers = seed?.ciphers ? [...seed.ciphers] : []
@@ -651,10 +725,14 @@ export async function startMockBitwarden(options?: {
       state.passkeyOrigins = []
       securityKey.required = false
       securityKey.challenge = ""
+      failures.length = 0
+      endHangingRequests()
     },
     close: () =>
       new Promise<void>((resolve) => {
         server.close(() => resolve())
+        // A hanging request would keep the server from closing.
+        server.closeAllConnections()
       }),
   }
 }

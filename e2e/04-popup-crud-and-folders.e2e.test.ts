@@ -3,6 +3,9 @@ import { type ExtensionHarness, launchExtension } from "./harness"
 import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
 
 const TEST_TOTP_SECRET = "JBSWY3DPEHPK3PXP"
+/** The toast for the mock server's 500 answer. */
+const SERVER_ERROR_TOAST =
+  "The server returned an error: An error has occurred."
 
 describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Archive, Trash & View Cache", () => {
   let extension: ExtensionHarness
@@ -164,6 +167,65 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     await expect
       .poll(() => bitwarden.state.ciphers.length, { timeout: 10_000 })
       .toBe(4)
+    await popup.close()
+  })
+
+  it("keeps a new login's draft when the server fails to save it, and saves it once when tried again", async () => {
+    await seedBaseVault()
+    bitwarden.failNext({ method: "POST", path: "/api/ciphers", kind: "500" })
+    const popup = await extension.openExtensionPage("popup.html")
+
+    await popup.getByRole("button", { name: "Add item" }).click()
+    const site = popup.getByLabel("Website")
+    const username = popup.getByLabel("Username")
+    const password = popup.getByLabel("Password", { exact: true })
+    await site.fill("retry.example.com")
+    await username.fill("retry@example.test")
+    await password.fill("Retry!Save#2026")
+    await popup.getByRole("button", { name: "Save" }).click()
+
+    await popup
+      .getByText(SERVER_ERROR_TOAST)
+      .waitFor({ state: "visible", timeout: 10_000 })
+    expect(await site.inputValue()).toBe("retry.example.com")
+    expect(await username.inputValue()).toBe("retry@example.test")
+    expect(await password.inputValue()).toBe("Retry!Save#2026")
+    expect(bitwarden.state.ciphers).toHaveLength(2)
+
+    await popup.getByRole("button", { name: "Save" }).click()
+    await popup
+      .getByRole("button", { name: "Add item" })
+      .waitFor({ state: "visible", timeout: 10_000 })
+    const saved = bitwarden.state.ciphers.filter(
+      (cipher) =>
+        bitwarden.decrypt(
+          (cipher.Login as Record<string, unknown> | undefined)?.Username,
+        ) === "retry@example.test",
+    )
+    expect(saved).toHaveLength(1)
+    expect(bitwarden.state.ciphers).toHaveLength(3)
+    await popup.close()
+  })
+
+  it("keeps the stored items listed when a sync fails, and syncs on the next try", async () => {
+    await seedBaseVault()
+    // The server's vault is emptied, so a sync that goes through takes the items off the list.
+    bitwarden.state.ciphers = []
+    bitwarden.failNext({ method: "GET", path: "/api/sync", kind: "500" })
+    const popup = await extension.openExtensionPage("popup.html")
+    const storedLogin = popup.getByText("Café Portal")
+    await storedLogin.waitFor({ state: "visible", timeout: 10_000 })
+
+    const sync = popup.getByRole("button", { name: "Sync vaults" })
+    await sync.click()
+    await popup
+      .getByText(SERVER_ERROR_TOAST)
+      .waitFor({ state: "visible", timeout: 10_000 })
+    await popup.reload({ waitUntil: "networkidle" })
+    await storedLogin.waitFor({ state: "visible", timeout: 10_000 })
+
+    await sync.click()
+    await storedLogin.waitFor({ state: "detached", timeout: 10_000 })
     await popup.close()
   })
 
