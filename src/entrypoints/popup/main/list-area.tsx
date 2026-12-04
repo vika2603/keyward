@@ -9,7 +9,7 @@ import { t } from "@/lib/i18n"
 import type { Settings } from "@/lib/settings"
 import { ConnectCard, LockedVaultCard } from "../connect-card"
 import { openConnectPage, openOptions } from "../header"
-import type { View } from "../views"
+import { storedItemView, type View } from "../views"
 import { ItemBrowser, type ItemFilter } from "./all-items"
 import { type AccountFilters, GroupFilterContext } from "./group-filter"
 import type { MainListsState } from "./use-main-lists"
@@ -211,58 +211,26 @@ export function ListArea({
             onOpenNote={(vault, note) =>
               onNavigate({ name: "note", vault, note })
             }
-            onOpenTrashed={(vault, item) => {
-              const trashed = {
-                editable: item.editable,
-                deletedAt: item.deletedAt,
-              }
-              if (item.kind === "note") {
-                onNavigate({
-                  name: "note",
-                  vault,
-                  note: { id: item.id, name: item.name },
-                  trashed,
-                })
-              } else {
-                onNavigate({
-                  name: "detail",
-                  vault,
-                  login: {
-                    id: item.id,
-                    username: item.username ?? "",
-                    title: item.name,
-                    host: item.host,
+            onOpenTrashed={(vault, item) =>
+              onNavigate(
+                storedItemView(vault, item, {
+                  trashed: {
+                    editable: item.editable,
+                    deletedAt: item.deletedAt,
                   },
-                  trashed,
-                })
-              }
-            }}
-            onOpenArchived={(vault, item) => {
-              const archived = {
-                editable: item.editable,
-                archivedAt: item.archivedAt,
-              }
-              if (item.kind === "note") {
-                onNavigate({
-                  name: "note",
-                  vault,
-                  note: { id: item.id, name: item.name },
-                  archived,
-                })
-              } else {
-                onNavigate({
-                  name: "detail",
-                  vault,
-                  login: {
-                    id: item.id,
-                    username: item.username ?? "",
-                    title: item.name,
-                    host: item.host,
+                }),
+              )
+            }
+            onOpenArchived={(vault, item) =>
+              onNavigate(
+                storedItemView(vault, item, {
+                  archived: {
+                    editable: item.editable,
+                    archivedAt: item.archivedAt,
                   },
-                  archived,
-                })
-              }
-            }}
+                }),
+              )
+            }
           />
         </GroupFilterContext>
       </div>
