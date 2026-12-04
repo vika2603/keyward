@@ -1,9 +1,15 @@
-import { useEffect, useRef } from "react"
+import { useEffect } from "react"
 import { announce } from "@/components/keyward/announcer"
 import { t } from "@/lib/i18n"
 
 /** How long a search's count stays the same before it is read out, so typing is not interrupted. */
 const SETTLE_MS = 500
+
+/**
+ * The count last read out for the search in the box. It outlives the main view, which closes while
+ * an item is open: coming back to the same results is not news.
+ */
+let announcedCount: number | null = null
 
 function resultText(search: string, count: number): string {
   if (count === 0) return t("popup.main.noResults", { query: search })
@@ -13,21 +19,22 @@ function resultText(search: string, count: number): string {
 
 /**
  * Has a screen reader read out how many items a search found once the count settles, and again
- * only when it changes. `count` is null while the results are not in.
+ * only when it changes. `count` is null while the list is not ready; `search` may then be empty
+ * only because the vaults have not loaded, which is not a cleared search.
  */
 export function useResultAnnouncement(
   search: string,
   count: number | null,
 ): void {
-  const announced = useRef<number | null>(null)
   useEffect(() => {
+    if (count === null) return
     if (!search) {
-      announced.current = null
+      announcedCount = null
       return
     }
-    if (count === null || count === announced.current) return
+    if (count === announcedCount) return
     const timer = setTimeout(() => {
-      announced.current = count
+      announcedCount = count
       announce(resultText(search, count))
     }, SETTLE_MS)
     return () => clearTimeout(timer)

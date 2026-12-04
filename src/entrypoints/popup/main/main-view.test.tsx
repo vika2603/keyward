@@ -229,6 +229,40 @@ describe("popup main view", () => {
     )
   })
 
+  it("does not read a search's count again on coming back from an item", async () => {
+    const personal = vault("bw", "Personal", "ready", "Intranet", "Router")
+    answerWith([personal])
+    const answerPage = background.answer
+    background.answer = (type, payload) =>
+      type === "popup.search" ? [personal] : answerPage(type, payload)
+    render(
+      <>
+        <Popup place={newListPlace()} />
+        <Announcer />
+      </>,
+    )
+    const search = await screen.findByRole("searchbox", { name: "Search" })
+    const region = screen.getByRole("status")
+    fireEvent.change(search, { target: { value: "example" } })
+    const announced = await within(region).findByText(
+      "Found 2 items.",
+      {},
+      { timeout: 2000 },
+    )
+
+    const row = (await screen.findByText("Router")).closest("[data-row]")
+    expect(row).not.toBeNull()
+    fireEvent.click(row as Element)
+    fireEvent.click(await screen.findByRole("button", { name: "Back" }))
+    await screen.findByText("Router")
+    await new Promise((resolve) => setTimeout(resolve, 800))
+
+    // A second announcement of the same text replaces the region's element.
+    expect([null, announced]).toContain(
+      within(region).queryByText("Found 2 items."),
+    )
+  })
+
   it("offers Add once a vault is unlocked", async () => {
     answerWith([vault("bw", "Personal", "ready", "First")])
     render(<Popup place={newListPlace()} />)
