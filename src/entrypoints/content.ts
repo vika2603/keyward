@@ -311,11 +311,10 @@ export default defineContentScript({
       if (!event.isTrusted || !isContextAlive(ctx)) return
       const target = eventOrigin(event)
       focusedEarly = null
-      if (
-        !(target instanceof HTMLInputElement) ||
-        menu.isReturningFocus(target)
-      )
-        return
+      const handedBack =
+        menu.isReturningFocus(target) ||
+        savePrompt?.isReturningFocus(target) === true
+      if (!(target instanceof HTMLInputElement) || handedBack) return
       if (fields.has(target)) {
         if (opensOnFocus(target)) void openMenu(target)
         return

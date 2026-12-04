@@ -1141,6 +1141,31 @@ describe("moving the focus into the save prompt", () => {
     expect(document.activeElement).toBe(password)
   })
 
+  it("does not open the menu on the empty field it gives the focus back to", async () => {
+    document.body.innerHTML = SIGN_IN
+    const page = await startContentScript()
+    ctx = page.ctx
+    const password = input("[name=password]")
+    password.focus()
+    const prompt = await showPrompt(page)
+    await prompt.focus()
+    // A browser reports the focus a script gives a field as a trusted focusin.
+    const focusField = password.focus.bind(password)
+    vi.spyOn(password, "focus").mockImplementation((options) => {
+      focusField(options)
+      focusByUser(password)
+    })
+
+    await page.send({ type: "prompt.close" })
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(document.activeElement).toBe(password)
+    expect(menuIsOpen()).toBe(false)
+    expect(page.requests.map((request) => request.type)).not.toContain(
+      "content.openMenu",
+    )
+  })
+
   it("leaves the focus alone when the prompt no longer holds it as it closes", async () => {
     document.body.innerHTML = SIGN_IN
     const page = await startContentScript()

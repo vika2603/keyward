@@ -7,6 +7,7 @@ import {
   restoreFieldAutocomplete,
   suppressFieldAutocomplete,
 } from "./field-hints"
+import { FocusReturn } from "./focus-return"
 import { PROMPT_WIDTH } from "./overlay-size"
 import type { PageEvents } from "./page-events"
 
@@ -359,9 +360,8 @@ export class InlineMenu {
   private suppressedField: HTMLInputElement | null = null
   private lastFieldRect = ""
   private frame = 0
-  /** Set briefly when returning focus from the menu's cross-origin frame, which fires a trusted focusin. */
-  private returningTo: HTMLInputElement | null = null
-  private returnTimer = 0
+  /** Marks the focus the menu hands back to its field from its cross-origin frame. */
+  private readonly focusReturn = new FocusReturn()
   private focusOutTimer = 0
 
   constructor(
@@ -452,11 +452,9 @@ export class InlineMenu {
     ctx.onInvalidated(() => {
       cancelAnimationFrame(this.frame)
       this.frame = 0
-      clearTimeout(this.returnTimer)
-      this.returnTimer = 0
+      this.focusReturn.forget()
       clearTimeout(this.focusOutTimer)
       this.focusOutTimer = 0
-      this.returningTo = null
       this.field = null
       this.lastFieldRect = ""
       this.restoreAutocomplete()
@@ -540,24 +538,12 @@ export class InlineMenu {
   }
 
   focusField(): void {
-    if (this.field) this.returnFocusTo(this.field)
+    if (this.field) this.focusReturn.to(this.field)
   }
 
   /** Whether a focusin on `target` came from the menu handing the focus back. */
   isReturningFocus(target: EventTarget | null): boolean {
-    if (!this.returningTo || target !== this.returningTo) return false
-    clearTimeout(this.returnTimer)
-    this.returningTo = null
-    return true
-  }
-
-  private returnFocusTo(field: HTMLInputElement): void {
-    clearTimeout(this.returnTimer)
-    this.returningTo = field
-    this.returnTimer = window.setTimeout(() => {
-      this.returningTo = null
-    }, 200)
-    field.focus({ preventScroll: true })
+    return this.focusReturn.isReturning(target)
   }
 
   close(focusField = false): void {
@@ -566,7 +552,7 @@ export class InlineMenu {
     this.field = null
     this.restoreAutocomplete()
     this.overlay.hide()
-    if (focusField) this.returnFocusTo(field)
+    if (focusField) this.focusReturn.to(field)
     this.onClosed()
   }
 }
@@ -576,6 +562,7 @@ export class SavePrompt {
   private readonly overlay: Overlay
   /** The page's element that last held the focus while the prompt was open. */
   private pageFocus: HTMLElement | SVGElement | null = null
+  private readonly focusReturn = new FocusReturn()
 
   constructor(
     ctx: ContentScriptContext,
@@ -617,6 +604,11 @@ export class SavePrompt {
     return this.overlay.owns(node)
   }
 
+  /** Whether a focusin on `target` came from the prompt handing the focus back as it closed. */
+  isReturningFocus(target: EventTarget | null): boolean {
+    return this.focusReturn.isReturning(target)
+  }
+
   resize(height: number): void {
     this.overlay.resize(height)
   }
@@ -631,8 +623,7 @@ export class SavePrompt {
     const returnTo = this.pageFocus
     this.pageFocus = null
     const holdsFocus = iframe !== null && document.activeElement === iframe
-    if (holdsFocus && returnTo?.isConnected)
-      returnTo.focus({ preventScroll: true })
+    if (holdsFocus && returnTo?.isConnected) this.focusReturn.to(returnTo)
     this.overlay.hide()
   }
 }
