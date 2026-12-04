@@ -287,8 +287,7 @@ export const en = {
   "popup.passkey.passwordsDetail": "Choose in the system passkey dialog",
   "popup.passkey.gone": "The site is no longer waiting for a passkey.",
   "popup.detail.newPassword": "New password",
-  "popup.detail.updatePasswordAppleHint":
-    "macOS will ask you to confirm updating this password.",
+  "popup.detail.updatePasswordAppleHint": "Asks for confirmation on your Mac.",
   "popup.detail.passwordUpdated": "Password updated.",
   "popup.detail.loginUpdated": "Login updated.",
   "popup.detail.transfer": "Transfer to another vault",
@@ -297,10 +296,8 @@ export const en = {
   "popup.transfer.existingTitle": "Already saved in destination",
   "popup.transfer.existingUpdate": "Update existing password",
   "popup.transfer.existingCreate": "Save as a new copy",
-  "popup.transfer.existingAppleHint":
-    "Passwords already has this username for this site; transferring updates its password.",
-  "popup.transfer.existingReadOnlyHint":
-    "The existing item is read-only; transferring will save a new copy.",
+  "popup.transfer.existingAppleHint": "Updates the existing login's password.",
+  "popup.transfer.existingReadOnlyHint": "Saves a new copy.",
   "popup.transfer.moveLabel": "Remove original after transfer",
   "popup.transfer.moveHint":
     "Moves the original login to the trash once saved.",
@@ -312,8 +309,7 @@ export const en = {
   "popup.transfer.noteTitle": "Transfer secure note",
   "popup.transfer.noNoteTargets":
     "No other unlocked vault can store this secure note.",
-  "popup.transfer.appleTouchIdHint":
-    "Touch ID will be requested to read the password from Passwords.",
+  "popup.transfer.appleTouchIdHint": "Asks for Touch ID.",
   "popup.transfer.appleConfirmHint":
     "Confirm saving in the window on your Mac.",
   "popup.transfer.omittedNotice": "Not transferred: {fields}.",
@@ -624,7 +620,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "popup.passkey.passwordsDetail": "在系统通行密钥窗口中选择",
   "popup.passkey.gone": "网站已不再等待通行密钥。",
   "popup.detail.newPassword": "新密码",
-  "popup.detail.updatePasswordAppleHint": "macOS 将弹出确认框以更新密码。",
+  "popup.detail.updatePasswordAppleHint": "需要在 Mac 上确认。",
   "popup.detail.passwordUpdated": "密码已更新。",
   "popup.detail.loginUpdated": "登录已更新。",
   "popup.detail.transfer": "转存到其他密码库",
@@ -633,9 +629,8 @@ export const zhCN: Record<keyof typeof en, string> = {
   "popup.transfer.existingTitle": "目标密码库已有相同账号",
   "popup.transfer.existingUpdate": "覆盖更新已有密码",
   "popup.transfer.existingCreate": "另存为新条目",
-  "popup.transfer.existingAppleHint":
-    "Passwords 中已有此站点的同名账号，转存将覆盖更新其密码。",
-  "popup.transfer.existingReadOnlyHint": "已有条目为只读，转存将另存为新条目。",
+  "popup.transfer.existingAppleHint": "将更新已有登录的密码。",
+  "popup.transfer.existingReadOnlyHint": "将另存为新条目。",
   "popup.transfer.moveLabel": "转存后移除原条目",
   "popup.transfer.moveHint": "写入成功后将原密码库中的条目移入回收站。",
   "popup.transfer.moveNoteHint": "写入成功后将原密码库中的笔记移入回收站。",
@@ -643,8 +638,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "popup.transfer.importTotpHint": "保存后打开 Passwords App 添加验证码。",
   "popup.transfer.noteTitle": "转存安全笔记",
   "popup.transfer.noNoteTargets": "没有其他可保存安全笔记的已解锁密码库。",
-  "popup.transfer.appleTouchIdHint":
-    "需要触控 ID 验证以从 Passwords 读取密码。",
+  "popup.transfer.appleTouchIdHint": "需要触控 ID。",
   "popup.transfer.appleConfirmHint": "在 Mac 弹出的窗口中确认保存。",
   "popup.transfer.omittedNotice": "以下内容不会随同转存：{fields}。",
   "popup.transfer.omitted.notes": "备注",

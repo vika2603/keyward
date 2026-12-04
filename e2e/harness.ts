@@ -30,15 +30,18 @@ const OVERLAY_CLICK_TIMEOUT_MS = 10_000
 const CLICK_GUARD_NOTICE_MS = 150
 const OVERLAY_CLICK_RETRY_MS = 100
 
-/** The notices of the menu and the save prompt for a click before they settled, in both languages. */
+/**
+ * The notices of the menu and the save prompt for a click before they settled, in both languages.
+ * Matched whole: "没有填入。" also ends another notice.
+ */
 const CLICK_GUARD_NOTICE = new RegExp(
-  [overlayMessages.en, overlayMessages.zhCN]
+  `^(?:${[overlayMessages.en, overlayMessages.zhCN]
     .flatMap((messages) => [
       messages["overlay.menu.guard"],
       messages["overlay.prompt.guard"],
     ])
     .map((text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-    .join("|"),
+    .join("|")})$`,
 )
 
 /**

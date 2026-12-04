@@ -93,9 +93,6 @@ export function KeysPage() {
           </Button>
         }
       >
-        <p className="text-sm text-muted-foreground">
-          {t("options.keys.shortcuts.description")}
-        </p>
         <Card>
           {commandNames().map(([name, title]) => {
             const shortcut = commands.find(

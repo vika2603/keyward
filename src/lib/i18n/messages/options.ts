@@ -12,8 +12,7 @@ export const en = {
   "options.vaults.title": "Vaults",
   "options.vaults.description":
     "Items in the popup and the in-page menu come from the vaults connected here.",
-  "options.vaults.apple.description":
-    "A pairing with the six-digit code your Mac shows isn't kept for long.",
+  "options.vaults.apple.description": "Pairing isn't kept for long.",
   "options.vaults.apple.toggle": "Use Passwords",
   "options.vaults.apple.notSetUp": "Not set up for this browser yet.",
   "options.vaults.apple.setUp": "Set up",
@@ -91,7 +90,7 @@ export const en = {
   "options.fill.takeOverSaving.description":
     "Turn off the browser's own offer to save passwords, so only Keyward asks.",
   "options.fill.takeOverSaving.otherExtension":
-    "Another extension, such as iCloud Passwords, controls this setting, so it has no effect.",
+    "iCloud Passwords or another extension controls this setting.",
   "options.fill.takeOverSaving.policy":
     "This browser does not let extensions change this setting.",
   "options.fill.clipboard.title": "Clipboard",
@@ -231,9 +230,6 @@ export const en = {
   "options.sites.domains.edit": "Edit this group of equivalent domains",
   "options.sites.domains.editChip": "Edit",
   "options.sites.domains.empty": "No equivalent domains yet.",
-  "options.sites.domainDialog.title": "Add equivalent domains",
-  "options.sites.domainDialog.editTitle": "Edit equivalent domains",
-  "options.sites.domainDialog.input": "Domain",
   "options.sites.domainDialog.placeholder": "example.com or *.example.net",
   "options.sites.domainDialog.addDomain": "Add",
   "options.sites.domainDialog.removeDomain": "Remove {domain}",
@@ -297,8 +293,6 @@ export const en = {
   "options.keys.title": "Shortcuts and appearance",
   "options.keys.shortcuts.title": "Keyboard shortcuts",
   "options.keys.shortcuts.change": "Change in browser",
-  "options.keys.shortcuts.description":
-    "The browser manages these shortcuts, and the keys in effect are shown here.",
   "options.keys.shortcuts.notSet": "Not set",
   "options.keys.command.openPopup": "Open popup",
   "options.keys.command.fillFirst":
@@ -345,9 +339,9 @@ export const en = {
     "To open Terminal, press ⌘ Space, type Terminal and press Return. Paste the command there and press Return.",
   "options.passwordsSetup.checking": "Checking this Mac…",
   "options.passwordsSetup.otherExtension":
-    "This Mac is set up for another copy of Keyward, and running the command again sets it up for this one.",
+    "This Mac is set up for another copy of Keyward.",
   "options.passwordsSetup.helperStopped":
-    "The Passwords helper, which needs macOS 14 or later, stopped without answering.",
+    "The Passwords helper stopped without answering.",
   "options.passwordsSetup.checkAgain": "Check again",
   "options.passwordsSetup.notMac": "Passwords is only available on macOS.",
   "options.passwordsSetup.details": "What the command does",
@@ -386,7 +380,7 @@ export const en = {
   "options.onboard.backToSettings": "Back to settings",
   "options.onboard.method.securityKey": "Passkey or security key",
   "options.onboard.method.securityKeyHint":
-    "A small window of the server's web vault opens to ask for it and closes once you are done.",
+    "Opens a window of the server's web vault.",
   "options.onboard.method.authenticator": "Authenticator app",
   "options.onboard.method.authenticatorHint":
     "Enter the code shown in your authenticator app.",
@@ -442,8 +436,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.vaults.title": "密码库",
   "options.vaults.description":
     "弹窗和页面内菜单里的条目来自这里连接的密码库。",
-  "options.vaults.apple.description":
-    "用 Mac 上显示的六位验证码配对，配对不会长期保留。",
+  "options.vaults.apple.description": "配对不会长期保留。",
   "options.vaults.apple.toggle": "使用 Passwords",
   "options.vaults.apple.notSetUp": "这个浏览器还没设置。",
   "options.vaults.apple.setUp": "设置",
@@ -519,7 +512,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.fill.takeOverSaving.description":
     "关闭浏览器自带的「提示保存密码」，只由 Keyward 询问。",
   "options.fill.takeOverSaving.otherExtension":
-    "另一个插件（例如 iCloud Passwords）正在控制这项设置，所以这里不生效。",
+    "iCloud Passwords 或其他插件正在控制这项设置。",
   "options.fill.takeOverSaving.policy": "这个浏览器不允许插件修改这项设置。",
   "options.fill.clipboard.title": "剪贴板",
   "options.fill.clipboardClear.name": "自动清空剪贴板",
@@ -654,9 +647,6 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.sites.domains.edit": "编辑这一组等价域名",
   "options.sites.domains.editChip": "编辑",
   "options.sites.domains.empty": "还没有等价域名。",
-  "options.sites.domainDialog.title": "添加等价域名",
-  "options.sites.domainDialog.editTitle": "编辑等价域名",
-  "options.sites.domainDialog.input": "域名",
   "options.sites.domainDialog.placeholder": "example.com 或 *.example.net",
   "options.sites.domainDialog.addDomain": "加入",
   "options.sites.domainDialog.removeDomain": "移除 {domain}",
@@ -718,8 +708,6 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.keys.title": "快捷键与外观",
   "options.keys.shortcuts.title": "快捷键",
   "options.keys.shortcuts.change": "在浏览器中修改",
-  "options.keys.shortcuts.description":
-    "快捷键由浏览器管理，这里显示当前生效的按键。",
   "options.keys.shortcuts.notSet": "未设置",
   "options.keys.command.openPopup": "打开弹窗",
   "options.keys.command.fillFirst": "填充当前站点的登录，再按一次换下一个",
@@ -763,9 +751,8 @@ export const zhCN: Record<keyof typeof en, string> = {
     "打开终端：按 ⌘ 空格，输入“终端”后回车。把命令粘贴进去，再按回车。",
   "options.passwordsSetup.checking": "正在检查这台 Mac…",
   "options.passwordsSetup.otherExtension":
-    "这台 Mac 是为另一份 Keyward 设置的，再运行一次命令即可改为这一份。",
-  "options.passwordsSetup.helperStopped":
-    "Passwords 组件（需要 macOS 14 或更新版本）没有响应就退出了。",
+    "这台 Mac 是为另一份 Keyward 设置的。",
+  "options.passwordsSetup.helperStopped": "Passwords 组件没有响应就退出了。",
   "options.passwordsSetup.checkAgain": "重新检测",
   "options.passwordsSetup.notMac": "Passwords 只能在 macOS 上使用。",
   "options.passwordsSetup.details": "命令会做什么",
@@ -801,8 +788,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.onboard.title": "登录 Bitwarden",
   "options.onboard.backToSettings": "返回设置",
   "options.onboard.method.securityKey": "通行密钥或安全密钥",
-  "options.onboard.method.securityKeyHint":
-    "会打开服务器网页版的一个小窗口来使用它，完成后窗口自动关闭。",
+  "options.onboard.method.securityKeyHint": "会打开服务器网页版的窗口。",
   "options.onboard.method.authenticator": "验证器 App",
   "options.onboard.method.authenticatorHint": "输入验证器 App 里显示的验证码。",
   "options.onboard.method.email": "邮件",
