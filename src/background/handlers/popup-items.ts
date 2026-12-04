@@ -13,7 +13,11 @@ import { otpauthUriOf } from "@/lib/totp"
 import type { BackgroundApi } from "../api"
 import { copyText } from "../clipboard"
 import type { HttpAuth } from "../http-auth"
-import { MAX_COPIED_TEXT_LENGTH, MAX_SEARCH_LENGTH } from "../limits"
+import {
+  MAX_COPIED_TEXT_LENGTH,
+  MAX_PASSWORD_LENGTH,
+  MAX_SEARCH_LENGTH,
+} from "../limits"
 import type { PasskeyPrompt } from "../passkey-prompt"
 import { takeRequestedView } from "../popup-window"
 import type { Providers } from "../providers"
@@ -234,7 +238,11 @@ export function popupItemHandlers(
       handle: async ({ vaultId, loginId, password, username }) => {
         const vault = namedVault(providers, vaultId)
         const checkedId = requireText(loginId, "loginId")
-        const checkedPassword = requireText(password, "password")
+        const checkedPassword = requireText(
+          password,
+          "password",
+          MAX_PASSWORD_LENGTH,
+        )
         if (!checkedPassword)
           throw new VaultError("Password cannot be empty", "invalidInput")
         const details = await vault.provider.details(
@@ -522,7 +530,7 @@ export function popupItemHandlers(
         const password =
           known === undefined
             ? (await popupCredential(vaultId, loginId)).password
-            : requireText(known, "password")
+            : requireText(known, "password", MAX_PASSWORD_LENGTH)
         if (!password)
           throw new VaultError("The login has no password", "noPassword")
         return { count: await checkPasswordBreach(password) }

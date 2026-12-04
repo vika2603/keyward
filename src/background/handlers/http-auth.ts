@@ -1,6 +1,7 @@
 import type { Handlers } from "@/lib/messaging"
 import type { BackgroundApi } from "../api"
 import type { HttpAuth } from "../http-auth"
+import { MAX_PASSWORD_LENGTH } from "../limits"
 import { popupOnly } from "./request-context"
 import { requireText } from "./validation"
 
@@ -28,7 +29,7 @@ export function httpAuthHandlers(httpAuth: HttpAuth) {
         await httpAuth.answerTyped(
           requireText(requestId, "requestId"),
           requireText(username, "username"),
-          requireText(password, "password"),
+          requireText(password, "password", MAX_PASSWORD_LENGTH),
         )
         return null
       },

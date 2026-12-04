@@ -3,6 +3,7 @@ import { fieldRulesFrom } from "@/lib/password-rules"
 import type { BackgroundApi } from "../api"
 import { contentConfig, hasCodes } from "../autofill"
 import { offerCandidate } from "../code-setup"
+import { MAX_PASSWORD_LENGTH } from "../limits"
 import { menuSessions } from "../overlays"
 import type { Providers } from "../providers"
 import { onSubmitted, showPrompt } from "../save-prompt"
@@ -82,10 +83,14 @@ export function contentHandlers(
         const { tabId, frameId } = tabFrame(sender)
         const submitted = {
           username: requireText(username, "username"),
-          password: requireText(password, "password"),
+          password: requireText(password, "password", MAX_PASSWORD_LENGTH),
           newPassword: newPassword === true,
           currentPassword:
-            optionalText(currentPassword, "currentPassword") ?? undefined,
+            optionalText(
+              currentPassword,
+              "currentPassword",
+              MAX_PASSWORD_LENGTH,
+            ) ?? undefined,
           usernameOnPage:
             optionalText(usernameOnPage, "usernameOnPage") ?? undefined,
         }

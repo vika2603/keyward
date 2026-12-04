@@ -8,7 +8,7 @@ import { getSettings, siteSettingsFor, updateSettings } from "@/lib/settings"
 import { siteDomainOf } from "@/lib/site"
 import { withoutSavePrompt } from "@/lib/site-rules"
 import type { PromptState } from "./api"
-import { MAX_TEXT_LENGTH } from "./limits"
+import { MAX_PASSWORD_LENGTH, MAX_TEXT_LENGTH } from "./limits"
 import { type PromptSession, promptSessions } from "./overlays"
 import { frameUrl, sendToFrame } from "./page"
 import type { Providers } from "./providers"
@@ -112,8 +112,8 @@ export async function onSubmitted(
 ): Promise<void> {
   const isOversized =
     submitted.username.length > MAX_TEXT_LENGTH ||
-    submitted.password.length > MAX_TEXT_LENGTH ||
-    (submitted.currentPassword?.length ?? 0) > MAX_TEXT_LENGTH
+    submitted.password.length > MAX_PASSWORD_LENGTH ||
+    (submitted.currentPassword?.length ?? 0) > MAX_PASSWORD_LENGTH
   if (isOversized) return
   const page = knownPage ?? (await frameUrl(tabId, frameId))
   if (!page) return
@@ -278,7 +278,7 @@ export function editedCredentials(
     overrides.password !== undefined ? overrides.password : session.password
   if (
     username.length > MAX_TEXT_LENGTH ||
-    password.length > MAX_TEXT_LENGTH ||
+    password.length > MAX_PASSWORD_LENGTH ||
     !password
   )
     throw new VaultError("Invalid credentials", "invalidInput")

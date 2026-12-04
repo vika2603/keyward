@@ -9,7 +9,8 @@ import { getSettings, updateSettings } from "@/lib/settings"
 import type { BackgroundApi } from "../api"
 import { listHistory } from "../history"
 import { HttpAuth } from "../http-auth"
-import { menuSessions } from "../overlays"
+import { MAX_PASSWORD_LENGTH } from "../limits"
+import { menuSessions, promptSessions } from "../overlays"
 import { Providers } from "../providers"
 import {
   accountVault,
@@ -232,6 +233,48 @@ describe("request checks", () => {
     )
     await expect(save("  ")).rejects.toMatchObject({ code: "invalidInput" })
     expect(calls.save).toHaveBeenCalledOnce()
+  })
+
+  it("offers to save a submitted login with a password as long as a vault keeps, and saves it", async () => {
+    setFrame(TAB, 0, "https://example.com/login")
+    const password = "p".repeat(MAX_PASSWORD_LENGTH)
+    const { providers, calls } = fakeProviders([{ info: accountVault }])
+    const contentScript = {
+      kind: "contentScript",
+      tab: { id: TAB },
+      frameId: 0,
+    } as Sender
+    await request(
+      "content.submitted",
+      { username: "someone", password },
+      contentScript,
+      providers,
+    )
+    const session = await promptSessions.get(TAB)
+    expect(session).toMatchObject({ mode: "save", password })
+
+    const savePrompt = {
+      kind: "savePrompt",
+      tab: { id: TAB },
+      frameId: 2,
+    } as Sender
+    await request(
+      "prompt.confirm",
+      {
+        token: session?.token,
+        targetId: accountVault.id,
+        username: "someone",
+        password,
+        name: "",
+        folderId: null,
+      },
+      savePrompt,
+      providers,
+    )
+    expect(calls.save).toHaveBeenCalledWith(
+      accountVault.id,
+      expect.objectContaining({ password }),
+    )
   })
 
   it("does not copy the empty password of a login without one", async () => {

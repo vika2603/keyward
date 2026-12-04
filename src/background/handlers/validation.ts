@@ -23,6 +23,7 @@ import {
   MAX_FOLDER_ID_LENGTH,
   MAX_NOTE_LENGTH,
   MAX_PASSKEY_PART_LENGTH,
+  MAX_PASSWORD_LENGTH,
   MAX_TEXT_LENGTH,
   MAX_TOTP_LENGTH,
   MAX_URL_LENGTH,
@@ -127,7 +128,7 @@ export function customEndpointsOf(value: unknown): CustomEndpoints | undefined {
 const LOGIN_EDIT_TEXT_LIMITS = {
   name: MAX_TEXT_LENGTH,
   username: MAX_TEXT_LENGTH,
-  password: MAX_TEXT_LENGTH,
+  password: MAX_PASSWORD_LENGTH,
   notes: MAX_NOTE_LENGTH,
   totp: MAX_TOTP_LENGTH,
 } as const

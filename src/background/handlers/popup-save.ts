@@ -7,6 +7,7 @@ import {
   exportEncryptedVaultBackup,
 } from "../batch-transfer"
 import { finishSetup, pendingSetup } from "../code-setup"
+import { MAX_PASSWORD_LENGTH } from "../limits"
 import type { Providers } from "../providers"
 import { defaultTarget, saveTargets } from "../save-targets"
 import {
@@ -53,7 +54,11 @@ export function popupSaveHandlers(providers: Providers) {
         const url = siteInput(site)
         if (!url) throw new VaultError("Not a web address", "invalidSite")
         const checkedUsername = requireText(username, "username").trim()
-        const checkedPassword = requireText(password, "password")
+        const checkedPassword = requireText(
+          password,
+          "password",
+          MAX_PASSWORD_LENGTH,
+        )
         if (!checkedUsername && !checkedPassword)
           throw new VaultError("No username or password", "invalidInput")
         const vault = namedVault(providers, vaultId)

@@ -3,8 +3,13 @@
  * refused as invalid input rather than stored or passed on to a vault.
  */
 
-/** IDs, names, usernames and passwords. */
+/** IDs, names, usernames and master passwords. */
 export const MAX_TEXT_LENGTH = 1024
+/**
+ * A login's password. Bitwarden stores a password of up to 5,000 characters once encrypted, so
+ * every password it keeps is shorter than this.
+ */
+export const MAX_PASSWORD_LENGTH = 5000
 /** A web address, as the add view's site field and a login's websites take it. */
 export const MAX_URL_LENGTH = 2048
 /** A host name, as DNS limits it. */

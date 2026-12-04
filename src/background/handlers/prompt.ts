@@ -1,6 +1,7 @@
 import type { Handlers } from "@/lib/messaging"
 import type { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
 import type { BackgroundApi } from "../api"
+import { MAX_PASSWORD_LENGTH } from "../limits"
 import { promptPasskeyUnlock, unlockAndSavePrompt } from "../locked-save"
 import { promptSessions } from "../overlays"
 import { sendToFrame } from "../page"
@@ -43,7 +44,9 @@ export function promptHandlers(
           optionalText(targetId, "targetId"),
           {
             username: optionalText(username, "username") ?? undefined,
-            password: optionalText(password, "password") ?? undefined,
+            password:
+              optionalText(password, "password", MAX_PASSWORD_LENGTH) ??
+              undefined,
             name: requireText(name ?? "", "name"),
             folderId: optionalFolderId(folderId),
             targetIds: optionalStringList(targetIds, "targetIds"),
@@ -69,7 +72,9 @@ export function promptHandlers(
             passkey:
               passkey === undefined ? undefined : passkeyUnlockAnswer(passkey),
             username: optionalText(username, "username") ?? undefined,
-            password: optionalText(password, "password") ?? undefined,
+            password:
+              optionalText(password, "password", MAX_PASSWORD_LENGTH) ??
+              undefined,
             name: requireText(name ?? "", "name"),
           },
         ),
