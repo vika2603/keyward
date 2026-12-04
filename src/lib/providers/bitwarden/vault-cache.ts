@@ -11,6 +11,7 @@ import {
   markSynced,
   saveSync,
   touchAccount,
+  updateSync,
 } from "./account-store"
 import { valueAt } from "./api"
 import type { VaultCrypto } from "./crypto"
@@ -28,6 +29,7 @@ import {
   noteCiphers,
   trashedCiphers,
 } from "./decrypt"
+import { applyOutcome, type ItemOutcome } from "./item-outcomes"
 import { VaultKeys } from "./keys"
 
 /** Synced data older than this is refreshed in the background when it is used. */
@@ -67,6 +69,66 @@ function decryptEach<T>(
   return decrypted
 }
 
+/** The list with the entry `isReplaced` picks replaced by `replacements`, in its place or at the end. */
+function replacedIn<T>(
+  list: readonly T[],
+  isReplaced: (entry: T) => boolean,
+  replacements: readonly T[],
+): T[] {
+  const index = list.findIndex(isReplaced)
+  if (index < 0) return [...list, ...replacements]
+  return [...list.slice(0, index), ...replacements, ...list.slice(index + 1)]
+}
+
+/**
+ * The vault with the item `id` replaced by `cipher`, or left out when it is null. Only that item is
+ * decrypted, and it goes to the lists a full decryption would put it in.
+ */
+function withItem(
+  vault: Vault,
+  id: string,
+  cipher: Record<string, unknown> | null,
+  version: string,
+): Vault {
+  const single = { Ciphers: cipher ? [cipher] : [] }
+  const login = loginCiphers(single)
+  const note = noteCiphers(single)
+  const trashed = trashedCiphers(single)
+  const archived = archivedCiphers(single)
+  const isCipher = (entry: Record<string, unknown>) =>
+    valueAt(entry, "Id") === id
+  const isItem = (entry: { id: string }) => entry.id === id
+  const { keys } = vault
+  return {
+    ...vault,
+    version,
+    ciphers: replacedIn(vault.ciphers, isCipher, login),
+    items: replacedIn(
+      vault.items,
+      isItem,
+      decryptEach(login, (entry) => decryptLogin(entry, keys)),
+    ),
+    noteCiphers: replacedIn(vault.noteCiphers, isCipher, note),
+    notes: replacedIn(
+      vault.notes,
+      isItem,
+      decryptEach(note, (entry) => decryptNote(entry, keys)),
+    ),
+    trashedCiphers: replacedIn(vault.trashedCiphers, isCipher, trashed),
+    trashed: replacedIn(
+      vault.trashed,
+      isItem,
+      decryptEach(trashed, (entry) => decryptTrashed(entry, keys)),
+    ),
+    archivedCiphers: replacedIn(vault.archivedCiphers, isCipher, archived),
+    archived: replacedIn(
+      vault.archived,
+      isItem,
+      decryptEach(archived, (entry) => decryptArchived(entry, keys)),
+    ),
+  }
+}
+
 /**
  * Each unlocked account's synced items: fetched from its server, kept encrypted on disk, and
  * decrypted once per stored version into memory, which a lock or sign-out clears.
@@ -78,7 +140,7 @@ export class VaultCache {
   constructor(
     private readonly sessions: AccountSessions,
     private readonly loadCrypto: () => Promise<VaultCrypto>,
-    /** Called after an account synced. */
+    /** Called after an account's stored items changed. */
     private readonly onSynced: () => void,
   ) {}
 
@@ -150,6 +212,38 @@ export class VaultCache {
       data,
     })
     this.forget(accountId)
+    this.onSynced()
+  }
+
+  /**
+   * Brings the stored sync up to date after a change of one item, from what the server answered:
+   * only that item is stored again and decrypted. Without an outcome, or with one that cannot be
+   * applied, the account is synced instead.
+   */
+  async applyChange(
+    accountId: string,
+    outcome: ItemOutcome | null,
+  ): Promise<void> {
+    if (!outcome) return this.sync(accountId)
+    // A sync under way may have fetched the items before the change; it is stored first.
+    await this.syncing.get(accountId)?.catch(() => {})
+    const accessEndsBefore = this.sessions.accessEndsOf(accountId)
+    const updated = await updateSync(accountId, (data) =>
+      applyOutcome(data, outcome, new Date()),
+    )
+    if (!updated) return this.sync(accountId)
+    const cached = this.decrypted.get(accountId)
+    const isCurrent =
+      cached?.version === updated.previousVersion &&
+      this.sessions.accessEndsOf(accountId) === accessEndsBefore
+    if (cached && isCurrent) {
+      this.decrypted.set(
+        accountId,
+        withItem(cached, updated.id, updated.cipher, updated.version),
+      )
+    } else {
+      this.forget(accountId)
+    }
     this.onSynced()
   }
 

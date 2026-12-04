@@ -99,6 +99,7 @@ import {
   summaryOf,
   unreadableCodeKey,
 } from "./item-helpers"
+import { type ItemOutcome, savedItem } from "./item-outcomes"
 import type { VaultKeys } from "./keys"
 import type { PasskeyUnlockRequest } from "./passkey-login"
 import { collectVaultPasskeys, hasExcludedPasskey } from "./passkeys"
@@ -383,19 +384,22 @@ export class BitwardenProvider implements VaultProvider {
     await grantPass(vaultId, itemId)
   }
 
-  /** Runs a request that changes the vault, then syncs so lists show the change. */
+  /**
+   * Runs a request that changes the vault, then brings the stored items up to date so lists show
+   * the change: from what the request did to one item, or with a sync when it returns null.
+   */
   private async write(
     vaultId: string,
-    send: (access: WriteAccess) => Promise<unknown>,
+    send: (access: WriteAccess) => Promise<ItemOutcome | null>,
   ): Promise<void> {
     const accountId = accountIdOfVault(vaultId)
     const account = await this.sessions.account(accountId)
-    await send({
+    const outcome = await send({
       api: apiOf(account),
       accessToken: await this.sessions.accessToken(account),
       account,
     })
-    await this.cache.sync(accountId)
+    await this.cache.applyChange(accountId, outcome)
   }
 
   /** The vault's logins for the page, by their saved addresses and the site's match rule. */
@@ -569,17 +573,19 @@ export class BitwardenProvider implements VaultProvider {
     const collectionIds = organizationId
       ? checkedCollections(groups, organizationId, note.collectionIds ?? [])
       : []
-    await this.write(vaultId, ({ api, accessToken, account }) =>
-      createOwnedCipher(
-        api,
-        accessToken,
-        newNoteRequest(
-          { ...note, folderId, organizationId },
-          keys,
-          account.userId,
+    await this.write(vaultId, async ({ api, accessToken, account }) =>
+      savedItem(
+        await createOwnedCipher(
+          api,
+          accessToken,
+          newNoteRequest(
+            { ...note, folderId, organizationId },
+            keys,
+            account.userId,
+          ),
+          organizationId,
+          collectionIds,
         ),
-        organizationId,
-        collectionIds,
       ),
     )
   }
@@ -796,11 +802,14 @@ export class BitwardenProvider implements VaultProvider {
       throw new VaultError("The item is in the trash", "notEditable")
     // The request sets the folder as well, so the item's own goes with it.
     const folderId = valueAt(cipher, "FolderId")
-    await this.write(vaultId, ({ api, accessToken }) =>
-      api.updateCipherPartial(accessToken, itemId, {
-        folderId: typeof folderId === "string" && folderId ? folderId : null,
-        favorite,
-      }),
+    await this.write(vaultId, async ({ api, accessToken }) =>
+      savedItem(
+        await api.updateCipherPartial(accessToken, itemId, {
+          folderId: typeof folderId === "string" && folderId ? folderId : null,
+          favorite,
+        }),
+        itemId,
+      ),
     )
   }
 
@@ -818,24 +827,26 @@ export class BitwardenProvider implements VaultProvider {
 
   async restore(vaultId: string, itemId: string): Promise<void> {
     await this.trashedItem(vaultId, itemId)
-    await this.write(vaultId, ({ api, accessToken }) =>
-      api.restoreCipher(accessToken, itemId),
+    await this.write(vaultId, async ({ api, accessToken }) =>
+      savedItem(await api.restoreCipher(accessToken, itemId), itemId),
     )
   }
 
   async purge(vaultId: string, itemId: string): Promise<void> {
     await this.trashedItem(vaultId, itemId)
-    await this.write(vaultId, ({ api, accessToken }) =>
-      api.deleteCipher(accessToken, itemId),
-    )
+    await this.write(vaultId, async ({ api, accessToken }) => {
+      await api.deleteCipher(accessToken, itemId)
+      return { kind: "purged", id: itemId }
+    })
   }
 
   async remove(vaultId: string, itemId: string): Promise<void> {
     const { item, cipher } = await this.anyItem(vaultId, itemId)
     refuseEdit(item, cipher)
-    await this.write(vaultId, ({ api, accessToken }) =>
-      api.trashCipher(accessToken, itemId),
-    )
+    await this.write(vaultId, async ({ api, accessToken }) => {
+      await api.trashCipher(accessToken, itemId)
+      return { kind: "trashed", id: itemId }
+    })
   }
 
   async passkeys(vaultId: string, loginId: string): Promise<StoredPasskey[]> {
@@ -870,11 +881,15 @@ export class BitwardenProvider implements VaultProvider {
     change: ItemChange,
   ): Promise<void> {
     if (!Object.keys(change).length) return
+    const id = String(valueAt(cipher, "Id"))
     await this.write(vaultId, async ({ api, accessToken, account }) =>
-      api.updateCipher(
-        accessToken,
-        String(valueAt(cipher, "Id")),
-        await itemUpdateRequest(cipher, change, keys, account.userId),
+      savedItem(
+        await api.updateCipher(
+          accessToken,
+          id,
+          await itemUpdateRequest(cipher, change, keys, account.userId),
+        ),
+        id,
       ),
     )
   }
@@ -929,6 +944,7 @@ export class BitwardenProvider implements VaultProvider {
     await this.write(vaultId, async ({ api, accessToken }) => {
       const response = await api.createFolder(accessToken, encrypted)
       createdId = String(valueAt(response, "Id") ?? "")
+      return null
     })
     return { id: createdId, name: trimmed }
   }
@@ -946,17 +962,19 @@ export class BitwardenProvider implements VaultProvider {
     const encrypted = keys.encrypt(trimmed, keys.userKey)
     if (!encrypted)
       throw new VaultError("Folder name cannot be empty", "invalidInput")
-    await this.write(vaultId, ({ api, accessToken }) =>
-      api.updateFolder(accessToken, folderId, encrypted),
-    )
+    await this.write(vaultId, async ({ api, accessToken }) => {
+      await api.updateFolder(accessToken, folderId, encrypted)
+      return null
+    })
   }
 
   async deleteFolder(vaultId: string, folderId: string): Promise<void> {
     const { groups } = await this.vaultOf(vaultId)
     requireFolder(groups, folderId)
-    await this.write(vaultId, ({ api, accessToken }) =>
-      api.deleteFolder(accessToken, folderId),
-    )
+    await this.write(vaultId, async ({ api, accessToken }) => {
+      await api.deleteFolder(accessToken, folderId)
+      return null
+    })
   }
 
   async clone(vaultId: string, itemId: string): Promise<void> {
@@ -975,13 +993,15 @@ export class BitwardenProvider implements VaultProvider {
     const collectionIds = ownerOrgId
       ? ((valueAt(cipher, "CollectionIds") as string[] | undefined) ?? [])
       : []
-    await this.write(vaultId, ({ api, accessToken, account }) =>
-      createOwnedCipher(
-        api,
-        accessToken,
-        cloneCipherRequest(cipher, vault.keys, account.userId, cloneName),
-        ownerOrgId,
-        collectionIds,
+    await this.write(vaultId, async ({ api, accessToken, account }) =>
+      savedItem(
+        await createOwnedCipher(
+          api,
+          accessToken,
+          cloneCipherRequest(cipher, vault.keys, account.userId, cloneName),
+          ownerOrgId,
+          collectionIds,
+        ),
       ),
     )
   }
@@ -989,8 +1009,8 @@ export class BitwardenProvider implements VaultProvider {
   async archive(vaultId: string, itemId: string): Promise<void> {
     const { item, cipher } = await this.anyItem(vaultId, itemId)
     refuseEdit(item, cipher)
-    await this.write(vaultId, ({ api, accessToken }) =>
-      api.archiveCipher(accessToken, itemId),
+    await this.write(vaultId, async ({ api, accessToken }) =>
+      savedItem(await api.archiveCipher(accessToken, itemId), itemId),
     )
   }
 
@@ -999,8 +1019,8 @@ export class BitwardenProvider implements VaultProvider {
     const item = archived.find((candidate) => candidate.id === itemId)
     if (!item) throw new VaultError("Not in the archive", "notFound")
     if (!item.editable) throw new VaultError("Read-only item", "notEditable")
-    await this.write(vaultId, ({ api, accessToken }) =>
-      api.unarchiveCipher(accessToken, itemId),
+    await this.write(vaultId, async ({ api, accessToken }) =>
+      savedItem(await api.unarchiveCipher(accessToken, itemId), itemId),
     )
   }
 
@@ -1014,30 +1034,32 @@ export class BitwardenProvider implements VaultProvider {
     const collectionIds = organizationId
       ? checkedCollections(groups, organizationId, details?.collectionIds ?? [])
       : []
-    await this.write(vaultId, ({ api, accessToken, account }) =>
-      createOwnedCipher(
-        api,
-        accessToken,
-        newLoginRequest(
-          {
-            name: details?.name.trim() || login.url.hostname,
-            username: login.username,
-            password: login.password,
-            uri: login.url.origin,
-            uris: details?.uris,
-            notes: details?.notes,
-            totp,
-            customFields: details?.customFields,
-            folderId,
-            reprompt: details?.reprompt,
-            organizationId,
-            fido2Credentials: details?.fido2Credentials,
-          },
-          keys,
-          account.userId,
+    await this.write(vaultId, async ({ api, accessToken, account }) =>
+      savedItem(
+        await createOwnedCipher(
+          api,
+          accessToken,
+          newLoginRequest(
+            {
+              name: details?.name.trim() || login.url.hostname,
+              username: login.username,
+              password: login.password,
+              uri: login.url.origin,
+              uris: details?.uris,
+              notes: details?.notes,
+              totp,
+              customFields: details?.customFields,
+              folderId,
+              reprompt: details?.reprompt,
+              organizationId,
+              fido2Credentials: details?.fido2Credentials,
+            },
+            keys,
+            account.userId,
+          ),
+          organizationId,
+          collectionIds,
         ),
-        organizationId,
-        collectionIds,
       ),
     )
   }
@@ -1251,19 +1273,21 @@ export class BitwardenProvider implements VaultProvider {
         fido2Credentials: [...existing, stored],
       })
     } else {
-      await this.write(vaultId, ({ api, accessToken, account }) =>
-        api.createCipher(
-          accessToken,
-          newLoginRequest(
-            {
-              name: request.rpName || request.rpId,
-              username: request.userName || request.userDisplayName,
-              password: "",
-              uri: request.origin,
-              fido2Credentials: [stored],
-            },
-            vault.keys,
-            account.userId,
+      await this.write(vaultId, async ({ api, accessToken, account }) =>
+        savedItem(
+          await api.createCipher(
+            accessToken,
+            newLoginRequest(
+              {
+                name: request.rpName || request.rpId,
+                username: request.userName || request.userDisplayName,
+                password: "",
+                uri: request.origin,
+                fido2Credentials: [stored],
+              },
+              vault.keys,
+              account.userId,
+            ),
           ),
         ),
       )

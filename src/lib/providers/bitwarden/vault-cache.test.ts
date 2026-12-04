@@ -77,6 +77,69 @@ async function seedSyncedAtRevision() {
   return { ...seeded, syncedAt, fetchMock }
 }
 
+/**
+ * A server holding `initial` that answers item requests as Bitwarden's does: with the item for a
+ * change, and with no body for a move to the trash or a deletion. `partialReply` replaces the
+ * answer to a change of folder or favorite.
+ */
+function itemServer(
+  initial: Record<string, unknown>[],
+  partialReply?: (cipher: Record<string, unknown>) => unknown,
+) {
+  let ciphers = [...initial]
+  let syncs = 0
+  const fetchMock = vi.fn(async (url: string, init: RequestInit = {}) => {
+    const method = init.method ?? "GET"
+    const path = new URL(url).pathname
+    const body: unknown =
+      typeof init.body === "string" ? JSON.parse(init.body) : null
+    if (path === "/api/sync") {
+      syncs++
+      return syncReply(ciphers)
+    }
+    if (path === "/api/accounts/revision-date") return new Response("null")
+    if (path === "/api/ciphers" && method === "POST") {
+      const created = { ...(body as Record<string, unknown>), id: "login-new" }
+      ciphers.push(created)
+      return Response.json(created)
+    }
+    const [, id, action] =
+      path.match(/^\/api\/ciphers\/([^/]+)(?:\/(\w+))?$/) ?? []
+    const index = ciphers.findIndex((cipher) => cipher.Id === id)
+    const current = ciphers[index]
+    if (!current) return new Response(null, { status: 404 })
+    if (action === "partial") {
+      const { favorite } = body as { favorite: boolean }
+      ciphers[index] = { ...current, Favorite: favorite }
+      return Response.json(partialReply?.(ciphers[index]) ?? ciphers[index])
+    }
+    if (action === "delete") {
+      ciphers[index] = { ...current, DeletedDate: new Date().toISOString() }
+      return new Response(null)
+    }
+    if (method === "DELETE") {
+      ciphers = ciphers.filter((cipher) => cipher.Id !== id)
+      return new Response(null)
+    }
+    return new Response(null, { status: 404 })
+  })
+  vi.stubGlobal("fetch", fetchMock)
+  return { syncs: () => syncs }
+}
+
+const twentyLogins = Array.from({ length: 20 }, (_, index) =>
+  loginCipher(`login-${index}`, `Site ${index}`),
+)
+
+async function seedTwentyLogins() {
+  return seedUnlockedAccount({
+    server: SERVER,
+    userId: "user-items",
+    userKey,
+    syncData: { Profile: {}, Folders: [], Ciphers: twentyLogins },
+  })
+}
+
 /** Waits for the check that data older than a few minutes starts when it is used. */
 async function untilChecked(
   accountId: string,
@@ -156,5 +219,71 @@ describe("VaultCache sync", () => {
 
     expect(decryptedFirst).toBeGreaterThan(0)
     expect(restarted.decrypted()).toBe(decryptedFirst)
+  })
+})
+
+describe("VaultCache after a change of one item", () => {
+  it("shows the change without downloading the vault, decrypting only that item", async () => {
+    const { vaultId } = await seedTwentyLogins()
+    const server = itemServer(twentyLogins)
+    const counted = countingCrypto()
+    const provider = new BitwardenProvider(async () => counted.vaultCrypto)
+    await provider.allItems(vaultId)
+    const decryptedForVault = counted.decrypted()
+
+    await provider.setFavorite(vaultId, "login-3", true)
+    const { logins } = await provider.allItems(vaultId)
+
+    expect(logins.find((login) => login.id === "login-3")?.favorite).toBe(true)
+    expect(server.syncs()).toBe(0)
+    expect(counted.decrypted() - decryptedForVault).toBe(
+      decryptedForVault / twentyLogins.length,
+    )
+  })
+
+  it("moves an item to the trash and deletes it for good without a sync", async () => {
+    const { vaultId } = await seedTwentyLogins()
+    const server = itemServer(twentyLogins)
+    const provider = new BitwardenProvider(async () => testVaultCrypto)
+
+    await provider.remove(vaultId, "login-1")
+    const afterTrash = await provider.allItems(vaultId)
+    expect(afterTrash.logins.map((login) => login.id)).not.toContain("login-1")
+    expect(afterTrash.trashed).toMatchObject([{ id: "login-1" }])
+
+    await provider.purge(vaultId, "login-1")
+    expect((await provider.allItems(vaultId)).trashed).toEqual([])
+    expect(server.syncs()).toBe(0)
+  })
+
+  it("lists a new login without a sync", async () => {
+    const { vaultId } = await seedTwentyLogins()
+    const server = itemServer(twentyLogins)
+    const provider = new BitwardenProvider(async () => testVaultCrypto)
+
+    await provider.save(vaultId, {
+      url: new URL("https://new-site.example.org/login"),
+      username: "new-user",
+      password: "new-password",
+    })
+
+    const logins = await provider.logins(
+      vaultId,
+      new URL("https://new-site.example.org/"),
+    )
+    expect(logins).toMatchObject([{ id: "login-new", username: "new-user" }])
+    expect(server.syncs()).toBe(0)
+  })
+
+  it("syncs when the server's answer does not hold the item", async () => {
+    const { vaultId } = await seedTwentyLogins()
+    const server = itemServer(twentyLogins, () => ({}))
+    const provider = new BitwardenProvider(async () => testVaultCrypto)
+
+    await provider.setFavorite(vaultId, "login-3", true)
+
+    const { logins } = await provider.allItems(vaultId)
+    expect(logins.find((login) => login.id === "login-3")?.favorite).toBe(true)
+    expect(server.syncs()).toBe(1)
   })
 })

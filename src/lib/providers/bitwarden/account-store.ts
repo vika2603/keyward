@@ -266,6 +266,32 @@ export function saveSync(
   return syncChange(() => writeSync(accountId, sync))
 }
 
+/**
+ * Changes the stored sync's data without a sync: its sync time and server revision stay, so the
+ * next check against the server still fetches whatever else changed there. `change` returns null
+ * when it cannot apply, and so does this when there is no stored sync. The result tells the
+ * version changed from and the one written.
+ */
+export function updateSync<Changed extends { data: Record<string, unknown> }>(
+  accountId: string,
+  change: (data: Record<string, unknown>) => Changed | null,
+): Promise<(Changed & { previousVersion: string; version: string }) | null> {
+  return syncChange(async () => {
+    const state = await readState(accountId)
+    if (!state) return null
+    const payload = await loadPayload(accountId)
+    if (payload?.version !== state.version) return null
+    const changed = change(payload.data)
+    if (!changed) return null
+    const version = crypto.randomUUID()
+    await savePayload(accountId, { version, data: changed.data })
+    await browser.storage.local.set({
+      [syncStateKey(accountId)]: { version, revisionDate: state.revisionDate },
+    })
+    return { ...changed, previousVersion: state.version, version }
+  })
+}
+
 /** Notes that the server was asked and had nothing new, leaving the stored data as it is. */
 export function markSynced(accountId: string, syncedAt: number): Promise<void> {
   return syncChange(() =>
