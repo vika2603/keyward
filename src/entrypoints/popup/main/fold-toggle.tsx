@@ -4,9 +4,10 @@ import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 /**
- * The chevron at the end of a group's heading. The group's name is the keyboard's way to fold it;
- * this is a second target for the pointer, so it stays out of the tab order. Not a ghost Button:
- * that one keeps a grey fill while it is expanded.
+ * The chevron at the end of a group's heading. The group's name is the keyboard's and the screen
+ * reader's way to fold it; this is a second target for the pointer, so it stays out of the tab
+ * order and the accessibility tree. Not a ghost Button: that one keeps a grey fill while it is
+ * expanded.
  */
 export function FoldToggle({
   open,
@@ -25,6 +26,7 @@ export function FoldToggle({
       {...props}
       // After the props: a trigger that renders this button passes a tab index of its own.
       tabIndex={-1}
+      aria-hidden="true"
     >
       <ChevronDownIcon
         className={cn("transition-transform", !open && "-rotate-90")}

@@ -151,17 +151,18 @@ describe("popup main view", () => {
     expect(screen.queryByRole("button", { name: "Lock Personal" })).toBeNull()
   })
 
-  it("folds a vault from its name alone in the Tab order", async () => {
+  it("folds a vault from its name alone in the Tab order and for a screen reader", async () => {
     answerWith([
       vault("bw-work", "Work", "ready", "Intranet"),
       vault("bw-home", "Home", "ready", "Router"),
     ])
     render(<Popup place={newListPlace()} />)
 
-    const chevrons = await screen.findAllByRole("button", {
-      name: "Show or hide",
-    })
+    const chevrons = await screen.findAllByTitle("Show or hide")
     expect(chevrons.map((chevron) => chevron.tabIndex)).toEqual([-1, -1])
+    expect(screen.queryAllByRole("button", { name: "Show or hide" })).toEqual(
+      [],
+    )
   })
 
   it("names each vault's filter after the vault", async () => {
