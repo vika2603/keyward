@@ -16,6 +16,7 @@ import { NoteIcon } from "@/components/keyward/note-icon"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { Button } from "@/components/ui/button"
+import { useArmedConfirm } from "@/hooks/use-armed-confirm"
 import { useCopiedFeedback } from "@/hooks/use-copied-feedback"
 import { t } from "@/lib/i18n"
 import type {
@@ -27,6 +28,7 @@ import type {
 } from "@/lib/providers/types"
 import type { Settings } from "@/lib/settings"
 import { cn } from "@/lib/utils"
+import { useTrashActions } from "../detail/trash-actions"
 import { listedItemKey } from "./list-place"
 
 /** A row of the list, highlighted while the pointer or the focus is on it. */
@@ -152,31 +154,15 @@ export function TrashedRow({
   /** The item left the trash; the list loads again. */
   onChanged: () => void
 }) {
-  const [busy, setBusy] = useState(false)
-  /** The delete button was clicked once and waits for the second click. */
-  const [armed, setArmed] = useState(false)
+  const { busy, restore, purge } = useTrashActions({
+    vaultId: vault.id,
+    itemId: item.id,
+    name: item.name,
+    onDone: onChanged,
+  })
+  const { armed, buttonProps } = useArmedConfirm(purge)
   const compact = density === "compact"
-  const ids = { vaultId: vault.id, itemId: item.id }
   const detail = trashDetail(item)
-
-  const run = async (action: "restore" | "purge") => {
-    setBusy(true)
-    try {
-      if (action === "restore") await callBackground("popup.restoreItem", ids)
-      else await callBackground("popup.purgeItem", ids)
-      notify(
-        action === "restore"
-          ? t("popup.trash.restored", { name: item.name })
-          : t("popup.trash.purged", { name: item.name }),
-      )
-      onChanged()
-    } catch (error) {
-      notifyError(error)
-    } finally {
-      setBusy(false)
-      setArmed(false)
-    }
-  }
 
   return (
     <RowShell compact={compact}>
@@ -201,7 +187,7 @@ export function TrashedRow({
             <RowActionButton
               label={t("popup.trash.restore")}
               disabled={busy}
-              onClick={() => void run("restore")}
+              onClick={() => void restore()}
             >
               <ArchiveRestoreIcon />
             </RowActionButton>
@@ -213,14 +199,7 @@ export function TrashedRow({
             aria-label={t("popup.trash.purge")}
             title={t("popup.trash.purge")}
             disabled={busy}
-            onClick={() => (armed ? void run("purge") : setArmed(true))}
-            onBlur={() => setArmed(false)}
-            onKeyDown={(event) => {
-              if (armed && event.key === "Escape") {
-                event.preventDefault()
-                setArmed(false)
-              }
-            }}
+            {...buttonProps}
           >
             <Trash2Icon />
             {armed && t("popup.trash.confirmPurge")}

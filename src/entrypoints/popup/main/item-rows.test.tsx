@@ -1,13 +1,25 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { Announcer } from "@/components/keyward/announcer"
 import type { VaultInfo } from "@/lib/providers/types"
-import { LoginRow } from "./item-rows"
+import { LoginRow, TrashedRow } from "./item-rows"
+
+/** What the row asks the background. */
+const background = vi.hoisted(() => ({ requests: [] as string[] }))
 
 vi.mock("@/background/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/background/api")>()),
-  callBackground: async () => null,
+  callBackground: async (type: string) => {
+    background.requests.push(type)
+    return null
+  },
 }))
 
 const PERSONAL: VaultInfo = {
@@ -18,6 +30,7 @@ const PERSONAL: VaultInfo = {
 }
 
 beforeEach(() => {
+  background.requests = []
   // Site icons come from the browser's favicon cache, which a test does not have.
   vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("No favicons"))
 })
@@ -44,5 +57,30 @@ describe("popup list rows", () => {
 
     const announced = await screen.findByText("Copied")
     expect(announced.closest("[aria-live=polite]")).not.toBeNull()
+  })
+
+  it("deletes a trashed item for good only on a second click, which Escape takes back", async () => {
+    const onChanged = vi.fn()
+    render(
+      <TrashedRow
+        vault={PERSONAL}
+        item={{ id: "old", kind: "login", name: "Old login", editable: true }}
+        density="standard"
+        onOpen={() => {}}
+        onChanged={onChanged}
+      />,
+    )
+    const purge = screen.getByRole("button", { name: "Delete permanently" })
+
+    fireEvent.click(purge)
+    expect(purge.textContent).toBe("Delete permanently?")
+    fireEvent.keyDown(purge, { key: "Escape" })
+    expect(purge.textContent).toBe("")
+    expect(background.requests).toEqual([])
+
+    fireEvent.click(purge)
+    fireEvent.click(purge)
+    await waitFor(() => expect(onChanged).toHaveBeenCalledOnce())
+    expect(background.requests).toEqual(["popup.purgeItem"])
   })
 })

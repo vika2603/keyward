@@ -25,11 +25,13 @@ import {
 import { SecretInput } from "@/components/keyward/secret-input"
 import { Button } from "@/components/ui/button"
 import { useAction } from "@/hooks/use-action"
+import { useArmedConfirm } from "@/hooks/use-armed-confirm"
 import { useCopiedFeedback } from "@/hooks/use-copied-feedback"
 import type { ErrorCode } from "@/lib/error-codes"
 import { t } from "@/lib/i18n"
 import type { CustomField } from "@/lib/providers/types"
 import { cn } from "@/lib/utils"
+import { useTrashActions } from "./trash-actions"
 
 /** Shown in place of a secret that is not revealed; it does not tell the secret's length. */
 export const SECRET_MASK = "••••••••••••"
@@ -427,40 +429,33 @@ export function DeleteButton({
   /** False when the delete failed; the button can then be used again. */
   onDelete: () => Promise<boolean>
 }) {
-  const [state, setState] = useState<"armed" | "busy" | null>(null)
+  const [busy, setBusy] = useState(false)
+  const { armed, buttonProps } = useArmedConfirm(async () => {
+    setBusy(true)
+    const deleted = await onDelete()
+    setBusy(false)
+    return deleted
+  })
   const containerRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (state === "armed")
-      containerRef.current?.scrollIntoView({ block: "nearest" })
-  }, [state])
-  const click = async () => {
-    if (state !== "armed") {
-      setState("armed")
-      return
-    }
-    setState("busy")
-    if (!(await onDelete())) setState(null)
-  }
+    if (armed) containerRef.current?.scrollIntoView({ block: "nearest" })
+  }, [armed])
+  const confirming = armed || busy
   return (
     <div ref={containerRef} className="flex flex-col gap-1.5">
       <Button
-        variant={state ? "destructive" : "outline"}
-        disabled={state === "busy"}
-        onClick={() => void click()}
-        onBlur={() =>
-          setState((current) => (current === "armed" ? null : current))
-        }
-        onKeyDown={(event) => {
-          if (state === "armed" && event.key === "Escape") {
-            event.preventDefault()
-            setState(null)
-          }
-        }}
+        variant={confirming ? "destructive" : "outline"}
+        disabled={busy}
+        {...buttonProps}
       >
         <Trash2Icon />
-        {state ? t("popup.detail.confirmDelete") : t("popup.detail.delete")}
+        {confirming
+          ? t("popup.detail.confirmDelete")
+          : t("popup.detail.delete")}
       </Button>
-      {state && <p className="px-1 text-xs text-muted-foreground">{hint}</p>}
+      {confirming && (
+        <p className="px-1 text-xs text-muted-foreground">{hint}</p>
+      )}
     </div>
   )
 }
@@ -479,8 +474,13 @@ export function TrashActions({
   editable: boolean
   onDone: () => void
 }) {
-  const [busy, setBusy] = useState(false)
-  const [armed, setArmed] = useState(false)
+  const { busy, restore, purge } = useTrashActions({
+    vaultId,
+    itemId,
+    name,
+    onDone,
+  })
+  const { armed, buttonProps } = useArmedConfirm(purge)
 
   if (!editable) {
     return (
@@ -490,47 +490,16 @@ export function TrashActions({
     )
   }
 
-  const run = async (action: "restore" | "purge") => {
-    setBusy(true)
-    const ok = await requestOrNotify(async () => {
-      const ids = { vaultId, itemId }
-      if (action === "restore") await callBackground("popup.restoreItem", ids)
-      else await callBackground("popup.purgeItem", ids)
-      notify(
-        action === "restore"
-          ? t("popup.trash.restored", { name })
-          : t("popup.trash.purged", { name }),
-      )
-      onDone()
-      return true
-    })
-    if (!ok) {
-      setBusy(false)
-      setArmed(false)
-    }
-  }
-
   return (
     <div className="flex flex-col gap-2">
-      <Button
-        variant="outline"
-        disabled={busy}
-        onClick={() => void run("restore")}
-      >
+      <Button variant="outline" disabled={busy} onClick={() => void restore()}>
         <ArchiveRestoreIcon />
         {t("popup.trash.restore")}
       </Button>
       <Button
         variant={armed ? "destructive" : "outline"}
         disabled={busy}
-        onClick={() => (armed ? void run("purge") : setArmed(true))}
-        onBlur={() => setArmed(false)}
-        onKeyDown={(event) => {
-          if (armed && event.key === "Escape") {
-            event.preventDefault()
-            setArmed(false)
-          }
-        }}
+        {...buttonProps}
       >
         <Trash2Icon />
         {armed ? t("popup.trash.confirmPurge") : t("popup.trash.purge")}
