@@ -9,6 +9,7 @@ import { t } from "@/lib/i18n"
 import { serverHost } from "@/lib/providers/bitwarden/server"
 import { cn } from "@/lib/utils"
 import { BrandIcon, vaultLabel } from "./brand-icon"
+import { errorMessage } from "./errors"
 import { FormError } from "./form-field"
 import { FADE_IN, FieldsSkeleton } from "./loading"
 import { notifyError } from "./notify"
@@ -127,7 +128,6 @@ export function BitwardenUnlock({
   const { data: accounts, error: loadError } = useBackgroundQuery(
     "bitwarden.accounts",
     null,
-    { onError: notifyError },
   )
   const [chosenId, setChosenId] = useState(initialAccountId)
   const [password, setPassword] = useState("")
@@ -135,8 +135,14 @@ export function BitwardenUnlock({
   const passwordRef = useRef<HTMLInputElement>(null)
   const { busy, fieldMessage, setFieldMessage, run } = useAction(WRONG_PASSWORD)
 
-  // Without its accounts the view has nothing to show; a toast says why they did not load.
-  if (!accounts) return loadError ? null : <FieldsSkeleton rows={2} />
+  // Without its accounts the view has nothing else to show, so the error takes the form's place.
+  if (!accounts) {
+    return loadError ? (
+      <FormError className="text-center">{errorMessage(loadError)}</FormError>
+    ) : (
+      <FieldsSkeleton rows={2} />
+    )
+  }
   if (!accounts.length) {
     return (
       <div className="flex flex-col items-center gap-4 text-center">
