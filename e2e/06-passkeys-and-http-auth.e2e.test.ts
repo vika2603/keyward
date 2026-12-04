@@ -6,11 +6,7 @@ import {
   fromBase64Url,
   toBase64Url,
 } from "@/lib/passkeys/webauthn"
-import {
-  type ExtensionHarness,
-  launchExtension,
-  OVERLAY_SETTLE_WAIT_MS,
-} from "./harness"
+import { clickOverlay, type ExtensionHarness, launchExtension } from "./harness"
 import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
 import { startTestSite, type TestSiteServer } from "./test-site"
 
@@ -108,8 +104,7 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
       .filter({ hasText: "System / Passwords passkey" })
       .waitFor({ state: "visible", timeout: 5000 })
 
-    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
-    await bwRow.click()
+    await clickOverlay(menuFrame, bwRow)
 
     await expect
       .poll(
@@ -420,8 +415,10 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
     await promptFrame
       .getByRole("heading", { name: "Save this login?" })
       .waitFor({ state: "visible", timeout: 10_000 })
-    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
-    await promptFrame.getByRole("button", { name: "Save" }).click()
+    await clickOverlay(
+      promptFrame,
+      promptFrame.getByRole("button", { name: "Save" }),
+    )
     await expect
       .poll(() => bitwarden.state.ciphers.length, { timeout: 10_000 })
       .toBe(1)

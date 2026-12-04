@@ -4,10 +4,13 @@ import path from "node:path"
 import {
   type BrowserContext,
   chromium,
+  type FrameLocator,
+  type Locator,
   type Page,
   type Worker,
 } from "playwright-core"
 import type { PopupView } from "@/background/api"
+import * as overlayMessages from "@/lib/i18n/messages/overlays"
 import type { StoredAccount } from "@/lib/providers/bitwarden/account-store"
 import type { MockBitwardenServer } from "./mock-bitwarden"
 
@@ -16,9 +19,30 @@ const EXTENSION_DIR = path.resolve(import.meta.dirname, "../.output/chrome-mv3")
 /** Must exceed overlay-frame's SETTLE_MS (500ms) + IntersectionObserver delay (100ms). */
 export const OVERLAY_SETTLE_WAIT_MS = 850
 
+/**
+ * How long a case waits before taking it that Keyward shows nothing. The control cases show the
+ * same icon, menu or prompt well within it.
+ */
+export const ABSENCE_WAIT_MS = 1500
+
 const POPUP_REQUEST_TIMEOUT_MS = 10_000
 const POPUP_REQUEST_POLL_MS = 50
 const SAVE_PROMPT_CLOSE_TIMEOUT_MS = 10_000
+const OVERLAY_CLICK_TIMEOUT_MS = 10_000
+/** The longest an overlay takes to show the notice for a click it turned away, after the click. */
+const CLICK_GUARD_NOTICE_MS = 150
+const OVERLAY_CLICK_RETRY_MS = 100
+
+/** The notices of the menu and the save prompt for a click before they settled, in both languages. */
+const CLICK_GUARD_NOTICE = new RegExp(
+  [overlayMessages.en, overlayMessages.zhCN]
+    .flatMap((messages) => [
+      messages["overlay.menu.guard"],
+      messages["overlay.prompt.guard"],
+    ])
+    .map((text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("|"),
+)
 
 /**
  * Waits for the page's save prompt to close, which it does once the background has written the
@@ -28,6 +52,47 @@ export async function savePromptClosed(page: Page): Promise<void> {
   await page
     .locator('iframe[src*="save-prompt.html"]')
     .waitFor({ state: "detached", timeout: SAVE_PROMPT_CLOSE_TIMEOUT_MS })
+}
+
+/**
+ * Clicks `target` in the frame of an in-page overlay, or does `act` on it instead, as pressing
+ * Enter on it. The overlay takes a click only once it has been visible and still for a moment and
+ * otherwise shows a notice, so the notice is dismissed and the click repeated until the overlay
+ * takes it.
+ */
+export async function clickOverlay(
+  frame: FrameLocator,
+  target: Locator,
+  act: (target: Locator) => Promise<void> = (locator) =>
+    locator.click({ timeout: OVERLAY_CLICK_TIMEOUT_MS }),
+): Promise<void> {
+  const guardNotice = frame
+    .getByRole("alert")
+    .filter({ hasText: CLICK_GUARD_NOTICE })
+  const turnedAway = () =>
+    guardNotice
+      .waitFor({ state: "visible", timeout: CLICK_GUARD_NOTICE_MS })
+      .then(
+        () => true,
+        () => false,
+      )
+  const deadline = Date.now() + OVERLAY_CLICK_TIMEOUT_MS
+  await target.waitFor({ state: "visible", timeout: OVERLAY_CLICK_TIMEOUT_MS })
+  await act(target)
+  while (await turnedAway()) {
+    if (Date.now() > deadline)
+      throw new Error("The overlay kept turning the click away")
+    // A notice left in place would read as the next click's.
+    await guardNotice
+      .getByRole("button")
+      .click({ timeout: OVERLAY_CLICK_TIMEOUT_MS })
+    await guardNotice.waitFor({
+      state: "detached",
+      timeout: OVERLAY_CLICK_TIMEOUT_MS,
+    })
+    await new Promise((resolve) => setTimeout(resolve, OVERLAY_CLICK_RETRY_MS))
+    await act(target)
+  }
 }
 
 /**

@@ -14,6 +14,8 @@ import type {
   SiteRule,
 } from "@/lib/site-rules"
 import {
+  ABSENCE_WAIT_MS,
+  clickOverlay,
   type ExtensionHarness,
   launchExtension,
   OVERLAY_SETTLE_WAIT_MS,
@@ -23,11 +25,6 @@ import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
 import { startTestSite, type TestSiteServer } from "./test-site"
 import { seedTwoVaults, type TwoVaults } from "./two-vaults"
 
-/**
- * How long a case waits before taking it that Keyward shows nothing. The control cases show the
- * same icon, menu or prompt well within it.
- */
-const ABSENCE_WAIT_MS = 1500
 const VISIBLE_TIMEOUT_MS = 10_000
 
 /** Where content/icons.ts draws the field icon: 24px square, its right edge 6px inside the field's. */
@@ -301,8 +298,7 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
     await page.locator("#sign-in-user").click()
     const row = menuRow(page, ALICE.username)
     await row.waitFor({ state: "visible", timeout: VISIBLE_TIMEOUT_MS })
-    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
-    await row.click()
+    await clickOverlay(menuOf(page), row)
     await expect
       .poll(() => page.locator("#sign-in-pass").inputValue(), {
         timeout: 5000,
@@ -317,8 +313,7 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
     await page.locator("#new-pass").click()
     const row = menuRow(page, "Use a strong password")
     await row.waitFor({ state: "visible", timeout: VISIBLE_TIMEOUT_MS })
-    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
-    await row.click()
+    await clickOverlay(menuOf(page), row)
     const field = page.locator("#new-pass")
     await expect.poll(() => field.inputValue(), { timeout: 5000 }).not.toBe("")
     const password = await field.inputValue()
@@ -352,11 +347,11 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       state: "visible",
       timeout: VISIBLE_TIMEOUT_MS,
     })
-    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
-    await page
-      .frameLocator(SAVE_PROMPT_FRAME)
-      .getByRole("button", { name: "Save", exact: true })
-      .click()
+    const prompt = page.frameLocator(SAVE_PROMPT_FRAME)
+    await clickOverlay(
+      prompt,
+      prompt.getByRole("button", { name: "Save", exact: true }),
+    )
     await savePromptClosed(page)
     await expect
       .poll(() => expectedServer.state.ciphers.length, { timeout: 10_000 })

@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import {
+  ABSENCE_WAIT_MS,
+  clickOverlay,
   type ExtensionHarness,
   launchExtension,
-  OVERLAY_SETTLE_WAIT_MS,
   savePromptClosed,
 } from "./harness"
 import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
@@ -43,7 +44,7 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
     await page.locator("#fail-user").fill("wrong@example.test")
     await page.locator("#fail-pass").fill("WrongPass123!")
     await page.locator("#submit-fail").click()
-    await page.waitForTimeout(700)
+    await page.waitForTimeout(ABSENCE_WAIT_MS)
     expect(await page.locator(`iframe[src*="save-prompt.html"]`).count()).toBe(
       0,
     )
@@ -58,8 +59,7 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
       .getByRole("menuitem")
       .filter({ hasText: "Use a strong password" })
     await suggestRow.waitFor({ state: "visible", timeout: 10_000 })
-    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
-    await suggestRow.click()
+    await clickOverlay(menuFrame, suggestRow)
 
     await expect
       .poll(async () => (await page.locator("#new-pass").inputValue()).length, {
@@ -80,8 +80,10 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
     // Edit the username inside the save prompt before clicking Save.
     const usernameInput = promptFrame.getByLabel("Username")
     await usernameInput.fill("edited-signup@example.test")
-    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
-    await promptFrame.getByRole("button", { name: "Save" }).click()
+    await clickOverlay(
+      promptFrame,
+      promptFrame.getByRole("button", { name: "Save" }),
+    )
     await savePromptClosed(page)
 
     await expect
@@ -131,8 +133,10 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
     await promptFrame
       .getByRole("heading", { name: "Update the saved password?" })
       .waitFor({ state: "visible", timeout: 10_000 })
-    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
-    await promptFrame.getByRole("button", { name: "Update" }).click()
+    await clickOverlay(
+      promptFrame,
+      promptFrame.getByRole("button", { name: "Update" }),
+    )
     await savePromptClosed(page)
 
     await expect
@@ -172,8 +176,10 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
     await promptFrame
       .getByLabel("Master password")
       .fill(bitwarden.masterPassword)
-    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
-    await promptFrame.getByRole("button", { name: "Unlock and save" }).click()
+    await clickOverlay(
+      promptFrame,
+      promptFrame.getByRole("button", { name: "Unlock and save" }),
+    )
     await savePromptClosed(page)
 
     await expect
@@ -214,11 +220,9 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
     await promptFrame
       .getByRole("heading", { name: "Save this login?" })
       .waitFor({ state: "visible", timeout: 10_000 })
-    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
     await promptFrame.getByRole("checkbox", { name: /Second Vault/ }).click()
-    // A change of the vaults can change the prompt's height, which the click guard waits out.
-    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
-    await promptFrame.getByRole("button", { name: "Save", exact: true }).click()
+    const save = promptFrame.getByRole("button", { name: "Save", exact: true })
+    await clickOverlay(promptFrame, save)
 
     await promptFrame
       .getByText("Can't reach the server.")
@@ -232,8 +236,7 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
       })
       .toBe(0)
 
-    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
-    await promptFrame.getByRole("button", { name: "Save", exact: true }).click()
+    await clickOverlay(promptFrame, save)
     await savePromptClosed(page)
     expect(bitwarden.state.ciphers).toHaveLength(1)
     expect(secondBitwarden.state.ciphers).toHaveLength(1)
@@ -267,8 +270,7 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
     await promptFrame
       .getByRole("heading", { name: "Save this login?" })
       .waitFor({ state: "visible", timeout: 10_000 })
-    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
-    await save.click()
+    await clickOverlay(promptFrame, save)
     await expect.poll(() => save.isDisabled()).toBe(true)
     await page.reload({ waitUntil: "networkidle" })
 
@@ -278,8 +280,7 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
       const enabled = await save.isEnabled({ timeout: 100 }).catch(() => false)
       if (enabled) {
         enabledPromptShown = true
-        await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
-        await save.click().catch(() => {})
+        await clickOverlay(promptFrame, save).catch(() => {})
       }
       await page.waitForTimeout(100)
     }
@@ -303,10 +304,10 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
     await promptFrame
       .getByRole("heading", { name: "Save this login?" })
       .waitFor({ state: "visible", timeout: 10_000 })
-    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
-    await promptFrame
-      .getByRole("button", { name: "Never for this site" })
-      .click()
+    await clickOverlay(
+      promptFrame,
+      promptFrame.getByRole("button", { name: "Never for this site" }),
+    )
 
     await expect
       .poll(() => page.locator(`iframe[src*="save-prompt.html"]`).count(), {
@@ -318,7 +319,7 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
     await page.locator("#username").fill("never-again@example.test")
     await page.locator("#password").fill("NeverSaveAgain!2026")
     await page.locator("#submit-ok").click()
-    await page.waitForTimeout(700)
+    await page.waitForTimeout(ABSENCE_WAIT_MS)
     expect(await page.locator(`iframe[src*="save-prompt.html"]`).count()).toBe(
       0,
     )

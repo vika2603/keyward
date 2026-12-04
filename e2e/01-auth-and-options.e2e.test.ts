@@ -2,9 +2,10 @@ import type { Page } from "playwright-core"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { passkeyPrfSalt } from "@/lib/providers/bitwarden/passkey-login"
 import {
+  ABSENCE_WAIT_MS,
+  clickOverlay,
   type ExtensionHarness,
   launchExtension,
-  OVERLAY_SETTLE_WAIT_MS,
 } from "./harness"
 import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
 import { startTestSite, type TestSiteServer } from "./test-site"
@@ -49,10 +50,13 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
   it("boots welcome, options, and popup pages cleanly without uncaught errors", async () => {
     await extension.clearStorage()
     for (const pageName of ["welcome.html", "options.html", "popup.html"]) {
-      const page = await extension.openExtensionPage(pageName)
+      const page = await extension.context.newPage()
       const errors: string[] = []
       page.on("pageerror", (error) => errors.push(error.message))
-      await page.waitForTimeout(250)
+      await page.goto(extension.extensionUrl(pageName), {
+        waitUntil: "networkidle",
+      })
+      await page.locator("#root > *").first().waitFor()
       expect(errors).toEqual([])
       await page.close()
     }
@@ -227,7 +231,7 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
     const webPage = await extension.context.newPage()
     await webPage.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
     await webPage.locator("#username").click()
-    await webPage.waitForTimeout(600)
+    await webPage.waitForTimeout(ABSENCE_WAIT_MS)
     const disabledMenuCount = await webPage
       .locator(`iframe[src*="inline-menu.html"]`)
       .count()
@@ -519,10 +523,10 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
     await promptFrame
       .getByRole("heading", { name: "Unlock to save this login?" })
       .waitFor({ state: "visible", timeout: 10_000 })
-    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
-    await promptFrame
-      .getByRole("button", { name: "Unlock with a passkey" })
-      .click()
+    await clickOverlay(
+      promptFrame,
+      promptFrame.getByRole("button", { name: "Unlock with a passkey" }),
+    )
 
     await expect
       .poll(() => bitwarden.state.ciphers.length, { timeout: 10_000 })

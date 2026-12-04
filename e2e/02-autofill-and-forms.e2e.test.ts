@@ -1,11 +1,7 @@
 import type { Page } from "playwright-core"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { CONTENT_MESSAGE, type ContentMessage } from "@/background/api"
-import {
-  type ExtensionHarness,
-  launchExtension,
-  OVERLAY_SETTLE_WAIT_MS,
-} from "./harness"
+import { clickOverlay, type ExtensionHarness, launchExtension } from "./harness"
 import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
 import { startTestSite, type TestSiteServer } from "./test-site"
 
@@ -90,8 +86,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       .getByRole("menuitem")
       .filter({ hasText: "target-alice@example.test" })
     await targetRow.waitFor({ state: "visible", timeout: 5000 })
-    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
-    await targetRow.click()
+    await clickOverlay(menuFrame, targetRow)
 
     await expect
       .poll(() => page.locator("#username").inputValue(), { timeout: 5000 })
@@ -183,8 +178,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await filterInput.waitFor({ state: "visible", timeout: 10_000 })
     await filterInput.fill("home assistant")
     await expect.poll(() => rows.count()).toBe(1)
-    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
-    await rows.first().click()
+    await clickOverlay(menuFrame, rows.first())
     await expect
       .poll(() => page.locator("#password").inputValue())
       .toBe("Pass-shared-0")
@@ -286,7 +280,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
 
   it("finds no password field on the user name step of a two-step sign-in, and fills each step", async () => {
     const page = await extension.context.newPage()
-    const { row } = await seedOneLogin(page)
+    const { menu, row } = await seedOneLogin(page)
 
     // A form with both fields has a password field to fill while the menu is open on it.
     await page.goto(`${site.origin}/sign-in`, { waitUntil: "networkidle" })
@@ -298,8 +292,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await page.locator("#two-step-user").click()
     await row.waitFor({ state: "visible", timeout: 10_000 })
     expect(await fillsPassword(page)).toBe(false)
-    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
-    await row.click()
+    await clickOverlay(menu.contentFrame(), row)
     await expect
       .poll(() => page.locator("#two-step-user").inputValue())
       .toBe("two-step@example.test")
@@ -310,8 +303,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await row.waitFor({ state: "visible", timeout: 10_000 })
     expect(await fillsPassword(page)).toBe(true)
     expect(await row.textContent()).toContain("Just used")
-    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
-    await row.click()
+    await clickOverlay(menu.contentFrame(), row)
     await expect
       .poll(() => page.locator("#two-step-pass").inputValue())
       .toBe("TwoStep!Pass#2026")
@@ -371,8 +363,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       .getByRole("menuitem")
       .filter({ hasText: "target-alice@example.test" })
     await row.waitFor({ state: "visible", timeout: 5000 })
-    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
-    await row.click()
+    await clickOverlay(menuFrame, row)
 
     await expect
       .poll(() => page.locator("#shadow-user").inputValue(), { timeout: 5000 })
@@ -396,8 +387,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       .getByRole("menuitem")
       .filter({ hasText: "target-alice@example.test" })
     await codeRow.waitFor({ state: "visible", timeout: 10_000 })
-    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
-    await codeRow.click()
+    await clickOverlay(menuFrame, codeRow)
 
     await expect
       .poll(() => page.locator("#otp-code").inputValue(), { timeout: 5000 })
@@ -431,13 +421,12 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     const menuFrame = page.frameLocator(
       `iframe[src*="chrome-extension://${extension.extensionId}/inline-menu.html"]`,
     )
-    await menuFrame
+    const kbdRow = menuFrame
       .getByRole("menuitem")
       .filter({ hasText: "kbd@example.test" })
-      .waitFor({ state: "visible", timeout: 10_000 })
-    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
+    await kbdRow.waitFor({ state: "visible", timeout: 10_000 })
     await page.keyboard.press("ArrowDown")
-    await page.keyboard.press("Enter")
+    await clickOverlay(menuFrame, kbdRow, (row) => row.press("Enter"))
 
     await expect
       .poll(() => page.locator("#username").inputValue(), { timeout: 5000 })
@@ -515,8 +504,11 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await expect
       .poll(focusedRowText, { timeout: 10_000 })
       .toContain("kbd@example.test")
-    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
-    await page.keyboard.press("Enter")
+    await clickOverlay(
+      menuFrame,
+      menuFrame.getByRole("menuitem").filter({ hasText: "kbd@example.test" }),
+      (row) => row.press("Enter"),
+    )
     await expect
       .poll(() => username.inputValue(), { timeout: 5000 })
       .toBe("kbd@example.test")
@@ -553,15 +545,14 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     const page = await extension.context.newPage()
     await page.goto(`${site.origin}/signup`, { waitUntil: "networkidle" })
     await page.locator("#new-pass").click()
-    const suggestRow = page
-      .frameLocator(
-        `iframe[src*="chrome-extension://${extension.extensionId}/inline-menu.html"]`,
-      )
+    const menuFrame = page.frameLocator(
+      `iframe[src*="chrome-extension://${extension.extensionId}/inline-menu.html"]`,
+    )
+    const suggestRow = menuFrame
       .getByRole("menuitem")
       .filter({ hasText: "Use a strong password" })
     await suggestRow.waitFor({ state: "visible", timeout: 10_000 })
-    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
-    await suggestRow.click()
+    await clickOverlay(menuFrame, suggestRow)
     await expect
       .poll(() => page.locator("#new-pass").inputValue(), { timeout: 5000 })
       .toMatch(/^[A-Za-z0-9]{14}$/)
@@ -583,8 +574,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       .getByRole("menuitem")
       .filter({ hasText: "target-alice@example.test" })
     await loginRow.waitFor({ state: "visible", timeout: 10_000 })
-    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
-    await loginRow.click()
+    await clickOverlay(menuFrame, loginRow)
 
     await expect
       .poll(() => page.locator("#dialog-user").inputValue(), { timeout: 5000 })
@@ -602,8 +592,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       .getByRole("menuitem")
       .filter({ hasText: "Use a strong password" })
     await suggestRow.waitFor({ state: "visible", timeout: 10_000 })
-    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
-    await suggestRow.click()
+    await clickOverlay(menuFrame, suggestRow)
 
     await expect
       .poll(() => page.locator("#aria-pass").inputValue(), { timeout: 5000 })
