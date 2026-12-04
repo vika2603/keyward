@@ -260,55 +260,51 @@ export class FieldIcons {
     promotePopover(this.host)
   }
 
+  /** Shows the icon at the end of its field, or hides it while the field is hidden or off screen. */
+  private place(field: HTMLInputElement, icon: HTMLButtonElement): void {
+    // A code split over one-character boxes, or a field too narrow to share with the icon, gets
+    // the icon just after it, so the icon never covers what is typed.
+    const boxes = codeBoxes(field)
+    const last = boxes[boxes.length - 1] ?? field
+    const rect = last.getBoundingClientRect()
+    const outside = boxes.length > 1 || rect.width < NARROW_WIDTH
+    const isOnScreen =
+      rect.bottom > 0 &&
+      rect.top < innerHeight &&
+      rect.right > 0 &&
+      rect.left < innerWidth
+    const shown =
+      isVisible(field) && rect.height >= MIN_FIELD_HEIGHT && isOnScreen
+    icon.style.display = shown ? "flex" : "none"
+    if (!shown) return
+    const style = getComputedStyle(field)
+    // The field's own text color keeps the icon readable on light and dark pages.
+    icon.style.color = style.color
+    icon.style.left = `${Math.round(
+      outside
+        ? Math.min(rect.right + OUTSIDE_GAP, innerWidth - SIZE)
+        : this.freeRight(field, rect, style) - SIZE,
+    )}px`
+    icon.style.top = `${Math.round(rect.top + (rect.height - SIZE) / 2)}px`
+  }
+
   private position(): void {
     if (!isContextAlive(this.ctx)) return
     const focusedField = deepActiveElement()
     const focusedIcon = this.root.activeElement
+    const inUse = (field: HTMLInputElement, icon: HTMLButtonElement) =>
+      field === focusedField || field === this.expanded || icon === focusedIcon
     let activeField: HTMLInputElement | null = null
     for (const [field, icon] of this.icons) {
-      if (
-        field === focusedField ||
-        field === this.expanded ||
-        icon === focusedIcon
-      ) {
+      if (inUse(field, icon)) {
         activeField = field
         break
       }
     }
     this.mountHostFor(activeField)
     for (const [field, icon] of this.icons) {
-      const inUse =
-        field === focusedField ||
-        field === this.expanded ||
-        icon === focusedIcon
-      if (!inUse) {
-        icon.style.display = "none"
-        continue
-      }
-      // A code split over one-character boxes, or a field too narrow to share with the icon, gets
-      // the icon just after it, so the icon never covers what is typed.
-      const boxes = codeBoxes(field)
-      const last = boxes[boxes.length - 1] ?? field
-      const rect = last.getBoundingClientRect()
-      const outside = boxes.length > 1 || rect.width < NARROW_WIDTH
-      const shown =
-        isVisible(field) &&
-        rect.height >= MIN_FIELD_HEIGHT &&
-        rect.bottom > 0 &&
-        rect.top < innerHeight &&
-        rect.right > 0 &&
-        rect.left < innerWidth
-      icon.style.display = shown ? "flex" : "none"
-      if (!shown) continue
-      const style = getComputedStyle(field)
-      // The field's own text color keeps the icon readable on light and dark pages.
-      icon.style.color = style.color
-      icon.style.left = `${Math.round(
-        outside
-          ? Math.min(rect.right + OUTSIDE_GAP, innerWidth - SIZE)
-          : this.freeRight(field, rect, style) - SIZE,
-      )}px`
-      icon.style.top = `${Math.round(rect.top + (rect.height - SIZE) / 2)}px`
+      if (inUse(field, icon)) this.place(field, icon)
+      else icon.style.display = "none"
     }
   }
 }

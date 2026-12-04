@@ -405,6 +405,37 @@ describe("placing the field icons", () => {
     expect(await shownIconLeft(input("[name=username]"))).toBe("142px")
     expect(await shownIconLeft(input("[name=password]"))).toBe("180px")
   })
+
+  it("puts the icon after a narrow field and shows none for a field scrolled out of view", async () => {
+    document.body.innerHTML = SIGN_IN
+    const shadowRoots = vi.spyOn(HTMLElement.prototype, "attachShadow")
+    ;({ ctx } = await startContentScript({ config: { menuTrigger: "click" } }))
+    const iconRoot = shadowRoots.mock.results[
+      shadowRoots.mock.contexts.indexOf(
+        document.querySelector("keyward-field-icons"),
+      )
+    ]?.value as ShadowRoot
+    const shownIconLeft = async (field: HTMLInputElement) => {
+      field.focus()
+      await vi.advanceTimersByTimeAsync(100)
+      return [...iconRoot.querySelectorAll("button")].find(
+        (icon) => icon.style.display === "flex",
+      )?.style.left
+    }
+    const usernameField = input("[name=username]")
+    const passwordField = input("[name=password]")
+    vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockImplementation(
+      function (this: HTMLElement) {
+        if (this === usernameField) return new DOMRect(10, 10, 60, 32)
+        if (this === passwordField) return new DOMRect(10, -100, 200, 32)
+        return new DOMRect(10, 10, 200, 32)
+      },
+    )
+
+    // The field ends at 70; the icon keeps a gap of 6 after it.
+    expect(await shownIconLeft(usernameField)).toBe("76px")
+    expect(await shownIconLeft(passwordField)).toBeUndefined()
+  })
 })
 
 const OTHER_ORIGIN = "https://other.example"
