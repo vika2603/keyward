@@ -183,7 +183,7 @@ describe("inline menu", () => {
     it("says the site has no logins", async () => {
       const status = showMenuWithAnnouncer({ vaults: [vault()] })
       await waitFor(() =>
-        expect(status.textContent).toBe("No passwords for nas.example"),
+        expect(status.textContent).toBe("No passwords for nas.example."),
       )
     })
 
