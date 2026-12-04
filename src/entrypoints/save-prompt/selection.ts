@@ -158,8 +158,9 @@ function stillOffered(
 }
 
 /**
- * The user's choices of vaults once the state loads again as `next`: those it still offers, and
- * its defaults in place of any it no longer does, as a vault that saved the login before a failure.
+ * The user's choices of vaults once the state loads again as `next`: the chosen vaults it still
+ * offers, leaving out any it no longer does, as one that saved the login before a failure. Where
+ * none of a choice is left, the choice falls back to the state's default.
  */
 export function keptChoicesOf(
   next: PromptState,
