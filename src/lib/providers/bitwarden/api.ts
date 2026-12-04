@@ -18,6 +18,11 @@ const NEW_DEVICE_VERIFICATION_REQUIRED = "new device verification required"
  * on a slow link.
  */
 const RESPONSE_TIMEOUT_MS = 20_000
+/**
+ * Statuses whose reply has no content. Chrome still hands such a reply an empty body stream, and a
+ * Response built with one of them refuses any body.
+ */
+const NO_CONTENT_STATUSES: ReadonlySet<number> = new Set([204, 205, 304])
 
 function timeoutError(): DOMException {
   return new DOMException("The server did not answer in time", "TimeoutError")
@@ -195,7 +200,8 @@ export class BitwardenApi {
     } finally {
       clearTimeout(timeout)
     }
-    if (!response.body) return response
+    if (!response.body || NO_CONTENT_STATUSES.has(response.status))
+      return response
     return new Response(pauseLimited(response.body, request), {
       status: response.status,
       statusText: response.statusText,

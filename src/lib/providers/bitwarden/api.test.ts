@@ -76,6 +76,25 @@ describe("BitwardenApi", () => {
     expect(request.signal?.aborted).toBe(true)
   })
 
+  it("takes a reply with no content, which Chrome hands an empty body stream", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        const response = new Response(null, { status: 204 })
+        Object.defineProperty(response, "body", {
+          value: new ReadableStream<Uint8Array>({
+            start: (controller) => controller.close(),
+          }),
+        })
+        return response
+      }),
+    )
+    const api = new BitwardenApi(serverUrls("https://vault.example.test"))
+    await expect(
+      api.deleteCipher("access-token", "cipher-1"),
+    ).resolves.toBeUndefined()
+  })
+
   it("reads a slow body to the end while its parts keep arriving", async () => {
     vi.useFakeTimers()
     const parts = ['{"Profile": {}, ', '"Folders": [], ', '"Ciphers": []}']
