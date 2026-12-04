@@ -45,12 +45,12 @@ export function FolderManagerDialog({
   const focusNameWhenDone = useRef(false)
 
   // The cleared name disables the create button, which loses the focus; the name field takes it
-  // back for the next name.
+  // back for the next name, unless the dialog was closed meanwhile.
   useEffect(() => {
     if (busy || !focusNameWhenDone.current) return
     focusNameWhenDone.current = false
-    nameRef.current?.focus()
-  }, [busy])
+    if (open) nameRef.current?.focus()
+  }, [busy, open])
 
   const choices = nestedFolderChoices(folders)
 

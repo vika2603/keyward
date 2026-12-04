@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -35,6 +36,7 @@ function Dialog({ open }: { open: boolean }) {
 
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
   background.createFolder = async () => null
 })
 
@@ -83,5 +85,35 @@ describe("folder manager", () => {
     expect(document.activeElement).toBe(name)
     finishCreate()
     await waitFor(() => expect(name.hasAttribute("readonly")).toBe(false))
+  })
+
+  it("leaves the focus alone when the dialog closed while a folder was created", async () => {
+    let finishCreate = () => {}
+    background.createFolder = () =>
+      new Promise((resolve) => {
+        finishCreate = () => resolve(null)
+      })
+    const outside = document.createElement("button")
+    document.body.append(outside)
+    const { rerender } = render(<Dialog open />)
+    const name = await screen.findByLabelText("Folder name (e.g. Work/Infra)")
+    fireEvent.change(name, { target: { value: "Work" } })
+    fireEvent.click(screen.getByRole("button", { name: "Create folder" }))
+    outside.focus()
+    // A closing dialog stays on the page while it animates out, which happy-dom does not do.
+    const exitAnimation = {
+      finished: new Promise(() => {}),
+      effect: { getTiming: () => ({ duration: 150, iterations: 1 }) },
+    } as unknown as Animation
+    vi.spyOn(Element.prototype, "getAnimations").mockReturnValue([
+      exitAnimation,
+    ])
+
+    rerender(<Dialog open={false} />)
+    await act(async () => finishCreate())
+
+    expect(name.isConnected).toBe(true)
+    expect(document.activeElement).toBe(outside)
+    outside.remove()
   })
 })
