@@ -119,6 +119,16 @@ describe("generatePassword within a site's rules", () => {
     })
   })
 
+  it("keeps the characters the site requires when the user's own do not fit", () => {
+    many(
+      defaultGeneratorOptions,
+      "maxlength: 1; required: upper; allowed: lower, digit;",
+      (password) => {
+        expect(password).toMatch(/^[A-Z]$/)
+      },
+    )
+  })
+
   it("is no longer than the generator allows, whatever length a page asks for", () => {
     const password = generatePassword(
       defaultGeneratorOptions,

@@ -322,11 +322,31 @@ export function generatePassword(
 }
 
 /**
+ * Lowers the classes' required counts until they fit in `length`: the minimums above one give way
+ * first, then the user's own classes, which still lend their characters to the rest of the
+ * password. The site's classes keep theirs.
+ */
+function fitRequiredCounts(classes: CharacterClass[], length: number): void {
+  let excess =
+    classes.reduce((sum, characterClass) => sum + characterClass.required, 0) -
+    length
+  for (const characterClass of classes)
+    while (excess > 0 && characterClass.required > 1) {
+      characterClass.required--
+      excess--
+    }
+  for (const characterClass of classes)
+    if (excess > 0 && !characterClass.forSite && characterClass.required) {
+      characterClass.required = 0
+      excess--
+    }
+}
+
+/**
  * The options' character classes within a site's limits: each keeps only the characters the site
  * allows, and each of the site's required sets that no class keeps to gets a class of its own,
  * with the user's symbols where the set has some. When the classes require more characters than
- * `length`, the minimums above one give way first, then the user's own classes, which still
- * lend their characters to the rest of the password.
+ * `length`, they give way as `fitRequiredCounts` describes.
  */
 function classesWithin(
   options: GeneratorOptions,
@@ -371,19 +391,7 @@ function classesWithin(
       characters: unambiguous([...(limits.allowed ?? LOWER)]),
       required: 1,
     })
-  let excess =
-    classes.reduce((sum, characterClass) => sum + characterClass.required, 0) -
-    length
-  for (const characterClass of classes)
-    while (excess > 0 && characterClass.required > 1) {
-      characterClass.required--
-      excess--
-    }
-  for (const characterClass of classes)
-    if (excess > 0 && !characterClass.forSite && characterClass.required) {
-      characterClass.required = 0
-      excess--
-    }
+  fitRequiredCounts(classes, length)
   return classes
 }
 
