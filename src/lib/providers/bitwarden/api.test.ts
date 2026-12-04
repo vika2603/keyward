@@ -52,6 +52,56 @@ describe("BitwardenApi", () => {
     expect(await settled).toBeInstanceOf(NetworkError)
   })
 
+  it("gives up on a reply whose body stops arriving and reports a network failure", async () => {
+    vi.useFakeTimers()
+    let request: RequestInit = {}
+    const stalled = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"Ciphers": ['))
+      },
+    })
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (_url: string, init: RequestInit = {}) => {
+        request = init
+        return new Response(stalled, {
+          headers: { "Content-Type": "application/json" },
+        })
+      }),
+    )
+    const api = new BitwardenApi(serverUrls("https://vault.example.test"))
+    const settled = api.sync("access-token").catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(await settled).toBeInstanceOf(NetworkError)
+    expect(request.signal?.aborted).toBe(true)
+  })
+
+  it("reads a slow body to the end while its parts keep arriving", async () => {
+    vi.useFakeTimers()
+    const parts = ['{"Profile": {}, ', '"Folders": [], ', '"Ciphers": []}']
+    const slow = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        await new Promise((resolve) => setTimeout(resolve, 15_000))
+        const part = parts.shift()
+        if (part === undefined) controller.close()
+        else controller.enqueue(new TextEncoder().encode(part))
+      },
+    })
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(slow, {
+            headers: { "Content-Type": "application/json" },
+          }),
+      ),
+    )
+    const api = new BitwardenApi(serverUrls("https://vault.example.test"))
+    const settled = api.sync("access-token").catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(90_000)
+    expect(await settled).toEqual({ Profile: {}, Folders: [], Ciphers: [] })
+  })
+
   it("reports a successful reply whose JSON cannot be read as a network failure", async () => {
     replyWith("{not json", 200)
     const api = new BitwardenApi(serverUrls("https://vault.example.test"))

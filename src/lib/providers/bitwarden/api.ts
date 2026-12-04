@@ -11,12 +11,52 @@ const CLIENT_VERSION = "2026.11.0"
 const DEVICE_TYPE_CHROME_EXTENSION = 2
 const NEW_DEVICE_VERIFICATION_REQUIRED = "new device verification required"
 /**
- * How long a request waits for the server's reply to begin. Chrome stops an extension service
- * worker whose fetch() response takes more than 30 seconds to arrive, so a request gives up first
- * and fails as a network error the views report. Reading the body is not limited: a large vault's
- * sync can take longer than this to download on a slow link.
+ * How long a request waits for the server's reply to begin, and then for each next part of its
+ * body. Chrome stops an extension service worker whose fetch() response takes more than 30 seconds
+ * to arrive, so a request gives up first and fails as a network error the views report. Only a
+ * pause is limited, not the whole body: a large vault's sync can take longer than this to download
+ * on a slow link.
  */
 const RESPONSE_TIMEOUT_MS = 20_000
+
+function timeoutError(): DOMException {
+  return new DOMException("The server did not answer in time", "TimeoutError")
+}
+
+/**
+ * The body of a reply, failing once a read of it waits `RESPONSE_TIMEOUT_MS` for the next part.
+ * The failure also aborts the request, so the browser stops downloading the rest.
+ */
+function pauseLimited(
+  body: ReadableStream<Uint8Array>,
+  request: AbortController,
+): ReadableStream<Uint8Array> {
+  const reader = body.getReader()
+  return new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        let timer: ReturnType<typeof setTimeout> | undefined
+        const paused = new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(() => reject(timeoutError()), RESPONSE_TIMEOUT_MS)
+        })
+        try {
+          const part = await Promise.race([reader.read(), paused])
+          if (part.done) controller.close()
+          else controller.enqueue(part.value)
+        } catch (error) {
+          request.abort(error)
+          void reader.cancel(error).catch(() => {})
+          throw error
+        } finally {
+          clearTimeout(timer)
+        }
+      },
+      cancel: (reason) => reader.cancel(reason),
+    },
+    // Parts are read only on demand, so the wait is timed only while something reads the body.
+    { highWaterMark: 0 },
+  )
+}
 
 /** The server answered with an error; one about the account's tokens or sign-in is an auth error. */
 export class ApiError extends VaultError {
@@ -134,21 +174,19 @@ export class BitwardenApi {
     if (init.accessToken)
       headers.set("Authorization", `Bearer ${init.accessToken}`)
     const { accessToken: _token, ...rest } = init
-    const unanswered = new AbortController()
+    const request = new AbortController()
     const timeout = setTimeout(
-      () =>
-        unanswered.abort(
-          new DOMException("The server did not answer in time", "TimeoutError"),
-        ),
+      () => request.abort(timeoutError()),
       RESPONSE_TIMEOUT_MS,
     )
+    let response: Response
     try {
-      return await fetch(url, {
+      response = await fetch(url, {
         ...rest,
         headers,
         cache: "no-store",
         credentials: "omit",
-        signal: unanswered.signal,
+        signal: request.signal,
       })
     } catch (error) {
       throw new NetworkError("The server could not be reached", {
@@ -157,6 +195,12 @@ export class BitwardenApi {
     } finally {
       clearTimeout(timeout)
     }
+    if (!response.body) return response
+    return new Response(pauseLimited(response.body, request), {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers,
+    })
   }
 
   /**
@@ -371,7 +415,14 @@ export class BitwardenApi {
     )
     if (!response.ok)
       throw new ApiError(response.status, await this.json(response))
-    const raw = (await response.text()).trim()
+    let raw: string
+    try {
+      raw = (await response.text()).trim()
+    } catch (error) {
+      throw new NetworkError("The server's reply could not be read", {
+        cause: error,
+      })
+    }
     if (!raw || raw === "null") return null
     const parsed = Number(raw.replace(/^"|"$/g, ""))
     if (Number.isFinite(parsed) && parsed > 0) return parsed

@@ -157,6 +157,8 @@ export class VaultCache {
     string,
     { version: string; vault: Promise<Vault> }
   >()
+  /** How many one-item changes each account stored, so a sync can tell one landed during it. */
+  private readonly itemChanges = new Map<string, number>()
 
   constructor(
     private readonly sessions: AccountSessions,
@@ -210,11 +212,16 @@ export class VaultCache {
     return true
   }
 
+  private itemChangesOf(accountId: string): number {
+    return this.itemChanges.get(accountId) ?? 0
+  }
+
   private async fetch(
     accountId: string,
     knownRevisionDate?: number | null,
   ): Promise<void> {
     const accessEndsBefore = this.sessions.accessEndsOf(accountId)
+    const itemChangesBefore = this.itemChangesOf(accountId)
     const account = await this.sessions.account(accountId)
     const api = apiOf(account)
     const accessToken = await this.sessions.accessToken(account)
@@ -227,6 +234,11 @@ export class VaultCache {
     // still removes what is saved, since its removal is queued behind the save.
     if (this.sessions.accessEndsOf(accountId) !== accessEndsBefore)
       throw new VaultError("The account is locked", "locked")
+    // A one-item change stored during the download may be missing from it, and saving it would
+    // bring the item's old version back, so the download starts over. No wait may come between
+    // this check and the save joining the queue of stored-sync writes.
+    if (this.itemChangesOf(accountId) !== itemChangesBefore)
+      return this.fetch(accountId)
     await saveSync(accountId, {
       syncedAt: Date.now(),
       revisionDate,
@@ -239,16 +251,16 @@ export class VaultCache {
   /**
    * Brings the stored sync up to date after a change of one item, from what the server answered:
    * only that item is stored again and decrypted. Without an outcome, or with one that cannot be
-   * applied, the account is synced instead.
+   * applied, the account is synced instead. A sync under way is not waited for; it downloads again
+   * rather than store items that may predate the change.
    */
   async applyChange(
     accountId: string,
     outcome: ItemOutcome | null,
   ): Promise<void> {
     if (!outcome) return this.sync(accountId)
-    // A sync under way may have fetched the items before the change; it is stored first.
-    await this.syncing.get(accountId)?.catch(() => {})
     const accessEndsBefore = this.sessions.accessEndsOf(accountId)
+    this.itemChanges.set(accountId, this.itemChangesOf(accountId) + 1)
     const updated = await updateSync(accountId, (data) =>
       applyOutcome(data, outcome, new Date()),
     )

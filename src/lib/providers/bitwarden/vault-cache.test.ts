@@ -192,6 +192,48 @@ describe("VaultCache sync", () => {
     expect(logins.map((login) => login.id)).toEqual(["login-1"])
   })
 
+  it("syncs again after a sync whose reply stopped arriving", async () => {
+    const { accountId, vaultId } = await seedUnlockedAccount({
+      server: SERVER,
+      userId: "user-stall",
+      userKey,
+    })
+    const stalled = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"Ciphers": ['))
+      },
+    })
+    const fetchMock = vi
+      .fn<(url: string, init?: RequestInit) => Promise<Response>>()
+      .mockImplementationOnce(
+        async () =>
+          new Response(stalled, {
+            headers: { "Content-Type": "application/json" },
+          }),
+      )
+      .mockImplementation(async (url) =>
+        url.endsWith("/sync")
+          ? syncReply([loginCipher("login-1", "First")])
+          : new Response("null"),
+      )
+    vi.stubGlobal("fetch", fetchMock)
+    const provider = new BitwardenProvider(async () => testVaultCrypto)
+    vi.useFakeTimers()
+
+    const first = provider.sync(accountId).catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(await first).toMatchObject({ code: "network" })
+
+    vi.useRealTimers()
+    await provider.sync(accountId)
+    const syncRequests = fetchMock.mock.calls.filter(([url]) =>
+      url.endsWith("/sync"),
+    )
+    expect(syncRequests).toHaveLength(2)
+    const { logins } = await provider.allItems(vaultId)
+    expect(logins.map((login) => login.id)).toEqual(["login-1"])
+  })
+
   it("syncs all accounts at once, so a server that does not answer holds up no other", async () => {
     const slow = await seedUnlockedAccount({
       server: "https://slow.example.test",
@@ -311,6 +353,39 @@ describe("VaultCache after a change of one item", () => {
     )
     expect(logins).toMatchObject([{ id: "login-new", username: "new-user" }])
     expect(server.syncs()).toBe(0)
+  })
+
+  it("answers a change made while a sync downloads, and the sync keeps the change", async () => {
+    const { accountId, vaultId } = await seedTwentyLogins()
+    const server = itemServer(twentyLogins)
+    const answer = globalThis.fetch
+    const released = Promise.withResolvers<void>()
+    let downloadStarted = false
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      if (downloadStarted || !url.endsWith("/api/sync"))
+        return answer(url, init)
+      downloadStarted = true
+      // The items as they were when this download began, before the change.
+      const before = syncReply(twentyLogins)
+      await released.promise
+      return before
+    })
+    const provider = new BitwardenProvider(async () => testVaultCrypto)
+    await provider.allItems(vaultId)
+
+    const synced = provider.sync(accountId)
+    await vi.waitFor(() => expect(downloadStarted).toBe(true))
+    let changed = false
+    const change = provider.setFavorite(vaultId, "login-3", true).then(() => {
+      changed = true
+    })
+    await vi.waitFor(() => expect(changed).toBe(true))
+    released.resolve()
+    await Promise.all([synced, change])
+
+    const { logins } = await provider.allItems(vaultId)
+    expect(logins.find((login) => login.id === "login-3")?.favorite).toBe(true)
+    expect(server.syncs()).toBe(1)
   })
 
   it("syncs when the server's answer does not hold the item", async () => {
