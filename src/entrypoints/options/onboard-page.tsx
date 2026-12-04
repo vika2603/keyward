@@ -179,14 +179,19 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
   }, [])
 
   /** Runs a sign-in step; a failure shows as a toast and selects `onErrorField` to type again. */
-  const run = async (
+  const run = (
     task: () => Promise<void>,
     onErrorField?: HTMLInputElement | null,
-  ) => {
-    if (await runAction(task)) return
-    onErrorField?.focus()
-    onErrorField?.select()
-  }
+  ) =>
+    runAction(async () => {
+      try {
+        await task()
+      } catch (error) {
+        onErrorField?.focus()
+        onErrorField?.select()
+        throw error
+      }
+    })
 
   if (pending && method) {
     const methods = methodTexts()
