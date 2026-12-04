@@ -84,6 +84,44 @@ describe("tracking the fields while the page changes", () => {
     expect(scans).toHaveLength(1)
   })
 
+  it("finds a login form once the class of a dropdown scaled to nothing shows it", async () => {
+    // A transform leaves the layout box in place and shrinks only the drawn one.
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(200)
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(32)
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        return this.closest(".dropdown:not(.open)")
+          ? new DOMRect(10, 10, 0, 0)
+          : new DOMRect(10, 10, 200, 32)
+      },
+    )
+    document.body.innerHTML = `<div class="dropdown">${SIGN_IN}</div>`
+    const scans = trackFields()
+    expect(loginNames(scans)).toEqual([])
+
+    document.querySelector(".dropdown")?.classList.add("open")
+    await vi.advanceTimersByTimeAsync(SETTLE_MS)
+    expect(loginNames(scans)).toEqual(["password", "username"])
+  })
+
+  it("finds a username step shown after more hidden checkboxes than it watches inputs", async () => {
+    const checkboxes = Array.from(
+      { length: 40 },
+      (_, index) =>
+        `<label class="check"><input type="checkbox" name="facet-${index}">Facet ${index}</label>`,
+    ).join("")
+    document.body.innerHTML = `
+      <style>.check input { opacity: 0 } .modal:not(.open) { display: none }</style>
+      <div>${checkboxes}</div>
+      <div class="modal">${USERNAME_STEP}</div>`
+    const scans = trackFields()
+    expect(loginNames(scans)).toEqual([])
+
+    document.querySelector(".modal")?.classList.add("open")
+    await vi.advanceTimersByTimeAsync(SETTLE_MS)
+    expect(loginNames(scans)).toEqual(["username"])
+  })
+
   it("drops the fields once the class of a wrapper hides them", async () => {
     document.body.innerHTML = `
       <style>.closed { display: none }</style>

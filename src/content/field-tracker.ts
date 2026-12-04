@@ -43,8 +43,24 @@ const CANDIDATE_SELECTOR = [
   'input[autocomplete~="username" i]:not([type="hidden"])',
   'input[autocomplete~="one-time-code" i]:not([type="hidden"])',
 ].join(", ")
+/**
+ * Input types that never become fields: buttons, boxes to tick and pickers. Pages hide many of them
+ * behind custom controls, which would crowd the hidden inputs watched.
+ */
+const UNTYPED_INPUT_TYPES = [
+  "hidden",
+  "checkbox",
+  "radio",
+  "submit",
+  "button",
+  "reset",
+  "image",
+  "file",
+  "range",
+  "color",
+]
 /** Inputs a user could type into once shown. */
-const TYPED_INPUT_SELECTOR = 'input:not([type="hidden"])'
+const TYPED_INPUT_SELECTOR = `input:not(${UNTYPED_INPUT_TYPES.map((type) => `[type="${type}"]`).join(", ")})`
 /** The most hidden inputs watched for being shown, so that a page full of hidden forms costs little. */
 const MAX_WATCHED_HIDDEN = 32
 
@@ -127,18 +143,6 @@ function hasNoBox(input: HTMLInputElement): boolean {
   return (
     input.offsetWidth < MIN_VISIBLE_SIZE ||
     input.offsetHeight < MIN_VISIBLE_SIZE
-  )
-}
-
-/**
- * Whether `input` may be hidden, read from its box and the browser's own visibility check. Unlike
- * `isVisible`, this reads no style of the input's ancestors, so a page full of shown inputs costs
- * little; `isVisible` still decides for the inputs this lets through.
- */
-function mayBeHidden(input: HTMLInputElement): boolean {
-  return (
-    hasNoBox(input) ||
-    !input.checkVisibility({ opacityProperty: true, visibilityProperty: true })
   )
 }
 
@@ -364,8 +368,8 @@ export class FieldTracker {
         const collectedAll =
           hidden.length === MAX_WATCHED_HIDDEN && watched === MAX_WATCHED_HIDDEN
         if (collectedAll) return hidden
-        if (fields.includes(input) || !mayBeHidden(input) || isVisible(input))
-          continue
+        // The field finder's own check, as a page can also hide a form by scaling or clipping it.
+        if (fields.includes(input) || isVisible(input)) continue
         if (hidden.length < MAX_WATCHED_HIDDEN) hidden.push(input)
         const startsLogin = input.matches(CANDIDATE_SELECTOR)
         if (watched === MAX_WATCHED_HIDDEN || !startsLogin || !hasNoBox(input))
