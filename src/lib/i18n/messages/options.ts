@@ -340,7 +340,7 @@ export const en = {
   "options.keys.import.failed":
     "Couldn't import: the file isn't a Keyward settings export.",
 
-  "options.passwordsSetup.title": "Connect Passwords",
+  "options.passwordsSetup.title": "Set up Passwords",
   "options.passwordsSetup.setUp.description":
     "Run this command in Terminal once. It needs no administrator password and installs nothing.",
   "options.passwordsSetup.copy": "Copy command",
@@ -765,7 +765,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.keys.import.done": "已导入。",
   "options.keys.import.failed": "无法导入：文件不是 Keyward 导出的配置。",
 
-  "options.passwordsSetup.title": "连接 Passwords",
+  "options.passwordsSetup.title": "设置 Passwords",
   "options.passwordsSetup.setUp.description":
     "在终端里运行一次这条命令。不需要管理员密码，也不安装任何程序。",
   "options.passwordsSetup.copy": "复制命令",
