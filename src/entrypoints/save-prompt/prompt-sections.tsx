@@ -388,7 +388,7 @@ export function PromptActions({
         type="button"
         variant="ghost"
         size="sm"
-        className="-ml-2 text-xs text-muted-foreground"
+        className="-ml-2.5 text-xs text-muted-foreground"
         disabled={busy}
         onClick={onNever}
       >
