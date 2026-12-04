@@ -899,11 +899,14 @@ describe("moving keyboard focus between the field and the menu", () => {
     )
     expect(posted).toEqual([{ keywardOverlay: expect.any(String) }])
 
+    // The frame takes the focus once it shows, which it does after it reports its height.
     username.dispatchEvent(
       trusted(
         new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
       ),
     )
+    expect(posted).toHaveLength(1)
+    await page.send({ type: "menu.resize", height: 120 })
     const token = (posted[0] as { keywardOverlay: string }).keywardOverlay
     expect(posted[1]).toEqual({ keywardOverlayFocus: token })
 
@@ -918,6 +921,50 @@ describe("moving keyboard focus between the field and the menu", () => {
     await page.send({ type: "menu.close", focusField: true })
     expect(menuIsOpen()).toBe(false)
     expect(document.activeElement).toBe(username)
+  })
+})
+
+describe("opening the menu from the keyboard", () => {
+  const arrowDown = () =>
+    trusted(
+      new KeyboardEvent("keydown", {
+        key: "ArrowDown",
+        bubbles: true,
+        cancelable: true,
+      }),
+    )
+
+  it("opens on ArrowDown after Escape closed it, and keeps the key from the caret", async () => {
+    document.body.innerHTML = SIGN_IN
+    ;({ ctx } = await startContentScript())
+    const username = input("[name=username]")
+    username.focus()
+    await openMenuOn(username)
+    username.dispatchEvent(
+      trusted(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })),
+    )
+    expect(menuIsOpen()).toBe(false)
+
+    const key = arrowDown()
+    username.dispatchEvent(key)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(menuIsOpen()).toBe(true)
+    expect(key.defaultPrevented).toBe(true)
+  })
+
+  it("leaves ArrowDown to a field running the page's own suggestion list", async () => {
+    document.body.innerHTML = SIGN_IN
+    input("[name=username]").setAttribute("role", "combobox")
+    ;({ ctx } = await startContentScript({ config: { menuTrigger: "click" } }))
+    const key = arrowDown()
+    input("[name=username]").dispatchEvent(key)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(menuIsOpen()).toBe(false)
+    expect(key.defaultPrevented).toBe(false)
+
+    input("[name=password]").dispatchEvent(arrowDown())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(menuIsOpen()).toBe(true)
   })
 })
 
