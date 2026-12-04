@@ -151,6 +151,17 @@ export function sameValues(first: unknown, second: unknown): boolean {
   return JSON.stringify(first) === JSON.stringify(second)
 }
 
+/** The edit's authenticator key, trimmed, when it differs from the saved one; empty removes it. */
+function changedCodeKey(
+  current: EditableLogin,
+  change: LoginEdit,
+): string | undefined {
+  const totp = change.totp?.trim()
+  if (totp === undefined || totp === current.totp) return undefined
+  if (totp) requireCodeKey(totp)
+  return totp
+}
+
 /** The fields of an edit that differ from the login as it is saved. */
 export function loginChanges(
   current: EditableLogin,
@@ -161,11 +172,8 @@ export function loginChanges(
     const value = change[key]
     if (value !== undefined && value !== current[key]) changed[key] = value
   }
-  const totp = change.totp?.trim()
-  if (totp !== undefined && totp !== current.totp) {
-    if (totp) requireCodeKey(totp)
-    changed.totp = totp
-  }
+  const totp = changedCodeKey(current, change)
+  if (totp !== undefined) changed.totp = totp
   const uris = change.uris
     ?.map((website) => ({ ...website, uri: website.uri.trim() }))
     .filter((website) => website.uri !== "")
