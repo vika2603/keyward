@@ -134,3 +134,92 @@ describe("tracking the fields while the page changes", () => {
     expect(loginNames(scans)).toEqual([])
   })
 })
+
+describe("asking whether code fields count", () => {
+  const CODE_STEP = `
+    <form>
+      <label for="code">Verification code</label>
+      <input id="code" name="code" autocomplete="one-time-code">
+      <button>Verify</button>
+    </form>`
+
+  /** Tracks the page's fields while the background answers questions about codes with `askCodes`. */
+  function trackCodeFields(askCodes: () => Promise<boolean | null>) {
+    const scans: FoundFields[] = []
+    const tracker = new FieldTracker(ctx, {
+      isKeywardNode: () => false,
+      askCodes,
+      onScan: (fields) => scans.push(fields),
+    })
+    tracker.start()
+    return { tracker, scans }
+  }
+
+  const codeNames = (scans: readonly FoundFields[]) =>
+    scans.at(-1)?.code.map((field) => field.name)
+
+  it("scans again only when the answer changes which code fields count", async () => {
+    document.body.innerHTML = CODE_STEP
+    let available = true
+    const askCodes = vi.fn(async () => available)
+    const { tracker, scans } = trackCodeFields(askCodes)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(codeNames(scans)).toEqual(["code"])
+    const scansWithCodes = scans.length
+
+    tracker.recheckCodes()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(askCodes).toHaveBeenCalledTimes(2)
+    expect(scans).toHaveLength(scansWithCodes)
+
+    available = false
+    tracker.recheckCodes()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(codeNames(scans)).toEqual([])
+  })
+
+  it("does not ask again for a page without code fields", async () => {
+    document.body.innerHTML = SIGN_IN
+    const askCodes = vi.fn(async () => true)
+    const { tracker } = trackCodeFields(askCodes)
+
+    tracker.recheckCodes()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(askCodes).not.toHaveBeenCalled()
+  })
+
+  it("follows the latest answer when an earlier question answers late", async () => {
+    document.body.innerHTML = CODE_STEP
+    let answerFirst: (available: boolean) => void = () => {}
+    const askCodes = vi
+      .fn<() => Promise<boolean | null>>()
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          answerFirst = resolve
+        }),
+      )
+      .mockResolvedValue(true)
+    const { tracker, scans } = trackCodeFields(askCodes)
+
+    tracker.recheckCodes()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(codeNames(scans)).toEqual(["code"])
+    answerFirst(false)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(codeNames(scans)).toEqual(["code"])
+  })
+
+  it("asks again after the configuration changed while a question was waiting", async () => {
+    document.body.innerHTML = CODE_STEP
+    const askCodes = vi
+      .fn<() => Promise<boolean | null>>()
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockResolvedValue(true)
+    const { tracker, scans } = trackCodeFields(askCodes)
+
+    tracker.forgetCodes()
+    tracker.scan()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(codeNames(scans)).toEqual(["code"])
+  })
+})

@@ -18,6 +18,17 @@ const UNCONFIGURED: ContentConfig = {
   language: "en",
 }
 
+/** Whether two configurations hold the same value for every setting either has. */
+export function isSameConfig(
+  config: ContentConfig,
+  other: ContentConfig,
+): boolean {
+  const keys = new Set([...Object.keys(config), ...Object.keys(other)])
+  return [...keys].every(
+    (key) => Reflect.get(config, key) === Reflect.get(other, key),
+  )
+}
+
 /**
  * This frame's configuration, which follows the settings and the connected vaults. It is asked for
  * again whenever either changes; only the answer to the latest request is applied.

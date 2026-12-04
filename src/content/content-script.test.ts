@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import type { ContentScriptContext } from "wxt/utils/content-script-context"
-import type { ContentMessage } from "@/background/api"
+import { type ContentMessage, VAULTS_CHANGED_KEY } from "@/background/api"
 import {
   countDocumentWalks,
   startContentScript,
@@ -334,6 +334,58 @@ describe("watching the page for fields", () => {
     focusByUser(username)
     await vi.advanceTimersByTimeAsync(SETTLE_MS)
     expect(menuIsOpen()).toBe(true)
+  })
+})
+
+describe("following a change of the vaults", () => {
+  const CODE_STEP = `
+    <form>
+      <label for="code">Verification code</label>
+      <input id="code" name="code" autocomplete="one-time-code">
+      <button>Verify</button>
+    </form>`
+
+  /** What the background does after any change of the vaults, a one-item edit included. */
+  async function announceVaultChange(): Promise<void> {
+    await fakeBrowser.storage.local.set({ [VAULTS_CHANGED_KEY]: Date.now() })
+    await vi.advanceTimersByTimeAsync(0)
+  }
+
+  const iconHost = () => document.querySelector("keyward-field-icons")
+
+  it("does not scan the page again when its configuration comes back the same", async () => {
+    document.body.innerHTML = SIGN_IN
+    const page = await startContentScript()
+    ctx = page.ctx
+    const walks = countDocumentWalks()
+
+    await announceVaultChange()
+    const configurations = page.requests.filter(
+      (request) => request.type === "content.init",
+    )
+    expect(configurations).toHaveLength(2)
+    expect(walks()).toBe(0)
+  })
+
+  it("adds and takes away the code field's icon as the page's codes come and go, and keeps it otherwise", async () => {
+    document.body.innerHTML = CODE_STEP
+    const page = await startContentScript({ hasCodes: false })
+    ctx = page.ctx
+    await vi.advanceTimersByTimeAsync(0)
+    expect(iconHost()).toBeNull()
+
+    page.replies["content.hasCodes"] = true
+    await announceVaultChange()
+    expect(iconHost()).not.toBeNull()
+
+    const walks = countDocumentWalks()
+    await announceVaultChange()
+    expect(iconHost()).not.toBeNull()
+    expect(walks()).toBe(0)
+
+    page.replies["content.hasCodes"] = false
+    await announceVaultChange()
+    expect(iconHost()).toBeNull()
   })
 })
 

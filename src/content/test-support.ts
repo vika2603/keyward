@@ -78,7 +78,8 @@ const ACTIVE_CONFIG: ContentConfig = {
 
 /**
  * Runs the content script in the current document with a background that turns it on. Returns the
- * requests it made and a way to send it the background's messages.
+ * requests it made, the background's answers to change, and a way to send it the background's
+ * messages.
  */
 export async function startContentScript({
   config = {},
@@ -133,5 +134,5 @@ export async function startContentScript({
     )
     return answer
   }
-  return { ctx, requests, send, answerMenuSession }
+  return { ctx, requests, replies, send, answerMenuSession }
 }

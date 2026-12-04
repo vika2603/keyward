@@ -6,7 +6,7 @@ import {
   isContentMessage,
 } from "@/background/api"
 import { watchCodeImages } from "@/content/code-scan"
-import { ContentConfiguration } from "@/content/content-config"
+import { ContentConfiguration, isSameConfig } from "@/content/content-config"
 import { deepActiveElement, eventOrigin } from "@/content/deep-dom"
 import {
   isContextAlive,
@@ -200,6 +200,22 @@ export default defineContentScript({
     function applyConfig(config: ContentConfig, previous: ContentConfig): void {
       icons.setLanguage(config.language)
       if (config.menuTrigger === "off") menu.close()
+      updateFields(config, previous)
+      steerPasskeys()
+    }
+
+    /**
+     * Follows a new configuration. One that comes back the same, as after every change of the
+     * vaults, can only change whether the code fields count.
+     */
+    function updateFields(
+      config: ContentConfig,
+      previous: ContentConfig,
+    ): void {
+      if (isSameConfig(config, previous)) {
+        fields.recheckCodes()
+        return
+      }
       fields.forgetCodes()
       if (config.active === previous.active) {
         if (config.active) fields.scan()
@@ -209,7 +225,6 @@ export default defineContentScript({
         menu.close()
         fields.stop()
       }
-      steerPasskeys()
     }
 
     listenToExtension(

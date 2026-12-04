@@ -193,6 +193,10 @@ export class FieldTracker {
   private fields = NO_FIELDS
   /** Whether code fields count; null until the background was asked. */
   private codesAvailable: boolean | null = null
+  /** Whether the last scan found code fields, counted or not. */
+  private foundCodeFields = false
+  /** Counts the questions about codes; only the answer to the latest one counts. */
+  private codeQuestions = 0
   private askingCodes = false
   private running = false
   private observer: MutationObserver | null = null
@@ -330,7 +334,12 @@ export class FieldTracker {
     this.watchVisibility(foundFields, hiddenInputs)
     this.inputHosts = inputHostsOf(shadowRoots)
     this.textContexts = textContextsOf(foundFields)
-    if (found.code.length && this.codesAvailable === null)
+    this.foundCodeFields = found.code.length > 0
+    if (
+      this.foundCodeFields &&
+      this.codesAvailable === null &&
+      !this.askingCodes
+    )
       void this.checkCodes()
     this.fields = { ...found, code: this.codesAvailable ? found.code : [] }
     this.options.onScan(this.fields)
@@ -338,11 +347,21 @@ export class FieldTracker {
   }
 
   /**
-   * Asks again whether code fields count. A configuration follows every change of the vaults, so
-   * an unlock after the page loaded shows the code fields' icon too.
+   * Forgets whether code fields count, so that the next scan asks again; a question still waiting
+   * was asked under the earlier configuration.
    */
   forgetCodes(): void {
     this.codesAvailable = null
+    this.askingCodes = false
+  }
+
+  /**
+   * Asks again whether code fields count when the last scan found any, and scans again only when
+   * the answer changes which fields count, as when a vault with codes for the page was unlocked
+   * or locked.
+   */
+  recheckCodes(): void {
+    if (this.running && this.foundCodeFields) void this.checkCodes()
   }
 
   /**
@@ -442,15 +461,17 @@ export class FieldTracker {
     }, delay)
   }
 
-  /** Asks once whether code fields count, and scans again when they do. */
+  /** Asks whether code fields count, and scans again when the answer changes which fields count. */
   private async checkCodes(): Promise<void> {
-    if (this.askingCodes) return
+    const question = ++this.codeQuestions
     this.askingCodes = true
     const available = await this.options.askCodes()
+    if (question !== this.codeQuestions) return
     this.askingCodes = false
     if (available === null || this.ctx.isInvalid || !this.running) return
+    const counted = this.codesAvailable === true
     this.codesAvailable = available
-    if (available) this.scan()
+    if (available !== counted) this.scan()
   }
 
   /** Keyward's icons and overlays change with every move of the menu; they hold no fields. */
