@@ -61,7 +61,7 @@ export const en = {
   "options.fill.menu.title": "In-page menu",
   "options.fill.menuTrigger.name": "When to show the menu",
   "options.fill.menuTrigger.description":
-    "Fields in login and sign-up forms show Keyward's icon unless this is Off.",
+    "Login and sign-up fields show the icon unless this is Off.",
   "options.fill.menuTrigger.click": "On icon click",
   "options.fill.menuTrigger.focus": "On field focus",
   "options.fill.menuTrigger.off": "Off",
@@ -495,7 +495,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.fill.menu.title": "页面内菜单",
   "options.fill.menuTrigger.name": "何时显示候选菜单",
   "options.fill.menuTrigger.description":
-    "除非选择不显示，登录和注册表单的输入框里都有 Keyward 图标。",
+    "除非选择不显示，登录和注册输入框里都有图标。",
   "options.fill.menuTrigger.click": "点击图标时",
   "options.fill.menuTrigger.focus": "输入框获得焦点时",
   "options.fill.menuTrigger.off": "不显示",
