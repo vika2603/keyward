@@ -1,7 +1,12 @@
 import type { ContentScriptContext } from "wxt/utils/content-script-context"
-import { hasPendingShadowHosts } from "./deep-dom"
+import { composedParent, hasPendingShadowHosts } from "./deep-dom"
 import { isContextAlive } from "./extension-messages"
-import { type FoundFields, findFields, MIN_VISIBLE_SIZE } from "./field-finder"
+import {
+  type FoundFields,
+  findFields,
+  isVisible,
+  MIN_VISIBLE_SIZE,
+} from "./field-finder"
 import { buttonGroupOf } from "./form-kind"
 
 /** How long a scan waits after a change to the page, so that a burst of changes scans once. */
@@ -38,6 +43,8 @@ const CANDIDATE_SELECTOR = [
   'input[autocomplete~="username" i]:not([type="hidden"])',
   'input[autocomplete~="one-time-code" i]:not([type="hidden"])',
 ].join(", ")
+/** Inputs a user could type into once shown. */
+const TYPED_INPUT_SELECTOR = 'input:not([type="hidden"])'
 /** The most hidden inputs watched for being shown, so that a page full of hidden forms costs little. */
 const MAX_WATCHED_HIDDEN = 32
 
@@ -95,14 +102,19 @@ function textContextsOf(fields: readonly HTMLInputElement[]): Element[] {
   return [...contexts]
 }
 
+/** Whether `target` is an input or a style sheet, whose own changes may reveal, hide or reclassify fields. */
+function isInputOrStyleSheet(target: Node): boolean {
+  if (target instanceof HTMLInputElement) return true
+  return target instanceof Element && target.matches("style, link")
+}
+
 /**
- * Whether a change to `target`'s attributes or children may reveal, hide or reclassify fields: it is
- * a field or a style sheet, or holds a field, also inside a shadow root.
+ * Whether a change to `target`'s children may reveal, hide or reclassify fields: it is an input or
+ * a style sheet, or holds an input, also inside a shadow root.
  */
 function touchesFields(target: Node, inputHosts: readonly Element[]): boolean {
-  if (target instanceof HTMLInputElement) return true
+  if (isInputOrStyleSheet(target)) return true
   if (!isParentNode(target)) return false
-  if (target instanceof Element && target.matches("style, link")) return true
   if (target.querySelector("input") !== null) return true
   return inputHosts.some((host) => target.contains(host))
 }
@@ -115,6 +127,18 @@ function hasNoBox(input: HTMLInputElement): boolean {
   return (
     input.offsetWidth < MIN_VISIBLE_SIZE ||
     input.offsetHeight < MIN_VISIBLE_SIZE
+  )
+}
+
+/**
+ * Whether `input` may be hidden, read from its box and the browser's own visibility check. Unlike
+ * `isVisible`, this reads no style of the input's ancestors, so a page full of shown inputs costs
+ * little; `isVisible` still decides for the inputs this lets through.
+ */
+function mayBeHidden(input: HTMLInputElement): boolean {
+  return (
+    hasNoBox(input) ||
+    !input.checkVisibility({ opacityProperty: true, visibilityProperty: true })
   )
 }
 
@@ -153,11 +177,13 @@ function mayHoldFields(node: Node, inputHosts: readonly Element[]): boolean {
  * Keeps the page's login, new-password and code fields up to date while the page changes. Only
  * changes that reach fields, forms, style sheets, shadow hosts or the text that classifies the
  * fields scan the page again, so a page that keeps changing elsewhere, as with a clock or a feed,
- * costs no scans. A page can also show a hidden form through changes that do not reach its fields,
- * such as a sibling's class, a checked box or a media query, so the few hidden inputs that would
- * start a login are watched for getting a box. Discovered shadow roots are observed directly;
- * custom elements still awaiting shadow-root hydration are polled with bounded exponential backoff
- * instead of an unbounded interval.
+ * costs no scans. A change to the attributes of an element around the fields or around inputs the
+ * last scan found hidden only checks whether one of those was shown or hidden, since pages change
+ * the class or style of `html` and `body` all the time, as on scrolling. A page can also show a
+ * hidden form through changes that do not reach its fields, such as a sibling's class, a checked
+ * box or a media query, so the few hidden inputs that would start a login are watched for getting
+ * a box. Discovered shadow roots are observed directly; custom elements still awaiting shadow-root
+ * hydration are polled with bounded exponential backoff instead of an unbounded interval.
  */
 export class FieldTracker {
   private fields = NO_FIELDS
@@ -173,7 +199,14 @@ export class FieldTracker {
   private inputHosts: Element[] = []
   /** The forms, button groups and labels of the fields the last scan found. */
   private textContexts: Element[] = []
+  /** The fields the last scan found, which were shown then. */
+  private shownFields: readonly HTMLInputElement[] = []
+  /** Some of the inputs the last scan found hidden, which may be fields once shown. */
+  private hiddenInputs: readonly HTMLInputElement[] = []
+  /** The elements around `shownFields` and `hiddenInputs`, across shadow roots. */
+  private visibilityHolders = new WeakSet<Node>()
   private scanTimer = 0
+  private visibilityTimer = 0
   private hydrationTimer = 0
   private hydrationDelayMs = HYDRATION_INITIAL_MS
 
@@ -192,6 +225,7 @@ export class FieldTracker {
       this.observer?.disconnect()
       this.hiddenWatcher?.disconnect()
       clearTimeout(this.scanTimer)
+      clearTimeout(this.visibilityTimer)
       clearTimeout(this.hydrationTimer)
     })
   }
@@ -233,6 +267,8 @@ export class FieldTracker {
     this.observer = new MutationObserver((records) => {
       if (!isContextAlive(this.ctx)) return
       if (records.some(this.mayChangeFields)) this.requestScan()
+      else if (records.some(this.mayShowOrHideInputs))
+        this.requestVisibilityCheck()
     })
     this.hiddenWatcher = new ResizeObserver((entries) => {
       if (isContextAlive(this.ctx) && entries.some(gotBox)) this.requestScan()
@@ -250,10 +286,13 @@ export class FieldTracker {
     this.observedRoots = new WeakSet<Node>()
     this.inputHosts = []
     this.textContexts = []
+    this.watchVisibility([], [])
     clearTimeout(this.hydrationTimer)
     this.hydrationTimer = 0
     clearTimeout(this.scanTimer)
     this.scanTimer = 0
+    clearTimeout(this.visibilityTimer)
+    this.visibilityTimer = 0
     this.fields = NO_FIELDS
     this.options.onScan(this.fields)
   }
@@ -278,14 +317,15 @@ export class FieldTracker {
       shadowRoots.add(root)
       this.observeRoot(root)
     })
+    const foundFields = [...found.login, ...found.newPassword, ...found.code]
     // Before the scan's listeners change the page, while its layout is still current.
-    this.watchHiddenInputs([document, ...shadowRoots])
+    const hiddenInputs = this.watchHiddenInputs(
+      [document, ...shadowRoots],
+      foundFields,
+    )
+    this.watchVisibility(foundFields, hiddenInputs)
     this.inputHosts = inputHostsOf(shadowRoots)
-    this.textContexts = textContextsOf([
-      ...found.login,
-      ...found.newPassword,
-      ...found.code,
-    ])
+    this.textContexts = textContextsOf(foundFields)
     if (found.code.length && this.codesAvailable === null)
       void this.checkCodes()
     this.fields = { ...found, code: this.codesAvailable ? found.code : [] }
@@ -304,23 +344,76 @@ export class FieldTracker {
   /**
    * Watches the inputs in `roots` that would start a login form but have no box, so that one
    * getting a box scans again. An input is watched only while it has no box, so one that a scan
-   * finds still hidden, as by its opacity, sets off no further scans.
+   * finds still hidden, as by its opacity, sets off no further scans. Returns up to
+   * `MAX_WATCHED_HIDDEN` hidden inputs in `roots` other than `fields`, which a change to an element
+   * around them may show.
    */
-  private watchHiddenInputs(roots: readonly ParentNode[]): void {
+  private watchHiddenInputs(
+    roots: readonly ParentNode[],
+    fields: readonly HTMLInputElement[],
+  ): HTMLInputElement[] {
     const watcher = this.hiddenWatcher
-    if (!watcher) return
+    if (!watcher) return []
     watcher.disconnect()
+    const hidden: HTMLInputElement[] = []
     let watched = 0
     for (const root of roots) {
       for (const input of root.querySelectorAll<HTMLInputElement>(
-        CANDIDATE_SELECTOR,
+        TYPED_INPUT_SELECTOR,
       )) {
-        if (watched === MAX_WATCHED_HIDDEN) return
-        if (!hasNoBox(input)) continue
+        const collectedAll =
+          hidden.length === MAX_WATCHED_HIDDEN && watched === MAX_WATCHED_HIDDEN
+        if (collectedAll) return hidden
+        if (fields.includes(input) || !mayBeHidden(input) || isVisible(input))
+          continue
+        if (hidden.length < MAX_WATCHED_HIDDEN) hidden.push(input)
+        const startsLogin = input.matches(CANDIDATE_SELECTOR)
+        if (watched === MAX_WATCHED_HIDDEN || !startsLogin || !hasNoBox(input))
+          continue
         watcher.observe(input, { box: "border-box" })
         watched++
       }
     }
+    return hidden
+  }
+
+  /** Remembers `fields` and `hiddenInputs` and the elements around them, for `visibilityChanged`. */
+  private watchVisibility(
+    fields: readonly HTMLInputElement[],
+    hiddenInputs: readonly HTMLInputElement[],
+  ): void {
+    this.shownFields = fields
+    this.hiddenInputs = hiddenInputs
+    this.visibilityHolders = new WeakSet<Node>()
+    for (const input of [...fields, ...hiddenInputs]) {
+      for (
+        let holder = composedParent(input);
+        holder && !this.visibilityHolders.has(holder);
+        holder = composedParent(holder)
+      )
+        this.visibilityHolders.add(holder)
+    }
+  }
+
+  /** Whether a field the last scan found was hidden since, or an input it found hidden was shown. */
+  private visibilityChanged(): boolean {
+    return (
+      this.shownFields.some((field) => !isVisible(field)) ||
+      this.hiddenInputs.some(isVisible)
+    )
+  }
+
+  /**
+   * Checks after a short wait whether a field or a hidden input was shown or hidden, and scans only
+   * when one was. A scan already waiting covers the check.
+   */
+  private requestVisibilityCheck(): void {
+    if (!this.running || this.scanTimer || this.visibilityTimer) return
+    this.visibilityTimer = window.setTimeout(() => {
+      this.visibilityTimer = 0
+      if (this.scanTimer || !this.running) return
+      if (this.visibilityChanged()) this.scan()
+    }, SCAN_DELAY_MS)
   }
 
   private observeRoot(root: Node): void {
@@ -368,8 +461,8 @@ export class FieldTracker {
     if (this.isKeywardChange(record)) return false
     if (record.type === "characterData")
       return this.changesFieldText(record.target)
+    if (record.type === "attributes") return isInputOrStyleSheet(record.target)
     if (touchesFields(record.target, this.inputHosts)) return true
-    if (record.type !== "childList") return false
     if (this.changesFieldText(record.target)) return true
     return [...record.addedNodes, ...record.removedNodes].some(
       (node) =>
@@ -377,6 +470,12 @@ export class FieldTracker {
         (this.holdsPageText(node) || mayHoldFields(node, this.inputHosts)),
     )
   }
+
+  /** Whether a change to an element's attributes may show or hide a field or a hidden input in it. */
+  private readonly mayShowOrHideInputs = (record: MutationRecord): boolean =>
+    record.type === "attributes" &&
+    this.visibilityHolders.has(record.target) &&
+    !this.isKeywardChange(record)
 
   /**
    * Whether a node the page added or removed is or holds the page's title or main headings while
