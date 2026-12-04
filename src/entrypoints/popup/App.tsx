@@ -22,6 +22,7 @@ import { HttpAuthView } from "./http-auth-view"
 import { type ListPlace, newListPlace } from "./main/list-place"
 import { MainView } from "./main/main-view"
 import { NoteForm } from "./note-form"
+import { hasOpenPopupLayer } from "./open-layer"
 import { PasskeyView } from "./passkey-view"
 import {
   fitWindow,
@@ -92,14 +93,6 @@ function parentViewOf(view: View): View | null {
       return unknown
     }
   }
-}
-
-function hasOpenPopupLayer(): boolean {
-  return (
-    document.querySelector(
-      "[data-slot='select-content'], [data-slot='dialog-content'], [data-slot='alert-dialog-content']",
-    ) !== null
-  )
 }
 
 // Requested once per popup: the background hands out a pending view only to the first request. A
