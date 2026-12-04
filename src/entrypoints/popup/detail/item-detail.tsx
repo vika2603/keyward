@@ -100,12 +100,17 @@ export function ItemDetailHeader({
   )
 }
 
-/** The item's icon and name, over its details. */
+/**
+ * The item's icon and name, over its details. The name wraps to be read in full; as tall as the
+ * size-10 icon at least, so one line sits beside the icon's middle and more start at its top.
+ */
 export function ItemTitle({ icon, name }: { icon: ReactNode; name: string }) {
   return (
-    <div className="flex items-center gap-3 px-1">
+    <div className="flex items-start gap-3 px-1">
       {icon}
-      <span className="min-w-0 truncate text-base font-medium">{name}</span>
+      <span className="flex min-h-10 min-w-0 items-center text-base font-medium [overflow-wrap:anywhere]">
+        {name}
+      </span>
     </div>
   )
 }
