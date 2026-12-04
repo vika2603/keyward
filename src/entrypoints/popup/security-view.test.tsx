@@ -74,6 +74,15 @@ afterEach(() => {
 })
 
 describe("security checkup", () => {
+  it("names each conflicting login, so two from one vault differ", async () => {
+    render(<SecurityView onBack={() => {}} onOpenLogin={() => {}} />)
+
+    const mail = await screen.findByRole("button", { name: /Example Mail/ })
+    const bank = screen.getByRole("button", { name: /Example Bank/ })
+    expect(mail.textContent).toContain("Work")
+    expect(bank.textContent).toContain("Work")
+  })
+
   it("keeps the focus on Sync newer password while it runs", async () => {
     render(<SecurityView onBack={() => {}} onOpenLogin={() => {}} />)
     const sync = await screen.findByRole("button", {

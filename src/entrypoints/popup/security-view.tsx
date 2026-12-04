@@ -241,11 +241,14 @@ function CrossVaultSection({
                         kind={entry.vault.kind}
                         className="size-3.5 shrink-0"
                       />
-                      <span className="min-w-0 flex-1 truncate font-medium">
+                      <span className="min-w-0 truncate font-medium">
+                        {entry.login.title}
+                      </span>
+                      <span className="min-w-0 shrink truncate text-muted-foreground">
                         {vaultLabel(entry.vault)}
                       </span>
                       {timestamp !== undefined && (
-                        <span className="shrink-0 text-xs text-muted-foreground">
+                        <span className="ml-auto shrink-0 text-muted-foreground">
                           {formatDate(timestamp)}
                         </span>
                       )}
