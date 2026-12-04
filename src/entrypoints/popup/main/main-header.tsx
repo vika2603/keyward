@@ -1,9 +1,9 @@
 import {
   LockIcon,
   PlusIcon,
-  RefreshCcwDotIcon,
   RefreshCwIcon,
   ShieldCheckIcon,
+  WandSparklesIcon,
 } from "lucide-react"
 import keywardIcon from "@/assets/icon.svg"
 import { Button } from "@/components/ui/button"
@@ -71,7 +71,7 @@ export function MainHeader({
         title={t("popup.generator.title")}
         onClick={onGenerator}
       >
-        <RefreshCcwDotIcon />
+        <WandSparklesIcon />
       </Button>
       {securityShown && (
         <Button

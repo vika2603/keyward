@@ -1,4 +1,4 @@
-import { ExternalLinkIcon, RefreshCcwDotIcon } from "lucide-react"
+import { ExternalLinkIcon, WandSparklesIcon } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
 import { BusyButton } from "@/components/keyward/busy-button"
@@ -351,7 +351,7 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
                 title={t("popup.add.generate")}
                 onClick={() => void generate()}
               >
-                <RefreshCcwDotIcon />
+                <WandSparklesIcon />
               </Button>
             }
           />

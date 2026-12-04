@@ -1,4 +1,4 @@
-import { RefreshCcwDotIcon } from "lucide-react"
+import { WandSparklesIcon } from "lucide-react"
 import { useState } from "react"
 import { callBackground } from "@/background/api"
 import { FormField } from "@/components/keyward/form-field"
@@ -155,7 +155,7 @@ export function CredentialsEditView({
                 disabled={saving}
                 onClick={() => void generate()}
               >
-                <RefreshCcwDotIcon />
+                <WandSparklesIcon />
               </Button>
             }
           />

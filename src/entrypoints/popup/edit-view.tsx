@@ -1,4 +1,4 @@
-import { PlusIcon, RefreshCcwDotIcon, XIcon } from "lucide-react"
+import { PlusIcon, WandSparklesIcon, XIcon } from "lucide-react"
 import { useEffect, useEffectEvent, useState } from "react"
 import { callBackground } from "@/background/api"
 import { BusyButton } from "@/components/keyward/busy-button"
@@ -272,7 +272,7 @@ export function EditView({
                     title={t("popup.add.generate")}
                     onClick={() => void generate()}
                   >
-                    <RefreshCcwDotIcon />
+                    <WandSparklesIcon />
                   </Button>
                 }
               />
