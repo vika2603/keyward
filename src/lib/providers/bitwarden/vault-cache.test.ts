@@ -192,6 +192,40 @@ describe("VaultCache sync", () => {
     expect(logins.map((login) => login.id)).toEqual(["login-1"])
   })
 
+  it("syncs all accounts at once, so a server that does not answer holds up no other", async () => {
+    const slow = await seedUnlockedAccount({
+      server: "https://slow.example.test",
+      userId: "user-slow",
+      userKey,
+    })
+    const fast = await seedUnlockedAccount({
+      server: SERVER,
+      userId: "user-fast",
+      userKey,
+    })
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (url.startsWith("https://slow.example.test"))
+          return unanswered(url, init)
+        return url.endsWith("/sync")
+          ? syncReply([loginCipher("login-1", "First")])
+          : new Response("null")
+      }),
+    )
+    const provider = new BitwardenProvider(async () => testVaultCrypto)
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+
+    const syncedAll = provider.syncAll().catch((error: unknown) => error)
+
+    await vi.waitFor(async () => {
+      expect(await loadSyncedAt(fast.accountId)).not.toBeNull()
+    })
+    expect(await loadSyncedAt(slow.accountId)).toBeNull()
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(await syncedAll).toMatchObject({ code: "network" })
+  })
+
   it("keeps the stored data and notes the check when the revision is unchanged", async () => {
     const { accountId, vaultId, syncedAt, fetchMock } =
       await seedSyncedAtRevision()

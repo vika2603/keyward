@@ -355,19 +355,22 @@ export class BitwardenProvider implements VaultProvider {
     return this.cache.sync(accountId)
   }
 
-  /** Refreshes every unlocked account, throwing the first failure if any account fails to sync. */
+  /**
+   * Refreshes every unlocked account at once, so a server that does not answer holds up no other
+   * account. Throws the first failure in account order once all have finished.
+   */
   async syncAll(): Promise<void> {
     const accounts = await loadAccounts()
-    let firstError: unknown = null
-    for (const account of accounts) {
-      if (!(await loadSession(account.id))) continue
-      try {
+    const results = await Promise.allSettled(
+      accounts.map(async (account) => {
+        if (!(await loadSession(account.id))) return
         await this.cache.sync(account.id)
-      } catch (error) {
-        firstError ??= error
-      }
-    }
-    if (firstError) throw firstError
+      }),
+    )
+    const failure = results.find(
+      (result): result is PromiseRejectedResult => result.status === "rejected",
+    )
+    if (failure) throw failure.reason
   }
 
   private vaultOf(vaultId: string, passive = false): Promise<Vault> {
