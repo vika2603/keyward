@@ -1,5 +1,5 @@
 import { ExternalLinkIcon, KeyRoundIcon, Trash2Icon } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
 import { BusyButton } from "@/components/keyward/busy-button"
 import { errorCodeOf } from "@/components/keyward/errors"
@@ -39,6 +39,11 @@ import {
   WebsitesSection,
 } from "./login-sections"
 
+/**
+ * The login's passkeys, each removed after a second step. The focus follows the step: to the
+ * confirming Remove, back to Remove passkey on Cancel or Escape, and once a passkey is gone to the
+ * next one's Remove passkey, else the view's title.
+ */
 function PasskeysSection({
   passkeys,
   editable,
@@ -46,17 +51,43 @@ function PasskeysSection({
 }: {
   passkeys: readonly PasskeySummary[] | undefined
   editable: boolean
-  onRemove: (credentialId: string) => Promise<void>
+  /** True once the passkey is gone; false when the request failed and its toast shows. */
+  onRemove: (credentialId: string) => Promise<boolean>
 }) {
   const [confirmingId, setConfirmingId] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const rows = useRef(new Map<string, HTMLDivElement>())
+  /** The passkey whose row's first button takes the focus once drawn; a new object each time. */
+  const [focusedRow, setFocusedRow] = useState<{ credentialId: string } | null>(
+    null,
+  )
+  useEffect(() => {
+    if (!focusedRow) return
+    rows.current.get(focusedRow.credentialId)?.querySelector("button")?.focus()
+  }, [focusedRow])
   if (!passkeys?.length) return null
 
+  /** Shows the confirmation for `credentialId`, or none, and focuses the row of `focused`. */
+  const setConfirming = (credentialId: string | null, focused: string) => {
+    setFocusedRow({ credentialId: focused })
+    setConfirmingId(credentialId)
+  }
   const remove = async (credentialId: string) => {
     setBusyId(credentialId)
     try {
-      await onRemove(credentialId)
-      setConfirmingId(null)
+      if (!(await onRemove(credentialId))) {
+        setConfirming(null, credentialId)
+        return
+      }
+      const index = passkeys.findIndex(
+        (passkey) => passkey.credentialId === credentialId,
+      )
+      const neighbor = passkeys[index + 1] ?? passkeys[index - 1]
+      if (neighbor) setConfirming(null, neighbor.credentialId)
+      else {
+        setConfirmingId(null)
+        document.querySelector<HTMLElement>("h1")?.focus()
+      }
     } finally {
       setBusyId(null)
     }
@@ -77,6 +108,13 @@ function PasskeysSection({
         return (
           <div
             key={passkey.credentialId}
+            ref={(element) => {
+              if (!element) return
+              rows.current.set(passkey.credentialId, element)
+              return () => {
+                rows.current.delete(passkey.credentialId)
+              }
+            }}
             className="flex items-center gap-2.5 border-t px-3 py-2 first:border-t-0"
           >
             <KeyRoundIcon className="size-4 shrink-0 text-muted-foreground" />
@@ -90,7 +128,15 @@ function PasskeysSection({
             </div>
             {editable &&
               (confirming ? (
-                <div className="flex shrink-0 items-center gap-1">
+                // biome-ignore lint/a11y/noStaticElementInteractions: Escape on either button takes the step back, as Cancel does.
+                <div
+                  className="flex shrink-0 items-center gap-1"
+                  onKeyDown={(event) => {
+                    if (event.key !== "Escape" || busy) return
+                    event.preventDefault()
+                    setConfirming(null, passkey.credentialId)
+                  }}
+                >
                   <BusyButton
                     type="button"
                     size="xs"
@@ -105,7 +151,7 @@ function PasskeysSection({
                     size="xs"
                     variant="ghost"
                     disabled={busy}
-                    onClick={() => setConfirmingId(null)}
+                    onClick={() => setConfirming(null, passkey.credentialId)}
                   >
                     {t("popup.edit.cancel")}
                   </Button>
@@ -114,7 +160,9 @@ function PasskeysSection({
                 <IconButton
                   label={t("popup.detail.removePasskey")}
                   disabled={busy}
-                  onClick={() => setConfirmingId(passkey.credentialId)}
+                  onClick={() =>
+                    setConfirming(passkey.credentialId, passkey.credentialId)
+                  }
                 >
                   <Trash2Icon />
                 </IconButton>
@@ -271,16 +319,17 @@ export function DetailView({
             <PasskeysSection
               passkeys={details.passkeys}
               editable={details.editable && !trashed && !archived}
-              onRemove={async (credentialId) => {
-                await requestOrNotify(async () => {
+              onRemove={async (credentialId) =>
+                (await requestOrNotify(async () => {
                   await callBackground("popup.removePasskey", {
                     ...ids,
                     credentialId,
                   })
                   notify(t("popup.detail.passkeyRemoved"), "success")
                   reload()
-                })
-              }}
+                  return true
+                })) === true
+              }
             />
             <LoginInfoSection
               vault={vault}

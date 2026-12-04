@@ -117,3 +117,56 @@ describe("deleting from the details", () => {
     expect(background.requests).toContain("popup.removeNote")
   })
 })
+
+describe("removing a passkey", () => {
+  const passkey = (credentialId: string, rpId: string) => ({
+    credentialId,
+    rpId,
+    userName: "alice",
+    userDisplayName: "Alice",
+    creationDate: "2026-11-01T10:00:00Z",
+  })
+
+  it("moves the focus through the two steps and on to the next passkey", async () => {
+    background.answer = (type) =>
+      type === "popup.details"
+        ? {
+            ...DETAILS,
+            passkeys: [
+              passkey("one", "one.example.com"),
+              passkey("two", "two.example.com"),
+            ],
+          }
+        : null
+    render(
+      <Toaster>
+        <DetailView
+          vault={PERSONAL}
+          login={{ id: "login", username: "alice", title: "Team portal" }}
+          onBack={() => {}}
+          onEdit={() => {}}
+          onTransfer={() => {}}
+          onPasswordHistory={() => {}}
+          onEditCredentials={() => {}}
+        />
+      </Toaster>,
+    )
+    const removeButtons = async () =>
+      screen.findAllByRole("button", { name: "Remove passkey" })
+
+    fireEvent.click((await removeButtons())[0] as HTMLElement)
+    const confirm = screen.getByRole("button", { name: "Remove" })
+    await waitFor(() => expect(document.activeElement).toBe(confirm))
+
+    fireEvent.keyDown(confirm, { key: "Escape" })
+    const [first, second] = await removeButtons()
+    await waitFor(() => expect(document.activeElement).toBe(first))
+
+    fireEvent.click(first as HTMLElement)
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }))
+
+    expect(await screen.findByText("Passkey removed.")).toBeTruthy()
+    await waitFor(() => expect(document.activeElement).toBe(second))
+    expect(background.requests).toContain("popup.removePasskey")
+  })
+})
