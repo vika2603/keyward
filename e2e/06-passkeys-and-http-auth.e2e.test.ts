@@ -106,7 +106,7 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
     await bwRow.waitFor({ state: "visible", timeout: 10_000 })
     await menuFrame
       .getByRole("menuitem")
-      .filter({ hasText: "System / Passwords passkey" })
+      .filter({ hasText: "System / Passwords App passkey" })
       .waitFor({ state: "visible", timeout: 5000 })
 
     await clickOverlay(menuFrame, bwRow)

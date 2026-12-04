@@ -35,8 +35,8 @@ type PendingPasskey =
  * - Only the Bitwarden vaults the page's site rules allow take part, so a site limited to Passwords
  *   falls back as well.
  * - If the popup cannot open in time, falls back to native WebAuthn so sign-in is never blocked.
- * - Inside the popup, users always have a one-click "Use system / Passwords passkey" fallback; a
- *   `get` also lists Passwords when it is turned on, which takes the same fallback.
+ * - Inside the popup, users always have a one-click "Use system / Passwords App passkey" fallback;
+ *   a `get` also lists Passwords when it is turned on, which takes the same fallback.
  */
 export class PasskeyPrompt implements PopupPromptLifecycle {
   private readonly gate: PopupPromptGate<PendingPasskey, PasskeyBridgeOutcome>

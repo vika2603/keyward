@@ -20,7 +20,7 @@ export const en = {
   "overlay.menu.suggested": "Strong password suggested.",
   "overlay.menu.regenerate": "Generate another password",
   "overlay.menu.passkey": "Sign in with a passkey",
-  "overlay.menu.systemPasskey": "System / Passwords passkey",
+  "overlay.menu.systemPasskey": "System / Passwords App passkey",
   "overlay.menu.passkeyFromVault": "Passkey · {vault}",
   "overlay.menu.confirmTouchId": "Confirm with Touch ID or your Mac password.",
   "overlay.menu.embeddedFrame": "Embedded form on {host}",
