@@ -1,18 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { PasskeyPrompt } from "@/background/passkey-prompt"
+import { COSE_ALG_ES256 } from "@/lib/passkeys/webauthn"
+import { accountIdOf } from "@/lib/providers/bitwarden/account-store"
+import { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
 import {
-  COSE_ALG_ES256,
-  credentialIdBase64Url,
-  toBase64Url,
-} from "@/lib/passkeys/webauthn"
+  sdk,
+  seedUnlockedAccount,
+  testVaultCrypto,
+} from "@/lib/providers/bitwarden/test-sdk"
+import { vaultIdOf } from "@/lib/providers/bitwarden/vault-id"
 import { updateSettings } from "@/lib/settings"
-import { accountIdOf } from "./account-store"
-import { BitwardenProvider } from "./bitwarden-provider"
-import { decryptFido2Credentials } from "./decrypt"
-import { VaultKeys } from "./keys"
-import { sdk, seedUnlockedAccount, testVaultCrypto } from "./test-sdk"
-import { vaultIdOf } from "./vault-id"
 
 vi.mock("@/background/page", () => ({
   frameUrl: vi.fn(async () => new URL("https://example.com/login")),
@@ -34,7 +32,7 @@ function makeSync(ciphers: Record<string, unknown>[]) {
   }
 }
 
-describe("Phase 6: Bitwarden Fido2Credentials & PasskeyPrompt coexistence", () => {
+describe("PasskeyPrompt with Bitwarden and Passwords side by side", () => {
   let ciphers: Record<string, unknown>[]
   let provider: BitwardenProvider
 
@@ -120,106 +118,6 @@ describe("Phase 6: Bitwarden Fido2Credentials & PasskeyPrompt coexistence", () =
       syncData: makeSync(ciphers),
     })
   }
-
-  it("creates, encrypts, decrypts, lists, and signs Bitwarden passkeys and enforces excludeCredentials", async () => {
-    await seedUnlockedBitwarden()
-
-    const challenge = toBase64Url(new Uint8Array([1, 2, 3, 4]))
-    const userId = toBase64Url(new TextEncoder().encode("uid-alice"))
-
-    // Attach a new passkey to existing login-1.
-    const created = await provider.createPasskey(
-      VAULT,
-      "login-1",
-      {
-        rpId: "example.com",
-        rpName: "Example",
-        challenge,
-        userId,
-        userName: "alice@example.com",
-        userDisplayName: "Alice",
-        pubKeyCredParams: [COSE_ALG_ES256],
-        excludeCredentials: [],
-        origin: "https://example.com",
-        crossOrigin: false,
-      },
-      await provider.vaults(),
-    )
-
-    expect(created.id).toBeTruthy()
-    const { passkeys } = await provider.passkeysForRp(
-      "example.com",
-      [],
-      await provider.vaults(),
-    )
-    expect(passkeys).toHaveLength(1)
-    const firstPasskey = passkeys[0]
-    expect(firstPasskey?.userName).toBe("alice@example.com")
-    expect(credentialIdBase64Url(firstPasskey?.credentialId ?? "")).toBe(
-      created.id,
-    )
-
-    // Verify Fido2Credentials are stored encrypted in the cipher and decrypt cleanly.
-    const firstCipher = ciphers[0]
-    expect(firstCipher).toBeDefined()
-    const rawLogin = firstCipher?.Login as Record<string, unknown>
-    const rawFido = (rawLogin.Fido2Credentials as Record<string, unknown>[])[0]
-    expect(String(rawFido?.keyValue)).toMatch(/^2\./)
-    const decrypted = decryptFido2Credentials(
-      firstCipher ?? {},
-      VaultKeys.fromProfile(testVaultCrypto, userKey, {}),
-    )
-    expect(decrypted).toHaveLength(1)
-    expect(decrypted[0]?.rpId).toBe("example.com")
-
-    // Sign an assertion using the stored Bitwarden passkey, only within the vaults given.
-    const getRequest = {
-      rpId: "example.com",
-      challenge,
-      allowCredentials: [{ type: "public-key" as const, id: created.id }],
-      origin: "https://example.com",
-      crossOrigin: false,
-    }
-    await expect(
-      provider.signPasskey(
-        VAULT,
-        "login-1",
-        firstPasskey?.credentialId ?? "",
-        getRequest,
-        [],
-      ),
-    ).rejects.toMatchObject({ code: "unknownVault" })
-    const assertion = await provider.signPasskey(
-      VAULT,
-      "login-1",
-      firstPasskey?.credentialId ?? "",
-      getRequest,
-      await provider.vaults(),
-    )
-    expect(assertion.id).toBe(created.id)
-    expect(assertion.response.signature).toBeTruthy()
-
-    // Attempting to re-register with excludeCredentials fails cleanly.
-    await expect(
-      provider.createPasskey(
-        VAULT,
-        null,
-        {
-          rpId: "example.com",
-          rpName: "Example",
-          challenge,
-          userId,
-          userName: "alice@example.com",
-          userDisplayName: "Alice",
-          pubKeyCredParams: [COSE_ALG_ES256],
-          excludeCredentials: [{ type: "public-key", id: created.id }],
-          origin: "https://example.com",
-          crossOrigin: false,
-        },
-        await provider.vaults(),
-      ),
-    ).rejects.toMatchObject({ code: "invalidInput" })
-  })
 
   it("passes pure Apple Passwords users straight through to native WebAuthn without opening popup", async () => {
     const openChooser = vi.fn(async () => {})

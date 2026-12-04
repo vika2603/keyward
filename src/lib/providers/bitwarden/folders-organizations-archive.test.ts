@@ -133,7 +133,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe("Phase 4: nested folders, folder CRUD, organizations, reprompt, clone, and archive", () => {
+describe("nested folders, folder CRUD, organizations, reprompt, clone, and archive", () => {
   it("formats slash-delimited folders as a sorted nested tree and matches descendants", () => {
     const folders = [
       { id: "3", name: "Work/Infra/Prod" },

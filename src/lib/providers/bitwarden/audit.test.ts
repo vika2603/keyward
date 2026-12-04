@@ -108,7 +108,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe("Phase 5: BitwardenProvider local securityAudit", () => {
+describe("BitwardenProvider local securityAudit", () => {
   it("flags weak, reused, and HTTP items locally without making any network requests", async () => {
     const fetchMock = vi.fn(() => {
       throw new Error("securityAudit must stay 100% local")

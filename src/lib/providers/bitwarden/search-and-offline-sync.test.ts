@@ -126,7 +126,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe("Phase 3: search, equivalent domains, revision-date sync, and offline storage", () => {
+describe("search, equivalent domains, revision-date sync, and offline storage", () => {
   it("folds diacritics with NFD normalization in textMatchesQuery", () => {
     expect(textMatchesQuery("Café Résumé Über", "cafe resume uber")).toBe(true)
     expect(textMatchesQuery("Montréal", "montreal")).toBe(true)
