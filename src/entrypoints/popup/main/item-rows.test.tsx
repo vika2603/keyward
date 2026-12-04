@@ -128,7 +128,9 @@ describe("popup list rows", () => {
         onChanged={onChanged}
       />,
     )
-    const purge = screen.getByRole("button", { name: "Delete permanently" })
+    const purge = screen.getByRole("button", {
+      name: "Delete Old login permanently",
+    })
 
     fireEvent.click(purge)
     expect(purge.textContent).toBe("Delete permanently?")
@@ -142,6 +144,27 @@ describe("popup list rows", () => {
     expect(background.requests).toEqual(["popup.purgeItem"])
   })
 
+  it("asks again by name once a trashed item's permanent delete is armed, and says so", async () => {
+    render(
+      <>
+        {trashedRow("old", "Old login")}
+        <Announcer />
+      </>,
+    )
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Delete Old login permanently" }),
+    )
+
+    expect(
+      screen.getByRole("button", { name: "Delete Old login permanently?" }),
+    ).toBeTruthy()
+    const announced = await screen.findByText("Delete permanently?", {
+      selector: "[aria-live=polite] *",
+    })
+    expect(announced).toBeTruthy()
+  })
+
   it("keeps the focus on a trashed row's Restore while it runs, then moves it to the next row", async () => {
     const release = holdAnswers()
     const onChanged = vi.fn()
@@ -151,8 +174,7 @@ describe("popup list rows", () => {
         {trashedRow("b", "Beta")}
       </>,
     )
-    const [restore] = screen.getAllByRole("button", { name: "Restore" })
-    if (!restore) throw new Error("No Restore button")
+    const restore = screen.getByRole("button", { name: "Restore Alpha" })
 
     restore.focus()
     fireEvent.click(restore)
@@ -176,7 +198,7 @@ describe("popup list rows", () => {
         {trashedRow("a", "Alpha", onChanged)}
       </>,
     )
-    const restore = screen.getByRole("button", { name: "Restore" })
+    const restore = screen.getByRole("button", { name: "Restore Alpha" })
 
     restore.focus()
     fireEvent.click(restore)
@@ -198,7 +220,9 @@ describe("popup list rows", () => {
         onChanged={onChanged}
       />,
     )
-    const unarchive = screen.getByRole("button", { name: "Unarchive" })
+    const unarchive = screen.getByRole("button", {
+      name: "Unarchive Old login",
+    })
 
     // Both presses land before the row renders again, as a fast double press can.
     act(() => {

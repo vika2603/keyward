@@ -7,8 +7,9 @@ import {
   Trash2Icon,
   UserIcon,
 } from "lucide-react"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useEffect, useState } from "react"
 import { callBackground } from "@/background/api"
+import { announce } from "@/components/keyward/announcer"
 import { BusyButton } from "@/components/keyward/busy-button"
 import { errorCodeOf } from "@/components/keyward/errors"
 import { formatDay } from "@/components/keyward/format"
@@ -223,6 +224,10 @@ export function TrashedRow({
   const compact = density === "compact"
   const detail = trashDetail(item)
 
+  useEffect(() => {
+    if (armed) announce(t("popup.trash.confirmPurge"))
+  }, [armed])
+
   return (
     <RowShell compact={compact}>
       <ItemRowLink
@@ -237,6 +242,7 @@ export function TrashedRow({
           {!armed && (
             <RowActionButton
               label={t("popup.trash.restore")}
+              accessibleLabel={t("popup.trash.restoreFor", { name: item.name })}
               busy={running === "restore"}
               disabled={running !== null}
               onClick={() => void restore()}
@@ -248,7 +254,11 @@ export function TrashedRow({
             variant={armed ? "destructive" : "ghost"}
             size={armed ? "sm" : "icon-sm"}
             className={cn(!armed && "hover:bg-background")}
-            aria-label={t("popup.trash.purge")}
+            aria-label={
+              armed
+                ? t("popup.trash.confirmPurgeFor", { name: item.name })
+                : t("popup.trash.purgeFor", { name: item.name })
+            }
             title={t("popup.trash.purge")}
             busy={running === "purge"}
             disabled={running !== null}
@@ -305,6 +315,9 @@ export function ArchivedRow({
         <RowActions>
           <RowActionButton
             label={t("popup.archive.unarchive")}
+            accessibleLabel={t("popup.archive.unarchiveFor", {
+              name: item.name,
+            })}
             busy={busy}
             onClick={() => void unarchive()}
           >

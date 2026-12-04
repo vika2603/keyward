@@ -269,8 +269,9 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     // Switch item filter to Archive and restore it.
     await popup.getByRole("combobox", { name: "Show" }).click()
     await popup.getByRole("option", { name: "Archive" }).click()
+    // The row's Unarchive button names the item too.
     const archivedClone = popup.getByRole("button", {
-      name: /Café Portal - Clone/,
+      name: /^Café Portal - Clone/,
     })
     await archivedClone.waitFor({ state: "visible", timeout: 10_000 })
     await archivedClone.click()
@@ -302,7 +303,8 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
 
     await popup.getByRole("combobox", { name: "Show" }).click()
     await popup.getByRole("option", { name: "Trash" }).click()
-    await popup.getByRole("button", { name: /Café Portal - Clone/ }).click()
+    // The row's Restore and Delete permanently buttons name the item too.
+    await popup.getByRole("button", { name: /^Café Portal - Clone/ }).click()
     await popup.getByRole("button", { name: "Delete permanently" }).click()
     await popup.getByRole("button", { name: "Delete permanently?" }).click()
     await expect
