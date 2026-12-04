@@ -14,6 +14,8 @@ const HYDRATION_MAX_MS = 8000
 const OBSERVE_OPTIONS: MutationObserverInit = {
   childList: true,
   subtree: true,
+  // Frameworks rewrite a button's or heading's text node in place, which only this reports.
+  characterData: true,
   attributes: true,
   attributeFilter: [
     "type",
@@ -294,9 +296,11 @@ export class FieldTracker {
 
   private readonly mayChangeFields = (record: MutationRecord): boolean => {
     if (this.isKeywardChange(record)) return false
+    if (record.type === "characterData")
+      return this.changesFieldText(record.target)
     if (touchesFields(record.target, this.inputHosts)) return true
-    if (this.changesFieldText(record.target)) return true
     if (record.type !== "childList") return false
+    if (this.changesFieldText(record.target)) return true
     return [...record.addedNodes, ...record.removedNodes].some(
       (node) =>
         !this.options.isKeywardNode(node) &&
@@ -305,14 +309,14 @@ export class FieldTracker {
   }
 
   /**
-   * Whether a change to `target` reaches text that tells a sign-up from a sign-in: the page's title
-   * or main headings, or the form, buttons or labels of a field found, as when a form switches
-   * between signing in and signing up by its words alone.
+   * Whether a change to the text in `target` may tell the fields found apart differently: it is in
+   * the page's title or main headings, or in the form, buttons or labels of a field, as when a form
+   * switches between signing in and signing up by its words alone.
    */
   private readonly changesFieldText = (target: Node): boolean => {
-    const inPageText =
-      target instanceof Element && target.closest(PAGE_TEXT_SELECTOR) !== null
-    if (inPageText) return true
+    if (this.textContexts.length === 0) return false
+    const element = target instanceof Element ? target : target.parentElement
+    if (element?.closest(PAGE_TEXT_SELECTOR)) return true
     return this.textContexts.some((context) => context.contains(target))
   }
 }

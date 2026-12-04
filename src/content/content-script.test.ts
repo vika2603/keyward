@@ -93,6 +93,8 @@ describe("watching the page for fields", () => {
     card?.classList.toggle("active")
     card?.setAttribute("style", "color: red")
     if (card?.firstElementChild) card.firstElementChild.textContent = "Item 2"
+    const cardText = card?.firstElementChild?.firstChild
+    if (cardText) cardText.nodeValue = "Item 3"
     const item = document.createElement("li")
     item.textContent = "tick"
     document.getElementById("feed")?.append(item)
@@ -112,6 +114,30 @@ describe("watching the page for fields", () => {
 
     const button = document.querySelector("button")
     if (button) button.textContent = "Create account"
+    await vi.advanceTimersByTimeAsync(SETTLE_MS)
+    await openMenuOn(input("[name=password]"))
+    expect(
+      page.requests.find((request) => request.type === "content.openMenu")
+        ?.payload,
+    ).toMatchObject({ newPassword: true })
+  })
+
+  it("takes a sign-in form for a sign-up once a tab rewrites its button's text in place", async () => {
+    document.body.innerHTML = `
+      <div class="tabs"><span class="tab active">Sign in</span><span class="tab">Sign up</span></div>
+      <form>
+        <input type="email" name="email">
+        <input type="password" name="password">
+        <button>Sign in</button>
+      </form>`
+    const page = await startContentScript()
+    ctx = page.ctx
+
+    const [signIn, signUp] = document.querySelectorAll(".tab")
+    signIn?.classList.remove("active")
+    signUp?.classList.add("active")
+    const label = document.querySelector("button")?.firstChild
+    if (label) label.nodeValue = "Create account"
     await vi.advanceTimersByTimeAsync(SETTLE_MS)
     await openMenuOn(input("[name=password]"))
     expect(
