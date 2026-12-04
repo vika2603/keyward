@@ -1,6 +1,6 @@
 import { ChevronDownIcon, PlusIcon, RefreshCwIcon } from "lucide-react"
 import { Fragment, useMemo, useState } from "react"
-import { BrandIcon, providerName } from "@/components/keyward/brand-icon"
+import { BrandIcon } from "@/components/keyward/brand-icon"
 import { matchNames } from "@/components/keyward/match-names"
 import { PasswordOptionsForm } from "@/components/keyward/password-options"
 import { Button } from "@/components/ui/button"
@@ -45,6 +45,7 @@ import {
   valueChip,
   vaultListName,
 } from "./site-rule-names"
+import { isVaultChecked, toggledVaults, vaultChoices } from "./vault-choices"
 
 /** The items set by picking one value; the others take several vaults or a set of options. */
 type ChoiceKey = Exclude<
@@ -186,43 +187,6 @@ export function keptBehavior(
   if (available.length && savesNewLogins(kept)) kept.saveTargets = available
   else delete kept.saveTargets
   return kept
-}
-
-/** A vault a site can be limited to. */
-interface VaultChoice {
-  /** A vault's ID, or a provider's kind standing for all of its vaults. */
-  id: string
-  label: string
-  kind: ProviderKind
-}
-
-/**
- * The vaults a site can be limited to: Passwords and Bitwarden as a whole, which takes in
- * accounts added later, and with several Bitwarden accounts each one of them.
- */
-function vaultChoices(vaults: readonly VaultInfo[]): VaultChoice[] {
-  const accounts = vaults.filter((vault) => vault.kind === "bitwarden")
-  const choices: VaultChoice[] = vaults
-    .filter((vault) => vault.kind === "apple")
-    .map((vault) => ({ id: vault.id, label: vault.label, kind: vault.kind }))
-  if (accounts.length === 0) return choices
-  choices.push({
-    id: "bitwarden",
-    label:
-      accounts.length > 1
-        ? t("options.sites.value.allBitwarden")
-        : providerName("bitwarden"),
-    kind: "bitwarden",
-  })
-  if (accounts.length > 1)
-    choices.push(
-      ...accounts.map((vault) => ({
-        id: vault.id,
-        label: vault.label,
-        kind: vault.kind,
-      })),
-    )
-  return choices
 }
 
 const TAG =
@@ -371,30 +335,10 @@ function VaultsTag({
     .map((vault) => vault.id)
   const gone = ids.filter((id) => !choices.some((choice) => choice.id === id))
   const label = valueChip(behavior, "vaults", vaultNames) ?? ""
-  const isChecked = (choice: VaultChoice) =>
-    ids.includes(choice.id) ||
-    (accountIds.includes(choice.id) && ids.includes("bitwarden"))
-  const save = (next: string[]) =>
+  const toggle = (choiceId: string, checked: boolean) => {
+    const next = toggledVaults(ids, accountIds, choiceId, checked)
     onChange(
       next.length ? { ...behavior, vaults: next } : without(behavior, "vaults"),
-    )
-  const toggle = (choiceId: string, checked: boolean) => {
-    if (choiceId === "bitwarden") {
-      const others = ids.filter(
-        (id) => id !== "bitwarden" && !accountIds.includes(id),
-      )
-      save(checked ? [...others, "bitwarden"] : others)
-      return
-    }
-    if (accountIds.includes(choiceId) && ids.includes("bitwarden")) {
-      const rest = accountIds.filter((id) => id !== choiceId)
-      save([...ids.filter((id) => id !== "bitwarden"), ...rest])
-      return
-    }
-    save(
-      checked
-        ? [...ids.filter((id) => id !== choiceId), choiceId]
-        : ids.filter((id) => id !== choiceId),
     )
   }
   return (
@@ -409,7 +353,7 @@ function VaultsTag({
         {choices.map((choice) => (
           <DropdownMenuCheckboxItem
             key={choice.id}
-            checked={isChecked(choice)}
+            checked={isVaultChecked(ids, accountIds, choice.id)}
             onCheckedChange={(checked) => toggle(choice.id, checked)}
           >
             <BrandIcon kind={choice.kind} className="size-4" />
