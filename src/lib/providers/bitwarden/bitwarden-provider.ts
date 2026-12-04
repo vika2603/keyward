@@ -351,6 +351,11 @@ export class BitwardenProvider implements VaultProvider {
     }
   }
 
+  /** When `lockIdle(minutes)` will next find an account to lock; null while none is unlocked. */
+  nextIdleLockAt(minutes: number): Promise<number | null> {
+    return this.sessions.nextIdleAt(minutes)
+  }
+
   sync(accountId: string): Promise<void> {
     return this.cache.sync(accountId)
   }

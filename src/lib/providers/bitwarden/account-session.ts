@@ -226,6 +226,22 @@ export class AccountSessions {
     return idle
   }
 
+  /**
+   * When the first unlocked account will have gone unused for `minutes`, which can be past; null
+   * when no account is unlocked.
+   */
+  async nextIdleAt(minutes: number): Promise<number | null> {
+    const accounts = await loadAccounts()
+    const activity = await lastActivity(accounts.map((account) => account.id))
+    let earliest: number | null = null
+    for (const account of accounts) {
+      if (!(await loadSession(account.id))) continue
+      const idleAt = (activity[account.id] ?? 0) + minutes * 60_000
+      if (earliest === null || idleAt < earliest) earliest = idleAt
+    }
+    return earliest
+  }
+
   /** A valid access token, refreshed when it is about to expire. */
   accessToken(account: StoredAccount): Promise<string> {
     let running = this.refreshing.get(account.id)

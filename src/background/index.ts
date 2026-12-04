@@ -10,6 +10,7 @@ import {
   PASSKEY_PORT,
   VAULTS_CHANGED_KEY,
 } from "./api"
+import { watchAutoLock } from "./auto-lock"
 import { fillFirst } from "./autofill"
 import { CLEAR_CLIPBOARD_ALARM, clearClipboard } from "./clipboard"
 import { watchCodeSetup } from "./code-setup"
@@ -33,7 +34,6 @@ import { onSubmitted } from "./save-prompt"
 import { SubmissionGate } from "./submission-gate"
 import { watchToolbar } from "./toolbar"
 
-const AUTO_LOCK_ALARM = "autoLock"
 /** Changes that come in a burst, such as an unlock and the sync after it, are announced once. */
 const ANNOUNCE_DELAY_MS = 300
 
@@ -41,18 +41,6 @@ async function lockWhenSystemLocks(
   bitwarden: BitwardenProvider,
 ): Promise<void> {
   if ((await getSettings()).lockOnSystemLock) await bitwarden.lockAll()
-}
-
-async function runAlarm(
-  name: string,
-  bitwarden: BitwardenProvider,
-): Promise<void> {
-  if (name === AUTO_LOCK_ALARM) {
-    const { autoLockMinutes } = await getSettings()
-    if (autoLockMinutes !== null) await bitwarden.lockIdle(autoLockMinutes)
-  } else if (name === CLEAR_CLIPBOARD_ALARM) {
-    await clearClipboard()
-  }
 }
 
 async function runCommand(
@@ -216,9 +204,10 @@ export function startBackground(): void {
   })
   watchOmnibox(providers)
 
-  void browser.alarms.create(AUTO_LOCK_ALARM, { periodInMinutes: 1 })
+  void watchAutoLock(bitwarden)
   browser.alarms.onAlarm.addListener((alarm) => {
-    void runAlarm(alarm.name, bitwarden).catch(() => {})
+    if (alarm.name === CLEAR_CLIPBOARD_ALARM)
+      void clearClipboard().catch(() => {})
   })
 
   browser.commands.onCommand.addListener((command) => {
