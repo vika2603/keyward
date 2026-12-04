@@ -24,6 +24,7 @@ async function digestOf(password: string): Promise<string> {
   return (await sha256(salt, utf8(password))).toBase64()
 }
 
+/** Records the login filled in the tab, replacing the tab's earlier fill; only a salted digest of the password is kept. */
 export async function rememberFill(
   tabId: number,
   site: string,

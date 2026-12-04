@@ -62,6 +62,7 @@ export function rememberGenerated(
   })
 }
 
+/** The password generated in the tab for `site` within ten minutes; null after that or for another site. */
 export async function recallGenerated(
   tabId: number,
   site: string,

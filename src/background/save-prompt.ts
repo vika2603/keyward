@@ -251,6 +251,11 @@ async function unsavedTargets(
   return targets.filter((vault) => !savedIds.has(vault.id))
 }
 
+/**
+ * What the prompt page shows for the session: the vaults that can still take the login (none
+ * that saved it already or that the user told never to save for the site), the locked vaults a
+ * locked prompt unlocks, the logins an update prompt changes, and the vaults chosen by default.
+ */
 export async function promptState(
   providers: Providers,
   session: PromptSession,
@@ -473,6 +478,13 @@ async function saveFromPrompt(
   }
 }
 
+/**
+ * Stores the prompt's login with the user's edits: an update prompt updates the chosen logins it
+ * found, a save prompt saves to `choices.targetIds`, or else `targetId`. A confirm while one runs
+ * for the tab waits for that one. On success it forgets the tab's generated password and closes
+ * the prompt. On failure it rethrows with the prompt left open, and the session records the vaults
+ * that took the login already, so a retry skips them.
+ */
 export async function confirmPrompt(
   providers: Providers,
   session: PromptSession,
@@ -522,6 +534,7 @@ export async function neverForSite(session: PromptSession): Promise<void> {
   await closePrompt(session.tabId)
 }
 
+/** Ends the tab's prompt session and removes the prompt from the page; a tab that is gone is fine. */
 export async function closePrompt(tabId: number): Promise<void> {
   await promptSessions.remove(tabId)
   await sendToFrame(tabId, 0, { type: "prompt.close" }).catch(() => {})

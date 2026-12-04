@@ -74,6 +74,11 @@ async function requireFillableDocument(
   return target
 }
 
+/**
+ * How the content script in a frame works: inactive unless the frame's page may be filled and the
+ * site's rule allows a configured vault; otherwise with the site's menu trigger, QR code scanning
+ * while a ready vault takes authenticator keys, and the passkey settings.
+ */
 export async function contentConfig(
   providers: Providers,
   tabId: number,

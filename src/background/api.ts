@@ -816,6 +816,12 @@ export type BackgroundApi = {
   "content.ready": { payload: null; result: null }
 }
 
+/**
+ * Sends a request to the background and resolves with its result, or rejects with a RequestError
+ * carrying the ErrorCode. A background older than the view rejects a request it does not know with
+ * `unsupported`, or `noResponse` if older still; `isUnsupportedRequest` tells both apart from a
+ * failure, so a view can leave the feature out.
+ */
 export function callBackground<K extends keyof BackgroundApi & string>(
   type: K,
   payload: BackgroundApi[K]["payload"],

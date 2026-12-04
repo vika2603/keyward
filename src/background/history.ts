@@ -47,6 +47,7 @@ function storedEntryOf(stored: unknown): HistoryEntry | null {
   return readable ? { id, value, kind, host, at } : null
 }
 
+/** The generator history in storage.local, newest first; entries that do not read as one are left out. */
 export async function listHistory(): Promise<HistoryEntry[]> {
   const stored: unknown = await historyItem.getValue()
   if (!Array.isArray(stored)) return []
@@ -56,6 +57,10 @@ export async function listHistory(): Promise<HistoryEntry[]> {
 /** Changes to the stored list run one after another, so none is lost. */
 const historyChange = serialQueue()
 
+/**
+ * Puts a value first in the stored history, keeping the newest HISTORY_LIMIT entries; a value
+ * listed already is not added again.
+ */
 export function addHistory(
   value: string,
   host: string | null,
@@ -133,6 +138,7 @@ export async function settleNow(): Promise<void> {
   }
 }
 
+/** Removes the stored history and drops the values still waiting to settle, so none comes back. */
 export function clearHistory(): Promise<void> {
   for (const { timer } of unsettled.values()) clearTimeout(timer)
   unsettled.clear()

@@ -93,6 +93,10 @@ async function showMenu(visible: boolean): Promise<void> {
   await browser.contextMenus.update(MENU_ID, { visible }).catch(() => {})
 }
 
+/**
+ * The authenticator key picked from a page, with that page; throws `noSetup` when none is waiting
+ * or it has waited too long.
+ */
 export async function pendingSetup(): Promise<{
   uri: string
   page: URL

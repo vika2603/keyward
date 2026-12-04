@@ -58,6 +58,11 @@ export function rememberUsername(
   }))
 }
 
+/**
+ * The account the tab signed in with on `site` within the last five minutes; null after that, for
+ * another site, or when none is remembered. It is kept in storage.session, so it survives the
+ * service worker stopping but not the browser.
+ */
 export async function recallSignIn(
   tabId: number,
   site: string,
@@ -71,6 +76,7 @@ export async function recallSignIn(
   }
 }
 
+/** The username of `recallSignIn`, under the same conditions. */
 export async function recallUsername(
   tabId: number,
   site: string,
