@@ -5,7 +5,7 @@ import { BusyButton } from "@/components/keyward/busy-button"
 import { FormField } from "@/components/keyward/form-field"
 import { FADE_IN } from "@/components/keyward/loading"
 import { matchNames } from "@/components/keyward/match-names"
-import { notifyError } from "@/components/keyward/notify"
+import { notify, notifyError } from "@/components/keyward/notify"
 import { PasswordStrengthMeter } from "@/components/keyward/password-strength-meter"
 import { SecretInput } from "@/components/keyward/secret-input"
 import { Button } from "@/components/ui/button"
@@ -204,6 +204,7 @@ export function EditView({
         change: { ...form, uris: websitesFor(uris, bareAddresses) },
       })
       await saveEditDraft(draftKey, null)
+      notify(t("popup.detail.loginUpdated"), "success")
       onDone()
     })
   }

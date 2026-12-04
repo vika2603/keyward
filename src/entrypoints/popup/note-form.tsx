@@ -163,6 +163,7 @@ export function NoteForm({
           noteId: editing.note.id,
           note: form,
         })
+        notify(t("popup.add.saved", { name: form.name.trim() }), "success")
       } else if (vaultId) {
         await callBackground("popup.saveNote", { vaultId, note: form })
         notify(t("popup.add.saved", { name: form.name.trim() }), "success")

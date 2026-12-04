@@ -129,3 +129,27 @@ describe("leaving an edit without saving", () => {
     await waitFor(() => expect(name.value).toBe("Door code"))
   })
 })
+
+describe("saving an edit", () => {
+  it("says that the login was updated", async () => {
+    const onDone = vi.fn()
+    renderEdit(onDone)
+    await screen.findByDisplayValue("Example")
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+    expect(await screen.findByText("Login updated.")).toBeTruthy()
+    expect(onDone).toHaveBeenCalledOnce()
+  })
+
+  it("says which note it saved", async () => {
+    const onDone = vi.fn()
+    renderNoteEdit(onDone)
+    await screen.findByDisplayValue("Door code")
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+    expect(await screen.findByText("Saved Door code.")).toBeTruthy()
+    expect(onDone).toHaveBeenCalledOnce()
+  })
+})
