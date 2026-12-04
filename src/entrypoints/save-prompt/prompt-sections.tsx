@@ -3,6 +3,7 @@ import { useId } from "react"
 import type { PromptState } from "@/background/api"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
 import { nestedFolderChoices } from "@/components/keyward/folder-tree"
+import { FormField } from "@/components/keyward/form-field"
 import { SecretInput } from "@/components/keyward/secret-input"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { VaultSelect } from "@/components/keyward/vault-select"
@@ -76,34 +77,27 @@ export function CredentialFields({
   password: string
   onPasswordChange: (value: string) => void
 }) {
+  const usernameId = useId()
   const passwordId = useId()
   return (
-    <div className="flex flex-col gap-2.5">
-      <label className="flex flex-col gap-1.5">
-        <span className="text-xs font-medium text-muted-foreground">
-          {t("overlay.prompt.username")}
-        </span>
+    <div className="flex flex-col gap-3">
+      <FormField label={t("overlay.prompt.username")} htmlFor={usernameId}>
         <Input
+          id={usernameId}
           className="text-sm"
           value={username}
           onChange={(event) => onUsernameChange(event.target.value)}
           autoComplete="off"
         />
-      </label>
-      <div className="flex flex-col gap-1.5">
-        <label
-          htmlFor={passwordId}
-          className="text-xs font-medium text-muted-foreground"
-        >
-          {t("overlay.prompt.password")}
-        </label>
+      </FormField>
+      <FormField label={t("overlay.prompt.password")} htmlFor={passwordId}>
         <SecretInput
           id={passwordId}
           className="text-sm"
           value={password}
           onChange={(event) => onPasswordChange(event.target.value)}
         />
-      </div>
+      </FormField>
     </div>
   )
 }
@@ -164,17 +158,14 @@ export function UpdateVaultChoice({
     )
   if (vaults.length < 2) return null
   return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-xs font-medium text-muted-foreground">
-        {t("overlay.prompt.updateIn")}
-      </span>
+    <FormField label={t("overlay.prompt.updateIn")}>
       <VaultChecklist
         vaults={vaults}
         checkedIds={checkedIds}
         disabled={disabled}
         onToggle={onToggle}
       />
-    </div>
+    </FormField>
   )
 }
 
@@ -204,12 +195,9 @@ export function LockedVaultUnlock({
 }) {
   const masterId = useId()
   return (
-    <div className="flex flex-col gap-2.5">
+    <div className="flex flex-col gap-3">
       {vaults.length > 0 && (
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">
-            {t("overlay.prompt.saveTo")}
-          </span>
+        <FormField label={t("overlay.prompt.saveTo")}>
           <VaultSelect
             vaults={vaults}
             value={target}
@@ -218,23 +206,20 @@ export function LockedVaultUnlock({
             alignItemWithTrigger={false}
             onOpenChange={onSelectOpenChange}
           />
-        </div>
+        </FormField>
       )}
       {asksMasterPassword && (
-        <div className="flex flex-col gap-1.5">
-          <label
-            htmlFor={masterId}
-            className="text-xs font-medium text-muted-foreground"
-          >
-            {t("overlay.prompt.masterPassword")}
-          </label>
+        <FormField
+          label={t("overlay.prompt.masterPassword")}
+          htmlFor={masterId}
+        >
           <SecretInput
             id={masterId}
             className="text-sm"
             value={masterPassword}
             onChange={(event) => onMasterPasswordChange(event.target.value)}
           />
-        </div>
+        </FormField>
       )}
       {asksMasterPassword && canUsePasskey && (
         <Button
@@ -273,10 +258,7 @@ export function SaveTargetChoice({
   onSelectOpenChange: (open: boolean) => void
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <span className="text-xs font-medium text-muted-foreground">
-        {t("overlay.prompt.saveTo")}
-      </span>
+    <FormField label={t("overlay.prompt.saveTo")}>
       {multiSave ? (
         <VaultChecklist
           vaults={vaults}
@@ -294,7 +276,7 @@ export function SaveTargetChoice({
           onOpenChange={onSelectOpenChange}
         />
       )}
-    </div>
+    </FormField>
   )
 }
 
@@ -308,19 +290,18 @@ export function LoginNameField({
   value: string
   onChange: (value: string) => void
 }) {
+  const nameId = useId()
   return (
-    <label className="flex flex-col gap-2">
-      <span className="text-xs font-medium text-muted-foreground">
-        {t("overlay.prompt.name")}
-      </span>
+    <FormField label={t("overlay.prompt.name")} htmlFor={nameId}>
       <Input
+        id={nameId}
         className="text-sm"
         value={value}
         placeholder={host}
         onChange={(event) => onChange(event.target.value)}
         autoComplete="off"
       />
-    </label>
+    </FormField>
   )
 }
 
@@ -344,10 +325,7 @@ export function FolderField({
     })),
   ]
   return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <span className="text-xs font-medium text-muted-foreground">
-        {t("overlay.prompt.folder")}
-      </span>
+    <FormField label={t("overlay.prompt.folder")}>
       <Select
         value={folderId ?? NO_FOLDER}
         onOpenChange={onOpenChange}
@@ -370,7 +348,7 @@ export function FolderField({
           </SelectGroup>
         </SelectContent>
       </Select>
-    </div>
+    </FormField>
   )
 }
 
