@@ -7,6 +7,7 @@ import {
   updateSettings,
 } from "@/lib/settings"
 import { forgetFill, rememberFill } from "./filled-logins"
+import { MAX_PASSWORD_LENGTH } from "./limits"
 import { refreshLockedPrompts, unlockAndSavePrompt } from "./locked-save"
 import { type PromptSession, promptSessions } from "./overlays"
 import { forgetGenerated, rememberGenerated } from "./recent-generated"
@@ -190,6 +191,33 @@ describe("onSubmitted", () => {
     await onSubmitted(providers, TAB, 0, login)
     expect(await promptSessions.get(TAB)).toBeNull()
     expect(pageModule.sendToFrame).not.toHaveBeenCalled()
+  })
+
+  it("offers a save while locked only for a vault that can store it, with a username or a new password", async () => {
+    const locked = { ...accountVault, status: "locked" as const }
+    const cannotSave = fakeProviders([{ info: locked, canSave: false }])
+    await onSubmitted(cannotSave.providers, TAB, 0, login)
+    expect(await promptSessions.get(TAB)).toBeNull()
+
+    const { providers } = fakeProviders([{ info: locked }])
+    const passwordOnly = { username: "", password: login.password }
+    await onSubmitted(providers, TAB, 0, passwordOnly)
+    expect(await promptSessions.get(TAB)).toBeNull()
+
+    await onSubmitted(providers, TAB, 0, { ...passwordOnly, newPassword: true })
+    expect(await pendingPrompt()).toMatchObject({ mode: "locked" })
+  })
+
+  it("ignores a submission longer than a login can be", async () => {
+    const { providers } = fakeProviders([{ info: accountVault }])
+    await onSubmitted(providers, TAB, 0, {
+      ...login,
+      currentPassword: "x".repeat(MAX_PASSWORD_LENGTH + 1),
+    })
+    expect(await promptSessions.get(TAB)).toBeNull()
+
+    await onSubmitted(providers, TAB, 0, login)
+    expect(await pendingPrompt()).toMatchObject({ mode: "save" })
   })
 
   it("offers only the vaults that can store a login for the site", async () => {

@@ -113,6 +113,31 @@ async function submittedPassword(
   return { password, isNewPassword }
 }
 
+function exceedsLengthLimits(submitted: SubmittedLoginInput): boolean {
+  return (
+    submitted.username.length > MAX_TEXT_LENGTH ||
+    submitted.password.length > MAX_PASSWORD_LENGTH ||
+    (submitted.currentPassword?.length ?? 0) > MAX_PASSWORD_LENGTH
+  )
+}
+
+/**
+ * The username a submission is for. The username this tab used on the step before is surer than
+ * the one the page names.
+ */
+async function submittedUsername(
+  tabId: number,
+  site: string,
+  submitted: SubmittedLoginInput,
+): Promise<string> {
+  return (
+    submitted.username.trim() ||
+    (await recallUsername(tabId, site)) ||
+    submitted.usernameOnPage?.trim() ||
+    ""
+  )
+}
+
 /** How the tab's prompt last failed to save while it was not shown; given once. */
 function takeSaveFailure(tabId: number): ErrorCode | undefined {
   const failure = showsAfterSave.get(tabId)
@@ -155,6 +180,31 @@ async function openPromptSession(
   await showPrompt(tabId)
 }
 
+/**
+ * Offers to save a submission while no vault for the page is open: only when a locked one could
+ * store it, and only with a username or a new password.
+ */
+async function offerSaveWhileLocked(
+  providers: Providers,
+  tabId: number,
+  page: URL,
+  pageVaults: readonly VaultInfo[],
+  submission: Submission,
+): Promise<void> {
+  const canSaveOnceUnlocked = pageVaults.some(
+    (vault) =>
+      vault.status === "locked" && providers.providerOf(vault.id).canSave(page),
+  )
+  if (!canSaveOnceUnlocked) return
+  if (!submission.username && !submission.isNewPassword) return
+  await openPromptSession(tabId, page, submission, {
+    mode: "locked",
+    username: submission.username,
+    password: submission.password,
+    update: null,
+  })
+}
+
 /** Handles a login form the user submitted: offers to save a login no vault has, or to update one. */
 export async function onSubmitted(
   providers: Providers,
@@ -163,23 +213,14 @@ export async function onSubmitted(
   submitted: SubmittedLoginInput,
   knownPage?: URL,
 ): Promise<void> {
-  const isOversized =
-    submitted.username.length > MAX_TEXT_LENGTH ||
-    submitted.password.length > MAX_PASSWORD_LENGTH ||
-    (submitted.currentPassword?.length ?? 0) > MAX_PASSWORD_LENGTH
-  if (isOversized) return
+  if (exceedsLengthLimits(submitted)) return
   const page = knownPage ?? (await frameUrl(tabId, frameId))
   if (!page) return
   const settings = await getSettings()
   const siteSettings = siteSettingsFor(settings, page.hostname)
   if (!siteSettings.enabled) return
   const site = siteDomainOf(page.hostname)
-  // The username this tab used on the step before is surer than the one the page names.
-  const username =
-    submitted.username.trim() ||
-    (await recallUsername(tabId, site)) ||
-    submitted.usernameOnPage?.trim() ||
-    ""
+  const username = await submittedUsername(tabId, site, submitted)
   const { password, isNewPassword } = await submittedPassword(
     tabId,
     page,
@@ -204,19 +245,7 @@ export async function onSubmitted(
   const pageVaults = await providers.vaultsForPage(page)
   const readyVaults = pageVaults.filter((vault) => vault.status === "ready")
   if (!readyVaults.length) {
-    const canSaveOnceUnlocked = pageVaults.some(
-      (vault) =>
-        vault.status === "locked" &&
-        providers.providerOf(vault.id).canSave(page),
-    )
-    if (!canSaveOnceUnlocked) return
-    if (!username && !isNewPassword) return
-    await openPromptSession(tabId, page, submission, {
-      mode: "locked",
-      username,
-      password,
-      update: null,
-    })
+    await offerSaveWhileLocked(providers, tabId, page, pageVaults, submission)
     return
   }
 
