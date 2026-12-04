@@ -47,6 +47,8 @@ const NO_FIELDS: FoundFields = { login: [], newPassword: [], code: [] }
 const FIELD_CHANGE_SELECTOR = "input, form, iframe, style, link"
 /** The page's text that the field finder reads to tell a sign-up from a sign-in. */
 const PAGE_TEXT_SELECTOR = "title, h1, h2"
+/** The headings among that text; `title` would also match the title of every SVG icon. */
+const HEADING_SELECTOR = "h1, h2"
 
 function isParentNode(node: Node): node is Node & ParentNode {
   return (
@@ -384,8 +386,9 @@ export class FieldTracker {
     if (this.textContexts.length === 0 || !(node instanceof Element))
       return false
     return (
-      node.matches(PAGE_TEXT_SELECTOR) ||
-      node.querySelector(PAGE_TEXT_SELECTOR) !== null
+      node instanceof HTMLTitleElement ||
+      node.matches(HEADING_SELECTOR) ||
+      node.querySelector(HEADING_SELECTOR) !== null
     )
   }
 

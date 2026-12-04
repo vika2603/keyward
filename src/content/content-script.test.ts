@@ -103,6 +103,18 @@ describe("watching the page for fields", () => {
     expect(walks()).toBe(0)
   })
 
+  it("does not scan again for an icon the page swaps, even one with a title", async () => {
+    document.body.innerHTML = `<div id="status"></div>${SIGN_IN}`
+    ;({ ctx } = await startContentScript())
+    const walks = countDocumentWalks()
+
+    const icon = document.createElement("template")
+    icon.innerHTML = `<svg viewBox="0 0 16 16"><title>Online</title><circle r="4"></circle></svg>`
+    document.getElementById("status")?.replaceChildren(icon.content)
+    await vi.advanceTimersByTimeAsync(SETTLE_MS)
+    expect(walks()).toBe(0)
+  })
+
   it("takes a sign-in form for a sign-up once its button says so", async () => {
     document.body.innerHTML = `
       <form>
@@ -182,6 +194,28 @@ describe("watching the page for fields", () => {
     const heading = document.createElement("h1")
     heading.textContent = "Create your account"
     document.querySelector("header h1")?.replaceWith(heading)
+    await vi.advanceTimersByTimeAsync(SETTLE_MS)
+    await openMenuOn(input("[name=password]"))
+    expect(
+      page.requests.find((request) => request.type === "content.openMenu")
+        ?.payload,
+    ).toMatchObject({ newPassword: true })
+  })
+
+  it("takes a sign-in form for a sign-up once the page replaces its title", async () => {
+    document.head.innerHTML = "<title>Sign in</title>"
+    document.body.innerHTML = `
+      <form>
+        <input type="email" name="email">
+        <input type="password" name="password">
+        <button>Continue</button>
+      </form>`
+    const page = await startContentScript()
+    ctx = page.ctx
+
+    const title = document.createElement("title")
+    title.textContent = "Create your account"
+    document.querySelector("title")?.replaceWith(title)
     await vi.advanceTimersByTimeAsync(SETTLE_MS)
     await openMenuOn(input("[name=password]"))
     expect(
