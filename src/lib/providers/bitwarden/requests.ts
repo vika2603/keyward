@@ -330,6 +330,55 @@ async function urisRequest(
   )
 }
 
+/** The field's new value encrypted, or the saved one when the change leaves it out. */
+function changedField(
+  value: string | undefined,
+  saved: unknown,
+  keys: VaultKeys,
+  key: Uint8Array,
+): unknown {
+  return value === undefined ? (saved ?? null) : keys.encrypt(value, key)
+}
+
+/** The login part of an update request: what the change sets, encrypted, and the rest as saved. */
+async function loginUpdate(
+  login: Record<string, unknown> | undefined,
+  change: ItemChange,
+  keys: VaultKeys,
+  key: Uint8Array,
+  now: string,
+): Promise<Record<string, unknown>> {
+  const passwordRevisionDate =
+    change.password === undefined
+      ? (valueAt(login, "PasswordRevisionDate") ?? null)
+      : now
+  const fido2Credentials =
+    change.fido2Credentials === undefined
+      ? (valueAt(login, "Fido2Credentials") ?? null)
+      : change.fido2Credentials.map((credential) =>
+          encryptFido2Credential(credential, keys, key),
+        )
+  return {
+    username: changedField(
+      change.username,
+      valueAt(login, "Username"),
+      keys,
+      key,
+    ),
+    password: changedField(
+      change.password,
+      valueAt(login, "Password"),
+      keys,
+      key,
+    ),
+    passwordRevisionDate,
+    totp: changedField(change.totp, valueAt(login, "Totp"), keys, key),
+    autofillOnPageLoad: valueAt(login, "AutofillOnPageLoad") ?? null,
+    fido2Credentials,
+    uris: await urisRequest(valueAt(login, "Uris"), change.uris, keys, key),
+  }
+}
+
 /**
  * The request body that updates a login or a secure note. The server replaces the whole item, so
  * the other encrypted fields are sent back unchanged; a replaced password moves to the history.
@@ -342,9 +391,8 @@ export async function itemUpdateRequest(
 ): Promise<Record<string, unknown>> {
   const key = keys.forCipher(cipher)
   const login = objectAt(cipher, "Login")
-  /** The field's new value encrypted, or the saved one when the change leaves it out. */
   const changed = (value: string | undefined, saved: unknown) =>
-    value === undefined ? (saved ?? null) : keys.encrypt(value, key)
+    changedField(value, saved, keys, key)
   const now = new Date().toISOString()
   const savedFields = listOf(valueAt(cipher, "Fields")).map((stored) => ({
     stored,
@@ -398,23 +446,7 @@ export async function itemUpdateRequest(
   return {
     type: CIPHER_TYPE_LOGIN,
     ...common,
-    login: {
-      username: changed(change.username, valueAt(login, "Username")),
-      password: changed(change.password, oldPassword),
-      passwordRevisionDate:
-        change.password === undefined
-          ? (valueAt(login, "PasswordRevisionDate") ?? null)
-          : now,
-      totp: changed(change.totp, valueAt(login, "Totp")),
-      autofillOnPageLoad: valueAt(login, "AutofillOnPageLoad") ?? null,
-      fido2Credentials:
-        change.fido2Credentials !== undefined
-          ? change.fido2Credentials.map((credential) =>
-              encryptFido2Credential(credential, keys, key),
-            )
-          : (valueAt(login, "Fido2Credentials") ?? null),
-      uris: await urisRequest(valueAt(login, "Uris"), change.uris, keys, key),
-    },
+    login: await loginUpdate(login, change, keys, key, now),
   }
 }
 

@@ -236,6 +236,31 @@ describe("organization items", () => {
     )
   })
 
+  it("dates a replaced password and sends back the passkeys and settings the change leaves out", async () => {
+    const passkeys = [{ CredentialId: "kept-passkey" }]
+    const saved = {
+      ...cipher,
+      Login: {
+        ...cipher.Login,
+        AutofillOnPageLoad: true,
+        Fido2Credentials: passkeys,
+      },
+    }
+    const before = Date.now()
+    const request = await itemUpdateRequest(
+      saved,
+      { password: "next-password" },
+      keys,
+      "user-1",
+    )
+    const login = request.login as Record<string, unknown>
+    expect(
+      Date.parse(String(login.passwordRevisionDate)),
+    ).toBeGreaterThanOrEqual(before)
+    expect(login.autofillOnPageLoad).toBe(true)
+    expect(login.fido2Credentials).toBe(passkeys)
+  })
+
   it("keeps an address that stays and adds a new one with the checksum other apps check", async () => {
     const request = await itemUpdateRequest(
       cipher,
