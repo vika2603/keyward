@@ -137,6 +137,8 @@ export function App() {
     } catch (error) {
       showNotice(errorMessage(error))
       setBusy(false)
+      // Vaults that saved the login before the failure are no longer offered.
+      prompt.reload()
     }
   }
 

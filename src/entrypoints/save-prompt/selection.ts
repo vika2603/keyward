@@ -138,3 +138,43 @@ export function promptSelection(
     hasSelection,
   }
 }
+
+/** The vaults the user chose to save to or update, kept while the prompt's state loads again. */
+export interface VaultChoices {
+  target: string | null
+  saveIds: string[]
+  updateIds: string[]
+}
+
+/** The ids of `chosen` that `offered` still has, or `fallback` when it has none of them. */
+function stillOffered(
+  chosen: readonly string[],
+  offered: readonly VaultInfo[],
+  fallback: string[],
+): string[] {
+  const offeredIds = new Set(offered.map((vault) => vault.id))
+  const kept = chosen.filter((id) => offeredIds.has(id))
+  return kept.length > 0 ? kept : fallback
+}
+
+/**
+ * The user's choices of vaults once the state loads again as `next`: those it still offers, and
+ * its defaults in place of any it no longer does, as a vault that saved the login before a failure.
+ */
+export function keptChoicesOf(
+  next: PromptState,
+  chosen: VaultChoices,
+): VaultChoices {
+  const updateVaults = updateVaultsOf(next)
+  const pickerVaults = next.mode === "locked" ? next.lockedVaults : next.targets
+  const targetOffered = pickerVaults.some((vault) => vault.id === chosen.target)
+  return {
+    target: targetOffered ? chosen.target : initialTargetOf(next),
+    saveIds: stillOffered(chosen.saveIds, next.targets, defaultSaveIdsOf(next)),
+    updateIds: stillOffered(
+      chosen.updateIds,
+      updateVaults,
+      updateVaults.map((vault) => vault.id),
+    ),
+  }
+}

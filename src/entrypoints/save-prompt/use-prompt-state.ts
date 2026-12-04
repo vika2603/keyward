@@ -4,40 +4,36 @@ import { isUnsupportedRequest } from "@/components/keyward/errors"
 import { callOverlay } from "@/components/keyward/overlay-frame"
 import type { PasskeyUnlockRequest } from "@/lib/providers/bitwarden/passkey-login"
 import type { Folder } from "@/lib/providers/types"
-import {
-  defaultSaveIdsOf,
-  initialTargetOf,
-  toggleId,
-  updateVaultsOf,
-} from "./selection"
+import { keptChoicesOf, toggleId, type VaultChoices } from "./selection"
+
+const NO_CHOICES: VaultChoices = { target: null, saveIds: [], updateIds: [] }
 
 export function closePrompt(): void {
   void callOverlay("prompt.close", {}).catch(() => {})
 }
 
 /**
- * The login the prompt offers and the vaults chosen for it. The state loads once; a locked prompt
- * loads it again when the vaults change, keeping what the user edited. Escape closes the prompt,
- * and so does a state the background no longer has.
+ * The login the prompt offers and the vaults chosen for it. The state loads once, and again when
+ * a locked prompt's vaults change or `reload` is called, keeping what the user edited and the
+ * chosen vaults still offered. Escape closes the prompt, and so does a state the background no
+ * longer has.
  */
 export function usePromptState() {
   const [state, setState] = useState<PromptState | null>(null)
-  const [target, setTarget] = useState<string | null>(null)
-  const [selectedSaveIds, setSelectedSaveIds] = useState<string[]>([])
-  const [selectedUpdateIds, setSelectedUpdateIds] = useState<string[]>([])
+  const [choices, setChoices] = useState(NO_CHOICES)
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
 
   const loadState = useCallback((preserveEdits: boolean) => {
     callOverlay("prompt.state", {}).then((next) => {
       setState(next)
-      if (!preserveEdits) {
-        setUsername(next.username)
-        setPassword(next.password)
+      if (preserveEdits) {
+        setChoices((current) => keptChoicesOf(next, current))
+        return
       }
-      setTarget(initialTargetOf(next))
-      setSelectedSaveIds(defaultSaveIdsOf(next))
-      setSelectedUpdateIds(updateVaultsOf(next).map((vault) => vault.id))
+      setUsername(next.username)
+      setPassword(next.password)
+      setChoices(keptChoicesOf(next, NO_CHOICES))
     }, closePrompt)
   }, [])
 
@@ -67,14 +63,23 @@ export function usePromptState() {
 
   return {
     state,
-    target,
-    setTarget,
-    selectedSaveIds,
+    /** Loads the state again, as after a save that failed for some of the vaults. */
+    reload: () => loadState(true),
+    target: choices.target,
+    setTarget: (target: string | null) =>
+      setChoices((current) => ({ ...current, target })),
+    selectedSaveIds: choices.saveIds,
     toggleSaveVault: (vaultId: string) =>
-      setSelectedSaveIds((current) => toggleId(current, vaultId)),
-    selectedUpdateIds,
+      setChoices((current) => ({
+        ...current,
+        saveIds: toggleId(current.saveIds, vaultId),
+      })),
+    selectedUpdateIds: choices.updateIds,
     toggleUpdateVault: (vaultId: string) =>
-      setSelectedUpdateIds((current) => toggleId(current, vaultId)),
+      setChoices((current) => ({
+        ...current,
+        updateIds: toggleId(current.updateIds, vaultId),
+      })),
     username,
     setUsername,
     password,

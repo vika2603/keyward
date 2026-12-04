@@ -4,6 +4,7 @@ import type { VaultInfo } from "@/lib/providers/types"
 import {
   defaultSaveIdsOf,
   initialTargetOf,
+  keptChoicesOf,
   promptSelection,
   toggleId,
 } from "./selection"
@@ -171,5 +172,36 @@ describe("save prompt selection", () => {
     const confirmingOnly = promptSelection(state, null, ["work"], [])
     expect(confirmingOnly.namesLogin).toBe(false)
     expect(confirmingOnly.folderVaultId).toBeNull()
+  })
+})
+
+describe("keptChoicesOf", () => {
+  it("keeps the vaults still offered as the user left them, and the defaults in place of those gone", () => {
+    // Passwords saved the login; the home vault failed and the work vault was left unchecked.
+    const next = promptState({
+      targets: [WORK, HOME],
+      defaultTarget: "work",
+      defaultTargets: ["work", "home"],
+    })
+    const chosen = {
+      target: "apple",
+      saveIds: ["apple", "home"],
+      updateIds: [],
+    }
+    expect(keptChoicesOf(next, chosen)).toEqual({
+      target: "work",
+      saveIds: ["home"],
+      updateIds: [],
+    })
+  })
+
+  it("starts on the state's defaults when nothing was chosen", () => {
+    const next = promptState({
+      mode: "update",
+      updateVault: WORK,
+      updateVaults: [PASSWORDS, WORK],
+    })
+    const none = { target: null, saveIds: [], updateIds: [] }
+    expect(keptChoicesOf(next, none).updateIds).toEqual(["apple", "work"])
   })
 })

@@ -47,14 +47,20 @@ const WORK: VaultInfo = {
   label: "work@example.com",
   status: "ready",
 }
+const HOME: VaultInfo = {
+  id: "home",
+  kind: "bitwarden",
+  label: "home@example.com",
+  status: "ready",
+}
 
 const requested = (type: string) =>
   overlay.requests
     .filter(([each]) => each === type)
     .map(([, payload]) => payload)
 
-function showPrompt(state: Partial<PromptState>) {
-  const full: PromptState = {
+function promptStateOf(state: Partial<PromptState>): PromptState {
+  return {
     mode: "save",
     username: "user@example.com",
     password: "secret",
@@ -65,6 +71,10 @@ function showPrompt(state: Partial<PromptState>) {
     updateVault: null,
     ...state,
   }
+}
+
+function showPrompt(state: Partial<PromptState>) {
+  const full = promptStateOf(state)
   overlay.answer = (type) => {
     if (type === "prompt.state") return full
     if (type === "prompt.folders") return []
@@ -122,6 +132,49 @@ describe("save prompt", () => {
       password: "secret",
       name: "Work login",
       folderId: null,
+    })
+  })
+
+  it("offers only the vaults that did not save the login after a save failed, keeping the edited login", async () => {
+    let state = promptStateOf({
+      targets: [WORK, HOME],
+      defaultTarget: "work",
+      defaultTargets: ["work", "home"],
+    })
+    overlay.answer = (type) => {
+      if (type === "prompt.state") return state
+      if (type === "prompt.folders") return []
+      if (type === "prompt.confirm" && requested(type).length === 1) {
+        // The work vault saved the login before the home vault failed.
+        state = {
+          ...state,
+          targets: [HOME],
+          defaultTarget: "home",
+          defaultTargets: ["home"],
+        }
+        throw new Error("The home vault refused")
+      }
+      return null
+    }
+    render(<App />)
+    fireEvent.change(await screen.findByLabelText("Username"), {
+      target: { value: "edited@example.com" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+
+    await screen.findByText("Something went wrong: The home vault refused")
+    await waitFor(() =>
+      expect(screen.queryByText("work@example.com")).toBeNull(),
+    )
+    expect(screen.getByLabelText("Username")).toHaveProperty(
+      "value",
+      "edited@example.com",
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    await waitFor(() => expect(requested("prompt.confirm")).toHaveLength(2))
+    expect(requested("prompt.confirm")[1]).toMatchObject({
+      targetIds: ["home"],
+      username: "edited@example.com",
     })
   })
 
