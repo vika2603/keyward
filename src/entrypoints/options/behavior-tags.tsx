@@ -584,6 +584,8 @@ export function BehaviorTags({
       return (
         <DropdownMenuItem key={key} onClick={() => void addGenerator()}>
           {name}
+          {/* Takes the place of the other items' submenu arrow, so the values line up. */}
+          <span aria-hidden="true" className="size-4 shrink-0" />
         </DropdownMenuItem>
       )
     return (
