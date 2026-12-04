@@ -110,6 +110,37 @@ function classCharacters(value: string): string {
     .join("")
 }
 
+function wholeNumberOf(values: readonly string[]): number | null {
+  const first = values[0] ?? ""
+  return /^\d+$/.test(first) ? Number(first) : null
+}
+
+/**
+ * Applies a numeric property to the limits, keeping the strictest of repeats, and tells whether
+ * Keyward understood it. A maximum of 0 sets nothing.
+ */
+function applyNumberProperty(
+  limits: PasswordLimits,
+  name: string,
+  number: number | null,
+): boolean {
+  if (number === null) return false
+  if (name === "minlength") {
+    limits.minLength = Math.max(limits.minLength ?? 0, number)
+    return true
+  }
+  if (number === 0) return false
+  if (name === "maxlength") {
+    limits.maxLength = Math.min(limits.maxLength ?? number, number)
+    return true
+  }
+  if (name === "max-consecutive") {
+    limits.maxConsecutive = Math.min(limits.maxConsecutive ?? number, number)
+    return true
+  }
+  return false
+}
+
 /**
  * The limits a rules text sets, or null when it sets none Keyward understands. Repeated limits
  * combine to the strictest, and required characters are allowed too, as the format defines.
@@ -125,21 +156,16 @@ export function parsePasswordRules(text: string): PasswordLimits | null {
   let allowed = ""
   let understood = false
   for (const { name, values } of properties(text)) {
-    const number = /^\d+$/.test(values[0] ?? "") ? Number(values[0]) : null
-    if (name === "minlength" && number !== null) {
-      limits.minLength = Math.max(limits.minLength ?? 0, number)
-    } else if (name === "maxlength" && number) {
-      limits.maxLength = Math.min(limits.maxLength ?? number, number)
-    } else if (name === "max-consecutive" && number) {
-      limits.maxConsecutive = Math.min(limits.maxConsecutive ?? number, number)
-    } else if (name === "required" || name === "allowed") {
-      const characters = unique(values.map(classCharacters).join(""))
-      if (!characters) continue
-      if (name === "required") limits.required.push(characters)
-      allowed += characters
-    } else {
+    const isClassProperty = name === "required" || name === "allowed"
+    if (!isClassProperty) {
+      const applied = applyNumberProperty(limits, name, wholeNumberOf(values))
+      if (applied) understood = true
       continue
     }
+    const characters = unique(values.map(classCharacters).join(""))
+    if (!characters) continue
+    if (name === "required") limits.required.push(characters)
+    allowed += characters
     understood = true
   }
   if (!understood) return null

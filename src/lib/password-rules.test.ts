@@ -50,6 +50,19 @@ describe("parsePasswordRules", () => {
     expect(parsePasswordRules("strength: high")).toBeNull()
     expect(parsePasswordRules("maxlength: 12")?.allowed).toBeNull()
   })
+
+  it("ignores a maximum of 0 and a class without characters it generates, but reads a minimum of 0", () => {
+    expect(
+      parsePasswordRules("maxlength: 0; max-consecutive: 0; required: [é];"),
+    ).toBeNull()
+    expect(parsePasswordRules("minlength: 0; maxlength: 0;")).toEqual({
+      minLength: 0,
+      maxLength: null,
+      maxConsecutive: null,
+      required: [],
+      allowed: null,
+    })
+  })
 })
 
 describe("generatePassword within a site's rules", () => {
