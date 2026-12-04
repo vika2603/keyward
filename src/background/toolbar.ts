@@ -68,15 +68,43 @@ export function watchToolbar(
   let ready: boolean | null = null
   /** Counts refreshes; one that finishes after a later one started is dropped. */
   let refreshes = 0
+  /**
+   * Raised by each refresh a caller asks for, as after an unlock or a change of the settings. Tab
+   * events leave it, so the events of one navigation, such as its new URL and its finished load,
+   * read the page's logins once.
+   */
+  let generation = 0
+  /** The page the last refresh read the logins of, and what it found. */
+  let lastRead: {
+    tabId: number | undefined
+    url: string | undefined
+    generation: number
+    vaults: VaultView[]
+  } | null = null
   /** Draws the button; false when a later refresh took over. */
   const update = async (): Promise<boolean> => {
     const refreshId = ++refreshes
+    const readGeneration = generation
     const tab = await activeTab()
-    const vaults = await providers.loginsForPage(webPage(tab?.url), {
-      passive: true,
-    })
+    const previous = lastRead
+    const readsSamePage =
+      previous !== null &&
+      previous.generation === readGeneration &&
+      previous.tabId === tab?.id &&
+      previous.url === tab?.url
+    const vaults = readsSamePage
+      ? previous.vaults
+      : await providers.loginsForPage(webPage(tab?.url), { passive: true })
     if (refreshId !== refreshes) return false
-    void Promise.resolve(onLogins?.(vaults, tab)).catch(() => {})
+    if (!readsSamePage) {
+      lastRead = {
+        tabId: tab?.id,
+        url: tab?.url,
+        generation: readGeneration,
+        vaults,
+      }
+      void Promise.resolve(onLogins?.(vaults, tab)).catch(() => {})
+    }
     const anyReady = vaults.some((vault) => vault.status === "ready")
     if (anyReady !== ready) {
       ready = anyReady
@@ -87,6 +115,7 @@ export function watchToolbar(
     if (tab?.id === undefined) return true
     const count = vaults.reduce((sum, vault) => sum + vault.logins.length, 0)
     const { loginCountBadge } = await getSettings()
+    // Also for logins read before: Chrome clears a tab's badge when it navigates.
     await browser.action.setBadgeText({
       tabId: tab.id,
       text: count && loginCountBadge ? String(count) : "",
@@ -109,10 +138,16 @@ export function watchToolbar(
   browser.tabs.onUpdated.addListener((_tabId, change, tab) => {
     if (tab.active && (change.url || change.status === "complete")) refresh()
   })
-  browser.windows.onFocusChanged.addListener(refresh)
+  browser.windows.onFocusChanged.addListener((windowId) => {
+    // Focus that leaves for another app leaves the last focused window's active tab as it was.
+    if (windowId !== browser.windows.WINDOW_ID_NONE) refresh()
+  })
   // A worker that restarted within the browser session finds the button as the last one left it.
   void drawnItem.getValue().then((wasDrawn) => {
     if (!wasDrawn) refresh()
   }, refresh)
-  return refresh
+  return () => {
+    generation++
+    refresh()
+  }
 }
