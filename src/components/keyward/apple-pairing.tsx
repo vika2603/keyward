@@ -51,6 +51,14 @@ export function ApplePairing({
   const sentToSetup = useRef(false)
   const codeInputRef = useRef<HTMLInputElement>(null)
 
+  /** Takes the state a failed request left, and shows the failure unless that state names it. */
+  const recover = async (error: unknown) => {
+    const next = await callBackground("apple.state", null).catch(() => null)
+    setState(next)
+    // The view itself says that the helper cannot be reached, and still says it once a toast is gone.
+    if (next?.phase !== "unavailable") notifyError(error)
+  }
+
   const start = async (restart: boolean) => {
     setBusy(true)
     try {
@@ -58,8 +66,7 @@ export function ApplePairing({
       setState(next)
       if (next.phase === "paired") onPaired()
     } catch (error) {
-      notifyError(error)
-      setState(await callBackground("apple.state", null).catch(() => null))
+      await recover(error)
     } finally {
       setBusy(false)
     }
@@ -94,8 +101,7 @@ export function ApplePairing({
         await start(true)
         return
       }
-      notifyError(error)
-      setState(await callBackground("apple.state", null).catch(() => null))
+      await recover(error)
     } finally {
       setBusy(false)
     }
