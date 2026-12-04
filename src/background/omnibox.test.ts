@@ -122,5 +122,46 @@ describe("omnibox", () => {
         }),
       )
     })
+
+    it("suggests at most six sites and opens a typed site that no login has", async () => {
+      const logins = Array.from({ length: 8 }, (_, index) => ({
+        id: String(index),
+        title: `Site ${index}`,
+        username: "user",
+        host: `site${index}.example`,
+      }))
+      const providers = {
+        search: vi.fn(async (query: string) =>
+          query === "site"
+            ? [
+                {
+                  id: "bw:1",
+                  kind: "bitwarden" as const,
+                  label: "Work",
+                  status: "ready" as const,
+                  logins,
+                },
+              ]
+            : [],
+        ),
+      } as unknown as Providers
+      watchOmnibox(providers)
+
+      const suggested = await new Promise<
+        { content: string; description: string }[]
+      >((resolve) => {
+        onChanged?.("site", resolve)
+      })
+      expect(suggested.map((item) => item.content)).toEqual(
+        logins.slice(0, 6).map((login) => `https://${login.host}/`),
+      )
+
+      onEntered?.("example.org", "currentTab")
+      await vi.waitFor(() =>
+        expect(tabsUpdate).toHaveBeenCalledWith(42, {
+          url: "https://example.org/",
+        }),
+      )
+    })
   })
 })
