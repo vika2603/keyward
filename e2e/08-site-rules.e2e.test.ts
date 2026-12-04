@@ -17,6 +17,7 @@ import {
   type ExtensionHarness,
   launchExtension,
   OVERLAY_SETTLE_WAIT_MS,
+  savePromptClosed,
 } from "./harness"
 import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
 import { startTestSite, type TestSiteServer } from "./test-site"
@@ -425,6 +426,7 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       .frameLocator(SAVE_PROMPT_FRAME)
       .getByRole("button", { name: "Save", exact: true })
       .click()
+    await savePromptClosed(page)
     await expect
       .poll(() => expectedServer.state.ciphers.length, { timeout: 10_000 })
       .toBe(2)

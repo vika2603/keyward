@@ -18,6 +18,17 @@ export const OVERLAY_SETTLE_WAIT_MS = 850
 
 const POPUP_REQUEST_TIMEOUT_MS = 10_000
 const POPUP_REQUEST_POLL_MS = 50
+const SAVE_PROMPT_CLOSE_TIMEOUT_MS = 10_000
+
+/**
+ * Waits for the page's save prompt to close, which it does once the background has written the
+ * login and synced the vault. A sync still running would write over the vault a later case seeds.
+ */
+export async function savePromptClosed(page: Page): Promise<void> {
+  await page
+    .locator('iframe[src*="save-prompt.html"]')
+    .waitFor({ state: "detached", timeout: SAVE_PROMPT_CLOSE_TIMEOUT_MS })
+}
 
 /**
  * Resolves a Chrome for Testing / Chromium binary for headless extension testing.

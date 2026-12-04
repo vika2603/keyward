@@ -3,6 +3,7 @@ import {
   type ExtensionHarness,
   launchExtension,
   OVERLAY_SETTLE_WAIT_MS,
+  savePromptClosed,
 } from "./harness"
 import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
 import { startTestSite, type TestSiteServer } from "./test-site"
@@ -74,6 +75,7 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
     await usernameInput.fill("edited-signup@example.test")
     await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
     await promptFrame.getByRole("button", { name: "Save" }).click()
+    await savePromptClosed(page)
 
     await expect
       .poll(() => bitwarden.state.ciphers.length, { timeout: 10_000 })
@@ -124,6 +126,7 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
       .waitFor({ state: "visible", timeout: 10_000 })
     await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
     await promptFrame.getByRole("button", { name: "Update" }).click()
+    await savePromptClosed(page)
 
     await expect
       .poll(
@@ -164,6 +167,7 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
       .fill(bitwarden.masterPassword)
     await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
     await promptFrame.getByRole("button", { name: "Unlock and save" }).click()
+    await savePromptClosed(page)
 
     await expect
       .poll(() => bitwarden.state.ciphers.length, { timeout: 10_000 })
