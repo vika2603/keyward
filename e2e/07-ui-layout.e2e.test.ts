@@ -2,6 +2,7 @@ import fs from "node:fs"
 import path from "node:path"
 import type { Frame, Page } from "playwright-core"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { setLanguage, t } from "@/lib/i18n"
 import * as common from "@/lib/i18n/messages/common"
 import * as optionsMessages from "@/lib/i18n/messages/options"
 import * as overlayMessages from "@/lib/i18n/messages/overlays"
@@ -251,11 +252,10 @@ describe("E2E 07 — UI layout in each language and theme", () => {
     theme: "light" | "dark",
   ): Promise<string[]> {
     const faults: string[] = []
-    const text = (key: MessageKey, params: Record<string, string> = {}) =>
-      Object.entries(params).reduce(
-        (message, [name, value]) => message.replace(`{${name}}`, value),
-        catalogs[language][key],
-      )
+    const text = (key: MessageKey, params: Record<string, string> = {}) => {
+      setLanguage(language)
+      return t(key, params)
+    }
     const shotsDir = SHOTS_DIR ? path.join(SHOTS_DIR, language) : null
     if (shotsDir) fs.mkdirSync(shotsDir, { recursive: true })
 

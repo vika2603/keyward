@@ -36,6 +36,41 @@ describe("t", () => {
       "No passwords for github.com.",
     )
   })
+
+  it("sets a Chinese value into zh-CN text without spaces and keeps them around Latin text", () => {
+    setLanguage("zh-CN")
+    expect(t("popup.transfer.copied", { vault: "工作" })).toBe("已复制到工作。")
+    expect(t("popup.transfer.copied", { vault: "GitHub" })).toBe(
+      "已复制到 GitHub。",
+    )
+    expect(t("popup.trash.restored", { name: "工作" })).toBe("已恢复工作。")
+    expect(t("popup.trash.restored", { name: "GitHub" })).toBe(
+      "已恢复 GitHub。",
+    )
+    expect(t("popup.detail.deletedNotice", { name: "工作 GitHub" })).toBe(
+      "已将工作 GitHub 移到回收站。",
+    )
+  })
+
+  it("joins full-width punctuation in zh-CN without a space and leaves separators alone", () => {
+    setLanguage("zh-CN")
+    expect(t("popup.detail.deletedNotice", { name: "《工作》" })).toBe(
+      "已将《工作》移到回收站。",
+    )
+    expect(t("popup.main.noResults", { query: "GitHub" })).toBe(
+      "没有与「GitHub」匹配的条目。",
+    )
+    expect(
+      t("options.sites.lookup.fromRule", { rule: "工作", site: "github.com" }),
+    ).toBe("工作 · github.com")
+  })
+
+  it("leaves English spacing as the template has it", () => {
+    setLanguage("en")
+    expect(t("popup.transfer.copied", { vault: "工作" })).toBe(
+      "Copied to 工作.",
+    )
+  })
 })
 
 describe("resolveLanguage", () => {
