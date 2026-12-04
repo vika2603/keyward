@@ -7,6 +7,7 @@ import { configuredVaults } from "@/components/keyward/configured-vaults"
 import { openConnectPasswords } from "@/components/keyward/connect-passwords"
 import { notifyError } from "@/components/keyward/notify"
 import {
+  type PasswordsAvailability,
   RemovalDetails,
   usePasswordsAvailability,
   usePasswordsSupported,
@@ -69,6 +70,70 @@ function lockTimes(): (readonly [AutoLockMinutes | "never", string])[] {
   ]
 }
 
+/** The Passwords card: its switch, or the way to set it up first, and how to remove it. */
+function PasswordsCard({
+  enabled,
+  supported,
+  availability,
+  onEnabledChange,
+}: {
+  enabled: boolean
+  supported: boolean
+  availability: PasswordsAvailability | null
+  onEnabledChange: (enabled: boolean) => void
+}) {
+  // Only macOS has Passwords; a switch left on elsewhere can still be turned off.
+  if (!supported && !enabled) return null
+  // Passwords is set up before its switch can be turned on.
+  const appleNeedsSetup = availability === "needsSetup"
+  const appleSwitch = (
+    <Switch
+      aria-label={t("options.vaults.apple.toggle")}
+      checked={enabled}
+      disabled={availability === null && !enabled}
+      onCheckedChange={onEnabledChange}
+    />
+  )
+  return (
+    <Card>
+      <Option
+        name={
+          <span className="flex items-center gap-2.5">
+            <BrandIcon kind="apple" />
+            {providerName("apple")}
+          </span>
+        }
+        description={
+          appleNeedsSetup
+            ? t("options.vaults.apple.notSetUp")
+            : t("options.vaults.apple.description")
+        }
+      >
+        {appleNeedsSetup ? (
+          <div className="flex items-center gap-3">
+            <Button
+              variant="outline"
+              onClick={() => void openConnectPasswords()}
+            >
+              {t("options.vaults.apple.setUp")}
+            </Button>
+            {/* On, yet the setup is gone: it can still be turned off. */}
+            {enabled && appleSwitch}
+          </div>
+        ) : (
+          appleSwitch
+        )}
+      </Option>
+      {/* Folded under the switch, as it is needed about once per Mac. */}
+      {availability === "ready" && (
+        <div className="-mt-1 px-4 pb-3">
+          <RemovalDetails />
+        </div>
+      )}
+    </Card>
+  )
+}
+
 export function VaultsPage() {
   const [settings, update] = useSettings()
   const [accounts, setAccounts] = useState<AccountSummary[]>([])
@@ -88,17 +153,6 @@ export function VaultsPage() {
   const passwords = usePasswordsAvailability()
 
   if (!settings || passwordsSupported === null) return null
-
-  // Passwords is set up before its switch can be turned on.
-  const appleNeedsSetup = passwords === "needsSetup"
-  const appleSwitch = (
-    <Switch
-      aria-label={t("options.vaults.apple.toggle")}
-      checked={settings.appleEnabled}
-      disabled={passwords === null && !settings.appleEnabled}
-      onCheckedChange={(checked) => update({ appleEnabled: checked })}
-    />
-  )
 
   const signOut = async (account: AccountSummary) => {
     try {
@@ -135,45 +189,12 @@ export function VaultsPage() {
         title={t("options.vaults.title")}
         description={t("options.vaults.description")}
       />
-      {/* Only macOS has Passwords; a switch left on elsewhere can still be turned off. */}
-      {(passwordsSupported || settings.appleEnabled) && (
-        <Card>
-          <Option
-            name={
-              <span className="flex items-center gap-2.5">
-                <BrandIcon kind="apple" />
-                {providerName("apple")}
-              </span>
-            }
-            description={
-              appleNeedsSetup
-                ? t("options.vaults.apple.notSetUp")
-                : t("options.vaults.apple.description")
-            }
-          >
-            {appleNeedsSetup ? (
-              <div className="flex items-center gap-3">
-                <Button
-                  variant="outline"
-                  onClick={() => void openConnectPasswords()}
-                >
-                  {t("options.vaults.apple.setUp")}
-                </Button>
-                {/* On, yet the setup is gone: it can still be turned off. */}
-                {settings.appleEnabled && appleSwitch}
-              </div>
-            ) : (
-              appleSwitch
-            )}
-          </Option>
-          {/* Folded under the switch, as it is needed about once per Mac. */}
-          {passwords === "ready" && (
-            <div className="-mt-1 px-4 pb-3">
-              <RemovalDetails />
-            </div>
-          )}
-        </Card>
-      )}
+      <PasswordsCard
+        enabled={settings.appleEnabled}
+        supported={passwordsSupported}
+        availability={passwords}
+        onEnabledChange={(appleEnabled) => update({ appleEnabled })}
+      />
       <Card>
         <Option
           name={
