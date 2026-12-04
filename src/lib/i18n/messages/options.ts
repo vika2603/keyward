@@ -376,7 +376,7 @@ export const en = {
   "welcome.apple.description":
     "Use the passwords and codes saved in the Passwords app on this Mac.",
   "welcome.apple.connected":
-    "The first time you use it, Keyward asks for the six-digit code your Mac shows.",
+    "Keyward can use the passwords and codes on this Mac.",
   "welcome.bitwarden.description":
     "Sign in to an account on bitwarden.com or your own server.",
   "welcome.pin.title": "Pin Keyward to the toolbar",
@@ -385,9 +385,6 @@ export const en = {
   "welcome.pin.done": "Keyward's icon is on the toolbar, one click away.",
   "welcome.pin.pinned": "Pinned",
   "welcome.open": "Open Keyward",
-  "welcome.tip":
-    "On a sign-in page, the Keyward icon in the field fills it as well.",
-  "welcome.connectFirst": "Connect a vault first.",
 
   "options.onboard.title": "Sign in to Bitwarden",
   "options.onboard.description":
@@ -799,8 +796,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "welcome.signedIn": "已登录",
   "welcome.apple.description":
     "使用这台 Mac 上 Passwords app 里保存的密码和验证码。",
-  "welcome.apple.connected":
-    "第一次使用时，Keyward 会请你输入 Mac 上显示的六位验证码。",
+  "welcome.apple.connected": "Keyward 可以使用这台 Mac 上的密码和验证码。",
   "welcome.bitwarden.description": "登录 bitwarden.com 或自建服务器上的账号。",
   "welcome.pin.title": "把 Keyward 固定到工具栏",
   "welcome.pin.description":
@@ -808,8 +804,6 @@ export const zhCN: Record<keyof typeof en, string> = {
   "welcome.pin.done": "Keyward 的图标已在工具栏上，点一下就能打开。",
   "welcome.pin.pinned": "已固定",
   "welcome.open": "打开 Keyward",
-  "welcome.tip": "在网站的登录页，点输入框里的 Keyward 图标也能填充。",
-  "welcome.connectFirst": "先连接一个密码库。",
 
   "options.onboard.title": "登录 Bitwarden",
   "options.onboard.description": "登录后，这个账号用主密码就能解锁。",

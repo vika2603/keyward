@@ -85,9 +85,6 @@ function Welcome() {
           >
             {t("welcome.open")}
           </Button>
-          <p className="text-sm text-muted-foreground">
-            {connected ? t("welcome.tip") : t("welcome.connectFirst")}
-          </p>
         </footer>
       </main>
     </div>

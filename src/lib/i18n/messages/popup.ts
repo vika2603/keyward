@@ -17,7 +17,7 @@ export const en = {
   "popup.detail.linkedToPage": "Linked to {host}",
   "popup.codeSetup.title": "Set up verification code",
   "popup.codeSetup.from": "From {host}",
-  "popup.codeSetup.apple": "Choose the login in the Passwords app on your Mac.",
+  "popup.codeSetup.apple": "Adds the code in the Passwords app on your Mac.",
   "popup.codeSetup.add": "Add",
   "popup.codeSetup.replace": "Replace",
   "popup.codeSetup.confirmReplace": "Confirm",
@@ -309,7 +309,7 @@ export const en = {
     "Moves the original note to the trash once saved.",
   "popup.transfer.importTotpLabel": "Also import verification code",
   "popup.transfer.importTotpHint":
-    "Opens the Passwords app after saving so you can attach the verification code.",
+    "Opens the Passwords app to add the code after saving.",
   "popup.transfer.noteTitle": "Transfer secure note",
   "popup.transfer.noNoteTargets":
     "No other unlocked vault can store this secure note.",
@@ -360,7 +360,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "popup.detail.linkedToPage": "已关联到 {host}",
   "popup.codeSetup.title": "设置验证码",
   "popup.codeSetup.from": "来自 {host}",
-  "popup.codeSetup.apple": "在 Mac 上的 Passwords App 里选择要添加到哪个登录。",
+  "popup.codeSetup.apple": "在 Mac 上的 Passwords App 里添加验证码。",
   "popup.codeSetup.add": "添加",
   "popup.codeSetup.replace": "替换",
   "popup.codeSetup.confirmReplace": "确认替换",
@@ -637,8 +637,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "popup.transfer.moveHint": "写入成功后将原密码库中的条目移入回收站。",
   "popup.transfer.moveNoteHint": "写入成功后将原密码库中的笔记移入回收站。",
   "popup.transfer.importTotpLabel": "同时导入验证码",
-  "popup.transfer.importTotpHint":
-    "保存密码后自动打开 Passwords App，便于关联该条目的动态验证码。",
+  "popup.transfer.importTotpHint": "保存后打开 Passwords App 添加验证码。",
   "popup.transfer.noteTitle": "转存安全笔记",
   "popup.transfer.noNoteTargets": "没有其他可保存安全笔记的已解锁密码库。",
   "popup.transfer.appleTouchIdHint":
