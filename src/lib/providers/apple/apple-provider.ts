@@ -49,6 +49,7 @@ export const APPLE_TRAITS: VaultTraits = {
   keepsLoginDetails: false,
   keepsPasskeys: false,
   needsUsernameAndSite: true,
+  needsPassword: true,
   replacesExisting: true,
   confirmsWithSystem: true,
 }

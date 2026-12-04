@@ -6,7 +6,7 @@ import { batchTransferVault } from "../batch-transfer"
 import { finishSetup, pendingSetup } from "../code-setup"
 import { MAX_PASSWORD_LENGTH } from "../limits"
 import type { Providers } from "../providers"
-import { defaultTarget, saveTargets } from "../save-targets"
+import { defaultTarget, saveTargetOf, saveTargets } from "../save-targets"
 import {
   transferLogin,
   transferNote,
@@ -36,7 +36,7 @@ export function popupSaveHandlers(providers: Providers) {
         const url = siteInput(site)
         const targets = url ? await saveTargets(providers, url) : ready
         return {
-          targets,
+          targets: targets.map((vault) => saveTargetOf(providers, vault)),
           defaultTarget: await defaultTarget(targets, url),
           unsupported: url
             ? ready.filter(
@@ -198,10 +198,14 @@ export function popupSaveHandlers(providers: Providers) {
         const setupOf = (vault: VaultInfo) =>
           providers.providerOf(vault.id).codeSetup?.(vault.id, page) ?? null
         const ready = vaults.filter((vault) => vault.status === "ready")
+        const appVaultIds = ready
+          .filter((vault) => setupOf(vault) === "app")
+          .map((vault) => vault.id)
         return {
           host: page.hostname,
           ...keyLabel(uri),
-          apple: ready.some((vault) => setupOf(vault) === "app"),
+          apple: appVaultIds.length > 0,
+          appVaultIds,
           vaults: ready.filter(
             (vault) => setupOf(vault) === "login" && !vault.error,
           ),

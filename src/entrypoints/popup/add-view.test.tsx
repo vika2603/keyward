@@ -1,0 +1,109 @@
+// @vitest-environment happy-dom
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { fakeBrowser } from "wxt/testing/fake-browser"
+import type { SaveTarget } from "@/background/api"
+import { Toaster } from "@/components/ui/toast"
+import { AddView } from "./add-view"
+
+const background = vi.hoisted(() => ({
+  target: null as SaveTarget | null,
+}))
+
+vi.mock("@/background/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/background/api")>()),
+  callBackground: async (type: string) => {
+    switch (type) {
+      case "popup.noteTargets":
+        return []
+      case "popup.state":
+        return { page: { url: "https://example.com/login" }, vaults: [] }
+      case "popup.saveTargets":
+        return {
+          targets: [background.target],
+          unsupported: [],
+          defaultTarget: background.target?.id ?? null,
+        }
+      case "popup.groups":
+        return { organizations: [], folders: [], collections: [] }
+      default:
+        return null
+    }
+  },
+}))
+
+const ACCOUNT: SaveTarget = {
+  id: "bitwarden:a",
+  kind: "bitwarden",
+  label: "someone@example.com",
+  status: "ready",
+}
+
+const PASSWORDS: SaveTarget = {
+  id: "apple",
+  kind: "apple",
+  label: "Passwords",
+  status: "ready",
+}
+
+/** Renders the add view for `target` and types a user name without a password. */
+async function addUsernameOnly(target: SaveTarget) {
+  background.target = target
+  render(
+    <Toaster>
+      <AddView onBack={() => {}} />
+    </Toaster>,
+  )
+  fireEvent.change(await screen.findByLabelText("Username"), {
+    target: { value: "alice" },
+  })
+  // The saved-to choice settles once the save targets arrive.
+  await screen.findByText(target.label)
+}
+
+const saveButton = () => screen.getByRole("button", { name: "Save" })
+
+beforeEach(() => {
+  fakeBrowser.reset()
+})
+afterEach(cleanup)
+
+describe("adding a login", () => {
+  it("follows what the chosen vault says it needs and keeps", async () => {
+    await addUsernameOnly({
+      ...ACCOUNT,
+      keepsLoginDetails: false,
+      needsPassword: true,
+    })
+
+    expect(saveButton().hasAttribute("disabled")).toBe(true)
+    expect(screen.getByLabelText("Password").hasAttribute("required")).toBe(
+      true,
+    )
+    expect(screen.queryByLabelText("Name")).toBeNull()
+
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "correct horse" },
+    })
+    await waitFor(() =>
+      expect(saveButton().hasAttribute("disabled")).toBe(false),
+    )
+  })
+
+  it("falls back to the vault's kind when an older background sends no traits", async () => {
+    await addUsernameOnly(ACCOUNT)
+    expect(saveButton().hasAttribute("disabled")).toBe(false)
+    expect(await screen.findByLabelText("Name")).not.toBeNull()
+    cleanup()
+
+    await addUsernameOnly(PASSWORDS)
+    expect(saveButton().hasAttribute("disabled")).toBe(true)
+    expect(screen.queryByLabelText("Name")).toBeNull()
+  })
+})

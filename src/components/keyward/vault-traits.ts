@@ -1,3 +1,4 @@
+import type { SaveTarget } from "@/background/api"
 import type { VaultInfo } from "@/lib/providers/types"
 
 /**
@@ -7,4 +8,20 @@ import type { VaultInfo } from "@/lib/providers/types"
  */
 export function confirmsWithSystem(vault: VaultInfo): boolean {
   return vault.confirmsWithSystem ?? vault.kind === "apple"
+}
+
+/**
+ * Whether the vault keeps a new login's name, folder, notes and other details, so the add form
+ * asks for them. Without the flag from an older background, Bitwarden accounts keep them.
+ */
+export function keepsLoginDetails(target: SaveTarget): boolean {
+  return target.keepsLoginDetails ?? target.kind === "bitwarden"
+}
+
+/**
+ * Whether the vault takes a new login only with a password. Without the flag from an older
+ * background, Passwords is the vault that needs one.
+ */
+export function needsPassword(target: SaveTarget): boolean {
+  return target.needsPassword ?? target.kind === "apple"
 }

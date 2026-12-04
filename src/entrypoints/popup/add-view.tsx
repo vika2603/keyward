@@ -1,6 +1,6 @@
 import { ExternalLinkIcon, WandSparklesIcon } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { callBackground } from "@/background/api"
+import { callBackground, type SaveTarget } from "@/background/api"
 import { BusyButton } from "@/components/keyward/busy-button"
 import { isUnsupportedRequest } from "@/components/keyward/errors"
 import { FormField } from "@/components/keyward/form-field"
@@ -8,7 +8,11 @@ import { notifyError, requestOrNotify } from "@/components/keyward/notify"
 import { PasswordStrengthMeter } from "@/components/keyward/password-strength-meter"
 import { SecretInput } from "@/components/keyward/secret-input"
 import { VaultSelect } from "@/components/keyward/vault-select"
-import { confirmsWithSystem } from "@/components/keyward/vault-traits"
+import {
+  confirmsWithSystem,
+  keepsLoginDetails,
+  needsPassword,
+} from "@/components/keyward/vault-traits"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
@@ -146,7 +150,7 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [revealed, setRevealed] = useState(false)
-  const [targets, setTargets] = useState<VaultInfo[] | null>(null)
+  const [targets, setTargets] = useState<SaveTarget[] | null>(null)
   const [unsupported, setUnsupported] = useState<VaultInfo[]>([])
   const [destination, setDestination] = useState<Destination>({
     vaultId: null,
@@ -282,7 +286,7 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
         site,
         username,
         password,
-        details: bitwarden
+        details: keepsDetails
           ? { ...details, folderId: destination.folderId }
           : undefined,
       })
@@ -292,14 +296,13 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
   }
 
   const targetVault = targets?.find((candidate) => candidate.id === target)
-  const targetKind = targetVault?.kind
-  const apple = targetKind === "apple"
-  const bitwarden = targetKind === "bitwarden"
-  // The Passwords helper saves no login without a password; other vaults keep one with only a
-  // username.
+  const apple = targetVault?.kind === "apple"
+  const keepsDetails = targetVault ? keepsLoginDetails(targetVault) : false
+  const passwordRequired = targetVault ? needsPassword(targetVault) : false
   const hasCredential =
-    Boolean(password) || (!apple && Boolean(username.trim()))
-  const appleNeedsPassword = apple && !password && Boolean(username.trim())
+    Boolean(password) || (!passwordRequired && Boolean(username.trim()))
+  const missingPassword =
+    passwordRequired && !password && Boolean(username.trim())
 
   // The Passwords app's own form also takes a title and notes, which Keyward cannot save there.
   const openNewPasswordSheet = () =>
@@ -342,7 +345,7 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
             onShownChange={setRevealed}
             value={password}
             onChange={(event) => setPassword(event.target.value)}
-            required={apple}
+            required={passwordRequired}
             action={
               <Button
                 type="button"
@@ -357,7 +360,7 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
               </Button>
             }
           />
-          {appleNeedsPassword && (
+          {missingPassword && (
             <p className="text-xs text-muted-foreground">
               {t("popup.add.appleNeedsPassword")}
             </p>
@@ -396,7 +399,7 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
             noTarget={targets?.length === 0}
           />
         </FormField>
-        {bitwarden && target && (
+        {keepsDetails && target && (
           <LoginDetailsFields
             vaultId={target}
             site={site}

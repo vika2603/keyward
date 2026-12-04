@@ -166,6 +166,7 @@ export const BITWARDEN_TRAITS: VaultTraits = {
   keepsLoginDetails: true,
   keepsPasskeys: true,
   needsUsernameAndSite: false,
+  needsPassword: false,
   replacesExisting: false,
   confirmsWithSystem: false,
 }

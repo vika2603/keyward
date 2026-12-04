@@ -103,7 +103,8 @@ export async function contentConfig(
   // A passkey request kept for the menu would wait for a menu that never opens.
   const takeOverPasskeys = menuTrigger !== "off" && site.takeOverPasskeys
   const bitwardenPasskeys =
-    site.takeOverPasskeys && vaults.some((vault) => vault.kind === "bitwarden")
+    site.takeOverPasskeys &&
+    vaults.some((vault) => providers.providerOf(vault.id).traits.keepsPasskeys)
   return {
     ...off,
     active: true,

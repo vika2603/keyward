@@ -56,6 +56,8 @@ export interface VaultTraits {
   keepsPasskeys: boolean
   /** Takes a login only with a user name and for an address its `canSave` accepts. */
   needsUsernameAndSite: boolean
+  /** Takes a login only with a password; a vault without it keeps one with just a user name. */
+  needsPassword: boolean
   /** Keeps one login per site and user name, so saving one it has replaces that login. */
   replacesExisting: boolean
   /** As `VaultInfo.confirmsWithSystem`. */

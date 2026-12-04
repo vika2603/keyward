@@ -225,6 +225,23 @@ describe("request checks", () => {
     ])
   })
 
+  it("tells for each save target whether it keeps a login's details and needs a password", async () => {
+    const { providers } = fakeProviders([
+      { info: appleVault },
+      { info: accountVault },
+    ])
+    const { targets } = (await request(
+      "popup.saveTargets",
+      { site: "https://example.com/" },
+      popup,
+      providers,
+    )) as BackgroundApi["popup.saveTargets"]["result"]
+    expect(targets).toEqual([
+      { ...appleVault, keepsLoginDetails: false, needsPassword: true },
+      { ...accountVault, keepsLoginDetails: true, needsPassword: false },
+    ])
+  })
+
   it("saves a login with a username and no password, but not one with neither", async () => {
     const site = "https://example.com/"
     const { providers, calls } = fakeProviders([{ info: accountVault }])
@@ -419,10 +436,12 @@ describe("request checks", () => {
     ])
     const setup = (await request("popup.codeSetup", {}, popup, providers)) as {
       apple: boolean
+      appVaultIds: string[]
       vaults: { id: string }[]
       locked: { id: string }[]
     }
     expect(setup.apple).toBe(true)
+    expect(setup.appVaultIds).toEqual([appleVault.id])
     expect(setup.vaults.map((vault) => vault.id)).toEqual([accountVault.id])
     expect(setup.locked.map((vault) => vault.id)).toEqual([lockedAccount.id])
 

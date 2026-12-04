@@ -156,7 +156,7 @@ export function CodeSetupView({
   }
 
   const appleChoice: Choice = {
-    vaultId: APPLE_VAULT_ID,
+    vaultId: setup?.appVaultIds?.[0] ?? APPLE_VAULT_ID,
     name: t("common.applePasswords"),
   }
   const label = [setup?.issuer, setup?.account].filter(Boolean).join(" · ")
@@ -201,7 +201,7 @@ export function CodeSetupView({
               <CheckIcon className="size-5" />
             </span>
             <p className="text-sm">
-              {done.vaultId === APPLE_VAULT_ID
+              {done.vaultId === appleChoice.vaultId
                 ? t("popup.codeSetup.appleOpened")
                 : t("popup.codeSetup.added", { name: done.name })}
             </p>

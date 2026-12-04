@@ -50,6 +50,7 @@ import type {
 import type { MenuTrigger } from "@/lib/settings"
 import type { BatchConflictMode, BatchTransferResult } from "./batch-transfer"
 import type { MasterPasswordLogin } from "./master-password"
+import type { SaveTarget } from "./save-targets"
 import type {
   ExistingLoginChoice,
   NoteTransferTarget,
@@ -71,6 +72,7 @@ export type {
   ExistingLoginChoice,
   NoteTransferTarget,
   NoteTransferTargetsResult,
+  SaveTarget,
   TransferLoginResult,
   TransferNoteResult,
   TransferOmittedField,
@@ -190,8 +192,9 @@ export interface ContentConfig {
    */
   takeOverPasskeys: boolean
   /**
-   * Whether at least one Bitwarden account is configured and passkey interception is enabled.
-   * When false (e.g. pure Apple Passwords users), modal passkey create/get pass straight through.
+   * Whether a vault for the site keeps passkeys, as Bitwarden accounts do, and passkey interception
+   * is enabled. When false (e.g. pure Apple Passwords users), modal passkey create/get pass
+   * straight through.
    */
   bitwardenPasskeys: boolean
   theme: "system" | "light" | "dark"
@@ -456,7 +459,7 @@ export type BackgroundApi = {
   "popup.saveTargets": {
     payload: { site: string }
     result: {
-      targets: VaultInfo[]
+      targets: SaveTarget[]
       defaultTarget: string | null
       unsupported: VaultInfo[]
     }
@@ -470,6 +473,8 @@ export type BackgroundApi = {
       account?: string
       /** Whether the Passwords app can take the key for this site; it asks for the login itself. */
       apple: boolean
+      /** The vaults whose app takes the key, as `apple` tells; left out by an older background. */
+      appVaultIds?: string[]
       /** Open vaults that take the key into a login picked here, with their logins for the site. */
       vaults: VaultView[]
       /** Vaults that could take the key once paired or unlocked. */

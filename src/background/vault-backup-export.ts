@@ -29,7 +29,7 @@ export async function exportEncryptedVaultBackup(
   }
   const vault = await providers.vault(vaultId)
   const provider = providers.providerOf(vaultId)
-  if (provider.kind !== "bitwarden" || !provider.allItems) {
+  if (!provider.allItems) {
     throw new VaultError(
       "Encrypted backup is supported for unlocked Bitwarden vaults only",
       "unsupported",

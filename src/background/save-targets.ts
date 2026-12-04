@@ -2,6 +2,26 @@ import type { VaultInfo } from "@/lib/providers/types"
 import { getSettings, siteSettingsFor } from "@/lib/settings"
 import type { Providers } from "./providers"
 
+/** A vault that can store a new login, with the traits the popup's add form follows. */
+export interface SaveTarget extends VaultInfo {
+  /** As `VaultTraits.keepsLoginDetails`; left out by a background older than the view. */
+  keepsLoginDetails?: boolean
+  /** As `VaultTraits.needsPassword`; left out by a background older than the view. */
+  needsPassword?: boolean
+}
+
+export function saveTargetOf(
+  providers: Providers,
+  vault: VaultInfo,
+): SaveTarget {
+  const { traits } = providers.providerOf(vault.id)
+  return {
+    ...vault,
+    keepsLoginDetails: traits.keepsLoginDetails,
+    needsPassword: traits.needsPassword,
+  }
+}
+
 /** Vaults that can store a login for the page right now. */
 export async function saveTargets(
   providers: Providers,
