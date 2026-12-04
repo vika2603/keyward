@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -169,6 +170,20 @@ describe("save prompt", () => {
       name: "Work login",
       folderId: null,
     })
+  })
+
+  it("sends one save when Save is pressed again before the prompt shows it is busy", async () => {
+    showPrompt({ targets: [WORK], defaultTarget: "work" })
+    await screen.findByRole("heading", { name: "Save this login?" })
+    const save = screen.getByRole("button", { name: "Save" })
+
+    // Both presses land before the prompt renders again, as a fast double press can.
+    act(() => {
+      save.click()
+      save.click()
+    })
+
+    expect(requested("prompt.confirm")).toHaveLength(1)
   })
 
   it("offers only the vaults that did not save the login after a save failed, keeping the edited login", async () => {

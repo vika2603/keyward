@@ -66,6 +66,19 @@ export function App() {
   const [vaultSelectOpen, setVaultSelectOpen] = useState(false)
   const [folderSelectOpen, setFolderSelectOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  // `busy` reaches the buttons only once the prompt renders again, after a second press may be in.
+  const running = useRef(false)
+  /** Marks the prompt busy; false when it already was, so the press sends nothing. */
+  const startRun = () => {
+    if (running.current) return false
+    running.current = true
+    setBusy(true)
+    return true
+  }
+  const endRun = () => {
+    running.current = false
+    setBusy(false)
+  }
   const {
     notice,
     show: showNotice,
@@ -108,7 +121,7 @@ export function App() {
     unlock: Pick<UnlockAndSavePayload, "masterPassword" | "passkey">,
   ) => {
     if (!target) {
-      setBusy(false)
+      endRun()
       return
     }
     const { completed } = await callOverlay("prompt.unlockAndSave", {
@@ -118,11 +131,11 @@ export function App() {
       password,
       name: lockedBitwarden ? name : "",
     })
-    if (!completed) setBusy(false)
+    if (!completed) endRun()
   }
 
   const confirm = async () => {
-    setBusy(true)
+    if (!startRun()) return
     dismissNotice()
     try {
       if (selection.locked) {
@@ -142,7 +155,7 @@ export function App() {
       })
     } catch (error) {
       showNotice(errorMessage(error))
-      setBusy(false)
+      endRun()
       // Vaults that saved the login before the failure are no longer offered.
       prompt.reload()
     }
@@ -154,20 +167,20 @@ export function App() {
    */
   const unlockWithPasskey = async (request: PasskeyUnlockRequest) => {
     if (!target) return
-    setBusy(true)
+    if (!startRun()) return
     dismissNotice()
     try {
       const passkey = canAskForPasskey()
         ? await askForUnlockPasskey(request)
         : undefined
       if (passkey === null) {
-        setBusy(false)
+        endRun()
         return
       }
       await unlockAndSave({ passkey })
     } catch (error) {
       showNotice(errorMessage(error))
-      setBusy(false)
+      endRun()
     }
   }
 
