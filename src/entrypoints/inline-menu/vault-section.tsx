@@ -49,9 +49,11 @@ export function VaultSection({
     )
   }
   if (vault.status !== "ready" || vault.error) {
+    const errorId = `${headingId}-error`
     return (
       <fieldset
         aria-labelledby={headingId}
+        aria-describedby={vault.error ? errorId : undefined}
         className="flex min-w-0 items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-muted-foreground first:pt-2"
       >
         <VaultHeading vault={vault} id={headingId} className="min-w-0 flex-1" />
@@ -60,6 +62,11 @@ export function VaultSection({
             ? t("vault.failed")
             : t("vault.unavailable")}
         </span>
+        {vault.error && (
+          <span id={errorId} className="sr-only">
+            {vault.error}
+          </span>
+        )}
       </fieldset>
     )
   }

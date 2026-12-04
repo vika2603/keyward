@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react"
-import type { BackgroundApi, VaultView } from "@/background/api"
+import type { BackgroundApi, FieldKind, VaultView } from "@/background/api"
+import { AnnounceOnce } from "@/components/keyward/announcer"
 import { useAppearance } from "@/components/keyward/appearance"
 import { openConnectPasswords } from "@/components/keyward/connect-passwords"
 import { errorCodeOf, errorMessage } from "@/components/keyward/errors"
@@ -180,6 +181,14 @@ export function App() {
     busyVault !== undefined &&
     confirmsWithSystem(busyVault)
   const listing = state !== null && !pendingInsecure
+  // A vault that failed to load lists no rows, whatever logins it still holds.
+  const listedLogins = shownVaults
+    .filter((vault) => vault.status === "ready" && !vault.error)
+    .reduce((sum, vault) => sum + vault.logins.length, 0)
+  const status =
+    listing && !hidden
+      ? statusOf(state.kind, state.host, listedLogins, isEmpty)
+      : ""
 
   return (
     <MenuCard
@@ -204,6 +213,7 @@ export function App() {
       }
       footer={
         <>
+          <AnnounceOnce text={status} />
           {waitsForTouchId && (
             <p className="px-3 pb-2 text-xs text-muted-foreground">
               {t("overlay.menu.confirmTouchId")}
@@ -288,6 +298,32 @@ export function App() {
       )}
     </MenuCard>
   )
+}
+
+/**
+ * What a screen reader reads as the menu shows: how many logins or codes it lists, or that the site
+ * has none. Empty while it lists neither, as when only a vault to unlock shows.
+ */
+function statusOf(
+  kind: FieldKind,
+  host: string,
+  listedLogins: number,
+  isEmpty: boolean,
+): string {
+  const forCodes = kind === "code"
+  if (listedLogins === 1)
+    return t(forCodes ? "overlay.menu.oneCode" : "overlay.menu.oneLogin", {
+      host,
+    })
+  if (listedLogins > 1)
+    return t(forCodes ? "overlay.menu.codeCount" : "overlay.menu.loginCount", {
+      count: listedLogins,
+      host,
+    })
+  if (!isEmpty) return ""
+  return t(forCodes ? "overlay.menu.noCodes" : "overlay.menu.noLogins", {
+    host,
+  })
 }
 
 /**

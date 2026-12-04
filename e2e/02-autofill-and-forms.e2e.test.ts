@@ -454,6 +454,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       `iframe[src*="chrome-extension://${extension.extensionId}/inline-menu.html"]`,
     )
     await emptyMenu
+      .getByRole("menu")
       .getByText("No passwords for localhost")
       .waitFor({ state: "visible", timeout: 10_000 })
     await emptyMenu

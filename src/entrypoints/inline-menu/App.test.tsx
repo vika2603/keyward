@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { BackgroundApi, VaultView } from "@/background/api"
+import { Announcer } from "@/components/keyward/announcer"
 import { RequestError } from "@/lib/messaging"
 import type { LoginSummary } from "@/lib/providers/types"
 import { App } from "./App"
@@ -155,6 +156,47 @@ describe("inline menu", () => {
     expect(document.activeElement).toBe(rows[5])
     fireEvent.keyDown(window, { key: "Home" })
     expect(document.activeElement).toBe(rows[0])
+  })
+
+  describe("for a screen reader", () => {
+    function showMenuWithAnnouncer(state: Partial<MenuState>) {
+      overlay.answer = (type) =>
+        type === "menu.state"
+          ? { host: "nas.example", kind: "login", vaults: [], ...state }
+          : null
+      render(
+        <>
+          <Announcer />
+          <App />
+        </>,
+      )
+      return screen.getByRole("status")
+    }
+
+    it("says how many logins the menu lists once they show", async () => {
+      const status = showMenuWithAnnouncer({ vaults: [SIX_LOGINS] })
+      await waitFor(() =>
+        expect(status.textContent).toBe("6 logins for nas.example."),
+      )
+    })
+
+    it("says the site has no logins", async () => {
+      const status = showMenuWithAnnouncer({ vaults: [vault()] })
+      await waitFor(() =>
+        expect(status.textContent).toBe("No passwords for nas.example"),
+      )
+    })
+
+    it("gives the reason a vault failed to load", async () => {
+      showMenu({
+        vaults: [
+          { ...vault(["home", "cuiko", "home assistant"]), error: "Timed out" },
+        ],
+      })
+      expect(
+        await screen.findByRole("group", { description: "Timed out" }),
+      ).toBeTruthy()
+    })
   })
 
   it("reads as just used on the login marked so only", async () => {

@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react"
+import { useEffect, useRef, useSyncExternalStore } from "react"
 
 /** How long an announcement stays in the region, so that reading the page later does not find it. */
 const ANNOUNCEMENT_MS = 3000
@@ -38,4 +38,19 @@ export function Announcer() {
       {announcement && <span key={announcement.id}>{announcement.text}</span>}
     </div>
   )
+}
+
+/**
+ * Announces `text` the first time it is not empty, as a frame does when its content first shows.
+ * The region comes from `Announcer`, rendered from the page's start: a live region that already
+ * holds text when it appears is usually not read.
+ */
+export function AnnounceOnce({ text }: { text: string }) {
+  const announced = useRef(false)
+  useEffect(() => {
+    if (announced.current || !text) return
+    announced.current = true
+    announce(text)
+  }, [text])
+  return null
 }
