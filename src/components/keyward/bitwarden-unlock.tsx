@@ -1,5 +1,5 @@
 import { KeyRoundIcon } from "lucide-react"
-import { useRef, useState } from "react"
+import { useId, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
 import { Button } from "@/components/ui/button"
 import { useAction } from "@/hooks/use-action"
@@ -128,6 +128,7 @@ export function BitwardenUnlock({
   const [password, setPassword] = useState("")
   const [shown, setShown] = useState(false)
   const passwordRef = useRef<HTMLInputElement>(null)
+  const messageId = useId()
   const { busy, fieldMessage, setFieldMessage, run } = useAction(WRONG_PASSWORD)
 
   // Without its accounts the view has nothing else to show, so the error takes the form's place.
@@ -192,7 +193,7 @@ export function BitwardenUnlock({
         <div className="mb-1 flex size-11 items-center justify-center rounded-xl bg-muted">
           <BrandIcon kind="bitwarden" className="size-6" />
         </div>
-        <h2 className="text-base font-medium">{t("unlock.title")}</h2>
+        <h1 className="text-base font-medium">{t("unlock.title")}</h1>
         {accounts.length === 1 && account && (
           <div className="flex max-w-full flex-col items-center gap-0.5">
             <p className="max-w-full truncate text-sm text-muted-foreground">
@@ -236,12 +237,14 @@ export function BitwardenUnlock({
             autoComplete="current-password"
             placeholder={t("unlock.masterPassword")}
             aria-label={t("unlock.masterPassword")}
+            aria-invalid={fieldMessage ? true : undefined}
+            aria-describedby={fieldMessage ? messageId : undefined}
             autoFocus
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             className="h-9"
           />
-          <FormError>{fieldMessage}</FormError>
+          <FormError id={messageId}>{fieldMessage}</FormError>
           <BusyButton type="submit" size="lg" className="w-full" busy={busy}>
             {busy ? t("unlock.busy") : t("unlock.unlock")}
           </BusyButton>

@@ -49,13 +49,18 @@ export function FormField({
 
 /** Why a form's action failed, in the popup's small type; nothing while there is no message. */
 export function FormError({
+  id,
   className,
   children,
 }: {
+  /** For the field it concerns to point at with `aria-describedby`. */
+  id?: string
   className?: string
   children: string | null
 }) {
   return (
-    <FieldError className={cn("text-xs", className)}>{children}</FieldError>
+    <FieldError id={id} className={cn("text-xs", className)}>
+      {children}
+    </FieldError>
   )
 }

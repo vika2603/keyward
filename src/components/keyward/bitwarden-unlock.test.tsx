@@ -75,6 +75,33 @@ describe("Bitwarden unlock", () => {
     expect(shown.closest('[data-slot="toast"]')).toBeNull()
   })
 
+  it("titles the view as its page's heading", async () => {
+    answerUnlock(() => new Promise(() => {}))
+    render(<BitwardenUnlock onUnlocked={() => {}} onSignIn={() => {}} />)
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: t("unlock.title") }),
+    ).toBeTruthy()
+  })
+
+  it("marks a wrong master password invalid and points the field at the message", async () => {
+    answerUnlock(async () => {
+      throw new RequestError("Wrong", "bitwarden.wrongPassword")
+    })
+    const { password, submit } = await typedPassword()
+    expect(password.getAttribute("aria-invalid")).toBeNull()
+
+    fireEvent.click(submit)
+
+    await waitFor(() =>
+      expect(password.getAttribute("aria-invalid")).toBe("true"),
+    )
+    const message = document.getElementById(
+      password.getAttribute("aria-describedby") ?? "",
+    )
+    expect(message?.textContent).toBe(t("error.bitwarden.wrongPassword"))
+  })
+
   it("keeps the focus on Unlock while the unlock runs", async () => {
     answerUnlock(() => new Promise(() => {}))
     const { submit } = await typedPassword()

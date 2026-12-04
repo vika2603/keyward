@@ -10,6 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { TransferTarget } from "@/background/api"
 import { Toaster } from "@/components/ui/toast"
+import { t } from "@/lib/i18n"
 import type { VaultInfo } from "@/lib/providers/types"
 import { TransferNoteView, TransferView } from "./transfer-view"
 
@@ -78,6 +79,25 @@ afterEach(() => {
 })
 
 describe("transfer views", () => {
+  it("names the remove-original switch by its title and describes it by its hint", async () => {
+    render(
+      <TransferNoteView
+        vault={PERSONAL}
+        note={{ id: "note", name: "Door code" }}
+        onBack={() => {}}
+        onMoved={() => {}}
+      />,
+    )
+
+    const option = await screen.findByRole("switch", {
+      name: t("popup.transfer.moveLabel"),
+    })
+    const hint = document.getElementById(
+      option.getAttribute("aria-describedby") ?? "",
+    )
+    expect(hint?.textContent).toBe(t("popup.transfer.moveNoteHint"))
+  })
+
   it("updates the target's login once from a fast double press and goes back to the login", async () => {
     background.transferResult = { outcome: "updated", moved: false }
     const onBack = vi.fn()
