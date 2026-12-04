@@ -224,6 +224,48 @@ describe("inline menu", () => {
       )
     })
 
+    it("says the status once when the menu opens on what the user is typing into the field", async () => {
+      let resolveState = (_state: MenuState) => {}
+      overlay.answer = (type) =>
+        type === "menu.state"
+          ? new Promise<MenuState>((resolve) => {
+              resolveState = resolve
+            })
+          : null
+      const menu = () => (
+        <>
+          <Announcer />
+          <App />
+        </>
+      )
+      const { rerender } = render(menu())
+      const announced: string[] = []
+      new MutationObserver((records) => {
+        for (const record of records)
+          for (const node of record.addedNodes)
+            announced.push(node.textContent ?? "")
+      }).observe(screen.getByRole("status"), { childList: true })
+      // The menu shows placeholder rows before the field's text arrives with the session token, and
+      // the logins come after it; the user types on meanwhile.
+      await screen.findByRole("menu")
+      overlay.fieldQuery = "a"
+      act(() =>
+        resolveState({
+          host: "nas.example",
+          kind: "login",
+          vaults: [SIX_LOGINS],
+        }),
+      )
+      await screen.findAllByRole("menuitem")
+      overlay.fieldQuery = "ad"
+      rerender(menu())
+      await waitFor(() =>
+        expect(announced).toEqual(["1 login for nas.example."]),
+      )
+      await new Promise((resolve) => setTimeout(resolve, 700))
+      expect(announced).toEqual(["1 login for nas.example."])
+    })
+
     it("says the site has no logins", async () => {
       const status = showMenuWithAnnouncer({ vaults: [vault()] })
       await waitFor(() =>

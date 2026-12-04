@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react"
-import { announce } from "@/components/keyward/announcer"
+import { announce, lastAnnouncement } from "@/components/keyward/announcer"
 
 /** How long the menu's status stays the same after its query changes before it is read out. */
 const SETTLE_MS = 500
@@ -7,8 +7,8 @@ const SETTLE_MS = 500
 /**
  * Reads out the menu's status again once it settles after the user changes what the menu is
  * narrowed by, its own filter or what the field holds, so that typing is not interrupted.
- * AnnounceOnce reads the first status as the menu shows; a status the last change already read
- * out is not read again.
+ * AnnounceOnce reads the first status as the menu shows, so until it has, the status is left to
+ * it; a status the screen reader read out last is not read again.
  */
 export function AnnounceFilterResult({
   status,
@@ -17,13 +17,13 @@ export function AnnounceFilterResult({
   status: string
   query: string
 }) {
-  const announced = useRef({ query, status: "" })
+  const settledQuery = useRef(query)
   useEffect(() => {
-    if (!status || query === announced.current.query) return
+    if (!status || query === settledQuery.current) return
     const timer = setTimeout(() => {
-      const repeated = status === announced.current.status
-      announced.current = { query, status }
-      if (!repeated) announce(status)
+      settledQuery.current = query
+      const heard = lastAnnouncement()
+      if (heard !== null && heard !== status) announce(status)
     }, SETTLE_MS)
     return () => clearTimeout(timer)
   }, [status, query])

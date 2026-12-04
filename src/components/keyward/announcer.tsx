@@ -10,6 +10,7 @@ interface Announcement {
 }
 
 let current: Announcement | null = null
+let lastText: string | null = null
 let clearTimer: ReturnType<typeof setTimeout> | undefined
 const listeners = new Set<() => void>()
 
@@ -25,9 +26,15 @@ function subscribe(listener: () => void): () => void {
 
 /** Has a screen reader read out a short message, such as that a copy went through. */
 export function announce(text: string): void {
+  lastText = text
   publish({ id: (current?.id ?? 0) + 1, text })
   clearTimeout(clearTimer)
   clearTimer = setTimeout(() => publish(null), ANNOUNCEMENT_MS)
+}
+
+/** The text `announce` last had read out on this page; null before the first. */
+export function lastAnnouncement(): string | null {
+  return lastText
 }
 
 /** The hidden region that `announce` writes to; a page that announces renders it once. */
