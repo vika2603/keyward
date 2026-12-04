@@ -25,9 +25,10 @@ export function LoginLabel({
       <span className="truncate text-sm font-medium">
         {primary || t("common.noUsername")}
       </span>
+      {/* On a highlighted row's fill, the muted color falls below AA contrast. */}
       <span
         className={cn(
-          "truncate text-xs text-muted-foreground",
+          "truncate text-xs text-muted-foreground group-focus-within/row:text-foreground/70 group-hover/row:text-foreground/70",
           compact && "max-w-[45%] shrink-0",
         )}
       >
