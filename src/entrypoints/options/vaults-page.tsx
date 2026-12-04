@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react"
 import { callBackground } from "@/background/api"
 import { BrandIcon, providerName } from "@/components/keyward/brand-icon"
 import { configuredVaults } from "@/components/keyward/configured-vaults"
+import { openConnectPasswords } from "@/components/keyward/connect-passwords"
 import { notifyError } from "@/components/keyward/notify"
 import {
   RemovalDetails,
@@ -36,7 +37,6 @@ import {
   COPIED_FEEDBACK_MS,
   useTransientValue,
 } from "@/hooks/use-transient-value"
-import { openConnectPasswords } from "@/lib/connect-passwords"
 import { currentLanguage, t } from "@/lib/i18n"
 import type { AccountSummary } from "@/lib/providers/bitwarden/bitwarden-provider"
 import { isCloudServer, serverHost } from "@/lib/providers/bitwarden/server"

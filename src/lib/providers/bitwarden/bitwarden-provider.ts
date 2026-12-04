@@ -13,6 +13,7 @@ import {
   createPasskeyCredential,
   credentialIdBase64Url,
 } from "@/lib/passkeys/webauthn"
+import { textMatchesQuery } from "@/lib/search-text"
 import { getSettings, siteSettingsFor } from "@/lib/settings"
 import { hostOfSavedUri, siteDomainOf } from "@/lib/site"
 import { oneTimeCode } from "@/lib/totp"
@@ -80,7 +81,6 @@ import {
   type LoginItem,
   matchesQuery,
   type NoteItem,
-  textMatchesQuery,
 } from "./decrypt"
 import {
   accountLabelLines,

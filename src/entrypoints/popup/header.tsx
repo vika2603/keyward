@@ -4,8 +4,8 @@ import {
   SquareArrowOutUpRightIcon,
 } from "lucide-react"
 import { type ReactNode, useEffect, useRef } from "react"
+import { openConnectPasswords } from "@/components/keyward/connect-passwords"
 import { Button } from "@/components/ui/button"
-import { openConnectPasswords } from "@/lib/connect-passwords"
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { closeIfPopup, usePopOut } from "./pop-out"

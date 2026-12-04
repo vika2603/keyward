@@ -3,7 +3,7 @@ import { callBackground, type VaultView } from "@/background/api"
 import { isUnsupportedRequest } from "@/components/keyward/errors"
 import { notifyError } from "@/components/keyward/notify"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
-import { textMatchesQuery } from "@/lib/providers/bitwarden/decrypt"
+import { textMatchesQuery } from "@/lib/search-text"
 import { type AccountFilters, narrowed } from "./group-filter"
 import { mainLists, type ProviderTab } from "./lists"
 

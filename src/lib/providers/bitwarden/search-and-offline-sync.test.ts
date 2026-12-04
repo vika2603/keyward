@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
+import { textMatchesQuery } from "@/lib/search-text"
 import {
   accountIdOf,
   loadSync,
@@ -9,7 +10,7 @@ import {
 } from "./account-store"
 import { BitwardenProvider } from "./bitwarden-provider"
 import { KdfType, stretchKey } from "./crypto"
-import { decryptEquivalentDomains, textMatchesQuery } from "./decrypt"
+import { decryptEquivalentDomains } from "./decrypt"
 import { sdk, testVaultCrypto } from "./test-sdk"
 import { vaultIdOf } from "./vault-id"
 

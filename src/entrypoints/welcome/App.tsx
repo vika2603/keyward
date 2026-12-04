@@ -4,6 +4,7 @@ import keywardIcon from "@/assets/icon.svg"
 import { callBackground } from "@/background/api"
 import { useAppearance } from "@/components/keyward/appearance"
 import { BrandIcon, providerName } from "@/components/keyward/brand-icon"
+import { openConnectPasswords } from "@/components/keyward/connect-passwords"
 import { useLanguage } from "@/components/keyward/language"
 import {
   usePasswordsAvailability,
@@ -13,7 +14,6 @@ import { Button } from "@/components/ui/button"
 import { Toaster } from "@/components/ui/toast"
 import { SignIn } from "@/entrypoints/options/onboard-page"
 import { useSettings } from "@/hooks/use-settings"
-import { openConnectPasswords } from "@/lib/connect-passwords"
 import { t } from "@/lib/i18n"
 import type { AccountSummary } from "@/lib/providers/bitwarden/bitwarden-provider"
 

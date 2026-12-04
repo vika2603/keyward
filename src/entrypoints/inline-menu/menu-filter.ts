@@ -1,5 +1,5 @@
 import type { VaultView } from "@/background/api"
-import { textMatchesQuery } from "@/lib/providers/bitwarden/decrypt"
+import { textMatchesQuery } from "@/lib/search-text"
 
 /** The logins whose title, username or site match the menu's own filter; other vaults stay. */
 export function vaultsMatchingFilter(
