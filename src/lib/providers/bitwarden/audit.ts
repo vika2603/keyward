@@ -47,99 +47,131 @@ export interface AuditedVault {
   vault: Vault
 }
 
-/**
- * Audits all unlocked Bitwarden vaults locally for weak, reused, and HTTP-only login passwords.
- * Performs no network requests and skips reprompt-protected items.
- */
-export async function runSecurityAudit(
-  vaults: readonly AuditedVault[],
-  summaryOf: (item: LoginItem) => LoginSummary,
-): Promise<SecurityAuditReport> {
-  // A service worker cannot import() at run time. The background is built as one classic script,
-  // into which the bundler inlines this module and runs it on the first audit.
-  const { evaluatePasswordStrength } = await import("@/lib/password-strength")
-  const weak: SecurityAuditFinding[] = []
-  const insecureHttp: SecurityAuditFinding[] = []
-  const byPasswordDigest = new Map<
-    string,
-    {
-      vault: VaultInfo
-      login: LoginSummary
-      changePasswordUrl: string | null
-    }[]
-  >()
-  const byAccountKey = new Map<
-    string,
-    {
-      site: string
-      username: string
-      entry: CrossVaultConflictEntry
-      digest: string
-    }[]
-  >()
-  let totalChecked = 0
+/** A login of the audit, with the fields every finding about it repeats. */
+type AuditedLogin = Pick<
+  SecurityAuditFinding,
+  "vault" | "login" | "changePasswordUrl"
+>
 
-  for (const { info: vaultInfo, vault } of vaults) {
-    const cipherById = ciphersById(vault.ciphers)
-    for (const item of vault.items) {
-      if (item.reprompt) continue
-      const cipher = cipherById.get(item.id)
-      if (!cipher) continue
-      const summary = summaryOf(item)
-      const changePasswordUrl = changePasswordUrlFor(summary.host)
-      totalChecked++
+/** A login filed under its site and username, to find one account kept in several vaults. */
+interface AccountEntry {
+  site: string
+  username: string
+  entry: CrossVaultConflictEntry
+  digest: string
+}
 
-      if (item.uris.some(({ uri }) => isInsecureHttpUri(uri))) {
-        insecureHttp.push({
-          vault: vaultInfo,
-          login: summary,
-          changePasswordUrl,
-        })
-      }
+/** What the audit gathers as it goes through the logins. */
+interface AuditTally {
+  weak: SecurityAuditFinding[]
+  insecureHttp: SecurityAuditFinding[]
+  /** Logins by a digest of their password, to find reused ones. */
+  byPasswordDigest: Map<string, AuditedLogin[]>
+  /** Logins by site and username, to find accounts kept in more than one vault. */
+  byAccountKey: Map<string, AccountEntry[]>
+  totalChecked: number
+}
 
-      const password = decryptPassword(cipher, vault.keys)
-      if (!password) continue
-      const strength = evaluatePasswordStrength(password, [
-        item.name,
-        item.username,
-        summary.host ?? "",
-      ])
-      if (strength.score <= 1) {
-        weak.push({
-          vault: vaultInfo,
-          login: summary,
-          score: strength.score,
-          changePasswordUrl,
-        })
-      }
-      const digest = (await sha256(utf8(password))).toBase64()
-      const group = byPasswordDigest.get(digest) ?? []
-      group.push({ vault: vaultInfo, login: summary, changePasswordUrl })
-      byPasswordDigest.set(digest, group)
+/** One login the audit checks, with its vault, item and raw cipher. */
+interface LoginToAudit {
+  vault: Vault
+  item: LoginItem
+  cipher: Record<string, unknown>
+  audited: AuditedLogin
+}
 
-      const trimmedUser = item.username.trim()
-      if (summary.host && trimmedUser) {
-        const site = siteDomainOf(summary.host)
-        const details = decryptDetails(cipher, vault.keys)
-        const accountKey = `${site}\0${trimmedUser.toLowerCase()}`
-        const accountGroup = byAccountKey.get(accountKey) ?? []
-        accountGroup.push({
-          site,
-          username: trimmedUser,
-          digest,
-          entry: {
-            vault: vaultInfo,
-            login: summary,
-            editable: isEditable(item, cipher),
-            modified: details.modified,
-            passwordModified: details.passwordModified,
-          },
-        })
-        byAccountKey.set(accountKey, accountGroup)
-      }
-    }
+/** The password strength check, loaded on the first audit. */
+type StrengthOf = (
+  password: string,
+  userInputs: readonly string[],
+) => { score: StrengthScore }
+
+function addToGroup<Value>(
+  groups: Map<string, Value[]>,
+  key: string,
+  value: Value,
+): void {
+  const group = groups.get(key) ?? []
+  group.push(value)
+  groups.set(key, group)
+}
+
+function usesInsecureHttp(item: LoginItem): boolean {
+  return item.uris.some(({ uri }) => isInsecureHttpUri(uri))
+}
+
+/** A finding when the password is weak, judged against the login's name, username and site. */
+function weakFindingOf(
+  login: LoginToAudit,
+  password: string,
+  strengthOf: StrengthOf,
+): SecurityAuditFinding | null {
+  const { item, audited } = login
+  const { score } = strengthOf(password, [
+    item.name,
+    item.username,
+    audited.login.host ?? "",
+  ])
+  return score <= 1 ? { ...audited, score } : null
+}
+
+async function passwordDigest(password: string): Promise<string> {
+  return (await sha256(utf8(password))).toBase64()
+}
+
+/** The login filed under its site and username; null for a login without either. */
+function accountEntryOf(
+  login: LoginToAudit,
+  digest: string,
+): { key: string; account: AccountEntry } | null {
+  const { vault, item, cipher, audited } = login
+  const username = item.username.trim()
+  const { host } = audited.login
+  if (!host || !username) return null
+  const site = siteDomainOf(host)
+  const details = decryptDetails(cipher, vault.keys)
+  return {
+    key: `${site}\0${username.toLowerCase()}`,
+    account: {
+      site,
+      username,
+      digest,
+      entry: {
+        vault: audited.vault,
+        login: audited.login,
+        editable: isEditable(item, cipher),
+        modified: details.modified,
+        passwordModified: details.passwordModified,
+      },
+    },
   }
+}
 
+/**
+ * Runs every check on one login and adds it to the tally. The password is decrypted and hashed
+ * once, for the strength, reuse and cross-vault checks alike.
+ */
+async function auditLogin(
+  tally: AuditTally,
+  login: LoginToAudit,
+  strengthOf: StrengthOf,
+): Promise<void> {
+  tally.totalChecked++
+  if (usesInsecureHttp(login.item)) tally.insecureHttp.push(login.audited)
+  const password = decryptPassword(login.cipher, login.vault.keys)
+  if (!password) return
+  const weak = weakFindingOf(login, password, strengthOf)
+  if (weak) tally.weak.push(weak)
+  const digest = await passwordDigest(password)
+  addToGroup(tally.byPasswordDigest, digest, login.audited)
+  const account = accountEntryOf(login, digest)
+  if (account) addToGroup(tally.byAccountKey, account.key, account.account)
+}
+
+/** Every login whose password another login has too, with how many logins share it. */
+function reusedFindings(
+  byPasswordDigest: ReadonlyMap<string, readonly AuditedLogin[]>,
+): SecurityAuditFinding[] {
   const reused: SecurityAuditFinding[] = []
   for (const group of byPasswordDigest.values()) {
     if (group.length < 2) continue
@@ -147,7 +179,13 @@ export async function runSecurityAudit(
       reused.push({ ...entry, reuseCount: group.length })
     }
   }
+  return reused
+}
 
+/** Accounts kept in more than one vault: those whose passwords differ first, then by site. */
+function crossVaultConflicts(
+  byAccountKey: ReadonlyMap<string, readonly AccountEntry[]>,
+): CrossVaultConflict[] {
   const conflicts: CrossVaultConflict[] = []
   for (const group of byAccountKey.values()) {
     const distinctVaults = new Set(group.map((item) => item.entry.vault.id))
@@ -175,8 +213,53 @@ export async function runSecurityAudit(
     if (left.kind !== right.kind) return left.kind === "mismatch" ? -1 : 1
     return left.site.localeCompare(right.site)
   })
+  return conflicts
+}
 
-  return { weak, reused, insecureHttp, conflicts, totalChecked }
+/**
+ * Audits all unlocked Bitwarden vaults locally for weak, reused, and HTTP-only login passwords.
+ * Performs no network requests and skips reprompt-protected items.
+ */
+export async function runSecurityAudit(
+  vaults: readonly AuditedVault[],
+  summaryOf: (item: LoginItem) => LoginSummary,
+): Promise<SecurityAuditReport> {
+  // A service worker cannot import() at run time. The background is built as one classic script,
+  // into which the bundler inlines this module and runs it on the first audit.
+  const { evaluatePasswordStrength } = await import("@/lib/password-strength")
+  const tally: AuditTally = {
+    weak: [],
+    insecureHttp: [],
+    byPasswordDigest: new Map(),
+    byAccountKey: new Map(),
+    totalChecked: 0,
+  }
+  for (const { info, vault } of vaults) {
+    const cipherById = ciphersById(vault.ciphers)
+    for (const item of vault.items) {
+      if (item.reprompt) continue
+      const cipher = cipherById.get(item.id)
+      if (!cipher) continue
+      const summary = summaryOf(item)
+      const audited: AuditedLogin = {
+        vault: info,
+        login: summary,
+        changePasswordUrl: changePasswordUrlFor(summary.host),
+      }
+      await auditLogin(
+        tally,
+        { vault, item, cipher, audited },
+        evaluatePasswordStrength,
+      )
+    }
+  }
+  return {
+    weak: tally.weak,
+    reused: reusedFindings(tally.byPasswordDigest),
+    insecureHttp: tally.insecureHttp,
+    conflicts: crossVaultConflicts(tally.byAccountKey),
+    totalChecked: tally.totalChecked,
+  }
 }
 
 /** Indexes raw Bitwarden ciphers by their string `Id` for O(1) lookups. */
