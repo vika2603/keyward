@@ -135,37 +135,6 @@ export function derSignatureFromP1363(rawSignature: Uint8Array): Uint8Array {
   ])
 }
 
-/** Converts an ASN.1 DER ECDSA P-256 signature back to 64-byte IEEE P1363 (used for WebCrypto verification). */
-export function p1363FromDerSignature(
-  derSignature: Uint8Array,
-): Uint8Array<ArrayBuffer> {
-  if (derSignature[0] !== 0x30)
-    throw new Error("Invalid DER signature sequence")
-  let offset = 2
-  const readComponent = (): Uint8Array => {
-    if (derSignature[offset] !== 0x02)
-      throw new Error("Invalid DER integer tag")
-    const length = derSignature[offset + 1] ?? 0
-    offset += 2
-    const slice = derSignature.subarray(offset, offset + length)
-    offset += length
-    const component = new Uint8Array(32)
-    if (slice.length > 32) {
-      // Drop leading 0x00 sign padding byte(s).
-      component.set(slice.subarray(slice.length - 32))
-    } else {
-      component.set(slice, 32 - slice.length)
-    }
-    return component
-  }
-  const rComponent = readComponent()
-  const sComponent = readComponent()
-  const output = new Uint8Array(new ArrayBuffer(64))
-  output.set(rComponent, 0)
-  output.set(sComponent, 32)
-  return output
-}
-
 function uint32BE(value: number): Uint8Array {
   const bytes = new Uint8Array(4)
   new DataView(bytes.buffer).setUint32(0, value >>> 0, false)

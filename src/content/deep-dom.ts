@@ -184,14 +184,6 @@ export function composedParent(element: Element): Element | null {
 }
 
 /**
- * Whether `form` safely exposes an iterable `elements` collection. Some legacy sites define
- * `<input name="elements">`, which shadows `HTMLFormElement.prototype.elements`.
- */
-export function hasIterableFormElements(form: HTMLFormElement): boolean {
-  return Symbol.iterator in Object(form.elements)
-}
-
-/**
  * Whether `form` wraps the whole page (as in ASP.NET WebForms), in which case treating it as a
  * single form mixes unrelated header search bars and login boxes together. Requires page-level
  * landmarks (header/nav/footer) so a long standalone sign-up form with many `<option>` tags is

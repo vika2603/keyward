@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { formOf, hasIterableFormElements, scopeOf } from "./deep-dom"
+import { formOf, scopeOf } from "./deep-dom"
 import { fillTargets, findFields, isOccluded, isVisible } from "./field-finder"
 import {
   elementIdentifierOf,
@@ -114,20 +114,6 @@ describe("DOM recognition edge cases", () => {
     expect(formOf(password)).toBeNull()
     expect(scopeOf(password)).toBe(document.querySelector(".login-box"))
     expect(fillTargets(password).username).toBe(member)
-  })
-
-  it("detects when a named input shadows form.elements", () => {
-    document.body.innerHTML = `
-      <form id="normal"><input name="user"></form>
-      <form id="clobbered"><input name="elements"></form>`
-    const normal = document.getElementById("normal") as HTMLFormElement
-    const clobbered = document.getElementById("clobbered") as HTMLFormElement
-    expect(hasIterableFormElements(normal)).toBe(true)
-    Object.defineProperty(clobbered, "elements", {
-      value: clobbered.querySelector("input"),
-      configurable: true,
-    })
-    expect(hasIterableFormElements(clobbered)).toBe(false)
   })
 
   it("ignores an aria-label that merely mirrors the field's own value", () => {

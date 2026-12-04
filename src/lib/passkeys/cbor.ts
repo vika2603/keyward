@@ -1,8 +1,8 @@
 /**
- * Minimal deterministic RFC 8949 / CTAP2 canonical CBOR encoder and decoder.
+ * Minimal deterministic RFC 8949 / CTAP2 canonical CBOR encoder.
  * Supports unsigned/negative integers, byte strings, UTF-8 text strings,
  * arrays, maps (Map or plain object), booleans, and null — everything needed
- * for WebAuthn COSE public keys and attestationObject encoding/decoding.
+ * for WebAuthn COSE public keys and attestationObject encoding.
  */
 
 export type CborValue =
@@ -16,7 +16,6 @@ export type CborValue =
   | { [key: string]: CborValue }
 
 const textEncoder = new TextEncoder()
-const textDecoder = new TextDecoder()
 
 const UINT32_MODULO = 0x100000000
 
@@ -121,92 +120,4 @@ export function cborEncode(value: CborValue): Uint8Array {
   const output: number[] = []
   encodeInto(output, value)
   return new Uint8Array(output)
-}
-
-interface CborReader {
-  readonly bytes: Uint8Array
-  offset: number
-}
-
-function readBytes(reader: CborReader, length: number): Uint8Array {
-  if (reader.offset + length > reader.bytes.length)
-    throw new Error("Truncated CBOR input")
-  const slice = reader.bytes.subarray(reader.offset, reader.offset + length)
-  reader.offset += length
-  return slice
-}
-
-function readUint32(reader: CborReader): number {
-  const chunk = readBytes(reader, 4)
-  return new DataView(chunk.buffer, chunk.byteOffset, 4).getUint32(0, false)
-}
-
-function readUint(reader: CborReader, additionalInfo: number): number {
-  if (additionalInfo < 24) return additionalInfo
-  if (additionalInfo === 24) return readBytes(reader, 1)[0] ?? 0
-  if (additionalInfo === 25) {
-    const chunk = readBytes(reader, 2)
-    return new DataView(chunk.buffer, chunk.byteOffset, 2).getUint16(0, false)
-  }
-  if (additionalInfo === 26) return readUint32(reader)
-  if (additionalInfo === 27) {
-    const high = readUint32(reader)
-    const low = readUint32(reader)
-    return high * UINT32_MODULO + low
-  }
-  throw new Error(`Unsupported CBOR additional info ${additionalInfo}`)
-}
-
-function decodeNext(reader: CborReader): CborValue {
-  const initialByte = readBytes(reader, 1)[0] ?? 0
-  const majorType = initialByte >>> 5
-  const additionalInfo = initialByte & 0x1f
-
-  switch (majorType) {
-    case 0:
-      return readUint(reader, additionalInfo)
-    case 1:
-      return -1 - readUint(reader, additionalInfo)
-    case 2: {
-      const length = readUint(reader, additionalInfo)
-      return readBytes(reader, length).slice()
-    }
-    case 3: {
-      const length = readUint(reader, additionalInfo)
-      return textDecoder.decode(readBytes(reader, length))
-    }
-    case 4: {
-      const length = readUint(reader, additionalInfo)
-      const items: CborValue[] = []
-      for (let index = 0; index < length; index++)
-        items.push(decodeNext(reader))
-      return items
-    }
-    case 5: {
-      const length = readUint(reader, additionalInfo)
-      const map = new Map<number | string, CborValue>()
-      for (let index = 0; index < length; index++) {
-        const key = decodeNext(reader)
-        if (typeof key !== "number" && typeof key !== "string")
-          throw new Error("Unsupported CBOR map key type")
-        map.set(key, decodeNext(reader))
-      }
-      return map
-    }
-    case 7:
-      if (additionalInfo === 20) return false
-      if (additionalInfo === 21) return true
-      if (additionalInfo === 22) return null
-      throw new Error(`Unsupported CBOR simple value ${additionalInfo}`)
-    default:
-      throw new Error(`Unsupported CBOR major type ${majorType}`)
-  }
-}
-
-export function cborDecode(bytes: Uint8Array): CborValue {
-  const reader: CborReader = { bytes, offset: 0 }
-  const value = decodeNext(reader)
-  if (reader.offset !== bytes.length)
-    throw new Error("Trailing bytes after CBOR value")
-  return value
 }

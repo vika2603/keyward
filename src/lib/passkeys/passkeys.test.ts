@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { cborDecode, cborEncode } from "./cbor"
+import { cborEncode } from "./cbor"
+import { cborDecode, p1363FromDerSignature } from "./test-support"
 import {
   assertPasskeyCredential,
   COSE_ALG_ES256,
@@ -8,7 +9,6 @@ import {
   derSignatureFromP1363,
   fromBase64Url,
   isValidRpId,
-  p1363FromDerSignature,
   toBase64Url,
 } from "./webauthn"
 

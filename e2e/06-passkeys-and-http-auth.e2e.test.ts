@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { p1363FromDerSignature } from "@/lib/passkeys/test-support"
 import {
   COSE_ALG_ES256,
   createPasskeyCredential,
   fromBase64Url,
-  p1363FromDerSignature,
   toBase64Url,
 } from "@/lib/passkeys/webauthn"
 import {
