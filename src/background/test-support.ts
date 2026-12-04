@@ -212,7 +212,7 @@ export function fakeProviders(vaults: FakeVault[]) {
     },
     refusesSaving: async () => vault.refusesSaving ?? false,
     save: async (...args) => {
-      calls.save(...args)
+      await calls.save(...args)
     },
     update: async (...args) => {
       calls.update(...args)

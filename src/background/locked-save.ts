@@ -16,7 +16,9 @@ import {
   closePrompt,
   editedCredentials,
   isPromptExpired,
+  isSaving,
   orderedUpdates,
+  saveOnce,
   showPrompt,
 } from "./save-prompt"
 import { promptTargets } from "./save-targets"
@@ -78,6 +80,50 @@ async function completeDeferredSave(
   await closePrompt(session.tabId)
 }
 
+/**
+ * A locked prompt's session once vaults for its page are ready: a save or an update of the login,
+ * or null when a ready vault holds it already.
+ */
+async function readySessionOf(
+  providers: Providers,
+  session: PromptSession,
+  readyVaults: VaultInfo[],
+): Promise<PromptSession | null> {
+  const decision = await evaluateReadySubmission(
+    providers,
+    readyVaults,
+    await getSettings(),
+    session.tabId,
+    new URL(session.url),
+    submissionOf(session),
+  )
+  if (!decision) return null
+  return {
+    ...session,
+    mode: decision.mode,
+    username: decision.username,
+    password: decision.password,
+    update: decision.update,
+    pendingAutoSave: null,
+  }
+}
+
+/**
+ * Turns a locked prompt whose vault unlocked but whose save failed into the save or update it now
+ * is, keeping its frame and token: the prompt keeps the failure's notice, loads the new state and
+ * saves on a retry. A prompt closed or replaced meanwhile is left alone.
+ */
+async function offerReadySave(
+  providers: Providers,
+  session: PromptSession,
+): Promise<void> {
+  const current = await promptSessions.get(session.tabId)
+  if (current?.token !== session.token) return
+  const readyVaults = await readyVaultsFor(providers, new URL(session.url))
+  const ready = await readySessionOf(providers, session, readyVaults)
+  if (ready) await promptSessions.set(ready)
+}
+
 /** How a locked save prompt unlocks a Bitwarden vault itself. */
 interface BitwardenUnlock {
   masterPassword?: string
@@ -115,17 +161,20 @@ export async function unlockAndSavePrompt(
   }
   const name = options.name ?? ""
 
-  if (vault.status === "ready") {
-    await completeDeferredSave(providers, updated, vault.id, name)
-    return { completed: true }
-  }
-
-  if (
+  const isReady = vault.status === "ready"
+  const unlocksHere =
     vault.kind === "bitwarden" &&
-    (options.masterPassword || options.passkey)
-  ) {
-    await unlockBitwarden(bitwarden, vault.id, options)
-    await completeDeferredSave(providers, updated, vault.id, name)
+    Boolean(options.masterPassword || options.passkey)
+  if (isReady || unlocksHere) {
+    await saveOnce(session.tabId, async () => {
+      if (!isReady) await unlockBitwarden(bitwarden, vault.id, options)
+      try {
+        await completeDeferredSave(providers, updated, vault.id, name)
+      } catch (error) {
+        await offerReadySave(providers, updated)
+        throw error
+      }
+    })
     return { completed: true }
   }
 
@@ -174,58 +223,48 @@ export async function promptPasskeyUnlock(
 /**
  * Re-evaluates locked prompts whenever vaults become ready: completes pending auto-saves triggered
  * from the prompt, or transitions externally unlocked prompts to save/update (or closes them if
- * the login is already stored unchanged).
+ * the login is already stored unchanged). A prompt that is saving is left to its save.
  */
 export async function refreshLockedPrompts(
   providers: Providers,
 ): Promise<void> {
   const sessions = await promptSessions.all()
   for (const session of sessions) {
-    if (session.mode !== "locked") continue
+    if (session.mode !== "locked" || isSaving(session.tabId)) continue
     if (isPromptExpired(session)) {
       await promptSessions.remove(session.tabId)
       continue
     }
     const page = new URL(session.url)
     const readyVaults = await readyVaultsFor(providers, page)
-    if (!readyVaults.length) continue
+    // The prompt can start saving while this waits, so the check repeats after each wait.
+    if (!readyVaults.length || isSaving(session.tabId)) continue
 
     const pending = session.pendingAutoSave
     if (pending && readyVaults.some((vault) => vault.id === pending.vaultId)) {
-      await promptSessions.set({ ...session, pendingAutoSave: null })
       try {
-        await completeDeferredSave(
-          providers,
-          session,
-          pending.vaultId,
-          pending.name,
-        )
+        await saveOnce(session.tabId, async () => {
+          await promptSessions.set({ ...session, pendingAutoSave: null })
+          await completeDeferredSave(
+            providers,
+            session,
+            pending.vaultId,
+            pending.name,
+          )
+        })
         continue
       } catch {
         // Fall through to show the ready prompt so the user can finish or fix the details.
       }
     }
 
-    const decision = await evaluateReadySubmission(
-      providers,
-      readyVaults,
-      await getSettings(),
-      session.tabId,
-      page,
-      submissionOf(session),
-    )
-    if (!decision) {
+    const ready = await readySessionOf(providers, session, readyVaults)
+    if (isSaving(session.tabId)) continue
+    if (!ready) {
       await closePrompt(session.tabId)
       continue
     }
-    await promptSessions.set({
-      ...session,
-      mode: decision.mode,
-      username: decision.username,
-      password: decision.password,
-      update: decision.update,
-      pendingAutoSave: null,
-    })
+    await promptSessions.set(ready)
     await showPrompt(session.tabId)
   }
 }

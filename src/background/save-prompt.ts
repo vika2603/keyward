@@ -32,6 +32,41 @@ export function isPromptExpired(session: PromptSession): boolean {
   return Date.now() - session.createdAt > PROMPT_TTL_MS
 }
 
+/**
+ * The save running from each tab's prompt. Kept in memory only: a worker that stops during a save
+ * then leaves no prompt marked as saving.
+ */
+const runningSaves = new Map<number, Promise<void>>()
+/** Tabs whose prompt was not shown again while it saved; it shows once the save fails. */
+const showsAfterSave = new Set<number>()
+
+/** Whether the tab's prompt is saving the login. */
+export function isSaving(tabId: number): boolean {
+  return runningSaves.has(tabId)
+}
+
+/**
+ * Runs `save` for the tab's prompt, unless a save from it is running already: the caller then
+ * waits for that one, so a repeated confirm does not store the login twice.
+ */
+export function saveOnce(
+  tabId: number,
+  save: () => Promise<void>,
+): Promise<void> {
+  const running = runningSaves.get(tabId)
+  if (running !== undefined) return running
+  const started = (async () => {
+    try {
+      await save()
+    } finally {
+      runningSaves.delete(tabId)
+      if (showsAfterSave.delete(tabId)) void showPrompt(tabId).catch(() => {})
+    }
+  })()
+  runningSaves.set(tabId, started)
+  return started
+}
+
 export interface SubmittedLoginInput {
   username: string
   password: string
@@ -181,7 +216,8 @@ export async function onSubmitted(
 
 /**
  * Shows a pending prompt in the tab's top frame; called again when a new page there is ready, as
- * long as that page belongs to the site of the login.
+ * long as that page belongs to the site of the login. While the prompt saves, it shows only once
+ * the save fails, since a fresh prompt would offer to save the login again.
  */
 export async function showPrompt(tabId: number): Promise<void> {
   const session = await promptSessions.get(tabId)
@@ -196,6 +232,10 @@ export async function showPrompt(tabId: number): Promise<void> {
     siteDomainOf(top.hostname) !== siteDomainOf(new URL(session.url).hostname)
   )
     return
+  if (isSaving(tabId)) {
+    showsAfterSave.add(tabId)
+    return
+  }
   const token = crypto.randomUUID()
   await promptSessions.set({ ...session, token, overlayFrameId: null })
   await sendToFrame(tabId, 0, { type: "prompt.show", token }).catch(() => {})
@@ -454,19 +494,21 @@ export async function confirmPrompt(
   }
   const sessionUpdates =
     session.updates ?? (session.update ? [session.update] : [])
-  if (sessionUpdates.length > 0) {
-    await updateFromPrompt(
-      providers,
-      session,
-      sessionUpdates,
-      login,
-      choices.targetIds,
-    )
-  } else {
-    await saveFromPrompt(providers, session, login, targetId, choices)
-  }
-  await forgetGenerated(session.tabId)
-  await closePrompt(session.tabId)
+  await saveOnce(session.tabId, async () => {
+    if (sessionUpdates.length > 0) {
+      await updateFromPrompt(
+        providers,
+        session,
+        sessionUpdates,
+        login,
+        choices.targetIds,
+      )
+    } else {
+      await saveFromPrompt(providers, session, login, targetId, choices)
+    }
+    await forgetGenerated(session.tabId)
+    await closePrompt(session.tabId)
+  })
 }
 
 /** Stops asking to save logins on the prompt's host; the host's other settings stay as they are. */

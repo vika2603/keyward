@@ -401,6 +401,113 @@ describe("showPrompt", () => {
   })
 })
 
+describe("a prompt that is saving", () => {
+  const promptShown = expect.objectContaining({ type: "prompt.show" })
+
+  it("is neither shown again by a page load nor saved twice", async () => {
+    const { providers, calls } = fakeProviders([{ info: accountVault }])
+    const save = Promise.withResolvers<void>()
+    calls.save.mockImplementationOnce(() => save.promise)
+    await onSubmitted(providers, TAB, 0, login)
+    const session = await pendingPrompt()
+
+    const first = confirmPrompt(providers, session, accountVault.id)
+    await vi.waitFor(() => expect(calls.save).toHaveBeenCalledOnce())
+    pageModule.sendToFrame.mockClear()
+    await showPrompt(TAB)
+    const second = confirmPrompt(providers, session, accountVault.id)
+    expect(pageModule.sendToFrame).not.toHaveBeenCalledWith(TAB, 0, promptShown)
+
+    save.resolve()
+    await Promise.all([first, second])
+    expect(calls.save).toHaveBeenCalledOnce()
+    expect(await promptSessions.get(TAB)).toBeNull()
+    expect(pageModule.sendToFrame).not.toHaveBeenCalledWith(TAB, 0, promptShown)
+  })
+
+  it("shows again on a page loaded during its save once the save fails", async () => {
+    const { providers, calls } = fakeProviders([{ info: accountVault }])
+    const save = Promise.withResolvers<void>()
+    calls.save.mockImplementationOnce(() => save.promise)
+    await onSubmitted(providers, TAB, 0, login)
+
+    const saving = confirmPrompt(
+      providers,
+      await pendingPrompt(),
+      accountVault.id,
+    ).catch((error: unknown) => error)
+    await vi.waitFor(() => expect(calls.save).toHaveBeenCalledOnce())
+    pageModule.sendToFrame.mockClear()
+    await showPrompt(TAB)
+    expect(pageModule.sendToFrame).not.toHaveBeenCalled()
+    save.reject(new Error("The server did not answer"))
+
+    expect(await saving).toBeInstanceOf(Error)
+    await vi.waitFor(() =>
+      expect(pageModule.sendToFrame).toHaveBeenCalledWith(TAB, 0, promptShown),
+    )
+  })
+
+  it("stays locked while its unlock saves, and saves on a retry after the save fails", async () => {
+    const lockedVault = { ...accountVault, status: "locked" as const }
+    const vaults: { info: typeof accountVault }[] = [{ info: lockedVault }]
+    const { providers, calls } = fakeProviders(vaults)
+    await onSubmitted(providers, TAB, 0, login)
+    const session = await pendingPrompt()
+    const named = idleNamedProviders()
+    vi.spyOn(named.bitwarden, "unlock").mockImplementation(async () => {
+      vaults[0] = { info: { ...lockedVault, status: "ready" } }
+    })
+    const save = Promise.withResolvers<void>()
+    calls.save.mockImplementationOnce(() => save.promise)
+    pageModule.sendToFrame.mockClear()
+
+    const saving = unlockAndSavePrompt(providers, named.bitwarden, session, {
+      vaultId: lockedVault.id,
+      masterPassword: "master-password",
+    }).catch((error: unknown) => error)
+    await vi.waitFor(() => expect(calls.save).toHaveBeenCalledOnce())
+    await refreshLockedPrompts(providers)
+    expect((await pendingPrompt()).mode).toBe("locked")
+
+    save.reject(new Error("The server did not answer"))
+    expect(await saving).toBeInstanceOf(Error)
+    await refreshLockedPrompts(providers)
+    const kept = await pendingPrompt()
+    expect(kept).toMatchObject({ mode: "save", token: session.token })
+    expect(pageModule.sendToFrame).not.toHaveBeenCalledWith(TAB, 0, promptShown)
+
+    await confirmPrompt(providers, kept, lockedVault.id)
+    expect(calls.save).toHaveBeenCalledTimes(2)
+    expect(await promptSessions.get(TAB)).toBeNull()
+  })
+
+  it("saves a login the popup's unlock completes once, however often the vaults change meanwhile", async () => {
+    const lockedVault = { ...accountVault, status: "locked" as const }
+    const vaults: { info: typeof accountVault }[] = [{ info: lockedVault }]
+    const { providers, calls } = fakeProviders(vaults)
+    await onSubmitted(providers, TAB, 0, login)
+    await promptSessions.set({
+      ...(await pendingPrompt()),
+      pendingAutoSave: { vaultId: lockedVault.id, name: "", folderId: null },
+    })
+    const save = Promise.withResolvers<void>()
+    calls.save.mockImplementationOnce(() => save.promise)
+    vaults[0] = { info: { ...lockedVault, status: "ready" } }
+    pageModule.sendToFrame.mockClear()
+
+    const refreshed = refreshLockedPrompts(providers)
+    await vi.waitFor(() => expect(calls.save).toHaveBeenCalledOnce())
+    await refreshLockedPrompts(providers)
+    expect(pageModule.sendToFrame).not.toHaveBeenCalledWith(TAB, 0, promptShown)
+
+    save.resolve()
+    await refreshed
+    expect(calls.save).toHaveBeenCalledOnce()
+    expect(await promptSessions.get(TAB)).toBeNull()
+  })
+})
+
 describe("Phase 2 save & update matrix, editable prompt, locked deferral and generated cache", () => {
   it("matches the right account on a multi-account change-password form using currentPassword", async () => {
     const { providers } = fakeProviders([
