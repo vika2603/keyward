@@ -11,7 +11,11 @@ const REVISION = 1_730_000_000_000
 const userKey = sdk.make_user_key_aes256_cbc_hmac()
 const enc = (text: string) => sdk.symmetric_encrypt_string(text, userKey)
 
-function loginCipher(id: string, name: string) {
+function loginCipher(
+  id: string,
+  name: string,
+  uri = `https://${id}.example.test`,
+) {
   return {
     Id: id,
     Type: 1,
@@ -21,7 +25,7 @@ function loginCipher(id: string, name: string) {
     Login: {
       Username: enc(`${id}@example.test`),
       Password: enc("secret"),
-      Uris: [{ Uri: enc(`https://${id}.example.test`), Match: null }],
+      Uris: [{ Uri: enc(uri), Match: null }],
     },
   }
 }
@@ -285,5 +289,46 @@ describe("VaultCache after a change of one item", () => {
     const { logins } = await provider.allItems(vaultId)
     expect(logins.find((login) => login.id === "login-3")?.favorite).toBe(true)
     expect(server.syncs()).toBe(1)
+  })
+})
+
+describe("VaultCache answering a page with no decrypted vault in memory", () => {
+  it("decrypts addresses first and the rest of the vault once after answering", async () => {
+    const sites = Array.from({ length: 20 }, (_, index) =>
+      loginCipher(
+        `login-${index}`,
+        `Site ${index}`,
+        `https://site-${index}.test`,
+      ),
+    )
+    const { vaultId } = await seedUnlockedAccount({
+      server: SERVER,
+      userId: "user-sites",
+      userKey,
+      syncData: { Profile: {}, Folders: [], Ciphers: sites },
+    })
+    itemServer(sites)
+    const warm = countingCrypto()
+    await new BitwardenProvider(async () => warm.vaultCrypto).allItems(vaultId)
+    const decryptedForVault = warm.decrypted()
+    const decryptedPerLogin = decryptedForVault / sites.length
+    const cold = countingCrypto()
+    const provider = new BitwardenProvider(async () => cold.vaultCrypto)
+
+    const logins = await provider.logins(
+      vaultId,
+      new URL("https://site-7.test/"),
+      { passive: true },
+    )
+
+    expect(logins.map((login) => login.id)).toEqual(["login-7"])
+    // Each login has one saved address.
+    expect(cold.decrypted()).toBe(sites.length + decryptedPerLogin)
+    const decryptedForAnswer = cold.decrypted()
+    await vi.waitFor(() => {
+      expect(cold.decrypted()).toBe(decryptedForAnswer + decryptedForVault)
+    })
+    await provider.allItems(vaultId)
+    expect(cold.decrypted()).toBe(decryptedForAnswer + decryptedForVault)
   })
 })

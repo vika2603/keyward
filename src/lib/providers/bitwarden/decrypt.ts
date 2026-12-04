@@ -167,6 +167,22 @@ function searchableTextOf(
   return parts.join("\n")
 }
 
+/** A login's saved addresses, which is all matching a page needs. */
+export function decryptLoginUris(
+  cipher: Record<string, unknown>,
+  keys: VaultKeys,
+  key = keys.forCipher(cipher),
+): LoginItem["uris"] {
+  const login = objectAt(cipher, "Login")
+  return listOf(valueAt(login, "Uris")).map((savedUri) => {
+    const match = valueAt(savedUri, "Match")
+    return {
+      uri: keys.decrypt(valueAt(savedUri, "Uri"), key),
+      match: isMatchType(match) ? match : null,
+    }
+  })
+}
+
 /** Decrypts what lists and matching need. The password stays encrypted until it is asked for. */
 export function decryptLogin(
   cipher: Record<string, unknown>,
@@ -181,13 +197,7 @@ export function decryptLogin(
     favorite: valueAt(cipher, "Favorite") === true,
     name: keys.decrypt(valueAt(cipher, "Name"), key),
     username: keys.decrypt(valueAt(login, "Username"), key),
-    uris: listOf(valueAt(login, "Uris")).map((savedUri) => {
-      const match = valueAt(savedUri, "Match")
-      return {
-        uri: keys.decrypt(valueAt(savedUri, "Uri"), key),
-        match: isMatchType(match) ? match : null,
-      }
-    }),
+    uris: decryptLoginUris(cipher, keys, key),
     hasTotp: isNonEmptyString(valueAt(login, "Totp")),
     reprompt,
     searchableText: searchableTextOf(cipher, keys, key, reprompt),

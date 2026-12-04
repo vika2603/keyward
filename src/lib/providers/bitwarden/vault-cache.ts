@@ -6,6 +6,7 @@ import {
 } from "../types"
 import { type AccountSessions, apiOf } from "./account-session"
 import {
+  type LoadedSync,
   loadSync,
   loadSyncState,
   markSynced,
@@ -21,6 +22,7 @@ import {
   decryptEquivalentDomains,
   decryptGroups,
   decryptLogin,
+  decryptLoginUris,
   decryptNote,
   decryptTrashed,
   type LoginItem,
@@ -52,6 +54,21 @@ export interface Vault {
   notes: NoteItem[]
   noteCiphers: Record<string, unknown>[]
 }
+
+/** A stored sync about to be decrypted, with the keys for it. */
+interface EncryptedVault {
+  stored: LoadedSync
+  keys: VaultKeys
+  /** The account's lock count when it was read; a lock since then keeps the result out of memory. */
+  accessEndsBefore: number
+}
+
+type Opened = { cached: Vault } | EncryptedVault
+
+/** Makes a test of a login's saved addresses from the vault's equivalent domains. */
+export type UriMatcherFactory = (
+  equivalentDomains: string[][],
+) => (uris: LoginItem["uris"]) => boolean
 
 /** Decrypts each cipher; one that cannot be decrypted is left out rather than failing the list. */
 function decryptEach<T>(
@@ -136,6 +153,10 @@ function withItem(
 export class VaultCache {
   private readonly decrypted = new Map<string, Vault>()
   private readonly syncing = new Map<string, Promise<void>>()
+  private readonly decrypting = new Map<
+    string,
+    { version: string; vault: Promise<Vault> }
+  >()
 
   constructor(
     private readonly sessions: AccountSessions,
@@ -253,11 +274,11 @@ export class VaultCache {
   }
 
   /**
-   * The account's decrypted items: from memory while they belong to the last sync, else decrypted
-   * from the stored sync, which is fetched first when there is none yet. Old data is refreshed in
-   * the background. `passive` reads do not count as using the account.
+   * Where reading an account starts: its decrypted vault while that belongs to the stored sync,
+   * else the stored sync and its keys, after fetching it when there is none yet. Old data is
+   * refreshed in the background. `passive` reads do not count as using the account.
    */
-  async vault(accountId: string, passive = false): Promise<Vault> {
+  private async open(accountId: string, passive: boolean): Promise<Opened> {
     const accessEndsBefore = this.sessions.accessEndsOf(accountId)
     const session = await this.sessions.unlockedSession(accountId)
     if (!passive) await touchAccount(accountId)
@@ -265,7 +286,7 @@ export class VaultCache {
     const cached = this.decrypted.get(accountId)
     if (cached && state && cached.version === state.version) {
       this.refreshWhenOld(accountId, state.syncedAt)
-      return cached
+      return { cached }
     }
     let stored = await loadSync(accountId)
     if (!stored) {
@@ -280,6 +301,68 @@ export class VaultCache {
       Uint8Array.fromBase64(session.userKey),
       valueAt(stored.data, "Profile"),
     )
+    return { stored, keys, accessEndsBefore }
+  }
+
+  /** The account's decrypted items, decrypted from the stored sync when memory has none current. */
+  async vault(accountId: string, passive = false): Promise<Vault> {
+    const opened = await this.open(accountId, passive)
+    return "cached" in opened
+      ? opened.cached
+      : this.decryptStored(accountId, opened)
+  }
+
+  /**
+   * The account's listed logins whose saved addresses `matcherFor` accepts; it is given the
+   * vault's equivalent domains. With no current vault in memory, as in a worker that just
+   * started, only addresses are decrypted until a login matches, and the whole vault is decrypted
+   * once the answer is out. Partly decrypted logins never enter the cache.
+   */
+  async matchingLogins(
+    accountId: string,
+    passive: boolean,
+    matcherFor: UriMatcherFactory,
+  ): Promise<LoginItem[]> {
+    const opened = await this.open(accountId, passive)
+    if ("cached" in opened) {
+      const matches = matcherFor(opened.cached.equivalentDomains)
+      return opened.cached.items.filter((item) => matches(item.uris))
+    }
+    const { stored, keys } = opened
+    const matches = matcherFor(decryptEquivalentDomains(stored.data))
+    const matched = loginCiphers(stored.data).filter((cipher) => {
+      try {
+        return matches(decryptLoginUris(cipher, keys))
+      } catch {
+        return false
+      }
+    })
+    // A timer rather than a promise, so the answer is sent before the vault is decrypted.
+    setTimeout(() => {
+      void this.decryptStored(accountId, opened).catch(() => {})
+    })
+    return decryptEach(matched, (cipher) => decryptLogin(cipher, keys))
+  }
+
+  /** Decrypts a stored sync once, however many requests ask for it meanwhile. */
+  private decryptStored(
+    accountId: string,
+    opened: EncryptedVault,
+  ): Promise<Vault> {
+    const running = this.decrypting.get(accountId)
+    if (running?.version === opened.stored.version) return running.vault
+    const vault = this.decryptAll(accountId, opened).finally(() => {
+      if (this.decrypting.get(accountId)?.vault === vault)
+        this.decrypting.delete(accountId)
+    })
+    this.decrypting.set(accountId, { version: opened.stored.version, vault })
+    return vault
+  }
+
+  private async decryptAll(
+    accountId: string,
+    { stored, keys, accessEndsBefore }: EncryptedVault,
+  ): Promise<Vault> {
     const ciphers = loginCiphers(stored.data)
     const noteCiphersOfVault = noteCiphers(stored.data)
     const trashedCiphersOfVault = trashedCiphers(stored.data)

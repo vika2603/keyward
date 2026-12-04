@@ -119,7 +119,7 @@ import {
   SignInFlow,
   type SignInOutcome,
 } from "./sign-in"
-import { type Vault, VaultCache } from "./vault-cache"
+import { type UriMatcherFactory, type Vault, VaultCache } from "./vault-cache"
 import { accountIdOfVault, isBitwardenVault, vaultIdOf } from "./vault-id"
 
 export type {
@@ -402,24 +402,28 @@ export class BitwardenProvider implements VaultProvider {
     await this.cache.applyChange(accountId, outcome)
   }
 
+  /** Tests a login's saved addresses against the page, by the site's match rule. */
+  private async pageMatcher(page: URL): Promise<UriMatcherFactory> {
+    const settings = await getSettings()
+    const { defaultMatch } = siteSettingsFor(settings, page.hostname)
+    return (vaultDomains) => {
+      const options = {
+        defaultMatch,
+        equivalentDomains: [...settings.equivalentDomains, ...vaultDomains],
+      }
+      return (uris) =>
+        uris.some(({ uri, match }) => uriMatches(uri, match, page, options))
+    }
+  }
+
   /** The vault's logins for the page, by their saved addresses and the site's match rule. */
   private async matching(
     vaultId: string,
     page: URL,
-    passive = false,
   ): Promise<{ vault: Vault; items: LoginItem[] }> {
-    const vault = await this.vaultOf(vaultId, passive)
-    const settings = await getSettings()
-    const options = {
-      defaultMatch: siteSettingsFor(settings, page.hostname).defaultMatch,
-      equivalentDomains: [
-        ...settings.equivalentDomains,
-        ...vault.equivalentDomains,
-      ],
-    }
-    const items = vault.items.filter((item) =>
-      item.uris.some(({ uri, match }) => uriMatches(uri, match, page, options)),
-    )
+    const vault = await this.vaultOf(vaultId)
+    const matches = (await this.pageMatcher(page))(vault.equivalentDomains)
+    const items = vault.items.filter((item) => matches(item.uris))
     return { vault, items }
   }
 
@@ -428,7 +432,11 @@ export class BitwardenProvider implements VaultProvider {
     page: URL,
     options?: ListOptions,
   ): Promise<LoginSummary[]> {
-    const { items } = await this.matching(vaultId, page, options?.passive)
+    const items = await this.cache.matchingLogins(
+      accountIdOfVault(vaultId),
+      options?.passive ?? false,
+      await this.pageMatcher(page),
+    )
     return items.map(summaryOf)
   }
 
