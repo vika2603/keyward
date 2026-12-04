@@ -288,7 +288,8 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     // 3. Trash -> Restore -> Trash -> Purge permanently.
     await popup.getByRole("combobox", { name: "Show" }).click()
     await popup.getByRole("option", { name: "All" }).click()
-    await popup.getByRole("button", { name: /Café Portal - Clone/ }).click()
+    // The row's copy buttons name the login too.
+    await popup.getByRole("button", { name: /^Café Portal - Clone/ }).click()
     await popup.getByRole("button", { name: "Delete" }).click()
     await popup.getByRole("button", { name: "Confirm delete" }).click()
     await expect
