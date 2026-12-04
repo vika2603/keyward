@@ -1,5 +1,6 @@
 import type { ContentScriptContext } from "wxt/utils/content-script-context"
 import { createIframeUi } from "wxt/utils/content-script-ui/iframe"
+import type { Language } from "@/lib/i18n/language"
 import { deepActiveElement, eventOrigin, modalContainerOf } from "./deep-dom"
 import { isContextAlive } from "./extension-messages"
 import {
@@ -22,6 +23,20 @@ const GAP = 6
 const MAX_HEIGHT = 600
 
 type IframeUi = ReturnType<typeof createIframeUi<void>>
+
+type OverlayPage = "/inline-menu.html" | "/save-prompt.html"
+
+/** The frames' accessible names; kept here so the content script does not carry the whole catalog. */
+const FRAME_TITLES: Record<OverlayPage, Record<Language, string>> = {
+  "/inline-menu.html": {
+    en: "Keyward password menu",
+    "zh-CN": "Keyward 密码菜单",
+  },
+  "/save-prompt.html": {
+    en: "Keyward save prompt",
+    "zh-CN": "Keyward 保存提示",
+  },
+}
 
 /**
  * Sets inline styles with priority over every page stylesheet: `all: initial` first, so that no
@@ -76,10 +91,12 @@ class Overlay {
 
   constructor(
     private readonly ctx: ContentScriptContext,
-    private readonly page: "/inline-menu.html" | "/save-prompt.html",
+    private readonly page: OverlayPage,
     private readonly onTampered: () => void,
     /** The color scheme the extension page will use, which the iframe element must declare too. */
     private readonly scheme: () => "light" | "dark",
+    /** The language of the frame's name, which screen readers announce for it. */
+    private readonly language: () => Language,
     /** Optional per-frame hook while the overlay is open, such as keeping position synced with its field. */
     private readonly onFrame?: () => void,
   ) {
@@ -131,6 +148,7 @@ class Overlay {
           "color-scheme": this.scheme(),
         })
         iframe.setAttribute("allowtransparency", "true")
+        iframe.title = FRAME_TITLES[this.page][this.language()]
         // A target origin keeps the token from a document the page may have navigated the frame to.
         iframe.addEventListener("load", () => {
           if (this.ui?.iframe !== iframe) return
@@ -341,6 +359,7 @@ export class InlineMenu {
     ctx: ContentScriptContext,
     events: PageEvents,
     scheme: () => "light" | "dark",
+    language: () => Language,
     private readonly onClosed: () => void,
     /** Elements of the extension in the page, such as the field icons, that do not close the menu. */
     isOwnElement: (target: EventTarget | null) => boolean,
@@ -350,6 +369,7 @@ export class InlineMenu {
       "/inline-menu.html",
       () => this.close(),
       scheme,
+      language,
       () => this.syncFieldPosition(),
     )
     const reposition = () => {
@@ -541,12 +561,17 @@ export class InlineMenu {
 export class SavePrompt {
   private readonly overlay: Overlay
 
-  constructor(ctx: ContentScriptContext, scheme: () => "light" | "dark") {
+  constructor(
+    ctx: ContentScriptContext,
+    scheme: () => "light" | "dark",
+    language: () => Language,
+  ) {
     this.overlay = new Overlay(
       ctx,
       "/save-prompt.html",
       () => this.close(),
       scheme,
+      language,
     )
   }
 

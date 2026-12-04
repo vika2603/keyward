@@ -91,6 +91,29 @@ describe("inline menu", () => {
     for (const row of rows) expect(viewport?.contains(row)).toBe(true)
   })
 
+  it("keeps the filter out of the menu its rows form", async () => {
+    showMenu({ vaults: [SIX_LOGINS] })
+    const filter = await filterBox()
+    expect(screen.getByRole("menu").contains(filter)).toBe(false)
+  })
+
+  it("moves through the suggested password, its regenerate button and the logins with the arrow keys", async () => {
+    showMenu({
+      vaults: [vault(["home", "cuiko", "home assistant"])],
+      suggestion: "Generated-Secret-1",
+    })
+    const suggestion = await screen.findByRole("menuitem", {
+      name: /Use a strong password/,
+    })
+    suggestion.focus()
+    fireEvent.keyDown(window, { key: "ArrowDown" })
+    expect(document.activeElement).toBe(
+      screen.getByRole("menuitem", { name: "Generate another password" }),
+    )
+    fireEvent.keyDown(window, { key: "ArrowDown" })
+    expect(document.activeElement?.textContent).toContain("home assistant")
+  })
+
   it("reads as just used on the login marked so only", async () => {
     const used = vault(["qnap", "cuiko", "QNAP"])
     used.logins.unshift({

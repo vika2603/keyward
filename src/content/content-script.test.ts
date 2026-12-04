@@ -979,3 +979,20 @@ describe("closing the menu when its field loses the focus", () => {
     expect(await page.send({ type: "elementIdentifier" })).toBe("org-tenant")
   })
 })
+
+describe("naming the overlay frames", () => {
+  it("names the menu's frame in the language of the settings", async () => {
+    document.body.innerHTML = SIGN_IN
+    ;({ ctx } = await startContentScript({ config: { language: "zh-CN" } }))
+    await openMenuOn(input("[name=username]"))
+    expect(document.querySelector("iframe")?.title).toBe("Keyward 密码菜单")
+  })
+
+  it("names the save prompt's frame", async () => {
+    document.body.innerHTML = SIGN_IN
+    const page = await startContentScript()
+    ctx = page.ctx
+    await page.send({ type: "prompt.show", token: "prompt-token" })
+    expect(document.querySelector("iframe")?.title).toBe("Keyward save prompt")
+  })
+})

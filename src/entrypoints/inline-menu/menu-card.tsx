@@ -4,9 +4,10 @@ import { cn } from "@/lib/utils"
 
 /**
  * The menu's card. `header` stays above the rows and `footer` below them while the rows scroll on
- * their own, so the filter and a notice stay in view in a long list. The scroll area draws its
- * own scrollbar inside the card, so the card looks the same whether the system shows scrollbars
- * always or only while scrolling. The padding around the card leaves room for its shadow.
+ * their own, so the filter and a notice stay in view in a long list. Only the rows form the menu
+ * that assistive technology announces. The scroll area draws its own scrollbar inside the card, so
+ * the card looks the same whether the system shows scrollbars always or only while scrolling. The
+ * padding around the card leaves room for its shadow.
  */
 export function MenuCard({
   cardRef,
@@ -25,7 +26,6 @@ export function MenuCard({
     <div className="p-2">
       <div
         ref={cardRef}
-        role="menu"
         className={cn(
           "flex w-full flex-col overflow-hidden rounded-xl border border-border/80 bg-popover text-popover-foreground shadow-md outline-none",
           hidden && "hidden",
@@ -33,7 +33,9 @@ export function MenuCard({
       >
         {header}
         <ScrollArea viewportClassName="max-h-96">
-          <div className="flex flex-col pb-1">{children}</div>
+          <div role="menu" className="flex flex-col pb-1">
+            {children}
+          </div>
         </ScrollArea>
         {footer}
       </div>

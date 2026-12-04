@@ -29,17 +29,21 @@ function promptTitle(mode: PromptState["mode"]): string {
   return t("overlay.prompt.saveTitle")
 }
 
-/** The prompt's question and its close button. */
+/** The prompt's question, which names its dialog, and its close button. */
 export function PromptHeading({
+  id,
   mode,
   onClose,
 }: {
+  id: string
   mode: PromptState["mode"]
   onClose: () => void
 }) {
   return (
     <div className="flex items-center gap-2">
-      <h1 className="flex-1 text-sm font-medium">{promptTitle(mode)}</h1>
+      <h1 id={id} className="flex-1 text-sm font-medium">
+        {promptTitle(mode)}
+      </h1>
       <Button
         type="button"
         variant="ghost"

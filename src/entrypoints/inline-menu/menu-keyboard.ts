@@ -1,10 +1,11 @@
 import { type RefObject, useEffect, useRef } from "react"
 import { callOverlay, onOverlayFocus } from "@/components/keyward/overlay-frame"
 
-/** The rows of the menu that fill something, in the order the keyboard moves through them. */
+/** The menu's items, in the order the keyboard moves through them. */
 export function menuRows(card: HTMLElement | null): HTMLButtonElement[] {
   return [
-    ...(card?.querySelectorAll<HTMLButtonElement>("button[data-login]") ?? []),
+    ...(card?.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]') ??
+      []),
   ]
 }
 

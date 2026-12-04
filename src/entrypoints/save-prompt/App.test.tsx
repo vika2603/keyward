@@ -80,6 +80,13 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe("save prompt", () => {
+  it("is a dialog named by its question", async () => {
+    showPrompt({ targets: [WORK], defaultTarget: "work" })
+    expect(
+      await screen.findByRole("dialog", { name: "Save this login?" }),
+    ).toBeTruthy()
+  })
+
   it("leaves the focus on the page when it asks for a locked vault's master password", async () => {
     showPrompt({ mode: "locked", lockedVaults: [LOCKED_BITWARDEN] })
     const master = await screen.findByLabelText("Master password")

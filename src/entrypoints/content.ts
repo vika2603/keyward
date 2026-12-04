@@ -35,13 +35,15 @@ export default defineContentScript({
     const configuration = new ContentConfiguration(ctx, applyConfig)
     const colorScheme = () =>
       isDarkTheme(configuration.current.theme) ? "dark" : "light"
-    const savePrompt = isTop ? new SavePrompt(ctx, colorScheme) : null
+    const language = () => configuration.current.language
+    const savePrompt = isTop ? new SavePrompt(ctx, colorScheme, language) : null
 
     const events = new PageEvents(ctx)
     const menu = new InlineMenu(
       ctx,
       events,
       colorScheme,
+      language,
       () => {
         icons.setExpanded(null)
         notifyBackground("content.closeMenu", null)

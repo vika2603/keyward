@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useId, useRef, useState } from "react"
 import type { BackgroundApi } from "@/background/api"
 import { useAppearance } from "@/components/keyward/appearance"
 import { errorMessage } from "@/components/keyward/errors"
@@ -56,6 +56,7 @@ export function App() {
   useAppearance()
   const language = useLanguage()
   const card = useRef<HTMLFormElement>(null)
+  const titleId = useId()
   const prompt = usePromptState()
   const { state, target, username, password } = prompt
   const [masterPassword, setMasterPassword] = useState("")
@@ -169,7 +170,7 @@ export function App() {
     (!lockedBitwarden || Boolean(masterPassword))
 
   return (
-    <div className="p-2">
+    <div className="p-2" role="dialog" aria-labelledby={titleId}>
       <form
         ref={card}
         style={{ width: PROMPT_WIDTH }}
@@ -181,7 +182,11 @@ export function App() {
       >
         {state && language && (
           <>
-            <PromptHeading mode={state.mode} onClose={closePrompt} />
+            <PromptHeading
+              id={titleId}
+              mode={state.mode}
+              onClose={closePrompt}
+            />
             <PromptSite host={state.host} />
             <CredentialFields
               username={username}
