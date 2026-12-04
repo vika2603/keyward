@@ -241,17 +241,27 @@ function TransferFrame({
 
 /**
  * Says where the item went and leaves the view: to the list when the item moved, as it is gone
- * from its vault, and back to the item otherwise.
+ * from its vault, and back to the item otherwise, as when its original could not be moved to the
+ * trash.
  */
 function finishTransfer(
   target: VaultInfo,
-  result: { moved: boolean; outcome?: "created" | "updated" },
+  result: {
+    moved: boolean
+    outcome?: "created" | "updated"
+    originalKept?: boolean
+  },
   leave: { onBack: () => void; onMoved: () => void },
 ): void {
   const vault = vaultLabel(target)
   if (result.moved) {
     notify(t("popup.transfer.moved", { vault }))
     leave.onMoved()
+    return
+  }
+  if (result.originalKept) {
+    notify(t("popup.transfer.originalKept", { vault }), "error")
+    leave.onBack()
     return
   }
   notify(

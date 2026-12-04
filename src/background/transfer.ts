@@ -67,6 +67,8 @@ export interface TransferLoginInput {
 export interface TransferLoginResult {
   outcome: "created" | "updated"
   moved: boolean
+  /** Set when the target took the login but the original could not be moved to the trash. */
+  originalKept?: boolean
   totpImported?: boolean
 }
 
@@ -90,6 +92,8 @@ export interface TransferNoteInput {
 
 export interface TransferNoteResult {
   moved: boolean
+  /** Set when the target took the note but the original could not be moved to the trash. */
+  originalKept?: boolean
 }
 
 const FALLBACK_URL = new URL("https://localhost/")
@@ -380,6 +384,23 @@ async function importCodeKey(transfer: LoginTransfer): Promise<boolean> {
   return true
 }
 
+/**
+ * Moves the original of an item the target took to the trash; false when that fails, which leaves
+ * the original as it was, so the user can still use or remove it.
+ */
+async function trashOriginal(
+  source: VaultProvider,
+  sourceVaultId: string,
+  itemId: string,
+): Promise<boolean> {
+  try {
+    await source.remove?.(sourceVaultId, itemId)
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** Copies or moves a login from one ready vault to another. */
 export async function transferLogin(
   providers: Providers,
@@ -391,7 +412,12 @@ export async function transferLogin(
     input.importTotp === true && (await importCodeKey(transfer))
   const totp = totpImported ? { totpImported } : {}
   if (!input.move) return { outcome, moved: false, ...totp }
-  await transfer.source.remove?.(input.sourceVaultId, input.loginId)
+  const trashed = await trashOriginal(
+    transfer.source,
+    input.sourceVaultId,
+    input.loginId,
+  )
+  if (!trashed) return { outcome, moved: false, originalKept: true, ...totp }
   return { outcome, moved: true, ...totp }
 }
 
@@ -453,9 +479,7 @@ export async function transferNote(
   }
 
   await targetProvider.saveNote(targetVaultId, { ...read.item, folderId })
-  if (move && sourceProvider.remove) {
-    await sourceProvider.remove(sourceVaultId, noteId)
-    return { moved: true }
-  }
-  return { moved: false }
+  if (!move) return { moved: false }
+  const trashed = await trashOriginal(sourceProvider, sourceVaultId, noteId)
+  return trashed ? { moved: true } : { moved: false, originalKept: true }
 }

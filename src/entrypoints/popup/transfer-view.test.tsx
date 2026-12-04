@@ -106,6 +106,39 @@ describe("transfer views", () => {
     expect(onMoved).not.toHaveBeenCalled()
   })
 
+  it("says the original stays when the target took the login but the original was not trashed", async () => {
+    background.transferResult = {
+      outcome: "created",
+      moved: false,
+      originalKept: true,
+    }
+    const onBack = vi.fn()
+    const onMoved = vi.fn()
+    render(
+      <Toaster>
+        <TransferView
+          vault={PERSONAL}
+          login={{
+            id: "login",
+            title: "example.com",
+            username: "alice",
+            host: "example.com",
+          }}
+          onBack={onBack}
+          onMoved={onMoved}
+        />
+      </Toaster>,
+    )
+
+    await submitTwice("Update in Work")
+
+    expect(
+      await screen.findByText("Copied to Work; the original wasn't deleted."),
+    ).toBeTruthy()
+    expect(onBack).toHaveBeenCalledOnce()
+    expect(onMoved).not.toHaveBeenCalled()
+  })
+
   it("leaves a moved note for the list, as it is gone from its vault", async () => {
     background.transferResult = { moved: true }
     const onBack = vi.fn()

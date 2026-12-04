@@ -329,6 +329,8 @@ export const en = {
   "popup.transfer.copied": "Copied to {vault}.",
   "popup.transfer.updated": "Updated in {vault}.",
   "popup.transfer.moved": "Moved to {vault}.",
+  "popup.transfer.originalKept":
+    "Copied to {vault}; the original wasn't deleted.",
   "popup.transfer.noTargets": "No other unlocked vault can store this login.",
   "popup.detail.passkeysTitle": "Passkeys",
   "popup.detail.removePasskey": "Remove passkey",
@@ -655,6 +657,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "popup.transfer.copied": "已复制到 {vault}。",
   "popup.transfer.updated": "已更新到 {vault}。",
   "popup.transfer.moved": "已移动到 {vault}。",
+  "popup.transfer.originalKept": "已复制到 {vault}，原条目未删除。",
   "popup.transfer.noTargets": "没有其他可写入的已解锁密码库。",
   "popup.detail.passkeysTitle": "通行密钥",
   "popup.detail.removePasskey": "移除通行密钥",

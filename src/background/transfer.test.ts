@@ -358,6 +358,30 @@ describe("transferLogin", () => {
     expect(calls.remove).toHaveBeenCalledWith(personalBw.id, "login-1")
   })
 
+  it("reports a login the target took but whose original stays when trashing the original fails", async () => {
+    const { providers, calls } = makeProviders([
+      { info: personalBw },
+      { info: workBw, existing: null },
+    ])
+    calls.remove.mockRejectedValueOnce(new Error("Internal error injected"))
+
+    const result = await transferLogin(providers, {
+      sourceVaultId: personalBw.id,
+      loginId: "login-1",
+      targetVaultId: workBw.id,
+      conflict: "create",
+      move: true,
+      folderId: null,
+    })
+
+    expect(result).toEqual({
+      outcome: "created",
+      moved: false,
+      originalKept: true,
+    })
+    expect(calls.save).toHaveBeenCalledOnce()
+  })
+
   it("updates an existing Bitwarden login when conflict is update", async () => {
     const { providers, calls } = makeProviders([
       {
@@ -560,5 +584,32 @@ describe("note transfer", () => {
       reprompt: true,
     })
     expect(calls.remove).toHaveBeenCalledWith(personalBw.id, "n-1")
+  })
+
+  it("reports a note the target took but whose original stays when trashing the original fails", async () => {
+    const { providers, calls } = makeProviders([
+      {
+        info: personalBw,
+        editableNote: {
+          name: "SSH key",
+          text: "private-text",
+          customFields: [],
+          reprompt: false,
+        },
+      },
+      { info: workBw },
+    ])
+    calls.remove.mockRejectedValueOnce(new Error("Internal error injected"))
+
+    const result = await transferNote(providers, {
+      sourceVaultId: personalBw.id,
+      noteId: "n-1",
+      targetVaultId: workBw.id,
+      move: true,
+      folderId: null,
+    })
+
+    expect(result).toEqual({ moved: false, originalKept: true })
+    expect(calls.saveNote).toHaveBeenCalledOnce()
   })
 })
