@@ -457,7 +457,6 @@ export function App() {
                       onChange={(event) =>
                         setMasterPassword(event.target.value)
                       }
-                      autoFocus
                     />
                   </div>
                 )}
