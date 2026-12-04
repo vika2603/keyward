@@ -196,7 +196,7 @@ function LookupResult({
               type="button"
               aria-expanded={showGeneral}
               onClick={() => setShowGeneral((shown) => !shown)}
-              className="flex w-full items-center gap-1.5 border-t px-4 py-2 text-left text-sm text-muted-foreground transition-colors first:border-t-0 hover:text-foreground"
+              className="flex w-full items-center gap-1.5 border-t px-4 py-2 text-left text-sm text-muted-foreground transition-colors outline-none first:border-t-0 hover:text-foreground focus-visible:bg-muted/50 focus-visible:text-foreground"
             >
               <ChevronDownIcon
                 className={cn(
