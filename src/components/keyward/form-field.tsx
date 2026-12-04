@@ -7,6 +7,12 @@ import {
 } from "@/components/ui/field"
 import { cn } from "@/lib/utils"
 
+/** Field names at the popup's size, and smaller and muted for cards that sit over a page. */
+const NAME_CLASSES = {
+  default: "leading-none",
+  sm: "text-xs leading-none text-muted-foreground",
+}
+
 /**
  * A field of the popup's forms: its name over its control. A name with `htmlFor` labels that
  * control; without it, the name titles the group of controls below.
@@ -14,22 +20,25 @@ import { cn } from "@/lib/utils"
 export function FormField({
   label,
   htmlFor,
+  size = "default",
   children,
 }: {
   label: string
   htmlFor?: string
+  size?: keyof typeof NAME_CLASSES
   children: ReactNode
 }) {
   const titleId = useId()
   // The popup's labels sit on one tight line, closer to their controls than Field's own.
+  const nameClass = NAME_CLASSES[size]
   return (
     <Field aria-labelledby={htmlFor ? undefined : titleId}>
       {htmlFor ? (
-        <FieldLabel htmlFor={htmlFor} className="leading-none">
+        <FieldLabel htmlFor={htmlFor} className={nameClass}>
           {label}
         </FieldLabel>
       ) : (
-        <FieldTitle id={titleId} className="leading-none">
+        <FieldTitle id={titleId} className={nameClass}>
           {label}
         </FieldTitle>
       )}
