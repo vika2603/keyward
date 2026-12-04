@@ -228,6 +228,31 @@ describe("popup main view", () => {
     )
   })
 
+  it("shows why a vault could not be loaded", async () => {
+    const failed = {
+      ...vault("bw", "Personal", "ready"),
+      error: "Can't reach the server.",
+    }
+    background.answer = (type) => {
+      switch (type) {
+        case "popup.state":
+          return {
+            page: { url: "https://example.com", host: "example.com" },
+            vaults: [failed],
+          }
+        case "popup.allItems":
+          return []
+        case "apple.checkSetup":
+          return { reached: true }
+        default:
+          return null
+      }
+    }
+    render(<Popup place={newListPlace()} />)
+
+    expect(await screen.findByText("Can't reach the server.")).toBeTruthy()
+  })
+
   it("offers Add once a vault is unlocked", async () => {
     answerWith([vault("bw", "Personal", "ready", "First")])
     render(<Popup place={newListPlace()} />)
