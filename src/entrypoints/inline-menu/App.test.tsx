@@ -29,7 +29,7 @@ vi.mock("@/components/keyward/overlay-frame", () => ({
     return overlay.answer(type, payload)
   },
   onOverlayFocus: () => () => {},
-  useClickGuard: () => () => true,
+  useClickGuard: () => (action: () => void) => action(),
   useFieldQuery: () => overlay.fieldQuery,
   useReportHeight: () => {},
 }))

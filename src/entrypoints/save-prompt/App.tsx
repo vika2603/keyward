@@ -107,16 +107,14 @@ export function App() {
     (height) => void callOverlay("prompt.resize", { height }).catch(() => {}),
     selectOpen ? OPEN_SELECT_MIN_HEIGHT : 0,
   )
-  const clickCounts = useClickGuard(card, shown)
+  const guardClick = useClickGuard(card, shown)
   // The shortcut that moves the focus into the prompt starts at its first field.
   useEffect(
     () => onOverlayFocus(() => card.current?.querySelector("input")?.focus()),
     [],
   )
-  const guarded = (action: () => void) => () => {
-    if (clickCounts()) action()
-    else showNotice(t("overlay.prompt.guard"))
-  }
+  const guarded = (action: () => void) => () =>
+    guardClick(action, () => showNotice(t("overlay.prompt.guard")))
 
   /**
    * Unlocks the chosen locked vault and saves. The prompt stays busy when the save completes, as

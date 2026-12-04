@@ -518,6 +518,42 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await page.close()
   })
 
+  it("fills on Tab, ArrowDown and Enter at a practised pace, before the menu has settled for a click", async () => {
+    bitwarden.reset({
+      ciphers: [
+        {
+          Id: "kbd-login",
+          Type: 1,
+          Edit: true,
+          Reprompt: 0,
+          Name: bitwarden.encrypt("Keyboard Site"),
+          Login: {
+            Username: bitwarden.encrypt("kbd@example.test"),
+            Password: bitwarden.encrypt("KbdPass!2026"),
+            Uris: [{ Uri: bitwarden.encrypt(site.origin), Match: null }],
+          },
+        },
+      ],
+    })
+    await extension.seedBitwarden({ server: bitwarden })
+    const page = await extension.context.newPage()
+    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+
+    // One attempt only: a notice for an early press would leave the fields empty.
+    await page.keyboard.press("Tab")
+    await page.waitForTimeout(300)
+    await page.keyboard.press("ArrowDown")
+    await page.waitForTimeout(250)
+    await page.keyboard.press("Enter")
+    await expect
+      .poll(() => page.locator("#password").inputValue(), { timeout: 5000 })
+      .toBe("KbdPass!2026")
+    expect(await page.locator("#username").inputValue()).toBe(
+      "kbd@example.test",
+    )
+    await page.close()
+  })
+
   it("suggests a password made with the options a site rule sets", async () => {
     bitwarden.reset({ ciphers: [] })
     await extension.seedBitwarden({

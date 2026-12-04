@@ -137,25 +137,59 @@ export function useReportHeight(
 /** How long the frame must stay plainly visible, and in place, before a click on it counts. */
 const SETTLE_MS = 500
 
+/** The click being handled: whether a key pressed it, and what held the focus then. */
+interface Activation {
+  byKeyboard: boolean
+  focused: Element | null
+}
+
+/** Drops a keyboard activation that waits for the frame to settle; `refused` tells the user. */
+type CancelWait = (refused: boolean) => void
+
 /**
- * Returns a check for whether a click on the element should count. A page can fade or cover the
- * frame (seen through IntersectionObserver v2) or move it under the pointer just before a click
- * (reported by the content script); either way clicks count only after the frame has been
- * visible and still for a moment.
+ * Runs `action` for the click being handled when it counts, and calls `onRefused` when the frame
+ * turns it away.
+ */
+export type ClickGuard = (action: () => void, onRefused: () => void) => void
+
+/**
+ * Returns a guard for actions taken on clicks in the element. A page can fade or cover the frame
+ * (seen through IntersectionObserver v2) or move it under the pointer just before a click
+ * (reported by the content script); either way a click counts only after the frame has been
+ * visible and still for a moment. A key press on the frame's focused control, which the page
+ * cannot send into the frame, waits for that moment instead when the frame is visible as the key
+ * is pressed; it is dropped if the frame hides or moves, or the focus leaves that control, first.
  */
 export function useClickGuard(
   ref: RefObject<HTMLElement | null>,
   shown: boolean,
-): () => boolean {
+): ClickGuard {
   const since = useRef<number | null>(null)
+  const activation = useRef<Activation | null>(null)
+  const cancelWait = useRef<CancelWait | null>(null)
   useEffect(() => {
     const element = ref.current
     if (!shown || !element) return
+    // A capture listener on the element runs before React's handlers, and a submit runs in the
+    // same task as the click that caused it, so the record lasts until that task ends.
+    let clearTimer: ReturnType<typeof setTimeout> | undefined
+    const onClick = (event: MouseEvent) => {
+      activation.current = {
+        byKeyboard: event.detail === 0,
+        focused: document.activeElement,
+      }
+      clearTimeout(clearTimer)
+      clearTimer = setTimeout(() => {
+        activation.current = null
+      })
+    }
+    element.addEventListener("click", onClick, { capture: true })
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           const visible = (entry as { isVisible?: boolean }).isVisible === true
           since.current = visible ? (since.current ?? performance.now()) : null
+          if (!visible) cancelWait.current?.(true)
         }
       },
       // trackVisibility and delay are not in TypeScript's DOM types yet.
@@ -169,18 +203,69 @@ export function useClickGuard(
     const onMoved = (event: MessageEvent) => {
       const moved = (event.data as { keywardOverlayMoved?: unknown } | null)
         ?.keywardOverlayMoved
-      if (event.source === parent && moved && since.current !== null)
-        since.current = performance.now()
+      if (event.source !== parent || !moved || since.current === null) return
+      since.current = performance.now()
+      cancelWait.current?.(true)
     }
     addEventListener("message", onMoved)
     return () => {
+      element.removeEventListener("click", onClick, { capture: true })
+      clearTimeout(clearTimer)
+      activation.current = null
       observer.disconnect()
       removeEventListener("message", onMoved)
+      cancelWait.current?.(false)
     }
   }, [ref, shown])
-  return useCallback(
-    () =>
-      since.current !== null && performance.now() - since.current >= SETTLE_MS,
-    [],
-  )
+
+  return useCallback<ClickGuard>((action, onRefused) => {
+    cancelWait.current?.(false)
+    const visibleSince = since.current
+    if (visibleSince === null) {
+      onRefused()
+      return
+    }
+    const remainingMs = visibleSince + SETTLE_MS - performance.now()
+    if (remainingMs <= 0) {
+      action()
+      return
+    }
+    const current = activation.current
+    if (!current?.byKeyboard) {
+      onRefused()
+      return
+    }
+    cancelWait.current = waitToSettle(remainingMs, current.focused, action, {
+      onRefused,
+      onEnd: () => {
+        cancelWait.current = null
+      },
+    })
+  }, [])
+}
+
+/**
+ * Runs `action` after `delayMs` unless the focus leaves `focused` first; the guard cancels the wait
+ * when the frame hides or moves.
+ */
+function waitToSettle(
+  delayMs: number,
+  focused: Element | null,
+  action: () => void,
+  { onRefused, onEnd }: { onRefused: () => void; onEnd: () => void },
+): CancelWait {
+  const stop = () => {
+    clearTimeout(timer)
+    focused?.removeEventListener("blur", stop)
+    onEnd()
+  }
+  const timer = setTimeout(() => {
+    stop()
+    action()
+  }, delayMs)
+  focused?.addEventListener("blur", stop)
+  return (refused) => {
+    stop()
+    if (refused) onRefused()
+  }
 }

@@ -69,7 +69,7 @@ export function App() {
   )
 
   const ready = state !== null && language !== null
-  const clickCounts = useClickGuard(card, ready)
+  const guardClick = useClickGuard(card, ready)
   useMenuKeyboard(card, ready)
 
   useEffect(() => {
@@ -80,11 +80,12 @@ export function App() {
   }, [showNotice])
 
   /** Runs a fill after a click the page could not have faked; `id` marks the row as busy. */
-  const run = async (id: string, task: () => Promise<unknown>) => {
-    if (!clickCounts()) {
-      showNotice(t("overlay.menu.guard"))
-      return
-    }
+  const run = (id: string, task: () => Promise<unknown>) =>
+    guardClick(
+      () => void runNow(id, task),
+      () => showNotice(t("overlay.menu.guard")),
+    )
+  const runNow = async (id: string, task: () => Promise<unknown>) => {
     const request = requests.begin()
     if (request === null) return
     setBusy(id)

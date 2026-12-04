@@ -30,7 +30,7 @@ vi.mock("@/components/keyward/overlay-frame", () => ({
     overlay.focus = onFocus
     return () => {}
   },
-  useClickGuard: () => () => true,
+  useClickGuard: () => (action: () => void) => action(),
   useReportHeight: () => {},
 }))
 
