@@ -1,10 +1,6 @@
 import { ArrowRightLeftIcon, InfoIcon } from "lucide-react"
-import { useEffect, useId, useState } from "react"
-import {
-  callBackground,
-  type TransferOmittedField,
-  type TransferTarget,
-} from "@/background/api"
+import { type ReactNode, useEffect, useId, useState } from "react"
+import { callBackground, type TransferTarget } from "@/background/api"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
 import { FormField } from "@/components/keyward/form-field"
 import { NoteIcon } from "@/components/keyward/note-icon"
@@ -16,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
-import { type MessageKey, t } from "@/lib/i18n"
+import { t } from "@/lib/i18n"
 import type {
   LoginSummary,
   NoteSummary,
@@ -24,28 +20,166 @@ import type {
 } from "@/lib/providers/types"
 import { BackHeader } from "./header"
 import { FolderSelectField } from "./item-organization-fields"
+import {
+  existingChoiceOf,
+  submitActionLabel,
+  type TransferConflict,
+  transferNotices,
+} from "./transfer-choice"
+import { useChosenTarget, useTransferTarget } from "./use-transfer-target"
 
-const OMITTED_FIELD_KEYS: Record<TransferOmittedField, MessageKey> = {
-  notes: "popup.transfer.omitted.notes",
-  customFields: "popup.transfer.omitted.customFields",
-  extraUris: "popup.transfer.omitted.extraUris",
-  totp: "popup.transfer.omitted.totp",
-  passkeys: "popup.transfer.omitted.passkeys",
+/** A switch with its name and what it does, as a card of the transfer form. */
+function SwitchCard({
+  label,
+  hint,
+  checked,
+  disabled,
+  onCheckedChange,
+}: {
+  label: string
+  hint: string
+  checked: boolean
+  disabled: boolean
+  onCheckedChange: (checked: boolean) => void
+}) {
+  const id = useId()
+  return (
+    <label
+      htmlFor={id}
+      className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-border/80 bg-card px-3 py-2.5 shadow-2xs"
+    >
+      <div className="min-w-0">
+        <div className="text-sm font-medium">{label}</div>
+        <div className="text-xs text-muted-foreground">{hint}</div>
+      </div>
+      <Switch
+        id={id}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={onCheckedChange}
+      />
+    </label>
+  )
 }
 
-function submitActionLabel(
-  target: TransferTarget,
-  conflict: "create" | "update",
-  move: boolean,
-): string {
-  const vault = vaultLabel(target.vault)
-  if (move && target.canMove) return t("popup.transfer.moveAction", { vault })
-  const willUpdate =
-    target.existing !== null &&
-    (target.vault.kind === "apple" ||
-      (conflict === "update" && target.existing.editable))
-  if (willUpdate) return t("popup.transfer.updateAction", { vault })
-  return t("popup.transfer.copyAction", { vault })
+/** The item being transferred, beside the vault it is in. */
+function SourceCard({
+  vault,
+  icon,
+  children,
+}: {
+  vault: VaultInfo
+  icon: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <div className="flex items-center gap-3 rounded-xl border border-border/80 bg-card px-3 py-2.5 shadow-2xs">
+      {icon}
+      {children}
+      <div className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
+        <BrandIcon kind={vault.kind} className="size-3.5" />
+        <span className="max-w-24 truncate">{vaultLabel(vault)}</span>
+      </div>
+    </div>
+  )
+}
+
+/** Says there is no vault to transfer to. */
+function NoTargets({ text }: { text: string }) {
+  return (
+    <p className="rounded-xl border border-border/80 bg-card px-3 py-4 text-center text-sm text-muted-foreground">
+      {text}
+    </p>
+  )
+}
+
+/** The target's login for the same site and user name, and what the transfer does with it. */
+function ExistingLoginCard({
+  target,
+  conflict,
+  disabled,
+  onConflictChange,
+}: {
+  target: TransferTarget
+  conflict: TransferConflict
+  disabled: boolean
+  onConflictChange: (conflict: TransferConflict) => void
+}) {
+  const choice = existingChoiceOf(target)
+  if (choice === null) return null
+  if (choice === "replace")
+    return (
+      <p className="rounded-xl border border-border/80 bg-card px-3 py-2.5 text-xs text-muted-foreground shadow-2xs">
+        {t("popup.transfer.existingAppleHint")}
+      </p>
+    )
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-border/80 bg-card p-3 shadow-2xs">
+      <span className="text-xs font-medium text-muted-foreground">
+        {t("popup.transfer.existingTitle")}
+      </span>
+      {choice === "choose" ? (
+        <Tabs
+          value={conflict}
+          onValueChange={(value) => {
+            if (value === "update" || value === "create")
+              onConflictChange(value)
+          }}
+        >
+          <TabsList className="w-full">
+            <TabsTrigger value="update" disabled={disabled}>
+              {t("popup.transfer.existingUpdate")}
+            </TabsTrigger>
+            <TabsTrigger value="create" disabled={disabled}>
+              {t("popup.transfer.existingCreate")}
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          {t("popup.transfer.existingReadOnlyHint")}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** What the user should know before transferring, as a list beside an info mark. */
+function TransferNotices({ notices }: { notices: readonly string[] }) {
+  if (notices.length === 0) return null
+  return (
+    <div className="flex items-start gap-2 rounded-xl border border-border/80 bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
+      <InfoIcon className="mt-0.5 size-3.5 shrink-0" />
+      <div className="flex flex-col gap-1">
+        {notices.map((notice) => (
+          <p key={notice}>{notice}</p>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** Cancel, and the button that runs the transfer, named for what it will do. */
+function TransferFooter({
+  submitLabel,
+  canSubmit,
+  onCancel,
+}: {
+  submitLabel: string
+  canSubmit: boolean
+  onCancel: () => void
+}) {
+  return (
+    <div className="flex items-center justify-end gap-2 border-t bg-background p-3">
+      <Button type="button" variant="outline" onClick={onCancel}>
+        {t("popup.edit.cancel")}
+      </Button>
+      <Button type="submit" disabled={!canSubmit} className="min-w-0 shrink">
+        <ArrowRightLeftIcon />
+        <span className="truncate">{submitLabel}</span>
+      </Button>
+    </div>
+  )
 }
 
 /** Transfers a login from one ready vault to another: copy, update an existing match, or move. */
@@ -60,52 +194,13 @@ export function TransferView({
   onBack: () => void
   onMoved: () => void
 }) {
-  const moveId = useId()
-  const totpId = useId()
-  const { data, error } = useBackgroundQuery(
-    "popup.transferTargets",
-    { vaultId: vault.id, loginId: login.id },
-    { onError: notifyError },
-  )
-  const loading = data === null && error === null
-  const targets = data?.targets ?? []
-  const [targetVaultId, setTargetVaultId] = useState<string | null>(null)
-  const [conflict, setConflict] = useState<"create" | "update">("update")
-  const [move, setMove] = useState(false)
-  const [importTotp, setImportTotp] = useState(true)
-  const [folderId, setFolderId] = useState<string | null>(null)
+  const choice = useTransferTarget(vault.id, login.id)
+  const { selected } = choice
   const [busy, setBusy] = useState(false)
-
-  const selected =
-    targets.find((candidate) => candidate.vault.id === targetVaultId) ??
-    targets[0] ??
-    null
-  const activeTargetId = selected?.vault.id ?? null
-
-  useEffect(() => {
-    if (!selected) return
-    setConflict(selected.existing?.editable ? "update" : "create")
-    setMove(false)
-    setImportTotp(selected.canImportTotp === true)
-    setFolderId(null)
-  }, [selected])
-
-  const effectiveConflict: "create" | "update" = (() => {
-    if (!selected?.existing) return "create"
-    if (selected.vault.kind === "apple") return "update"
-    if (!selected.existing.editable) return "create"
-    return conflict
-  })()
-
-  const showFolderPicker =
-    selected?.vault.kind === "bitwarden" && effectiveConflict === "create"
-  const canMoveNow = Boolean(
-    selected?.canMove && effectiveConflict === "create",
-  )
   const { data: targetGroups } = useBackgroundQuery(
     "popup.groups",
-    { vaultId: activeTargetId ?? "" },
-    { enabled: showFolderPicker && activeTargetId !== null },
+    { vaultId: selected?.vault.id ?? "" },
+    { enabled: choice.showsFolders },
   )
 
   const submit = async () => {
@@ -116,10 +211,10 @@ export function TransferView({
         sourceVaultId: vault.id,
         loginId: login.id,
         targetVaultId: selected.vault.id,
-        conflict: effectiveConflict,
-        move: move && canMoveNow,
-        folderId: showFolderPicker ? folderId : null,
-        importTotp: selected.canImportTotp === true && importTotp,
+        conflict: choice.conflict,
+        move: choice.move,
+        folderId: choice.folderId,
+        importTotp: choice.importTotp,
       })
       const targetName = vaultLabel(selected.vault)
       if (result.moved) {
@@ -139,20 +234,6 @@ export function TransferView({
     }
   }
 
-  const visibleOmitted = (selected?.omittedFields ?? []).filter(
-    (field) => !(field === "totp" && selected?.canImportTotp && importTotp),
-  )
-  const hints: string[] = []
-  if (visibleOmitted.length > 0) {
-    const fields = visibleOmitted
-      .map((field) => t(OMITTED_FIELD_KEYS[field]))
-      .join(", ")
-    hints.push(t("popup.transfer.omittedNotice", { fields }))
-  }
-  if (vault.kind === "apple") hints.push(t("popup.transfer.appleTouchIdHint"))
-  if (selected?.vault.kind === "apple")
-    hints.push(t("popup.transfer.appleConfirmHint"))
-
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <BackHeader
@@ -168,166 +249,92 @@ export function TransferView({
         }}
       >
         <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto bg-canvas p-3">
-          <div className="flex items-center gap-3 rounded-xl border border-border/80 bg-card px-3 py-2.5 shadow-2xs">
-            <SiteIcon
-              host={login.host}
-              text={login.title}
-              className="size-9 rounded-lg text-sm"
-            />
+          <SourceCard
+            vault={vault}
+            icon={
+              <SiteIcon
+                host={login.host}
+                text={login.title}
+                className="size-9 rounded-lg text-sm"
+              />
+            }
+          >
             <div className="min-w-0 flex-1">
               <div className="truncate text-sm font-medium">{login.title}</div>
               <div className="truncate text-xs text-muted-foreground">
                 {login.username || t("common.noUsername")}
               </div>
             </div>
-            <div className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-              <BrandIcon kind={vault.kind} className="size-3.5" />
-              <span className="max-w-24 truncate">{vaultLabel(vault)}</span>
-            </div>
-          </div>
+          </SourceCard>
 
-          {loading && <Skeleton className="h-24 w-full rounded-xl" />}
+          {choice.loading && <Skeleton className="h-24 w-full rounded-xl" />}
 
-          {!loading && targets.length === 0 && (
-            <p className="rounded-xl border border-border/80 bg-card px-3 py-4 text-center text-sm text-muted-foreground">
-              {t("popup.transfer.noTargets")}
-            </p>
+          {!choice.loading && choice.targets.length === 0 && (
+            <NoTargets text={t("popup.transfer.noTargets")} />
           )}
 
           {selected && (
             <>
               <FormField label={t("popup.transfer.destination")}>
                 <VaultSelect
-                  vaults={targets.map((candidate) => candidate.vault)}
-                  value={activeTargetId}
-                  onChange={setTargetVaultId}
+                  vaults={choice.targets.map((candidate) => candidate.vault)}
+                  value={selected.vault.id}
+                  onChange={choice.select}
                   label={t("popup.transfer.destination")}
                 />
               </FormField>
 
-              {selected.existing && selected.vault.kind === "bitwarden" && (
-                <div className="flex flex-col gap-2 rounded-xl border border-border/80 bg-card p-3 shadow-2xs">
-                  <span className="text-xs font-medium text-muted-foreground">
-                    {t("popup.transfer.existingTitle")}
-                  </span>
-                  {selected.existing.editable ? (
-                    <Tabs
-                      value={conflict}
-                      onValueChange={(value) => {
-                        if (value === "update" || value === "create")
-                          setConflict(value)
-                      }}
-                    >
-                      <TabsList className="w-full">
-                        <TabsTrigger value="update" disabled={busy}>
-                          {t("popup.transfer.existingUpdate")}
-                        </TabsTrigger>
-                        <TabsTrigger value="create" disabled={busy}>
-                          {t("popup.transfer.existingCreate")}
-                        </TabsTrigger>
-                      </TabsList>
-                    </Tabs>
-                  ) : (
-                    <p className="text-xs text-muted-foreground">
-                      {t("popup.transfer.existingReadOnlyHint")}
-                    </p>
-                  )}
-                </div>
-              )}
+              <ExistingLoginCard
+                target={selected}
+                conflict={choice.chosenConflict}
+                disabled={busy}
+                onConflictChange={choice.setConflict}
+              />
 
-              {selected.existing && selected.vault.kind === "apple" && (
-                <p className="rounded-xl border border-border/80 bg-card px-3 py-2.5 text-xs text-muted-foreground shadow-2xs">
-                  {t("popup.transfer.existingAppleHint")}
-                </p>
-              )}
-
-              {showFolderPicker && targetGroups && (
+              {choice.showsFolders && targetGroups && (
                 <FolderSelectField
                   folders={targetGroups.folders}
-                  value={folderId}
-                  onChange={setFolderId}
+                  value={choice.folderId}
+                  onChange={choice.setFolderId}
                 />
               )}
 
               {selected.canImportTotp && (
-                <label
-                  htmlFor={totpId}
-                  className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-border/80 bg-card px-3 py-2.5 shadow-2xs"
-                >
-                  <div className="min-w-0">
-                    <div className="text-sm font-medium">
-                      {t("popup.transfer.importTotpLabel")}
-                    </div>
-                    <div className="text-xs text-muted-foreground">
-                      {t("popup.transfer.importTotpHint")}
-                    </div>
-                  </div>
-                  <Switch
-                    id={totpId}
-                    checked={importTotp}
-                    disabled={busy}
-                    onCheckedChange={setImportTotp}
-                  />
-                </label>
+                <SwitchCard
+                  label={t("popup.transfer.importTotpLabel")}
+                  hint={t("popup.transfer.importTotpHint")}
+                  checked={choice.importTotp}
+                  disabled={busy}
+                  onCheckedChange={choice.setImportTotp}
+                />
               )}
 
-              {canMoveNow && (
-                <label
-                  htmlFor={moveId}
-                  className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-border/80 bg-card px-3 py-2.5 shadow-2xs"
-                >
-                  <div className="min-w-0">
-                    <div className="text-sm font-medium">
-                      {t("popup.transfer.moveLabel")}
-                    </div>
-                    <div className="text-xs text-muted-foreground">
-                      {t("popup.transfer.moveHint")}
-                    </div>
-                  </div>
-                  <Switch
-                    id={moveId}
-                    checked={move}
-                    disabled={busy}
-                    onCheckedChange={setMove}
-                  />
-                </label>
+              {choice.canMove && (
+                <SwitchCard
+                  label={t("popup.transfer.moveLabel")}
+                  hint={t("popup.transfer.moveHint")}
+                  checked={choice.move}
+                  disabled={busy}
+                  onCheckedChange={choice.setMove}
+                />
               )}
 
-              {hints.length > 0 && (
-                <div className="flex items-start gap-2 rounded-xl border border-border/80 bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
-                  <InfoIcon className="mt-0.5 size-3.5 shrink-0" />
-                  <div className="flex flex-col gap-1">
-                    {hints.map((hint) => (
-                      <p key={hint}>{hint}</p>
-                    ))}
-                  </div>
-                </div>
-              )}
+              <TransferNotices
+                notices={transferNotices(vault, selected, choice.importTotp)}
+              />
             </>
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t bg-background p-3">
-          <Button type="button" variant="outline" onClick={onBack}>
-            {t("popup.edit.cancel")}
-          </Button>
-          <Button
-            type="submit"
-            disabled={!selected || busy}
-            className="min-w-0 shrink"
-          >
-            <ArrowRightLeftIcon />
-            <span className="truncate">
-              {selected
-                ? submitActionLabel(
-                    selected,
-                    effectiveConflict,
-                    move && canMoveNow,
-                  )
-                : t("popup.transfer.title")}
-            </span>
-          </Button>
-        </div>
+        <TransferFooter
+          submitLabel={
+            selected
+              ? submitActionLabel(selected, choice.conflict, choice.move)
+              : t("popup.transfer.title")
+          }
+          canSubmit={selected !== null && !busy}
+          onCancel={onBack}
+        />
       </form>
     </div>
   )
@@ -355,7 +362,6 @@ export function TransferNoteView({
   onBack: () => void
   onMoved: () => void
 }) {
-  const moveId = useId()
   const { data, error } = useBackgroundQuery(
     "popup.transferNoteTargets",
     { vaultId: vault.id, noteId: note.id },
@@ -363,16 +369,10 @@ export function TransferNoteView({
   )
   const loading = data === null && error === null
   const targets = data?.targets ?? []
-  const [targetVaultId, setTargetVaultId] = useState<string | null>(null)
+  const { selected, select } = useChosenTarget(targets)
   const [move, setMove] = useState(false)
   const [folderId, setFolderId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-
-  const selected =
-    targets.find((candidate) => candidate.vault.id === targetVaultId) ??
-    targets[0] ??
-    null
-  const activeTargetId = selected?.vault.id ?? null
 
   useEffect(() => {
     if (!selected) return
@@ -382,8 +382,8 @@ export function TransferNoteView({
 
   const { data: targetGroups } = useBackgroundQuery(
     "popup.groups",
-    { vaultId: activeTargetId ?? "" },
-    { enabled: activeTargetId !== null },
+    { vaultId: selected?.vault.id ?? "" },
+    { enabled: selected !== null },
   )
 
   const submit = async () => {
@@ -426,23 +426,19 @@ export function TransferNoteView({
         }}
       >
         <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto bg-canvas p-3">
-          <div className="flex items-center gap-3 rounded-xl border border-border/80 bg-card px-3 py-2.5 shadow-2xs">
-            <NoteIcon className="size-9 rounded-lg" />
+          <SourceCard
+            vault={vault}
+            icon={<NoteIcon className="size-9 rounded-lg" />}
+          >
             <div className="min-w-0 flex-1 truncate text-sm font-medium">
               {note.name}
             </div>
-            <div className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-              <BrandIcon kind={vault.kind} className="size-3.5" />
-              <span className="max-w-24 truncate">{vaultLabel(vault)}</span>
-            </div>
-          </div>
+          </SourceCard>
 
           {loading && <Skeleton className="h-24 w-full rounded-xl" />}
 
           {!loading && targets.length === 0 && (
-            <p className="rounded-xl border border-border/80 bg-card px-3 py-4 text-center text-sm text-muted-foreground">
-              {t("popup.transfer.noNoteTargets")}
-            </p>
+            <NoTargets text={t("popup.transfer.noNoteTargets")} />
           )}
 
           {selected && (
@@ -450,8 +446,8 @@ export function TransferNoteView({
               <FormField label={t("popup.transfer.destination")}>
                 <VaultSelect
                   vaults={targets.map((candidate) => candidate.vault)}
-                  value={activeTargetId}
-                  onChange={setTargetVaultId}
+                  value={selected.vault.id}
+                  onChange={select}
                   label={t("popup.transfer.destination")}
                 />
               </FormField>
@@ -465,43 +461,23 @@ export function TransferNoteView({
               )}
 
               {selected.canMove && (
-                <label
-                  htmlFor={moveId}
-                  className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-border/80 bg-card px-3 py-2.5 shadow-2xs"
-                >
-                  <div className="min-w-0">
-                    <div className="text-sm font-medium">
-                      {t("popup.transfer.moveLabel")}
-                    </div>
-                    <div className="text-xs text-muted-foreground">
-                      {t("popup.transfer.moveNoteHint")}
-                    </div>
-                  </div>
-                  <Switch
-                    id={moveId}
-                    checked={move}
-                    disabled={busy}
-                    onCheckedChange={setMove}
-                  />
-                </label>
+                <SwitchCard
+                  label={t("popup.transfer.moveLabel")}
+                  hint={t("popup.transfer.moveNoteHint")}
+                  checked={move}
+                  disabled={busy}
+                  onCheckedChange={setMove}
+                />
               )}
             </>
           )}
         </div>
 
-        <div className="flex items-center justify-end gap-2 border-t bg-background p-3">
-          <Button type="button" variant="outline" onClick={onBack}>
-            {t("popup.edit.cancel")}
-          </Button>
-          <Button
-            type="submit"
-            disabled={!selected || busy}
-            className="min-w-0 shrink"
-          >
-            <ArrowRightLeftIcon />
-            <span className="truncate">{noteSubmitLabel(selected, move)}</span>
-          </Button>
-        </div>
+        <TransferFooter
+          submitLabel={noteSubmitLabel(selected, move)}
+          canSubmit={selected !== null && !busy}
+          onCancel={onBack}
+        />
       </form>
     </div>
   )
