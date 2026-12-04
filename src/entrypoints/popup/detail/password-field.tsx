@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
 import { useCopyThrough } from "@/components/keyward/copy-through"
 import { notify } from "@/components/keyward/notify"
+import { useReplaceableRequest } from "@/components/keyward/replaceable-request"
 import { t } from "@/lib/i18n"
 import {
   CopyButton,
@@ -16,8 +17,9 @@ import {
 } from "./detail-parts"
 
 /**
- * A login's password, masked until it is shown. It is read from the vault only when shown or
- * copied, and once; Apple asks for Touch ID first, which the field says meanwhile.
+ * A login's password, masked until it is shown. It is read from the vault only when shown, copied
+ * or checked, and once; Apple asks for Touch ID first, which the field says meanwhile. Its buttons
+ * stay active then: a prompt the user dismissed leaves the read waiting, and a button asks again.
  */
 export function PasswordField({
   ids,
@@ -34,11 +36,31 @@ export function PasswordField({
   const [pending, setPending] = useState(false)
   const [checkingBreach, setCheckingBreach] = useState(false)
   const valueRef = useRef<HTMLDivElement>(null)
+  const reads = useReplaceableRequest()
+
+  const readPassword = useCallback(async (): Promise<string | null> => {
+    if (password !== null) return password
+    const read = reads.begin()
+    if (read === null) return null
+    setPending(true)
+    onPendingChange(true)
+    const result = await requestOrNotify(() =>
+      callBackground("popup.revealPassword", ids),
+    )
+    if (!reads.end(read)) return null
+    setPending(false)
+    onPendingChange(false)
+    if (result) setPassword(result.password)
+    return result?.password ?? null
+  }, [password, ids, onPendingChange, reads])
 
   const checkBreach = async () => {
+    // The password read for showing or copying is checked as it is, without asking the vault again.
+    const known = await readPassword()
+    if (known === null) return
     setCheckingBreach(true)
     const result = await requestOrNotify(() =>
-      callBackground("popup.checkBreach", ids),
+      callBackground("popup.checkBreach", { ...ids, password: known }),
     ).finally(() => setCheckingBreach(false))
     if (result) {
       notify(
@@ -48,20 +70,6 @@ export function PasswordField({
       )
     }
   }
-
-  const readPassword = useCallback(async (): Promise<string | null> => {
-    if (password !== null) return password
-    setPending(true)
-    onPendingChange(true)
-    const result = await requestOrNotify(() =>
-      callBackground("popup.revealPassword", ids),
-    ).finally(() => {
-      setPending(false)
-      onPendingChange(false)
-    })
-    if (result) setPassword(result.password)
-    return result?.password ?? null
-  }, [password, ids, onPendingChange])
 
   const copyPassword = useCallback(async () => {
     const value = await readPassword()
@@ -82,6 +90,8 @@ export function PasswordField({
     useCallback(() => void copyPassword(), [copyPassword]),
   )
 
+  const waits = pending && !apple
+
   return (
     <>
       <DetailRow
@@ -91,7 +101,7 @@ export function PasswordField({
           <>
             <IconButton
               label={t("popup.security.checkBreach")}
-              disabled={pending || checkingBreach}
+              disabled={waits || checkingBreach}
               onClick={() => void checkBreach()}
             >
               <ShieldAlertIcon />
@@ -100,12 +110,12 @@ export function PasswordField({
               shown={revealed}
               showLabel={t("popup.detail.showPassword")}
               hideLabel={t("popup.detail.hidePassword")}
-              disabled={pending}
+              disabled={waits}
               onClick={() => void toggle()}
             />
             <CopyButton
               label={t("popup.copyPassword")}
-              disabled={pending}
+              disabled={waits}
               copy={copyPassword}
             />
           </>

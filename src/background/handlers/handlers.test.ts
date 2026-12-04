@@ -304,6 +304,36 @@ describe("request checks", () => {
     expect(calls.update).not.toHaveBeenCalled()
   })
 
+  it("checks a password the popup has read without asking the vault for it again", async () => {
+    const { providers, calls } = fakeProviders([
+      {
+        info: appleVault,
+        credential: { username: "someone", password: "read-from-the-vault" },
+      },
+    ])
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("")),
+    )
+    try {
+      const login = { vaultId: appleVault.id, loginId: "login" }
+      expect(
+        await request(
+          "popup.checkBreach",
+          { ...login, password: "read-by-the-popup" },
+          popup,
+          providers,
+        ),
+      ).toEqual({ count: 0 })
+      expect(calls.credential).not.toHaveBeenCalled()
+
+      await request("popup.checkBreach", login, popup, providers)
+      expect(calls.credential).toHaveBeenCalledOnce()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it("opens the popup on the connect view of a vault waiting for the user", async () => {
     const { providers } = fakeProviders([
       { info: { ...appleVault, status: "locked", awaitingUser: true } },
@@ -402,34 +432,6 @@ describe("request checks", () => {
     )) as { suggestion: string }
     expect(regen.suggestion).toBeTruthy()
     expect(regen.suggestion).not.toBe(state.suggestion)
-  })
-
-  it("tells the menu when its form has no field for a password", async () => {
-    setFrame(TAB, 0, "https://accounts.example.com/login")
-    const contentScript = {
-      kind: "contentScript",
-      tab: { id: TAB },
-      frameId: 0,
-    } as Sender
-    const { token } = (await request(
-      "content.openMenu",
-      { kind: "login" },
-      contentScript,
-    )) as { token: string }
-
-    pageModule.sendToFrame.mockResolvedValueOnce(false)
-    expect(await request("menu.state", { token }, menuFrame)).toMatchObject({
-      fillsPassword: false,
-    })
-    expect(pageModule.sendToFrame).toHaveBeenLastCalledWith(TAB, 0, {
-      type: "fillsPassword",
-    })
-
-    // A frame that does not say, as an earlier version's content script, leaves it open.
-    pageModule.sendToFrame.mockResolvedValueOnce(null)
-    expect(
-      await request("menu.state", { token }, menuFrame),
-    ).not.toHaveProperty("fillsPassword")
   })
 
   it("refuses a menu height that is not a number", async () => {

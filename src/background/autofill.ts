@@ -2,11 +2,7 @@ import { storage } from "wxt/utils/storage"
 import { generatePassword } from "@/lib/generator"
 import { resolveLanguage } from "@/lib/i18n/language"
 import { fieldRulesFrom, passwordLimitsFor } from "@/lib/password-rules"
-import {
-  type Credential,
-  VaultError,
-  type VaultProvider,
-} from "@/lib/providers/types"
+import { type Credential, VaultError } from "@/lib/providers/types"
 import { serialQueue } from "@/lib/serial-queue"
 import {
   getSettings,
@@ -158,36 +154,31 @@ async function sendToChecked<T>(
 }
 
 /**
- * The login as it goes into the document. A provider that asks the user before it gives a password
- * gives the user name alone where the document would fill no password, as on the first step of a
- * two-step sign-in. A content script that does not answer, as an earlier version's does not, has
- * the password read.
+ * Whether the document says that a login filled into it now would find no password field, as on
+ * the first step of a two-step sign-in. A content script that does not answer, as an earlier
+ * version's does not, is taken to have one.
  */
-async function credentialToFill(
-  provider: VaultProvider,
+async function hasNoPasswordField(
   tabId: number,
   target: FrameDocument,
-  vaultId: string,
-  loginId: string,
-): Promise<Credential> {
-  if (provider.username) {
-    const fillsPassword = await sendToDocument<boolean | null>(
-      tabId,
-      target.documentId,
-      { type: "fillsPassword" },
-    ).catch(() => null)
-    if (fillsPassword === false) {
-      const username = await provider.username(vaultId, loginId, target.page)
-      return { username, password: "" }
-    }
-  }
-  return provider.credential(vaultId, loginId, target.page)
+): Promise<boolean> {
+  const fillsPassword = await sendToDocument<boolean | null>(
+    tabId,
+    target.documentId,
+    { type: "fillsPassword" },
+  ).catch(() => null)
+  return fillsPassword === false
 }
 
 /**
  * Sends a login to one frame. The vault must serve the frame's site and the provider checks that
  * the login matches the frame's URL; the login goes only to the document checked here, and its
  * content script fills only if its origin is still the one checked.
+ *
+ * A provider that asks the user before it gives a password, as Passwords does with Touch ID, has
+ * the user name filled first, which closes the menu, and is asked for the password only where the
+ * document has a field for one. A prompt the user dismisses then leaves nothing waiting, and a
+ * form with only a user name field asks nothing.
  */
 export async function fillLogin(
   providers: Providers,
@@ -204,13 +195,37 @@ export async function fillLogin(
     vaultId,
   )
   const { page } = target
-  const credential = await credentialToFill(
-    providers.providerOf(vaultId),
-    tabId,
-    target,
-    vaultId,
-    loginId,
-  )
+  const provider = providers.providerOf(vaultId)
+  const site = siteDomainOf(page.hostname)
+  const send = (login: Credential, autoSubmit: boolean) =>
+    sendToChecked(tabId, frameId, target, {
+      type: "fill",
+      origin: page.origin,
+      username: login.username,
+      password: login.password,
+      fields: login.fields ?? [],
+      autoSubmit,
+    })
+  // A step that follows, such as a password or a one-time code page, offers this login first.
+  const rememberSignIn = async (username: string) => {
+    if (username)
+      await rememberUsername(tabId, site, username, { vaultId, loginId })
+  }
+
+  let credential: Credential | null = null
+  if (provider.username) {
+    const usernameOnly: Credential = {
+      username: await provider.username(vaultId, loginId, page),
+      password: "",
+    }
+    if (await hasNoPasswordField(tabId, target)) {
+      credential = usernameOnly
+    } else {
+      await send(usernameOnly, false)
+      await rememberSignIn(usernameOnly.username)
+    }
+  }
+  credential ??= await provider.credential(vaultId, loginId, page)
   if (
     page.protocol === "http:" &&
     credential.hasHttpsUri &&
@@ -222,24 +237,11 @@ export async function fillLogin(
       "insecureHttp",
     )
   }
-  await sendToChecked(tabId, frameId, target, {
-    type: "fill",
-    origin: page.origin,
-    username: credential.username,
-    password: credential.password,
-    fields: credential.fields ?? [],
-    autoSubmit: siteSettingsFor(settings, page.hostname).autoSubmit,
-  })
-  const site = siteDomainOf(page.hostname)
+  await send(credential, siteSettingsFor(settings, page.hostname).autoSubmit)
   // A login submitted next is checked against this password, which Passwords cannot do itself.
   if (credential.password)
     await rememberFill(tabId, site, vaultId, loginId, credential.password)
-  // A one-time code page that follows offers this login's code first.
-  if (credential.username)
-    await rememberUsername(tabId, site, credential.username, {
-      vaultId,
-      loginId,
-    })
+  await rememberSignIn(credential.username)
 }
 
 /** Sends a login's current one-time code to one frame, with the same checks as `fillLogin`. */

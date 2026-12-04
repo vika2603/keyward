@@ -2,6 +2,7 @@ import { RefreshCwIcon } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
 import { useCopyThrough } from "@/components/keyward/copy-through"
+import { useReplaceableRequest } from "@/components/keyward/replaceable-request"
 import { t } from "@/lib/i18n"
 import type { OneTimeCode } from "@/lib/providers/types"
 import { cn } from "@/lib/utils"
@@ -90,7 +91,8 @@ const CODE_MASK = "••••••"
 /**
  * A login's one-time code, masked until it is shown, with the seconds it has left. An expired code
  * is replaced by the next one. Bitwarden codes need no confirmation, so they load at once; Apple's
- * wait for a click and Touch ID.
+ * wait for a click and Touch ID. The buttons stay active during that wait: a prompt the user
+ * dismissed leaves the read waiting, and a button asks again.
  */
 export function OneTimeCodeField({
   ids,
@@ -107,16 +109,21 @@ export function OneTimeCodeField({
   const [pending, setPending] = useState(false)
   const [now, setNow] = useState(Date.now)
   const valueRef = useRef<HTMLDivElement>(null)
+  const reads = useReplaceableRequest()
 
   const loadCode = useCallback(async (): Promise<OneTimeCode | null> => {
+    const read = reads.begin()
+    if (read === null) return null
     setPending(true)
     const result = await requestOrNotify(() =>
       callBackground("popup.oneTimeCode", ids),
-    ).finally(() => setPending(false))
+    )
+    if (!reads.end(read)) return null
+    setPending(false)
     setCode(result)
     setNow(Date.now())
     return result
-  }, [ids])
+  }, [ids, reads])
 
   const copyCode = useCallback(async () => {
     const current = code ?? (await loadCode())
@@ -157,6 +164,7 @@ export function OneTimeCodeField({
     useCallback(() => void copyCode(), [copyCode]),
   )
 
+  const waits = pending && !apple
   const remaining =
     expiresAt === undefined
       ? null
@@ -176,7 +184,7 @@ export function OneTimeCodeField({
             ) : (
               <IconButton
                 label={t("popup.detail.refreshCode")}
-                disabled={pending}
+                disabled={waits}
                 onClick={() => void loadCode()}
               >
                 <RefreshCwIcon />
@@ -186,12 +194,12 @@ export function OneTimeCodeField({
             shown={shown}
             showLabel={t("popup.detail.showCode")}
             hideLabel={t("popup.detail.hideCode")}
-            disabled={pending}
+            disabled={waits}
             onClick={() => void toggle()}
           />
           <CopyButton
             label={t("popup.copyCode")}
-            disabled={pending}
+            disabled={waits}
             copy={copyCode}
           />
         </>

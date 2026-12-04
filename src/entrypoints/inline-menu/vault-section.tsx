@@ -20,6 +20,7 @@ export function VaultSection({
   headingId,
   compact,
   busyId,
+  disabled,
   onFill,
   onConnect,
 }: {
@@ -29,12 +30,17 @@ export function VaultSection({
   headed: boolean
   headingId: string
   compact: boolean
-  /** The row whose fill is running; every row waits while one runs. */
+  /** The row whose fill is running. */
   busyId: string | null
+  /**
+   * Whether the rows wait for the fill that is running. They do not while a Passwords code waits
+   * for Touch ID: a prompt the user dismissed leaves the fill waiting, and picking a login again
+   * asks again.
+   */
+  disabled: boolean
   onFill: (loginId: string) => void
   onConnect: () => void
 }) {
-  const disabled = busyId !== null
   if (waitsForUser(vault)) {
     return (
       <fieldset aria-label={vaultLabel(vault)} className="min-w-0 p-1">

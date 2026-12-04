@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -164,7 +165,7 @@ describe("inline menu", () => {
     )
   })
 
-  describe("while a Passwords login is filled", () => {
+  describe("while Passwords is read", () => {
     const passwords: VaultView = {
       id: "apple",
       kind: "apple",
@@ -174,9 +175,9 @@ describe("inline menu", () => {
     }
     const TOUCH_ID_HINT = "Confirm with Touch ID or your Mac password."
 
-    /** Shows the menu and picks the login, whose fill then waits for the background. */
-    async function pickLogin(state: Partial<MenuState>): Promise<void> {
-      showMenu({ vaults: [passwords], ...state })
+    /** Shows the menu of a field of `kind` and picks the login, whose fill then waits for the background. */
+    async function pickLogin(kind: MenuState["kind"]): Promise<void> {
+      showMenu({ vaults: [passwords], kind })
       const row = await screen.findByRole("menuitem")
       overlay.answer = (type) =>
         type === "menu.fill" ? new Promise(() => {}) : null
@@ -184,14 +185,68 @@ describe("inline menu", () => {
       await waitFor(() => expect(requested("menu.fill")).toHaveLength(1))
     }
 
-    it("says to confirm with Touch ID, which the password is read with", async () => {
-      await pickLogin({})
+    it("says to confirm with Touch ID while a code is read", async () => {
+      await pickLogin("code")
       expect(await screen.findByText(TOUCH_ID_HINT)).toBeTruthy()
     })
 
-    it("says nothing of Touch ID for a form without a password field", async () => {
-      await pickLogin({ fillsPassword: false })
+    it("says nothing of Touch ID for a login, whose user name closes the menu before it is asked for", async () => {
+      await pickLogin("login")
       expect(screen.queryByText(TOUCH_ID_HINT)).toBeNull()
+      expect(screen.getByRole("menuitem")).toHaveProperty("disabled", true)
     })
+
+    describe("for a code that waits for Touch ID", () => {
+      const PICKED_AT = 50_000
+      afterEach(() => vi.restoreAllMocks())
+
+      it("keeps the rows active, so a login picked again is asked for again", async () => {
+        const now = vi.spyOn(Date, "now").mockReturnValue(PICKED_AT)
+        await pickLogin("code")
+        const row = screen.getByRole("menuitem")
+        expect(row).toHaveProperty("disabled", false)
+
+        // A click right after the first is a double click, which asks nothing.
+        now.mockReturnValue(PICKED_AT + 300)
+        fireEvent.click(row)
+        // A later one asks again, as after a prompt the user dismissed.
+        now.mockReturnValue(PICKED_AT + 3000)
+        fireEvent.click(row)
+        await waitFor(() => expect(requested("menu.fill")).toHaveLength(2))
+      })
+
+      it("goes on waiting when the fill a newer pick replaced ends", async () => {
+        const now = vi.spyOn(Date, "now").mockReturnValue(PICKED_AT)
+        showMenu({ vaults: [passwords], kind: "code" })
+        const row = await screen.findByRole("menuitem")
+        const replaced: ((error: Error) => void)[] = []
+        overlay.answer = (type) =>
+          type === "menu.fill"
+            ? new Promise((_resolve, reject) => {
+                replaced.push(reject)
+              })
+            : null
+        fireEvent.click(row)
+        await waitFor(() => expect(replaced).toHaveLength(1))
+        now.mockReturnValue(PICKED_AT + 3000)
+        fireEvent.click(row)
+        await waitFor(() => expect(replaced).toHaveLength(2))
+
+        await act(async () => {
+          replaced[0]?.(new RequestError("Replaced", "cancelled"))
+        })
+        expect(screen.queryByText(TOUCH_ID_HINT)).not.toBeNull()
+        expect(screen.queryByRole("alert")).toBeNull()
+      })
+    })
+  })
+
+  it("holds the rows while a login that needs no Touch ID is filled", async () => {
+    showMenu({ vaults: [vault(["home", "cuiko", "home assistant"])] })
+    const row = await screen.findByRole("menuitem")
+    overlay.answer = (type) =>
+      type === "menu.fill" ? new Promise(() => {}) : null
+    fireEvent.click(row)
+    await waitFor(() => expect(row).toHaveProperty("disabled", true))
   })
 })

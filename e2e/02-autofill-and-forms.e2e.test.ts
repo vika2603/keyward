@@ -1,6 +1,6 @@
 import type { Page } from "playwright-core"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { CONTENT_MESSAGE } from "@/background/api"
+import { CONTENT_MESSAGE, type ContentMessage } from "@/background/api"
 import {
   type ExtensionHarness,
   launchExtension,
@@ -219,13 +219,13 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await page.close()
   })
 
-  /**
-   * What the page's content script answers the background, which asks before it reads a password
-   * the user must confirm, on whether a fill would find a password field.
-   */
-  function fillsPassword(page: Page): Promise<unknown> {
+  /** Sends the page's content script a message as the background does, and resolves to its answer. */
+  function sendToContentScript(
+    page: Page,
+    message: ContentMessage,
+  ): Promise<unknown> {
     return extension.serviceWorker.evaluate(
-      async ({ url, message }) => {
+      async ({ url, sent }) => {
         const { tabs } = (
           globalThis as unknown as {
             chrome: {
@@ -242,16 +242,21 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
         ).chrome
         const tab = (await tabs.query({})).find((each) => each.url === url)
         if (tab?.id === undefined) throw new Error(`No tab shows ${url}`)
-        return tabs.sendMessage(tab.id, message, { frameId: 0 })
+        return tabs.sendMessage(tab.id, sent, { frameId: 0 })
       },
-      {
-        url: page.url(),
-        message: { [CONTENT_MESSAGE]: 1, type: "fillsPassword" },
-      },
+      { url: page.url(), sent: { [CONTENT_MESSAGE]: 1, ...message } },
     )
   }
 
-  it("finds no password field on the user name step of a two-step sign-in, and fills each step", async () => {
+  /**
+   * What the page's content script answers the background, which asks before it reads a password
+   * the user must confirm, on whether a fill would find a password field.
+   */
+  const fillsPassword = (page: Page) =>
+    sendToContentScript(page, { type: "fillsPassword" })
+
+  /** A single login for the test site, and the row the menu lists it in. */
+  async function seedOneLogin(page: Page) {
     bitwarden.reset({
       ciphers: [
         {
@@ -269,13 +274,19 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       ],
     })
     await extension.seedBitwarden({ server: bitwarden })
-    const page = await extension.context.newPage()
-    const row = page
-      .frameLocator(
-        `iframe[src*="chrome-extension://${extension.extensionId}/inline-menu.html"]`,
-      )
+    const menu = page.locator(
+      `iframe[src*="chrome-extension://${extension.extensionId}/inline-menu.html"]`,
+    )
+    const row = menu
+      .contentFrame()
       .getByRole("menuitem")
       .filter({ hasText: "two-step@example.test" })
+    return { menu, row }
+  }
+
+  it("finds no password field on the user name step of a two-step sign-in, and fills each step", async () => {
+    const page = await extension.context.newPage()
+    const { row } = await seedOneLogin(page)
 
     // A form with both fields has a password field to fill while the menu is open on it.
     await page.goto(`${site.origin}/sign-in`, { waitUntil: "networkidle" })
@@ -304,6 +315,41 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await expect
       .poll(() => page.locator("#two-step-pass").inputValue())
       .toBe("TwoStep!Pass#2026")
+    await page.close()
+  })
+
+  it("takes a login in two fills, as a vault that asks the user before it gives a password sends it", async () => {
+    const page = await extension.context.newPage()
+    const { menu, row } = await seedOneLogin(page)
+    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    // The other form of the page comes first among its fields with a password.
+    await page.locator("#fail-user").click()
+    await row.waitFor({ state: "visible", timeout: 10_000 })
+    const fill = (password: string) =>
+      sendToContentScript(page, {
+        type: "fill",
+        origin: site.origin,
+        username: "two-step@example.test",
+        password,
+        fields: [],
+        autoSubmit: false,
+      })
+
+    // The user name goes in while the user is asked for the password, and the menu closes.
+    await fill("")
+    await expect.poll(() => menu.count()).toBe(0)
+    expect(await page.locator("#fail-user").inputValue()).toBe(
+      "two-step@example.test",
+    )
+    expect(await page.locator("#fail-pass").inputValue()).toBe("")
+
+    // The password that follows goes into the form the user name went into.
+    await fill("TwoStep!Pass#2026")
+    expect(await page.locator("#fail-pass").inputValue()).toBe(
+      "TwoStep!Pass#2026",
+    )
+    expect(await page.locator("#username").inputValue()).toBe("")
+    expect(await page.locator("#password").inputValue()).toBe("")
     await page.close()
   })
 

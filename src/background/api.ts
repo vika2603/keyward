@@ -487,9 +487,12 @@ export type BackgroundApi = {
   "popup.syncAll": { payload: null; result: null }
   /** Runs a local password hygiene audit across unlocked Bitwarden vaults. */
   "popup.securityAudit": { payload: null; result: SecurityAuditReport }
-  /** On-demand HIBP k-anonymity breach check for a saved login's password. */
+  /**
+   * On-demand HIBP k-anonymity breach check for a saved login's password. `password` is that
+   * password when the popup has read it already, so the vault is not asked for it again.
+   */
   "popup.checkBreach": {
-    payload: { vaultId: string; loginId: string }
+    payload: { vaultId: string; loginId: string; password?: string }
     result: { count: number }
   }
   /** The email forwarding settings of the account `accountId`, or of the first account. */
@@ -648,11 +651,6 @@ export type BackgroundApi = {
       host: string
       kind: FieldKind
       vaults: VaultView[]
-      /**
-       * False when the menu's form has no field for a password, so filling a login reads none;
-       * left out otherwise.
-       */
-      fillsPassword?: boolean
       /** A generated password offered for a field that takes a new one. */
       suggestion?: string
       /** Whether the page waits for a passkey sign-in, which the menu offers. */
@@ -818,7 +816,7 @@ export type ContentMessage =
     }
   /**
    * Whether a `fill` sent now would have a password field to fill, answered with a boolean. The
-   * form of the first step of a two-step sign-in has none.
+   * form of the first step of a two-step sign-in has none, and no password is read for it.
    */
   | { type: "fillsPassword" }
   | { type: "fillCode"; origin: string; code: string }

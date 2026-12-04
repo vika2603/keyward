@@ -518,8 +518,11 @@ export function popupItemHandlers(
     },
     "popup.checkBreach": {
       allow: popupOnly,
-      handle: async ({ vaultId, loginId }) => {
-        const { password } = await popupCredential(vaultId, loginId)
+      handle: async ({ vaultId, loginId, password: known }) => {
+        const password =
+          known === undefined
+            ? (await popupCredential(vaultId, loginId)).password
+            : requireText(known, "password")
         if (!password)
           throw new VaultError("The login has no password", "noPassword")
         return { count: await checkPasswordBreach(password) }

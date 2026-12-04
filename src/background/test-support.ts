@@ -176,7 +176,7 @@ export function fakeProviders(vaults: FakeVault[]) {
     logins: async () => [],
     search: async () => [],
     credential: async (...args) => {
-      calls.credential(...args)
+      await calls.credential(...args)
       if (!vault.credential) throw new Error("no credential")
       return vault.credential
     },

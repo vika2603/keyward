@@ -14,6 +14,7 @@ import {
   OverlayNotice,
   useOverlayNotice,
 } from "@/components/keyward/overlay-notice"
+import { useReplaceableRequest } from "@/components/keyward/replaceable-request"
 import { openConnectPasswords } from "@/lib/connect-passwords"
 import { t } from "@/lib/i18n"
 import { vaultsToOffer } from "@/lib/offered-vaults"
@@ -57,6 +58,7 @@ export function App() {
   const [filter, setFilter] = useState("")
   const fieldQuery = useFieldQuery().trim()
   const [busy, setBusy] = useState<string | null>(null)
+  const requests = useReplaceableRequest()
   const [pendingInsecure, setPendingInsecure] = useState<{
     vaultId: string
     loginId: string
@@ -92,6 +94,8 @@ export function App() {
       showNotice(t("overlay.menu.guard"))
       return
     }
+    const request = requests.begin()
+    if (request === null) return
     setBusy(id)
     dismissNotice()
     try {
@@ -99,7 +103,7 @@ export function App() {
     } catch (error) {
       showNotice(errorMessage(error))
     } finally {
-      setBusy(null)
+      if (requests.end(request)) setBusy(null)
     }
   }
   const fill = (vaultId: string, loginId: string, confirmInsecure = false) =>
@@ -167,11 +171,11 @@ export function App() {
   const isEmpty =
     !typed && !activeFilter && !shownVaults.length && !notice && !suggestion
   const noFilterMatches = Boolean(activeFilter) && !shownVaults.length
-  // Passwords asks for Touch ID to read a password; none is read for a form without a password
-  // field.
+  // Only a code is waited for here: a Passwords login closes the menu with its user name before
+  // Touch ID is asked for.
   const waitsForTouchId =
     busy !== null &&
-    state?.fillsPassword !== false &&
+    state?.kind === "code" &&
     vaultOfLogin(shownVaults, busy)?.kind === "apple"
   const listing = state !== null && !pendingInsecure
 
@@ -256,6 +260,7 @@ export function App() {
               headingId={`${ids}-${vault.id}`}
               compact={compact}
               busyId={busy}
+              disabled={busy !== null && !waitsForTouchId}
               onFill={(loginId) => void fill(vault.id, loginId)}
               onConnect={() => connect(vault)}
             />

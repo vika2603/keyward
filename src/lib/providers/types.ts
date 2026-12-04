@@ -337,9 +337,9 @@ export interface VaultProvider {
     page: URL | null,
   ): Promise<Credential>
   /**
-   * A login's user name alone, for a page with no field for its password, read without asking the
-   * user to authenticate. Only providers whose `credential` asks have it; the login must match
-   * `page` as for `credential`.
+   * A login's user name alone, read without asking the user to authenticate: it is filled before
+   * the password is asked for, and by itself where the page has no field for a password. Only
+   * providers whose `credential` asks have it; the login must match `page` as for `credential`.
    */
   username?(vaultId: string, loginId: string, page: URL): Promise<string>
   /** Describes one login; `page` as for `credential`. */

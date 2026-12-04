@@ -123,67 +123,98 @@ describe("fillLogin", () => {
     ).rejects.toThrow("no listener")
   })
 
-  it("reads no password for a form without a password field from a vault that asks the user for one", async () => {
-    const { providers, calls } = fakeProviders([
-      { info: appleVault, credential, username: "someone" },
-    ])
-    pageModule.sendToDocument.mockResolvedValueOnce(false)
-    await fillLogin(providers, TAB, 0, appleVault.id, "item-1")
-    expect(pageModule.sendToDocument).toHaveBeenNthCalledWith(
-      1,
-      ...TOP_DOCUMENT,
-      { type: "fillsPassword" },
-    )
-    expect(calls.username).toHaveBeenCalledWith(
-      appleVault.id,
-      "item-1",
-      new URL("https://accounts.example.com/login"),
-    )
-    expect(calls.credential).not.toHaveBeenCalled()
-    expect(pageModule.sendToDocument).toHaveBeenLastCalledWith(
-      ...TOP_DOCUMENT,
-      expect.objectContaining({
-        type: "fill",
-        username: "someone",
-        password: "",
-      }),
-    )
-    // The password step that follows offers this login first.
-    expect(await recallUsername(TAB, "example.com")).toBe("someone")
-  })
+  describe("from a vault that asks the user before it gives a password", () => {
+    const asking = { info: appleVault, credential, username: "someone" }
+    const usernameFill = expect.objectContaining({
+      type: "fill",
+      username: "someone",
+      password: "",
+      autoSubmit: false,
+    })
+    /** The messages sent to the top frame's document, in order. */
+    const sent = () =>
+      pageModule.sendToDocument.mock.calls.map(([, , message]) => message)
 
-  it.each([
-    ["has a password field", true],
-    ["does not say, as an earlier version's content script", null],
-  ])(
-    "reads the password from such a vault for a form that %s",
-    async (_form, answer) => {
-      const { providers, calls } = fakeProviders([
-        { info: appleVault, credential, username: "someone" },
-      ])
-      pageModule.sendToDocument.mockResolvedValueOnce(answer)
+    it("reads no password for a form without a password field", async () => {
+      const { providers, calls } = fakeProviders([asking])
+      pageModule.sendToDocument.mockResolvedValueOnce(false)
       await fillLogin(providers, TAB, 0, appleVault.id, "item-1")
-      expect(calls.username).not.toHaveBeenCalled()
+      expect(calls.username).toHaveBeenCalledWith(
+        appleVault.id,
+        "item-1",
+        new URL("https://accounts.example.com/login"),
+      )
+      expect(calls.credential).not.toHaveBeenCalled()
+      expect(sent()).toEqual([{ type: "fillsPassword" }, usernameFill])
+      expect(pageModule.sendToDocument).toHaveBeenLastCalledWith(
+        ...TOP_DOCUMENT,
+        usernameFill,
+      )
+      // The password step that follows offers this login first.
+      expect(await recallUsername(TAB, "example.com")).toBe("someone")
+    })
+
+    it.each([
+      ["has a password field", true],
+      ["does not say, as an earlier version's content script", null],
+    ])(
+      "fills the user name first, then the password it reads, for a form that %s",
+      async (_form, answer) => {
+        await updateSettings({ sites: [siteEntry({ autoSubmit: true })] })
+        const { providers, calls } = fakeProviders([asking])
+        pageModule.sendToDocument.mockResolvedValueOnce(answer)
+        await fillLogin(providers, TAB, 0, appleVault.id, "item-1")
+        expect(calls.credential).toHaveBeenCalledOnce()
+        expect(sent()).toEqual([
+          { type: "fillsPassword" },
+          usernameFill,
+          expect.objectContaining({
+            type: "fill",
+            ...credential,
+            autoSubmit: true,
+          }),
+        ])
+      },
+    )
+
+    it("reads the password when the frame cannot be asked", async () => {
+      const { providers, calls } = fakeProviders([asking])
+      pageModule.sendToDocument.mockRejectedValueOnce(new Error("no listener"))
+      await fillLogin(providers, TAB, 0, appleVault.id, "item-1")
+      expect(calls.credential).toHaveBeenCalledOnce()
       expect(pageModule.sendToDocument).toHaveBeenLastCalledWith(
         ...TOP_DOCUMENT,
         expect.objectContaining({ type: "fill", ...credential }),
       )
-    },
-  )
+    })
 
-  it("reads the password from such a vault when the frame cannot be asked", async () => {
-    const { providers, calls } = fakeProviders([
-      { info: appleVault, credential, username: "someone" },
-    ])
-    pageModule.sendToDocument.mockRejectedValueOnce(new Error("no listener"))
-    await fillLogin(providers, TAB, 0, appleVault.id, "item-1")
-    expect(calls.credential).toHaveBeenCalledOnce()
-    expect(calls.username).not.toHaveBeenCalled()
+    it("has filled the user name and remembered the sign-in while the user is asked", async () => {
+      const { providers, calls } = fakeProviders([asking])
+      // A prompt the user dismisses is never answered.
+      calls.credential.mockReturnValue(new Promise(() => {}))
+      void fillLogin(providers, TAB, 0, appleVault.id, "item-1")
+      await vi.waitFor(() => expect(calls.credential).toHaveBeenCalled())
+      expect(sent()).toEqual([{ type: "fillsPassword" }, usernameFill])
+      expect(await recallUsername(TAB, "example.com")).toBe("someone")
+    })
+
+    it("asks for nothing when the login does not match the page", async () => {
+      const { providers, calls } = fakeProviders([asking])
+      calls.username.mockImplementation(() => {
+        throw new Error("The login does not match this page")
+      })
+      await expect(
+        fillLogin(providers, TAB, 0, appleVault.id, "item-1"),
+      ).rejects.toThrow("does not match")
+      expect(calls.credential).not.toHaveBeenCalled()
+      expect(pageModule.sendToDocument).not.toHaveBeenCalled()
+    })
   })
 
   it("does not ask the frame for a vault that gives its password without asking the user", async () => {
     const { providers } = fakeProviders([{ info: accountVault, credential }])
     await fillLogin(providers, TAB, 0, accountVault.id, "item-1")
+    expect(pageModule.sendToDocument).toHaveBeenCalledOnce()
     expect(pageModule.sendToDocument).not.toHaveBeenCalledWith(
       ...TOP_DOCUMENT,
       { type: "fillsPassword" },
