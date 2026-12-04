@@ -331,7 +331,8 @@ export class VaultCache {
    * The account's listed logins whose saved addresses `matcherFor` accepts; it is given the
    * vault's equivalent domains. With no current vault in memory, as in a worker that just
    * started, only addresses are decrypted until a login matches, and the whole vault is decrypted
-   * once the answer is out. Partly decrypted logins never enter the cache.
+   * once the answer is out, unless the read is `passive`: such reads, as the toolbar's, come
+   * without the user asking for the account. Partly decrypted logins never enter the cache.
    */
   async matchingLogins(
     accountId: string,
@@ -353,9 +354,11 @@ export class VaultCache {
       }
     })
     // A timer rather than a promise, so the answer is sent before the vault is decrypted.
-    setTimeout(() => {
-      void this.decryptStored(accountId, opened).catch(() => {})
-    })
+    if (!passive) {
+      setTimeout(() => {
+        void this.decryptStored(accountId, opened).catch(() => {})
+      })
+    }
     return decryptEach(matched, (cipher) => decryptLogin(cipher, keys))
   }
 

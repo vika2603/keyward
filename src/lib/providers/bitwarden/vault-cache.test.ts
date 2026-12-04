@@ -449,7 +449,6 @@ describe("VaultCache answering a page with no decrypted vault in memory", () => 
     const logins = await provider.logins(
       vaultId,
       new URL("https://site-7.test/"),
-      { passive: true },
     )
 
     expect(logins.map((login) => login.id)).toEqual(["login-7"])
@@ -473,7 +472,7 @@ describe("VaultCache answering a page with no decrypted vault in memory", () => 
 
     await Promise.all(
       ["https://site-3.test/", "https://site-7.test/"].map((page) =>
-        provider.logins(vaultId, new URL(page), { passive: true }),
+        provider.logins(vaultId, new URL(page)),
       ),
     )
 
@@ -485,5 +484,28 @@ describe("VaultCache answering a page with no decrypted vault in memory", () => 
     })
     await provider.allItems(vaultId)
     expect(cold.decrypted()).toBe(decryptedForAnswers + decryptedForVault)
+  })
+
+  it("leaves the rest of the vault encrypted after a passive read, as the toolbar's", async () => {
+    const { sites, vaultId, decryptedForVault } = await seedSites()
+    const cold = countingCrypto()
+    const provider = new BitwardenProvider(async () => cold.vaultCrypto)
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+
+    const logins = await provider.logins(
+      vaultId,
+      new URL("https://site-7.test/"),
+      { passive: true },
+    )
+    await vi.runAllTimersAsync()
+    vi.useRealTimers()
+
+    expect(logins.map((login) => login.id)).toEqual(["login-7"])
+    const decryptedForAnswer = cold.decrypted()
+    expect(decryptedForAnswer).toBe(
+      sites.length + decryptedForVault / sites.length,
+    )
+    await provider.allItems(vaultId)
+    expect(cold.decrypted()).toBe(decryptedForAnswer + decryptedForVault)
   })
 })
