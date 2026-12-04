@@ -9,12 +9,14 @@ import { callBackground, PASSKEY_PORT } from "@/background/api"
 import { BrandIcon, providerName } from "@/components/keyward/brand-icon"
 import { BreakAfterDots } from "@/components/keyward/break-after-dots"
 import { busyRowState } from "@/components/keyward/busy-button"
+import { rowDetailClass } from "@/components/keyward/login-label"
 import { notifyError } from "@/components/keyward/notify"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { Button } from "@/components/ui/button"
 import { t } from "@/lib/i18n"
 import type { PasskeyOption, PasskeyPromptView } from "@/lib/passkeys/types"
 import type { VaultInfo } from "@/lib/providers/types"
+import { cn } from "@/lib/utils"
 import { ConnectCard, LockedVaultCard } from "./connect-card"
 import { closeIfPopup, holdPopupPort } from "./pop-out"
 
@@ -138,7 +140,7 @@ export function PasskeyView({
                       option.userDisplayName ||
                       option.itemName}
                   </span>
-                  <span className="truncate text-xs text-muted-foreground">
+                  <span className={cn("truncate text-xs", rowDetailClass)}>
                     {option.itemName} · {option.vaultName}
                   </span>
                 </span>
@@ -169,16 +171,16 @@ export function PasskeyView({
                   type="button"
                   {...busyRowState(busy, newKey)}
                   onClick={() => void saveTo(vault.id, null)}
-                  className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted disabled:cursor-wait aria-disabled:cursor-wait"
+                  className="group/row flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted disabled:cursor-wait aria-disabled:cursor-wait"
                 >
-                  <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground group-hover/row:bg-background group-focus-visible/row:bg-background">
                     <PlusIcon className="size-4" />
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="truncate text-sm font-medium">
                       {t("popup.passkey.saveAsNew")}
                     </span>
-                    <span className="truncate text-xs text-muted-foreground">
+                    <span className={cn("truncate text-xs", rowDetailClass)}>
                       {accountLabel || prompt.rpName}
                     </span>
                   </span>
@@ -194,16 +196,22 @@ export function PasskeyView({
                       type="button"
                       {...busyRowState(busy, attachKey)}
                       onClick={() => void saveTo(vault.id, login.id)}
-                      className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted disabled:cursor-wait aria-disabled:cursor-wait"
+                      className="group/row flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted disabled:cursor-wait aria-disabled:cursor-wait"
                     >
-                      <SiteIcon host={prompt.rpId} text={login.title} />
+                      <SiteIcon
+                        host={prompt.rpId}
+                        text={login.title}
+                        className="group-hover/row:bg-background group-focus-visible/row:bg-background"
+                      />
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate text-sm font-medium">
                           {t("popup.passkey.attachToLogin", {
                             name: login.username || login.title,
                           })}
                         </span>
-                        <span className="truncate text-xs text-muted-foreground">
+                        <span
+                          className={cn("truncate text-xs", rowDetailClass)}
+                        >
                           {login.title}
                         </span>
                       </span>

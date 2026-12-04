@@ -3,6 +3,7 @@ import { useCallback, useMemo, useRef, useState } from "react"
 import { callBackground, historyEntryOf } from "@/background/api"
 import { useCopyThrough } from "@/components/keyward/copy-through"
 import { formatMonthDay, formatTimeAgo } from "@/components/keyward/format"
+import { rowDetailClass } from "@/components/keyward/login-label"
 import { notifyError } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
@@ -11,6 +12,7 @@ import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { useCopiedFeedback } from "@/hooks/use-copied-feedback"
 import type { GeneratorKind } from "@/lib/generator"
 import { type MessageKey, t } from "@/lib/i18n"
+import { cn } from "@/lib/utils"
 import { SECRET_MASK } from "./detail/detail-parts"
 import { BackHeader } from "./header"
 
@@ -157,7 +159,9 @@ export function HistoryView({ onBack }: { onBack: () => void }) {
                     {visible ? entry.value : SECRET_MASK}
                   </span>
                   {/* A long host is cut, never the time after it. */}
-                  <span className="flex min-w-0 gap-1 text-xs text-muted-foreground">
+                  <span
+                    className={cn("flex min-w-0 gap-1 text-xs", rowDetailClass)}
+                  >
                     {entry.host && (
                       <span className="truncate">{entry.host}</span>
                     )}

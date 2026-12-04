@@ -3,7 +3,7 @@ import type { FieldKind, VaultView } from "@/background/api"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
 import { connectTexts } from "@/components/keyward/connect-texts"
 import { loadFailureMessage } from "@/components/keyward/errors"
-import { LoginLabel } from "@/components/keyward/login-label"
+import { LoginLabel, rowDetailClass } from "@/components/keyward/login-label"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { t } from "@/lib/i18n"
 import { waitsForUser } from "@/lib/offered-vaults"
@@ -149,7 +149,7 @@ function ConnectRow({
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-medium">{title}</span>
         {details.map((line) => (
-          <span key={line} className="truncate text-xs text-muted-foreground">
+          <span key={line} className={cn("truncate text-xs", rowDetailClass)}>
             {line}
           </span>
         ))}

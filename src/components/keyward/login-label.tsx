@@ -2,6 +2,13 @@ import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
 /**
+ * The color of a row's secondary text. On a highlighted row's fill, the muted color falls below AA
+ * contrast, so the text darkens while the enclosing `group/row` is hovered or holds the focus.
+ */
+export const rowDetailClass =
+  "text-muted-foreground group-focus-within/row:text-foreground/70 group-hover/row:text-foreground/70"
+
+/**
  * An item's two lines: the first, usually a login's username, with its site or name below it, or
  * after it on the same line when the list is compact.
  */
@@ -25,10 +32,10 @@ export function LoginLabel({
       <span className="truncate text-sm font-medium">
         {primary || t("common.noUsername")}
       </span>
-      {/* On a highlighted row's fill, the muted color falls below AA contrast. */}
       <span
         className={cn(
-          "truncate text-xs text-muted-foreground group-focus-within/row:text-foreground/70 group-hover/row:text-foreground/70",
+          "truncate text-xs",
+          rowDetailClass,
           compact && "max-w-[45%] shrink-0",
         )}
       >

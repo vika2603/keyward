@@ -157,7 +157,7 @@ function ExistingLoginCard({
 function TransferNotices({ notices }: { notices: readonly string[] }) {
   if (notices.length === 0) return null
   return (
-    <div className="flex items-start gap-2 rounded-xl border border-border/80 bg-muted/40 px-3 py-2.5 text-xs text-muted-foreground">
+    <div className="flex items-start gap-2 rounded-xl border border-border/80 bg-card px-3 py-2.5 text-xs text-muted-foreground">
       <InfoIcon className="mt-0.5 size-3.5 shrink-0" />
       <div className="flex flex-col gap-1">
         {notices.map((notice) => (

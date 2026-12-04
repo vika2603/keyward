@@ -32,7 +32,10 @@ export function ConnectCard({
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="text-sm font-medium">{title}</span>
         {details.map((line) => (
-          <span key={line} className="truncate text-xs text-muted-foreground">
+          <span
+            key={line}
+            className="truncate text-xs text-muted-foreground group-hover/card:text-foreground/70 group-focus-visible/card:text-foreground/70"
+          >
             {line}
           </span>
         ))}

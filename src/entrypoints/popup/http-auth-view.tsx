@@ -10,6 +10,7 @@ import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
 import { BreakAfterDots } from "@/components/keyward/break-after-dots"
 import { BusyButton, busyRowState } from "@/components/keyward/busy-button"
 import { FormField } from "@/components/keyward/form-field"
+import { rowDetailClass } from "@/components/keyward/login-label"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { SecretInput } from "@/components/keyward/secret-input"
 import { SiteIcon } from "@/components/keyward/site-icon"
@@ -181,7 +182,9 @@ export function HttpAuthView({
                         <span className="truncate text-sm font-medium">
                           {login.username || t("common.noUsername")}
                         </span>
-                        <span className="truncate text-xs text-muted-foreground">
+                        <span
+                          className={cn("truncate text-xs", rowDetailClass)}
+                        >
                           {login.title}
                         </span>
                       </span>

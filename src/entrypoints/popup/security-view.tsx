@@ -13,6 +13,7 @@ import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
 import { BusyButton } from "@/components/keyward/busy-button"
 import { formatDate } from "@/components/keyward/format"
 import { FADE_IN } from "@/components/keyward/loading"
+import { rowDetailClass } from "@/components/keyward/login-label"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { Button } from "@/components/ui/button"
@@ -235,7 +236,7 @@ function CrossVaultSection({
                       key={`${entry.vault.id}:${entry.login.id}`}
                       type="button"
                       onClick={() => onOpen(entry.vault, entry.login)}
-                      className="flex items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-xs transition-colors hover:bg-muted/70"
+                      className="group/row flex items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-xs transition-colors hover:bg-muted/70"
                     >
                       <BrandIcon
                         kind={entry.vault.kind}
@@ -244,11 +245,18 @@ function CrossVaultSection({
                       <span className="min-w-0 truncate font-medium">
                         {entry.login.title}
                       </span>
-                      <span className="min-w-0 shrink truncate text-muted-foreground">
+                      <span
+                        className={cn(
+                          "min-w-0 shrink truncate",
+                          rowDetailClass,
+                        )}
+                      >
                         {vaultLabel(entry.vault)}
                       </span>
                       {timestamp !== undefined && (
-                        <span className="ml-auto shrink-0 text-muted-foreground">
+                        <span
+                          className={cn("ml-auto shrink-0", rowDetailClass)}
+                        >
                           {formatDate(timestamp)}
                         </span>
                       )}

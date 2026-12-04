@@ -10,7 +10,7 @@ import {
 import { type ReactNode, useEffect, useId, useRef } from "react"
 import type { FieldKind } from "@/background/api"
 import { FADE_IN } from "@/components/keyward/loading"
-import { LoginLabel } from "@/components/keyward/login-label"
+import { LoginLabel, rowDetailClass } from "@/components/keyward/login-label"
 import { Button } from "@/components/ui/button"
 import {
   InputGroup,
@@ -295,7 +295,9 @@ export function PasswordSuggestionRow({
               {t("overlay.menu.suggest")}
             </span>
             {!compact && (
-              <span className="truncate font-mono text-xs text-muted-foreground">
+              <span
+                className={cn("truncate font-mono text-xs", rowDetailClass)}
+              >
                 {suggestion}
               </span>
             )}
