@@ -79,16 +79,32 @@ export class FillHandlers {
     return !isOccluded(field, this.isOwnNode)
   }
 
-  fill(message: Message<"fill">): void {
-    // The background checked the login against this origin; the frame may have navigated since.
-    if (isSandboxedFrame() || location.origin !== message.origin) return
-    const anchor = resolveAnchor([
+  /** The field whose form a login goes into now. */
+  private loginAnchor(): HTMLInputElement | null {
+    return resolveAnchor([
       [this.menu.openFor],
       [focusedInput(), (field) => this.fields.isLogin(field)],
       [this.lastMenuField(), (field) => field.isConnected],
       [this.fields.login.find(isPasswordField)],
       [this.fields.login[0]],
     ])
+  }
+
+  /**
+   * Whether a `fill` would find a password field now. The background asks before it reads a
+   * password the user must confirm, which a form with only a username field has no use for. A
+   * field something covers counts: the menu, open while this is asked, may be what covers it.
+   */
+  fillsPassword(): boolean {
+    if (isSandboxedFrame()) return false
+    const anchor = this.loginAnchor()
+    return anchor !== null && fillTargets(anchor).password !== null
+  }
+
+  fill(message: Message<"fill">): void {
+    // The background checked the login against this origin; the frame may have navigated since.
+    if (isSandboxedFrame() || location.origin !== message.origin) return
+    const anchor = this.loginAnchor()
     this.menu.close()
     if (!anchor) return
     const { username, password } = fillTargets(anchor)

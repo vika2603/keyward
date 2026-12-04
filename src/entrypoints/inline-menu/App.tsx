@@ -167,8 +167,12 @@ export function App() {
   const isEmpty =
     !typed && !activeFilter && !shownVaults.length && !notice && !suggestion
   const noFilterMatches = Boolean(activeFilter) && !shownVaults.length
+  // Passwords asks for Touch ID to read a password; none is read for a form without a password
+  // field.
   const waitsForTouchId =
-    busy !== null && vaultOfLogin(shownVaults, busy)?.kind === "apple"
+    busy !== null &&
+    state?.fillsPassword !== false &&
+    vaultOfLogin(shownVaults, busy)?.kind === "apple"
   const listing = state !== null && !pendingInsecure
 
   return (

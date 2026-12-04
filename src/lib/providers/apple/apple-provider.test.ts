@@ -437,3 +437,31 @@ describe("AppleProvider.credential", () => {
     })
   })
 })
+
+describe("AppleProvider.username", () => {
+  it("gives the user name of a login listed for the page without reading its password", async () => {
+    const { apple } = providerListing(() => listing(["alice", "github.com"]))
+    const readPassword = vi.spyOn(apple.api, "readPassword")
+    const page = new URL("https://github.com/login")
+    const [login] = await apple.logins("apple", page)
+    if (!login) throw new Error("Expected a test login")
+
+    expect(await apple.username("apple", login.id, page)).toBe("alice")
+    expect(readPassword).not.toHaveBeenCalled()
+  })
+
+  it("refuses a login the page's listing lacks", async () => {
+    const { apple } = providerListing((host) =>
+      host === "github.com" ? listing(["alice", "github.com"]) : listing(),
+    )
+    const [login] = await apple.logins(
+      "apple",
+      new URL("https://github.com/login"),
+    )
+    if (!login) throw new Error("Expected a test login")
+
+    await expect(
+      apple.username("apple", login.id, new URL("https://attacker.net/")),
+    ).rejects.toMatchObject({ code: "notFound" })
+  })
+})

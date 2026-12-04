@@ -344,6 +344,56 @@ describe("filling a login", () => {
   })
 })
 
+describe("telling whether a login's password would be filled", () => {
+  const USERNAME_STEP = `
+    <form>
+      <input type="email" name="identifier" autocomplete="username">
+      <button>Next</button>
+    </form>`
+
+  it("says so for a form with a password field", async () => {
+    document.body.innerHTML = SIGN_IN
+    const page = await startContentScript()
+    ctx = page.ctx
+    await openMenuOn(input("[name=username]"))
+
+    expect(await page.send({ type: "fillsPassword" })).toBe(true)
+    expect(menuIsOpen()).toBe(true)
+  })
+
+  it("says not for the username step of a two-step sign-in", async () => {
+    document.body.innerHTML = USERNAME_STEP
+    const page = await startContentScript()
+    ctx = page.ctx
+    await openMenuOn(input("[name=identifier]"))
+
+    expect(await page.send({ type: "fillsPassword" })).toBe(false)
+  })
+
+  it("says not while the step's password field is still hidden", async () => {
+    document.body.innerHTML = `
+      <form>
+        <input type="email" name="identifier" autocomplete="username">
+        <input type="password" name="password" style="display: none">
+        <button>Next</button>
+      </form>`
+    const page = await startContentScript()
+    ctx = page.ctx
+    await openMenuOn(input("[name=identifier]"))
+
+    expect(await page.send({ type: "fillsPassword" })).toBe(false)
+  })
+
+  it("answers for the form the menu is open on, not for another with a password field", async () => {
+    document.body.innerHTML = USERNAME_STEP + SIGN_IN
+    const page = await startContentScript()
+    ctx = page.ctx
+    await openMenuOn(input("[name=identifier]"))
+
+    expect(await page.send({ type: "fillsPassword" })).toBe(false)
+  })
+})
+
 describe("opening the menu while an earlier opening waits for the background", () => {
   /** Moves the focus to a field as the user does, which opens its menu. */
   function moveFocusTo(field: HTMLInputElement): void {

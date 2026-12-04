@@ -648,6 +648,11 @@ export type BackgroundApi = {
       host: string
       kind: FieldKind
       vaults: VaultView[]
+      /**
+       * False when the menu's form has no field for a password, so filling a login reads none;
+       * left out otherwise.
+       */
+      fillsPassword?: boolean
       /** A generated password offered for a field that takes a new one. */
       suggestion?: string
       /** Whether the page waits for a passkey sign-in, which the menu offers. */
@@ -811,6 +816,11 @@ export type ContentMessage =
       fields: FillField[]
       autoSubmit: boolean
     }
+  /**
+   * Whether a `fill` sent now would have a password field to fill, answered with a boolean. The
+   * form of the first step of a two-step sign-in has none.
+   */
+  | { type: "fillsPassword" }
   | { type: "fillCode"; origin: string; code: string }
   /** A generated password for the new-password fields of the menu's form. */
   | { type: "fillNew"; origin: string; password: string }

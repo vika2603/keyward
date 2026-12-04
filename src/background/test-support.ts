@@ -131,6 +131,11 @@ export interface FakeVault {
     password: string,
   ) => ExistingLogin | null
   credential?: Credential
+  /**
+   * The user name the vault gives for any login without asking the user, as Passwords does; a
+   * vault without it gives a user name only with the password.
+   */
+  username?: string
   /** What the vault tells about any login; it tells nothing when left out. */
   details?: LoginDetails
   /** Logins listed for any page while the vault is ready. */
@@ -152,8 +157,17 @@ export function fakeProviders(vaults: FakeVault[]) {
     save: vi.fn(),
     update: vi.fn(),
     credential: vi.fn(),
+    username: vi.fn(),
     oneTimeCode: vi.fn(),
     setUpCode: vi.fn(),
+  }
+  const usernameOf = (vault: FakeVault): VaultProvider["username"] => {
+    const { username } = vault
+    if (username === undefined) return undefined
+    return async (...args) => {
+      calls.username(...args)
+      return username
+    }
   }
   const providerFor = (vault: FakeVault): VaultProvider => ({
     kind: vault.info.kind,
@@ -166,6 +180,7 @@ export function fakeProviders(vaults: FakeVault[]) {
       if (!vault.credential) throw new Error("no credential")
       return vault.credential
     },
+    username: usernameOf(vault),
     details: async () => {
       if (!vault.details) throw new Error("no details")
       return vault.details

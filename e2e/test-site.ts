@@ -228,6 +228,35 @@ const SIGN_IN_HTML = `<!doctype html>
   </body>
 </html>`
 
+/**
+ * A sign-in that asks for the user name first. Its password field is in the form from the start,
+ * hidden until the next step, as on sites that keep both steps on one page.
+ */
+const TWO_STEP_HTML = `<!doctype html>
+<html>
+  <head><meta charset="utf-8"><title>Keyward E2E Two-Step Sign In</title></head>
+  <body>
+    <form id="two-step-form">
+      <div id="two-step-user-step">
+        <label for="two-step-user">Email</label>
+        <input id="two-step-user" name="identifier" type="email" autocomplete="username" />
+      </div>
+      <div id="two-step-pass-step" hidden>
+        <label for="two-step-pass">Password</label>
+        <input id="two-step-pass" name="password" type="password" autocomplete="current-password" />
+      </div>
+      <button id="two-step-next" type="submit">Next</button>
+    </form>
+    <script>
+      document.getElementById("two-step-form").addEventListener("submit", (event) => {
+        event.preventDefault()
+        document.getElementById("two-step-user-step").hidden = true
+        document.getElementById("two-step-pass-step").hidden = false
+      })
+    </script>
+  </body>
+</html>`
+
 /** The sign-in form in a frame from 127.0.0.1, another site than the page's localhost. */
 const FRAMED_SIGN_IN_HTML = `<!doctype html>
 <html>
@@ -243,6 +272,7 @@ const FRAMED_SIGN_IN_HTML = `<!doctype html>
 const PAGES: Record<string, string> = {
   "/login": LOGIN_HTML,
   "/sign-in": SIGN_IN_HTML,
+  "/two-step": TWO_STEP_HTML,
   "/framed-sign-in": FRAMED_SIGN_IN_HTML,
   "/signup": SIGNUP_HTML,
   "/change-password": CHANGE_PASSWORD_HTML,

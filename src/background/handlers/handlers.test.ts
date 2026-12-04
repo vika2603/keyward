@@ -404,6 +404,34 @@ describe("request checks", () => {
     expect(regen.suggestion).not.toBe(state.suggestion)
   })
 
+  it("tells the menu when its form has no field for a password", async () => {
+    setFrame(TAB, 0, "https://accounts.example.com/login")
+    const contentScript = {
+      kind: "contentScript",
+      tab: { id: TAB },
+      frameId: 0,
+    } as Sender
+    const { token } = (await request(
+      "content.openMenu",
+      { kind: "login" },
+      contentScript,
+    )) as { token: string }
+
+    pageModule.sendToFrame.mockResolvedValueOnce(false)
+    expect(await request("menu.state", { token }, menuFrame)).toMatchObject({
+      fillsPassword: false,
+    })
+    expect(pageModule.sendToFrame).toHaveBeenLastCalledWith(TAB, 0, {
+      type: "fillsPassword",
+    })
+
+    // A frame that does not say, as an earlier version's content script, leaves it open.
+    pageModule.sendToFrame.mockResolvedValueOnce(null)
+    expect(
+      await request("menu.state", { token }, menuFrame),
+    ).not.toHaveProperty("fillsPassword")
+  })
+
   it("refuses a menu height that is not a number", async () => {
     await menuSessions.set({
       tabId: TAB,

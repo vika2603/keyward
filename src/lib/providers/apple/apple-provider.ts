@@ -157,6 +157,20 @@ export class AppleProvider implements VaultProvider {
   }
 
   /**
+   * The user name and site an ID names, once the helper lists that login for the page. Its own
+   * listing for the page, and for its equivalent sites, decides which logins belong to it.
+   */
+  private async loginForPage(
+    id: string,
+    page: URL | null,
+  ): Promise<{ username: string; site: string }> {
+    const { username, site } = siteLoginOf(id)
+    if (!(await this.listedLogin(page?.hostname ?? site, username, site)))
+      throw new VaultError("The login does not match this page", "notFound")
+    return { username, site }
+  }
+
+  /**
    * Reads one password; macOS asks for Touch ID first. A login with none, such as one that keeps
    * only a user name or a passkey, gives an empty password.
    */
@@ -165,13 +179,14 @@ export class AppleProvider implements VaultProvider {
     id: string,
     page: URL | null,
   ): Promise<Credential> {
-    const { username, site } = siteLoginOf(id)
-    // The helper's own listing for the page, and for its equivalent sites, decides which logins
-    // belong to it.
-    if (!(await this.listedLogin(page?.hostname ?? site, username, site)))
-      throw new VaultError("The login does not match this page", "notFound")
+    const { username, site } = await this.loginForPage(id, page)
     const password = await this.api.readPassword(site, username)
     return { username, password: password ?? "" }
+  }
+
+  /** The user name is part of the listing, which macOS gives without Touch ID. */
+  async username(_vaultId: string, id: string, page: URL): Promise<string> {
+    return (await this.loginForPage(id, page)).username
   }
 
   async details(

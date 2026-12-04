@@ -81,10 +81,16 @@ export function menuHandlers(
               passkeys = found.passkeys
             }
           }
+          const fillsPassword = await sendToFrame<boolean | null>(
+            session.tabId,
+            session.frameId,
+            { type: "fillsPassword" },
+          ).catch(() => null)
           return {
             host: page.hostname,
             kind,
             vaults: markRecent(await providers.loginsForPage(page), recent),
+            ...(fillsPassword === false ? { fillsPassword } : {}),
             ...(suggestion ? { suggestion } : {}),
             ...(session.passkey ? { passkey: true } : {}),
             ...(passkeys.length ? { passkeys } : {}),

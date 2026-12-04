@@ -2,7 +2,11 @@ import { storage } from "wxt/utils/storage"
 import { generatePassword } from "@/lib/generator"
 import { resolveLanguage } from "@/lib/i18n/language"
 import { fieldRulesFrom, passwordLimitsFor } from "@/lib/password-rules"
-import { VaultError } from "@/lib/providers/types"
+import {
+  type Credential,
+  VaultError,
+  type VaultProvider,
+} from "@/lib/providers/types"
 import { serialQueue } from "@/lib/serial-queue"
 import {
   getSettings,
@@ -154,6 +158,33 @@ async function sendToChecked<T>(
 }
 
 /**
+ * The login as it goes into the document. A provider that asks the user before it gives a password
+ * gives the user name alone where the document would fill no password, as on the first step of a
+ * two-step sign-in. A content script that does not answer, as an earlier version's does not, has
+ * the password read.
+ */
+async function credentialToFill(
+  provider: VaultProvider,
+  tabId: number,
+  target: FrameDocument,
+  vaultId: string,
+  loginId: string,
+): Promise<Credential> {
+  if (provider.username) {
+    const fillsPassword = await sendToDocument<boolean | null>(
+      tabId,
+      target.documentId,
+      { type: "fillsPassword" },
+    ).catch(() => null)
+    if (fillsPassword === false) {
+      const username = await provider.username(vaultId, loginId, target.page)
+      return { username, password: "" }
+    }
+  }
+  return provider.credential(vaultId, loginId, target.page)
+}
+
+/**
  * Sends a login to one frame. The vault must serve the frame's site and the provider checks that
  * the login matches the frame's URL; the login goes only to the document checked here, and its
  * content script fills only if its origin is still the one checked.
@@ -173,9 +204,13 @@ export async function fillLogin(
     vaultId,
   )
   const { page } = target
-  const credential = await providers
-    .providerOf(vaultId)
-    .credential(vaultId, loginId, page)
+  const credential = await credentialToFill(
+    providers.providerOf(vaultId),
+    tabId,
+    target,
+    vaultId,
+    loginId,
+  )
   if (
     page.protocol === "http:" &&
     credential.hasHttpsUri &&

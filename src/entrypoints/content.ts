@@ -226,6 +226,8 @@ export default defineContentScript({
         case "fill":
           fills.fill(message)
           return
+        case "fillsPassword":
+          return fills.fillsPassword()
         case "fillCode":
           fills.fillCode(message)
           return

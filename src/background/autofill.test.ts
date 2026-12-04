@@ -123,6 +123,73 @@ describe("fillLogin", () => {
     ).rejects.toThrow("no listener")
   })
 
+  it("reads no password for a form without a password field from a vault that asks the user for one", async () => {
+    const { providers, calls } = fakeProviders([
+      { info: appleVault, credential, username: "someone" },
+    ])
+    pageModule.sendToDocument.mockResolvedValueOnce(false)
+    await fillLogin(providers, TAB, 0, appleVault.id, "item-1")
+    expect(pageModule.sendToDocument).toHaveBeenNthCalledWith(
+      1,
+      ...TOP_DOCUMENT,
+      { type: "fillsPassword" },
+    )
+    expect(calls.username).toHaveBeenCalledWith(
+      appleVault.id,
+      "item-1",
+      new URL("https://accounts.example.com/login"),
+    )
+    expect(calls.credential).not.toHaveBeenCalled()
+    expect(pageModule.sendToDocument).toHaveBeenLastCalledWith(
+      ...TOP_DOCUMENT,
+      expect.objectContaining({
+        type: "fill",
+        username: "someone",
+        password: "",
+      }),
+    )
+    // The password step that follows offers this login first.
+    expect(await recallUsername(TAB, "example.com")).toBe("someone")
+  })
+
+  it.each([
+    ["has a password field", true],
+    ["does not say, as an earlier version's content script", null],
+  ])(
+    "reads the password from such a vault for a form that %s",
+    async (_form, answer) => {
+      const { providers, calls } = fakeProviders([
+        { info: appleVault, credential, username: "someone" },
+      ])
+      pageModule.sendToDocument.mockResolvedValueOnce(answer)
+      await fillLogin(providers, TAB, 0, appleVault.id, "item-1")
+      expect(calls.username).not.toHaveBeenCalled()
+      expect(pageModule.sendToDocument).toHaveBeenLastCalledWith(
+        ...TOP_DOCUMENT,
+        expect.objectContaining({ type: "fill", ...credential }),
+      )
+    },
+  )
+
+  it("reads the password from such a vault when the frame cannot be asked", async () => {
+    const { providers, calls } = fakeProviders([
+      { info: appleVault, credential, username: "someone" },
+    ])
+    pageModule.sendToDocument.mockRejectedValueOnce(new Error("no listener"))
+    await fillLogin(providers, TAB, 0, appleVault.id, "item-1")
+    expect(calls.credential).toHaveBeenCalledOnce()
+    expect(calls.username).not.toHaveBeenCalled()
+  })
+
+  it("does not ask the frame for a vault that gives its password without asking the user", async () => {
+    const { providers } = fakeProviders([{ info: accountVault, credential }])
+    await fillLogin(providers, TAB, 0, accountVault.id, "item-1")
+    expect(pageModule.sendToDocument).not.toHaveBeenCalledWith(
+      ...TOP_DOCUMENT,
+      { type: "fillsPassword" },
+    )
+  })
+
   it("refuses a vault that does not serve the site", async () => {
     const { providers } = fakeProviders([{ info: accountVault, credential }])
     await expect(

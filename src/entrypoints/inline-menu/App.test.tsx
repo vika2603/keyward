@@ -163,4 +163,35 @@ describe("inline menu", () => {
       ]),
     )
   })
+
+  describe("while a Passwords login is filled", () => {
+    const passwords: VaultView = {
+      id: "apple",
+      kind: "apple",
+      label: "Passwords",
+      status: "ready",
+      logins: [{ id: "cuiko", username: "cuiko", title: "nas.example" }],
+    }
+    const TOUCH_ID_HINT = "Confirm with Touch ID or your Mac password."
+
+    /** Shows the menu and picks the login, whose fill then waits for the background. */
+    async function pickLogin(state: Partial<MenuState>): Promise<void> {
+      showMenu({ vaults: [passwords], ...state })
+      const row = await screen.findByRole("menuitem")
+      overlay.answer = (type) =>
+        type === "menu.fill" ? new Promise(() => {}) : null
+      fireEvent.click(row)
+      await waitFor(() => expect(requested("menu.fill")).toHaveLength(1))
+    }
+
+    it("says to confirm with Touch ID, which the password is read with", async () => {
+      await pickLogin({})
+      expect(await screen.findByText(TOUCH_ID_HINT)).toBeTruthy()
+    })
+
+    it("says nothing of Touch ID for a form without a password field", async () => {
+      await pickLogin({ fillsPassword: false })
+      expect(screen.queryByText(TOUCH_ID_HINT)).toBeNull()
+    })
+  })
 })

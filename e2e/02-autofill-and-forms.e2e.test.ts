@@ -1,4 +1,6 @@
+import type { Page } from "playwright-core"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { CONTENT_MESSAGE } from "@/background/api"
 import {
   type ExtensionHarness,
   launchExtension,
@@ -214,6 +216,94 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       })
       .toBe(true)
     expect(await filterInput.boundingBox()).toEqual(filterBefore)
+    await page.close()
+  })
+
+  /**
+   * What the page's content script answers the background, which asks before it reads a password
+   * the user must confirm, on whether a fill would find a password field.
+   */
+  function fillsPassword(page: Page): Promise<unknown> {
+    return extension.serviceWorker.evaluate(
+      async ({ url, message }) => {
+        const { tabs } = (
+          globalThis as unknown as {
+            chrome: {
+              tabs: {
+                query(filter: object): Promise<{ id?: number; url?: string }[]>
+                sendMessage(
+                  tabId: number,
+                  message: object,
+                  target: { frameId: number },
+                ): Promise<unknown>
+              }
+            }
+          }
+        ).chrome
+        const tab = (await tabs.query({})).find((each) => each.url === url)
+        if (tab?.id === undefined) throw new Error(`No tab shows ${url}`)
+        return tabs.sendMessage(tab.id, message, { frameId: 0 })
+      },
+      {
+        url: page.url(),
+        message: { [CONTENT_MESSAGE]: 1, type: "fillsPassword" },
+      },
+    )
+  }
+
+  it("finds no password field on the user name step of a two-step sign-in, and fills each step", async () => {
+    bitwarden.reset({
+      ciphers: [
+        {
+          Id: "two-step-login",
+          Type: 1,
+          Edit: true,
+          Reprompt: 0,
+          Name: bitwarden.encrypt("Two Step"),
+          Login: {
+            Username: bitwarden.encrypt("two-step@example.test"),
+            Password: bitwarden.encrypt("TwoStep!Pass#2026"),
+            Uris: [{ Uri: bitwarden.encrypt(site.origin), Match: null }],
+          },
+        },
+      ],
+    })
+    await extension.seedBitwarden({ server: bitwarden })
+    const page = await extension.context.newPage()
+    const row = page
+      .frameLocator(
+        `iframe[src*="chrome-extension://${extension.extensionId}/inline-menu.html"]`,
+      )
+      .getByRole("menuitem")
+      .filter({ hasText: "two-step@example.test" })
+
+    // A form with both fields has a password field to fill while the menu is open on it.
+    await page.goto(`${site.origin}/sign-in`, { waitUntil: "networkidle" })
+    await page.locator("#sign-in-user").click()
+    await row.waitFor({ state: "visible", timeout: 10_000 })
+    expect(await fillsPassword(page)).toBe(true)
+
+    await page.goto(`${site.origin}/two-step`, { waitUntil: "networkidle" })
+    await page.locator("#two-step-user").click()
+    await row.waitFor({ state: "visible", timeout: 10_000 })
+    expect(await fillsPassword(page)).toBe(false)
+    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
+    await row.click()
+    await expect
+      .poll(() => page.locator("#two-step-user").inputValue())
+      .toBe("two-step@example.test")
+    expect(await page.locator("#two-step-pass").inputValue()).toBe("")
+
+    await page.locator("#two-step-next").click()
+    await page.locator("#two-step-pass").click()
+    await row.waitFor({ state: "visible", timeout: 10_000 })
+    expect(await fillsPassword(page)).toBe(true)
+    expect(await row.textContent()).toContain("Just used")
+    await page.waitForTimeout(OVERLAY_SETTLE_WAIT_MS)
+    await row.click()
+    await expect
+      .poll(() => page.locator("#two-step-pass").inputValue())
+      .toBe("TwoStep!Pass#2026")
     await page.close()
   })
 
