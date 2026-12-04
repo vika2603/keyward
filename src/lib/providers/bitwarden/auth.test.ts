@@ -2,9 +2,11 @@ import { describe, expect, it, vi } from "vitest"
 import { ApiError, type BitwardenApi } from "./api"
 import {
   completeSecondStep,
+  emailOf,
   type PendingLogin,
   securityKeyChallenge,
   signIn,
+  userIdOf,
 } from "./auth"
 import { KdfType, type VaultCrypto } from "./crypto"
 
@@ -152,5 +154,29 @@ describe("completeSecondStep", () => {
         "{}",
       ),
     ).rejects.toMatchObject({ code: "bitwarden.auth" })
+  })
+})
+
+describe("access token claims", () => {
+  const tokenWith = (claims: unknown) =>
+    `header.${new TextEncoder().encode(JSON.stringify(claims)).toBase64({ alphabet: "base64url" })}.signature`
+
+  it("reads the user ID and email address", () => {
+    const token = tokenWith({ sub: "user-1", email: "someone@example.com" })
+    expect(userIdOf(token)).toBe("user-1")
+    expect(emailOf(token)).toBe("someone@example.com")
+  })
+
+  it("reports a token it cannot read as a sign-in that did not finish", () => {
+    for (const token of [
+      "no-payload",
+      "header.%%%.signature",
+      tokenWith(["not", "claims"]),
+      tokenWith({ email: "someone@example.com" }),
+    ]) {
+      expect(() => userIdOf(token)).toThrow(
+        expect.objectContaining({ code: "bitwarden.signInFailed" }),
+      )
+    }
   })
 })

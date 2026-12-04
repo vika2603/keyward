@@ -154,6 +154,18 @@ describe("passkeyRequestOf", () => {
       passkeyRequestOf(options("github.com"), "https://vault.example.com"),
     ).toThrow("another site")
   })
+
+  it("reports a challenge it cannot use as a sign-in that did not finish", () => {
+    const webVault = "https://vault.example.com"
+    for (const challenge of [
+      { rpId: "vault.example.com" },
+      options("github.com"),
+    ]) {
+      expect(() => passkeyRequestOf(challenge, webVault)).toThrow(
+        expect.objectContaining({ code: "bitwarden.signInFailed" }),
+      )
+    }
+  })
 })
 
 describe("masterPasswordUnlockOf", () => {

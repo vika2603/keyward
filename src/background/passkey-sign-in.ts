@@ -17,6 +17,10 @@ function signInCancelled(): VaultError {
   return new VaultError("The passkey request was cancelled", "cancelled")
 }
 
+function signInFailed(message: string): VaultError {
+  return new VaultError(message, "bitwarden.signInFailed")
+}
+
 /** Resolves once the tab has loaded; rejects as cancelled when the user closes it first. */
 function tabLoaded(tabId: number): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -61,7 +65,7 @@ async function passkeyFromVaultWindow(
   })
   const tabId = vaultWindow?.tabs?.[0]?.id
   try {
-    if (tabId === undefined) throw new Error("The vault window has no tab")
+    if (tabId === undefined) throw signInFailed("The vault window has no tab")
     await tabLoaded(tabId)
     const [injection] = await browser.scripting
       .executeScript({
@@ -78,7 +82,7 @@ async function passkeyFromVaultWindow(
         throw tabOpen ? error : signInCancelled()
       })
     const outcome = injection?.result
-    if (!outcome) throw new Error("The vault page gave no passkey")
+    if (!outcome) throw signInFailed("The vault page gave no passkey")
     return outcome
   } finally {
     if (vaultWindow?.id !== undefined)
@@ -105,7 +109,7 @@ export async function signInWithPasskey(
     expectedOrigin: new URL(webVault).origin,
   })
   if (outcome.kind === "cancelled") throw signInCancelled()
-  if (outcome.kind === "failed") throw new Error(outcome.message)
+  if (outcome.kind === "failed") throw signInFailed(outcome.message)
   return bitwarden.signInWithPasskey(server, endpoints, {
     token,
     assertion: passkeyAssertion(outcome.assertion),
@@ -126,7 +130,7 @@ export async function signInWithSecurityKey(
     expectedOrigin: new URL(webVault).origin,
   })
   if (outcome.kind === "cancelled") throw signInCancelled()
-  if (outcome.kind === "failed") throw new Error(outcome.message)
+  if (outcome.kind === "failed") throw signInFailed(outcome.message)
   return bitwarden.submitSecondStep(
     "securityKey",
     securityKeyTokenOf(passkeyAssertion(outcome.assertion), outcome.appidUsed),

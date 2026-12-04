@@ -65,6 +65,7 @@ const MESSAGES: Record<MessagedCode, MessageKey> = {
   "bitwarden.passkeyNoEncryption": "error.bitwarden.passkeyNoEncryption",
   "bitwarden.securityKeyRejected": "error.bitwarden.securityKeyRejected",
   "bitwarden.noMasterPassword": "error.bitwarden.noMasterPassword",
+  "bitwarden.signInFailed": "error.bitwarden.signInFailed",
 }
 
 function isMessagedCode(code: string): code is MessagedCode {

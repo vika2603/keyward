@@ -61,6 +61,7 @@ export const en = {
     "The server did not accept the passkey or security key.",
   "error.bitwarden.passkeyNoEncryption": "This passkey can't unlock the vault.",
   "error.bitwarden.noMasterPassword": "This account has no master password.",
+  "error.bitwarden.signInFailed": "The sign-in didn't finish.",
   "error.bitwarden.api": "The server returned an error: {message}",
   "error.other": "Something went wrong: {message}",
   "pairing.wrongCodeRestarted":
@@ -145,6 +146,7 @@ export const zhCN: Record<keyof typeof en, string> = {
     "服务器没有接受这个通行密钥或安全密钥。",
   "error.bitwarden.passkeyNoEncryption": "这个通行密钥不能解锁密码库。",
   "error.bitwarden.noMasterPassword": "这个账号没有主密码。",
+  "error.bitwarden.signInFailed": "登录没有完成。",
   "error.bitwarden.api": "服务器返回错误：{message}",
   "error.other": "出错了：{message}",
   "pairing.wrongCodeRestarted": "验证码不正确，Mac 上已显示新的验证码。",

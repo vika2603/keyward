@@ -55,4 +55,5 @@ export type ErrorCode =
       | "passkeyRejected"
       | "passkeyNoEncryption"
       | "securityKeyRejected"
-      | "noMasterPassword"}`
+      | "noMasterPassword"
+      | "signInFailed"}`

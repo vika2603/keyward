@@ -1,3 +1,4 @@
+import { isRecord } from "@/lib/guards"
 import { VaultError } from "../types"
 import {
   ApiError,
@@ -106,7 +107,11 @@ async function signedInWithPassword(
     token,
     login.email,
   )?.wrappedUserKey
-  if (!wrappedUserKey) throw new Error("The server sent no account key")
+  if (!wrappedUserKey)
+    throw new VaultError(
+      "The server sent no account key",
+      "bitwarden.noMasterPassword",
+    )
   return {
     email: login.email,
     token,
@@ -280,30 +285,43 @@ export function masterPasswordUnlockOf(
   }
 }
 
+function malformedToken(detail: string, cause?: unknown): VaultError {
+  return new VaultError(
+    `Malformed access token: ${detail}`,
+    "bitwarden.signInFailed",
+    {
+      cause,
+    },
+  )
+}
+
 function accessTokenClaims(accessToken: string): Record<string, unknown> {
   const payload = accessToken.split(".")[1]
-  if (!payload) throw new Error("Malformed access token")
-  const claims: unknown = JSON.parse(
-    new TextDecoder().decode(
-      Uint8Array.fromBase64(payload, { alphabet: "base64url" }),
-    ),
-  )
-  if (!claims || typeof claims !== "object")
-    throw new Error("Malformed access token")
-  return claims as Record<string, unknown>
+  if (!payload) throw malformedToken("no payload")
+  let claims: unknown
+  try {
+    claims = JSON.parse(
+      new TextDecoder().decode(
+        Uint8Array.fromBase64(payload, { alphabet: "base64url" }),
+      ),
+    )
+  } catch (error) {
+    throw malformedToken("unreadable payload", error)
+  }
+  if (!isRecord(claims)) throw malformedToken("no claims")
+  return claims
 }
 
 /** The user ID is the `sub` claim of the access token. */
 export function userIdOf(accessToken: string): string {
   const userId = accessTokenClaims(accessToken).sub
-  if (typeof userId !== "string") throw new Error("Access token has no user ID")
+  if (typeof userId !== "string") throw malformedToken("no user ID")
   return userId
 }
 
 /** The account's email address, from the `email` claim of the access token. */
 export function emailOf(accessToken: string): string {
   const email = accessTokenClaims(accessToken).email
-  if (typeof email !== "string")
-    throw new Error("Access token has no email address")
+  if (typeof email !== "string") throw malformedToken("no email address")
   return email
 }

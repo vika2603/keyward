@@ -58,9 +58,15 @@ export function passkeyRequestOf(
   const timeout = valueAt(options, "timeout")
   const userVerification = valueAt(options, "userVerification")
   if (typeof challenge !== "string" || typeof rpId !== "string")
-    throw new Error("The server sent an incomplete passkey challenge")
+    throw new VaultError(
+      "The server sent an incomplete passkey challenge",
+      "bitwarden.signInFailed",
+    )
   if (!isValidRpId(rpId, webVault))
-    throw new Error(`The server asked for a passkey of another site: ${rpId}`)
+    throw new VaultError(
+      `The server asked for a passkey of another site: ${rpId}`,
+      "bitwarden.signInFailed",
+    )
   return {
     challenge,
     rpId,
@@ -111,7 +117,10 @@ export async function userKeyFromPrf(
     typeof encryptedPrivateKey !== "string" ||
     typeof encryptedUserKey !== "string"
   )
-    throw new Error("The server sent incomplete passkey keys")
+    throw new VaultError(
+      "The server sent incomplete passkey keys",
+      "bitwarden.passkeyNoEncryption",
+    )
   const privateKey = vaultCrypto.unwrapPrivateKey(
     encryptedPrivateKey,
     await stretchKey(prfOutput),
