@@ -349,6 +349,9 @@ export class VaultCache {
     accountId: string,
     opened: EncryptedVault,
   ): Promise<Vault> {
+    const cached = this.decrypted.get(accountId)
+    if (cached?.version === opened.stored.version)
+      return Promise.resolve(cached)
     const running = this.decrypting.get(accountId)
     if (running?.version === opened.stored.version) return running.vault
     const vault = this.decryptAll(accountId, opened).finally(() => {

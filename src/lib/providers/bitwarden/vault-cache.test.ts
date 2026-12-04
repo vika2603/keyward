@@ -293,7 +293,8 @@ describe("VaultCache after a change of one item", () => {
 })
 
 describe("VaultCache answering a page with no decrypted vault in memory", () => {
-  it("decrypts addresses first and the rest of the vault once after answering", async () => {
+  /** Twenty logins, each for a site of its own, and how many strings the whole vault decrypts. */
+  async function seedSites() {
     const sites = Array.from({ length: 20 }, (_, index) =>
       loginCipher(
         `login-${index}`,
@@ -310,7 +311,11 @@ describe("VaultCache answering a page with no decrypted vault in memory", () => 
     itemServer(sites)
     const warm = countingCrypto()
     await new BitwardenProvider(async () => warm.vaultCrypto).allItems(vaultId)
-    const decryptedForVault = warm.decrypted()
+    return { sites, vaultId, decryptedForVault: warm.decrypted() }
+  }
+
+  it("decrypts addresses first and the rest of the vault once after answering", async () => {
+    const { sites, vaultId, decryptedForVault } = await seedSites()
     const decryptedPerLogin = decryptedForVault / sites.length
     const cold = countingCrypto()
     const provider = new BitwardenProvider(async () => cold.vaultCrypto)
@@ -330,5 +335,24 @@ describe("VaultCache answering a page with no decrypted vault in memory", () => 
     })
     await provider.allItems(vaultId)
     expect(cold.decrypted()).toBe(decryptedForAnswer + decryptedForVault)
+  })
+
+  it("decrypts the rest of the vault once when two pages ask at the same time", async () => {
+    const { vaultId, decryptedForVault } = await seedSites()
+    const cold = countingCrypto()
+    const provider = new BitwardenProvider(async () => cold.vaultCrypto)
+
+    await Promise.all(
+      ["https://site-3.test/", "https://site-7.test/"].map((page) =>
+        provider.logins(vaultId, new URL(page), { passive: true }),
+      ),
+    )
+
+    const decryptedForAnswers = cold.decrypted()
+    await vi.waitFor(() => {
+      expect(cold.decrypted()).toBe(decryptedForAnswers + decryptedForVault)
+    })
+    await provider.allItems(vaultId)
+    expect(cold.decrypted()).toBe(decryptedForAnswers + decryptedForVault)
   })
 })
