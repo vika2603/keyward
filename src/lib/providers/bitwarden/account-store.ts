@@ -1,6 +1,7 @@
 import { serialQueue } from "@/lib/serial-queue"
 import type { KdfConfig } from "./crypto"
 import type { CustomEndpoints } from "./server"
+import { loadPayload, removePayload, savePayload } from "./sync-payloads"
 
 /**
  * A signed-in account. Persisted in storage.local, which is not encrypted, so it holds nothing
@@ -38,7 +39,10 @@ export interface AccountSession {
 export const ACCOUNTS_KEY = "bitwarden.accounts"
 const DEVICE_KEY = "bitwarden.deviceId"
 const sessionKey = (accountId: string) => `bitwarden.session.${accountId}`
-const syncKey = (accountId: string) => `bitwarden.sync.${accountId}`
+/** Where earlier versions kept the synced data, and where a stored sync is still taken from. */
+const legacySyncKey = (accountId: string) => `bitwarden.sync.${accountId}`
+/** Which copy of the synced data is current and the server revision it holds; the data is in IndexedDB. */
+const syncStateKey = (accountId: string) => `bitwarden.syncState.${accountId}`
 /** When the account last synced, apart from the synced data, so it can be read without the data. */
 const syncedAtKey = (accountId: string) => `bitwarden.syncedAt.${accountId}`
 const activityKey = (accountId: string) => `bitwarden.activity.${accountId}`
@@ -94,11 +98,8 @@ export async function removeAccount(accountId: string): Promise<void> {
       sessionKey(accountId),
       activityKey(accountId),
     ]),
-    browser.storage.local.remove([
-      syncKey(accountId),
-      syncedAtKey(accountId),
-      secretsKey(accountId),
-    ]),
+    browser.storage.local.remove(secretsKey(accountId)),
+    removeSync(accountId),
   ])
 }
 
@@ -151,7 +152,7 @@ export async function saveSession(
 }
 
 export async function clearSession(accountId: string): Promise<void> {
-  // Keeps the encrypted sync in storage.local so unlocking offline still works; only the session key is cleared.
+  // Keeps the stored sync so unlocking offline still works; only the session key is cleared.
   await browser.storage.session.remove([sessionKey(accountId)])
 }
 
@@ -162,35 +163,125 @@ export interface StoredSync {
   data: Record<string, unknown>
 }
 
-/**
- * The last encrypted sync response, persisted in storage.local for offline unlock and filling.
- * `syncedAt` is when the server was last asked, which can be later than when the data was stored.
- */
-export async function loadSync(accountId: string): Promise<StoredSync | null> {
-  const key = syncKey(accountId)
-  const stored = await browser.storage.local.get([key, syncedAtKey(accountId)])
-  const sync = stored[key] as StoredSync | undefined
-  if (!sync) return null
-  const syncedAt = stored[syncedAtKey(accountId)]
-  return typeof syncedAt === "number" ? { ...sync, syncedAt } : sync
+/** An account's stored sync without its data. */
+export interface SyncState {
+  /** Names the stored copy of the data; every write of the data changes it. */
+  version: string
+  /** When the server was last asked, which can be later than when the data was stored. */
+  syncedAt: number
+  revisionDate: number | null
 }
 
-export async function saveSync(
+export interface LoadedSync extends SyncState {
+  data: Record<string, unknown>
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null
+}
+
+function isLegacySync(value: unknown): value is StoredSync {
+  return (
+    isRecord(value) &&
+    typeof value.syncedAt === "number" &&
+    isRecord(value.data)
+  )
+}
+
+function revisionDateOf(value: unknown): number | null {
+  return typeof value === "number" ? value : null
+}
+
+/**
+ * Reads and writes of the stored sync run one at a time, so a read never pairs the state of one
+ * write with the data of another, and a sign-out's removal is not followed by a write.
+ */
+const syncChange = serialQueue()
+
+async function writeSync(
   accountId: string,
   sync: StoredSync,
-): Promise<void> {
+): Promise<SyncState> {
+  const version = crypto.randomUUID()
+  const revisionDate = sync.revisionDate ?? null
+  // The state goes last: until it names the new copy, readers keep to the old state.
+  await savePayload(accountId, { version, data: sync.data })
   await browser.storage.local.set({
-    [syncKey(accountId)]: sync,
+    [syncStateKey(accountId)]: { version, revisionDate },
     [syncedAtKey(accountId)]: sync.syncedAt,
+  })
+  return { version, syncedAt: sync.syncedAt, revisionDate }
+}
+
+/** The stored sync's state; a sync kept in storage.local is moved to IndexedDB first. */
+async function readState(accountId: string): Promise<SyncState | null> {
+  const stored = await browser.storage.local.get([
+    legacySyncKey(accountId),
+    syncStateKey(accountId),
+    syncedAtKey(accountId),
+  ])
+  const legacy = stored[legacySyncKey(accountId)]
+  const syncedAt = stored[syncedAtKey(accountId)]
+  if (isLegacySync(legacy)) {
+    const state = await writeSync(accountId, {
+      ...legacy,
+      syncedAt: typeof syncedAt === "number" ? syncedAt : legacy.syncedAt,
+    })
+    await browser.storage.local.remove(legacySyncKey(accountId))
+    return state
+  }
+  const state = stored[syncStateKey(accountId)]
+  if (!isRecord(state) || typeof state.version !== "string") return null
+  if (typeof syncedAt !== "number") return null
+  return {
+    version: state.version,
+    syncedAt,
+    revisionDate: revisionDateOf(state.revisionDate),
+  }
+}
+
+/** The state of the account's stored sync, read without its data; null when there is none. */
+export function loadSyncState(accountId: string): Promise<SyncState | null> {
+  return syncChange(() => readState(accountId))
+}
+
+/**
+ * The last encrypted sync response, kept for offline unlock and filling. Null when there is none,
+ * or when its data is gone or belongs to an older state, as after storage.local was cleared.
+ */
+export function loadSync(accountId: string): Promise<LoadedSync | null> {
+  return syncChange(async () => {
+    const state = await readState(accountId)
+    if (!state) return null
+    const payload = await loadPayload(accountId)
+    if (payload?.version !== state.version) return null
+    return { ...state, data: payload.data }
   })
 }
 
-/** Notes that the server was asked and had nothing new, leaving the stored data as it is. */
-export async function markSynced(
+export function saveSync(
   accountId: string,
-  syncedAt: number,
-): Promise<void> {
-  await browser.storage.local.set({ [syncedAtKey(accountId)]: syncedAt })
+  sync: StoredSync,
+): Promise<SyncState> {
+  return syncChange(() => writeSync(accountId, sync))
+}
+
+/** Notes that the server was asked and had nothing new, leaving the stored data as it is. */
+export function markSynced(accountId: string, syncedAt: number): Promise<void> {
+  return syncChange(() =>
+    browser.storage.local.set({ [syncedAtKey(accountId)]: syncedAt }),
+  )
+}
+
+function removeSync(accountId: string): Promise<void> {
+  return syncChange(async () => {
+    await browser.storage.local.remove([
+      legacySyncKey(accountId),
+      syncStateKey(accountId),
+      syncedAtKey(accountId),
+    ])
+    await removePayload(accountId)
+  })
 }
 
 export async function loadSyncedAt(accountId: string): Promise<number | null> {

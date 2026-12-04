@@ -7,7 +7,7 @@ import {
 import { type AccountSessions, apiOf } from "./account-session"
 import {
   loadSync,
-  loadSyncedAt,
+  loadSyncState,
   markSynced,
   saveSync,
   touchAccount,
@@ -35,7 +35,8 @@ const SYNC_MAX_AGE_MS = 5 * 60_000
 
 /** An unlocked account's items, decrypted as far as lists need, with the encrypted items they came from. */
 export interface Vault {
-  syncedAt: number
+  /** The version of the stored sync the items were decrypted from. */
+  version: string
   keys: VaultKeys
   groups: VaultGroups
   /** Global and custom equivalent domain groups sent by the Bitwarden server. */
@@ -67,8 +68,8 @@ function decryptEach<T>(
 }
 
 /**
- * Each unlocked account's synced items: fetched from its server, kept encrypted in storage.session,
- * and decrypted once per sync into memory, which a lock or sign-out clears.
+ * Each unlocked account's synced items: fetched from its server, kept encrypted on disk, and
+ * decrypted once per stored version into memory, which a lock or sign-out clears.
  */
 export class VaultCache {
   private readonly decrypted = new Map<string, Vault>()
@@ -103,7 +104,7 @@ export class VaultCache {
    * the endpoint is unsupported or returns no timestamp.
    */
   async refreshIfChanged(accountId: string): Promise<boolean> {
-    const stored = await loadSync(accountId)
+    const stored = await loadSyncState(accountId)
     if (!stored) {
       await this.sync(accountId)
       return true
@@ -118,16 +119,8 @@ export class VaultCache {
       await this.sync(accountId)
       return true
     }
-    if (
-      revisionDate !== null &&
-      stored.revisionDate !== undefined &&
-      stored.revisionDate !== null &&
-      revisionDate === stored.revisionDate
-    ) {
-      const now = Date.now()
-      await markSynced(accountId, now)
-      const cached = this.decrypted.get(accountId)
-      if (cached) this.decrypted.set(accountId, { ...cached, syncedAt: now })
+    if (revisionDate !== null && revisionDate === stored.revisionDate) {
+      await markSynced(accountId, Date.now())
       return false
     }
     await this.sync(accountId, revisionDate)
@@ -147,7 +140,8 @@ export class VaultCache {
       knownRevisionDate !== undefined
         ? knownRevisionDate
         : await api.revisionDate(accessToken).catch(() => null)
-    // Saved right after the check, with no wait between, so a lock cannot slip in.
+    // An answer that arrives after a lock or sign-out is dropped. A sign-out after this check
+    // still removes what is saved, since its removal is queued behind the save.
     if (this.sessions.accessEndsOf(accountId) !== accessEndsBefore)
       throw new VaultError("The account is locked", "locked")
     await saveSync(accountId, {
@@ -173,9 +167,10 @@ export class VaultCache {
     const accessEndsBefore = this.sessions.accessEndsOf(accountId)
     const session = await this.sessions.unlockedSession(accountId)
     if (!passive) await touchAccount(accountId)
+    const state = await loadSyncState(accountId)
     const cached = this.decrypted.get(accountId)
-    if (cached && cached.syncedAt === (await loadSyncedAt(accountId))) {
-      this.refreshWhenOld(accountId, cached.syncedAt)
+    if (cached && state && cached.version === state.version) {
+      this.refreshWhenOld(accountId, state.syncedAt)
       return cached
     }
     let stored = await loadSync(accountId)
@@ -196,7 +191,7 @@ export class VaultCache {
     const trashedCiphersOfVault = trashedCiphers(stored.data)
     const archivedCiphersOfVault = archivedCiphers(stored.data)
     const vault: Vault = {
-      syncedAt: stored.syncedAt,
+      version: stored.version,
       keys,
       groups: decryptGroups(stored.data, keys),
       equivalentDomains: decryptEquivalentDomains(stored.data),

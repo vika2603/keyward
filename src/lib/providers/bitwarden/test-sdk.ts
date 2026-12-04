@@ -8,6 +8,8 @@ import {
 } from "./account-store"
 import { KdfType, pureCryptoAdapter } from "./crypto"
 import { vaultIdOf } from "./vault-id"
+// The stored sync lives in IndexedDB, which Node lacks.
+import "./test-indexeddb"
 
 /** The SDK's Node build, for tests; it runs the same WebAssembly as the extension. */
 export const sdk = createRequire(import.meta.url)(

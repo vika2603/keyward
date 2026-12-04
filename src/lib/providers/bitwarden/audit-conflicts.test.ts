@@ -71,7 +71,7 @@ function makeAuditedVault(info: VaultInfo, ciphers: Record<string, unknown>[]) {
     archivedCiphers: [],
     groups: { organizations: [], folders: [], collections: [] },
     equivalentDomains: [],
-    syncedAt: Date.now(),
+    version: "audited",
   }
   return { info, vault }
 }
