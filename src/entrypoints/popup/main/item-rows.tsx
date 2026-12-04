@@ -40,7 +40,7 @@ function RowShell({
   return (
     <div
       className={cn(
-        "group/row flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 transition-colors hover:bg-muted/80 focus-within:bg-muted/80",
+        "group/row relative flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 transition-colors hover:bg-muted/80 focus-within:bg-muted/80",
         compact ? "min-h-9" : "min-h-12",
       )}
     >
@@ -81,21 +81,25 @@ function OpenItemButton({
   )
 }
 
-/** A row's buttons, shown while the row is hovered or focused, or while `shown` holds them. */
+/**
+ * A row's buttons, shown while the row is hovered or focused, or while `shown` holds them. They lie
+ * over the end of the row's text rather than beside it, so the text takes the row's whole width
+ * while they are hidden. Their background is the row's highlight made opaque: the highlight is
+ * translucent over the page, and mixing in sRGB gives the colour that shows.
+ */
 function RowActions({
   shown = false,
-  className,
   children,
 }: {
   shown?: boolean
-  className?: string
   children: ReactNode
 }) {
   return (
     <div
       className={cn(
-        "flex shrink-0 gap-0.5 opacity-0 transition-opacity duration-100 group-hover/row:opacity-100 group-focus-within/row:opacity-100",
-        className,
+        "absolute inset-y-0 right-1.5 flex items-center gap-0.5 opacity-0 transition-opacity duration-100 group-hover/row:opacity-100 group-focus-within/row:opacity-100",
+        "bg-(--row-highlight) [--row-highlight:color-mix(in_srgb,var(--muted)_80%,var(--background))]",
+        "before:pointer-events-none before:absolute before:inset-y-0 before:right-full before:w-6 before:bg-linear-to-l before:from-(--row-highlight) before:to-transparent",
         shown && "opacity-100",
       )}
     >
@@ -192,7 +196,7 @@ export function TrashedRow({
         <LoginLabel primary={item.name} detail={detail} compact={compact} />
       </OpenItemButton>
       {item.editable && (
-        <RowActions shown={armed} className="items-center">
+        <RowActions shown={armed}>
           {!armed && (
             <RowActionButton
               label={t("popup.trash.restore")}
@@ -279,7 +283,7 @@ export function ArchivedRow({
         <LoginLabel primary={item.name} detail={detail} compact={compact} />
       </OpenItemButton>
       {item.editable && (
-        <RowActions className="items-center">
+        <RowActions>
           <RowActionButton
             label={t("popup.archive.unarchive")}
             disabled={busy}
