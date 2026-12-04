@@ -137,6 +137,36 @@ function RowActionButton({
   )
 }
 
+/** The part of a trashed or archived item's row that opens it: its icon, name and detail line. */
+function ItemRowLink({
+  vaultId,
+  item,
+  detail,
+  compact,
+  onOpen,
+}: {
+  vaultId: string
+  item: TrashedItem | ArchivedItem
+  detail: string
+  compact: boolean
+  onOpen: () => void
+}) {
+  return (
+    <OpenItemButton itemKey={listedItemKey(vaultId, item.id)} onOpen={onOpen}>
+      {item.kind === "login" ? (
+        <SiteIcon
+          host={item.host}
+          text={item.name}
+          className={rowIconClass(compact)}
+        />
+      ) : (
+        <NoteIcon className={rowIconClass(compact)} />
+      )}
+      <LoginLabel primary={item.name} detail={detail} compact={compact} />
+    </OpenItemButton>
+  )
+}
+
 /**
  * A login or note in the trash: restored from one button, deleted for good from another that asks
  * for a second click. Read-only items of an organization only say why they stay.
@@ -167,21 +197,13 @@ export function TrashedRow({
 
   return (
     <RowShell compact={compact}>
-      <OpenItemButton
-        itemKey={listedItemKey(vault.id, item.id)}
+      <ItemRowLink
+        vaultId={vault.id}
+        item={item}
+        detail={detail}
+        compact={compact}
         onOpen={onOpen}
-      >
-        {item.kind === "login" ? (
-          <SiteIcon
-            host={item.host}
-            text={item.name}
-            className={rowIconClass(compact)}
-          />
-        ) : (
-          <NoteIcon className={rowIconClass(compact)} />
-        )}
-        <LoginLabel primary={item.name} detail={detail} compact={compact} />
-      </OpenItemButton>
+      />
       {item.editable && (
         <RowActions shown={armed}>
           {!armed && (
@@ -247,21 +269,13 @@ export function ArchivedRow({
 
   return (
     <RowShell compact={compact}>
-      <OpenItemButton
-        itemKey={listedItemKey(vault.id, item.id)}
+      <ItemRowLink
+        vaultId={vault.id}
+        item={item}
+        detail={detail}
+        compact={compact}
         onOpen={onOpen}
-      >
-        {item.kind === "login" ? (
-          <SiteIcon
-            host={item.host}
-            text={item.name}
-            className={rowIconClass(compact)}
-          />
-        ) : (
-          <NoteIcon className={rowIconClass(compact)} />
-        )}
-        <LoginLabel primary={item.name} detail={detail} compact={compact} />
-      </OpenItemButton>
+      />
       {item.editable && (
         <RowActions>
           <RowActionButton
