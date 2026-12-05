@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from "react"
-import { callBackground, type PopupView } from "@/background/api"
+import {
+  callBackground,
+  type PopupView,
+  VAULTS_CHANGED_KEY,
+} from "@/background/api"
 import { Announcer } from "@/components/keyward/announcer"
 import { useAppearance } from "@/components/keyward/appearance"
 import { useLanguage } from "@/components/keyward/language"
@@ -20,6 +24,7 @@ import { GeneratorView } from "./generator/generator-view"
 import { BackHeader, openConnectPage } from "./header"
 import { HistoryView } from "./history-view"
 import { HttpAuthView } from "./http-auth-view"
+import { loadReopenableCache, showsLockedVault } from "./locked-vault"
 import { type ListPlace, newListPlace } from "./main/list-place"
 import { MainView } from "./main/main-view"
 import { NoteForm } from "./note-form"
@@ -40,7 +45,6 @@ import {
   clearViewCache,
   deserializeListPlace,
   itemDraftKey,
-  loadViewCache,
   saveNavigationState,
   saveNoteDraft,
 } from "./view-cache"
@@ -351,7 +355,7 @@ export function App() {
   useEffect(() => {
     void initialView.then(async (resolved) => {
       if (!isPoppedOut && resolved.name === "main") {
-        const cached = await loadViewCache()
+        const cached = await loadReopenableCache()
         if (cached) {
           listPlace.current = deserializeListPlace(cached.place)
           setQuery(cached.query)
@@ -380,14 +384,24 @@ export function App() {
   }, [view, query])
 
   useEffect(() => {
-    const onLock = (changes: Record<string, unknown>, area: string) => {
-      // Nothing to clear unless lockAll explicitly clears cache via MainView.
-      if (area === "session" && Object.keys(changes).length === 0)
+    if (!view || !("vault" in view)) return
+    let active = true
+    // A vault locked from elsewhere, as by the shortcut or auto-lock, takes its open item and drafts
+    // with it; the list shows where to unlock it again.
+    const leaveIfLocked = (changes: Record<string, unknown>, area: string) => {
+      if (area !== "local" || !(VAULTS_CHANGED_KEY in changes)) return
+      void showsLockedVault(view).then((locked) => {
+        if (!active || !locked) return
+        setView({ name: "main" })
         void clearViewCache()
+      })
     }
-    browser.storage.onChanged.addListener(onLock)
-    return () => browser.storage.onChanged.removeListener(onLock)
-  }, [])
+    browser.storage.onChanged.addListener(leaveIfLocked)
+    return () => {
+      active = false
+      browser.storage.onChanged.removeListener(leaveIfLocked)
+    }
+  }, [view])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

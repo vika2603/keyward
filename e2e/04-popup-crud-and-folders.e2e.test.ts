@@ -398,4 +398,75 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
       .waitFor({ state: "visible", timeout: 5000 })
     await reopened.close()
   })
+
+  /** The popup's saved view and drafts, as JSON. */
+  function savedPopupState(): Promise<string> {
+    return extension.serviceWorker.evaluate(async () => {
+      const { session } = (
+        globalThis as unknown as {
+          chrome: {
+            storage: {
+              session: {
+                get(key: string): Promise<Record<string, unknown>>
+              }
+            }
+          }
+        }
+      ).chrome.storage
+      return JSON.stringify(await session.get("popup.viewCache"))
+    })
+  }
+
+  /** Locks every vault as the lock shortcut does, from a window that saves no view of its own. */
+  async function lockFromElsewhere(): Promise<void> {
+    const window = await extension.openExtensionPage("popup.html?window=1")
+    await window.evaluate(() =>
+      (
+        globalThis as unknown as {
+          chrome: {
+            runtime: { sendMessage(message: object): Promise<unknown> }
+          }
+        }
+      ).chrome.runtime.sendMessage({
+        keyward: 1,
+        type: "popup.lockAll",
+        payload: null,
+      }),
+    )
+    await window.close()
+  }
+
+  it("leaves a locked vault's item for its unlock card and forgets the item's draft", async () => {
+    const draftPassword = "Draft!Pass#2026"
+    await seedBaseVault()
+    const popup = await extension.openExtensionPage("popup.html")
+    await popup.getByPlaceholder("Search").fill("cafe")
+    await popup.getByText("Café Portal").click()
+    await popup.getByRole("button", { name: "Edit" }).click()
+    await popup.getByLabel("Password", { exact: true }).fill(draftPassword)
+    await expect.poll(savedPopupState).toContain(draftPassword)
+    await popup.close()
+
+    // Closed while the vault locks: the popup opens on the list, not on the locked item.
+    await lockFromElsewhere()
+    const reopened = await extension.openExtensionPage("popup.html")
+    await reopened
+      .getByText("Unlock Bitwarden", { exact: true })
+      .waitFor({ timeout: 10_000 })
+    expect(await reopened.getByText("Login details").count()).toBe(0)
+    expect(await savedPopupState()).not.toContain(draftPassword)
+    await reopened.close()
+
+    // Open while the vault locks: the item gives way to the list the same way.
+    await seedBaseVault()
+    const open = await extension.openExtensionPage("popup.html")
+    await open.getByPlaceholder("Search").fill("cafe")
+    await open.getByText("Café Portal").click()
+    await open.getByText("Login details").waitFor()
+    await lockFromElsewhere()
+    await open
+      .getByText("Unlock Bitwarden", { exact: true })
+      .waitFor({ timeout: 10_000 })
+    await open.close()
+  })
 })
