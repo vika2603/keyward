@@ -401,8 +401,14 @@ function InlineGroupEditor({
 }
 
 export interface EquivalentDomainsEditing {
-  target: number | "new"
+  /** The edited group by its `groupKey`, which holds while other groups come and go, or a new one. */
+  target: string | "new"
   chipIndex: number | null
+}
+
+/** A group's key: a group has two domains or more, so it never reads "new". */
+function groupKey(group: readonly string[]): string {
+  return group.join("\n")
 }
 
 /** Card listing equivalent domain groups with inline editing for rows and individual domain chips. */
@@ -441,10 +447,11 @@ export function EquivalentDomainsCard({
         </p>
       )}
       {groups.map((group, index) => {
-        if (editing?.target === index) {
+        const key = groupKey(group)
+        if (editing?.target === key) {
           return (
             <InlineGroupEditor
-              key={`edit-${group.join(",")}`}
+              key={`edit-${key}`}
               initialDomains={group}
               initialChipIndex={editing.chipIndex}
               isNew={false}
@@ -455,7 +462,7 @@ export function EquivalentDomainsCard({
         }
         return (
           <div
-            key={group.join(",")}
+            key={key}
             data-domain-group
             className="flex items-center justify-between gap-3 border-t px-4 py-3 first:border-t-0"
           >
@@ -465,7 +472,7 @@ export function EquivalentDomainsCard({
                   key={domain}
                   type="button"
                   title={t("options.sites.domains.editChip")}
-                  onClick={() => onStartEdit({ target: index, chipIndex })}
+                  onClick={() => onStartEdit({ target: key, chipIndex })}
                   className="inline-flex items-center gap-1.5 rounded-md border border-border/70 bg-muted/40 px-2 py-0.5 text-xs font-medium transition-colors hover:border-border hover:bg-muted"
                 >
                   <DomainChipContent entry={domain} />
@@ -478,7 +485,7 @@ export function EquivalentDomainsCard({
                 size="icon-sm"
                 aria-label={t("options.sites.domains.edit")}
                 title={t("options.sites.domains.edit")}
-                onClick={() => onStartEdit({ target: index, chipIndex: null })}
+                onClick={() => onStartEdit({ target: key, chipIndex: null })}
               >
                 <PencilIcon />
               </Button>
