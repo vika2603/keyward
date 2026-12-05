@@ -76,5 +76,11 @@ describe("setting up a verification code", () => {
     expect(
       background.requests.filter((type) => type === "popup.setUpCode"),
     ).toHaveLength(1)
+    // The list, and with it the focused Replace, gives way to the result.
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole("button", { name: "Done" }),
+      ),
+    )
   })
 })

@@ -1,5 +1,5 @@
 import { CheckIcon } from "lucide-react"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
 import { BusyButton } from "@/components/keyward/busy-button"
@@ -82,6 +82,11 @@ export function CodeSetupView({
   /** The choice whose login's current code the dialog asks to replace; kept while it fades out. */
   const [replacing, setReplacing] = useState<Choice | null>(null)
   const [done, setDone] = useState<Choice | null>(null)
+  const doneButton = useRef<HTMLButtonElement>(null)
+  // The chosen login's button leaves with the list, so the focus goes on to Done.
+  useEffect(() => {
+    if (done) doneButton.current?.focus()
+  }, [done])
 
   const setUp = (choice: Choice) =>
     run(async () => {
@@ -192,6 +197,7 @@ export function CodeSetupView({
                 : t("popup.codeSetup.added", { name: done.name })}
             </p>
             <Button
+              ref={doneButton}
               variant="outline"
               onClick={() => (isPoppedOut ? onBack() : window.close())}
             >

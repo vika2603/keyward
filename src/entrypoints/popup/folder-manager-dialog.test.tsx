@@ -48,10 +48,11 @@ afterEach(() => {
 describe("folder manager", () => {
   it("asks before it deletes a folder, where Escape closes only the question", async () => {
     const onChanged = vi.fn()
+    const onOpenChange = vi.fn()
     render(
       <FolderManagerDialog
         open
-        onOpenChange={() => {}}
+        onOpenChange={onOpenChange}
         vaultId="bw"
         folders={[{ id: "qa", name: "Work/QA" }]}
         onChanged={onChanged}
@@ -77,7 +78,7 @@ describe("folder manager", () => {
     })
 
     await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
-    expect(screen.getByRole("dialog", { name: "Folders" })).toBeTruthy()
+    expect(onOpenChange).not.toHaveBeenCalled()
     await waitFor(() => expect(document.activeElement).toBe(remove))
     expect(background.requests).toEqual([])
 
