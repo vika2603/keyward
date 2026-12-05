@@ -717,7 +717,7 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
         await page.locator("#username").click()
         await menuOf(page)
           .getByRole("menu")
-          .getByText("No passwords for login.example.localhost")
+          .getByText("No logins for login.example.localhost")
           .waitFor({ state: "visible", timeout: VISIBLE_TIMEOUT_MS })
         expect(await menuRow(page, ALICE.username).count()).toBe(0)
         await page.close()

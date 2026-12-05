@@ -29,11 +29,11 @@ describe("t", () => {
   it("fills placeholders in the current language", () => {
     setLanguage("zh-CN")
     expect(t("popup.main.noLogins", { host: "github.com" })).toBe(
-      "没有 github.com 的密码。",
+      "没有 github.com 的登录。",
     )
     setLanguage("en")
     expect(t("popup.main.noLogins", { host: "github.com" })).toBe(
-      "No passwords for github.com.",
+      "No logins for github.com.",
     )
   })
 

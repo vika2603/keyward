@@ -1,6 +1,6 @@
 export const en = {
   "overlay.menu.guard": "Nothing was filled.",
-  "overlay.menu.noLogins": "No passwords for {host}.",
+  "overlay.menu.noLogins": "No logins for {host}.",
   "overlay.menu.noUnlockedLogins": "No unlocked vault has logins for {host}.",
   "overlay.menu.loginCount": "{count} logins for {host}.",
   "overlay.menu.oneLogin": "1 login for {host}.",
@@ -52,7 +52,7 @@ export const en = {
 
 export const zhCN: Record<keyof typeof en, string> = {
   "overlay.menu.guard": "没有填入。",
-  "overlay.menu.noLogins": "没有 {host} 的密码。",
+  "overlay.menu.noLogins": "没有 {host} 的登录。",
   "overlay.menu.noUnlockedLogins": "已解锁的密码库里没有 {host} 的登录。",
   "overlay.menu.loginCount": "{host} 有 {count} 条登录。",
   "overlay.menu.oneLogin": "{host} 有 1 条登录。",
@@ -81,8 +81,8 @@ export const zhCN: Record<keyof typeof en, string> = {
   "overlay.menu.cancel": "取消",
   "overlay.prompt.guard": "这次点击未生效。",
   "overlay.prompt.updateTitle": "更新已保存的密码？",
-  "overlay.prompt.saveTitle": "保存这个登录？",
-  "overlay.prompt.lockedTitle": "解锁后保存这个登录？",
+  "overlay.prompt.saveTitle": "保存这条登录？",
+  "overlay.prompt.lockedTitle": "解锁后保存这条登录？",
   "overlay.prompt.close": "关闭",
   "overlay.prompt.username": "用户名",
   "overlay.prompt.password": "密码",

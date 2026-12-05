@@ -87,7 +87,7 @@ describe("in-page menu view", () => {
   it("says the site has no logins, unless a notice or a suggested password shows", () => {
     const empty = viewOf({ state: state([]) })
     expect(empty.isEmpty).toBe(true)
-    expect(empty.status).toBe("No passwords for example.com.")
+    expect(empty.status).toBe("No logins for example.com.")
 
     expect(viewOf({ state: state([]), hasNotice: true }).isEmpty).toBe(false)
     const suggested = viewOf({

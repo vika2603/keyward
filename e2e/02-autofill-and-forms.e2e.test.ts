@@ -436,7 +436,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       .toBe("kbd@example.test")
     await page.close()
 
-    // 2. Empty vault -> menu offers "No passwords for localhost" + "New login".
+    // 2. Empty vault -> menu offers "No logins for localhost" + "New login".
     bitwarden.reset({ ciphers: [] })
     await extension.seedBitwarden({ server: bitwarden })
     const emptyPage = await extension.context.newPage()
@@ -447,7 +447,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     )
     await emptyMenu
       .getByRole("menu")
-      .getByText("No passwords for localhost")
+      .getByText("No logins for localhost")
       .waitFor({ state: "visible", timeout: 10_000 })
     await emptyMenu
       .getByRole("menuitem", { name: "New login" })

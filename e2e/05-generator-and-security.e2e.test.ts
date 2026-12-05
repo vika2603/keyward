@@ -144,7 +144,7 @@ describe("E2E 05 — Generator, Strength Meter, History, Forwarded Aliases & Sec
       let popup = await openForwarding()
       await popup.getByText("Saved encrypted in Personal BW").waitFor()
       await popup.getByLabel("API key").fill(API_KEY)
-      await popup.getByLabel("Server URL (optional)").fill(serverUrl)
+      await popup.getByLabel("Self-hosted URL (optional)").fill(serverUrl)
       await expect
         .poll(() => storedText("local"))
         .toContain("bitwarden.secrets.")

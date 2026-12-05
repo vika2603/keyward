@@ -12,7 +12,8 @@ export const en = {
   "options.vaults.title": "Vaults",
   "options.vaults.description":
     "Items in the popup and the in-page menu come from the vaults connected here.",
-  "options.vaults.apple.description": "Pairing isn't kept for long.",
+  "options.vaults.apple.description":
+    "Stays paired until it is locked, or until Chrome or Keyward restarts.",
   "options.vaults.apple.toggle": "Use Passwords",
   "options.vaults.apple.notSetUp": "Not set up for this browser yet.",
   "options.vaults.apple.setUp": "Set up",
@@ -268,7 +269,7 @@ export const en = {
     "Verification failed: wrong passphrase or invalid backup file.",
   "options.vaults.migrate.name": "Batch migrate folders",
   "options.vaults.migrate.description":
-    "Copy or move an entire folder (including passkeys, TOTP and notes) between unlocked Bitwarden accounts.",
+    "Copy or move an entire folder (including passkeys, verification codes and notes) between unlocked Bitwarden accounts.",
   "options.vaults.migrate.button": "Migrate",
   "options.vaults.migrate.title": "Batch migrate between Bitwarden vaults",
   "options.vaults.migrate.source": "Source vault",
@@ -293,7 +294,7 @@ export const en = {
   "options.vaults.migrate.done":
     "Done: {created} created, {updated} updated, {skipped} skipped, {failed} failed.",
   "options.vaults.migrate.doneMove":
-    "Done: {created} created, {updated} updated, {skipped} skipped, {failed} failed; originals: {moved} deleted, {kept} not deleted.",
+    "Done: {created} created, {updated} updated, {skipped} skipped, {failed} failed; originals: {moved} moved to the trash, {kept} not moved.",
   "options.vaults.tools.needUnlocked":
     "Exporting a backup needs an unlocked Bitwarden account.",
   "options.vaults.tools.needTwoUnlocked":
@@ -447,7 +448,8 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.vaults.title": "密码库",
   "options.vaults.description":
     "弹窗和页面内菜单里的条目来自这里连接的密码库。",
-  "options.vaults.apple.description": "配对不会长期保留。",
+  "options.vaults.apple.description":
+    "配对会保持到锁定，或 Chrome、Keyward 重启为止。",
   "options.vaults.apple.toggle": "使用 Passwords",
   "options.vaults.apple.notSetUp": "这个浏览器还没设置。",
   "options.vaults.apple.setUp": "设置",
@@ -694,7 +696,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.vaults.backup.verifyFailed": "验证失败：口令错误或备份文件无效。",
   "options.vaults.migrate.name": "按文件夹批量迁移",
   "options.vaults.migrate.description":
-    "在多个已解锁的 Bitwarden 账号间整文件夹复制或移动（含通行密钥、TOTP 与安全笔记）。",
+    "在多个已解锁的 Bitwarden 账号间整文件夹复制或移动（含通行密钥、验证码与安全笔记）。",
   "options.vaults.migrate.button": "批量迁移",
   "options.vaults.migrate.title": "Bitwarden 账号间批量迁移",
   "options.vaults.migrate.source": "源密码库",
@@ -718,7 +720,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.vaults.migrate.done":
     "迁移完成：新建 {created}、更新 {updated}、跳过 {skipped}、失败 {failed}。",
   "options.vaults.migrate.doneMove":
-    "迁移完成：新建 {created}、更新 {updated}、跳过 {skipped}、失败 {failed}；原条目：已删除 {moved}、未能删除 {kept}。",
+    "迁移完成：新建 {created}、更新 {updated}、跳过 {skipped}、失败 {failed}；原条目：已移到回收站 {moved}、未能移动 {kept}。",
   "options.vaults.tools.needUnlocked":
     "导出备份需要一个已解锁的 Bitwarden 账号。",
   "options.vaults.tools.needTwoUnlocked":
@@ -769,7 +771,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.passwordsSetup.copy": "复制命令",
   "options.passwordsSetup.copied": "已复制",
   "options.passwordsSetup.terminal":
-    "打开终端：按 ⌘ 空格，输入“终端”后回车。把命令粘贴进去，再按回车。",
+    "打开终端：按 ⌘ 空格，输入「终端」后回车。把命令粘贴进去，再按回车。",
   "options.passwordsSetup.checking": "正在检查这台 Mac…",
   "options.passwordsSetup.otherExtension":
     "这台 Mac 是为另一份 Keyward 设置的。",
