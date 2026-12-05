@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { Announcer } from "@/components/keyward/announcer"
@@ -117,54 +118,59 @@ describe("popup list rows", () => {
     ).toBe("Copy username")
   })
 
-  it("deletes a trashed item for good only on a second click, which Escape takes back", async () => {
-    const onChanged = vi.fn()
-    render(
-      <TrashedRow
-        vault={PERSONAL}
-        item={{ id: "old", kind: "login", name: "Old login", editable: true }}
-        density="standard"
-        onOpen={() => {}}
-        onChanged={onChanged}
-      />,
-    )
+  it("asks in a dialog before it deletes a trashed item for good, and Escape takes it back", async () => {
+    render(trashedRow("old", "Old login"))
     const purge = screen.getByRole("button", {
       name: "Delete Old login permanently",
     })
 
-    fireEvent.click(purge)
-    expect(purge.textContent).toBe("Delete permanently?")
-    fireEvent.keyDown(purge, { key: "Escape" })
-    expect(purge.textContent).toBe("")
-    expect(background.requests).toEqual([])
+    purge.focus()
+    fireEvent.click(purge, { detail: 1 })
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Delete Old login permanently?",
+    })
+    expect(within(dialog).getByText("This can't be undone.")).toBeTruthy()
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(dialog).getByRole("button", { name: "Cancel" }),
+      ),
+    )
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: "Escape",
+    })
 
-    fireEvent.click(purge)
-    fireEvent.click(purge)
-    await waitFor(() => expect(onChanged).toHaveBeenCalledOnce())
-    expect(background.requests).toEqual(["popup.purgeItem"])
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+    await waitFor(() => expect(document.activeElement).toBe(purge))
+    expect(background.requests).toEqual([])
   })
 
-  it("names an armed permanent delete by the question it shows, and says so", async () => {
+  it("deletes a trashed item for good once confirmed, and moves the focus to the next row", async () => {
+    const onChanged = vi.fn()
     render(
       <>
-        {trashedRow("old", "Old login")}
-        <Announcer />
+        {trashedRow("a", "Alpha", onChanged)}
+        {trashedRow("b", "Beta")}
       </>,
     )
     const purge = screen.getByRole("button", {
-      name: "Delete Old login permanently",
+      name: "Delete Alpha permanently",
     })
 
-    fireEvent.click(purge)
+    purge.focus()
+    fireEvent.click(purge, { detail: 1 })
+    const dialog = await screen.findByRole("alertdialog")
+    const confirm = within(dialog).getByRole("button", {
+      name: "Delete permanently",
+    })
+    confirm.focus()
+    fireEvent.click(confirm)
+    fireEvent.click(confirm)
 
-    expect(purge.textContent).toBe("Delete permanently?")
-    expect(screen.getByRole("button", { name: "Delete permanently?" })).toBe(
-      purge,
+    await waitFor(() => expect(onChanged).toHaveBeenCalledOnce())
+    expect(background.requests).toEqual(["popup.purgeItem"])
+    expect(document.activeElement).toBe(
+      document.querySelector('[data-row="bw:b"]'),
     )
-    const announced = await screen.findByText("Delete permanently?", {
-      selector: "[aria-live=polite] *",
-    })
-    expect(announced).toBeTruthy()
   })
 
   it("keeps the focus on a trashed row's Restore while it runs, then moves it to the next row", async () => {

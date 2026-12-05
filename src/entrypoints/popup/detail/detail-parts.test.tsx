@@ -65,7 +65,7 @@ describe("details view parts", () => {
     expect(screen.getByRole("button", { name: "Copy password" })).toBeTruthy()
   })
 
-  it("deletes once when the confirming click is repeated before the delete ends", async () => {
+  it("moves an item to the trash only once the dialog is confirmed, and once for a repeated confirmation", async () => {
     let finish = (_deleted: boolean) => {}
     const onDelete = vi.fn(
       () =>
@@ -73,19 +73,58 @@ describe("details view parts", () => {
           finish = resolve
         }),
     )
+    render(<DeleteButton name="GitHub" onDelete={onDelete} />)
+    const remove = screen.getByRole("button", { name: "Delete" })
+
+    remove.focus()
+    fireEvent.click(remove, { detail: 1 })
+    fireEvent.click(remove, { detail: 2 })
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Move GitHub to the trash?",
+    })
+    expect(
+      within(dialog).getByText("You can restore it from the trash."),
+    ).toBeTruthy()
+    expect(onDelete).not.toHaveBeenCalled()
+
+    const confirm = within(dialog).getByRole("button", {
+      name: "Move to trash",
+    })
+    confirm.focus()
+    fireEvent.click(confirm)
+    fireEvent.click(confirm)
+
+    await waitFor(() => expect(onDelete).toHaveBeenCalledOnce())
+    expect(document.activeElement).toBe(remove)
+    expect(remove.getAttribute("aria-busy")).toBe("true")
+    await act(async () => finish(true))
+  })
+
+  it("asks in a dialog before it deletes a trashed item for good", async () => {
     render(
-      <DeleteButton hint="The login moves to the trash." onDelete={onDelete} />,
+      <TrashActions
+        vaultId="bw"
+        itemId="old"
+        name="Old login"
+        editable
+        onDone={() => {}}
+      />,
+    )
+    const purge = screen.getByRole("button", { name: "Delete permanently" })
+
+    purge.focus()
+    fireEvent.click(purge, { detail: 1 })
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Delete Old login permanently?",
+    })
+    expect(purge.getAttribute("aria-busy")).toBeNull()
+
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Delete permanently" }),
     )
 
-    fireEvent.click(screen.getByRole("button", { name: "Delete" }))
-    const confirm = screen.getByRole("button", { name: "Confirm delete" })
-    // Both clicks land before the view draws the button busy.
-    act(() => {
-      confirm.click()
-      confirm.click()
-    })
-    await act(async () => finish(true))
-    expect(onDelete).toHaveBeenCalledOnce()
+    await waitFor(() => expect(purge.getAttribute("aria-busy")).toBe("true"))
+    expect(document.activeElement).toBe(purge)
   })
 
   it("keeps the focus on a running Restore and leaves Delete permanently idle", async () => {

@@ -1,6 +1,7 @@
 import { CheckIcon, CopyIcon, EyeIcon, Trash2Icon } from "lucide-react"
 import { useCallback, useMemo, useRef, useState } from "react"
 import { callBackground, historyEntryOf } from "@/background/api"
+import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
 import { useCopyThrough } from "@/components/keyward/copy-through"
 import { formatMonthDay, formatTimeAgo } from "@/components/keyward/format"
 import { rowDetailClass } from "@/components/keyward/login-label"
@@ -42,7 +43,7 @@ export function HistoryView({ onBack }: { onBack: () => void }) {
   // A background from before the kinds still sends entries in its own form until it reloads.
   const entries = useMemo(() => received?.map(historyEntryOf), [received])
   const [shown, setShown] = useState(false)
-  const [confirming, setConfirming] = useState(false)
+  const [askingToClear, setAskingToClear] = useState(false)
   const [copiedId, showCopied] = useCopiedFeedback<string>()
 
   const copy = useCallback(
@@ -72,69 +73,48 @@ export function HistoryView({ onBack }: { onBack: () => void }) {
     try {
       await callBackground("history.clear", null)
       updateEntries(() => [])
+      // With nothing left, the clear button turns disabled and would drop the focus.
+      document.querySelector<HTMLElement>("h1")?.focus()
     } catch (error) {
       notifyError(error)
-    } finally {
-      setConfirming(false)
     }
   }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <BackHeader focusTitle title={t("popup.history.title")} onBack={onBack}>
-        {confirming ? (
-          // biome-ignore lint/a11y/noStaticElementInteractions: Escape disarms the two-step clear before leaving the view.
-          <div
-            className="flex gap-1"
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                event.preventDefault()
-                setConfirming(false)
-              }
-            }}
+        <div className="flex gap-0.5">
+          <Toggle
+            size="sm"
+            className="w-7 px-0 text-muted-foreground hover:text-foreground"
+            aria-label={t("popup.history.show")}
+            title={t("popup.history.show")}
+            pressed={shown}
+            onPressedChange={setShown}
           >
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setConfirming(false)}
-            >
-              {t("popup.cancel")}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="text-destructive"
-              onClick={() => void clear()}
-            >
-              {t("popup.history.clearAll")}
-            </Button>
-          </div>
-        ) : (
-          <div className="flex gap-0.5">
-            <Toggle
-              size="sm"
-              className="w-7 px-0 text-muted-foreground hover:text-foreground"
-              aria-label={t("popup.history.show")}
-              title={t("popup.history.show")}
-              pressed={shown}
-              onPressedChange={setShown}
-            >
-              <EyeIcon />
-            </Toggle>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="text-muted-foreground hover:text-foreground"
-              aria-label={t("popup.history.clear")}
-              title={t("popup.history.clear")}
-              disabled={!entries?.length}
-              onClick={() => setConfirming(true)}
-            >
-              <Trash2Icon />
-            </Button>
-          </div>
-        )}
+            <EyeIcon />
+          </Toggle>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="text-muted-foreground hover:text-foreground"
+            aria-label={t("popup.history.clear")}
+            title={t("popup.history.clear")}
+            disabled={!entries?.length}
+            onClick={() => setAskingToClear(true)}
+          >
+            <Trash2Icon />
+          </Button>
+        </div>
       </BackHeader>
+      <ConfirmDialog
+        open={askingToClear}
+        title={t("popup.history.clearTitle")}
+        description={t("popup.cannotUndo")}
+        confirmLabel={t("popup.history.clearAll")}
+        onClose={() => setAskingToClear(false)}
+        onConfirm={() => void clear()}
+      />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {entries && !entries.length && (
           <p className="flex h-full items-center justify-center px-3 pb-12 text-center text-sm text-muted-foreground">

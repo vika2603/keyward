@@ -8,6 +8,7 @@ import {
 import { useEffect, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
 import { BusyButton } from "@/components/keyward/busy-button"
+import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
 import { nestedFolderChoices } from "@/components/keyward/folder-tree"
 import { Button } from "@/components/ui/button"
 import {
@@ -41,11 +42,14 @@ export function FolderManagerDialog({
   /** The running action, as `create`, `rename:<id>` or `remove:<id>`; its button shows the run. */
   const [runningKey, setRunningKey] = useState<string | null>(null)
   const { busy, run } = useAction()
+  const [askingToDelete, setAskingToDelete] = useState(false)
+  /** The folder the confirmation asks about; kept while it fades out. */
+  const [deleting, setDeleting] = useState<Folder | null>(null)
   const nameRef = useRef<HTMLInputElement>(null)
   const focusNameWhenDone = useRef(false)
 
-  // The cleared name disables the create button, which loses the focus; the name field takes it
-  // back for the next name, unless the dialog was closed meanwhile.
+  // A created folder clears the name, which disables the create button, and a deleted one takes its
+  // row away: either loses the focus, which the name field takes back unless the dialog closed.
   useEffect(() => {
     if (busy || !focusNameWhenDone.current) return
     focusNameWhenDone.current = false
@@ -92,6 +96,7 @@ export function FolderManagerDialog({
     void runAction(`remove:${folderId}`, async () => {
       await callBackground("popup.deleteFolder", { vaultId, folderId })
       if (editingId === folderId) setEditingId(null)
+      focusNameWhenDone.current = true
     })
   }
 
@@ -206,13 +211,26 @@ export function FolderManagerDialog({
                     icon={<Trash2Icon />}
                     aria-label={t("popup.folders.delete")}
                     title={t("popup.folders.delete")}
-                    onClick={() => remove(folder.id)}
+                    onClick={() => {
+                      setDeleting(folder)
+                      setAskingToDelete(true)
+                    }}
                   />
                 </div>
               ),
             )
           )}
         </div>
+        <ConfirmDialog
+          open={askingToDelete}
+          title={t("popup.folders.deleteTitle", { name: deleting?.name ?? "" })}
+          description={t("popup.folders.deleteDescription")}
+          confirmLabel={t("popup.folders.delete")}
+          onClose={() => setAskingToDelete(false)}
+          onConfirm={() => {
+            if (deleting) remove(deleting.id)
+          }}
+        />
       </DialogContent>
     </Dialog>
   )

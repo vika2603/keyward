@@ -167,7 +167,6 @@ export function NoteView({
               editable={details.editable}
               trashed={trashed}
               archived={archived}
-              deleteHint={t("popup.note.deleteHint")}
               onDelete={remove}
               onDone={onBack}
             />

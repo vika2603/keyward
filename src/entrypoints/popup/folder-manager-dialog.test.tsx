@@ -6,19 +6,23 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { FolderManagerDialog } from "./folder-manager-dialog"
 
-/** How the background answers a new folder. */
+/** What the dialog asks the background, and how it answers a new folder. */
 const background = vi.hoisted(() => ({
+  requests: [] as string[],
   createFolder: async (): Promise<unknown> => null,
 }))
 
 vi.mock("@/background/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/background/api")>()),
-  callBackground: async (type: string) =>
-    type === "popup.createFolder" ? background.createFolder() : null,
+  callBackground: async (type: string) => {
+    background.requests.push(type)
+    return type === "popup.createFolder" ? background.createFolder() : null
+  },
 }))
 
 /** Renders the dialog open or closed, with no folders yet. */
@@ -38,9 +42,60 @@ afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   background.createFolder = async () => null
+  background.requests = []
 })
 
 describe("folder manager", () => {
+  it("asks before it deletes a folder, where Escape closes only the question", async () => {
+    const onChanged = vi.fn()
+    render(
+      <FolderManagerDialog
+        open
+        onOpenChange={() => {}}
+        vaultId="bw"
+        folders={[{ id: "qa", name: "Work/QA" }]}
+        onChanged={onChanged}
+      />,
+    )
+    const remove = await screen.findByRole("button", { name: "Delete folder" })
+
+    remove.focus()
+    fireEvent.click(remove, { detail: 1 })
+    const question = await screen.findByRole("alertdialog", {
+      name: "Delete the folder Work/QA?",
+    })
+    expect(
+      within(question).getByText("Its items move to No folder."),
+    ).toBeTruthy()
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(question).getByRole("button", { name: "Cancel" }),
+      ),
+    )
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: "Escape",
+    })
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+    expect(screen.getByRole("dialog", { name: "Folders" })).toBeTruthy()
+    await waitFor(() => expect(document.activeElement).toBe(remove))
+    expect(background.requests).toEqual([])
+
+    fireEvent.click(remove, { detail: 1 })
+    const again = await screen.findByRole("alertdialog")
+    fireEvent.click(
+      within(again).getByRole("button", { name: "Delete folder" }),
+    )
+
+    await waitFor(() => expect(onChanged).toHaveBeenCalledOnce())
+    expect(background.requests).toEqual(["popup.deleteFolder"])
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByLabelText("Folder name (e.g. Work/Infra)"),
+      ),
+    )
+  })
+
   it("gives the focus back to the name field once a folder is created", async () => {
     const onChanged = vi.fn()
     render(

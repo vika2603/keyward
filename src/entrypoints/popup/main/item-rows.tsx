@@ -7,10 +7,10 @@ import {
   Trash2Icon,
   UserIcon,
 } from "lucide-react"
-import { type ReactNode, useEffect, useState } from "react"
+import { type ReactNode, useState } from "react"
 import { callBackground } from "@/background/api"
-import { announce } from "@/components/keyward/announcer"
 import { BusyButton } from "@/components/keyward/busy-button"
+import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
 import { errorCodeOf } from "@/components/keyward/errors"
 import { formatDay } from "@/components/keyward/format"
 import { LoginLabel } from "@/components/keyward/login-label"
@@ -19,7 +19,6 @@ import { notify, notifyError } from "@/components/keyward/notify"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { confirmsWithSystem } from "@/components/keyward/vault-traits"
 import { useAction } from "@/hooks/use-action"
-import { useArmedConfirm } from "@/hooks/use-armed-confirm"
 import { useCopiedFeedback } from "@/hooks/use-copied-feedback"
 import { t } from "@/lib/i18n"
 import type {
@@ -195,7 +194,7 @@ function ItemRowLink({
 
 /**
  * A login or note in the trash: restored from one button, deleted for good from another that asks
- * for a second click. Read-only items of an organization only say why they stay.
+ * first in a dialog. Read-only items of an organization only say why they stay.
  */
 export function TrashedRow({
   vault,
@@ -220,17 +219,9 @@ export function TrashedRow({
       onChanged()
     },
   })
-  const { armed, buttonProps } = useArmedConfirm(purge)
+  const [askingToPurge, setAskingToPurge] = useState(false)
   const compact = density === "compact"
   const detail = trashDetail(item)
-  // Armed, the button shows its text, which has to be its name for speech input to reach it.
-  const purgeLabel = armed
-    ? undefined
-    : t("popup.trash.purgeFor", { name: item.name })
-
-  useEffect(() => {
-    if (armed) announce(t("popup.trash.confirmPurge"))
-  }, [armed])
 
   return (
     <RowShell compact={compact}>
@@ -242,33 +233,35 @@ export function TrashedRow({
         onOpen={onOpen}
       />
       {item.editable && (
-        <RowActions shown={armed}>
-          {!armed && (
-            <RowActionButton
-              label={t("popup.trash.restore")}
-              accessibleLabel={t("popup.trash.restoreFor", { name: item.name })}
-              busy={running === "restore"}
-              disabled={running !== null}
-              onClick={() => void restore()}
-            >
-              <ArchiveRestoreIcon />
-            </RowActionButton>
-          )}
-          <BusyButton
-            variant={armed ? "destructive" : "ghost"}
-            size={armed ? "sm" : "icon-sm"}
-            className={cn(!armed && "hover:bg-background")}
-            aria-label={purgeLabel}
-            title={t("popup.trash.purge")}
+        <RowActions>
+          <RowActionButton
+            label={t("popup.trash.restore")}
+            accessibleLabel={t("popup.trash.restoreFor", { name: item.name })}
+            busy={running === "restore"}
+            disabled={running !== null}
+            onClick={() => void restore()}
+          >
+            <ArchiveRestoreIcon />
+          </RowActionButton>
+          <RowActionButton
+            label={t("popup.trash.purge")}
+            accessibleLabel={t("popup.trash.purgeFor", { name: item.name })}
             busy={running === "purge"}
             disabled={running !== null}
-            icon={<Trash2Icon />}
-            {...buttonProps}
+            onClick={() => setAskingToPurge(true)}
           >
-            {armed && t("popup.trash.confirmPurge")}
-          </BusyButton>
+            <Trash2Icon />
+          </RowActionButton>
         </RowActions>
       )}
+      <ConfirmDialog
+        open={askingToPurge}
+        title={t("popup.trash.purgeTitle", { name: item.name })}
+        description={t("popup.cannotUndo")}
+        confirmLabel={t("popup.trash.purge")}
+        onClose={() => setAskingToPurge(false)}
+        onConfirm={() => void purge()}
+      />
     </RowShell>
   )
 }

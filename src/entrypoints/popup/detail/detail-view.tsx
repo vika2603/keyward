@@ -1,7 +1,7 @@
 import { ExternalLinkIcon, KeyRoundIcon, Trash2Icon } from "lucide-react"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
-import { BusyButton } from "@/components/keyward/busy-button"
+import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
 import { errorCodeOf } from "@/components/keyward/errors"
 import { formatDate } from "@/components/keyward/format"
 import { FADE_IN } from "@/components/keyward/loading"
@@ -40,9 +40,8 @@ import {
 } from "./login-sections"
 
 /**
- * The login's passkeys, each removed after a second step. The focus follows the step: to the
- * confirming Remove, back to Remove passkey on Cancel or Escape, and once a passkey is gone to the
- * next one's Remove passkey, else the view's title.
+ * The login's passkeys, each removed once the user confirms it in a dialog. Once a passkey is gone,
+ * the focus moves to the next one's Remove passkey, else the view's title.
  */
 function PasskeysSection({
   passkeys,
@@ -54,10 +53,12 @@ function PasskeysSection({
   /** True once the passkey is gone; false when the request failed and its toast shows. */
   onRemove: (credentialId: string) => Promise<boolean>
 }) {
-  const [confirmingId, setConfirmingId] = useState<string | null>(null)
+  const [askingToRemove, setAskingToRemove] = useState(false)
+  // Kept after the dialog closes, so that its text stays while it fades out.
+  const [asked, setAsked] = useState<PasskeySummary | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
   const rows = useRef(new Map<string, HTMLDivElement>())
-  /** The passkey whose row's first button takes the focus once drawn; a new object each time. */
+  /** The passkey whose row's button takes the focus once drawn; a new object each time. */
   const [focusedRow, setFocusedRow] = useState<{ credentialId: string } | null>(
     null,
   )
@@ -66,33 +67,21 @@ function PasskeysSection({
     rows.current.get(focusedRow.credentialId)?.querySelector("button")?.focus()
   }, [focusedRow])
   if (!passkeys?.length) return null
-
-  /** Shows the confirmation for `credentialId`, or none, and focuses the row of `focused`. */
-  const setConfirming = (credentialId: string | null, focused: string) => {
-    setFocusedRow({ credentialId: focused })
-    setConfirmingId(credentialId)
-  }
   const remove = async (credentialId: string) => {
+    if (busyId) return
     setBusyId(credentialId)
     try {
-      if (!(await onRemove(credentialId))) {
-        setConfirming(null, credentialId)
-        return
-      }
+      if (!(await onRemove(credentialId))) return
       const index = passkeys.findIndex(
         (passkey) => passkey.credentialId === credentialId,
       )
       const neighbor = passkeys[index + 1] ?? passkeys[index - 1]
-      if (neighbor) setConfirming(null, neighbor.credentialId)
-      else {
-        setConfirmingId(null)
-        document.querySelector<HTMLElement>("h1")?.focus()
-      }
+      if (neighbor) setFocusedRow({ credentialId: neighbor.credentialId })
+      else document.querySelector<HTMLElement>("h1")?.focus()
     } finally {
       setBusyId(null)
     }
   }
-
   return (
     <Section title={t("popup.detail.passkeysTitle")}>
       {passkeys.map((passkey) => {
@@ -103,8 +92,6 @@ function PasskeysSection({
         ]
           .filter(Boolean)
           .join(" · ")
-        const confirming = confirmingId === passkey.credentialId
-        const busy = busyId === passkey.credentialId
         return (
           <div
             key={passkey.credentialId}
@@ -126,50 +113,34 @@ function PasskeysSection({
                 </div>
               )}
             </div>
-            {editable &&
-              (confirming ? (
-                // biome-ignore lint/a11y/noStaticElementInteractions: Escape on either button takes the step back, as Cancel does.
-                <div
-                  className="flex shrink-0 items-center gap-1"
-                  onKeyDown={(event) => {
-                    if (event.key !== "Escape" || busy) return
-                    event.preventDefault()
-                    setConfirming(null, passkey.credentialId)
-                  }}
-                >
-                  <BusyButton
-                    type="button"
-                    size="xs"
-                    variant="destructive"
-                    busy={busy}
-                    onClick={() => void remove(passkey.credentialId)}
-                  >
-                    {t("popup.detail.confirmRemovePasskey")}
-                  </BusyButton>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="ghost"
-                    disabled={busy}
-                    onClick={() => setConfirming(null, passkey.credentialId)}
-                  >
-                    {t("popup.edit.cancel")}
-                  </Button>
-                </div>
-              ) : (
-                <IconButton
-                  label={t("popup.detail.removePasskey")}
-                  disabled={busy}
-                  onClick={() =>
-                    setConfirming(passkey.credentialId, passkey.credentialId)
-                  }
-                >
-                  <Trash2Icon />
-                </IconButton>
-              ))}
+            {editable && (
+              <IconButton
+                label={t("popup.detail.removePasskey")}
+                busy={busyId === passkey.credentialId}
+                disabled={busyId !== null}
+                onClick={() => {
+                  setAsked(passkey)
+                  setAskingToRemove(true)
+                }}
+              >
+                <Trash2Icon />
+              </IconButton>
+            )}
           </div>
         )
       })}
+      <ConfirmDialog
+        open={askingToRemove}
+        title={t("popup.detail.removePasskeyTitle", {
+          site: asked?.rpId ?? "",
+        })}
+        description={t("popup.cannotUndo")}
+        confirmLabel={t("popup.detail.confirmRemovePasskey")}
+        onClose={() => setAskingToRemove(false)}
+        onConfirm={() => {
+          if (asked) void remove(asked.credentialId)
+        }}
+      />
     </Section>
   )
 }
@@ -360,7 +331,6 @@ export function DetailView({
               editable={details.editable}
               trashed={trashed}
               archived={archived}
-              deleteHint={t("popup.detail.deleteHint")}
               onDelete={remove}
               onDone={onBack}
             />

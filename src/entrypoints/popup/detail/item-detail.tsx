@@ -181,7 +181,6 @@ export function ItemLifecycleActions({
   editable,
   trashed,
   archived,
-  deleteHint,
   onDelete,
   onDone,
 }: {
@@ -191,7 +190,6 @@ export function ItemLifecycleActions({
   editable: boolean
   trashed?: TrashInfo
   archived?: ArchiveInfo
-  deleteHint: string
   onDelete: () => Promise<boolean>
   onDone: () => void
 }) {
@@ -230,7 +228,7 @@ export function ItemLifecycleActions({
         <ArchiveIcon />
         {t("popup.detail.archive")}
       </Button>
-      <DeleteButton hint={deleteHint} onDelete={onDelete} />
+      <DeleteButton name={name} onDelete={onDelete} />
     </div>
   )
 }

@@ -84,13 +84,16 @@ describe("E2E 05 — Generator, Strength Meter, History, Forwarded Aliases & Sec
     }
     await popup.keyboard.press("Escape")
 
-    // Open Generator History -> verify copied entry is listed and two-step clear empties it.
+    // Open Generator History -> verify copied entry is listed and a confirmed clear empties it.
     await popup.getByRole("button", { name: "Generator history" }).click()
     await popup
       .getByRole("heading", { name: "Generator history" })
       .waitFor({ state: "visible", timeout: 5000 })
     await popup.getByRole("button", { name: "Clear history" }).click()
-    await popup.getByRole("button", { name: "Clear all" }).click()
+    await popup
+      .getByRole("alertdialog", { name: "Clear the generator history?" })
+      .getByRole("button", { name: "Clear all" })
+      .press("Enter")
     await popup
       .getByText("No history")
       .waitFor({ state: "visible", timeout: 5000 })

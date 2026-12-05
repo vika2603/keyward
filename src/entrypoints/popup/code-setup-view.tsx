@@ -3,6 +3,7 @@ import { type ReactNode, useState } from "react"
 import { callBackground } from "@/background/api"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
 import { BusyButton } from "@/components/keyward/busy-button"
+import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
 import { FADE_IN, LoginListSkeleton } from "@/components/keyward/loading"
 import { LoginLabel } from "@/components/keyward/login-label"
 import { notifyError } from "@/components/keyward/notify"
@@ -77,20 +78,14 @@ export function CodeSetupView({
   const { busy, run } = useAction()
   /** The choice whose request runs; its button shows that it is busy. */
   const [runningChoiceId, setRunningChoiceId] = useState<string | null>(null)
-  /** The choice waiting for a second click, because it replaces a login's current code. */
-  const [confirmingChoiceId, setConfirmingChoiceId] = useState<string | null>(
-    null,
-  )
+  const [askingToReplace, setAskingToReplace] = useState(false)
+  /** The choice whose login's current code the dialog asks to replace; kept while it fades out. */
+  const [replacing, setReplacing] = useState<Choice | null>(null)
   const [done, setDone] = useState<Choice | null>(null)
 
-  const choose = async (choice: Choice, replaces: boolean) => {
-    const id = choiceId(choice)
-    if (replaces && confirmingChoiceId !== id) {
-      setConfirmingChoiceId(id)
-      return
-    }
-    await run(async () => {
-      setRunningChoiceId(id)
+  const setUp = (choice: Choice) =>
+    run(async () => {
+      setRunningChoiceId(choiceId(choice))
       try {
         await callBackground("popup.setUpCode", {
           vaultId: choice.vaultId,
@@ -101,7 +96,15 @@ export function CodeSetupView({
         setRunningChoiceId(null)
       }
     })
-    setConfirmingChoiceId(null)
+
+  /** Sets up the code, after asking first when it replaces the login's current one. */
+  const choose = (choice: Choice, replaces: boolean) => {
+    if (!replaces) {
+      void setUp(choice)
+      return
+    }
+    setReplacing(choice)
+    setAskingToReplace(true)
   }
 
   const loginRow = (vaultId: string, login: LoginSummary) => {
@@ -126,31 +129,14 @@ export function CodeSetupView({
           />
           <BusyButton
             size="sm"
-            variant={confirmingChoiceId === id ? "destructive" : "outline"}
+            variant="outline"
             busy={runningChoiceId === id}
             disabled={busy}
-            onClick={() => void choose(choice, replaces)}
-            onBlur={() =>
-              setConfirmingChoiceId((current) =>
-                current === id ? null : current,
-              )
-            }
-            onKeyDown={(event) => {
-              if (confirmingChoiceId === id && event.key === "Escape") {
-                event.preventDefault()
-                setConfirmingChoiceId(null)
-              }
-            }}
+            onClick={() => choose(choice, replaces)}
           >
-            {choiceLabel(confirmingChoiceId === id, replaces)}
+            {replaces ? t("popup.codeSetup.replace") : t("popup.codeSetup.add")}
           </BusyButton>
         </div>
-        {/* Lined up with the login's name: past the icon (size-8) and the gap after it (2.5). */}
-        {confirmingChoiceId === id && (
-          <p className="pb-1 pl-10.5 text-xs text-muted-foreground">
-            {t("popup.codeSetup.replaceHint")}
-          </p>
-        )}
       </div>
     )
   }
@@ -234,7 +220,7 @@ export function CodeSetupView({
                       variant="outline"
                       busy={runningChoiceId === choiceId(appleChoice)}
                       disabled={busy}
-                      onClick={() => void choose(appleChoice, false)}
+                      onClick={() => choose(appleChoice, false)}
                     >
                       {t("popup.codeSetup.add")}
                     </BusyButton>
@@ -267,12 +253,18 @@ export function CodeSetupView({
           )
         )}
       </div>
+      <ConfirmDialog
+        open={askingToReplace}
+        title={t("popup.codeSetup.replaceTitle", {
+          name: replacing?.name ?? "",
+        })}
+        description={t("popup.cannotUndo")}
+        confirmLabel={t("popup.codeSetup.replace")}
+        onClose={() => setAskingToReplace(false)}
+        onConfirm={() => {
+          if (replacing) void setUp(replacing)
+        }}
+      />
     </div>
   )
-}
-
-/** A choice's button: asking to confirm a replacement, or saying whether it replaces or adds a code. */
-function choiceLabel(confirming: boolean, replaces: boolean): string {
-  if (confirming) return t("popup.codeSetup.confirmReplace")
-  return replaces ? t("popup.codeSetup.replace") : t("popup.codeSetup.add")
 }

@@ -7,21 +7,15 @@ import {
   StarIcon,
   Trash2Icon,
 } from "lucide-react"
-import {
-  type ReactNode,
-  type RefObject,
-  useEffect,
-  useRef,
-  useState,
-} from "react"
+import { type ReactNode, type RefObject, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
 import { BusyButton } from "@/components/keyward/busy-button"
+import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
 import { FormError } from "@/components/keyward/form-field"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { SecretInput } from "@/components/keyward/secret-input"
 import { Button } from "@/components/ui/button"
 import { useAction } from "@/hooks/use-action"
-import { useArmedConfirm } from "@/hooks/use-armed-confirm"
 import { useCopiedFeedback } from "@/hooks/use-copied-feedback"
 import type { ErrorCode } from "@/lib/error-codes"
 import { t } from "@/lib/i18n"
@@ -425,49 +419,43 @@ export function InfoRow({
 }
 
 /**
- * The delete button of a detail view. Deleting asks twice: the first click arms the button and
- * shows where the item goes; leaving the button disarms it.
+ * The delete button of a detail view, which moves the item to the trash once the user confirms it
+ * in a dialog. After a failed delete the button can be used again.
  */
 export function DeleteButton({
-  hint,
+  name,
   onDelete,
 }: {
-  hint: string
-  /** False when the delete failed; the button can then be used again. */
+  /** The item's name, which the dialog asks about. */
+  name: string
+  /** False when the delete failed and its toast shows. */
   onDelete: () => Promise<boolean>
 }) {
-  const [busy, setBusy] = useState(false)
-  const { armed, buttonProps } = useArmedConfirm(async () => {
-    setBusy(true)
-    const deleted = await onDelete()
-    setBusy(false)
-    return deleted
-  })
-  const containerRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (armed) containerRef.current?.scrollIntoView({ block: "nearest" })
-  }, [armed])
-  const confirming = armed || busy
+  const { busy, run } = useAction()
+  const [asking, setAsking] = useState(false)
   return (
-    <div ref={containerRef} className="flex flex-col gap-1.5">
+    <>
       <BusyButton
-        variant={confirming ? "destructive" : "outline"}
+        variant="outline"
         busy={busy}
         icon={<Trash2Icon />}
-        {...buttonProps}
+        onClick={() => setAsking(true)}
       >
-        {confirming
-          ? t("popup.detail.confirmDelete")
-          : t("popup.detail.delete")}
+        {t("popup.detail.delete")}
       </BusyButton>
-      {confirming && (
-        <p className="px-1 text-xs text-muted-foreground">{hint}</p>
-      )}
-    </div>
+      <ConfirmDialog
+        open={asking}
+        title={t("popup.detail.deleteTitle", { name })}
+        description={t("popup.detail.deleteDescription")}
+        confirmLabel={t("popup.detail.moveToTrash")}
+        onClose={() => setAsking(false)}
+        onConfirm={() => void run(onDelete)}
+      />
+    </>
   )
 }
 
-/** Restore and two-step permanent delete at the bottom of a trashed item's detail view. */
+/** Restore, and permanent delete after a confirming dialog, at the bottom of a trashed item's detail view. */
 export function TrashActions({
   vaultId,
   itemId,
@@ -487,7 +475,7 @@ export function TrashActions({
     name,
     onDone,
   })
-  const { armed, buttonProps } = useArmedConfirm(purge)
+  const [askingToPurge, setAskingToPurge] = useState(false)
 
   if (!editable) {
     return (
@@ -509,14 +497,22 @@ export function TrashActions({
         {t("popup.trash.restore")}
       </BusyButton>
       <BusyButton
-        variant={armed ? "destructive" : "outline"}
+        variant="outline"
         busy={running === "purge"}
         disabled={running !== null}
         icon={<Trash2Icon />}
-        {...buttonProps}
+        onClick={() => setAskingToPurge(true)}
       >
-        {armed ? t("popup.trash.confirmPurge") : t("popup.trash.purge")}
+        {t("popup.trash.purge")}
       </BusyButton>
+      <ConfirmDialog
+        open={askingToPurge}
+        title={t("popup.trash.purgeTitle", { name })}
+        description={t("popup.cannotUndo")}
+        confirmLabel={t("popup.trash.purge")}
+        onClose={() => setAskingToPurge(false)}
+        onConfirm={() => void purge()}
+      />
     </div>
   )
 }

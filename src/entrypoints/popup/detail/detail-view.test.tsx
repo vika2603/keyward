@@ -5,6 +5,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
@@ -43,10 +44,11 @@ const DETAILS: LoginDetails = {
   editable: true,
 }
 
-/** Presses Delete and then its confirmation, once the details offer them. */
+/** Presses Delete and confirms it in the dialog from the keyboard, once the details offer it. */
 async function deleteFromDetails() {
   fireEvent.click(await screen.findByRole("button", { name: "Delete" }))
-  fireEvent.click(screen.getByRole("button", { name: "Confirm delete" }))
+  const dialog = await screen.findByRole("alertdialog")
+  fireEvent.click(within(dialog).getByRole("button", { name: "Move to trash" }))
 }
 
 beforeEach(() => {
@@ -127,7 +129,7 @@ describe("removing a passkey", () => {
     creationDate: "2026-11-01T10:00:00Z",
   })
 
-  it("moves the focus through the two steps and on to the next passkey", async () => {
+  it("removes a passkey once the dialog is confirmed, and moves the focus on to the next one", async () => {
     background.answer = (type) =>
       type === "popup.details"
         ? {
@@ -151,19 +153,30 @@ describe("removing a passkey", () => {
         />
       </Toaster>,
     )
-    const removeButtons = async () =>
-      screen.findAllByRole("button", { name: "Remove passkey" })
+    const [first, second] = await screen.findAllByRole("button", {
+      name: "Remove passkey",
+    })
+    if (!first || !second) throw new Error("Two passkeys are listed")
 
-    fireEvent.click((await removeButtons())[0] as HTMLElement)
-    const confirm = screen.getByRole("button", { name: "Remove" })
-    await waitFor(() => expect(document.activeElement).toBe(confirm))
-
-    fireEvent.keyDown(confirm, { key: "Escape" })
-    const [first, second] = await removeButtons()
+    first.focus()
+    fireEvent.click(first, { detail: 1 })
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Remove the passkey for one.example.com?",
+    })
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(dialog).getByRole("button", { name: "Cancel" }),
+      ),
+    )
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: "Escape",
+    })
     await waitFor(() => expect(document.activeElement).toBe(first))
+    expect(background.requests).not.toContain("popup.removePasskey")
 
-    fireEvent.click(first as HTMLElement)
-    fireEvent.click(screen.getByRole("button", { name: "Remove" }))
+    fireEvent.click(first, { detail: 1 })
+    const confirming = await screen.findByRole("alertdialog")
+    fireEvent.click(within(confirming).getByRole("button", { name: "Remove" }))
 
     expect(await screen.findByText("Passkey removed.")).toBeTruthy()
     await waitFor(() => expect(document.activeElement).toBe(second))

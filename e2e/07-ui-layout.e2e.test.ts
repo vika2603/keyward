@@ -451,6 +451,13 @@ describe("E2E 07 — UI layout in each language and theme", () => {
       .getByRole("button", { name: text("popup.detail.showCode") })
       .click()
     await check(popup, "popup-detail")
+    await popup
+      .getByRole("button", { name: text("popup.detail.delete"), exact: true })
+      .click()
+    await popup.getByRole("alertdialog").waitFor()
+    await check(popup, "popup-confirm-delete")
+    await popup.keyboard.press("Escape")
+    await popup.getByRole("alertdialog").waitFor({ state: "detached" })
     await popup.getByRole("button", { name: text("popup.detail.edit") }).click()
     await popup.locator("#edit-name").waitFor()
     await check(popup, "popup-edit")
@@ -471,6 +478,13 @@ describe("E2E 07 — UI layout in each language and theme", () => {
       .getByRole("button", { name: text("popup.detail.edit") })
       .waitFor()
     await check(popup, "popup-detail-long-names")
+    await popup
+      .getByRole("button", { name: text("popup.detail.delete"), exact: true })
+      .click()
+    await popup.getByRole("alertdialog").waitFor()
+    await check(popup, "popup-confirm-delete-long-name")
+    await popup.keyboard.press("Escape")
+    await popup.getByRole("alertdialog").waitFor({ state: "detached" })
     await back()
 
     await popup.getByRole("button", { name: text("popup.main.add") }).click()

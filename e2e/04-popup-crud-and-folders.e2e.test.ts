@@ -291,8 +291,29 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     await popup.getByRole("option", { name: "All" }).click()
     // The row's copy buttons name the login too.
     await popup.getByRole("button", { name: /^Café Portal - Clone/ }).click()
-    await popup.getByRole("button", { name: "Delete" }).click()
-    await popup.getByRole("button", { name: "Confirm delete" }).click()
+    const focusedText = () =>
+      popup.evaluate(() => document.activeElement?.textContent)
+    // Delete asks in a dialog that starts on Cancel, so a second Enter cancels.
+    const deleteButton = popup.getByRole("button", {
+      name: "Delete",
+      exact: true,
+    })
+    await deleteButton.press("Enter")
+    const moveConfirmation = popup.getByRole("alertdialog", {
+      name: "Move Café Portal - Clone to the trash?",
+    })
+    await moveConfirmation.waitFor()
+    await expect.poll(focusedText).toBe("Cancel")
+    await popup.keyboard.press("Enter")
+    await moveConfirmation.waitFor({ state: "detached" })
+    await expect.poll(focusedText).toBe("Delete")
+    expect(
+      bitwarden.state.ciphers.some((cipher) => Boolean(cipher.DeletedDate)),
+    ).toBe(false)
+    await deleteButton.press("Enter")
+    await moveConfirmation
+      .getByRole("button", { name: "Move to trash" })
+      .press("Enter")
     await expect
       .poll(
         () =>
@@ -305,8 +326,19 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     await popup.getByRole("option", { name: "Trash" }).click()
     // The row's Restore and Delete permanently buttons name the item too.
     await popup.getByRole("button", { name: /^Café Portal - Clone/ }).click()
-    await popup.getByRole("button", { name: "Delete permanently" }).click()
-    await popup.getByRole("button", { name: "Delete permanently?" }).click()
+    // A double click opens the dialog once and leaves the item in the trash.
+    await popup
+      .getByRole("button", { name: "Delete permanently", exact: true })
+      .dblclick()
+    const purgeConfirmation = popup.getByRole("alertdialog", {
+      name: "Delete Café Portal - Clone permanently?",
+    })
+    await purgeConfirmation.waitFor()
+    await expect.poll(focusedText).toBe("Cancel")
+    expect(bitwarden.state.ciphers.length).toBe(3)
+    await purgeConfirmation
+      .getByRole("button", { name: "Delete permanently" })
+      .press("Enter")
     await expect
       .poll(() => bitwarden.state.ciphers.length, { timeout: 10_000 })
       .toBe(2)
@@ -323,6 +355,34 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     await expect
       .poll(() => bitwarden.state.folders.length, { timeout: 10_000 })
       .toBe(3)
+    // Deleting a folder asks in a dialog of its own; Escape closes only that one.
+    const deleteQa = popup
+      .locator('span[title="Work/QA"]')
+      .locator("..")
+      .getByRole("button", { name: "Delete folder" })
+    await deleteQa.click()
+    const folderConfirmation = popup.getByRole("alertdialog", {
+      name: "Delete the folder Work/QA?",
+    })
+    await folderConfirmation.waitFor()
+    await popup.keyboard.press("Escape")
+    await folderConfirmation.waitFor({ state: "detached" })
+    await popup.getByRole("dialog", { name: "Folders" }).waitFor()
+    expect(bitwarden.state.folders.length).toBe(3)
+    await deleteQa.click()
+    await folderConfirmation
+      .getByRole("button", { name: "Delete folder" })
+      .press("Enter")
+    await expect
+      .poll(() => bitwarden.state.folders.length, { timeout: 10_000 })
+      .toBe(2)
+    await expect
+      .poll(() =>
+        popup.evaluate(() =>
+          document.activeElement?.getAttribute("placeholder"),
+        ),
+      )
+      .toBe("Folder name (e.g. Work/Infra)")
     await popup.keyboard.press("Escape")
 
     // 5. Popup View Cache: navigate to Generator, close popup, reopen -> lands on Generator!
