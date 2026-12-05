@@ -21,7 +21,7 @@ import { NoteView } from "./detail/note-view"
 import { PasswordHistoryView } from "./detail/password-history-view"
 import { EditView } from "./edit-view"
 import { GeneratorView } from "./generator/generator-view"
-import { BackHeader, openConnectPage } from "./header"
+import { BackActionContext, BackHeader, openConnectPage } from "./header"
 import { HistoryView } from "./history-view"
 import { HttpAuthView } from "./http-auth-view"
 import { loadReopenableCache, showsLockedVault } from "./locked-vault"
@@ -351,6 +351,8 @@ export function App() {
   const [query, setQuery] = useState("")
   /** Where the main list was left, kept the same way. */
   const listPlace = useRef(newListPlace())
+  /** The open view's Back action, which Escape runs; null in a view without a Back button. */
+  const backAction = useRef<(() => void) | null>(null)
 
   useEffect(() => {
     void initialView.then(async (resolved) => {
@@ -412,6 +414,12 @@ export function App() {
         hasOpenPopupLayer()
       )
         return
+      const back = backAction.current
+      if (back) {
+        event.preventDefault()
+        back()
+        return
+      }
       const parent = view ? parentViewOf(view) : null
       if (!parent) return
       event.preventDefault()
@@ -448,14 +456,16 @@ export function App() {
           }
         >
           {view && (
-            <CurrentView
-              view={view}
-              onNavigate={setView}
-              density={density}
-              query={query}
-              onQuery={setQuery}
-              listPlace={listPlace.current}
-            />
+            <BackActionContext value={backAction}>
+              <CurrentView
+                view={view}
+                onNavigate={setView}
+                density={density}
+                query={query}
+                onQuery={setQuery}
+                listPlace={listPlace.current}
+              />
+            </BackActionContext>
           )}
         </div>
         <Announcer />

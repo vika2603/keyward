@@ -3,12 +3,28 @@ import {
   SlidersHorizontalIcon,
   SquareArrowOutUpRightIcon,
 } from "lucide-react"
-import { type ReactNode, useEffect, useRef } from "react"
+import {
+  createContext,
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useRef,
+} from "react"
 import { openConnectPasswords } from "@/components/keyward/connect-passwords"
 import { Button } from "@/components/ui/button"
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { closeIfPopup, usePopOut } from "./pop-out"
+
+/**
+ * Holds the Back action of the open view, so Escape leaves a view as its Back button does, along
+ * with what that button discards.
+ */
+export const BackActionContext = createContext<RefObject<
+  (() => void) | null
+> | null>(null)
 
 export function BackHeader({
   title,
@@ -27,6 +43,16 @@ export function BackHeader({
 }) {
   const popOut = usePopOut()
   const titleRef = useRef<HTMLHeadingElement>(null)
+  const backAction = useContext(BackActionContext)
+  const goBack = useEffectEvent(onBack)
+  useEffect(() => {
+    if (!backAction) return
+    const action = () => goBack()
+    backAction.current = action
+    return () => {
+      if (backAction.current === action) backAction.current = null
+    }
+  }, [backAction])
   useEffect(() => {
     if (focusTitle) titleRef.current?.focus()
   }, [focusTitle])

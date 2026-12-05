@@ -469,4 +469,21 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
       .waitFor({ timeout: 10_000 })
     await open.close()
   })
+
+  it("discards an edit left with Escape, as Back does", async () => {
+    await seedBaseVault()
+    const popup = await extension.openExtensionPage("popup.html")
+    await popup.getByPlaceholder("Search").fill("cafe")
+    await popup.getByText("Café Portal").click()
+    await popup.getByRole("button", { name: "Edit" }).click()
+    const name = popup.getByLabel("Name", { exact: true })
+    await expect.poll(() => name.inputValue()).toBe("Café Portal")
+    await name.fill("Left with Escape")
+    await name.press("Escape")
+    await popup.getByText("Login details").waitFor()
+
+    await popup.getByRole("button", { name: "Edit" }).click()
+    await expect.poll(() => name.inputValue()).toBe("Café Portal")
+    await popup.close()
+  })
 })
