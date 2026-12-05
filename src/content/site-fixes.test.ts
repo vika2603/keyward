@@ -204,6 +204,35 @@ describe("DOM recognition edge cases", () => {
     expect(isOccluded(byName("visible"))).toBe(false)
   })
 
+  it("treats a field as hidden when a box around it clips its content to no height or width", () => {
+    document.body.innerHTML = `
+      <form>
+        <div style="overflow-y: hidden; height: 0px"><div><input name="shut" type="password"></div></div>
+        <div style="overflow-x: clip; width: 0px"><input name="shut-sideways"></div>
+        <div style="overflow-x: hidden; overflow-y: hidden"><input name="clipped-by-roomy-box"></div>
+        <div style="height: 0px"><input name="overflowing-unclipped"></div>
+        <div style="overflow-y: hidden; height: 0px"><input name="out-of-flow" style="position: absolute"></div>
+        <div style="overflow-y: hidden; height: 0px"><div style="position: fixed"><input name="in-fixed-box"></div></div>
+      </form>`
+    // Overflow is set by its longhands, which a browser computes from the shorthand and happy-dom does not.
+    // The layout is a browser's: the inputs keep their size, and a box set to 0px has none that way.
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: HTMLElement) {
+        const width = this.style.width === "0px" ? 0 : 200
+        const height = this.style.height === "0px" ? 0 : 32
+        return new DOMRect(10, 10, width, height)
+      },
+    )
+    const byName = (name: string) => requireInput(`[name=${name}]`)
+
+    expect(isVisible(byName("shut"))).toBe(false)
+    expect(isVisible(byName("shut-sideways"))).toBe(false)
+    expect(isVisible(byName("clipped-by-roomy-box"))).toBe(true)
+    expect(isVisible(byName("overflowing-unclipped"))).toBe(true)
+    expect(isVisible(byName("out-of-flow"))).toBe(true)
+    expect(isVisible(byName("in-fixed-box"))).toBe(true)
+  })
+
   it("never pairs a username field with a new-password field when filling a saved login", () => {
     document.body.innerHTML = `
       <form>

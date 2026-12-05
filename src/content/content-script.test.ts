@@ -762,6 +762,33 @@ describe("telling whether a login's password would be filled", () => {
     expect(await page.send({ type: "fillsPassword" })).toBe(false)
   })
 
+  it("says not while the step's password field sits in a box shut to no height", async () => {
+    // As Apple's sign-in shows its first step: the password field keeps its size in a clipped box.
+    document.body.innerHTML = `
+      <form>
+        <input type="text" id="account_name_text_field" autocomplete="username">
+        <div aria-hidden="true">
+          <div class="shut" style="overflow-x: hidden; overflow-y: hidden">
+            <input type="password" id="password_text_field" tabindex="-1" autocomplete="current-password">
+          </div>
+        </div>
+        <button>Continue</button>
+      </form>`
+    const layout = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect")
+    layout.mockImplementation(function (this: HTMLElement) {
+      return new DOMRect(10, 10, 200, this.classList.contains("shut") ? 0 : 32)
+    })
+    const page = await startContentScript()
+    ctx = page.ctx
+    await openMenuOn(input("#account_name_text_field"))
+
+    expect(await page.send({ type: "fillsPassword" })).toBe(false)
+
+    // The next step opens the box, and the field counts again.
+    layout.mockReturnValue(new DOMRect(10, 10, 200, 32))
+    expect(await page.send({ type: "fillsPassword" })).toBe(true)
+  })
+
   it("answers for the form the menu is open on, not for another with a password field", async () => {
     document.body.innerHTML = USERNAME_STEP + SIGN_IN
     const page = await startContentScript()

@@ -88,6 +88,48 @@ function hasHiddenOpacity(style: CSSStyleDeclaration): boolean {
   return !(value > MAX_HIDDEN_OPACITY)
 }
 
+/** Whether a box with `style` leaves the flow, which can take it out of an ancestor's overflow clip. */
+function isOutOfFlow(style: CSSStyleDeclaration): boolean {
+  return style.position === "absolute" || style.position === "fixed"
+}
+
+function clipsOverflow(overflow: string): boolean {
+  return overflow === "hidden" || overflow === "clip"
+}
+
+/**
+ * Whether `ancestor` clips its content to a box too thin to show any of it, as a sign-in step
+ * shut to no height does with the password field it reveals later. The box's own size decides, not
+ * where the content lies in it, so a field scrolled out of a container still counts as shown.
+ */
+function clipsContentAway(
+  ancestor: HTMLElement,
+  style: CSSStyleDeclaration,
+): boolean {
+  const clipsX = clipsOverflow(style.overflowX)
+  const clipsY = clipsOverflow(style.overflowY)
+  if (!clipsX && !clipsY) return false
+  const box = ancestor.getBoundingClientRect()
+  return (
+    (clipsX && box.width < MIN_VISIBLE_SIZE) ||
+    (clipsY && box.height < MIN_VISIBLE_SIZE)
+  )
+}
+
+/** Whether an ancestor's `style` hides everything in it; `clipReaches` says if its overflow clip applies. */
+function hidesContent(
+  ancestor: HTMLElement,
+  style: CSSStyleDeclaration,
+  clipReaches: boolean,
+): boolean {
+  return (
+    style.display === "none" ||
+    hasHiddenOpacity(style) ||
+    isClippedOut(ancestor, style) ||
+    (clipReaches && clipsContentAway(ancestor, style))
+  )
+}
+
 export function isVisible(element: HTMLElement): boolean {
   if (!element.isConnected) return false
   const rect = element.getBoundingClientRect()
@@ -102,6 +144,8 @@ export function isVisible(element: HTMLElement): boolean {
     isClippedOut(element, style)
   )
     return false
+  // Past an out-of-flow box, an ancestor's clip may not reach the element, so it is not judged.
+  let clipReaches = !isOutOfFlow(style)
   for (
     let ancestor = composedParent(element);
     ancestor && ancestor !== element.ownerDocument.documentElement;
@@ -109,12 +153,10 @@ export function isVisible(element: HTMLElement): boolean {
   ) {
     if (!(ancestor instanceof HTMLElement)) continue
     const ancestorStyle = getComputedStyle(ancestor)
-    if (
-      ancestorStyle.display === "none" ||
-      hasHiddenOpacity(ancestorStyle) ||
-      isClippedOut(ancestor, ancestorStyle)
-    )
-      return false
+    // The body's overflow usually goes to the viewport, as when a page locks scrolling.
+    const clipApplies = clipReaches && ancestor !== element.ownerDocument.body
+    if (hidesContent(ancestor, ancestorStyle, clipApplies)) return false
+    if (isOutOfFlow(ancestorStyle)) clipReaches = false
   }
   return true
 }
