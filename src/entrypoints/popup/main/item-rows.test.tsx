@@ -144,21 +144,23 @@ describe("popup list rows", () => {
     expect(background.requests).toEqual(["popup.purgeItem"])
   })
 
-  it("asks again by name once a trashed item's permanent delete is armed, and says so", async () => {
+  it("names an armed permanent delete by the question it shows, and says so", async () => {
     render(
       <>
         {trashedRow("old", "Old login")}
         <Announcer />
       </>,
     )
+    const purge = screen.getByRole("button", {
+      name: "Delete Old login permanently",
+    })
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Delete Old login permanently" }),
+    fireEvent.click(purge)
+
+    expect(purge.textContent).toBe("Delete permanently?")
+    expect(screen.getByRole("button", { name: "Delete permanently?" })).toBe(
+      purge,
     )
-
-    expect(
-      screen.getByRole("button", { name: "Delete Old login permanently?" }),
-    ).toBeTruthy()
     const announced = await screen.findByText("Delete permanently?", {
       selector: "[aria-live=polite] *",
     })

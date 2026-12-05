@@ -223,6 +223,10 @@ export function TrashedRow({
   const { armed, buttonProps } = useArmedConfirm(purge)
   const compact = density === "compact"
   const detail = trashDetail(item)
+  // Armed, the button shows its text, which has to be its name for speech input to reach it.
+  const purgeLabel = armed
+    ? undefined
+    : t("popup.trash.purgeFor", { name: item.name })
 
   useEffect(() => {
     if (armed) announce(t("popup.trash.confirmPurge"))
@@ -254,11 +258,7 @@ export function TrashedRow({
             variant={armed ? "destructive" : "ghost"}
             size={armed ? "sm" : "icon-sm"}
             className={cn(!armed && "hover:bg-background")}
-            aria-label={
-              armed
-                ? t("popup.trash.confirmPurgeFor", { name: item.name })
-                : t("popup.trash.purgeFor", { name: item.name })
-            }
+            aria-label={purgeLabel}
             title={t("popup.trash.purge")}
             busy={running === "purge"}
             disabled={running !== null}
