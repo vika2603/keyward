@@ -16,7 +16,7 @@ import {
   parseRegexDomainEntry,
   siteDomainOf,
 } from "@/lib/site"
-import { Card } from "./parts"
+import { Card, moveFocusOffRow } from "./parts"
 import { DomainChipContent, PatternInput } from "./pattern-input"
 
 function parseDomainEntry(raw: string, regexMode: boolean): string | null {
@@ -412,12 +412,15 @@ export function EquivalentDomainsCard({
   onStartEdit,
   onCloseEdit,
   onChange,
+  onDelete,
 }: {
   groups: string[][]
   editing: EquivalentDomainsEditing | null
   onStartEdit: (next: EquivalentDomainsEditing) => void
   onCloseEdit: () => void
   onChange: (next: string[][]) => void
+  /** Deletes a group, which the user can undo. */
+  onDelete: (group: string[]) => void
 }) {
   const saveGroup = (target: number | "new", group: string[]) => {
     onChange(
@@ -453,6 +456,7 @@ export function EquivalentDomainsCard({
         return (
           <div
             key={group.join(",")}
+            data-domain-group
             className="flex items-center justify-between gap-3 border-t px-4 py-3 first:border-t-0"
           >
             <div className="flex min-w-0 flex-wrap items-center gap-1.5">
@@ -483,9 +487,14 @@ export function EquivalentDomainsCard({
                 size="icon-sm"
                 aria-label={t("options.sites.domains.delete")}
                 title={t("options.sites.domains.delete")}
-                onClick={() =>
-                  onChange(groups.filter((_, position) => position !== index))
-                }
+                onClick={(event) => {
+                  moveFocusOffRow(
+                    event.currentTarget.closest<HTMLElement>(
+                      "[data-domain-group]",
+                    ),
+                  )
+                  onDelete(group)
+                }}
               >
                 <Trash2Icon />
               </Button>

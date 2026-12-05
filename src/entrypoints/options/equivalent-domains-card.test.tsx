@@ -16,6 +16,7 @@ function renderNewGroup(): void {
       onStartEdit={() => {}}
       onCloseEdit={() => {}}
       onChange={() => {}}
+      onDelete={() => {}}
     />,
   )
 }

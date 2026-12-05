@@ -245,6 +245,19 @@ export function ChoiceSelect<T extends string | number>({
 }
 
 /**
+ * Moves the focus from a row about to be deleted to the edit button of the next row, else of the
+ * previous one, else to the first button of the row's section, which adds to its list.
+ */
+export function moveFocusOffRow(row: HTMLElement | null): void {
+  const neighbor = row?.nextElementSibling ?? row?.previousElementSibling
+  // A row's buttons come last in it, the edit button first.
+  const target =
+    neighbor?.lastElementChild?.querySelector("button") ??
+    row?.closest("section")?.querySelector("button")
+  target?.focus()
+}
+
+/**
  * Starts a dialog's fields afresh at each opening. `opening` is what the dialog shows, null while
  * it is closed; `reset` sets the fields from a new one, during render, so the first frame of the
  * dialog already shows them. Returns the last opening, which stays while the dialog fades out

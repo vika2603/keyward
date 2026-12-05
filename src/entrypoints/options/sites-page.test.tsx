@@ -9,7 +9,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { Toaster } from "@/components/ui/toast"
-import { updateSettings } from "@/lib/settings"
+import { getSettings, updateSettings } from "@/lib/settings"
 import { SitesPage } from "./sites-page"
 
 vi.mock("@/background/api", async (importOriginal) => ({
@@ -64,6 +64,45 @@ describe("Site settings", () => {
     await deleteSite("beta.example")
     expect(document.activeElement).toBe(
       screen.getByRole("button", { name: "Add site" }),
+    )
+  })
+
+  it("deletes a group of equivalent domains with an undo, and moves the focus to the next group", async () => {
+    await updateSettings({
+      equivalentDomains: [
+        ["alpha.example", "alpha.test"],
+        ["beta.example", "beta.test"],
+      ],
+    })
+    render(
+      <Toaster>
+        <SitesPage />
+      </Toaster>,
+    )
+    const [deleteAlpha] = await screen.findAllByRole("button", {
+      name: "Delete this group of equivalent domains",
+    })
+    if (!deleteAlpha) throw new Error("No group to delete")
+
+    deleteAlpha.focus()
+    fireEvent.click(deleteAlpha)
+
+    await waitFor(async () =>
+      expect((await getSettings()).equivalentDomains).toEqual([
+        ["beta.example", "beta.test"],
+      ]),
+    )
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", {
+        name: "Edit this group of equivalent domains",
+      }),
+    )
+    fireEvent.click(await screen.findByRole("button", { name: "Undo" }))
+    await waitFor(async () =>
+      expect((await getSettings()).equivalentDomains).toEqual([
+        ["alpha.example", "alpha.test"],
+        ["beta.example", "beta.test"],
+      ]),
     )
   })
 })

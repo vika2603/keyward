@@ -20,7 +20,14 @@ import {
   EquivalentDomainsCard,
   type EquivalentDomainsEditing,
 } from "./equivalent-domains-card"
-import { Card, ChoiceSelect, Option, PageHeader, Section } from "./parts"
+import {
+  Card,
+  ChoiceSelect,
+  moveFocusOffRow,
+  Option,
+  PageHeader,
+  Section,
+} from "./parts"
 import { DomainChipContent } from "./pattern-input"
 import { RuleDialog, type RuleEditing } from "./rule-dialog"
 import { SiteDialog, type SiteEditing } from "./site-dialog"
@@ -52,19 +59,6 @@ function NothingSet() {
       {t("options.sites.nothingSet")}
     </span>
   )
-}
-
-/**
- * Moves the focus from a row about to be deleted to the edit button of the next row, else of the
- * previous one, else to the first button of the row's section, which adds to its list.
- */
-function moveFocusOffRow(row: HTMLElement | null): void {
-  const neighbor = row?.nextElementSibling ?? row?.previousElementSibling
-  // A row's buttons come last in it, the edit button first.
-  const target =
-    neighbor?.lastElementChild?.querySelector("button") ??
-    row?.closest("section")?.querySelector("button")
-  target?.focus()
 }
 
 /** A row of a list, with buttons to change or delete what it shows. */
@@ -206,6 +200,25 @@ function RuleRow({
   )
 }
 
+/** Puts a deleted group of equivalent domains back where it was, unless a group took its domains since. */
+async function restoreDomainGroup(
+  group: string[],
+  index: number,
+): Promise<void> {
+  const { equivalentDomains } = await getSettings()
+  const taken = equivalentDomains.some((saved) =>
+    saved.some((domain) => group.includes(domain)),
+  )
+  if (taken) return
+  await updateSettings({
+    equivalentDomains: [
+      ...equivalentDomains.slice(0, index),
+      group,
+      ...equivalentDomains.slice(index),
+    ],
+  })
+}
+
 /** Puts a deleted site back where it was, unless it has been added again since. */
 async function restoreSite(entry: SiteEntry, index: number): Promise<void> {
   const { sites } = await getSettings()
@@ -275,6 +288,19 @@ export function SitesPage() {
     notifyWithUndo(
       t("options.sites.sites.deleted", { site: entry.site }),
       () => void restoreSite(entry, index),
+    )
+  }
+
+  const deleteDomainGroup = (group: string[]) => {
+    const index = settings.equivalentDomains.indexOf(group)
+    update({
+      equivalentDomains: settings.equivalentDomains.filter(
+        (saved) => saved !== group,
+      ),
+    })
+    notifyWithUndo(
+      t("options.sites.domains.deleted"),
+      () => void restoreDomainGroup(group, index),
     )
   }
 
@@ -420,6 +446,7 @@ export function SitesPage() {
           onStartEdit={setDomainEditing}
           onCloseEdit={() => setDomainEditing(null)}
           onChange={(equivalentDomains) => update({ equivalentDomains })}
+          onDelete={deleteDomainGroup}
         />
       </Section>
       <SiteDialog

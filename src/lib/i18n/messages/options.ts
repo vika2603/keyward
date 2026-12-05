@@ -227,6 +227,7 @@ export const en = {
   "options.sites.domains.description":
     "Domains in a group share items, while a new login is saved under the page's own domain.",
   "options.sites.domains.delete": "Delete this group of equivalent domains",
+  "options.sites.domains.deleted": "Deleted a group of equivalent domains.",
   "options.sites.domains.edit": "Edit this group of equivalent domains",
   "options.sites.domains.editChip": "Edit",
   "options.sites.domains.empty": "No equivalent domains yet.",
@@ -646,6 +647,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.sites.domains.description":
     "同一组里的域名共用条目，新登录仍保存在当前网页的域名下。",
   "options.sites.domains.delete": "删除这一组等价域名",
+  "options.sites.domains.deleted": "已删除一组等价域名。",
   "options.sites.domains.edit": "编辑这一组等价域名",
   "options.sites.domains.editChip": "编辑",
   "options.sites.domains.empty": "还没有等价域名。",
