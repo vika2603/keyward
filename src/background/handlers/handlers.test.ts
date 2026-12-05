@@ -299,6 +299,66 @@ describe("request checks", () => {
     )
   })
 
+  it("hands the target vault the attempt a transfer names, for a login and a note", async () => {
+    const otherAccount = { ...accountVault, id: "bitwarden:b" }
+    const { providers, calls } = fakeProviders([
+      {
+        info: accountVault,
+        credential: { username: "alice", password: "secret" },
+        details: {
+          username: "alice",
+          uris: ["https://example.com"],
+          hasCode: false,
+          secretsWithheld: false,
+          editable: false,
+        },
+      },
+      { info: otherAccount },
+    ])
+    providers.providerOf(accountVault.id).note = async () => ({
+      name: "Door",
+      text: "Code 1234",
+      withheld: false,
+      editable: false,
+    })
+    const saveNote = vi.fn(async () => {})
+    providers.providerOf(otherAccount.id).saveNote = saveNote
+    const between = {
+      sourceVaultId: accountVault.id,
+      targetVaultId: otherAccount.id,
+      move: false,
+    }
+
+    await request(
+      "popup.transferLogin",
+      {
+        ...between,
+        loginId: "mail",
+        conflict: "create",
+        attempt: "login-transfer-1",
+      },
+      popup,
+      providers,
+    )
+    await request(
+      "popup.transferNote",
+      { ...between, noteId: "door", attempt: "note-transfer-1" },
+      popup,
+      providers,
+    )
+
+    expect(calls.save).toHaveBeenCalledWith(
+      otherAccount.id,
+      expect.objectContaining({ username: "alice", password: "secret" }),
+      "login-transfer-1",
+    )
+    expect(saveNote).toHaveBeenCalledWith(
+      otherAccount.id,
+      expect.objectContaining({ name: "Door", text: "Code 1234" }),
+      "note-transfer-1",
+    )
+  })
+
   it("offers to save a submitted login with a password as long as a vault keeps, and saves it", async () => {
     setFrame(TAB, 0, "https://example.com/login")
     const password = "p".repeat(MAX_PASSWORD_LENGTH)
