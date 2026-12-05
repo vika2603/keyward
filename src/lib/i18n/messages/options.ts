@@ -283,6 +283,12 @@ export const en = {
   "options.vaults.migrate.create": "Save copy",
   "options.vaults.migrate.move": "Move",
   "options.vaults.migrate.start": "Start migration",
+  "options.vaults.migrate.confirmTitle": "Migrate to {vault}?",
+  "options.vaults.migrate.confirmMove": "The originals move to the trash.",
+  "options.vaults.migrate.confirmUpdate":
+    "Passwords of the same logins in {vault} are replaced.",
+  "options.vaults.migrate.confirmMoveAndUpdate":
+    "The originals move to the trash, and passwords of the same logins in {vault} are replaced.",
   "options.vaults.migrate.running": "Migrating…",
   "options.vaults.migrate.done":
     "Done: {created} created, {updated} updated, {skipped} skipped, {failed} failed.",
@@ -330,6 +336,8 @@ export const en = {
     "Importing replaces the current site rules and fill options.",
   "options.keys.import.button": "Choose file",
   "options.keys.import.done": "Imported.",
+  "options.keys.import.confirmTitle": "Import settings from {file}?",
+  "options.keys.import.confirm": "Import",
   "options.keys.import.failed":
     "Couldn't import: the file isn't a Keyward settings export.",
 
@@ -701,6 +709,11 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.vaults.migrate.create": "另存副本",
   "options.vaults.migrate.move": "移动",
   "options.vaults.migrate.start": "开始迁移",
+  "options.vaults.migrate.confirmTitle": "迁移到 {vault}？",
+  "options.vaults.migrate.confirmMove": "原条目会移到回收站。",
+  "options.vaults.migrate.confirmUpdate": "{vault} 中同名账号的密码会被替换。",
+  "options.vaults.migrate.confirmMoveAndUpdate":
+    "原条目会移到回收站，{vault} 中同名账号的密码会被替换。",
   "options.vaults.migrate.running": "迁移中…",
   "options.vaults.migrate.done":
     "迁移完成：新建 {created}、更新 {updated}、跳过 {skipped}、失败 {failed}。",
@@ -746,6 +759,8 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.keys.import.description": "导入会覆盖当前的站点规则和填充选项。",
   "options.keys.import.button": "选择文件",
   "options.keys.import.done": "已导入。",
+  "options.keys.import.confirmTitle": "从 {file} 导入设置？",
+  "options.keys.import.confirm": "导入",
   "options.keys.import.failed": "无法导入：文件不是 Keyward 导出的配置。",
 
   "options.passwordsSetup.title": "设置 Passwords",

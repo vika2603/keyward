@@ -1,5 +1,11 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { Toaster } from "@/components/ui/toast"
@@ -7,13 +13,19 @@ import type { AccountSummary } from "@/lib/providers/bitwarden/bitwarden-provide
 import { encryptVaultBackup } from "@/lib/vault-backup"
 import { VaultToolsSection } from "./vault-tools"
 
-/** What a batch migration answers. */
-const background = vi.hoisted(() => ({ batchResult: {} as unknown }))
+/** What a batch migration answers, and how many were asked for. */
+const background = vi.hoisted(() => ({
+  batchResult: {} as unknown,
+  batchRequests: 0,
+}))
 
 vi.mock("@/background/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/background/api")>()),
   callBackground: async (type: string) => {
-    if (type === "options.batchTransfer") return background.batchResult
+    if (type === "options.batchTransfer") {
+      background.batchRequests++
+      return background.batchResult
+    }
     if (type === "options.vaultFolders") return []
     return null
   },
@@ -81,6 +93,19 @@ async function migrate(move: boolean): Promise<Element> {
     .poll(() => moveSwitch.getAttribute("aria-checked"))
     .toBe(String(move))
   fireEvent.click(screen.getByRole("button", { name: "Start migration" }))
+  if (move) {
+    // Moving deletes the originals, so the migration asks first.
+    const question = await screen.findByRole("alertdialog", {
+      name: "Migrate to bob@example.com?",
+    })
+    expect(
+      within(question).getByText("The originals move to the trash."),
+    ).toBeTruthy()
+    expect(background.batchRequests).toBe(0)
+    fireEvent.click(
+      within(question).getByRole("button", { name: "Start migration" }),
+    )
+  }
   const toast = (await screen.findByText(/^Done:/)).closest(
     '[data-slot="toast"]',
   )
@@ -91,7 +116,10 @@ async function migrate(move: boolean): Promise<Element> {
 const marksFailure = (toast: Element) =>
   toast.querySelector(".lucide-octagon-x") !== null
 
-beforeEach(() => fakeBrowser.reset())
+beforeEach(() => {
+  fakeBrowser.reset()
+  background.batchRequests = 0
+})
 afterEach(cleanup)
 
 describe("vault tools", () => {

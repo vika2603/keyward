@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from "react"
 import { type BatchConflictMode, callBackground } from "@/background/api"
 import { BusyButton } from "@/components/keyward/busy-button"
 import { vaultInfoOfAccount } from "@/components/keyward/configured-vaults"
+import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
 import { nestedFolderChoices } from "@/components/keyward/folder-tree"
 import { notify } from "@/components/keyward/notify"
 import { SecretInput } from "@/components/keyward/secret-input"
@@ -341,6 +342,7 @@ function BatchMigrateDialog({
   const [includeSubfolders, setIncludeSubfolders] = useState(true)
   const [conflict, setConflict] = useState<BatchConflictMode>("skip")
   const [move, setMove] = useState(false)
+  const [askingToMigrate, setAskingToMigrate] = useState(false)
   const { busy, run } = useAction()
 
   useEffect(() => {
@@ -393,6 +395,8 @@ function BatchMigrateDialog({
     })),
   ]
   const specificFolder = folderId !== "all" && folderId !== "none"
+  const targetLabel =
+    vaults.find((vault) => vault.id === activeTargetId)?.label ?? ""
 
   const runMigration = () => {
     if (!activeSourceId || !activeTargetId) return
@@ -432,7 +436,9 @@ function BatchMigrateDialog({
           className="flex flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault()
-            runMigration()
+            // Skipping or saving copies loses nothing; moving or updating passwords asks first.
+            if (move || conflict === "update") setAskingToMigrate(true)
+            else runMigration()
           }}
         >
           <DialogHeader>
@@ -558,9 +564,32 @@ function BatchMigrateDialog({
             </BusyButton>
           </DialogFooter>
         </form>
+        <ConfirmDialog
+          open={askingToMigrate}
+          title={t("options.vaults.migrate.confirmTitle", {
+            vault: targetLabel,
+          })}
+          description={migrationEffect(move, conflict, targetLabel)}
+          confirmLabel={t("options.vaults.migrate.start")}
+          onClose={() => setAskingToMigrate(false)}
+          onConfirm={runMigration}
+        />
       </DialogContent>
     </Dialog>
   )
+}
+
+/** What a migration that moves its items or updates passwords does beyond copying, for its confirmation. */
+function migrationEffect(
+  move: boolean,
+  conflict: BatchConflictMode,
+  vault: string,
+): string {
+  const updates = conflict === "update"
+  if (move && updates)
+    return t("options.vaults.migrate.confirmMoveAndUpdate", { vault })
+  if (move) return t("options.vaults.migrate.confirmMove")
+  return t("options.vaults.migrate.confirmUpdate", { vault })
 }
 
 /** Backup and batch folder migration tools for unlocked Bitwarden accounts. */

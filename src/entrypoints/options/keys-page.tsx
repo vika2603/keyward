@@ -1,12 +1,14 @@
 import { ExternalLinkIcon } from "lucide-react"
 import { type ChangeEvent, useEffect, useRef, useState } from "react"
-import { notify } from "@/components/keyward/notify"
+import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
+import { notify, notifyError } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import { Switch } from "@/components/ui/switch"
 import { useSettings } from "@/hooks/use-settings"
 import { t } from "@/lib/i18n"
 import {
+  type ExportedSettings,
   getSettings,
   importedSettings,
   settingsFile,
@@ -42,6 +44,12 @@ export function KeysPage() {
   const [settings, update] = useSettings()
   const [commands, setCommands] = useState<Browser.commands.Command[]>([])
   const fileInput = useRef<HTMLInputElement>(null)
+  const [askingToImport, setAskingToImport] = useState(false)
+  /** The settings file the confirmation asks about; kept while it fades out. */
+  const [pendingImport, setPendingImport] = useState<{
+    fileName: string
+    settings: Partial<ExportedSettings>
+  } | null>(null)
 
   useEffect(() => {
     void browser.commands.getAll().then(setCommands)
@@ -61,17 +69,32 @@ export function KeysPage() {
     URL.revokeObjectURL(url)
   }
 
-  const importSettings = async (event: ChangeEvent<HTMLInputElement>) => {
+  /** Reads a picked settings file and asks before it replaces the current settings. */
+  const chooseImport = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0]
     event.target.value = ""
     if (!file) return
+    let imported: Partial<ExportedSettings> | null = null
     try {
-      const imported = importedSettings(JSON.parse(await file.text()))
-      if (!imported) throw new Error("not a Keyward settings file")
-      await updateSettings(imported)
-      notify(t("options.keys.import.done"), "success")
+      imported = importedSettings(JSON.parse(await file.text()))
     } catch {
+      imported = null
+    }
+    if (!imported) {
       notify(t("options.keys.import.failed"), "error")
+      return
+    }
+    setPendingImport({ fileName: file.name, settings: imported })
+    setAskingToImport(true)
+  }
+
+  const importSettings = async () => {
+    if (!pendingImport) return
+    try {
+      await updateSettings(pendingImport.settings)
+      notify(t("options.keys.import.done"), "success")
+    } catch (error) {
+      notifyError(error)
     }
   }
 
@@ -198,11 +221,21 @@ export function KeysPage() {
               type="file"
               accept="application/json,.json"
               className="hidden"
-              onChange={(event) => void importSettings(event)}
+              onChange={(event) => void chooseImport(event)}
             />
           </Option>
         </Card>
       </Section>
+      <ConfirmDialog
+        open={askingToImport}
+        title={t("options.keys.import.confirmTitle", {
+          file: pendingImport?.fileName ?? "",
+        })}
+        description={t("options.keys.import.description")}
+        confirmLabel={t("options.keys.import.confirm")}
+        onClose={() => setAskingToImport(false)}
+        onConfirm={() => void importSettings()}
+      />
     </>
   )
 }
