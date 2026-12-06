@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import {
   callBackground,
   type PopupView,
@@ -147,6 +148,7 @@ function CurrentView({
   density,
   query,
   onQuery,
+  onOpenPasswords,
   listPlace,
 }: {
   view: View
@@ -154,12 +156,17 @@ function CurrentView({
   density: Settings["density"]
   query: string
   onQuery: (query: string) => void
+  onOpenPasswords: (site?: string) => Promise<void>
   listPlace: ListPlace
 }) {
   const back = () => {
     const parent = parentViewOf(view)
     if (parent) onNavigate(parent)
   }
+  const openPasswords =
+    "login" in view && view.vault.kind === "apple"
+      ? () => onOpenPasswords(view.login.host)
+      : undefined
   switch (view.name) {
     case "main":
       return (
@@ -201,6 +208,7 @@ function CurrentView({
               login: view.login,
             })
           }
+          onOpenPasswords={openPasswords}
         />
       )
     case "note":
@@ -253,6 +261,7 @@ function CurrentView({
             onNavigate({ name: "detail", vault: view.vault, login })
           }
           onCancel={back}
+          onOpenPasswords={openPasswords}
         />
       )
     case "transfer":
@@ -429,6 +438,22 @@ export function App() {
     return () => removeEventListener("keydown", onKey)
   }, [view])
 
+  const openPasswords = async (site?: string) => {
+    if (site) {
+      const main: View = { name: "main" }
+      const place = newListPlace()
+      place.tab = "apple"
+      // Passwords can close the popup as it takes focus; both the live view and cache must be ready.
+      flushSync(() => {
+        listPlace.current = place
+        setQuery(site)
+        setView(main)
+      })
+      if (!isPoppedOut) await saveNavigationState(main, site, place)
+    }
+    await callBackground("apple.openPasswordsApp", { site })
+  }
+
   if (!language) return null
   return (
     // Toasts sit above the Save footer of the form views, and above a dialog's backdrop.
@@ -463,6 +488,7 @@ export function App() {
                 density={density}
                 query={query}
                 onQuery={setQuery}
+                onOpenPasswords={openPasswords}
                 listPlace={listPlace.current}
               />
             </BackActionContext>

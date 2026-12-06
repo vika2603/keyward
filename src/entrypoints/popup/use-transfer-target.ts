@@ -49,7 +49,9 @@ export function useTransferTarget(vaultId: string, loginId: string) {
   }, [selected])
 
   const conflict = selected ? conflictOf(selected, chosenConflict) : "create"
-  const canMove = selected !== null && canMoveTo(selected, conflict)
+  const requestsCodeSetup = selected?.canImportTotp === true && importTotp
+  const canMove =
+    selected !== null && !requestsCodeSetup && canMoveTo(selected, conflict)
   const showsFolders =
     selected !== null && keepsFolders(selected) && conflict === "create"
   return {
@@ -65,8 +67,11 @@ export function useTransferTarget(vaultId: string, loginId: string) {
     canMove,
     move: move && canMove,
     setMove,
-    importTotp: selected?.canImportTotp === true && importTotp,
-    setImportTotp,
+    importTotp: requestsCodeSetup,
+    setImportTotp: (enabled: boolean) => {
+      setImportTotp(enabled)
+      if (enabled) setMove(false)
+    },
     showsFolders,
     folderId: showsFolders ? folderId : null,
     setFolderId,

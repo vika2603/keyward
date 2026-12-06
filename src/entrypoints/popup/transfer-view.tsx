@@ -327,7 +327,12 @@ export function TransferView({
         importTotp: choice.importTotp,
         attempt: attemptFor(transferId, selected.vault, choice.folderId),
       })
-      finishTransfer(selected.vault, result, { onBack, onMoved })
+      if (result.totpSetupRequested) {
+        notify(t("popup.transfer.codeSetupRequested"), "success")
+        onBack()
+      } else {
+        finishTransfer(selected.vault, result, { onBack, onMoved })
+      }
     })
   }
 

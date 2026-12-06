@@ -33,6 +33,8 @@ const background = vi.hoisted(() => ({
   transfers: [] as string[],
   attempts: [] as unknown[],
   transferResult: {} as unknown,
+  offersPasswordsCodeSetup: false,
+  lastTransfer: null as unknown,
   /** Transfers that fail, as one whose reply was lost, before one goes through. */
   failures: 0,
 }))
@@ -41,6 +43,21 @@ vi.mock("@/background/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/background/api")>()),
   callBackground: async (type: string, payload: { attempt?: unknown }) => {
     if (type === "popup.transferTargets") {
+      if (background.offersPasswordsCodeSetup) {
+        const target: TransferTarget = {
+          vault: {
+            id: "apple",
+            kind: "apple",
+            label: "Passwords",
+            status: "ready",
+          },
+          existing: null,
+          canMove: true,
+          canImportTotp: true,
+          omittedFields: ["totp"],
+        }
+        return { targets: [target], sourceEditable: true }
+      }
       const target: TransferTarget = {
         vault: WORK,
         existing: { loginId: "work-login", editable: true },
@@ -56,6 +73,7 @@ vi.mock("@/background/api", async (importOriginal) => ({
     if (type === "popup.transferLogin" || type === "popup.transferNote") {
       background.transfers.push(type)
       background.attempts.push(payload.attempt)
+      background.lastTransfer = payload
       if (background.failures > 0) {
         background.failures--
         throw new RequestError("Failed to fetch", "network")
@@ -80,6 +98,8 @@ async function submitTwice(submitName: string) {
 beforeEach(() => {
   background.transfers = []
   background.attempts = []
+  background.offersPasswordsCodeSetup = false
+  background.lastTransfer = null
   background.failures = 0
   // Site icons come from the browser's favicon cache, which a test does not have.
   vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("No favicons"))
@@ -166,6 +186,50 @@ describe("transfer views", () => {
     expect(
       await screen.findByText("Copied to Work; the original wasn't deleted."),
     ).toBeTruthy()
+    expect(onBack).toHaveBeenCalledOnce()
+    expect(onMoved).not.toHaveBeenCalled()
+  })
+
+  it("copies instead of moving when code setup is handed to Passwords", async () => {
+    background.offersPasswordsCodeSetup = true
+    background.transferResult = {
+      outcome: "created",
+      moved: false,
+      totpSetupRequested: true,
+    }
+    const onBack = vi.fn()
+    const onMoved = vi.fn()
+    render(
+      <Toaster>
+        <TransferView
+          vault={PERSONAL}
+          login={{ id: "login", title: "Example portal", username: "alice" }}
+          onBack={onBack}
+          onMoved={onMoved}
+        />
+      </Toaster>,
+    )
+
+    const codeSetup = await screen.findByText(
+      t("popup.transfer.importTotpLabel"),
+    )
+    const moveName = t("popup.transfer.moveLabel")
+    expect(screen.queryByRole("switch", { name: moveName })).toBeNull()
+    fireEvent.click(codeSetup)
+    fireEvent.click(await screen.findByText(moveName))
+    expect(
+      screen.getByRole("button", { name: "Move to Passwords" }),
+    ).toBeTruthy()
+    fireEvent.click(codeSetup)
+    fireEvent.click(screen.getByRole("button", { name: "Copy to Passwords" }))
+
+    expect(
+      await screen.findByText(t("popup.transfer.codeSetupRequested")),
+    ).toBeTruthy()
+    expect(background.lastTransfer).toMatchObject({
+      move: false,
+      importTotp: true,
+    })
     expect(onBack).toHaveBeenCalledOnce()
     expect(onMoved).not.toHaveBeenCalled()
   })

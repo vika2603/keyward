@@ -17,6 +17,7 @@ export const en = {
   "popup.main.toggleGroup": "Show or hide",
   "popup.main.openPasswordsApp": "Open Passwords App",
   "popup.detail.openInPasswordsApp": "Open in Passwords App",
+  "popup.detail.editInPasswordsApp": "Edit in Passwords App",
   "popup.detail.useOnPage": "Use on {host}",
   "popup.detail.linkedToPage": "Linked to {host}.",
   "popup.codeSetup.title": "Set up verification code",
@@ -310,9 +311,11 @@ export const en = {
     "Moves the original login to the trash once saved.",
   "popup.transfer.moveNoteHint":
     "Moves the original note to the trash once saved.",
-  "popup.transfer.importTotpLabel": "Also import verification code",
+  "popup.transfer.importTotpLabel": "Set up verification code in Passwords App",
   "popup.transfer.importTotpHint":
-    "Opens Passwords App to add the code after saving.",
+    "Opens Passwords App after saving. Keeps the original login.",
+  "popup.transfer.codeSetupRequested":
+    "Finish setting up the verification code in Passwords App. The original was kept.",
   "popup.transfer.noteTitle": "Transfer secure note",
   "popup.transfer.noNoteTargets":
     "No other unlocked vault can store this secure note.",
@@ -367,6 +370,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "popup.main.toggleGroup": "展开或收起",
   "popup.main.openPasswordsApp": "打开 Passwords App",
   "popup.detail.openInPasswordsApp": "在 Passwords App 中打开",
+  "popup.detail.editInPasswordsApp": "在 Passwords App 中编辑",
   "popup.detail.useOnPage": "在 {host} 上使用",
   "popup.detail.linkedToPage": "已关联到 {host}。",
   "popup.codeSetup.title": "设置验证码",
@@ -652,8 +656,10 @@ export const zhCN: Record<keyof typeof en, string> = {
   "popup.transfer.moveLabel": "转存后移除原条目",
   "popup.transfer.moveHint": "写入成功后将原密码库中的条目移入回收站。",
   "popup.transfer.moveNoteHint": "写入成功后将原密码库中的笔记移入回收站。",
-  "popup.transfer.importTotpLabel": "同时导入验证码",
-  "popup.transfer.importTotpHint": "保存后打开 Passwords App 添加验证码。",
+  "popup.transfer.importTotpLabel": "在 Passwords App 中设置验证码",
+  "popup.transfer.importTotpHint": "保存后打开 Passwords App，并保留原条目。",
+  "popup.transfer.codeSetupRequested":
+    "请在 Passwords App 中完成验证码设置。原条目已保留。",
   "popup.transfer.noteTitle": "转存安全笔记",
   "popup.transfer.noNoteTargets": "没有其他可保存安全笔记的已解锁密码库。",
   "popup.transfer.appleTouchIdHint": "需要触控 ID。",

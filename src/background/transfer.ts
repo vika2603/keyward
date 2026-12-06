@@ -71,7 +71,8 @@ export interface TransferLoginResult {
   moved: boolean
   /** Set when the target took the login but the original could not be moved to the trash. */
   originalKept?: boolean
-  totpImported?: boolean
+  /** The setup request was sent to the target app, which does not report whether it saved the key. */
+  totpSetupRequested?: boolean
 }
 
 export interface NoteTransferTarget {
@@ -412,17 +413,21 @@ export async function transferLogin(
 ): Promise<TransferLoginResult> {
   const transfer = await prepareLoginTransfer(providers, input)
   const outcome = await writeLogin(transfer)
-  const totpImported =
-    input.importTotp === true && (await importCodeKey(transfer))
-  const totp = totpImported ? { totpImported } : {}
-  if (!input.move) return { outcome, moved: false, ...totp }
+  if (input.importTotp) {
+    // Passwords does not confirm the code was set up or which login received it.
+    const requested = await importCodeKey(transfer)
+    return requested
+      ? { outcome, moved: false, totpSetupRequested: true }
+      : { outcome, moved: false }
+  }
+  if (!input.move) return { outcome, moved: false }
   const trashed = await trashOriginal(
     transfer.source,
     input.sourceVaultId,
     input.loginId,
   )
-  if (!trashed) return { outcome, moved: false, originalKept: true, ...totp }
-  return { outcome, moved: true, ...totp }
+  if (!trashed) return { outcome, moved: false, originalKept: true }
+  return { outcome, moved: true }
 }
 
 /** Lists other ready vaults that support storing secure notes. */

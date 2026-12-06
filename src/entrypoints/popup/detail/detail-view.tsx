@@ -180,6 +180,7 @@ export function DetailView({
   onTransfer,
   onPasswordHistory,
   onEditCredentials,
+  onOpenPasswords,
 }: {
   vault: VaultInfo
   login: LoginSummary
@@ -192,12 +193,12 @@ export function DetailView({
   onPasswordHistory: () => void
   /** Opens the form that changes only the username and password, for vaults that allow no more. */
   onEditCredentials: () => void
+  onOpenPasswords?: () => Promise<void>
 }) {
   const ids = useMemo(
     () => ({ vaultId: vault.id, loginId: login.id }),
     [vault.id, login.id],
   )
-  const apple = vault.kind === "apple"
   const systemConfirms = confirmsWithSystem(vault)
   const {
     data: details,
@@ -309,18 +310,12 @@ export function DetailView({
               archived={archived}
               onPasswordHistory={onPasswordHistory}
             />
-            {apple && (
+            {onOpenPasswords && (
               <Button
                 variant="outline"
-                onClick={() =>
-                  void requestOrNotify(() =>
-                    callBackground("apple.openPasswordsApp", {
-                      site: login.host,
-                    }),
-                  )
-                }
+                onClick={() => void requestOrNotify(onOpenPasswords)}
               >
-                <ExternalLinkIcon />
+                <ExternalLinkIcon data-icon="inline-start" />
                 {t("popup.detail.openInPasswordsApp")}
               </Button>
             )}

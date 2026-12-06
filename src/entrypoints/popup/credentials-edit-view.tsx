@@ -1,4 +1,4 @@
-import { WandSparklesIcon } from "lucide-react"
+import { ExternalLinkIcon, WandSparklesIcon } from "lucide-react"
 import { useState } from "react"
 import { callBackground } from "@/background/api"
 import { BusyButton } from "@/components/keyward/busy-button"
@@ -33,11 +33,13 @@ export function CredentialsEditView({
   login,
   onDone,
   onCancel,
+  onOpenPasswords,
 }: {
   vault: VaultInfo
   login: LoginSummary
   onDone: (login: LoginSummary) => void
   onCancel: () => void
+  onOpenPasswords?: () => Promise<void>
 }) {
   const [username, setUsername] = useState(login.username)
   const [password, setPassword] = useState("")
@@ -181,6 +183,17 @@ export function CredentialsEditView({
           <p className="text-xs text-muted-foreground">
             {t("popup.detail.updatePasswordAppleHint")}
           </p>
+        )}
+        {onOpenPasswords && !hasChange && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={saving}
+            onClick={() => void run(onOpenPasswords)}
+          >
+            <ExternalLinkIcon data-icon="inline-start" />
+            {t("popup.detail.editInPasswordsApp")}
+          </Button>
         )}
       </div>
       <Separator />

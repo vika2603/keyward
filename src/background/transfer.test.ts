@@ -425,41 +425,45 @@ describe("transferLogin", () => {
     expect(calls.remove).not.toHaveBeenCalled()
   })
 
-  it("refuses to move when overwriting an existing Apple Passwords login", async () => {
-    const { providers, calls } = makeProviders([
-      {
-        info: personalBw,
-        editableLogin: {
-          name: "GitHub",
-          username: "alice",
-          password: "pw",
-          uris: [{ uri: "https://github.com", match: null }],
-          notes: "",
-          totp: "",
-          customFields: [],
+  it.each([false, true])(
+    "refuses to move when overwriting an existing Passwords login (code setup: %s)",
+    async (importTotp) => {
+      const { providers, calls } = makeProviders([
+        {
+          info: personalBw,
+          editableLogin: {
+            name: "GitHub",
+            username: "alice",
+            password: "pw",
+            uris: [{ uri: "https://github.com", match: null }],
+            notes: "",
+            totp: "",
+            customFields: [],
+          },
         },
-      },
-      {
-        info: appleInfo,
-        existing: { loginId: "apple-1", samePassword: undefined },
-      },
-    ])
+        {
+          info: appleInfo,
+          existing: { loginId: "apple-1", samePassword: undefined },
+        },
+      ])
 
-    await expect(
-      transferLogin(providers, {
-        sourceVaultId: personalBw.id,
-        loginId: "login-1",
-        targetVaultId: appleInfo.id,
-        conflict: "update",
-        move: true,
-        folderId: null,
-      }),
-    ).rejects.toThrow(/Cannot move/)
-    expect(calls.update).not.toHaveBeenCalled()
-    expect(calls.remove).not.toHaveBeenCalled()
-  })
+      await expect(
+        transferLogin(providers, {
+          sourceVaultId: personalBw.id,
+          loginId: "login-1",
+          targetVaultId: appleInfo.id,
+          conflict: importTotp ? "create" : "update",
+          move: true,
+          folderId: null,
+          importTotp,
+        }),
+      ).rejects.toThrow(/Cannot move/)
+      expect(calls.update).not.toHaveBeenCalled()
+      expect(calls.remove).not.toHaveBeenCalled()
+    },
+  )
 
-  it("imports a Bitwarden TOTP secret into Apple Passwords app when importTotp is enabled", async () => {
+  it("keeps the Bitwarden original when sending the code to Passwords, even if asked to move it", async () => {
     const { providers, calls } = makeProviders([
       {
         info: personalBw,
@@ -492,15 +496,16 @@ describe("transferLogin", () => {
       loginId: "login-1",
       targetVaultId: appleInfo.id,
       conflict: "create",
-      move: false,
+      move: true,
       folderId: null,
       importTotp: true,
     })
 
+    expect(calls.remove).not.toHaveBeenCalled()
     expect(result).toEqual({
       outcome: "created",
       moved: false,
-      totpImported: true,
+      totpSetupRequested: true,
     })
     expect(calls.setUpCode).toHaveBeenCalledWith(
       appleInfo.id,

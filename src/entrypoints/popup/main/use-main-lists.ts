@@ -58,6 +58,13 @@ export function useMainLists({
   )
   const { search, browsing, filterable } = lists
 
+  // The popped-out window can stay open while the user edits the site's logins in Passwords.
+  useEffect(() => {
+    if (tab !== "apple" || !search) return
+    window.addEventListener("focus", reloadState)
+    return () => window.removeEventListener("focus", reloadState)
+  }, [tab, search, reloadState])
+
   // biome-ignore lint/correctness/useExhaustiveDependencies: each new state of the vaults, as after a lock, searches again.
   useEffect(() => {
     if (!search) {
