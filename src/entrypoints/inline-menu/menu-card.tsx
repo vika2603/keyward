@@ -27,12 +27,15 @@ export function MenuCard({
       <div
         ref={cardRef}
         className={cn(
-          "flex w-full flex-col overflow-hidden rounded-xl border border-border/80 bg-popover text-popover-foreground shadow-md outline-none",
+          "flex max-h-(--menu-max-height) w-full flex-col overflow-x-hidden overflow-y-auto rounded-xl border border-border/80 bg-popover text-popover-foreground shadow-md outline-none",
           hidden && "hidden",
         )}
       >
         {header}
-        <ScrollArea viewportClassName="max-h-96">
+        <ScrollArea
+          className="flex min-h-0 flex-col has-[[role=menuitem]]:min-h-8"
+          viewportClassName="h-auto min-h-0 max-h-96"
+        >
           <div role="menu" className="flex flex-col pb-1">
             {children}
           </div>

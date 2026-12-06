@@ -25,7 +25,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await site?.close()
   })
 
-  async function seedAutofillVault() {
+  async function seedAutofillVault(origin = site.origin) {
     const extraLogins = Array.from({ length: 4 }, (_, index) => ({
       Id: `extra-${index + 1}`,
       Type: 1,
@@ -35,7 +35,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       Login: {
         Username: bitwarden.encrypt(`extra${index + 1}@example.test`),
         Password: bitwarden.encrypt("ExtraPass!2026"),
-        Uris: [{ Uri: bitwarden.encrypt(site.origin), Match: null }],
+        Uris: [{ Uri: bitwarden.encrypt(origin), Match: null }],
       },
     }))
 
@@ -59,7 +59,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
             Username: bitwarden.encrypt("target-alice@example.test"),
             Password: bitwarden.encrypt("Targ3t!Strong#Pass99"),
             Totp: bitwarden.encrypt(TEST_TOTP_SECRET),
-            Uris: [{ Uri: bitwarden.encrypt(site.origin), Match: null }],
+            Uris: [{ Uri: bitwarden.encrypt(origin), Match: null }],
           },
         },
         ...extraLogins,
@@ -210,6 +210,78 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       })
       .toBe(true)
     expect(await filterInput.boundingBox()).toEqual(filterBefore)
+    await page.close()
+  })
+
+  it("keeps the account list scrollable on the roomier side of a field in a short frame", async () => {
+    await seedAutofillVault(site.origin.replace("localhost", "127.0.0.1"))
+    const page = await extension.context.newPage()
+    await page.goto(`${site.origin}/framed-sign-in`, {
+      waitUntil: "networkidle",
+    })
+    const outer = page.locator("#sign-in-frame")
+    await outer.evaluate((element) => {
+      element.setAttribute("width", "400")
+      element.setAttribute("height", "280")
+    })
+    const form = page.frameLocator("#sign-in-frame")
+    const field = form.locator("#sign-in-pass")
+    await field.evaluate((element) => {
+      element.style.cssText =
+        "position:fixed;top:101px;left:31px;width:248px;height:46px;box-sizing:border-box"
+    })
+    await field.click()
+    const frame = form.locator('iframe[src*="inline-menu.html"]')
+    const menu = form.frameLocator('iframe[src*="inline-menu.html"]')
+    const filter = menu.getByPlaceholder("Filter logins…")
+    await filter.waitFor({ state: "visible" })
+    const bounds = () =>
+      frame.evaluate((element) => {
+        const rect = element.getBoundingClientRect()
+        return { top: rect.top, bottom: rect.bottom, height: rect.height }
+      })
+    await expect
+      .poll(async () => (await bounds()).bottom)
+      .toBeLessThanOrEqual(280)
+    expect((await bounds()).top).toBeGreaterThan(101)
+    await field.evaluate((element) => {
+      element.style.top = "165px"
+    })
+    await expect.poll(async () => (await bounds()).bottom).toBeLessThan(180)
+    expect((await bounds()).top).toBeGreaterThanOrEqual(0)
+
+    await outer.evaluate((element) => element.setAttribute("height", "720"))
+    await expect.poll(async () => (await bounds()).height).toBeGreaterThan(280)
+    await outer.evaluate((element) => element.setAttribute("height", "280"))
+    await expect.poll(async () => (await bounds()).bottom).toBeLessThan(180)
+
+    const last = menu.getByRole("menuitem").last()
+    const list = menu.locator('[data-slot="scroll-area-viewport"]')
+    await expect
+      .poll(() =>
+        list.evaluate(
+          (viewport) =>
+            viewport.scrollHeight > viewport.clientHeight &&
+            viewport.clientHeight > 0 &&
+            viewport.getBoundingClientRect().bottom <= innerHeight,
+        ),
+      )
+      .toBe(true)
+    const filterBefore = await filter.boundingBox()
+    await list.evaluate((viewport) => {
+      viewport.scrollTop = viewport.scrollHeight
+    })
+    expect(await filter.boundingBox()).toEqual(filterBefore)
+    expect(
+      await last.evaluate((row) => {
+        const rect = row.getBoundingClientRect()
+        return rect.top >= 0 && rect.bottom <= innerHeight
+      }),
+    ).toBe(true)
+    await clickOverlay(menu, last)
+    await expect
+      .poll(() => form.locator("#sign-in-user").inputValue())
+      .toMatch(/@example\.test$/)
     await page.close()
   })
 

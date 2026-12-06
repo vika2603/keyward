@@ -6,6 +6,7 @@ import {
   useSyncExternalStore,
 } from "react"
 import { type BackgroundApi, callBackground } from "@/background/api"
+import { recordAt } from "@/lib/guards"
 
 let resolvedToken: string | null = null
 
@@ -22,6 +23,19 @@ const token = new Promise<string>((resolve) => {
       resolve(value)
     }
   })
+})
+
+addEventListener("message", (event) => {
+  if (event.source !== parent || resolvedToken === null) return
+  const size = recordAt(event.data, "keywardMenuSize")
+  if (size?.token !== resolvedToken) return
+  const height = size.maxHeight
+  if (typeof height === "number" && Number.isFinite(height) && height >= 0) {
+    document.documentElement.style.setProperty(
+      "--menu-max-height",
+      `${height}px`,
+    )
+  }
 })
 
 let fieldQuery = ""

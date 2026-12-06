@@ -73,6 +73,7 @@ class Overlay {
   private ui: IframeUi | null = null
   private anchor: HTMLElement = document.documentElement
   private height = 0
+  private menuHeightLimit: number | null = null
   private readonly origin: string
   /** The frame's width, card and shadow room together. */
   private width = PROMPT_WIDTH + SHADOW_MARGIN * 2
@@ -115,6 +116,7 @@ class Overlay {
     if (!isContextAlive(this.ctx)) return
     this.anchor = anchor.isConnected ? anchor : document.documentElement
     this.height = 0
+    this.menuHeightLimit = null
     this.token = token
     this.loaded = false
     this.pendingFocus = false
@@ -159,6 +161,7 @@ class Overlay {
             this.origin,
           )
           if (this.query) this.postQuery()
+          this.postMenuHeightLimit()
           this.handOverFocus()
         })
       },
@@ -252,27 +255,48 @@ class Overlay {
     this.handOverFocus()
   }
 
-  /**
-   * Places the frame below the field, or above it when there is no room below, as wide as the field
-   * within the menu's limits.
-   */
+  private postMenuHeightLimit(): void {
+    if (!this.loaded || this.menuHeightLimit === null) return
+    this.iframe?.contentWindow?.postMessage(
+      {
+        keywardMenuSize: { token: this.token, maxHeight: this.menuHeightLimit },
+      },
+      this.origin,
+    )
+  }
+
+  /** Prefers the space below the field; if neither side fits, the menu scrolls on the roomier side. */
   placeBelow(field: HTMLElement): void {
     const rect = field.getBoundingClientRect()
-    this.width =
-      Math.round(
-        Math.min(Math.max(rect.width, MENU_MIN_WIDTH), MENU_MAX_WIDTH),
-      ) +
-      SHADOW_MARGIN * 2
-    const total = this.height + SHADOW_MARGIN * 2
-    const below = rect.bottom + GAP - SHADOW_MARGIN
-    const above = rect.top - GAP - this.height - SHADOW_MARGIN
-    const top = below + total <= innerHeight || above < 0 ? below : above
+    const shadow = SHADOW_MARGIN * 2
+    const cardWidth = Math.min(
+      Math.max(rect.width, MENU_MIN_WIDTH),
+      MENU_MAX_WIDTH,
+    )
+    this.width = Math.min(innerWidth, Math.round(cardWidth) + shadow)
+    const inset = GAP - SHADOW_MARGIN
+    const spaceBelow = Math.min(
+      innerHeight,
+      Math.floor(innerHeight - rect.bottom - inset),
+    )
+    const spaceAbove = Math.min(innerHeight, Math.floor(rect.top - inset))
+    const available = Math.max(0, spaceBelow, spaceAbove)
+    // Size the card from the host viewport, not the menu iframe it asks us to resize.
+    const limit = Math.min(MAX_HEIGHT, Math.max(0, available - shadow))
+    if (limit !== this.menuHeightLimit) {
+      this.menuHeightLimit = limit
+      this.postMenuHeightLimit()
+    }
+    const height = Math.min(this.height + shadow, available)
+    const top =
+      height <= spaceBelow ? innerHeight - spaceBelow : spaceAbove - height
     const left = Math.min(
       Math.max(rect.left - SHADOW_MARGIN, 0),
       Math.max(innerWidth - this.width, 0),
     )
     this.setWrapper({
-      top: `${Math.round(top)}px`,
+      "max-height": `${available}px`,
+      top: `${top}px`,
       left: `${Math.round(left)}px`,
       width: `${this.width}px`,
     })

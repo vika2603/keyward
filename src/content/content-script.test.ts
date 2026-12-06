@@ -1003,11 +1003,18 @@ describe("moving keyboard focus between the field and the menu", () => {
     )
     iframe.dispatchEvent(new Event("load"))
 
+    expect(posted[0]).toEqual({ keywardOverlay: expect.any(String) })
+    const token = (posted[0] as { keywardOverlay: string }).keywardOverlay
+    expect(posted.slice(1)).toEqual([
+      { keywardMenuSize: { token, maxHeight: expect.any(Number) } },
+    ])
+    posted.length = 0
+
     // An untrusted ArrowDown from page script must not post the focus token.
     username.dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
     )
-    expect(posted).toEqual([{ keywardOverlay: expect.any(String) }])
+    expect(posted).toEqual([])
 
     // The frame takes the focus once it shows, which it does after it reports its height.
     username.dispatchEvent(
@@ -1015,10 +1022,9 @@ describe("moving keyboard focus between the field and the menu", () => {
         new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
       ),
     )
-    expect(posted).toHaveLength(1)
+    expect(posted).toEqual([])
     await page.send({ type: "menu.resize", height: 120 })
-    const token = (posted[0] as { keywardOverlay: string }).keywardOverlay
-    expect(posted[1]).toEqual({ keywardOverlayFocus: token })
+    expect(posted).toEqual([{ keywardOverlayFocus: token }])
 
     iframe.focus()
     await vi.advanceTimersByTimeAsync(0)
