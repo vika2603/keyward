@@ -801,6 +801,22 @@ describe("Phase 2 save & update matrix, editable prompt, locked deferral and gen
     expect((await pendingPrompt()).mode).toBe("save")
   })
 
+  it("removes an expired locked prompt from the page along with its session", async () => {
+    const { providers } = fakeProviders([
+      { info: { ...accountVault, status: "locked" } },
+    ])
+    await onSubmitted(providers, TAB, 0, login)
+    const session = await pendingPrompt()
+    await promptSessions.set({ ...session, createdAt: Date.now() - 3_600_000 })
+    pageModule.sendToFrame.mockClear()
+
+    await refreshLockedPrompts(providers)
+    expect(await promptSessions.get(TAB)).toBeNull()
+    expect(pageModule.sendToFrame).toHaveBeenCalledWith(TAB, 0, {
+      type: "prompt.close",
+    })
+  })
+
   it("treats a submitted cached generated password as newPassword and recovers it on same-page submit", async () => {
     const page = new URL("https://accounts.example.com/login")
     await rememberGenerated(TAB, "example.com", page, "GenPass!234", true)

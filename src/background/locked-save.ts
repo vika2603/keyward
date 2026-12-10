@@ -234,7 +234,8 @@ export async function refreshLockedPrompts(
   for (const session of sessions) {
     if (session.mode !== "locked" || isSaving(session.tabId)) continue
     if (isPromptExpired(session)) {
-      await promptSessions.remove(session.tabId)
+      // The prompt may still be on the page, where it can no longer close itself without a session.
+      await closePrompt(session.tabId)
       continue
     }
     const page = new URL(session.url)
