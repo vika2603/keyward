@@ -27,13 +27,6 @@ import {
   promptTargets,
 } from "./save-targets"
 
-/** A save prompt shows again on pages loaded within this time after the login, until it is answered. */
-const PROMPT_TTL_MS = 3 * 60_000
-
-export function isPromptExpired(session: PromptSession): boolean {
-  return Date.now() - session.createdAt > PROMPT_TTL_MS
-}
-
 /**
  * The save running from each tab's prompt. Kept in memory only: a worker that stops during a save
  * then leaves no prompt marked as saving.
@@ -175,7 +168,6 @@ async function openPromptSession(
     updates: offer.updates,
     pendingAutoSave: null,
     saveAttempt: crypto.randomUUID(),
-    createdAt: Date.now(),
   })
   await showPrompt(tabId)
 }
@@ -269,10 +261,6 @@ export async function onSubmitted(
 export async function showPrompt(tabId: number): Promise<void> {
   const session = await promptSessions.get(tabId)
   if (!session) return
-  if (isPromptExpired(session)) {
-    await promptSessions.remove(tabId)
-    return
-  }
   const top = await frameUrl(tabId, 0)
   if (
     !top ||

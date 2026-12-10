@@ -15,7 +15,6 @@ import { evaluateReadySubmission, submissionOf } from "./save-decision"
 import {
   closePrompt,
   editedCredentials,
-  isPromptExpired,
   isSaving,
   orderedUpdates,
   saveOnce,
@@ -233,11 +232,6 @@ export async function refreshLockedPrompts(
   const sessions = await promptSessions.all()
   for (const session of sessions) {
     if (session.mode !== "locked" || isSaving(session.tabId)) continue
-    if (isPromptExpired(session)) {
-      // The prompt may still be on the page, where it can no longer close itself without a session.
-      await closePrompt(session.tabId)
-      continue
-    }
     const page = new URL(session.url)
     const readyVaults = await readyVaultsFor(providers, page)
     // The prompt can start saving while this waits, so the check repeats after each wait.

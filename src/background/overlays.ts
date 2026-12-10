@@ -117,7 +117,6 @@ export interface PromptSession extends OverlayBase {
     name: string
     folderId: string | null
   } | null
-  createdAt: number
 }
 
 /** Whether a stored record has the fields every overlay session has. */
@@ -162,7 +161,6 @@ function isPromptSession(value: unknown): value is PromptSession {
     typeof value.url === "string" &&
     typeof value.username === "string" &&
     typeof value.password === "string" &&
-    typeof value.createdAt === "number" &&
     (value.update === null || isStoredLogin(value.update))
   )
 }
