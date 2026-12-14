@@ -190,7 +190,7 @@ export function keptBehavior(
 }
 
 const TAG =
-  "inline-flex h-7 max-w-full items-center gap-1 rounded-md border border-border/80 bg-secondary/60 px-2 text-xs font-medium transition-colors hover:bg-secondary aria-expanded:bg-secondary"
+  "inline-flex h-7 max-w-full items-center gap-1 rounded-md border border-border/80 bg-secondary/60 px-2 text-xs font-medium transition-colors hover:bg-secondary aria-expanded:border-brand/35 aria-expanded:bg-accent aria-expanded:text-accent-foreground"
 
 function TagLabel({ label }: { label: string }) {
   return (

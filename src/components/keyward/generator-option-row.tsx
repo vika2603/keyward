@@ -34,7 +34,7 @@ export function OptionRow({
   const controls = (
     <div
       className={cn(
-        "flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-2",
+        "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2",
         hint && "min-h-8",
       )}
     >
@@ -42,7 +42,7 @@ export function OptionRow({
     </div>
   )
   return (
-    <div className="grid min-h-12 grid-cols-[--spacing(17)_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 border-t px-3 py-2.5 first:border-t-0">
+    <div className="grid min-h-13 grid-cols-[--spacing(17)_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5 border-t px-2 py-3 first:border-t-0">
       {htmlFor ? (
         <label htmlFor={htmlFor} className={LABEL_CLASS}>
           {label}
@@ -82,7 +82,7 @@ export function CheckboxOption({
   label: string
 }) {
   return (
-    <label className="flex items-center gap-1.5 text-sm whitespace-nowrap">
+    <label className="flex cursor-pointer items-center gap-1.5 text-sm whitespace-nowrap">
       <Checkbox checked={checked} onCheckedChange={() => onChange(!checked)} />
       {label}
     </label>

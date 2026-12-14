@@ -9,6 +9,9 @@
 @theme inline {
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, monospace;
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand: var(--brand);
+  --color-brand-ink: var(--brand-ink);
   --color-background: var(--background);
   --color-canvas: var(--canvas);
   --color-foreground: var(--foreground);
@@ -100,85 +103,97 @@
 }
 
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --canvas: oklch(0.985 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
+  --radius: 0.5625rem;
+  /* Solid actions use charcoal text. Fine details need the higher contrast ink. */
+  --brand: #ff642c;
+  --brand-foreground: #17181b;
+  --brand-ink: #b63608;
+  --background: #ffffff;
+  --canvas: #f5f6f8;
+  --foreground: #17181b;
+  --card: #ffffff;
+  --card-foreground: var(--foreground);
+  --popover: #ffffff;
+  --popover-foreground: var(--foreground);
+  --primary: var(--foreground);
+  --primary-foreground: var(--background);
+  --secondary: #f2f3f5;
+  --secondary-foreground: var(--foreground);
+  --muted: var(--secondary);
+  --muted-foreground: #66686f;
+  --accent: #fff3ec;
+  --accent-foreground: var(--brand-ink);
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --border: #e3e4e7;
+  --input: #d1d2d7;
+  --ring: #d74b13;
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar: var(--background);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
   /* Digits and symbols of a revealed secret, set apart from its letters. */
-  --secret-digit: oklch(54.6% 0.245 262.881);
-  --secret-symbol: oklch(55.5% 0.163 48.998);
+  --secret-digit: #21665f;
+  --secret-symbol: #9a4a15;
   /* A finished step, such as Passwords once the browser reaches it. */
   --success: oklch(52.7% 0.154 150.069);
   --success-foreground: oklch(0.985 0 0);
 }
 
 .dark {
-  /* Greys after macOS's dark appearance: a #1e1e1e window with grouped cards a step lighter. */
-  --background: oklch(0.235 0 0);
-  --canvas: oklch(0.235 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.285 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.3 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.33 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.33 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.33 0 0);
-  --accent-foreground: oklch(0.985 0 0);
+  --brand: #ff713d;
+  --brand-foreground: var(--background);
+  --brand-ink: #ff9266;
+  --background: #17181b;
+  --canvas: #101114;
+  --foreground: #fafafa;
+  --card: #202125;
+  --card-foreground: var(--foreground);
+  --popover: #232429;
+  --popover-foreground: var(--foreground);
+  --primary: #ffffff;
+  --primary-foreground: var(--background);
+  --secondary: #26272b;
+  --secondary-foreground: var(--foreground);
+  --muted: var(--secondary);
+  --muted-foreground: #afafb6;
+  --accent: #382720;
+  --accent-foreground: var(--brand-ink);
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
+  --border: #35363b;
+  --input: #505158;
+  --ring: #ff814b;
   --chart-1: oklch(0.488 0.243 264.376);
   --chart-2: oklch(0.696 0.17 162.48);
   --chart-3: oklch(0.769 0.188 70.08);
   --chart-4: oklch(0.627 0.265 303.9);
   --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.265 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.33 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
-  --secret-digit: oklch(70.7% 0.165 254.624);
-  --secret-symbol: oklch(82.8% 0.189 84.429);
+  --sidebar: var(--background);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--accent);
+  --sidebar-accent-foreground: var(--accent-foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --secret-digit: #86cfc3;
+  --secret-symbol: #f5b776;
   --success: oklch(79.2% 0.209 151.711);
   --success-foreground: oklch(0.145 0 0);
+}
+
+@utility wordmark {
+  font-size: 1.125rem;
+  font-weight: 650;
+  letter-spacing: -0.045em;
 }
 
 @layer base {

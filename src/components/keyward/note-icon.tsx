@@ -7,7 +7,7 @@ export function NoteIcon({ className }: { className?: string }) {
     <span
       aria-hidden="true"
       className={cn(
-        "inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground",
+        "inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground",
         className,
       )}
     >

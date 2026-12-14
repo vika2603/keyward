@@ -43,7 +43,12 @@ export function GeneratorView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <BackHeader focusTitle title={t("popup.generator.title")} onBack={onBack}>
+      <BackHeader
+        bordered={false}
+        focusTitle
+        title={t("popup.generator.title")}
+        onBack={onBack}
+      >
         <Button
           variant="ghost"
           size="icon-sm"
@@ -55,13 +60,14 @@ export function GeneratorView({
           <HistoryIcon />
         </Button>
       </BackHeader>
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-canvas p-3">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4">
         <Tabs
           value={kind}
           onValueChange={(next) => generator.chooseKind(next as GeneratorKind)}
         >
           <TabsList
-            className="w-full"
+            variant="line"
+            className="w-full border-b"
             aria-label={t("popup.generator.kindsLabel")}
           >
             {KINDS.map(([value, label]) => (
@@ -77,7 +83,7 @@ export function GeneratorView({
           missingInputHint={missingInputHint}
           onRegenerate={generator.regenerate}
         />
-        <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-2xs">
+        <div className="shrink-0 border-t">
           {kind === "password" && (
             <PasswordOptionsForm
               options={generator.passwordOptions}

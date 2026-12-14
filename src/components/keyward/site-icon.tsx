@@ -1,3 +1,4 @@
+import { GlobeIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 import { type IconTone, iconToneOf, isGreyIcon } from "@/lib/icon-tone"
 import { iconHostsOf } from "@/lib/site"
@@ -101,8 +102,7 @@ function useFavicon(host: string | undefined): string | null | undefined {
 
 /**
  * A site's icon from the browser's own favicon cache, so no other server learns which sites the
- * logins are for, or the first letter of the site or title when there is no host or the browser
- * has no icon for it.
+ * logins are for. A missing icon falls back to the item's initial or a globe in a site heading.
  */
 export function SiteIcon({
   host,
@@ -110,14 +110,19 @@ export function SiteIcon({
   className,
 }: {
   host?: string
-  text: string
+  /** Item initials stand in for a missing favicon. A site heading uses a globe. */
+  text?: string
   className?: string
 }) {
   const icon = useFavicon(host)
   const [failed, setFailed] = useState(false)
   const [look, setLook] = useState<IconLook>({ tone: null, grey: false })
-  const letter =
-    [...text.replace(/^www\./i, "").trim()][0]?.toUpperCase() ?? "?"
+  const fallback =
+    text === undefined ? (
+      <GlobeIcon className="size-4" />
+    ) : (
+      ([...text.replace(/^www\./i, "").trim()][0]?.toUpperCase() ?? "?")
+    )
   const favicon = Boolean(icon) && !failed
   // A one-tone grey glyph is drawn black, or white on the dark theme, whichever variant the
   // browser kept; a one-tone coloured icon keeps its colours on a tile of the other tone.
@@ -127,7 +132,7 @@ export function SiteIcon({
     <span
       aria-hidden="true"
       className={cn(
-        "inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-xs font-medium text-muted-foreground",
+        "inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-sm font-medium text-muted-foreground",
         className,
         // A dark icon on a light tile and a light one on a dark tile, hovered or not.
         tileTone === "dark" && "dark:bg-neutral-100!",
@@ -143,8 +148,8 @@ export function SiteIcon({
           onError={() => setFailed(true)}
         />
       ) : (
-        // Nothing while the cache is asked, so a found icon does not replace a letter.
-        icon !== undefined && letter
+        // Keep the tile empty while the cache is checked.
+        icon !== undefined && fallback
       )}
     </span>
   )

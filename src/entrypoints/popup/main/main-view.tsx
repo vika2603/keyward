@@ -1,14 +1,20 @@
+import { PlusIcon, ShieldCheckIcon, WandSparklesIcon } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef } from "react"
 import { callBackground } from "@/background/api"
 import { announce } from "@/components/keyward/announcer"
 import { BrandIcon, providerName } from "@/components/keyward/brand-icon"
 import { notifyError } from "@/components/keyward/notify"
-import { Separator } from "@/components/ui/separator"
+import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useAction } from "@/hooks/use-action"
+import {
+  COPIED_FEEDBACK_MS,
+  useTransientValue,
+} from "@/hooks/use-transient-value"
 import { t } from "@/lib/i18n"
 import { PROVIDER_KINDS } from "@/lib/providers/types"
 import type { Settings } from "@/lib/settings"
+import { hasOpenPopupLayer } from "../open-layer"
 import { clearViewCache, saveNavigationState } from "../view-cache"
 import type { View } from "../views"
 import { ListArea } from "./list-area"
@@ -71,6 +77,8 @@ export function MainView({
     setFoldedSiteVaults(next)
   }
   const { busy: syncing, run: runSync } = useAction()
+  const [syncConfirmed, showSyncResult] =
+    useTransientValue<boolean>(COPIED_FEEDBACK_MS)
   const hasReadyBitwarden = lists.vaults.some(
     (vault) => vault.kind === "bitwarden" && vault.status === "ready",
   )
@@ -84,6 +92,7 @@ export function MainView({
         lists.load()
       }
     })
+    showSyncResult(synced)
     if (synced) announce(t("popup.main.synced"))
   }
 
@@ -138,16 +147,31 @@ export function MainView({
   }
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: Escape clears an active search from anywhere in the main view before closing the popup.
+    // biome-ignore lint/a11y/noStaticElementInteractions: The main list and toolbar share search shortcuts.
     <div
       className="flex min-h-0 flex-1 flex-col"
       onKeyDown={(event) => {
         if (
-          event.key === "Escape" &&
-          query &&
-          !event.defaultPrevented &&
-          !event.nativeEvent.isComposing
+          (event.key !== "/" && event.key !== "Escape") ||
+          event.defaultPrevented ||
+          event.nativeEvent.isComposing ||
+          hasOpenPopupLayer()
+        )
+          return
+        if (
+          event.key === "/" &&
+          !event.altKey &&
+          !event.ctrlKey &&
+          !event.metaKey &&
+          searchRef.current &&
+          event.target instanceof HTMLElement &&
+          !event.target.closest("input, textarea, [contenteditable]")
         ) {
+          event.preventDefault()
+          searchRef.current.focus()
+          searchRef.current.select()
+        }
+        if (event.key === "Escape" && query) {
           event.preventDefault()
           onQuery("")
           searchRef.current?.focus()
@@ -157,13 +181,9 @@ export function MainView({
       <MainHeader
         syncShown={hasReadyBitwarden}
         syncing={syncing}
-        securityShown={hasReadyBitwarden}
+        synced={Boolean(syncConfirmed) && !syncing}
         lockShown={loading || lists.vaults.length > 0}
         lockEnabled={anyVaultReady}
-        addEnabled={loading || anyVaultReady}
-        onAdd={() => onNavigate({ name: "add" })}
-        onGenerator={() => onNavigate({ name: "generator" })}
-        onSecurity={() => onNavigate({ name: "security" })}
         onSync={() => void syncAll()}
         onLockAll={() => void lockAll()}
       />
@@ -177,7 +197,7 @@ export function MainView({
         />
       )}
       {lists.tabsShown && (
-        <div className="px-3 pb-2.5">
+        <div className="px-4 pb-1.5">
           <Tabs
             value={tab}
             onValueChange={(value) => changeTab(value as ProviderTab)}
@@ -194,11 +214,10 @@ export function MainView({
           </Tabs>
         </div>
       )}
-      {(loading || anyVaultReady) && <Separator className="bg-border/70" />}
       {/* biome-ignore lint/a11y/noStaticElementInteractions: arrow keys move between the rows' buttons, which take the focus. */}
       <div
         ref={listRef}
-        className="min-h-0 flex-1 overflow-y-auto pb-1"
+        className="min-h-0 flex-1 overflow-y-auto pb-2"
         onScroll={(event) => {
           place.scrollTop = event.currentTarget.scrollTop
           void saveNavigationState({ name: "main" }, query, place)
@@ -227,6 +246,34 @@ export function MainView({
           onNavigate={openFromList}
         />
       </div>
+      <footer className="flex shrink-0 flex-wrap items-center gap-1 border-t bg-background px-3 py-3">
+        <Button
+          variant="ghost"
+          className="px-2 text-[13px] text-foreground/85 hover:text-foreground"
+          onClick={() => onNavigate({ name: "generator" })}
+        >
+          <WandSparklesIcon />
+          {t("popup.generator.title")}
+        </Button>
+        {hasReadyBitwarden && (
+          <Button
+            variant="ghost"
+            className="px-2 text-[13px] text-foreground/85 hover:text-foreground"
+            onClick={() => onNavigate({ name: "security" })}
+          >
+            <ShieldCheckIcon />
+            {t("popup.security.title")}
+          </Button>
+        )}
+        <Button
+          className="ml-auto text-[13px] disabled:bg-muted disabled:text-muted-foreground disabled:opacity-75 disabled:shadow-none"
+          disabled={!loading && !anyVaultReady}
+          onClick={() => onNavigate({ name: "add" })}
+        >
+          <PlusIcon />
+          {t("popup.main.add")}
+        </Button>
+      </footer>
     </div>
   )
 }

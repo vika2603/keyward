@@ -54,7 +54,7 @@ export function MenuRow({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "group/row flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted disabled:cursor-wait",
+        "group/row flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-wait",
         compact ? "min-h-9" : "min-h-12",
         busy && "bg-muted",
       )}
@@ -75,7 +75,7 @@ export function IconTile({
   return (
     <span
       className={cn(
-        "flex shrink-0 items-center justify-center rounded-lg bg-muted group-hover/row:bg-background group-focus-visible/row:bg-background",
+        "flex shrink-0 items-center justify-center rounded-lg bg-muted group-hover/row:bg-background group-focus-visible/row:bg-background group-focus-visible/row:text-brand-ink",
         compact ? "size-6" : "size-8",
       )}
     >
@@ -107,7 +107,7 @@ export function NewLoginRow({ onClick }: { onClick: () => void }) {
   return (
     <div className="p-1">
       <MenuRow compact disabled={false} busy={false} onClick={onClick}>
-        <PlusIcon className="size-4 shrink-0 text-muted-foreground" />
+        <PlusIcon className="size-4 shrink-0 text-brand-ink" />
         <span className="truncate text-sm">{t("overlay.menu.newLogin")}</span>
       </MenuRow>
     </div>

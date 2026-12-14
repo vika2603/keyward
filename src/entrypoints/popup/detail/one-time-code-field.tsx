@@ -65,7 +65,7 @@ function Countdown({
             "transition-[stroke-dashoffset] duration-1000 ease-linear",
             remaining <= EXPIRY_WARNING_SECONDS
               ? "text-destructive"
-              : "text-primary",
+              : "text-brand-ink",
           )}
         />
       </svg>

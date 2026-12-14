@@ -1,6 +1,6 @@
 import {
   ChevronLeftIcon,
-  SlidersHorizontalIcon,
+  SettingsIcon,
   SquareArrowOutUpRightIcon,
 } from "lucide-react"
 import {
@@ -59,7 +59,7 @@ export function BackHeader({
   return (
     <div
       className={cn(
-        "flex h-11 shrink-0 items-center gap-1.5 bg-background px-2",
+        "flex h-12 shrink-0 items-center gap-1.5 bg-background px-2",
         bordered && "border-b border-border/70",
       )}
     >
@@ -76,7 +76,7 @@ export function BackHeader({
         <h1
           ref={titleRef}
           tabIndex={focusTitle ? -1 : undefined}
-          className="min-w-0 flex-1 truncate text-sm font-semibold tracking-tight outline-none"
+          className="min-w-0 flex-1 truncate text-[15px] font-semibold tracking-tight outline-none"
         >
           {title}
         </h1>
@@ -104,7 +104,7 @@ export function SettingsButton() {
   return (
     <Button
       variant="ghost"
-      size="icon-sm"
+      size="icon"
       className="text-muted-foreground hover:text-foreground"
       aria-label={t("popup.settings")}
       title={t("popup.settings")}
@@ -113,7 +113,7 @@ export function SettingsButton() {
         closeIfPopup()
       }}
     >
-      <SlidersHorizontalIcon />
+      <SettingsIcon />
     </Button>
   )
 }

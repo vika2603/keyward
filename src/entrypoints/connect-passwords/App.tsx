@@ -92,10 +92,10 @@ function ConnectionIcons({ link }: { link: Link }) {
               key={delay}
               style={{ animationDelay: delay }}
               className={cn(
-                "size-2 rounded-full bg-muted-foreground",
+                "size-2 rounded-full",
                 link === "connecting"
-                  ? "animate-connecting-dot motion-reduce:animate-none"
-                  : "opacity-40",
+                  ? "animate-connecting-dot bg-brand motion-reduce:animate-none"
+                  : "bg-muted-foreground opacity-40",
               )}
             />
           ))

@@ -1,5 +1,5 @@
 import type { ContentScriptContext } from "wxt/utils/content-script-context"
-import LOGO_SVG from "@/assets/field-icon.svg?raw"
+import LOGO_SVG from "@/assets/icon.svg?raw"
 import type { Language } from "@/lib/i18n/language"
 import { deepActiveElement, markOwnHost, openDialogOf } from "./deep-dom"
 import { isContextAlive } from "./extension-messages"

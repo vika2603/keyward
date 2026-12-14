@@ -2,7 +2,9 @@ import { SearchIcon, XIcon } from "lucide-react"
 import type { RefObject } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Kbd } from "@/components/ui/kbd"
 import { t } from "@/lib/i18n"
+import { cn } from "@/lib/utils"
 
 /** The search box over the main list; the arrow down key and Enter reach the list's first row. */
 export function SearchBar({
@@ -19,9 +21,9 @@ export function SearchBar({
   onOpenFirstRow: () => void
 }) {
   return (
-    <div className="flex gap-1.5 px-3 pb-2.5">
+    <div className="group/search px-4 pb-2">
       <div className="relative min-w-0 flex-1">
-        <SearchIcon className="pointer-events-none absolute top-2 left-2.5 size-4 text-muted-foreground" />
+        <SearchIcon className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground group-focus-within/search:text-brand-ink" />
         <Input
           ref={inputRef}
           type="search"
@@ -43,16 +45,20 @@ export function SearchBar({
           }}
           placeholder={t("popup.main.search")}
           aria-label={t("popup.main.search")}
+          aria-keyshortcuts="/"
           autoComplete="off"
           spellCheck={false}
           autoFocus
-          className="bg-muted/45 pr-8 pl-8 focus-visible:bg-background [&::-webkit-search-cancel-button]:appearance-none"
+          className={cn(
+            "h-10 border-transparent bg-muted pl-9 focus-visible:border-brand-ink focus-visible:ring-2 focus-visible:ring-ring/10 dark:bg-muted [&::-webkit-search-cancel-button]:appearance-none",
+            query ? "pr-16" : "pr-10",
+          )}
         />
-        {query && (
+        {query ? (
           <Button
             variant="ghost"
-            size="icon-xs"
-            className="absolute top-1 right-1.5 text-muted-foreground"
+            size="xs"
+            className="absolute top-2 right-1.5 gap-1 px-1 text-muted-foreground"
             aria-label={t("popup.main.clearSearch")}
             title={t("popup.main.clearSearch")}
             onClick={() => {
@@ -60,8 +66,16 @@ export function SearchBar({
               inputRef.current?.focus()
             }}
           >
-            <XIcon />
+            <Kbd aria-hidden="true">Esc</Kbd>
+            <XIcon className="size-3.5" />
           </Button>
+        ) : (
+          <Kbd
+            aria-hidden="true"
+            className="absolute top-2.5 right-3 border border-input bg-background group-focus-within/search:hidden"
+          >
+            /
+          </Kbd>
         )}
       </div>
     </div>

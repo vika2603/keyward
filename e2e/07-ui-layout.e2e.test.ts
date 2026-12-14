@@ -309,6 +309,21 @@ describe("E2E 07 — UI layout in each language and theme", () => {
       await walkOverlays(extension, check, text)
       await walkPopup(extension, check, text, vaultName)
       await walkSettings(extension, check, text, language, vaultName)
+
+      // In compact mode, both labels and all copy actions must fit on a single line.
+      await extension.seedBitwarden({
+        server: bitwarden,
+        name: vaultName,
+        settings: { language, theme, density: "compact" },
+      })
+      const compact = await extension.openExtensionPage("popup.html")
+      await compact.setViewportSize({
+        width: POPUP_WIDTH,
+        height: POPUP_HEIGHT,
+      })
+      await compact.getByText("alice@example.test").first().waitFor()
+      await check(compact, "popup-compact")
+      await compact.close()
       for (const pagePath of ["welcome.html", "connect-passwords.html"]) {
         const opened = await extension.openExtensionPage(pagePath)
         await opened.setViewportSize({ width: 1100, height: 900 })
@@ -417,6 +432,27 @@ describe("E2E 07 — UI layout in each language and theme", () => {
     await popup.getByText("alice@example.test").first().waitFor()
     await check(popup, "popup-main")
 
+    // The slash shortcut returns from a row to search. In the search field it is plain text.
+    await search.press("ArrowDown")
+    expect(await popup.locator("[data-row]:focus").count()).toBe(1)
+    await popup.keyboard.press("/")
+    expect(
+      await search.evaluate((input) => document.activeElement === input),
+    ).toBe(true)
+    await search.press("/")
+    expect(await search.inputValue()).toBe("/")
+    await search.press("Escape")
+    expect(await search.inputValue()).toBe("")
+
+    await popup
+      .getByRole("button", { name: text("popup.main.allItems") })
+      .click()
+    await popup.getByText("Wi-Fi at home").waitFor()
+    await popup
+      .getByRole("button", { name: text("popup.main.thisSite") })
+      .click()
+    await popup.getByText("Wi-Fi at home").waitFor({ state: "detached" })
+
     await popup
       .getByRole("combobox", { name: text("popup.main.itemFilter") })
       .click()
@@ -503,6 +539,21 @@ describe("E2E 07 — UI layout in each language and theme", () => {
     const generated = popup.getByTestId("generated-value")
     await generated.waitFor()
     await check(popup, "popup-generator-password")
+    const length = popup.getByRole("spinbutton", {
+      name: text("popup.generator.length"),
+    })
+    const maximum = Number(await length.getAttribute("max"))
+    expect(maximum).toBeGreaterThan(0)
+    await length.fill(String(maximum))
+    await expect
+      .poll(async () => (await generated.textContent())?.length)
+      .toBe(maximum)
+    await check(popup, "popup-generator-long")
+    // A wrapped value must leave the last option reachable by scrolling the page.
+    const lastOption = popup.getByRole("checkbox", {
+      name: text("popup.generator.avoidAmbiguous"),
+    })
+    await lastOption.click({ trial: true })
     for (const [kind, view] of [
       ["popup.generator.kind.passphrase", "popup-generator-passphrase"],
       ["popup.generator.kind.username", "popup-generator-username"],

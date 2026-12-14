@@ -1,5 +1,10 @@
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { LockIcon } from "lucide-react"
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  LockIcon,
+  SearchXIcon,
+} from "lucide-react"
 import {
   type ReactNode,
   type RefObject,
@@ -14,6 +19,7 @@ import { callBackground, type VaultView } from "@/background/api"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
 import { compareNames } from "@/components/keyward/format"
 import { notifyError } from "@/components/keyward/notify"
+import { SiteIcon } from "@/components/keyward/site-icon"
 import { Button } from "@/components/ui/button"
 import {
   Select,
@@ -88,7 +94,7 @@ function savedFoldedVaults(): ReadonlySet<string> {
 /** Estimated heights in pixels; each row is measured once it is drawn. */
 const VAULT_ROW_HEIGHT = 28
 const GROUP_FILTER_ROW_HEIGHT = 36
-const ITEM_ROW_HEIGHT = { standard: 50, compact: 38 }
+const ITEM_ROW_HEIGHT = { standard: 54, compact: 38 }
 
 function loginRows(vault: VaultView): ItemRow[] {
   return vault.logins.map((login) => ({
@@ -319,7 +325,7 @@ export function VirtualRows({
             key={item.key}
             data-index={item.index}
             ref={virtualizer.measureElement}
-            className="absolute top-0 left-0 w-full px-1.5 pb-0.5"
+            className="absolute top-0 left-0 w-full px-2 pb-0.5"
             style={{ transform: `translateY(${item.start - scrollMargin}px)` }}
           >
             {row.type === "vault" && (
@@ -473,13 +479,28 @@ export function ItemBrowser({
       ? t("popup.main.currentSite", { host: host ?? "" })
       : t(KIND_LABELS[value])
 
+  const onSite = filter === "site"
+  const filterTitle =
+    filter === "all" ? t("popup.main.allItems") : labelOf(filter)
+  const count = (
+    <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
+      ({itemCount})
+    </span>
+  )
+
   const listedItems =
     itemCount === 0 ? (
-      <p className="px-3 py-2 text-xs text-muted-foreground">
-        {search
-          ? t("popup.main.noResults", { query: search })
-          : t("popup.main.noItems")}
-      </p>
+      <div className="flex flex-col items-center gap-3 px-6 py-16 text-center text-sm text-muted-foreground">
+        <SearchXIcon
+          aria-hidden="true"
+          className="size-10 rounded-xl bg-muted p-2"
+        />
+        <p className="[overflow-wrap:anywhere]">
+          {search
+            ? t("popup.main.noResults", { query: search })
+            : t("popup.main.noItems")}
+        </p>
+      </div>
     ) : (
       <VirtualRows
         rows={rows}
@@ -498,7 +519,7 @@ export function ItemBrowser({
 
   return (
     <section>
-      <div className="flex min-h-9 items-center gap-1 px-3 pt-2 pb-1.5">
+      <div className="flex min-h-12 items-center gap-1.5 px-4 py-2">
         {filters.length > 1 ? (
           <Select
             value={filter}
@@ -508,11 +529,17 @@ export function ItemBrowser({
             items={filters.map((value) => ({ value, label: labelOf(value) }))}
           >
             <SelectTrigger
-              size="sm"
-              className="min-w-0 text-xs"
+              className="min-w-0 gap-2 border-transparent bg-transparent px-0 text-base font-semibold tracking-tight hover:text-brand-ink dark:bg-transparent dark:hover:bg-transparent"
+              title={labelOf(filter)}
               aria-label={t("popup.main.itemFilter")}
             >
-              <SelectValue />
+              {onSite && host && (
+                <SiteIcon host={host} className="size-6 rounded-md" />
+              )}
+              <SelectValue className="min-w-0">
+                <span className="truncate">{onSite ? host : filterTitle}</span>
+                {count}
+              </SelectValue>
             </SelectTrigger>
             {/* As wide as the longest choice, which can be wider than the chosen one on the trigger. */}
             <SelectContent
@@ -530,17 +557,28 @@ export function ItemBrowser({
             </SelectContent>
           </Select>
         ) : (
-          <h2 className="truncate text-xs font-semibold">
-            {t("popup.main.allItems")}
+          <h2 className="flex min-w-0 items-center gap-1.5 text-base font-semibold tracking-tight">
+            <span className="truncate">{t("popup.main.allItems")}</span>
+            {count}
           </h2>
         )}
         {onlyVault && (
           <GroupFilterButton vaultId={onlyVault.id} size="icon-sm" />
         )}
         <span className="ml-auto flex shrink-0 items-center gap-1.5">
-          <span className="text-xs text-muted-foreground tabular-nums">
-            {itemCount}
-          </span>
+          {offersSite && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="gap-1 px-1 text-xs text-muted-foreground hover:text-brand-ink"
+              title={onSite ? t("popup.main.allItems") : labelOf("site")}
+              onClick={() => onChoose(onSite ? "all" : "site")}
+            >
+              {!onSite && <ArrowLeftIcon />}
+              {t(onSite ? "popup.main.allItems" : "popup.main.thisSite")}
+              {onSite && <ArrowRightIcon />}
+            </Button>
+          )}
           {onlyVault && lockEach && (
             <LockVaultButton
               vault={onlyVault}

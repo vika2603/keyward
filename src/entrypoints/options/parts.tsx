@@ -26,8 +26,8 @@ export function PageHeader({
   description?: string
 }) {
   return (
-    <header className="flex flex-col gap-1">
-      <h1 className="text-xl leading-7 font-semibold tracking-tight">
+    <header className="flex flex-col gap-1.5">
+      <h1 className="text-2xl leading-8 font-semibold tracking-tight">
         {title}
       </h1>
       {description && (
@@ -49,7 +49,7 @@ export function Section({
   return (
     <section className="flex flex-col gap-2">
       <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <h2 className="text-sm font-medium">{title}</h2>
+        <h2 className="text-[15px] font-semibold">{title}</h2>
         {action}
       </div>
       {children}
@@ -67,7 +67,7 @@ export function Card({
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-xl border border-border/80 bg-card shadow-2xs",
+        "overflow-hidden rounded-xl border border-border bg-card shadow-xs",
         className,
       )}
     >
@@ -91,7 +91,7 @@ export function Option({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t px-4 py-3.5 first:border-t-0",
+        "flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t px-5 py-4 first:border-t-0",
         className,
       )}
     >
@@ -149,7 +149,7 @@ export function Segmented<T extends string>({
           key={optionValue}
           value={optionValue}
           data-value={optionValue}
-          className="relative h-full shrink rounded-md border border-transparent text-foreground/60 hover:bg-transparent aria-pressed:bg-transparent aria-pressed:text-foreground dark:text-muted-foreground dark:aria-pressed:text-foreground"
+          className="relative h-full shrink rounded-md border border-transparent text-foreground/60 hover:bg-transparent aria-pressed:bg-transparent aria-pressed:text-brand-ink dark:text-muted-foreground dark:aria-pressed:text-brand-ink"
         >
           {text}
         </ToggleGroupItem>

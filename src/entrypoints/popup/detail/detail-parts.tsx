@@ -185,7 +185,9 @@ export function FavoriteButton({
       size="icon-sm"
       className={cn(
         "data-disabled:pointer-events-none data-disabled:opacity-50",
-        !favorite && "text-muted-foreground hover:text-foreground",
+        favorite
+          ? "text-brand-ink hover:text-brand-ink"
+          : "text-muted-foreground hover:text-foreground",
       )}
       aria-label={label}
       title={label}

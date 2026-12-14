@@ -98,7 +98,7 @@ describe("popup list rows", () => {
       render(
         <LoginRow
           vault={PERSONAL}
-          login={{ id: title, username: "dave", title }}
+          login={{ id: title, username: "dave", title, hasCode: true }}
           density="standard"
           onOpen={() => {}}
         />,
@@ -110,6 +110,10 @@ describe("popup list rows", () => {
     const mailPassword = screen.getByRole("button", {
       name: "Copy password for Example Mail",
     })
+    expect(
+      screen.getByRole("button", { name: "Copy verification code for Bank" })
+        .title,
+    ).toBe("Copy verification code")
     expect(bankPassword.title).toBe("Copy password")
     expect(mailPassword.title).toBe("Copy password")
     expect(

@@ -1,95 +1,44 @@
-import {
-  LockIcon,
-  PlusIcon,
-  RefreshCwIcon,
-  ShieldCheckIcon,
-  WandSparklesIcon,
-} from "lucide-react"
-import keywardIcon from "@/assets/icon.svg"
+import { CheckIcon, LockIcon, RefreshCwIcon } from "lucide-react"
+import keywardMark from "@/assets/mark.svg"
 import { Button } from "@/components/ui/button"
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { SettingsButton } from "../header"
 
-/** The main view's title, with the buttons that add a login, generate, audit, sync, lock all and open settings. */
+/** Vault controls stay in the header while the item list scrolls. */
 export function MainHeader({
   syncShown,
   syncing,
-  securityShown,
+  synced,
   lockShown,
   lockEnabled,
-  addEnabled,
-  onAdd,
-  onGenerator,
-  onSecurity,
   onSync,
   onLockAll,
 }: {
   syncShown: boolean
   syncing: boolean
-  securityShown: boolean
+  synced: boolean
   lockShown: boolean
   lockEnabled: boolean
-  /** False while no vault is open to take a new item. */
-  addEnabled: boolean
-  onAdd: () => void
-  onGenerator: () => void
-  onSecurity: () => void
   onSync: () => void
   onLockAll: () => void
 }) {
   return (
-    <div className="flex h-11 shrink-0 items-center gap-0.5 pr-2 pl-3">
+    <div className="flex h-14 shrink-0 items-center gap-1 pr-3 pl-4">
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <img
-          src={keywardIcon}
+          src={keywardMark}
           alt=""
-          aria-hidden="true"
           draggable={false}
-          className="size-5 shrink-0"
+          className="h-4.5 w-7.5 shrink-0 [color-scheme:light] dark:[color-scheme:dark]"
         />
-        <h1 className="min-w-0 truncate text-sm font-semibold tracking-tight">
-          Keyward
-        </h1>
+        <h1 className="min-w-0 truncate wordmark">Keyward</h1>
       </div>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        className="text-muted-foreground hover:text-foreground"
-        aria-label={t("popup.main.add")}
-        title={t("popup.main.add")}
-        disabled={!addEnabled}
-        onClick={onAdd}
-      >
-        <PlusIcon />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        className="text-muted-foreground hover:text-foreground"
-        aria-label={t("popup.generator.title")}
-        title={t("popup.generator.title")}
-        onClick={onGenerator}
-      >
-        <WandSparklesIcon />
-      </Button>
-      {securityShown && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="text-muted-foreground hover:text-foreground"
-          aria-label={t("popup.security.title")}
-          title={t("popup.security.title")}
-          onClick={onSecurity}
-        >
-          <ShieldCheckIcon />
-        </Button>
-      )}
       {/* Focusable while it syncs, as a BusyButton is, but with its own icon turning. */}
       {syncShown && (
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="icon"
           className="text-muted-foreground hover:text-foreground data-disabled:pointer-events-none data-disabled:opacity-50"
           aria-label={t("popup.main.sync")}
           title={t("popup.main.sync")}
@@ -98,14 +47,18 @@ export function MainHeader({
           aria-busy={syncing || undefined}
           onClick={onSync}
         >
-          <RefreshCwIcon className={cn(syncing && "animate-spin")} />
+          {synced ? (
+            <CheckIcon className="text-success" />
+          ) : (
+            <RefreshCwIcon className={cn(syncing && "animate-spin")} />
+          )}
         </Button>
       )}
       {/* Disabled rather than hidden once all is locked, so the buttons beside it stay put. */}
       {lockShown && (
         <Button
           variant="ghost"
-          size="icon-sm"
+          size="icon"
           className="text-muted-foreground hover:text-foreground"
           aria-label={t("popup.main.lockAll")}
           title={t("popup.main.lockAll")}

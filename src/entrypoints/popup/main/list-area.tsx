@@ -1,11 +1,11 @@
-import { PlusIcon } from "lucide-react"
+import { LockKeyholeIcon } from "lucide-react"
 import { type ReactNode, type RefObject, useMemo } from "react"
 import keywardIcon from "@/assets/icon.svg"
 import type { VaultView } from "@/background/api"
 import { vaultLabel } from "@/components/keyward/brand-icon"
 import { FADE_IN, LoginListSkeleton } from "@/components/keyward/loading"
 import { usePasswordsAvailability } from "@/components/keyward/passwords-setup"
-import { Button } from "@/components/ui/button"
+import { SiteIcon } from "@/components/keyward/site-icon"
 import { t } from "@/lib/i18n"
 import type { Settings } from "@/lib/settings"
 import { ConnectCard, LockedVaultCard } from "../connect-card"
@@ -20,17 +20,16 @@ import { VaultGroup } from "./vault-group"
 /** A centred message in the list area, with the actions that follow from it below. */
 function EmptyState({
   text,
-  icon = false,
+  icon,
   children,
 }: {
   text: string
-  /** Shows Keyward's icon above, for the views before anything is connected. */
-  icon?: boolean
+  icon?: "brand" | "locked"
   children?: ReactNode
 }) {
   return (
-    <div className="flex h-full flex-col items-stretch justify-center gap-4 px-4 pb-12 text-center">
-      {icon && (
+    <div className="flex min-h-full flex-col items-stretch justify-center gap-4 px-4 py-6 text-center">
+      {icon === "brand" && (
         <img
           src={keywardIcon}
           alt=""
@@ -39,7 +38,13 @@ function EmptyState({
           className="mb-1 size-14 self-center rounded-2xl"
         />
       )}
-      <p className="text-sm text-muted-foreground">{text}</p>
+      {icon === "locked" && (
+        <LockKeyholeIcon
+          aria-hidden="true"
+          className="mb-1 size-14 self-center rounded-2xl bg-accent p-3.5 text-accent-foreground ring-6 ring-brand/5"
+        />
+      )}
+      <p className="text-sm font-medium [overflow-wrap:anywhere]">{text}</p>
       {children}
     </div>
   )
@@ -52,11 +57,12 @@ function EmptyState({
  */
 function NoVault({ onNavigate }: { onNavigate: (view: View) => void }) {
   const passwords = usePasswordsAvailability()
-  if (!passwords) return <EmptyState icon text={t("popup.main.noVault")} />
+  if (!passwords)
+    return <EmptyState icon="brand" text={t("popup.main.noVault")} />
   const appleShown = passwords === "needsSetup" || passwords === "ready"
   // The first card takes the focus, as the view offers nothing else to do.
   return (
-    <EmptyState icon text={t("popup.main.noVault")}>
+    <EmptyState icon="brand" text={t("popup.main.noVault")}>
       {passwords === "needsSetup" && (
         <ConnectCard
           kind="apple"
@@ -249,22 +255,15 @@ export function ListArea({
     else if (page) emptyMessage = t("popup.main.noLogins", { host: page.host })
     else emptyMessage = t("popup.main.notWebPage")
     return (
-      <EmptyState icon={!lists.anyVaultReady} text={emptyMessage}>
+      <EmptyState
+        icon={lists.anyVaultReady ? undefined : "locked"}
+        text={emptyMessage}
+      >
         {lockedCards}
         {lists.appleSearchHint && (
           <p className="text-xs text-muted-foreground">
             {t("popup.main.appleSearchHint")}
           </p>
-        )}
-        {lists.shownReady && !search && (
-          <Button
-            variant="outline"
-            className="self-center"
-            onClick={() => onNavigate({ name: "add" })}
-          >
-            <PlusIcon />
-            {t("popup.add.title")}
-          </Button>
         )}
       </EmptyState>
     )
@@ -272,6 +271,14 @@ export function ListArea({
 
   return (
     <div className={FADE_IN}>
+      {!search && page && lists.activeTab !== "apple" && (
+        <h2 className="flex items-center gap-2 px-4 py-2 text-base font-semibold tracking-tight">
+          <SiteIcon host={page.host} className="size-6 rounded-md" />
+          <span title={page.host} className="truncate">
+            {page.host}
+          </span>
+        </h2>
+      )}
       {lists.listed.map((vault) =>
         vaultGroup(vault, lists.activeTab === "apple" ? "tab" : "vault"),
       )}

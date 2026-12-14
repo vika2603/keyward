@@ -101,7 +101,7 @@ export function VaultSection({
               host={login.host}
               text={login.title}
               className={cn(
-                "group-hover/row:bg-background group-focus-visible/row:bg-background",
+                "group-hover/row:bg-background group-focus-visible/row:bg-background group-focus-visible/row:text-brand-ink",
                 compact && "size-6",
               )}
             />

@@ -74,19 +74,22 @@ function Settings({ hash }: { hash: string }) {
     <div className="flex min-h-screen flex-col bg-canvas md:flex-row">
       <nav
         aria-label={t("options.nav.label")}
-        className="flex flex-col gap-2 border-b border-sidebar-border bg-sidebar p-3 md:sticky md:top-0 md:h-svh md:w-64 md:shrink-0 md:self-start md:overflow-y-auto md:border-r md:border-b-0"
+        className="flex flex-col gap-4 border-b border-sidebar-border bg-sidebar p-4 md:pt-6 md:sticky md:top-0 md:h-svh md:w-64 md:shrink-0 md:self-start md:overflow-y-auto md:border-r md:border-b-0"
       >
-        <div className="flex items-center gap-2.5 px-2.5 pt-1.5 pb-2">
+        <div className="flex items-center gap-3 px-2.5 pt-1.5 pb-2">
           <img
             src={keywardIcon}
             alt=""
             aria-hidden="true"
             draggable={false}
-            className="size-8 shrink-0"
+            className="size-9 shrink-0"
           />
           <div className="flex flex-col gap-1 leading-none">
-            <span className="text-sm font-semibold tracking-tight">
-              {t("options.nav.heading")}
+            <span className="flex items-baseline gap-2">
+              <span className="wordmark">Keyward</span>
+              <span className="text-[13px] text-muted-foreground">
+                {t("options.nav.heading")}
+              </span>
             </span>
             <span className="text-xs text-muted-foreground tabular-nums">
               {t("options.nav.version", { version })}
@@ -102,12 +105,15 @@ function Settings({ hash }: { hash: string }) {
                 href={`#${navPage.hash}`}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex min-h-8.5 items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-sm leading-5 text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground",
+                  "flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm leading-5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
                   active &&
-                    "bg-foreground/8 font-medium text-foreground hover:bg-foreground/8",
+                    "bg-sidebar-accent font-semibold text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
                 )}
               >
-                <navPage.Icon className="size-4 shrink-0" aria-hidden="true" />
+                <navPage.Icon
+                  className="size-4.5 shrink-0"
+                  aria-hidden="true"
+                />
                 {t(navPage.titleKey)}
               </a>
             )

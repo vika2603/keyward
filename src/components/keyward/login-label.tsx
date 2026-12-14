@@ -29,10 +29,14 @@ export function LoginLabel({
         compact ? "items-baseline gap-2" : "flex-col",
       )}
     >
-      <span className="truncate text-sm font-medium">
+      <span
+        className="truncate text-sm font-medium"
+        title={primary || undefined}
+      >
         {primary || t("common.noUsername")}
       </span>
       <span
+        title={detail || undefined}
         className={cn(
           "truncate text-xs",
           rowDetailClass,

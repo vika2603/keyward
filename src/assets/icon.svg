@@ -1,15 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <title>Keyward</title>
-  <defs>
-    <linearGradient id="t" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#333333"/>
-      <stop offset="1" stop-color="#0a0a0a"/>
-    </linearGradient>
-    <filter id="s" x="-20%" y="-20%" width="140%" height="140%">
-      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#000" flood-opacity=".3"/>
-    </filter>
-  </defs>
-  <rect width="128" height="128" rx="29" fill="url(#t)"/>
-  <rect x=".75" y=".75" width="126.5" height="126.5" rx="28.25" fill="none" stroke="#fff" stroke-opacity=".12" stroke-width="1.5"/>
-  <path filter="url(#s)" fill="#fafafa" stroke="#fafafa" stroke-width="6" stroke-linejoin="round" fill-rule="evenodd" d="M64 27 94 38V62C94 82 81 96 64 104 47 96 34 82 34 62V38ZM57 64.5A11 11 0 1 1 71 64.5L75 86H53Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="18" height="18" aria-hidden="true">
+  <path fill="#17181B" stroke="#FFFFFF" stroke-opacity=".22" stroke-width="1.1" d="M22 1H42Q63 1 63 22V42Q63 63 42 63H22Q1 63 1 42V22Q1 1 22 1Z"/>
+  <g fill="#FFFFFF">
+    <circle cx="11.3" cy="32" r="4.2"/>
+    <circle cx="23.9" cy="32" r="4.2"/>
+  </g>
+  <path fill="#FF642C" d="M44.819 19.418Q45.232 17.976 46.674 18.389L50.423 19.464Q51.865 19.878 51.452 21.32L49.842 26.933Q49.763 27.207 50.04 27.138L55.706 25.725Q57.161 25.362 57.524 26.818L58.468 30.602Q58.831 32.057 57.375 32.42L51.709 33.833Q51.433 33.902 51.631 34.107L55.687 38.307Q56.729 39.386 55.65 40.428L52.845 43.138Q51.766 44.18 50.724 43.101L46.667 38.9Q46.469 38.695 46.391 38.969L44.781 44.582Q44.368 46.024 42.926 45.611L39.177 44.536Q37.735 44.122 38.148 42.68L39.758 37.067Q39.837 36.793 39.56 36.862L33.894 38.275Q32.439 38.638 32.076 37.182L31.132 33.398Q30.769 31.943 32.225 31.58L37.891 30.167Q38.167 30.098 37.969 29.893L33.913 25.693Q32.871 24.614 33.95 23.572L36.755 20.862Q37.834 19.82 38.876 20.899L42.933 25.1Q43.131 25.305 43.209 25.031Z"/>
 </svg>

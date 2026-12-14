@@ -44,8 +44,8 @@ function RowShell({
   return (
     <div
       className={cn(
-        "group/row relative flex items-center gap-2.5 rounded-lg px-1.5 py-1.5 transition-colors hover:bg-muted/80 focus-within:bg-muted/80",
-        compact ? "min-h-9" : "min-h-12",
+        "group/row flex items-center gap-1.5 rounded-lg px-2 transition-colors hover:bg-accent focus-within:bg-accent has-[[data-row]:focus-visible]:ring-[1.5px] has-[[data-row]:focus-visible]:ring-inset has-[[data-row]:focus-visible]:ring-brand-ink",
+        compact ? "min-h-9 py-1" : "min-h-13 py-2",
       )}
     >
       {children}
@@ -56,7 +56,7 @@ function RowShell({
 /** A row's icon tile, which stands apart from the row's highlight. */
 function rowIconClass(compact: boolean): string {
   return cn(
-    "group-hover/row:bg-background group-focus-within/row:bg-background",
+    "bg-muted/65 group-hover/row:bg-background group-focus-within/row:bg-background group-has-[[data-row]:focus-visible]/row:text-brand-ink",
     compact && "size-6",
   )
 }
@@ -85,28 +85,10 @@ function OpenItemButton({
   )
 }
 
-/**
- * A row's buttons, shown while the row is hovered or focused, or while `shown` holds them. They lie
- * over the end of the row's text rather than beside it, so the text takes the row's whole width
- * while they are hidden. Their background is the row's highlight made opaque: the highlight is
- * translucent over the page, and mixing in sRGB gives the colour that shows.
- */
-function RowActions({
-  shown = false,
-  children,
-}: {
-  shown?: boolean
-  children: ReactNode
-}) {
+/** Keep the actions in the layout so hovering never covers the account name. */
+function RowActions({ children }: { children: ReactNode }) {
   return (
-    <div
-      className={cn(
-        "absolute inset-y-0 right-1.5 flex items-center gap-0.5 opacity-0 transition-opacity duration-100 group-hover/row:opacity-100 group-focus-within/row:opacity-100",
-        "bg-(--row-highlight) [--row-highlight:color-mix(in_srgb,var(--muted)_80%,var(--background))]",
-        "before:pointer-events-none before:absolute before:inset-y-0 before:right-full before:w-6 before:bg-linear-to-l before:from-(--row-highlight) before:to-transparent",
-        shown && "opacity-100",
-      )}
-    >
+    <div className="flex shrink-0 items-center gap-0.5 text-muted-foreground">
       {children}
     </div>
   )
@@ -134,7 +116,7 @@ function RowActionButton({
     <BusyButton
       variant="ghost"
       size="icon-sm"
-      className="hover:bg-background"
+      className="hover:bg-card hover:text-brand-ink focus-visible:bg-card focus-visible:text-brand-ink dark:hover:bg-card"
       aria-label={accessibleLabel}
       title={label}
       busy={busy}
@@ -374,7 +356,7 @@ export function NoteRow({
           label={t("popup.note.copy")}
           onClick={() => void copy()}
         >
-          {copied ? <CheckIcon /> : <CopyIcon />}
+          {copied ? <CheckIcon className="text-success" /> : <CopyIcon />}
         </RowActionButton>
       </RowActions>
     </RowShell>
@@ -436,25 +418,44 @@ export function LoginRow({
         itemKey={listedItemKey(vault.id, login.id)}
         onOpen={onOpen}
       >
-        <SiteIcon
-          host={login.host}
-          text={login.title}
-          className={rowIconClass(compact)}
-        />
+        {nameFirst && (
+          <SiteIcon
+            host={login.host}
+            text={login.title}
+            className={rowIconClass(compact)}
+          />
+        )}
         <LoginLabel
           primary={nameFirst ? login.title : login.username}
           detail={confirming ? t("popup.main.confirmTouchId") : secondLine}
           compact={compact}
         />
       </OpenItemButton>
-      <RowActions shown={confirming}>
+      <RowActions>
+        {login.hasCode && (
+          <RowActionButton
+            label={t("popup.copyCode")}
+            accessibleLabel={t("popup.copyCodeFor", { name: login.title })}
+            onClick={() => void copy("code")}
+          >
+            {copied === "code" ? (
+              <CheckIcon className="text-success" />
+            ) : (
+              <TimerIcon />
+            )}
+          </RowActionButton>
+        )}
         {login.username && (
           <RowActionButton
             label={t("popup.copyUsername")}
             accessibleLabel={t("popup.copyUsernameFor", { name: login.title })}
             onClick={() => void copy("username")}
           >
-            {copied === "username" ? <CheckIcon /> : <UserIcon />}
+            {copied === "username" ? (
+              <CheckIcon className="text-success" />
+            ) : (
+              <UserIcon />
+            )}
           </RowActionButton>
         )}
         <RowActionButton
@@ -462,16 +463,12 @@ export function LoginRow({
           accessibleLabel={t("popup.copyPasswordFor", { name: login.title })}
           onClick={() => void copy("password")}
         >
-          {copied === "password" ? <CheckIcon /> : <KeyRoundIcon />}
+          {copied === "password" ? (
+            <CheckIcon className="text-success" />
+          ) : (
+            <KeyRoundIcon />
+          )}
         </RowActionButton>
-        {login.hasCode && (
-          <RowActionButton
-            label={t("popup.copyCode")}
-            onClick={() => void copy("code")}
-          >
-            {copied === "code" ? <CheckIcon /> : <TimerIcon />}
-          </RowActionButton>
-        )}
       </RowActions>
     </RowShell>
   )

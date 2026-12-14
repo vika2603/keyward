@@ -62,14 +62,14 @@ export function GeneratedValueCard({
   // The copy is announced on its own; a label that changed too would be read out twice.
   const copyLabel = t("popup.generator.copy")
   return (
-    <div className="flex min-h-16 items-center gap-1.5 overflow-hidden rounded-xl border border-border/80 bg-card py-3 pr-2 pl-3.5 shadow-2xs">
-      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+    <div className="flex shrink-0 flex-col gap-4 pt-2 pb-2">
+      <div className="flex min-w-0 flex-col gap-2.5 px-1">
         {value !== null ? (
           <div
             ref={valueRef}
             data-testid="generated-value"
             className={cn(
-              "font-mono text-base leading-relaxed select-all",
+              "font-mono text-xl leading-7 font-medium select-all",
               kind === "password" ? "break-all" : "[overflow-wrap:anywhere]",
             )}
           >
@@ -93,28 +93,24 @@ export function GeneratedValueCard({
           <PasswordStrengthMeter password={value} />
         )}
       </div>
-      <div className="flex shrink-0 gap-0.5">
+      <div className="grid grid-cols-2 gap-2">
         <Button
-          variant="ghost"
-          size="icon-sm"
-          className="text-muted-foreground hover:text-foreground"
-          aria-label={t("popup.generator.regenerate")}
-          title={t("popup.generator.regenerate")}
+          variant="outline"
+          size="lg"
           disabled={value === null}
           onClick={onRegenerate}
         >
           <RefreshCwIcon />
+          {t("popup.generator.regenerate")}
         </Button>
         <Button
-          variant="ghost"
-          size="icon-sm"
-          className="text-muted-foreground hover:text-foreground"
+          size="lg"
           aria-label={copyLabel}
-          title={copyLabel}
           disabled={value === null}
           onClick={() => void copy()}
         >
           {copied ? <CheckIcon /> : <CopyIcon />}
+          {copied ? t("popup.copied") : copyLabel}
         </Button>
       </div>
     </div>
