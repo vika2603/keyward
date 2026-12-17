@@ -66,6 +66,27 @@ export function CredentialsEditView({
   const typedKey = codeKey.trim()
   const hasChange = password !== "" || typedKey !== ""
 
+  const updatePassword = async (): Promise<LoginSummary> => {
+    const result = await callBackground("popup.updatePassword", {
+      vaultId: vault.id,
+      loginId: login.id,
+      password,
+      ...(renamed ? { username: typedUsername } : {}),
+    })
+    const updated = {
+      ...login,
+      id: result?.loginId ?? login.id,
+      username: renamed ? typedUsername : login.username,
+    }
+    notify(
+      renamed
+        ? t("popup.detail.loginUpdated")
+        : t("popup.detail.passwordUpdated"),
+      "success",
+    )
+    return updated
+  }
+
   /** Changes the username and password, then hands the key on; each step reports its own result. */
   const save = () => {
     if (!hasChange) return
@@ -81,25 +102,7 @@ export function CredentialsEditView({
     void run(async () => {
       let current = login
       try {
-        if (password) {
-          const result = await callBackground("popup.updatePassword", {
-            vaultId: vault.id,
-            loginId: login.id,
-            password,
-            ...(renamed ? { username: typedUsername } : {}),
-          })
-          current = {
-            ...login,
-            id: result?.loginId ?? login.id,
-            username: renamed ? typedUsername : login.username,
-          }
-          notify(
-            renamed
-              ? t("popup.detail.loginUpdated")
-              : t("popup.detail.passwordUpdated"),
-            "success",
-          )
-        }
+        if (password) current = await updatePassword()
         if (typedKey) {
           await callBackground("popup.setUpLoginCode", {
             vaultId: vault.id,

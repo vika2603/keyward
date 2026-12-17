@@ -60,6 +60,27 @@ export async function requestPasskeyAssertion(
   const decode = (text: string) =>
     Uint8Array.fromBase64(text, { alphabet: "base64url" })
 
+  // Kept inside the injected function, which Chrome sends to the page without its module.
+  function asserted(
+    credential: PublicKeyCredential,
+    response: AuthenticatorAssertionResponse,
+  ): PasskeyAssertionOutcome {
+    const results = credential.getClientExtensionResults()
+    const prfOutput = results.prf?.results?.first
+    return {
+      kind: "asserted",
+      assertion: {
+        id: credential.id,
+        rawId: encode(credential.rawId),
+        authenticatorData: encode(response.authenticatorData),
+        clientDataJSON: encode(response.clientDataJSON),
+        signature: encode(response.signature),
+        userHandle: response.userHandle ? encode(response.userHandle) : null,
+      },
+      prfOutput: prfOutput ? encode(prfOutput) : null,
+      appidUsed: request.appid ? results.appid === true : null,
+    }
+  }
   const isExpectedPage =
     !request.expectedOrigin || location.origin === request.expectedOrigin
   if (!isExpectedPage)
@@ -97,21 +118,7 @@ export async function requestPasskeyAssertion(
     const response = credential.response
     if (!(response instanceof AuthenticatorAssertionResponse))
       return { kind: "cancelled" }
-    const results = credential.getClientExtensionResults()
-    const prfOutput = results.prf?.results?.first
-    return {
-      kind: "asserted",
-      assertion: {
-        id: credential.id,
-        rawId: encode(credential.rawId),
-        authenticatorData: encode(response.authenticatorData),
-        clientDataJSON: encode(response.clientDataJSON),
-        signature: encode(response.signature),
-        userHandle: response.userHandle ? encode(response.userHandle) : null,
-      },
-      prfOutput: prfOutput ? encode(prfOutput) : null,
-      appidUsed: request.appid ? results.appid === true : null,
-    }
+    return asserted(credential, response)
   } catch (error) {
     const closedByUser =
       error instanceof DOMException && error.name === "NotAllowedError"

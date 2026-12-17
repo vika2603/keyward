@@ -158,13 +158,8 @@ export function BitwardenUnlock({
     accounts.find((candidate) => candidate.id === chosenId) ??
     accounts.find((candidate) => !candidate.unlocked) ??
     accounts[0]
-  // The same email can have an account on several servers; the server tells them apart. A label
-  // that already ends with the server, as for accounts sharing an email, needs no second line.
-  const host = account && serverHost(account.server)
-  const server = account && host && !account.label.endsWith(host) && (
-    <p className="max-w-full truncate text-xs text-muted-foreground">
-      {t("unlock.server", { host })}
-    </p>
+  const server = account && (
+    <AccountServer server={account.server} label={account.label} />
   )
   const unlock = async () => {
     if (!account || busy) return
@@ -272,5 +267,16 @@ export function BitwardenUnlock({
         </p>
       )}
     </div>
+  )
+}
+
+/** Distinguish accounts with the same email without repeating a server already in the label. */
+function AccountServer({ server, label }: { server: string; label: string }) {
+  const host = serverHost(server)
+  if (!host || label.endsWith(host)) return null
+  return (
+    <p className="max-w-full truncate text-xs text-muted-foreground">
+      {t("unlock.server", { host })}
+    </p>
   )
 }

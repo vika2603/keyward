@@ -368,7 +368,7 @@ describe("E2E 07 — UI layout in each language and theme", () => {
 
     await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
     await page.locator("#username").click()
-    await menu.getByRole("menuitem").first().waitFor()
+    await menu.getByRole("menuitem").first().click({ trial: true })
     await check(
       page,
       "overlay-login-menu",
@@ -381,7 +381,7 @@ describe("E2E 07 — UI layout in each language and theme", () => {
     const suggestion = menu
       .getByRole("menuitem")
       .filter({ hasText: text("overlay.menu.suggest") })
-    await suggestion.waitFor()
+    await suggestion.click({ trial: true })
     await check(
       page,
       "overlay-signup-suggestion",

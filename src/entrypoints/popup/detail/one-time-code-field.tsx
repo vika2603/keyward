@@ -125,17 +125,24 @@ export function OneTimeCodeField({
     return result
   }, [ids, reads])
 
-  const copyCode = useCallback(async () => {
-    const current = code ?? (await loadCode())
-    return current !== null && copyText(current.code, true)
+  // A click can fall between expiry and the next countdown tick.
+  const currentCode = useCallback(async () => {
+    if (code && (code.expiresAt === undefined || code.expiresAt > Date.now()))
+      return code
+    return loadCode()
   }, [code, loadCode])
+
+  const copyCode = useCallback(async () => {
+    const current = await currentCode()
+    return current !== null && copyText(current.code, true)
+  }, [currentCode])
 
   const toggle = async () => {
     if (shown) {
       setShown(false)
       return
     }
-    const current = code ?? (await loadCode())
+    const current = await currentCode()
     if (current) setShown(true)
   }
 

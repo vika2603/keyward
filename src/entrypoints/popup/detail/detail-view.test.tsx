@@ -12,6 +12,7 @@ import { fakeBrowser } from "wxt/testing/fake-browser"
 import { Toaster } from "@/components/ui/toast"
 import type { LoginDetails, VaultInfo } from "@/lib/providers/types"
 import { DetailView } from "./detail-view"
+import { WebsitesSection } from "./login-sections"
 import { NoteView } from "./note-view"
 
 /** What the view asks the background, and how the test answers. */
@@ -60,6 +61,32 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+})
+
+it("opens hosts with ports, respecting explicit schemes and excluding app links", () => {
+  vi.spyOn(window, "close").mockImplementation(() => {})
+  const create = vi.spyOn(fakeBrowser.tabs, "create")
+  render(
+    <WebsitesSection
+      uris={[
+        "nas.example:8443/login",
+        "localhost:3000",
+        "https://localhost:8000",
+        "androidapp://example",
+        "mailto:a@example.com",
+        "javascript:alert(1)",
+      ]}
+      pageHost={undefined}
+      onLinkToPage={() => {}}
+    />,
+  )
+  const buttons = screen.getAllByRole("button", { name: "Open website" })
+  for (const button of buttons) fireEvent.click(button)
+  expect(create.mock.calls).toEqual([
+    [{ url: "https://nas.example:8443/login" }],
+    [{ url: "http://localhost:3000/" }],
+    [{ url: "https://localhost:8000/" }],
+  ])
 })
 
 describe("deleting from the details", () => {

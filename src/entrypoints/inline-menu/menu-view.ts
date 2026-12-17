@@ -33,6 +33,8 @@ export interface MenuInput {
 export interface MenuView {
   /** Whether placeholder rows show while the logins load. */
   loading: boolean
+  /** Whether a row can request a credential or generated password. */
+  hasGuardedActions: boolean
   /** Whether any vault is open, so that a new login can be saved to it. */
   anyReady: boolean
   /** Whether the menu's own filter box shows. */
@@ -126,7 +128,13 @@ export function menuView({
   )
   const noFilterMatches = Boolean(activeFilter) && nothingShown
   const waitsForTouchId = waitsForTouchIdOf(state, shownVaults, busyId)
+  const offersPasskey = Boolean(state?.passkey) && !typed
   return {
+    hasGuardedActions:
+      listedLogins > 0 ||
+      Boolean(suggestion) ||
+      offersPasskey ||
+      confirmingInsecure,
     loading: state === null && !typed,
     anyReady: allVaults.some((vault) => vault.status === "ready"),
     showFilter,
@@ -137,7 +145,7 @@ export function menuView({
     headed: shownVaults.length > 1 || Boolean(suggestion),
     isEmpty,
     noFilterMatches,
-    offersPasskey: Boolean(state?.passkey) && !typed,
+    offersPasskey,
     waitsForTouchId,
     vaultRowsDisabled: busyId !== null && !waitsForTouchId,
     status: listing

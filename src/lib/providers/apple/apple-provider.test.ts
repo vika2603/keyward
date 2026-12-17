@@ -4,7 +4,7 @@ import { updateSettings } from "@/lib/settings"
 import { AppleProvider } from "./apple-provider"
 import type { SiteListing } from "./helper-api"
 import { loginId } from "./listing"
-import type { HelperCapabilities } from "./protocol"
+import { Cmd, type HelperCapabilities } from "./protocol"
 
 /** A provider whose helper lists what `listingOf` gives for each host; nothing reaches a real helper. */
 function providerListing(
@@ -242,15 +242,37 @@ describe("AppleProvider.keepsLoginsFor", () => {
   })
 })
 
+describe("AppleProvider.findExisting", () => {
+  const page = new URL("https://panel.example.com/")
+
+  it("only offers an update for the matching website, even when a parent login comes first", async () => {
+    const { apple } = providerListing(() =>
+      listing(["me", "example.com"], ["me", page.hostname]),
+    )
+    expect(await apple.findExisting("apple", page, " me ")).toMatchObject({
+      loginId: loginId("me", page.hostname),
+    })
+  })
+
+  it("does not choose between two logins for the same account and website", async () => {
+    const { apple } = providerListing(() =>
+      listing(["me", page.hostname], ["me", page.hostname]),
+    )
+    await expect(apple.findExisting("apple", page, "me")).rejects.toMatchObject(
+      {
+        code: "apple.passwordMismatch",
+      },
+    )
+  })
+})
+
 describe("AppleProvider.save", () => {
   const url = new URL("https://example.com/")
 
   /** A helper whose listing turns from `before` into `after` once asked to save. */
-  function saving(before: string[], after: string[]) {
+  function saving(before: string[], after: string[], site = "example.com") {
     const listed = (usernames: string[]) =>
-      listing(
-        ...usernames.map((name): [string, string] => [name, "example.com"]),
-      )
+      listing(...usernames.map((name): [string, string] => [name, site]))
     let current = listed(before)
     const fake = providerListing(() => current, {
       canSaveAccountWithEmptyUserName: true,
@@ -295,11 +317,23 @@ describe("AppleProvider.save", () => {
   })
 
   it("saves a login for an address with a port under its host, which is all the helper stores", async () => {
-    const { apple, listLogins, saveLogin } = saving([], ["me"])
+    const { apple, listLogins, saveLogin } = saving([], ["me"], "192.168.1.1")
     const page = new URL("http://192.168.1.1:8080/login")
     expect(await saveOutcome(apple, "me", page)).toBe("stored")
     expect(saveLogin).toHaveBeenCalledWith("192.168.1.1", "me", "pw")
     expect(listLogins).toHaveBeenCalledWith("192.168.1.1")
+  })
+
+  it("does not confirm a save from a matching username at the parent site", async () => {
+    const { apple } = saving(["me"], ["me"])
+    const page = new URL("https://panel.example.com/")
+    expect(await saveOutcome(apple, "me", page)).toBe("apple.notSaved")
+  })
+
+  it("does not attribute an unrelated new login to the macOS username prompt", async () => {
+    const { apple } = saving([], ["typed-on-the-mac"])
+    const page = new URL("https://panel.example.com/")
+    expect(await saveOutcome(apple, "", page)).toBe("apple.saveUnconfirmed")
   })
 
   it("takes a user name of only spaces as none, which macOS asks for", async () => {
@@ -424,6 +458,85 @@ describe("AppleProvider.details", () => {
 })
 
 describe("AppleProvider.credential", () => {
+  it("rechecks the selected host even when Passwords changes the order and format of its sites", async () => {
+    fakeBrowser.reset()
+    const apple = new AppleProvider()
+    const host = "nas.example.test"
+    const sites = [`${host}:8443`, "other.example.test"]
+    vi.spyOn(apple.helper, "query").mockImplementation(async ({ cmd }) => {
+      if (cmd === Cmd.GetLoginNamesForUrl)
+        return { STATUS: 0, Entries: [{ USR: "", sites: [...sites] }] }
+      return { STATUS: 0, Entries: [] }
+    })
+    const read = vi
+      .spyOn(apple.api, "readPassword")
+      .mockResolvedValue("selected")
+    const [login] = await apple.logins("apple", new URL(`https://${host}/`))
+    if (!login) throw new Error("Expected an unnamed login")
+    expect(login.host).toBe(host)
+    expect((await apple.details("apple", login.id, null)).uris).toEqual(sites)
+    sites.splice(0, 2, "other.example.test", `https://${host}:8443/login`)
+    await apple.credential("apple", login.id, null)
+    expect(read).toHaveBeenCalledWith(host, "")
+  })
+
+  it("asks for no password when the selected host has disappeared or is ambiguous", async () => {
+    const host = "nas.example.test"
+    const { apple, listLogins } = providerListing(() =>
+      listing(["", "example.test"]),
+    )
+    const read = vi.spyOn(apple.api, "readPassword")
+    const id = loginId("", host)
+    await expect(apple.credential("apple", id, null)).rejects.toMatchObject({
+      code: "notFound",
+    })
+    listLogins.mockResolvedValue(listing(["", host], ["", host]))
+    await expect(apple.credential("apple", id, null)).rejects.toMatchObject({
+      code: "apple.passwordMismatch",
+    })
+    expect(read).not.toHaveBeenCalled()
+  })
+
+  it("reads the selected unnamed login from the popup after opening its details", async () => {
+    fakeBrowser.reset()
+    const apple = new AppleProvider()
+    const host = "nas.example.test"
+    const query = vi
+      .spyOn(apple.helper, "query")
+      .mockImplementation(async ({ cmd }) => {
+        if (cmd === Cmd.GetLoginNamesForUrl)
+          return {
+            STATUS: 0,
+            Entries: [
+              { USR: "", sites: ["other.example.test"], customTitle: "Other" },
+              { USR: "", sites: [host], customTitle: "Router" },
+            ],
+          }
+        if (cmd === Cmd.GetPasswordForLoginName)
+          return {
+            STATUS: 0,
+            Entries: [
+              { USR: "", sites: ["other.example.test"], PWD: "unrelated" },
+              { URL: "https://nas.example.test:8443/login", PWD: "selected" },
+            ],
+          }
+        return { STATUS: 0, Entries: [] }
+      })
+    const logins = await apple.logins("apple", new URL("https://example.test"))
+    const router = logins.find((login) => login.title === "Router")
+    if (!router) throw new Error("Expected an unnamed test login")
+    expect((await apple.details("apple", router.id, null)).username).toBe("")
+    expect(await apple.credential("apple", router.id, null)).toEqual({
+      username: "",
+      password: "selected",
+    })
+    expect(query).toHaveBeenCalledWith(
+      { cmd: Cmd.GetPasswordForLoginName, url: host },
+      expect.objectContaining({ URL: host, USR: "" }),
+      expect.anything(),
+    )
+  })
+
   it("gives a login without a password its user name and an empty password", async () => {
     const { apple } = providerListing(() => listing(["alice", "github.com"]))
     vi.spyOn(apple.api, "readPassword").mockResolvedValue(null)

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
 import { isUnsupportedRequest } from "@/components/keyward/errors"
 import { notifyError } from "@/components/keyward/notify"
@@ -68,6 +68,8 @@ export function useGeneratorState() {
     useState<GeneratorOptions | null>(null)
   const [choices, setChoices] = useState<GeneratorChoices | null>(null)
   const [values, setValues] = useState<ShownValues>({})
+  const latestValues = useRef(values)
+  const aliasRequest = useRef(0)
   const [words, setWords] = useState<string[] | null>(null)
   const { busy: generatingAlias, run: runAliasRequest } = useAction()
 
@@ -79,8 +81,12 @@ export function useGeneratorState() {
     ]).then(([savedPasswordOptions, savedChoices, savedValues]) => {
       setPasswordOptions(savedPasswordOptions)
       setChoices(withDefaults(savedChoices))
-      setValues(savedValues ?? {})
+      latestValues.current = savedValues ?? {}
+      setValues(latestValues.current)
     })
+    return () => {
+      aliasRequest.current += 1
+    }
   }, [])
 
   const kind = choices?.kind ?? "password"
@@ -90,16 +96,22 @@ export function useGeneratorState() {
   }, [needsWords, words])
 
   const show = useCallback(
-    (which: GeneratorKind, value: string | null, recording: Recording) => {
-      const next = { ...values }
+    (
+      which: GeneratorKind,
+      value: string | null,
+      recording: Recording | "alreadyRecorded",
+    ) => {
+      // An alias may arrive after a new password or passphrase has been generated.
+      const next = { ...latestValues.current }
       if (value === null) delete next[which]
       else next[which] = value
+      latestValues.current = next
       setValues(next)
       void generatedItem.setValue(next)
-      if (value !== null)
+      if (value !== null && recording !== "alreadyRecorded")
         void recordShown(value, which, recording).catch(notifyError)
     },
-    [values],
+    [],
   )
 
   /** A new value for a kind, or null while the word list loads or a username needs more input. */
@@ -145,13 +157,13 @@ export function useGeneratorState() {
   /** Asks the forwarding service for a new alias; a press while one is asked for does nothing. */
   const generateForwardedAlias = () =>
     runAliasRequest(async () => {
+      const request = aliasRequest.current
       const { alias } = await callBackground("generator.forwardedEmail", {
         service: choices.username.forwardingService,
         accountId: choices.username.forwardingAccountId || undefined,
       })
-      const next = { ...values, username: alias }
-      setValues(next)
-      void generatedItem.setValue(next)
+      if (request === aliasRequest.current)
+        show("username", alias, "alreadyRecorded")
     })
 
   return {
@@ -178,9 +190,9 @@ export function useGeneratorState() {
       ),
     updateUsername: (patch: Partial<UsernameOptions>) => {
       const nextUsername = { ...choices.username, ...patch }
-      // Never auto-call external forwarding APIs while the user is editing options.
-      const shouldRegenerate = nextUsername.type !== "forwarded"
-      updateChoices({ ...choices, username: nextUsername }, shouldRegenerate)
+      // Local generation returns null for forwarding. Only an explicit request creates an alias.
+      aliasRequest.current += 1
+      updateChoices({ ...choices, username: nextUsername }, true)
     },
   }
 }

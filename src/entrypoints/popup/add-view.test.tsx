@@ -79,6 +79,24 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe("adding a login", () => {
+  it("warns before handing a blank username or a test subdomain to Passwords", async () => {
+    await addUsernameOnly(PASSWORDS)
+    fireEvent.change(screen.getByLabelText("Website"), {
+      target: { value: "https://demo.example.test:8443/login" },
+    })
+    fireEvent.change(screen.getByLabelText("Password"), {
+      target: { value: "test-value" },
+    })
+    expect(screen.queryByText(/may ask for a username/)).toBeNull()
+    fireEvent.change(screen.getByLabelText("Username"), {
+      target: { value: "" },
+    })
+    expect(await screen.findByText(/may ask for a username/)).toBeTruthy()
+    expect(screen.getByText(/local or reserved/)).toBeTruthy()
+    expect(screen.getByText(/website is demo.example.test/)).toBeTruthy()
+    expect(saveButton().hasAttribute("disabled")).toBe(false)
+  })
+
   it("says which login it saved and goes back", async () => {
     background.target = ACCOUNT
     const onBack = vi.fn()

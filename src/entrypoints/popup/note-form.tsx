@@ -26,7 +26,13 @@ import {
   OwnerAndCollectionsField,
   RepromptSwitchField,
 } from "./item-organization-fields"
-import { itemDraftKey, loadNoteDraft, saveNoteDraft } from "./view-cache"
+import { useDraftLock } from "./use-draft-lock"
+import {
+  itemDraftKey,
+  loadNoteDraft,
+  loadViewCache,
+  saveNoteDraft,
+} from "./view-cache"
 
 const EMPTY_NOTE: EditableNote = { name: "", text: "", customFields: [] }
 
@@ -48,6 +54,8 @@ type NoteFormTarget =
  */
 function useNoteDraft(
   editing: EditedNote | null,
+  vaultId: string | null,
+  restoreDestination: (id: string) => boolean,
   onUnloaded: (error: unknown) => void,
 ) {
   const [form, setForm] = useState<EditableNote | null>(
@@ -59,12 +67,16 @@ function useNoteDraft(
     editedVaultId && editedNoteId
       ? itemDraftKey(editedVaultId, editedNoteId)
       : "new"
+  const restore = useEffectEvent(restoreDestination)
   const leaveUnloaded = useEffectEvent(onUnloaded)
   useEffect(() => {
     let active = true
     if (!editedVaultId || !editedNoteId) {
-      void loadNoteDraft(draftKey).then((draft) => {
-        if (active && draft) setForm(draft)
+      void loadViewCache().then((cache) => {
+        const draft = cache?.noteDrafts?.new
+        if (!active || !draft) return
+        if (cache.newNoteVaultId && !restore(cache.newNoteVaultId)) return
+        setForm(draft)
       })
       return () => {
         active = false
@@ -85,11 +97,11 @@ function useNoteDraft(
     }
   }, [editedVaultId, editedNoteId, draftKey])
 
-  const update = (change: Partial<EditableNote>) =>
+  const update = (change: Partial<EditableNote>, destination = vaultId) =>
     setForm((current) => {
       if (!current) return current
       const next = { ...current, ...change }
-      void saveNoteDraft(draftKey, next)
+      void saveNoteDraft(draftKey, next, destination)
       return next
     })
   return { form, update, draftKey }
@@ -143,14 +155,27 @@ export function NoteForm({
   onCancel?: () => void
 }) {
   const editing = target.mode === "edit" ? target : null
-  // Without the note there is nothing to edit; its draft stays for the next try.
-  const { form, update, draftKey } = useNoteDraft(editing, (error) => {
-    notifyError(error)
-    const leave = onCancel ?? onDone
-    leave()
-  })
   const [vaultId, setVaultId] = useState<string | null>(
     target.mode === "create" ? (target.targets[0]?.id ?? null) : null,
+  )
+  // Without the note there is nothing to edit; its draft stays for the next try.
+  const { form, update, draftKey } = useNoteDraft(
+    editing,
+    vaultId,
+    (id) => {
+      if (
+        target.mode !== "create" ||
+        !target.targets.some((vault) => vault.id === id)
+      )
+        return false
+      setVaultId(id)
+      return true
+    },
+    (error) => {
+      notifyError(error)
+      const leave = onCancel ?? onDone
+      leave()
+    },
   )
   const { busy, run } = useAction()
   const [saveAttempt] = useState(() => crypto.randomUUID())
@@ -185,6 +210,7 @@ export function NoteForm({
   }
 
   const activeVaultId = editing ? editing.vault.id : vaultId
+  useDraftLock(activeVaultId, onDone)
   const { data: groups } = useBackgroundQuery(
     "popup.groups",
     { vaultId: activeVaultId ?? "" },
@@ -247,11 +273,14 @@ export function NoteForm({
                   value={vaultId}
                   onChange={(nextVaultId) => {
                     setVaultId(nextVaultId)
-                    update({
-                      folderId: null,
-                      organizationId: null,
-                      collectionIds: [],
-                    })
+                    update(
+                      {
+                        folderId: null,
+                        organizationId: null,
+                        collectionIds: [],
+                      },
+                      nextVaultId,
+                    )
                   }}
                   label={t("popup.add.saveTo")}
                 />

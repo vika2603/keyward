@@ -100,11 +100,14 @@ describe("loadReopenableCache", () => {
     expect(await loadReopenableCache()).toBeNull()
   })
 
-  it("keeps the cache when the background cannot answer", async () => {
+  it("does not reopen private drafts without a vault status", async () => {
     await closeOnEdit()
     background.vaults = null
 
-    expect((await loadReopenableCache())?.view.name).toBe("edit")
+    expect(await loadReopenableCache()).toBeNull()
+    expect(await loadEditDraft(itemDraftKey(PERSONAL.id, LOGIN.id))).toEqual(
+      DRAFT,
+    )
   })
 
   it("reopens views of no single vault without asking", async () => {

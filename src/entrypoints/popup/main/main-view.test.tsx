@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -10,7 +11,7 @@ import {
 import { useState } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
-import type { VaultView } from "@/background/api"
+import { VAULTS_CHANGED_KEY, type VaultView } from "@/background/api"
 import { Announcer } from "@/components/keyward/announcer"
 import { isRecord } from "@/lib/guards"
 import { t } from "@/lib/i18n"
@@ -191,6 +192,66 @@ describe("popup main view", () => {
       await screen.findByRole("button", { name: "Filter Work" }),
     ).toBeTruthy()
     expect(screen.getByRole("button", { name: "Filter Home" })).toBeTruthy()
+  })
+
+  it("checks status without re-reading an idle vault on a sync signal", async () => {
+    answerWith([vault("bw", "Personal", "ready", "Alpha")])
+    const answer = vi.fn(background.answer)
+    background.answer = answer
+    render(<Popup place={newListPlace()} />)
+    await screen.findByText("Alpha")
+    answer.mockClear()
+    await act(async () => {
+      await fakeBrowser.storage.local.set({ [VAULTS_CHANGED_KEY]: 1 })
+    })
+    expect(answer.mock.calls).toEqual([["popup.state", { statusOnly: true }]])
+    expect(screen.getByText("Alpha")).toBeTruthy()
+  })
+
+  it.each(["Enter", "ArrowDown"])(
+    "uses the new results for a fast %s",
+    async (key) => {
+      const personal = vault("bw", "Personal", "ready", "Alpha", "Beta")
+      answerWith([personal])
+      const answerPage = background.answer
+      background.answer = (type, payload) => {
+        if (type !== "popup.search") return answerPage(type, payload)
+        const logins = personal.logins.filter(
+          (login) => isRecord(payload) && login.title === payload.query,
+        )
+        return [{ ...personal, logins }]
+      }
+      const place = newListPlace()
+      render(<Popup place={place} />)
+      const search = await screen.findByRole("searchbox")
+      search.focus()
+      fireEvent.change(search, { target: { value: "Alpha" } })
+      await screen.findByText("Alpha")
+      fireEvent.change(search, { target: { value: "Beta" } })
+      expect(screen.queryByText("Alpha")).toBeNull()
+      fireEvent.keyDown(search, { key })
+      await waitFor(() =>
+        expect(key === "Enter" ? place.openedItem : focusedRowKey()).toBe(
+          "bw:login-1",
+        ),
+      )
+    },
+  )
+
+  it("cancels a queued Enter when the user continues typing", async () => {
+    const personal = vault("bw", "Personal", "ready", "Alpha")
+    answerWith([personal])
+    const answerPage = background.answer
+    background.answer = (type, payload) =>
+      type === "popup.search" ? [personal] : answerPage(type, payload)
+    render(<Popup place={newListPlace()} />)
+    const search = await screen.findByRole("searchbox")
+    search.focus()
+    fireEvent.change(search, { target: { value: "Al" } })
+    fireEvent.keyDown(search, { key: "Enter" })
+    fireEvent.change(search, { target: { value: "Alp" } })
+    await screen.findByText("Alpha")
+    expect(document.activeElement).toBe(search)
   })
 
   it("tells a screen reader how many items a search found once it settles", async () => {

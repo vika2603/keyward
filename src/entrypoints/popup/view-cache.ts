@@ -1,3 +1,8 @@
+import {
+  VIEW_CACHE_KEY,
+  VIEW_CACHE_TTL_MS,
+  withViewCache,
+} from "@/lib/popup-session"
 import type {
   EditableLogin,
   EditableNote,
@@ -6,9 +11,7 @@ import type {
 import { type ListPlace, newListPlace } from "./main/list-place"
 import type { View } from "./views"
 
-const VIEW_CACHE_KEY = "popup.viewCache"
-/** Retain popup route, list state, and form drafts for 2 minutes across accidental closes. */
-export const VIEW_CACHE_TTL_MS = 2 * 60_000
+export { VIEW_CACHE_TTL_MS }
 
 const CACHEABLE_VIEWS: ReadonlySet<View["name"]> = new Set([
   "main",
@@ -53,6 +56,7 @@ export interface PopupViewCache {
   addDraft?: AddLoginDraft | null
   editDrafts?: Record<string, EditableLogin>
   noteDrafts?: Record<string, EditableNote>
+  newNoteVaultId?: string | null
 }
 
 /** Names the draft of an existing login or note being edited. */
@@ -86,7 +90,7 @@ async function readRawCache(): Promise<PopupViewCache | null> {
     const stored = (await browser.storage.session.get(VIEW_CACHE_KEY))[
       VIEW_CACHE_KEY
     ] as PopupViewCache | undefined
-    if (!stored || Date.now() - stored.savedAt > VIEW_CACHE_TTL_MS) return null
+    if (!stored || Date.now() - stored.savedAt >= VIEW_CACHE_TTL_MS) return null
     return stored
   } catch {
     return null
@@ -103,21 +107,27 @@ async function writeRawCache(cache: PopupViewCache): Promise<void> {
   }
 }
 
-/** The end of the last access to the cache that was asked for. */
-let lastAccess: Promise<unknown> = Promise.resolve()
-
-/**
- * Runs `access` once every access asked for before it has finished. Each save reads the cache and
- * writes it back whole, so two at once would write back what the other one changed.
- */
-function inTurn<T>(access: () => Promise<T>): Promise<T> {
-  const result = lastAccess.then(access)
-  lastAccess = result.catch(() => {})
-  return result
+/** Serialize read-modify-write with cleanup in the worker. Unchanged drafts travel with the view. */
+async function changeCache(
+  change: (cache: PopupViewCache) => void,
+  create: View | null,
+): Promise<void> {
+  await withViewCache(async () => {
+    const previous = await readRawCache()
+    if (!previous && !create) return
+    const cache: PopupViewCache = previous ?? {
+      savedAt: Date.now(),
+      view: create ?? { name: "main" },
+      query: "",
+      place: serializeListPlace(newListPlace()),
+    }
+    change(cache)
+    await writeRawCache(cache)
+  })
 }
 
-export async function loadViewCache(): Promise<PopupViewCache | null> {
-  return inTurn(readRawCache)
+export function loadViewCache(): Promise<PopupViewCache | null> {
+  return withViewCache(readRawCache)
 }
 
 export async function saveNavigationState(
@@ -126,97 +136,75 @@ export async function saveNavigationState(
   place: ListPlace,
 ): Promise<void> {
   if (!CACHEABLE_VIEWS.has(view.name)) return
-  const serializedPlace = serializeListPlace(place)
-  await inTurn(async () => {
-    const existing = await readRawCache()
-    await writeRawCache({
-      savedAt: Date.now(),
-      view,
-      query,
-      place: serializedPlace,
-      addDraft: existing?.addDraft,
-      editDrafts: existing?.editDrafts,
-      noteDrafts: existing?.noteDrafts,
-    })
-  })
+  const savedPlace = serializeListPlace(place)
+  await changeCache((cache) => {
+    cache.view = view
+    cache.query = query
+    cache.place = savedPlace
+  }, view)
 }
 
 export async function loadAddDraft(): Promise<AddLoginDraft | null> {
-  return (await inTurn(readRawCache))?.addDraft ?? null
+  return (await loadViewCache())?.addDraft ?? null
 }
 
-export async function saveAddDraft(draft: AddLoginDraft | null): Promise<void> {
-  await inTurn(async () => {
-    const existing = await readRawCache()
-    if (!existing && !draft) return
-    await writeRawCache({
-      savedAt: Date.now(),
-      view: existing?.view ?? { name: "add" },
-      query: existing?.query ?? "",
-      place: existing?.place ?? serializeListPlace(newListPlace()),
-      addDraft: draft,
-      editDrafts: existing?.editDrafts,
-      noteDrafts: existing?.noteDrafts,
-    })
-  })
+export function saveAddDraft(draft: AddLoginDraft | null): Promise<void> {
+  return changeCache(
+    (cache) => {
+      cache.addDraft = draft
+    },
+    draft ? { name: "add" } : null,
+  )
 }
 
 export async function loadEditDraft(
   key: string,
 ): Promise<EditableLogin | null> {
-  return (await inTurn(readRawCache))?.editDrafts?.[key] ?? null
+  return (await loadViewCache())?.editDrafts?.[key] ?? null
 }
 
-export async function saveEditDraft(
+function setDraft<T>(
+  drafts: Record<string, T> = {},
+  key: string,
+  draft: T | null,
+): Record<string, T> {
+  if (draft) drafts[key] = draft
+  else delete drafts[key]
+  return drafts
+}
+
+export function saveEditDraft(
   key: string,
   draft: EditableLogin | null,
 ): Promise<void> {
-  await inTurn(async () => {
-    const existing = await readRawCache()
-    if (!existing && !draft) return
-    const nextDrafts = { ...(existing?.editDrafts ?? {}) }
-    if (draft) nextDrafts[key] = draft
-    else delete nextDrafts[key]
-    await writeRawCache({
-      savedAt: Date.now(),
-      view: existing?.view ?? { name: "main" },
-      query: existing?.query ?? "",
-      place: existing?.place ?? serializeListPlace(newListPlace()),
-      addDraft: existing?.addDraft,
-      editDrafts: nextDrafts,
-      noteDrafts: existing?.noteDrafts,
-    })
-  })
+  return changeCache(
+    (cache) => {
+      cache.editDrafts = setDraft(cache.editDrafts, key, draft)
+    },
+    draft ? { name: "main" } : null,
+  )
 }
 
 export async function loadNoteDraft(key: string): Promise<EditableNote | null> {
-  return (await inTurn(readRawCache))?.noteDrafts?.[key] ?? null
+  return (await loadViewCache())?.noteDrafts?.[key] ?? null
 }
 
-export async function saveNoteDraft(
+export function saveNoteDraft(
   key: string,
   draft: EditableNote | null,
+  vaultId?: string | null,
 ): Promise<void> {
-  await inTurn(async () => {
-    const existing = await readRawCache()
-    if (!existing && !draft) return
-    const nextDrafts = { ...(existing?.noteDrafts ?? {}) }
-    if (draft) nextDrafts[key] = draft
-    else delete nextDrafts[key]
-    await writeRawCache({
-      savedAt: Date.now(),
-      view: existing?.view ?? { name: "main" },
-      query: existing?.query ?? "",
-      place: existing?.place ?? serializeListPlace(newListPlace()),
-      addDraft: existing?.addDraft,
-      editDrafts: existing?.editDrafts,
-      noteDrafts: nextDrafts,
-    })
-  })
+  return changeCache(
+    (cache) => {
+      cache.noteDrafts = setDraft(cache.noteDrafts, key, draft)
+      if (key === "new") cache.newNoteVaultId = vaultId
+    },
+    draft ? { name: "main" } : null,
+  )
 }
 
 export async function clearViewCache(): Promise<void> {
-  await inTurn(async () => {
+  await withViewCache(async () => {
     try {
       await browser.storage.session.remove(VIEW_CACHE_KEY)
     } catch {

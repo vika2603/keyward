@@ -92,21 +92,7 @@ function itemServer(
 ) {
   let ciphers = [...initial]
   let syncs = 0
-  const fetchMock = vi.fn(async (url: string, init: RequestInit = {}) => {
-    const method = init.method ?? "GET"
-    const path = new URL(url).pathname
-    const body: unknown =
-      typeof init.body === "string" ? JSON.parse(init.body) : null
-    if (path === "/api/sync") {
-      syncs++
-      return syncReply(ciphers)
-    }
-    if (path === "/api/accounts/revision-date") return new Response("null")
-    if (path === "/api/ciphers" && method === "POST") {
-      const created = { ...(body as Record<string, unknown>), id: "login-new" }
-      ciphers.push(created)
-      return Response.json(created)
-    }
+  function changeCipher(path: string, method: string, body: unknown) {
     const [, id, action] =
       path.match(/^\/api\/ciphers\/([^/]+)(?:\/(\w+))?$/) ?? []
     const index = ciphers.findIndex((cipher) => cipher.Id === id)
@@ -126,6 +112,24 @@ function itemServer(
       return new Response(null)
     }
     return new Response(null, { status: 404 })
+  }
+
+  const fetchMock = vi.fn(async (url: string, init: RequestInit = {}) => {
+    const method = init.method ?? "GET"
+    const path = new URL(url).pathname
+    const body: unknown =
+      typeof init.body === "string" ? JSON.parse(init.body) : null
+    if (path === "/api/sync") {
+      syncs++
+      return syncReply(ciphers)
+    }
+    if (path === "/api/accounts/revision-date") return new Response("null")
+    if (path === "/api/ciphers" && method === "POST") {
+      const created = { ...(body as Record<string, unknown>), id: "login-new" }
+      ciphers.push(created)
+      return Response.json(created)
+    }
+    return changeCipher(path, method, body)
   })
   vi.stubGlobal("fetch", fetchMock)
   return { syncs: () => syncs }

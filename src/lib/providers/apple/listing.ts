@@ -1,4 +1,4 @@
-import { hostOfSavedUri, isHostOrSubdomain } from "@/lib/site"
+import { hostOfSavedUri, isWebUrl, parseUrl, withScheme } from "@/lib/site"
 import { VaultError } from "../types"
 import { entriesOf } from "./protocol"
 
@@ -20,11 +20,6 @@ export interface CodeEntry {
 
 /** The source of a code entry that comes from an authenticator key. */
 export const TOTP_SOURCE = "totp"
-
-/** Whether a site the helper returned may answer a request made for `host`. */
-export function isSameSite(site: string, host: string): boolean {
-  return isHostOrSubdomain(site, host) || isHostOrSubdomain(host, site)
-}
 
 /** A login's ID within the vault: its username and the site it is listed under. */
 export function loginId(username: string, site: string): string {
@@ -57,7 +52,7 @@ export function entryOf(entry: Record<string, unknown>, host: string): Entry {
   const sites = Array.isArray(entry.sites) ? entry.sites.map(String) : []
   return {
     username: textOf(entry.USR),
-    site: sites[0] ?? host,
+    site: passwordHost(sites[0]) ?? sites[0] ?? host,
     sites: sites.length ? sites : [host],
     customTitle: textOf(entry.customTitle) || undefined,
   }
@@ -116,10 +111,19 @@ export function codeEntryFor(
   return match
 }
 
+/** A password reply can name a saved website by its host or by its web address. */
+export function passwordHost(address: unknown): string | null {
+  if (typeof address !== "string" || !address.trim()) return null
+  const url = parseUrl(withScheme(address.trim(), "https"))
+  if (!url || !isWebUrl(url.href) || url.username || url.password) return null
+  return url.hostname
+}
+
 /**
  * What a reply to a password read says about one login: its password, `null` when the helper has
- * none for it, as for a login with only a passkey, or `undefined` when the reply is about other
- * logins.
+ * none for it, as for a login with only a passkey, or `undefined` without a unique match.
+ * The requested site is the saved login's own host, not the page that offered it. Other
+ * logins on related hosts can share the same (often empty) username.
  */
 export function passwordIn(
   reply: Record<string, unknown>,
@@ -127,12 +131,17 @@ export function passwordIn(
   site: string,
 ): string | null | undefined {
   const entries = entriesOf(reply)
-  const match = entries.find(
-    (entry) =>
-      (entry.USR ?? "") === username &&
-      Array.isArray(entry.sites) &&
-      entry.sites.some((listedSite) => isSameSite(String(listedSite), site)),
-  )
-  if (typeof match?.PWD === "string" && match.PWD) return match.PWD
-  return match || !entries.length ? null : undefined
+  if (!entries.length) return null
+  const host = site.toLowerCase()
+  const candidates = entries.filter((entry) => {
+    if ((entry.USR ?? "") !== username) return false
+    const sites: unknown[] =
+      Array.isArray(entry.sites) && entry.sites.length
+        ? entry.sites
+        : [entry.URL]
+    return sites.some((address) => passwordHost(address) === host)
+  })
+  const [match, ...others] = candidates
+  if (!match || others.length) return undefined
+  return typeof match.PWD === "string" && match.PWD ? match.PWD : null
 }

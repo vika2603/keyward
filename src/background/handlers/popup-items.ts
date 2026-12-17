@@ -86,7 +86,9 @@ export function popupItemHandlers(
   return {
     "popup.state": {
       allow: popupOnly,
-      handle: async () => {
+      handle: async (request) => {
+        if (request?.statusOnly)
+          return { page: null, vaults: await providers.loginsForPage(null) }
         const { page } = await activePage()
         return {
           page: page ? { url: page.href, host: page.hostname } : null,

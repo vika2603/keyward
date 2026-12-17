@@ -52,6 +52,22 @@ describe("in-page menu view", () => {
     expect(viewOf({ fieldQuery: "an" }).hidden).toBe(true)
   })
 
+  it("guards a login without a username but leaves pairing and empty states available", () => {
+    const apple = vault("apple", [], { kind: "apple", status: "locked" })
+    expect(viewOf({ state: state([apple]) }).hasGuardedActions).toBe(false)
+    expect(viewOf({ state: state([]) }).hasGuardedActions).toBe(false)
+    const paired = {
+      ...apple,
+      status: "ready" as const,
+      logins: [login("router", "")],
+    }
+    expect(viewOf({ state: state([paired]) }).hasGuardedActions).toBe(true)
+    expect(
+      viewOf({ state: state([], { suggestion: "generated" }) })
+        .hasGuardedActions,
+    ).toBe(true)
+  })
+
   it("offers its own filter from five logins and says when nothing matches it", () => {
     const four = viewOf({
       state: state([vault("bw", FIVE_LOGINS.slice(0, 4))]),

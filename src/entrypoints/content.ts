@@ -118,6 +118,18 @@ export default defineContentScript({
     let menuOpenings = 0
     let openingField: HTMLInputElement | null = null
 
+    function requestForField(field: HTMLInputElement) {
+      return menuRequestOf(
+        {
+          isCode: fields.isCode(field),
+          isLogin: fields.isLogin(field),
+          isNewPassword: fields.isNewPassword(field),
+        },
+        { waiting: passkeys.waiting, request: passkeys.waitingRequest },
+        () => fieldRulesOf(newPasswordTargets(field, fields.newPassword)),
+      )
+    }
+
     /**
      * Opens the menu under `field`, or closes it when it is already there. With `filterByValue`,
      * as when the user types, it lists only the logins whose username matches what the field holds
@@ -137,25 +149,25 @@ export default defineContentScript({
       menu.close()
       lastMenuField = field
       openingField = field
-      const request = menuRequestOf(
-        {
-          isCode: fields.isCode(field),
-          isLogin: fields.isLogin(field),
-          isNewPassword: fields.isNewPassword(field),
-        },
-        { waiting: passkeys.waiting, request: passkeys.waitingRequest },
-        () => fieldRulesOf(newPasswordTargets(field, fields.newPassword)),
-      )
-      const session = await callBackground("content.openMenu", request).catch(
-        () => null,
-      )
-      if (openingField === field && opening === menuOpenings)
-        openingField = null
-      if (opening !== menuOpenings || !session || !isContextAlive(ctx)) return
+      const session = await callBackground(
+        "content.openMenu",
+        requestForField(field),
+      ).catch(() => null)
+      if (opening !== menuOpenings) return
+      if (openingField === field) openingField = null
+      if (!session || !isContextAlive(ctx)) return
       // The page may have stopped offering logins while the session was requested.
       if (!configuration.current.active || !fields.has(field)) return
+      showMenuFor(field, session.token, filterByValue)
+    }
+
+    function showMenuFor(
+      field: HTMLInputElement,
+      token: string,
+      filterByValue: boolean,
+    ) {
       icons.setExpanded(field)
-      menu.show(field, session.token, filterByValue ? field.value : "")
+      menu.show(field, token, filterByValue ? field.value : "")
       // Keeps the keyboard path open: ArrowDown in the field moves into the menu.
       if (deepActiveElement() !== field) field.focus({ preventScroll: true })
     }
@@ -232,10 +244,15 @@ export default defineContentScript({
       browser.runtime.onMessage,
       (
         message: unknown,
-        _sender: unknown,
+        sender: Browser.runtime.MessageSender,
         sendResponse: (response: unknown) => void,
       ) => {
-        if (!isContentMessage(message)) return false
+        if (
+          sender.id !== browser.runtime.id ||
+          sender.tab ||
+          !isContentMessage(message)
+        )
+          return false
         sendResponse(handle(message) ?? null)
         return false
       },
@@ -245,6 +262,9 @@ export default defineContentScript({
       message: ContentMessage,
     ): FieldInfo | FieldRules | string | boolean | null | undefined {
       switch (message.type) {
+        case "config.changed":
+          void configuration.load()
+          return
         case "fill":
           fills.fill(message)
           return
@@ -395,6 +415,7 @@ export default defineContentScript({
       () => configuration.current.active,
       (credentials) => {
         ++menuOpenings
+        openingField = null
         menu.close()
         notifyBackground("content.submitted", credentials)
       },

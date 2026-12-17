@@ -15,6 +15,8 @@ import { RequestError } from "@/lib/messaging"
 import type { VaultInfo } from "@/lib/providers/types"
 import { AddView } from "./add-view"
 import { RepromptForm } from "./detail/detail-parts"
+import { OneTimeCodeField } from "./detail/one-time-code-field"
+import { PasswordField } from "./detail/password-field"
 import { EditView } from "./edit-view"
 
 /** What the popup asks the background, and how the test answers. */
@@ -92,6 +94,52 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe("popup action failures", () => {
+  it("does not replace the clipboard with an empty password", async () => {
+    background.answer = () => ({ password: "" })
+    renderInPopup(
+      <PasswordField
+        ids={{ vaultId: "bw", loginId: "login" }}
+        confirmsWithSystem={false}
+        onPendingChange={() => {}}
+      />,
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Copy password" }))
+    expect(await toastWith("This login has no saved password.")).not.toBeNull()
+    expect(requested("popup.copyText")).toEqual([])
+  })
+
+  it("refreshes an expired code even before the next countdown tick", async () => {
+    const now = Date.now()
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now)
+    try {
+      background.answer = (type) => {
+        if (type !== "popup.oneTimeCode") return null
+        return Date.now() === now
+          ? { code: "111111", expiresAt: now + 500, period: 30 }
+          : { code: "222222", expiresAt: now + 30500, period: 30 }
+      }
+      renderInPopup(
+        <OneTimeCodeField
+          ids={{ vaultId: "bw", loginId: "login" }}
+          confirmsWithSystem={false}
+          refreshPaused={false}
+        />,
+      )
+      await screen.findByRole("img")
+      clock.mockReturnValue(now + 500)
+      fireEvent.click(
+        screen.getByRole("button", { name: "Copy verification code" }),
+      )
+      await waitFor(() =>
+        expect(requested("popup.copyText")).toEqual([
+          ["popup.copyText", { text: "222222", secret: true }],
+        ]),
+      )
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
   it("shows a failed save of a new login as a toast", async () => {
     answerAddView(() => Promise.reject(new RequestError("Offline", "network")))
     renderInPopup(<AddView onBack={() => {}} />)

@@ -315,7 +315,11 @@ function CurrentView({
       )
     case "connect":
       return (
-        <ConnectView kind={view.kind} vaultId={view.vaultId} onDone={back} />
+        <ConnectView
+          kind={view.kind}
+          vaultId={view.vaultId}
+          onDone={view.fromMenu ? () => window.close() : back}
+        />
       )
     case "httpAuth":
       return (
@@ -403,6 +407,7 @@ export function App() {
       if (area !== "local" || !(VAULTS_CHANGED_KEY in changes)) return
       void showsLockedVault(view).then((locked) => {
         if (!active || !locked) return
+        setQuery("")
         setView({ name: "main" })
         void clearViewCache()
       })

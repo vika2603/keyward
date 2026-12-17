@@ -7,6 +7,7 @@ import { t } from "@/lib/i18n"
 import { RequestError } from "@/lib/messaging"
 import type { VaultInfo } from "@/lib/providers/types"
 import { NoteForm } from "./note-form"
+import { saveNoteDraft } from "./view-cache"
 
 const background = vi.hoisted(() => ({
   editableNote: vi.fn(async () => ({
@@ -50,6 +51,36 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe("NoteForm", () => {
+  it("does not reopen a new note in a different vault when its destination is gone", async () => {
+    await saveNoteDraft(
+      "new",
+      { name: "Private memo", text: "original", customFields: [] },
+      "bitwarden:b",
+    )
+    render(
+      <NoteForm
+        target={{ mode: "create", targets: [ACCOUNT] }}
+        onDone={() => {}}
+      />,
+    )
+    await screen.findAllByLabelText(t("popup.add.folder"))
+    expect(screen.queryByDisplayValue("original")).toBeNull()
+    cleanup()
+    render(
+      <NoteForm
+        target={{
+          mode: "create",
+          targets: [
+            ACCOUNT,
+            { ...ACCOUNT, id: "bitwarden:b", label: "Second" },
+          ],
+        }}
+        onDone={() => {}}
+      />,
+    )
+    expect(await screen.findByDisplayValue("original")).toBeTruthy()
+    expect(await screen.findByText("Second")).toBeTruthy()
+  })
   it("edits the note as loaded, in its folder, and picks an owner only for a new note", async () => {
     render(
       <NoteForm

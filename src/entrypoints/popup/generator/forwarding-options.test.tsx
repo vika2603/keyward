@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { defaultUsernameOptions } from "@/lib/generator"
 import { ForwardingOptions } from "./forwarding-options"
@@ -10,7 +10,10 @@ vi.mock("@/background/api", async (importOriginal) => ({
     type === "generator.forwarding"
       ? {
           keeper: "session",
-          saved: { simplelogin: { apiKey: "key", domain: "", baseUrl: "" } },
+          saved: {
+            simplelogin: { apiKey: "key", domain: "", baseUrl: "" },
+            addyio: { apiKey: "another-key", domain: "", baseUrl: "" },
+          },
         }
       : null,
 }))
@@ -18,6 +21,42 @@ vi.mock("@/background/api", async (importOriginal) => ({
 afterEach(cleanup)
 
 describe("forwarded alias options", () => {
+  it("masks the next service's key and drops it while another account loads", async () => {
+    const options = (
+      service: "simplelogin" | "addyio",
+      accountId = "first",
+    ) => (
+      <ForwardingOptions
+        options={{
+          ...defaultUsernameOptions,
+          type: "forwarded",
+          forwardingService: service,
+          forwardingAccountId: accountId,
+        }}
+        generating={false}
+        onChange={() => {}}
+        onGenerate={() => {}}
+        onUnlock={() => {}}
+      />
+    )
+    const { rerender } = render(options("simplelogin"))
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Show password" }),
+    )
+    expect(screen.getByDisplayValue("key")).toHaveProperty("type", "text")
+    rerender(options("addyio"))
+    expect(screen.getByDisplayValue("another-key")).toHaveProperty(
+      "type",
+      "password",
+    )
+    rerender(options("addyio", "second"))
+    expect(screen.queryByDisplayValue("another-key")).toBeNull()
+    expect(await screen.findByDisplayValue("another-key")).toHaveProperty(
+      "type",
+      "password",
+    )
+  })
+
   it("keeps Generate alias focusable and marked busy while an alias is asked for", async () => {
     render(
       <ForwardingOptions

@@ -425,6 +425,48 @@ describe("transferLogin", () => {
     expect(calls.remove).not.toHaveBeenCalled()
   })
 
+  it("keeps the original and skips the write when the target lookup fails during a move", async () => {
+    const { providers, calls } = makeProviders([
+      {
+        info: personalBw,
+        editableLogin: {
+          name: "GitHub",
+          username: "alice",
+          password: "pw",
+          uris: [{ uri: "https://github.com", match: null }],
+          notes: "",
+          totp: "",
+          customFields: [],
+        },
+      },
+      { info: appleInfo },
+      { info: workBw },
+    ])
+    vi.spyOn(
+      providers.providerOf(appleInfo.id),
+      "findExisting",
+    ).mockRejectedValue(new Error("Target unavailable"))
+    const { targets } = await transferTargets(
+      providers,
+      personalBw.id,
+      "login-1",
+    )
+    expect(targets.map(({ vault }) => vault.id)).toEqual([workBw.id])
+    await expect(
+      transferLogin(providers, {
+        sourceVaultId: personalBw.id,
+        loginId: "login-1",
+        targetVaultId: appleInfo.id,
+        conflict: "create",
+        move: true,
+        folderId: null,
+      }),
+    ).rejects.toThrow("Target unavailable")
+    expect(calls.save).not.toHaveBeenCalled()
+    expect(calls.update).not.toHaveBeenCalled()
+    expect(calls.remove).not.toHaveBeenCalled()
+  })
+
   it.each([false, true])(
     "refuses to move when overwriting an existing Passwords login (code setup: %s)",
     async (importTotp) => {

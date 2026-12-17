@@ -9,6 +9,7 @@ import { decryptLogin } from "./decrypt"
 import { summaryOf } from "./item-helpers"
 import { VaultKeys } from "./keys"
 import { encryptFido2Credential } from "./requests"
+import { stubPasskeyServer } from "./test-passkey-server"
 import { sdk, seedUnlockedAccount, testVaultCrypto } from "./test-sdk"
 import type { Vault } from "./vault-cache"
 import { vaultIdOf } from "./vault-id"
@@ -261,42 +262,7 @@ describe("Bitwarden passkey details, background read, and deletion", () => {
       userKey,
     })
 
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string | URL, init: RequestInit = {}) => {
-        const target = String(url)
-        const method = init.method ?? "GET"
-        const body =
-          typeof init.body === "string"
-            ? (JSON.parse(init.body) as Record<string, unknown>)
-            : null
-        if (target.includes("/ciphers/") && method === "PUT" && body) {
-          const id = target.split("/").pop()
-          const index = ciphers.findIndex((c) => c.Id === id)
-          if (index >= 0) {
-            ciphers[index] = {
-              ...ciphers[index],
-              Login: {
-                ...(ciphers[index]?.Login as Record<string, unknown>),
-                Fido2Credentials: (body.login as Record<string, unknown>)
-                  .fido2Credentials,
-              },
-            }
-          }
-          return Response.json(ciphers[index] ?? {})
-        }
-        if (target.includes("/sync")) {
-          return Response.json({
-            Profile: { Organizations: [] },
-            Folders: [],
-            Collections: [],
-            Ciphers: ciphers,
-          })
-        }
-        return Response.json({})
-      }),
-    )
-
+    stubPasskeyServer(ciphers)
     provider = new BitwardenProvider(async () => testVaultCrypto)
   })
 

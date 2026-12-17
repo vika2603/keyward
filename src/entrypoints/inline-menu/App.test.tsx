@@ -8,7 +8,12 @@ import {
   waitFor,
 } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import type { BackgroundApi, VaultView } from "@/background/api"
+import { fakeBrowser } from "wxt/testing/fake-browser"
+import {
+  type BackgroundApi,
+  VAULTS_CHANGED_KEY,
+  type VaultView,
+} from "@/background/api"
 import { Announcer } from "@/components/keyward/announcer"
 import { RequestError } from "@/lib/messaging"
 import type { LoginSummary } from "@/lib/providers/types"
@@ -79,6 +84,46 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe("inline menu", () => {
+  it("refreshes the originating field after pairing without filling a login", async () => {
+    const apple: VaultView = {
+      id: "apple",
+      kind: "apple",
+      label: "Passwords",
+      status: "locked",
+      logins: [],
+    }
+    showMenu({ vaults: [apple] })
+    fireEvent.click(await screen.findByRole("menuitem"))
+    expect(requested("menu.connect")).toEqual([{ vaultId: "apple" }])
+    const changed = (time: number) =>
+      act(async () => {
+        await fakeBrowser.storage.local.set({ [VAULTS_CHANGED_KEY]: time })
+      })
+    await changed(1)
+    expect(requested("menu.focusField")).toEqual([])
+    overlay.answer = (type) => {
+      if (type !== "menu.state") return null
+      return {
+        host: "nas.example",
+        kind: "login",
+        vaults: [
+          {
+            ...apple,
+            status: "ready",
+            logins: [{ id: "one", username: "", title: "NAS" }],
+          },
+        ],
+      } satisfies MenuState
+    }
+    await changed(2)
+    expect(await screen.findByText("NAS")).toBeTruthy()
+    expect(requested("menu.focusField")).toEqual([{}])
+    expect(requested("menu.fill")).toEqual([])
+    expect(requested("menu.close")).toEqual([])
+    await changed(3)
+    expect(requested("menu.state")).toHaveLength(3)
+  })
+
   it("keeps the filter out of the rows' scroll area, so it stays in view in a long list", async () => {
     showMenu({ vaults: [SIX_LOGINS] })
     const filter = await filterBox()
@@ -327,6 +372,24 @@ describe("inline menu", () => {
     expect(filter).toHaveProperty("value", "")
     expect(screen.getAllByRole("menuitem")).toHaveLength(6)
     expect(requested("menu.close")).toEqual([])
+  })
+
+  it("chooses only matching logins from the filter, even with a password suggestion", async () => {
+    showMenu({ vaults: [SIX_LOGINS], suggestion: "Generated-Secret-1" })
+    const filter = await filterBox()
+    filter.focus()
+    fireEvent.change(filter, { target: { value: "missing" } })
+    fireEvent.keyDown(filter, { key: "Enter" })
+    expect(requested("menu.fillSuggestion")).toEqual([])
+    expect(requested("menu.fill")).toEqual([])
+    fireEvent.change(filter, { target: { value: "admin" } })
+    fireEvent.keyDown(filter, { key: "ArrowDown" })
+    expect(document.activeElement?.getAttribute("data-login-id")).toBe("admin")
+    filter.focus()
+    fireEvent.keyDown(filter, { key: "Enter" })
+    expect(requested("menu.fill")).toEqual([
+      { vaultId: "bw", loginId: "admin" },
+    ])
   })
 
   it("fills the first row on Enter, but not while an input method composes text", async () => {

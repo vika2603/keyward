@@ -12,12 +12,14 @@ import { cn } from "@/lib/utils"
 export function MenuCard({
   cardRef,
   hidden,
+  placeholder,
   header,
   footer,
   children,
 }: {
   cardRef: RefObject<HTMLDivElement | null>
   hidden: boolean
+  placeholder?: ReactNode
   header?: ReactNode
   footer?: ReactNode
   children: ReactNode
@@ -26,8 +28,9 @@ export function MenuCard({
     <div className="p-2">
       <div
         ref={cardRef}
+        aria-busy={Boolean(placeholder)}
         className={cn(
-          "flex max-h-(--menu-max-height) w-full flex-col overflow-x-hidden overflow-y-auto rounded-xl border border-border/80 bg-popover text-popover-foreground shadow-md outline-none",
+          "group/card relative flex max-h-(--menu-max-height) w-full flex-col overflow-x-hidden overflow-y-auto rounded-xl border border-border/80 bg-popover text-popover-foreground shadow-md outline-none",
           hidden && "hidden",
         )}
       >
@@ -41,6 +44,16 @@ export function MenuCard({
           </div>
         </ScrollArea>
         {footer}
+        {/* Measure the real rows while the frame settles. Arrow keys can focus them
+            immediately, but a pointer must never click through the placeholder. */}
+        {placeholder && (
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 z-10 cursor-wait overflow-hidden bg-popover group-focus-within/card:opacity-0"
+          >
+            {placeholder}
+          </div>
+        )}
       </div>
     </div>
   )

@@ -1,5 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
-import { callBackground, type VaultView } from "@/background/api"
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useState,
+} from "react"
+import {
+  callBackground,
+  VAULTS_CHANGED_KEY,
+  type VaultView,
+} from "@/background/api"
 import { isUnsupportedRequest } from "@/components/keyward/errors"
 import { notifyError } from "@/components/keyward/notify"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
@@ -42,8 +52,50 @@ export function useMainLists({
     reloadAllItems()
   }, [reloadState, reloadAllItems])
 
-  const [results, setResults] = useState<VaultView[] | null>(null)
-  const [searchFailed, setSearchFailed] = useState(false)
+  // Rows must stop accepting clicks and shortcuts as soon as the search changes,
+  // including during the debounce and after a failed request.
+  const [reply, setReply] = useState<{
+    query: string
+    source: typeof popupState
+    vaults: VaultView[] | null
+  } | null>(null)
+  const current =
+    reply?.query === query.trim() && reply.source === popupState ? reply : null
+  const results = current?.vaults ?? null
+  const searchFailed = current?.vaults === null
+
+  // A background sync sends the same signal as a lock. Reading every item on each
+  // signal would keep idle accounts unlocked while the popped-out window is open.
+  const checkVaults = useEffectEvent((vaults: VaultView[]) => {
+    const status = new Map(vaults.map((vault) => [vault.id, vault.status]))
+    const changed = (vault: VaultView) => status.get(vault.id) !== vault.status
+    if (
+      !popupState ||
+      popupState.vaults.some(changed) ||
+      allItems?.some(changed) ||
+      results?.some(changed)
+    )
+      load()
+  })
+  useEffect(() => {
+    let active = true
+    const refresh = (changes: Record<string, unknown>, area: string) => {
+      if (area !== "local" || !(VAULTS_CHANGED_KEY in changes)) return
+      void callBackground("popup.state", { statusOnly: true }).then(
+        ({ vaults }) => {
+          if (active) checkVaults(vaults)
+        },
+        () => {
+          if (active) load()
+        },
+      )
+    }
+    browser.storage.onChanged.addListener(refresh)
+    return () => {
+      active = false
+      browser.storage.onChanged.removeListener(refresh)
+    }
+  }, [load])
 
   const lists = useMemo(
     () =>
@@ -65,21 +117,17 @@ export function useMainLists({
     return () => window.removeEventListener("focus", reloadState)
   }, [tab, search, reloadState])
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: each new state of the vaults, as after a lock, searches again.
   useEffect(() => {
-    if (!search) {
-      setResults(null)
-      setSearchFailed(false)
-      return
-    }
-    setSearchFailed(false)
+    setReply(null)
+    if (!search) return
+    const request = { query: search, source: popupState }
     let stale = false
     const timer = setTimeout(() => {
       callBackground("popup.search", { query: search }).then(
-        (found) => !stale && setResults(found),
+        (found) => !stale && setReply({ ...request, vaults: found }),
         (error) => {
           if (stale) return
-          setSearchFailed(true)
+          setReply({ ...request, vaults: null })
           notifyError(error)
         },
       )

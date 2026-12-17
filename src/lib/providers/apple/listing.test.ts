@@ -13,6 +13,55 @@ describe("passwordIn", () => {
     expect(passwordIn(reply, "me", "github.com")).toBe("pw")
   })
 
+  it("matches an unnamed login by its own host even when the reply includes the port", () => {
+    const reply = {
+      STATUS: 0,
+      Entries: [
+        { USR: "admin", PWD: "other", sites: ["nas.example.com"] },
+        { PWD: "selected", sites: ["nas.example.com:8443"] },
+      ],
+    }
+    expect(passwordIn(reply, "", "nas.example.com")).toBe("selected")
+  })
+
+  it("does not take another unnamed login from a parent, child or sibling host", () => {
+    const Entries = [
+      "example.com",
+      "ha.nas.example.com",
+      "app.example.com",
+    ].map((site) => ({ USR: "", PWD: "other", sites: [site] }))
+    expect(passwordIn({ Entries }, "", "nas.example.com")).toBeUndefined()
+    Entries.push({ USR: "", PWD: "selected", sites: ["nas.example.com"] })
+    expect(passwordIn({ Entries }, "", "nas.example.com")).toBe("selected")
+  })
+
+  it("does not guess which unnamed login to use when only the port differs", () => {
+    const Entries = ["nas.example.com:8443", "nas.example.com:5001"].map(
+      (site) => ({ USR: "", PWD: "other", sites: [site] }),
+    )
+    expect(passwordIn({ Entries }, "", "nas.example.com")).toBeUndefined()
+  })
+
+  it("checks the returned URL when an unnamed entry has no sites list", () => {
+    const reply = {
+      Entry_0: { PWD: "selected", URL: "https://NAS.example.com:8443/login" },
+    }
+    expect(passwordIn(reply, "", "nas.example.com")).toBe("selected")
+  })
+
+  it("requires a verified site and an empty username for an unnamed login", () => {
+    for (const candidate of [
+      { USR: "admin", sites: ["nas.example.com"] },
+      { USR: "" },
+      { sites: ["nas.example.com:bad"] },
+      { sites: ["https://nas.example.com@other.example.com"] },
+      { sites: ["other.example.com"], URL: "nas.example.com" },
+    ]) {
+      const reply = { Entries: [{ ...candidate, PWD: "other" }] }
+      expect(passwordIn(reply, "", "nas.example.com")).toBeUndefined()
+    }
+  })
+
   it("reports no password when the helper holds none for the login", () => {
     expect(
       passwordIn({ STATUS: 0, Entries: [entry("me")] }, "me", "github.com"),

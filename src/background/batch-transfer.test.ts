@@ -535,6 +535,39 @@ describe("a batch run against what the target already holds", () => {
       move,
     })
 
+  it("keeps originals on failed lookups and continues with the rest of a move", async () => {
+    const src = makeBitwardenVault({
+      info: sourceInfo,
+      logins: [
+        loginFixture("router", "Router", {
+          username: "admin",
+          site: "https://router.example",
+        }),
+        loginFixture("door", "Door code"),
+        loginFixture("alarm", "Alarm"),
+      ],
+    })
+    const dst = makeBitwardenVault({
+      info: targetInfo,
+      logins: [loginFixture("t-door", "Door code")],
+    })
+    vi.spyOn(dst.provider, "findExisting").mockRejectedValueOnce(
+      new Error("Unavailable"),
+    )
+    vi.spyOn(dst.provider, "credential").mockRejectedValueOnce(
+      new Error("Locked"),
+    )
+
+    const result = await runSkip(
+      new Providers([src.provider, dst.provider]),
+      true,
+    )
+    expect(result).toMatchObject({ created: 1, moved: 1, failed: 2 })
+    expect(dst.calls.save).toHaveBeenCalledOnce()
+    expect(src.calls.remove).toHaveBeenCalledOnce()
+    expect(src.calls.remove).toHaveBeenCalledWith(sourceInfo.id, "alarm")
+  })
+
   it("skips a login without a site or a user name that the target holds with the same password", async () => {
     const src = makeBitwardenVault({
       info: sourceInfo,

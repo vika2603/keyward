@@ -151,6 +151,9 @@ export function useReportHeight(
 /** How long the frame must stay plainly visible, and in place, before a click on it counts. */
 const SETTLE_MS = 500
 
+/** Keyboard focus can enter a visible menu before pointer actions become available. */
+export type OverlayVisibility = "hidden" | "settling" | "settled"
+
 /** The click being handled: whether a key pressed it, and what held the focus then. */
 interface Activation {
   byKeyboard: boolean
@@ -177,6 +180,7 @@ export type ClickGuard = (action: () => void, onRefused: () => void) => void
 export function useClickGuard(
   ref: RefObject<HTMLElement | null>,
   shown: boolean,
+  onVisibilityChange?: (state: OverlayVisibility) => void,
 ): ClickGuard {
   const since = useRef<number | null>(null)
   const activation = useRef<Activation | null>(null)
@@ -198,11 +202,12 @@ export function useClickGuard(
       })
     }
     element.addEventListener("click", onClick, { capture: true })
+    const refresh = watchSettlement(since, onVisibilityChange)
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           const visible = (entry as { isVisible?: boolean }).isVisible === true
-          since.current = visible ? (since.current ?? performance.now()) : null
+          refresh(visible ? (since.current ?? performance.now()) : null)
           if (!visible) cancelWait.current?.(true)
         }
       },
@@ -218,7 +223,7 @@ export function useClickGuard(
       const moved = (event.data as { keywardOverlayMoved?: unknown } | null)
         ?.keywardOverlayMoved
       if (event.source !== parent || !moved || since.current === null) return
-      since.current = performance.now()
+      refresh(performance.now())
       cancelWait.current?.(true)
     }
     addEventListener("message", onMoved)
@@ -227,10 +232,11 @@ export function useClickGuard(
       clearTimeout(clearTimer)
       activation.current = null
       observer.disconnect()
+      refresh(null)
       removeEventListener("message", onMoved)
       cancelWait.current?.(false)
     }
-  }, [ref, shown])
+  }, [ref, shown, onVisibilityChange])
 
   return useCallback<ClickGuard>((action, onRefused) => {
     cancelWait.current?.(false)
@@ -256,6 +262,27 @@ export function useClickGuard(
       },
     })
   }, [])
+}
+
+/** Keep the menu's loading state on the same clock as the guard. Never queue a pointer click. */
+function watchSettlement(
+  since: { current: number | null },
+  notify?: (state: OverlayVisibility) => void,
+) {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const check = () => {
+    if (!notify || since.current === null) return
+    const remaining = since.current + SETTLE_MS - performance.now()
+    if (remaining <= 0) notify("settled")
+    else timer = setTimeout(check, Math.ceil(remaining))
+  }
+  return (start: number | null) => {
+    if (start === since.current) return
+    clearTimeout(timer)
+    since.current = start
+    notify?.(start === null ? "hidden" : "settling")
+    check()
+  }
 }
 
 /**

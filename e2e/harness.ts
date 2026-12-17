@@ -30,16 +30,11 @@ const OVERLAY_CLICK_TIMEOUT_MS = 10_000
 const CLICK_GUARD_NOTICE_MS = 150
 const OVERLAY_CLICK_RETRY_MS = 100
 
-/**
- * The notices of the menu and the save prompt for a click before they settled, in both languages.
- * Matched whole: "没有填入。" also ends another notice.
- */
+// Only the save prompt still shows a guard notice while settling. A rejected
+// menu click must fail the test instead of silently retrying a user's action.
 const CLICK_GUARD_NOTICE = new RegExp(
   `^(?:${[overlayMessages.en, overlayMessages.zhCN]
-    .flatMap((messages) => [
-      messages["overlay.menu.guard"],
-      messages["overlay.prompt.guard"],
-    ])
+    .map((messages) => messages["overlay.prompt.guard"])
     .map((text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
     .join("|")})$`,
 )
@@ -64,9 +59,7 @@ export function promptHeading(frame: FrameLocator, title: string): Locator {
 
 /**
  * Clicks `target` in the frame of an in-page overlay, or does `act` on it instead, as pressing
- * Enter on it. The overlay takes a click only once it has been visible and still for a moment and
- * otherwise shows a notice, so the notice is dismissed and the click repeated until the overlay
- * takes it.
+ * Enter on it. Only a save prompt can retry an early click.
  */
 export async function clickOverlay(
   frame: FrameLocator,
@@ -143,6 +136,7 @@ export function findChromiumExecutable(): string {
 }
 
 export interface ExtensionHarness {
+  lockFromElsewhere: () => Promise<void>
   context: BrowserContext
   serviceWorker: Worker
   extensionId: string
@@ -365,6 +359,25 @@ export async function launchExtension(): Promise<ExtensionHarness> {
     return openExtensionPage("popup.html")
   }
 
+  /** Locks every vault as the lock shortcut does, from a window that saves no view of its own. */
+  async function lockFromElsewhere(): Promise<void> {
+    const window = await openExtensionPage("popup.html?window=1")
+    await window.evaluate(() =>
+      (
+        globalThis as unknown as {
+          chrome: {
+            runtime: { sendMessage(message: object): Promise<unknown> }
+          }
+        }
+      ).chrome.runtime.sendMessage({
+        keyward: 1,
+        type: "popup.lockAll",
+        payload: null,
+      }),
+    )
+    await window.close()
+  }
+
   const close = async () => {
     await context.close().catch(() => {})
     fs.rmSync(profileDir, { recursive: true, force: true })
@@ -379,6 +392,7 @@ export async function launchExtension(): Promise<ExtensionHarness> {
     clearStorage,
     openExtensionPage,
     openRequestedPopup,
+    lockFromElsewhere,
     close,
   }
 }

@@ -140,18 +140,20 @@ async function sameLoginByName(
       candidate.host === summary.host,
   )
   for (const candidate of candidates) {
-    const credential = await target
-      .credential(targetVaultId, candidate.id, null)
-      .catch(() => null)
-    if (credential?.password === password)
+    const credential = await target.credential(
+      targetVaultId,
+      candidate.id,
+      null,
+    )
+    if (credential.password === password)
       return { loginId: candidate.id, samePassword: true }
   }
   return null
 }
 
 /**
- * The target's copy of a login, which `skip` leaves alone and `update` changes; a lookup that
- * fails counts as none. `findExisting` needs a site and a user name, so a login without either
+ * A failed lookup fails only this item, leaving the source untouched.
+ * `findExisting` needs a site and a user name, so a login without either
  * is matched by its name, user name, site and password.
  */
 function existingLoginOf(
@@ -160,16 +162,14 @@ function existingLoginOf(
   login: FullLogin,
   lookupUrl: URL | null,
 ): Promise<ExistingLogin | null> {
-  const lookup =
-    lookupUrl && login.username
-      ? batch.target.findExisting(
-          batch.targetVaultId,
-          lookupUrl,
-          login.username,
-          login.password,
-        )
-      : sameLoginByName(batch, summary, login.password)
-  return lookup.catch(() => null)
+  return lookupUrl && login.username
+    ? batch.target.findExisting(
+        batch.targetVaultId,
+        lookupUrl,
+        login.username,
+        login.password,
+      )
+    : sameLoginByName(batch, summary, login.password)
 }
 
 /**

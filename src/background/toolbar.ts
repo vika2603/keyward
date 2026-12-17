@@ -113,14 +113,7 @@ export function watchToolbar(
         anyReady ? { path: READY_ICON } : { imageData: await fadedIcon() },
       )
     }
-    if (tab?.id === undefined) return true
-    const count = vaults.reduce((sum, vault) => sum + vault.logins.length, 0)
-    const { loginCountBadge } = await getSettings()
-    // Also for logins read before: Chrome clears a tab's badge when it navigates.
-    await browser.action.setBadgeText({
-      tabId: tab.id,
-      text: count && loginCountBadge ? String(count) : "",
-    })
+    await drawBadge(tab?.id, vaults)
     return true
   }
   let notedDrawn = false
@@ -160,4 +153,18 @@ export function watchToolbar(
     if (!wasDrawn) refresh()
   }, refresh)
   return readAgain
+}
+
+async function drawBadge(
+  tabId: number | undefined,
+  vaults: readonly VaultView[],
+): Promise<void> {
+  if (tabId === undefined) return
+  const count = vaults.reduce((sum, vault) => sum + vault.logins.length, 0)
+  const { loginCountBadge } = await getSettings()
+  // Also for logins read before: Chrome clears a tab's badge when it navigates.
+  await browser.action.setBadgeText({
+    tabId,
+    text: count && loginCountBadge ? String(count) : "",
+  })
 }

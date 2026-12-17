@@ -38,10 +38,11 @@ function reportMoved() {
 
 const action = vi.fn()
 const refused = vi.fn()
+const visibility = vi.fn()
 
 function Frame() {
   const card = useRef<HTMLDivElement>(null)
-  const guardClick = useClickGuard(card, true)
+  const guardClick = useClickGuard(card, true, visibility)
   return (
     <div ref={card}>
       <button type="button" onClick={() => guardClick(action, refused)}>
@@ -98,11 +99,40 @@ afterEach(() => {
   vi.unstubAllGlobals()
   action.mockReset()
   refused.mockReset()
+  visibility.mockReset()
 })
 
 const fillButton = () => screen.getByRole("button", { name: "Fill" })
 
 describe("click guard", () => {
+  it("offers pointer actions only after uninterrupted visibility and stillness", () => {
+    reportVisible(true)
+    expect(visibility).toHaveBeenLastCalledWith("settling")
+    advance(400)
+    reportMoved()
+    advance(499)
+    expect(visibility).not.toHaveBeenCalledWith("settled")
+    advance(1)
+    expect(visibility).toHaveBeenLastCalledWith("settled")
+    reportVisible(false)
+    expect(visibility).toHaveBeenLastCalledWith("hidden")
+    reportVisible(true)
+    advance(250)
+    reportVisible(false)
+    advance(500)
+    expect(visibility).toHaveBeenLastCalledWith("hidden")
+    reportVisible(true)
+    advance(500)
+    expect(visibility).toHaveBeenLastCalledWith("settled")
+    clickWithPointer(fillButton())
+    expect(action).toHaveBeenCalledTimes(1)
+    reportMoved()
+    expect(visibility).toHaveBeenLastCalledWith("settling")
+    cleanup()
+    advance(500)
+    expect(visibility).toHaveBeenLastCalledWith("hidden")
+  })
+
   it("runs a key press on a visible frame once the frame has settled", () => {
     reportVisible(true)
     advance(200)

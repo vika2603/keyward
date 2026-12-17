@@ -95,7 +95,9 @@ export function useMenuKeyboard(
 
   useEffect(() => {
     return onOverlayFocus(() => {
-      const first = menuRows(card.current)[0]
+      // The rows already exist for layout before the browser reports visibility.
+      // Moving focus then would make a fast Enter look actionable but reject it.
+      const first = ready && menuRows(card.current)[0]
       if (first) {
         pendingFocus.current = false
         first.focus()
@@ -103,7 +105,7 @@ export function useMenuKeyboard(
         pendingFocus.current = true
       }
     })
-  }, [card])
+  }, [card, ready])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => handleMenuKey(event, card.current)

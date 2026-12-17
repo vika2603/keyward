@@ -198,7 +198,7 @@ export const BITWARDEN_TRAITS: VaultTraits = {
 export class BitwardenProvider implements VaultProvider {
   readonly kind = "bitwarden" as const
   readonly traits = BITWARDEN_TRAITS
-  private readonly listeners = new Set<() => void>()
+  private readonly listeners = new Set<(lockedVaultId?: string) => void>()
   private readonly sessions: AccountSessions
   private readonly cache: VaultCache
   private readonly signInFlow: SignInFlow
@@ -220,12 +220,12 @@ export class BitwardenProvider implements VaultProvider {
   }
 
   /** Calls `listener` after an account is unlocked, locked or synced. */
-  onChange(listener: () => void): void {
+  onChange(listener: (lockedVaultId?: string) => void): void {
     this.listeners.add(listener)
   }
 
-  private changed(): void {
-    for (const listener of this.listeners) listener()
+  private changed(lockedVaultId?: string): void {
+    for (const listener of this.listeners) listener(lockedVaultId)
   }
 
   async accounts(): Promise<AccountSummary[]> {
@@ -349,26 +349,26 @@ export class BitwardenProvider implements VaultProvider {
 
   async lock(vaultId: string): Promise<void> {
     await this.sessions.lock(accountIdOfVault(vaultId))
-    this.changed()
+    this.changed(vaultId)
   }
 
   async lockAll(): Promise<void> {
     for (const account of await loadAccounts()) {
       await this.sessions.lock(account.id)
-      this.changed()
+      this.changed(vaultIdOf(account.id))
     }
   }
 
   async signOut(accountId: string): Promise<void> {
     await this.sessions.signOut(accountId)
-    this.changed()
+    this.changed(vaultIdOf(accountId))
   }
 
   /** Locks accounts that have not been used for `minutes`. */
   async lockIdle(minutes: number): Promise<void> {
     for (const accountId of await this.sessions.idleAccounts(minutes)) {
       await this.sessions.lock(accountId)
-      this.changed()
+      this.changed(vaultIdOf(accountId))
     }
   }
 
@@ -413,8 +413,12 @@ export class BitwardenProvider implements VaultProvider {
     password: string,
   ): Promise<void> {
     const accountId = accountIdOfVault(vaultId)
-    const { items, notes, trashed } = await this.vaultOf(vaultId)
-    if (![...items, ...notes, ...trashed].some((item) => item.id === itemId))
+    const { items, notes, trashed, archived } = await this.vaultOf(vaultId)
+    if (
+      ![...items, ...notes, ...trashed, ...archived].some(
+        (item) => item.id === itemId,
+      )
+    )
       throw new VaultError("Unknown item", "notFound")
     await this.sessions.verifyMasterPassword(
       await this.sessions.account(accountId),

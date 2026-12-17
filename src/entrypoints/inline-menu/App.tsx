@@ -1,13 +1,12 @@
-import { useEffect, useId, useRef, useState } from "react"
-import type { VaultView } from "@/background/api"
+import { type RefObject, useEffect, useId, useRef, useState } from "react"
 import { AnnounceOnce } from "@/components/keyward/announcer"
 import { useAppearance } from "@/components/keyward/appearance"
-import { openConnectPasswords } from "@/components/keyward/connect-passwords"
 import { errorCodeOf, errorMessage } from "@/components/keyward/errors"
 import { useLanguage } from "@/components/keyward/language"
 import { FADE_IN, LoginListSkeleton } from "@/components/keyward/loading"
 import {
   callOverlay,
+  type OverlayVisibility,
   useClickGuard,
   useFieldQuery,
   useReportHeight,
@@ -31,7 +30,8 @@ import {
   PasskeyMenuSection,
   PasswordSuggestionRow,
 } from "./menu-sections"
-import { type MenuState, menuView } from "./menu-view"
+import { menuView } from "./menu-view"
+import { useMenuSession } from "./use-menu-session"
 import { VaultSection } from "./vault-section"
 
 /** The busy markers of the suggested password's and the passkey's rows; login IDs never take this form. */
@@ -46,20 +46,18 @@ export function App() {
   const density = useAppearance()
   const language = useLanguage()
   const card = useRef<HTMLDivElement>(null)
-  const [state, setState] = useState<MenuState | null>(null)
   const [filter, setFilter] = useState("")
   const fieldQuery = useFieldQuery().trim()
   const [busy, setBusy] = useState<string | null>(null)
   const requests = useReplaceableRequest()
-  const [pendingInsecure, setPendingInsecure] = useState<{
-    vaultId: string
-    loginId: string
-  } | null>(null)
+  const { pendingInsecure, setPendingInsecure, cancelInsecure } =
+    useHttpConfirmation(card)
   const {
     notice,
     show: showNotice,
     dismiss: dismissNotice,
   } = useOverlayNotice()
+  const { state, setState, connect } = useMenuSession(showNotice)
   const ids = useId()
 
   // The frame shows placeholder rows while the logins load, so it opens at once.
@@ -70,31 +68,7 @@ export function App() {
   )
 
   const ready = state !== null && language !== null
-  const guardClick = useClickGuard(card, ready)
-  useMenuKeyboard(card, ready)
-
-  useEffect(() => {
-    callOverlay("menu.state", {}).then(setState, (error) => {
-      setState({ host: "", kind: "login", vaults: [] })
-      showNotice(errorMessage(error))
-    })
-  }, [showNotice])
-
-  /** The login whose row takes the focus back once the rows replace the HTTP confirmation. */
-  const refocusLoginId = useRef<string | null>(null)
-  useEffect(() => {
-    const loginId = refocusLoginId.current
-    if (pendingInsecure !== null || loginId === null) return
-    refocusLoginId.current = null
-    const rows = menuRows(card.current)
-    const loginRow = rows.find((row) => row.dataset.loginId === loginId)
-    const target = loginRow ?? rows[0]
-    target?.focus()
-  }, [pendingInsecure])
-  const cancelInsecure = () => {
-    refocusLoginId.current = pendingInsecure?.loginId ?? null
-    setPendingInsecure(null)
-  }
+  const { guardClick, settled } = useMenuInteraction(card, ready)
 
   /** Runs a fill after a click the page could not have faked; `id` marks the row as busy. */
   const run = (id: string, task: () => Promise<unknown>) =>
@@ -157,6 +131,7 @@ export function App() {
   if (!language) return null
   const {
     loading,
+    hasGuardedActions,
     anyReady,
     showFilter,
     shownVaults,
@@ -179,14 +154,16 @@ export function App() {
   })
   const compact = density === "compact"
   const listing = state !== null && !pendingInsecure
-
   return (
     <MenuCard
       cardRef={card}
       hidden={hidden}
+      placeholder={
+        hasGuardedActions && !settled && <WaitingForMenu compact={compact} />
+      }
       header={
         // The confirmation sits outside the menu, which holds only rows.
-        state !== null && pendingInsecure ? (
+        pendingInsecure && state ? (
           <InsecureHttpConfirm
             host={state.host}
             filling={busy !== null}
@@ -197,21 +174,14 @@ export function App() {
           />
         ) : (
           listing && (
-            <div className={FADE_IN}>
-              <EmbeddedFrameNotice host={state.embeddedInHost} />
-              {showFilter && (
-                <MenuFilterBar
-                  value={filter}
-                  onChange={setFilter}
-                  onFocusFirstRow={() => menuRows(card.current)[0]?.focus()}
-                  onChooseFirstRow={() => menuRows(card.current)[0]?.click()}
-                />
-              )}
-              {/* Outside the menu, which holds only rows. */}
-              {noFilterMatches && (
-                <MenuMessage>{t("overlay.menu.noFilterMatches")}</MenuMessage>
-              )}
-            </div>
+            <MenuSearch
+              card={card}
+              embeddedInHost={state.embeddedInHost}
+              showFilter={showFilter}
+              filter={filter}
+              setFilter={setFilter}
+              noFilterMatches={noFilterMatches}
+            />
           )
         )
       }
@@ -291,16 +261,98 @@ export function App() {
   )
 }
 
-/**
- * Setup runs a Terminal command, so it opens in a tab of its own; pairing and unlocking open the
- * popup on the vault.
- */
-function connect(vault: VaultView): void {
-  if (!vault.needsSetup) {
-    // The background closes the menu as it opens the popup.
-    void callOverlay("menu.connect", { vaultId: vault.id }).catch(() => {})
-    return
+/** Keyboard selection starts on visibility. Pointer actions need the full settling interval. */
+function useMenuInteraction(
+  card: RefObject<HTMLDivElement | null>,
+  ready: boolean,
+) {
+  const [visibility, setVisibility] = useState<OverlayVisibility>("hidden")
+  const guardClick = useClickGuard(card, ready, setVisibility)
+  useMenuKeyboard(card, ready && visibility !== "hidden")
+  return { guardClick, settled: visibility === "settled" }
+}
+
+/** Explain a persistently obstructed menu instead of leaving a loading animation indefinitely. */
+function WaitingForMenu({ compact }: { compact: boolean }) {
+  const [delayed, setDelayed] = useState(false)
+  useEffect(() => {
+    const timer = setTimeout(() => setDelayed(true), 1500)
+    return () => clearTimeout(timer)
+  }, [])
+  if (delayed)
+    return (
+      <p className="px-3 py-1 text-xs text-muted-foreground">
+        {t("overlay.menu.guard")}
+      </p>
+    )
+  return <LoginListSkeleton compact={compact} heading={false} />
+}
+
+interface PendingLogin {
+  vaultId: string
+  loginId: string
+}
+
+function useHttpConfirmation(card: RefObject<HTMLDivElement | null>) {
+  const [pendingInsecure, setPendingInsecure] = useState<PendingLogin | null>(
+    null,
+  )
+  /** The login whose row takes the focus back once the rows replace the HTTP confirmation. */
+  const refocusLoginId = useRef<string | null>(null)
+  useEffect(() => {
+    const loginId = refocusLoginId.current
+    if (pendingInsecure !== null || loginId === null) return
+    refocusLoginId.current = null
+    const rows = menuRows(card.current)
+    const loginRow = rows.find((row) => row.dataset.loginId === loginId)
+    const target = loginRow ?? rows[0]
+    target?.focus()
+  }, [pendingInsecure, card])
+  const cancelInsecure = () => {
+    refocusLoginId.current = pendingInsecure?.loginId ?? null
+    setPendingInsecure(null)
   }
-  void openConnectPasswords()
-  void callOverlay("menu.close", {}).catch(() => {})
+
+  return { pendingInsecure, setPendingInsecure, cancelInsecure }
+}
+
+// A generated password or an unlock action can precede the matching logins.
+function firstMatchingRow(card: HTMLElement | null) {
+  return menuRows(card).find(
+    (row) => row.dataset.loginId !== undefined && !row.disabled,
+  )
+}
+
+function MenuSearch({
+  card,
+  embeddedInHost,
+  showFilter,
+  filter,
+  setFilter,
+  noFilterMatches,
+}: {
+  card: RefObject<HTMLDivElement | null>
+  embeddedInHost?: string
+  showFilter: boolean
+  filter: string
+  setFilter: (value: string) => void
+  noFilterMatches: boolean
+}) {
+  return (
+    <div className={FADE_IN}>
+      <EmbeddedFrameNotice host={embeddedInHost} />
+      {showFilter && (
+        <MenuFilterBar
+          value={filter}
+          onChange={setFilter}
+          onFocusFirstRow={() => firstMatchingRow(card.current)?.focus()}
+          onChooseFirstRow={() => firstMatchingRow(card.current)?.click()}
+        />
+      )}
+      {/* Outside the menu, which holds only rows. */}
+      {noFilterMatches && (
+        <MenuMessage>{t("overlay.menu.noFilterMatches")}</MenuMessage>
+      )}
+    </div>
+  )
 }

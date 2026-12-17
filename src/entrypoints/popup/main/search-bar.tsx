@@ -11,12 +11,14 @@ export function SearchBar({
   query,
   onQuery,
   inputRef,
+  onBlur,
   onFocusFirstRow,
   onOpenFirstRow,
 }: {
   query: string
   onQuery: (query: string) => void
   inputRef: RefObject<HTMLInputElement | null>
+  onBlur: () => void
   onFocusFirstRow: () => void
   onOpenFirstRow: () => void
 }) {
@@ -27,6 +29,7 @@ export function SearchBar({
         <Input
           ref={inputRef}
           type="search"
+          onBlur={onBlur}
           value={query}
           onChange={(event) => onQuery(event.target.value)}
           onKeyDown={(event) => {

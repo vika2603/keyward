@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import type { ContentScriptContext } from "wxt/utils/content-script-context"
-import { type ContentMessage, VAULTS_CHANGED_KEY } from "@/background/api"
+import { CONTENT_MESSAGE, type ContentMessage } from "@/background/api"
 import {
   countDocumentWalks,
   startContentScript,
@@ -346,12 +346,36 @@ describe("following a change of the vaults", () => {
     </form>`
 
   /** What the background does after any change of the vaults, a one-item edit included. */
-  async function announceVaultChange(): Promise<void> {
-    await fakeBrowser.storage.local.set({ [VAULTS_CHANGED_KEY]: Date.now() })
+  async function announceVaultChange(
+    page: Awaited<ReturnType<typeof startContentScript>>,
+  ): Promise<void> {
+    await page.send({ type: "config.changed" })
     await vi.advanceTimersByTimeAsync(0)
   }
 
   const iconHost = () => document.querySelector("keyward-field-icons")
+
+  it("ignores configuration notices from tabs and other extensions", async () => {
+    const page = await startContentScript()
+    ctx = page.ctx
+    const tab = await fakeBrowser.tabs.create({ url: "https://example.com/" })
+    for (const sender of [
+      { id: "another-extension" },
+      { id: fakeBrowser.runtime.id, tab },
+    ]) {
+      await Promise.all(
+        await fakeBrowser.runtime.onMessage.trigger(
+          { [CONTENT_MESSAGE]: 1, type: "config.changed" },
+          sender,
+          vi.fn(),
+        ),
+      )
+    }
+    await vi.advanceTimersByTimeAsync(0)
+    expect(
+      page.requests.filter(({ type }) => type === "content.init"),
+    ).toHaveLength(1)
+  })
 
   it("does not scan the page again when its configuration comes back the same", async () => {
     document.body.innerHTML = SIGN_IN
@@ -359,7 +383,7 @@ describe("following a change of the vaults", () => {
     ctx = page.ctx
     const walks = countDocumentWalks()
 
-    await announceVaultChange()
+    await announceVaultChange(page)
     const configurations = page.requests.filter(
       (request) => request.type === "content.init",
     )
@@ -375,16 +399,16 @@ describe("following a change of the vaults", () => {
     expect(iconHost()).toBeNull()
 
     page.replies["content.hasCodes"] = true
-    await announceVaultChange()
+    await announceVaultChange(page)
     expect(iconHost()).not.toBeNull()
 
     const walks = countDocumentWalks()
-    await announceVaultChange()
+    await announceVaultChange(page)
     expect(iconHost()).not.toBeNull()
     expect(walks()).toBe(0)
 
     page.replies["content.hasCodes"] = false
-    await announceVaultChange()
+    await announceVaultChange(page)
     expect(iconHost()).toBeNull()
   })
 })

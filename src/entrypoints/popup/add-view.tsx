@@ -32,7 +32,12 @@ import type {
   VaultInfo,
 } from "@/lib/providers/types"
 import { passwordOptionsFor } from "@/lib/settings"
-import { hostOfSavedUri, parseUrl } from "@/lib/site"
+import {
+  hostOfSavedUri,
+  isLoopbackHost,
+  parseUrl,
+  siteDomainOf,
+} from "@/lib/site"
 import { CodeKeyInput } from "./code-key-input"
 import { CustomFieldsEditor } from "./custom-fields-editor"
 import { BackHeader } from "./header"
@@ -42,6 +47,7 @@ import {
   RepromptSwitchField,
 } from "./item-organization-fields"
 import { NoteForm } from "./note-form"
+import { useDraftLock } from "./use-draft-lock"
 import { loadAddDraft, saveAddDraft } from "./view-cache"
 
 /** The places that can store a login are asked for once typing in the site pauses this long. */
@@ -148,6 +154,34 @@ interface Destination {
   folderId: string | null
 }
 
+function loginRequirements(
+  targetVault: SaveTarget | undefined,
+  site: string,
+  username: string,
+  password: string,
+) {
+  const apple = targetVault?.kind === "apple"
+  const host = apple ? hostOfSavedUri(site) : null
+  const reservedSite =
+    host && (isLoopbackHost(host) || /\.(?:test|local|invalid)$/i.test(host))
+  const keepsDetails = targetVault ? keepsLoginDetails(targetVault) : false
+  const passwordRequired = targetVault ? needsPassword(targetVault) : false
+  const hasCredential =
+    Boolean(password) || (!passwordRequired && Boolean(username.trim()))
+  const missingPassword =
+    passwordRequired && !password && Boolean(username.trim())
+
+  return {
+    apple,
+    host,
+    reservedSite,
+    keepsDetails,
+    hasCredential,
+    missingPassword,
+    passwordRequired,
+  }
+}
+
 /** A new login: its site, username, password and the vault it goes to. */
 function AddLoginForm({ onDone }: { onDone: () => void }) {
   const [site, setSite] = useState("")
@@ -161,6 +195,7 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
     folderId: null,
   })
   const target = destination.vaultId
+  useDraftLock(target, onDone)
   /**
    * Chooses the vault from the one chosen so far. A folder belongs to one account, so another
    * account starts outside every folder.
@@ -310,14 +345,15 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
   }
 
   const targetVault = targets?.find((candidate) => candidate.id === target)
-  const apple = targetVault?.kind === "apple"
-  const keepsDetails = targetVault ? keepsLoginDetails(targetVault) : false
-  const passwordRequired = targetVault ? needsPassword(targetVault) : false
-  const hasCredential =
-    Boolean(password) || (!passwordRequired && Boolean(username.trim()))
-  const missingPassword =
-    passwordRequired && !password && Boolean(username.trim())
-
+  const {
+    apple,
+    host,
+    reservedSite,
+    keepsDetails,
+    hasCredential,
+    missingPassword,
+    passwordRequired,
+  } = loginRequirements(targetVault, site, username, password)
   // The Passwords app's own form also takes a title and notes, which Keyward cannot save there.
   const openNewPasswordSheet = () =>
     requestOrNotify(() =>
@@ -340,6 +376,11 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
             onChange={(event) => setSite(event.target.value)}
             required
           />
+          {reservedSite && (
+            <p className="text-xs text-muted-foreground">
+              {t("popup.add.appleLocalSite")}
+            </p>
+          )}
         </FormField>
         <FormField label={t("popup.add.username")} htmlFor="add-username">
           <Input
@@ -349,6 +390,11 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
             onChange={(event) => setUsername(event.target.value)}
             autoComplete="off"
           />
+          {apple && password && !username.trim() && (
+            <p className="text-xs text-muted-foreground">
+              {t("popup.add.appleAsksUsername")}
+            </p>
+          )}
         </FormField>
         <FormField label={t("popup.add.password")} htmlFor="add-password">
           <SecretInput
@@ -404,6 +450,11 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
                 <ExternalLinkIcon />
                 {t("popup.add.openNewPasswordSheet")}
               </Button>
+              {host && host !== siteDomainOf(host) && (
+                <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                  {t("popup.add.appleCheckHost", { host })}
+                </p>
+              )}
             </div>
           )}
           <TargetsNote

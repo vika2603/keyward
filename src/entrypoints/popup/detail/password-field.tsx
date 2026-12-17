@@ -51,6 +51,10 @@ export function PasswordField({
     if (!reads.end(read)) return null
     setPending(false)
     onPendingChange(false)
+    if (result && !result.password) {
+      notify(t("error.noPassword"), "error")
+      return null
+    }
     if (result) setPassword(result.password)
     return result?.password ?? null
   }, [password, ids, onPendingChange, reads])

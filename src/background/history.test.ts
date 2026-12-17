@@ -7,9 +7,11 @@ import { copyText } from "./clipboard"
 import { createHandlers } from "./handlers"
 import {
   addHistory,
+  addWhenSettled,
   clearHistory,
   listHistory,
   SETTLE_DELAY_MS,
+  settleNow,
 } from "./history"
 import { HttpAuth } from "./http-auth"
 import { PasskeyPrompt } from "./passkey-prompt"
@@ -55,6 +57,27 @@ afterEach(() => {
 })
 
 describe("values the generator shows", () => {
+  it.each(["timer", "open"])(
+    "does not restore entries after Clear during a host lookup (%s)",
+    async (trigger) => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
+      let finish = () => {}
+      const lookup = new Promise<string>((resolve) => {
+        finish = () => resolve("example.test")
+      })
+      addWhenSettled("pending", "password", () => lookup)
+      const settling =
+        trigger === "open"
+          ? settleNow()
+          : vi.advanceTimersByTime(SETTLE_DELAY_MS)
+      const clearing = clearHistory()
+      finish()
+      await Promise.all([settling, clearing])
+      await vi.advanceTimersByTimeAsync(SETTLE_DELAY_MS)
+      expect(await listHistory()).toEqual([])
+    },
+  )
+
   it("keeps values generated on opening or on request at once, in the order shown", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
     await request("generator.shown", {

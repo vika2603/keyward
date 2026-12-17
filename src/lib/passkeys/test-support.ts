@@ -42,6 +42,13 @@ function readUint(reader: CborReader, additionalInfo: number): number {
   throw new Error(`Unsupported CBOR additional info ${additionalInfo}`)
 }
 
+function decodeSimpleValue(additionalInfo: number): boolean | null {
+  if (additionalInfo === 20) return false
+  if (additionalInfo === 21) return true
+  if (additionalInfo === 22) return null
+  throw new Error(`Unsupported CBOR simple value ${additionalInfo}`)
+}
+
 function decodeNext(reader: CborReader): CborValue {
   const initialByte = readBytes(reader, 1)[0] ?? 0
   const majorType = initialByte >>> 5
@@ -79,10 +86,7 @@ function decodeNext(reader: CborReader): CborValue {
       return map
     }
     case 7:
-      if (additionalInfo === 20) return false
-      if (additionalInfo === 21) return true
-      if (additionalInfo === 22) return null
-      throw new Error(`Unsupported CBOR simple value ${additionalInfo}`)
+      return decodeSimpleValue(additionalInfo)
     default:
       throw new Error(`Unsupported CBOR major type ${majorType}`)
   }

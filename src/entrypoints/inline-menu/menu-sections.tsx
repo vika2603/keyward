@@ -197,7 +197,7 @@ export function InsecureHttpConfirm({
 
 /**
  * The menu's own filter, above the rows. Escape clears it before it closes the menu, the arrow down
- * key moves to the first row and Enter chooses that row.
+ * key moves to the first matching login and Enter chooses it.
  */
 export function MenuFilterBar({
   value,

@@ -55,6 +55,7 @@ const MESSAGES: Record<MessagedCode, MessageKey> = {
   "apple.emptyUsername": "error.apple.emptyUsername",
   "apple.emptyPassword": "error.apple.emptyPassword",
   "apple.unsupportedSite": "error.apple.unsupportedSite",
+  "apple.passwordMismatch": "error.apple.passwordMismatch",
   "apple.ambiguousCode": "error.apple.ambiguousCode",
   "apple.query": "error.apple.query",
   "bitwarden.wrongPassword": "error.bitwarden.wrongPassword",

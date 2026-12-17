@@ -27,6 +27,19 @@ import { useMainLists } from "./use-main-lists"
 /** How many frames the list may take to draw the row that gets the focus back. */
 const RETURN_FOCUS_FRAMES = 10
 
+function targetRow(rows: HTMLButtonElement[], item: string | null) {
+  if (item === null) return rows[0]
+  return rows.find((button) => button.dataset.row === item)
+}
+
+function activateRow(
+  row: HTMLButtonElement | undefined,
+  action: "click" | "focus" | null,
+) {
+  if (action === "click") row?.click()
+  else row?.focus()
+}
+
 /** The item a view opened from the list shows, whose row takes the focus back on return. */
 function openedItemOf(view: View): string | null {
   if (view.name === "detail") return listedItemKey(view.vault.id, view.login.id)
@@ -106,6 +119,10 @@ export function MainView({
     lists.load()
   }
 
+  useEffect(() => {
+    if (!loading && !anyVaultReady && query) onQuery("")
+  }, [loading, anyVaultReady, query, onQuery])
+
   // Once the list is drawn the first time, it scrolls back to where it was left.
   const scrollRestored = useRef(false)
   useLayoutEffect(() => {
@@ -114,27 +131,45 @@ export function MainView({
     if (listRef.current) listRef.current.scrollTop = place.scrollTop
   }, [listReady, place])
 
-  // Coming back from an item, its row takes the focus from the search box. The rows are drawn as
-  // the list scrolls to its place, which can take a frame or two.
+  // A fast Enter or Down can arrive before the search reply or the virtual rows.
+  const pendingRow = useRef<"focus" | "click" | null>(null)
+  const cancelPendingRow = () => {
+    pendingRow.current = null
+  }
+  const firstRow = (action: "focus" | "click") => {
+    if (listReady) {
+      activateRow(rowButtons()[0], action)
+    } else if (!lists.failed) pendingRow.current = action
+  }
+
+  // On return, restore focus to the opened item. A shortcut typed while waiting
+  // for results takes precedence, but only while the search box still has focus.
   // biome-ignore lint/correctness/useExhaustiveDependencies: rowButtons reads the list as drawn.
   useEffect(() => {
-    if (!listReady || !place.openedItem) return
-    const opened = place.openedItem
+    if (lists.failed || !anyVaultReady) pendingRow.current = null
+    if (!listReady || (!pendingRow.current && !place.openedItem)) return
     let frames = 0
     let request = 0
-    const focusRow = () => {
-      const row = rowButtons().find((button) => button.dataset.row === opened)
-      frames += 1
-      if (!row && frames < RETURN_FOCUS_FRAMES) {
-        request = requestAnimationFrame(focusRow)
+    const reachRow = () => {
+      const action = pendingRow.current
+      if (action && document.activeElement !== searchRef.current) {
+        pendingRow.current = null
         return
       }
+      if (!action && !place.openedItem) return
+      const row = targetRow(rowButtons(), action ? null : place.openedItem)
+      frames += 1
+      if (!row && frames < RETURN_FOCUS_FRAMES) {
+        request = requestAnimationFrame(reachRow)
+        return
+      }
+      pendingRow.current = null
       place.openedItem = null
-      row?.focus()
+      activateRow(row, action)
     }
-    focusRow()
+    reachRow()
     return () => cancelAnimationFrame(request)
-  }, [listReady, place])
+  }, [listReady, lists.failed, anyVaultReady, place])
 
   const openFromList = (next: View) => {
     place.openedItem = openedItemOf(next)
@@ -142,7 +177,10 @@ export function MainView({
   }
   const changeQuery = (next: string) => {
     // A search typed meanwhile keeps the focus in the search box.
+    cancelPendingRow()
     place.openedItem = null
+    place.scrollTop = 0
+    if (listRef.current) listRef.current.scrollTop = 0
     onQuery(next)
   }
 
@@ -173,7 +211,7 @@ export function MainView({
         }
         if (event.key === "Escape" && query) {
           event.preventDefault()
-          onQuery("")
+          changeQuery("")
           searchRef.current?.focus()
         }
       }}
@@ -192,8 +230,9 @@ export function MainView({
           query={query}
           onQuery={changeQuery}
           inputRef={searchRef}
-          onFocusFirstRow={() => rowButtons()[0]?.focus()}
-          onOpenFirstRow={() => rowButtons()[0]?.click()}
+          onBlur={cancelPendingRow}
+          onFocusFirstRow={() => firstRow("focus")}
+          onOpenFirstRow={() => firstRow("click")}
         />
       )}
       {lists.tabsShown && (

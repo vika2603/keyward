@@ -115,7 +115,7 @@ function savableUrlFor(
   return null
 }
 
-/** The target's login for the site and user name; a lookup that fails counts as none. */
+/** A failed lookup cannot establish that it is safe to create a login and trash the source. */
 async function existingLoginIn(
   target: VaultProvider,
   targetVaultId: string,
@@ -123,9 +123,7 @@ async function existingLoginIn(
   username: string,
 ): Promise<TransferTarget["existing"]> {
   if (!url || !username) return null
-  const found = await target
-    .findExisting(targetVaultId, url, username, "")
-    .catch(() => null)
+  const found = await target.findExisting(targetVaultId, url, username, "")
   return found
     ? { loginId: found.loginId, editable: found.editable !== false }
     : null
@@ -254,7 +252,10 @@ export async function transferTargets(
   )
   const targets: TransferTarget[] = []
   for (const vault of savableVaults) {
-    const target = await transferTargetFor(providers, source, vault)
+    // An unavailable destination should not hide the others.
+    const target = await transferTargetFor(providers, source, vault).catch(
+      () => null,
+    )
     if (target) targets.push(target)
   }
   return { targets, sourceEditable: details.editable }
@@ -308,6 +309,12 @@ async function prepareLoginTransfer(
     throw new VaultError(
       "Apple Passwords does not store logins for this host",
       "apple.unsupportedSite",
+    )
+  }
+  if (target.traits.needsUsernameAndSite && !login.username.trim()) {
+    throw new VaultError(
+      "Apple Passwords needs a username",
+      "apple.emptyUsername",
     )
   }
   const url = targetUrl ?? primaryUrlOf(uriStrings)

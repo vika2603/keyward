@@ -474,20 +474,6 @@ export function ItemBrowser({
     setFoldedVaults(next)
     localStorage.setItem(FOLDED_VAULTS_KEY, JSON.stringify([...next]))
   }
-  const labelOf = (value: ItemFilter) =>
-    value === "site"
-      ? t("popup.main.currentSite", { host: host ?? "" })
-      : t(KIND_LABELS[value])
-
-  const onSite = filter === "site"
-  const filterTitle =
-    filter === "all" ? t("popup.main.allItems") : labelOf(filter)
-  const count = (
-    <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
-      ({itemCount})
-    </span>
-  )
-
   const listedItems =
     itemCount === 0 ? (
       <div className="flex flex-col items-center gap-3 px-6 py-16 text-center text-sm text-muted-foreground">
@@ -519,75 +505,17 @@ export function ItemBrowser({
 
   return (
     <section>
-      <div className="flex min-h-12 items-center gap-1.5 px-4 py-2">
-        {filters.length > 1 ? (
-          <Select
-            value={filter}
-            onValueChange={(value) => {
-              if (value) onChoose(value)
-            }}
-            items={filters.map((value) => ({ value, label: labelOf(value) }))}
-          >
-            <SelectTrigger
-              className="min-w-0 gap-2 border-transparent bg-transparent px-0 text-base font-semibold tracking-tight hover:text-brand-ink dark:bg-transparent dark:hover:bg-transparent"
-              title={labelOf(filter)}
-              aria-label={t("popup.main.itemFilter")}
-            >
-              {onSite && host && (
-                <SiteIcon host={host} className="size-6 rounded-md" />
-              )}
-              <SelectValue className="min-w-0">
-                <span className="truncate">{onSite ? host : filterTitle}</span>
-                {count}
-              </SelectValue>
-            </SelectTrigger>
-            {/* As wide as the longest choice, which can be wider than the chosen one on the trigger. */}
-            <SelectContent
-              align="start"
-              className="w-auto max-w-(--available-width)"
-            >
-              <SelectGroup>
-                {filters.map((value) => (
-                  <SelectItem key={value} value={value}>
-                    {/* A long host would run past the popup's edge, as the item's text never shrinks. */}
-                    <span className="max-w-64 truncate">{labelOf(value)}</span>
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        ) : (
-          <h2 className="flex min-w-0 items-center gap-1.5 text-base font-semibold tracking-tight">
-            <span className="truncate">{t("popup.main.allItems")}</span>
-            {count}
-          </h2>
-        )}
-        {onlyVault && (
-          <GroupFilterButton vaultId={onlyVault.id} size="icon-sm" />
-        )}
-        <span className="ml-auto flex shrink-0 items-center gap-1.5">
-          {offersSite && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="gap-1 px-1 text-xs text-muted-foreground hover:text-brand-ink"
-              title={onSite ? t("popup.main.allItems") : labelOf("site")}
-              onClick={() => onChoose(onSite ? "all" : "site")}
-            >
-              {!onSite && <ArrowLeftIcon />}
-              {t(onSite ? "popup.main.allItems" : "popup.main.thisSite")}
-              {onSite && <ArrowRightIcon />}
-            </Button>
-          )}
-          {onlyVault && lockEach && (
-            <LockVaultButton
-              vault={onlyVault}
-              size="icon-xs"
-              onLocked={onChanged}
-            />
-          )}
-        </span>
-      </div>
+      <ItemFilterHeader
+        filters={filters}
+        filter={filter}
+        host={host}
+        itemCount={itemCount}
+        onlyVault={onlyVault}
+        offersSite={offersSite}
+        lockEach={lockEach}
+        onChoose={onChoose}
+        onChanged={onChanged}
+      />
       {onlyVault && (
         <div className="px-3">
           <GroupFilterBar vaultId={onlyVault.id} />
@@ -595,6 +523,112 @@ export function ItemBrowser({
       )}
       {filter === "site" ? site : listedItems}
     </section>
+  )
+}
+
+function ItemFilterHeader({
+  filters,
+  filter,
+  host,
+  itemCount,
+  onlyVault,
+  offersSite,
+  lockEach,
+  onChoose,
+  onChanged,
+}: {
+  filters: readonly ItemFilter[]
+  filter: ItemFilter
+  host: string | null
+  itemCount: number
+  onlyVault: VaultView | undefined
+  offersSite: boolean
+  lockEach: boolean
+  onChoose: (filter: ItemFilter) => void
+  onChanged: () => void
+}) {
+  const labelOf = (value: ItemFilter) =>
+    value === "site"
+      ? t("popup.main.currentSite", { host: host ?? "" })
+      : t(KIND_LABELS[value])
+
+  const onSite = filter === "site"
+  const filterTitle =
+    filter === "all" ? t("popup.main.allItems") : labelOf(filter)
+  const count = (
+    <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
+      ({itemCount})
+    </span>
+  )
+
+  return (
+    <div className="flex min-h-12 items-center gap-1.5 px-4 py-2">
+      {filters.length > 1 ? (
+        <Select
+          value={filter}
+          onValueChange={(value) => {
+            if (value) onChoose(value)
+          }}
+          items={filters.map((value) => ({ value, label: labelOf(value) }))}
+        >
+          <SelectTrigger
+            className="min-w-0 gap-2 border-transparent bg-transparent px-0 text-base font-semibold tracking-tight hover:text-brand-ink dark:bg-transparent dark:hover:bg-transparent"
+            title={labelOf(filter)}
+            aria-label={t("popup.main.itemFilter")}
+          >
+            {onSite && host && (
+              <SiteIcon host={host} className="size-6 rounded-md" />
+            )}
+            <SelectValue className="min-w-0">
+              <span className="truncate">{onSite ? host : filterTitle}</span>
+              {count}
+            </SelectValue>
+          </SelectTrigger>
+          {/* As wide as the longest choice, which can be wider than the chosen one on the trigger. */}
+          <SelectContent
+            align="start"
+            className="w-auto max-w-(--available-width)"
+          >
+            <SelectGroup>
+              {filters.map((value) => (
+                <SelectItem key={value} value={value}>
+                  {/* A long host would run past the popup's edge, as the item's text never shrinks. */}
+                  <span className="max-w-64 truncate">{labelOf(value)}</span>
+                </SelectItem>
+              ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      ) : (
+        <h2 className="flex min-w-0 items-center gap-1.5 text-base font-semibold tracking-tight">
+          <span className="truncate">{t("popup.main.allItems")}</span>
+          {count}
+        </h2>
+      )}
+      {onlyVault && <GroupFilterButton vaultId={onlyVault.id} size="icon-sm" />}
+      <span className="ml-auto flex shrink-0 items-center gap-1.5">
+        {offersSite && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="gap-1 px-1 text-xs text-muted-foreground hover:text-brand-ink"
+            title={onSite ? t("popup.main.allItems") : labelOf("site")}
+            onClick={() => onChoose(onSite ? "all" : "site")}
+          >
+            {!onSite && <ArrowLeftIcon />}
+            {t(onSite ? "popup.main.allItems" : "popup.main.thisSite")}
+            {onSite && <ArrowRightIcon />}
+          </Button>
+        )}
+        {onlyVault && lockEach && (
+          <LockVaultButton
+            vault={onlyVault}
+            size="icon-xs"
+            onLocked={onChanged}
+          />
+        )}
+      </span>
+    </div>
   )
 }
 

@@ -104,9 +104,9 @@ export function addWhenSettled(
   unsettled.delete(kind)
   const timer = setTimeout(() => {
     unsettled.delete(kind)
-    void host()
-      .then((hostname) => addHistory(value, hostname, kind))
-      .catch(() => {})
+    void historyChange(async () => prepend(value, await host(), kind)).catch(
+      () => {},
+    )
   }, SETTLE_DELAY_MS)
   unsettled.set(kind, { value, host, timer })
 }
@@ -132,10 +132,11 @@ export function addShownNow(
 export async function settleNow(): Promise<void> {
   const waiting = [...unsettled]
   unsettled.clear()
-  for (const [kind, { value, host, timer }] of waiting) {
-    clearTimeout(timer)
-    await addHistory(value, await host(), kind)
-  }
+  for (const [, { timer }] of waiting) clearTimeout(timer)
+  await historyChange(async () => {
+    for (const [kind, { value, host }] of waiting)
+      await prepend(value, await host(), kind)
+  })
 }
 
 /** Removes the stored history and drops the values still waiting to settle, so none comes back. */

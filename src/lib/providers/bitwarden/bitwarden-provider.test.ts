@@ -326,6 +326,16 @@ describe("a save whose outcome the reply does not tell", () => {
     const pending = Promise.withResolvers<never>()
     pending.promise.catch(() => {})
     onTestFinished(() => pending.reject(new TypeError("Failed to fetch")))
+    function createCipher() {
+      state.creates++
+      const answer = answerCreate(state.creates)
+      if (answer === "unsent") throw new TypeError("Failed to fetch")
+      const created = cipher(`created-${state.creates}`, fields)
+      state.ciphers.push(created)
+      if (answer === "lost") throw new TypeError("Failed to fetch")
+      if (answer === "cut") return pending.promise
+      return Response.json(created)
+    }
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string, init: RequestInit = {}) => {
@@ -334,14 +344,7 @@ describe("a save whose outcome the reply does not tell", () => {
           const sync = { Profile: {}, Ciphers: state.ciphers }
           return Response.json(url.includes("/sync") ? sync : {})
         }
-        state.creates++
-        const answer = answerCreate(state.creates)
-        if (answer === "unsent") throw new TypeError("Failed to fetch")
-        const created = cipher(`created-${state.creates}`, fields)
-        state.ciphers.push(created)
-        if (answer === "lost") throw new TypeError("Failed to fetch")
-        if (answer === "cut") return pending.promise
-        return Response.json(created)
+        return createCipher()
       }),
     )
     const copies = () =>
@@ -491,6 +494,31 @@ describe("passReprompt", () => {
       ),
       encryptedRefreshToken: "unused",
     })
+  })
+
+  it("accepts the master password for a guarded archived login", async () => {
+    const archived = cipher(
+      "archived",
+      {
+        name: "Archived login",
+        username: "reader",
+        password: "example",
+        uri: "https://example.test",
+      },
+      { Reprompt: 1, ArchivedDate: "2026-10-01T00:00:00.000Z" },
+    )
+    await saveSync(ACCOUNT_ID, {
+      syncedAt: Date.now(),
+      data: { Profile: {}, Ciphers: [archived] },
+    })
+    const bw = provider()
+    expect((await bw.details(VAULT, "archived", null)).secretsWithheld).toBe(
+      true,
+    )
+    await bw.passReprompt(VAULT, "archived", masterPassword)
+    expect((await bw.details(VAULT, "archived", null)).secretsWithheld).toBe(
+      false,
+    )
   })
 
   it("keeps an item that asks for the master password closed until it is entered", async () => {

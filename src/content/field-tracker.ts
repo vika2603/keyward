@@ -380,22 +380,18 @@ export class FieldTracker {
     watcher.disconnect()
     const hidden: HTMLInputElement[] = []
     let watched = 0
-    for (const root of roots) {
-      for (const input of root.querySelectorAll<HTMLInputElement>(
-        TYPED_INPUT_SELECTOR,
-      )) {
-        const collectedAll =
-          hidden.length === MAX_WATCHED_HIDDEN && watched === MAX_WATCHED_HIDDEN
-        if (collectedAll) return hidden
-        // The field finder's own check, as a page can also hide a form by scaling or clipping it.
-        if (fields.includes(input) || isVisible(input)) continue
-        if (hidden.length < MAX_WATCHED_HIDDEN) hidden.push(input)
-        const startsLogin = input.matches(CANDIDATE_SELECTOR)
-        if (watched === MAX_WATCHED_HIDDEN || !startsLogin || !hasNoBox(input))
-          continue
-        watcher.observe(input, { box: "border-box" })
-        watched++
-      }
+    for (const input of typedInputs(roots)) {
+      const collectedAll =
+        hidden.length === MAX_WATCHED_HIDDEN && watched === MAX_WATCHED_HIDDEN
+      if (collectedAll) return hidden
+      // The field finder's own check, as a page can also hide a form by scaling or clipping it.
+      if (fields.includes(input) || isVisible(input)) continue
+      if (hidden.length < MAX_WATCHED_HIDDEN) hidden.push(input)
+      const startsLogin = input.matches(CANDIDATE_SELECTOR)
+      if (watched === MAX_WATCHED_HIDDEN || !startsLogin || !hasNoBox(input))
+        continue
+      watcher.observe(input, { box: "border-box" })
+      watched++
     }
     return hidden
   }
@@ -527,4 +523,10 @@ export class FieldTracker {
     if (element?.closest(PAGE_TEXT_SELECTOR)) return true
     return this.textContexts.some((context) => context.contains(target))
   }
+}
+
+/** Iterate lazily so reaching both watch limits avoids querying further shadow roots. */
+function* typedInputs(roots: readonly ParentNode[]) {
+  for (const root of roots)
+    yield* root.querySelectorAll<HTMLInputElement>(TYPED_INPUT_SELECTOR)
 }

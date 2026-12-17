@@ -63,6 +63,16 @@ describe("HelperApi.keepsLogins", () => {
 })
 
 describe("HelperApi.password", () => {
+  it("reports a mismatched password reply separately from a missing login", async () => {
+    const { api } = apiAnswering({
+      STATUS: 0,
+      Entries: [{ USR: "other", PWD: "other", sites: ["example.com"] }],
+    })
+    await expect(api.readPassword("example.com", "")).rejects.toMatchObject({
+      code: "apple.passwordMismatch",
+    })
+  })
+
   it("gives none for a login that has only a passkey", async () => {
     const { api } = apiAnswering({
       STATUS: 0,

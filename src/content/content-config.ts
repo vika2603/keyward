@@ -1,11 +1,5 @@
 import type { ContentScriptContext } from "wxt/utils/content-script-context"
-import {
-  type ContentConfig,
-  callBackground,
-  VAULTS_CHANGED_KEY,
-} from "@/background/api"
-import { ACCOUNTS_KEY } from "@/lib/providers/bitwarden/account-store"
-import { listenToExtension } from "./extension-messages"
+import { type ContentConfig, callBackground } from "@/background/api"
 
 /** How a frame behaves until the background has configured it. */
 const UNCONFIGURED: ContentConfig = {
@@ -44,20 +38,7 @@ export class ContentConfiguration {
       config: ContentConfig,
       previous: ContentConfig,
     ) => void,
-  ) {
-    listenToExtension(
-      ctx,
-      browser.storage.local.onChanged,
-      (changes: Record<string, Browser.storage.StorageChange>) => {
-        if (
-          changes.settings ||
-          changes[ACCOUNTS_KEY] ||
-          changes[VAULTS_CHANGED_KEY]
-        )
-          void this.load()
-      },
-    )
-  }
+  ) {}
 
   get current(): ContentConfig {
     return this.config

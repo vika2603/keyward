@@ -4,6 +4,7 @@ import { BreakAfterDots } from "@/components/keyward/break-after-dots"
 import { formatDate } from "@/components/keyward/format"
 import { t } from "@/lib/i18n"
 import type { LoginDetails, VaultInfo } from "@/lib/providers/types"
+import { isLoopbackHost, isWebUrl, parseUrl, withScheme } from "@/lib/site"
 import { closeIfPopup } from "../pop-out"
 import type { ArchiveInfo, TrashInfo } from "../views"
 import {
@@ -21,15 +22,12 @@ import { PasswordField } from "./password-field"
 
 /** An address that can be opened in a tab: one with a web scheme, or a bare host. */
 function webUrl(uri: string): string | null {
-  const candidate = /^[a-z][a-z0-9+.-]*:/i.test(uri) ? uri : `https://${uri}`
-  try {
-    const url = new URL(candidate)
-    return url.protocol === "https:" || url.protocol === "http:"
-      ? url.href
-      : null
-  } catch {
-    return null
-  }
+  const address = uri.trim()
+  const url = parseUrl(withScheme(address, "https"))
+  if (!url || !isWebUrl(url.href) || url.username || url.password) return null
+  if (!isWebUrl(address) && isLoopbackHost(url.hostname))
+    return parseUrl(withScheme(address, "http"))?.href ?? null
+  return url.href
 }
 
 /**

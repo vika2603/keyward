@@ -5,6 +5,10 @@ import { COSE_ALG_ES256 } from "@/lib/passkeys/webauthn"
 import { accountIdOf } from "@/lib/providers/bitwarden/account-store"
 import { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
 import {
+  makeSync,
+  stubPasskeyServer,
+} from "@/lib/providers/bitwarden/test-passkey-server"
+import {
   sdk,
   seedUnlockedAccount,
   testVaultCrypto,
@@ -22,15 +26,6 @@ const VAULT = vaultIdOf(ACCOUNT_ID)
 
 const userKey = sdk.make_user_key_aes256_cbc_hmac()
 const encUser = (text: string) => sdk.symmetric_encrypt_string(text, userKey)
-
-function makeSync(ciphers: Record<string, unknown>[]) {
-  return {
-    Profile: { Organizations: [] },
-    Folders: [],
-    Collections: [],
-    Ciphers: ciphers,
-  }
-}
 
 describe("PasskeyPrompt with Bitwarden and Passwords side by side", () => {
   let ciphers: Record<string, unknown>[]
@@ -53,55 +48,7 @@ describe("PasskeyPrompt with Bitwarden and Passwords side by side", () => {
       },
     ]
 
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (url: string | URL, init: RequestInit = {}) => {
-        const target = String(url)
-        const method = init.method ?? "GET"
-        const body =
-          typeof init.body === "string"
-            ? (JSON.parse(init.body) as Record<string, unknown>)
-            : null
-
-        if (target.endsWith("/ciphers") && method === "POST" && body) {
-          const created = {
-            Id: `cipher-${ciphers.length + 1}`,
-            Type: body.type,
-            Edit: true,
-            Reprompt: 0,
-            Name: body.name,
-            Login: {
-              Username: (body.login as Record<string, unknown>).username,
-              Password: (body.login as Record<string, unknown>).password,
-              Uris: (body.login as Record<string, unknown>).uris,
-              Fido2Credentials: (body.login as Record<string, unknown>)
-                .fido2Credentials,
-            },
-          }
-          ciphers.push(created)
-          return Response.json(created)
-        }
-        if (target.includes("/ciphers/") && method === "PUT" && body) {
-          const id = target.split("/").pop()
-          const index = ciphers.findIndex((c) => c.Id === id)
-          if (index >= 0) {
-            ciphers[index] = {
-              ...ciphers[index],
-              Name: body.name,
-              Login: {
-                ...(ciphers[index]?.Login as Record<string, unknown>),
-                Fido2Credentials: (body.login as Record<string, unknown>)
-                  .fido2Credentials,
-              },
-            }
-          }
-          return Response.json(ciphers[index] ?? {})
-        }
-        if (target.includes("/sync")) return Response.json(makeSync(ciphers))
-        return Response.json({})
-      }),
-    )
-
+    stubPasskeyServer(ciphers)
     provider = new BitwardenProvider(async () => testVaultCrypto)
   })
 

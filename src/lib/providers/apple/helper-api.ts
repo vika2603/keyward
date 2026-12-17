@@ -94,7 +94,10 @@ export class HelperApi {
     )
     const password = passwordIn(reply, username, site)
     if (password === undefined)
-      throw new VaultError("Apple Passwords returned no password", "notFound")
+      throw new VaultError(
+        "The password reply did not uniquely identify the login",
+        "apple.passwordMismatch",
+      )
     return password
   }
 

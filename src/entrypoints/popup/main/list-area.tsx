@@ -91,6 +91,34 @@ function NoVault({ onNavigate }: { onNavigate: (view: View) => void }) {
   )
 }
 
+function useListedResults(lists: MainListsState) {
+  // Whole vaults count their results in the item browser.
+  const listedCount =
+    lists.listReady && !lists.browsable
+      ? lists.listed.reduce(
+          (sum, vault) =>
+            sum + vault.logins.length + (vault.notes?.length ?? 0),
+          0,
+        )
+      : null
+  // A vault that failed to load says so in place of its items, which the count leaves out.
+  const unsearched = lists.listed
+    .filter((vault) => vault.status !== "ready" || vault.error)
+    .map(vaultLabel)
+  useResultAnnouncement(lists.search, listedCount, unsearched)
+}
+
+function emptyListMessage({
+  search,
+  shownReady,
+  page,
+}: MainListsState): string {
+  if (search) return t("popup.main.noResults", { query: search })
+  if (!shownReady) return t("popup.main.connectHint")
+  if (page) return t("popup.main.noLogins", { host: page.host })
+  return t("popup.main.notWebPage")
+}
+
 /**
  * What the main list shows: a placeholder while it loads, ways to connect, whole vaults to browse,
  * the site's logins or search results, or why there are none.
@@ -128,21 +156,7 @@ export function ListArea({
     }),
     [groupFilters, filterable, onGroupFiltersChange, lists.load],
   )
-  // Whole vaults count their results in the item browser.
-  const listedCount =
-    lists.listReady && !lists.browsable
-      ? lists.listed.reduce(
-          (sum, vault) =>
-            sum + vault.logins.length + (vault.notes?.length ?? 0),
-          0,
-        )
-      : null
-  // A vault that failed to load says so in place of its items, which the count leaves out.
-  const unsearched = lists.listed
-    .filter((vault) => vault.status !== "ready" || vault.error)
-    .map(vaultLabel)
-  useResultAnnouncement(lists.search, listedCount, unsearched)
-
+  useListedResults(lists)
   if (!lists.listReady)
     return lists.failed ? null : (
       <LoginListSkeleton compact={density === "compact"} />
@@ -248,16 +262,30 @@ export function ListArea({
     )
   }
 
+  return (
+    <SiteResults
+      lists={lists}
+      lockedCards={lockedCards}
+      vaultGroup={vaultGroup}
+    />
+  )
+}
+
+function SiteResults({
+  lists,
+  lockedCards,
+  vaultGroup,
+}: {
+  lists: MainListsState
+  lockedCards: ReactNode[]
+  vaultGroup: (vault: VaultView, heading: "vault" | "tab") => ReactNode
+}) {
+  const { search, page } = lists
   if (!lists.listed.length) {
-    let emptyMessage: string
-    if (search) emptyMessage = t("popup.main.noResults", { query: search })
-    else if (!lists.shownReady) emptyMessage = t("popup.main.connectHint")
-    else if (page) emptyMessage = t("popup.main.noLogins", { host: page.host })
-    else emptyMessage = t("popup.main.notWebPage")
     return (
       <EmptyState
         icon={lists.anyVaultReady ? undefined : "locked"}
-        text={emptyMessage}
+        text={emptyListMessage(lists)}
       >
         {lockedCards}
         {lists.appleSearchHint && (

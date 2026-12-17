@@ -142,6 +142,8 @@ export type PopupView =
       name: "connect"
       kind: ProviderKind
       vaultId?: string
+      /** Close the pairing popup to return to the field's still-open menu. */
+      fromMenu?: boolean
       back?: "codeSetup" | "httpAuth" | "passkey" | "generator"
     }
   /** The logins for a site that asks for one through the browser's own sign-in dialog. */
@@ -234,7 +236,8 @@ export interface PromptState {
 /** Requests the background answers; `messaging.ts` checks which senders may use each one. */
 export type BackgroundApi = {
   "popup.state": {
-    payload: null
+    /** A lock check asks only for vault status, without reading items or resetting idle timers. */
+    payload: null | { statusOnly: true }
     result: { page: PageInfo | null; vaults: VaultView[] }
   }
   "popup.takeView": { payload: null; result: PopupView }
@@ -865,6 +868,8 @@ export function callBackground<K extends keyof BackgroundApi & string>(
 
 /** Messages the background sends to content scripts in a given frame. */
 export type ContentMessage =
+  /** Fetch this frame's new configuration without sharing the changed storage values. */
+  | { type: "config.changed" }
   | {
       type: "fill"
       origin: string
@@ -906,8 +911,7 @@ export const CONTENT_MESSAGE = "keywardContent"
 
 /**
  * A storage.local key whose value changes when vaults become ready or locked or their items
- * change. Content scripts cannot read storage.session or the Apple session, so they reconfigure
- * on this instead. It holds only a time stamp.
+ * change. Extension views observe this timestamp, while page scripts get a config.changed notice.
  */
 export const VAULTS_CHANGED_KEY = "sources.changedAt"
 
@@ -935,6 +939,7 @@ export function isContentMessage(
   return (
     typeof message === "object" &&
     message !== null &&
-    CONTENT_MESSAGE in message
+    CONTENT_MESSAGE in message &&
+    message[CONTENT_MESSAGE] === 1
   )
 }

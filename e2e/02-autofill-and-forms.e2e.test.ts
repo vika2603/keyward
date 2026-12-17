@@ -1,5 +1,5 @@
 import type { Page } from "playwright-core"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
 import { CONTENT_MESSAGE, type ContentMessage } from "@/background/api"
 import { clickOverlay, type ExtensionHarness, launchExtension } from "./harness"
 import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
@@ -17,6 +17,13 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     bitwarden = await startMockBitwarden()
     site = await startTestSite()
     extension = await launchExtension()
+  })
+
+  // A failed case must not leave another tab with the same URL for sendToContentScript.
+  afterEach(async () => {
+    for (const page of extension.context.pages()) {
+      if (page.url().startsWith(`${site.origin}/`)) await page.close()
+    }
   })
 
   afterAll(async () => {
@@ -95,6 +102,81 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       "Targ3t!Strong#Pass99",
     )
     expect(await page.locator("#company-code").inputValue()).toBe("ACME-42")
+    await page.close()
+  })
+
+  it("fills on the first pointer click on a newly opened login without dismissing a notice or retrying", async () => {
+    await seedAutofillVault()
+    const page = await extension.context.newPage()
+    try {
+      await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+      await page.locator("#password").click()
+      const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
+      const login = menu
+        .getByRole("menuitem")
+        .filter({ hasText: "target-alice@example.test" })
+      // The first actionable click must work, without a delay or a retry.
+      await login.click({ timeout: 5000 })
+      await expect
+        .poll(() => page.locator("#password").inputValue(), { timeout: 2500 })
+        .toBe("Targ3t!Strong#Pass99")
+      expect(await page.locator("#username").inputValue()).toBe(
+        "target-alice@example.test",
+      )
+    } finally {
+      await page.close()
+    }
+  })
+
+  it("discards a pointer click while the page moves the menu, then accepts one deliberate click", async () => {
+    await seedAutofillVault()
+    const page = await extension.context.newPage()
+    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    const password = page.locator("#password")
+    await password.click()
+    const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
+    const row = menu
+      .getByRole("menuitem")
+      .filter({ hasText: "target-alice@example.test" })
+    const ready = menu
+      .locator('[aria-busy="false"]')
+      .getByRole("menuitem")
+      .filter({ hasText: "target-alice@example.test" })
+    await ready.waitFor({ timeout: 5000 })
+    await password.evaluate((field) => {
+      field.style.transform = "translateY(12px)"
+    })
+    await menu.locator('[aria-busy="true"]').waitFor({ timeout: 3000 })
+    const box = await row.boundingBox()
+    if (!box) throw new Error("Expected a measured row under the placeholder")
+    const click = () =>
+      page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    // Bypass Playwright's actionability checks to hit the placeholder itself.
+    await click()
+    await ready.waitFor({ timeout: 5000 })
+    expect(await password.inputValue()).toBe("")
+    expect(await page.locator("#username").inputValue()).toBe("")
+    expect(await menu.getByRole("alert").count()).toBe(0)
+    await click()
+    await expect
+      .poll(() => password.inputValue(), { timeout: 2500 })
+      .toBe("Targ3t!Strong#Pass99")
+    await page.close()
+  })
+
+  it("removes the field menu's account names when locked from elsewhere", async () => {
+    await seedAutofillVault()
+    const page = await extension.context.newPage()
+    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    await page.locator("#password").click()
+    const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
+    const row = menu
+      .getByRole("menuitem")
+      .filter({ hasText: "target-alice@example.test" })
+    await row.waitFor({ state: "visible", timeout: 5000 })
+    await extension.lockFromElsewhere()
+    await row.waitFor({ state: "hidden", timeout: 5000 })
+    expect(await page.locator("#password").inputValue()).toBe("")
     await page.close()
   })
 

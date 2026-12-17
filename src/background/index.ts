@@ -1,6 +1,8 @@
 import { controlBrowserSaving } from "@/lib/browser-saving"
 import { senderKind, serveRequests } from "@/lib/messaging"
+import { announceVaultLock } from "@/lib/popup-session"
 import { AppleProvider } from "@/lib/providers/apple/apple-provider"
+import { APPLE_VAULT_ID } from "@/lib/providers/apple/vault-id"
 import { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
 import { loadVaultCrypto } from "@/lib/providers/bitwarden/sdk-loader"
 import { getSettings, settingsItem } from "@/lib/settings"
@@ -26,11 +28,13 @@ import { menuSessions, promptSessions } from "./overlays"
 import { activeTab, sendToFrame } from "./page"
 import { PasskeyPrompt } from "./passkey-prompt"
 import type { PopupPromptLifecycle } from "./popup-prompt"
+import { watchPopupSession } from "./popup-session"
 import { openPopup } from "./popup-window"
 import { Providers } from "./providers"
 import { forgetGenerated } from "./recent-generated"
 import { forgetUsername } from "./recent-usernames"
 import { onSubmitted } from "./save-prompt"
+import { protectLocalStorage } from "./storage-access"
 import { SubmissionGate } from "./submission-gate"
 import { watchToolbar } from "./toolbar"
 
@@ -72,6 +76,8 @@ async function runCommand(
 
 /** Wires the providers to messages, alarms and commands. Listeners are registered synchronously. */
 export function startBackground(): void {
+  protectLocalStorage()
+  watchPopupSession()
   const apple = new AppleProvider()
   const bitwarden = new BitwardenProvider(loadVaultCrypto)
   const providers = new Providers([apple, bitwarden])
@@ -150,10 +156,14 @@ export function startBackground(): void {
   let appleReady = false
   apple.helper.onChange((state) => {
     if ((state.phase === "paired") === appleReady) return
+    if (appleReady) void announceVaultLock(APPLE_VAULT_ID).catch(() => {})
     appleReady = state.phase === "paired"
     announce()
   })
-  bitwarden.onChange(announce)
+  bitwarden.onChange((lockedVaultId) => {
+    if (lockedVaultId) void announceVaultLock(lockedVaultId).catch(() => {})
+    announce()
+  })
   // A Passwords code added or removed changes which code fields get the icon.
   apple.helper.onCodesChanged(announce)
 

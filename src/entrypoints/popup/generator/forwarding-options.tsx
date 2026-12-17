@@ -1,5 +1,5 @@
-import { type ReactNode, useEffect, useState } from "react"
-import { callBackground, type ForwardingView } from "@/background/api"
+import type { ReactNode } from "react"
+import { callBackground } from "@/background/api"
 import { BusyButton } from "@/components/keyward/busy-button"
 import { OptionRow } from "@/components/keyward/generator-option-row"
 import { notifyError } from "@/components/keyward/notify"
@@ -14,6 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { useBackgroundQuery } from "@/hooks/use-background-query"
 import {
   DEFAULT_BASE_URLS,
   emptyForwardingSettings,
@@ -35,24 +36,11 @@ const SERVICE_NAMES: [ForwardingService, string][] = [
 
 /** The forwarding settings where the background keeps them; each change is saved there at once. */
 function useForwarding(accountId: string) {
-  const [view, setView] = useState<ForwardingView | null>(null)
-
-  useEffect(() => {
-    let current = true
-    callBackground("generator.forwarding", {
-      accountId: accountId || undefined,
-    }).then(
-      (next) => {
-        if (current) setView(next)
-      },
-      (error) => {
-        if (current) notifyError(error)
-      },
-    )
-    return () => {
-      current = false
-    }
-  }, [accountId])
+  const { data: view, update: updateView } = useBackgroundQuery(
+    "generator.forwarding",
+    { accountId: accountId || undefined },
+    { onError: notifyError },
+  )
 
   const update = (
     service: ForwardingService,
@@ -64,7 +52,10 @@ function useForwarding(accountId: string) {
       ...view.saved[service],
       ...patch,
     }
-    setView({ ...view, saved: { ...view.saved, [service]: settings } })
+    updateView((current) => ({
+      ...current,
+      saved: { ...current.saved, [service]: settings },
+    }))
     void callBackground("generator.saveForwarding", {
       accountId: view.keeper === "bitwarden" ? view.account.id : undefined,
       service,
@@ -167,6 +158,7 @@ export function ForwardingOptions({
         >
           <div className="min-w-0 flex-1">
             <SecretInput
+              key={service}
               id="gen-forward-key"
               value={settings.apiKey}
               onChange={(event) =>

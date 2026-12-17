@@ -174,6 +174,12 @@ export const en = {
   "popup.add.saveTo": "Save to",
   "popup.add.folder": "Folder",
   "popup.add.noTarget": "No unlocked vault can save this login.",
+  "popup.add.appleAsksUsername":
+    "Your Mac may ask for a username. To keep it blank, create the login in the Passwords app.",
+  "popup.add.appleLocalSite":
+    "Passwords may not save local or reserved addresses. Check the entry in the Passwords app after saving.",
+  "popup.add.appleCheckHost":
+    "The Passwords app may shorten the address. Check that the website is {host} before saving.",
   "popup.add.confirmOnMac": "Confirm saving in the window on your Mac.",
   "popup.add.save": "Save",
   "popup.add.saved": "Saved {name}.",
@@ -528,6 +534,12 @@ export const zhCN: Record<keyof typeof en, string> = {
   "popup.add.saveTo": "保存到",
   "popup.add.folder": "文件夹",
   "popup.add.noTarget": "没有已解锁的密码库能保存这条登录。",
+  "popup.add.appleAsksUsername":
+    "Mac 可能会要求补填用户名。如需留空，可在「密码」App 中新建。",
+  "popup.add.appleLocalSite":
+    "「密码」可能无法保存本地或保留域名。保存后请在「密码」App 中核对。",
+  "popup.add.appleCheckHost":
+    "「密码」App 可能会省略子域名，保存前请核对网站是否为 {host}。",
   "popup.add.confirmOnMac": "在 Mac 弹出的窗口中确认保存。",
   "popup.add.save": "保存",
   "popup.add.saved": "已保存 {name}。",

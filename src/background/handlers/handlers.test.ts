@@ -58,6 +58,32 @@ beforeEach(() => {
 })
 
 describe("connecting Passwords", () => {
+  it("keeps the original field menu while the popup pairs Passwords", async () => {
+    vi.spyOn(fakeBrowser.action, "openPopup").mockResolvedValue()
+    const { providers } = fakeProviders([{ info: appleVault }])
+    const session = {
+      tabId: TAB,
+      frameId: 2,
+      overlayFrameId: 1,
+      kind: "login",
+      token: "original",
+    } as const
+    await menuSessions.set(session)
+    await request(
+      "menu.connect",
+      { token: session.token, vaultId: appleVault.id },
+      menuFrame,
+      providers,
+    )
+    expect(await menuSessions.get(TAB)).toEqual(session)
+    expect(await request("popup.takeView", {}, popup, providers)).toEqual({
+      name: "connect",
+      kind: "apple",
+      vaultId: appleVault.id,
+      fromMenu: true,
+    })
+  })
+
   /** Handlers over a helper that answers with `state` and never reaches a real one. */
   function appleHandlers(state: AppleState) {
     const named = idleNamedProviders()

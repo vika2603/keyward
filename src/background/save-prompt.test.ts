@@ -22,6 +22,7 @@ import {
 import {
   accountVault,
   appleVault,
+  type FakeVault,
   fakeProviders,
   idleNamedProviders,
   pageModule,
@@ -601,6 +602,55 @@ describe("a prompt that is saving", () => {
     await confirmPrompt(providers, kept, lockedVault.id)
     expect(calls.save).toHaveBeenCalledTimes(2)
     expect(await promptSessions.get(TAB)).toBeNull()
+  })
+
+  it("never redirects a deferred save to another ready vault when the chosen one refuses", async () => {
+    const chosen: FakeVault = {
+      info: { ...appleVault, status: "locked" },
+      refusesSaving: true,
+    }
+    const other: FakeVault = { info: { ...accountVault, status: "locked" } }
+    const { providers, calls } = fakeProviders([chosen, other])
+    await onSubmitted(providers, TAB, 0, login)
+    const prompt = await pendingPrompt()
+    chosen.info = appleVault
+    other.info = accountVault
+    await expect(
+      unlockAndSavePrompt(providers, idleNamedProviders().bitwarden, prompt, {
+        vaultId: appleVault.id,
+      }),
+    ).rejects.toMatchObject({ code: "unknownVault" })
+    expect(calls.save).not.toHaveBeenCalled()
+    expect(calls.update).not.toHaveBeenCalled()
+    expect((await pendingPrompt()).mode).toBe("save")
+  })
+
+  it("only updates the vault picked in the unlock prompt when two unlock together", async () => {
+    const chosen: FakeVault = {
+      info: { ...appleVault, status: "locked" },
+      existing: { loginId: "apple-login", samePassword: undefined },
+    }
+    const other: FakeVault = {
+      info: { ...accountVault, status: "locked" },
+      existing: { loginId: "bw-login", samePassword: false },
+    }
+    const { providers, calls } = fakeProviders([chosen, other])
+    await onSubmitted(providers, TAB, 0, { ...login, newPassword: true })
+    const prompt = await pendingPrompt()
+    await promptSessions.set({
+      ...prompt,
+      pendingAutoSave: { vaultId: appleVault.id, name: "", folderId: null },
+    })
+    chosen.info = appleVault
+    other.info = accountVault
+    await refreshLockedPrompts(providers)
+    expect(calls.update).toHaveBeenCalledOnce()
+    expect(calls.update).toHaveBeenCalledWith(
+      appleVault.id,
+      "apple-login",
+      expect.objectContaining({ password: login.password }),
+    )
+    expect(calls.save).not.toHaveBeenCalled()
   })
 
   it("saves a login the popup's unlock completes once, however often the vaults change meanwhile", async () => {

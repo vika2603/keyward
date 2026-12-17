@@ -124,7 +124,6 @@ function count(score: Score, hit: boolean): void {
   if (hit) score.hits++
 }
 
-/** Scores one snapshot, which is in the document. */
 function isCredentialLabel(label: string | null): label is string {
   return (
     label !== null &&
@@ -132,6 +131,55 @@ function isCredentialLabel(label: string | null): label is string {
   )
 }
 
+function scoreField(
+  input: HTMLInputElement,
+  role: Role,
+  kind: PageKind,
+  scores: Scores,
+) {
+  const label = input.getAttribute("data-manual-scoring")
+  if (!isCredentialLabel(label)) {
+    if (!UNTYPED_TYPES.has(input.type) && isFillable(input))
+      count(scores.otherFields, role !== "none")
+    return
+  }
+  if (!isFillable(input)) return
+  if (USERNAME_LABELS.has(label) && kind === "signIn")
+    count(scores.signInUsernames, role === "login")
+  if (label === "password" && kind === "signUp")
+    count(scores.signUpPasswords, role === "newPassword")
+  if (label === "password.new")
+    count(scores.newPasswords, role === "newPassword")
+  if (label === "password.current") {
+    count(scores.currentPasswords, role === "login")
+    count(scores.currentAsNew, role === "newPassword")
+  }
+  if (label === "totp") count(scores.codes, role === "code")
+}
+
+function scoreSignInPairs(
+  inputs: HTMLInputElement[],
+  found: FoundFields,
+  scores: Scores,
+) {
+  const usernames = inputs.filter(
+    (input) =>
+      USERNAME_LABELS.has(input.getAttribute("data-manual-scoring") ?? "") &&
+      isFillable(input),
+  )
+  for (const password of found.login) {
+    if (password.type !== "password") continue
+    const candidates = usernames.filter((input) => input.form === password.form)
+    if (candidates.length === 0) continue
+    const username = fillTargets(password).username
+    count(
+      scores.pairedUsernames,
+      username !== null && candidates.includes(username),
+    )
+  }
+}
+
+/** Scores one snapshot, which is in the document. */
 function scorePage(kind: PageKind, scores: Scores): void {
   const found = findFields(document)
   const inputs = [...document.querySelectorAll("input")]
@@ -143,47 +191,10 @@ function scorePage(kind: PageKind, scores: Scores): void {
       scores.pagesWithoutLogins,
       found.login.length + found.newPassword.length + found.code.length > 0,
     )
-  for (const input of inputs) {
-    const label = input.getAttribute("data-manual-scoring")
-    const role = roleOf(input, found)
-    if (!isCredentialLabel(label)) {
-      if (!UNTYPED_TYPES.has(input.type) && isFillable(input))
-        count(scores.otherFields, role !== "none")
-      continue
-    }
-    if (!isFillable(input)) continue
-    if (USERNAME_LABELS.has(label) && kind === "signIn")
-      count(scores.signInUsernames, role === "login")
-    if (label === "password" && kind === "signUp")
-      count(scores.signUpPasswords, role === "newPassword")
-    if (label === "password.new")
-      count(scores.newPasswords, role === "newPassword")
-    if (label === "password.current") {
-      count(scores.currentPasswords, role === "login")
-      count(scores.currentAsNew, role === "newPassword")
-    }
-    if (label === "totp") count(scores.codes, role === "code")
-  }
+  for (const input of inputs)
+    scoreField(input, roleOf(input, found), kind, scores)
   if (kind === "other") return
-  if (kind === "signIn")
-    for (const password of found.login.filter(
-      (field) => field.type === "password",
-    )) {
-      const usernames = inputs.filter(
-        (input) =>
-          USERNAME_LABELS.has(
-            input.getAttribute("data-manual-scoring") ?? "",
-          ) &&
-          input.form === password.form &&
-          isFillable(input),
-      )
-      if (!usernames.length) continue
-      const username = fillTargets(password).username
-      count(
-        scores.pairedUsernames,
-        username !== null && usernames.includes(username),
-      )
-    }
+  if (kind === "signIn") scoreSignInPairs(inputs, found, scores)
   for (const control of document.querySelectorAll("[data-manual-submit]"))
     count(scores.submitControls, submitControlOf(control) !== null)
 }

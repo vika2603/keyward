@@ -1,5 +1,6 @@
 export const en = {
-  "overlay.menu.guard": "Nothing was filled.",
+  "overlay.menu.guard":
+    "Wait until the menu is steady and fully visible, then try again.",
   "overlay.menu.noLogins": "No logins for {host}.",
   "overlay.menu.noUnlockedLogins": "No unlocked vault has logins for {host}.",
   "overlay.menu.loginCount": "{count} logins for {host}.",
@@ -51,7 +52,7 @@ export const en = {
 } as const
 
 export const zhCN: Record<keyof typeof en, string> = {
-  "overlay.menu.guard": "没有填入。",
+  "overlay.menu.guard": "菜单还没稳定或被遮挡，请等菜单完整显示后再选一次。",
   "overlay.menu.noLogins": "没有 {host} 的登录。",
   "overlay.menu.noUnlockedLogins": "已解锁的密码库里没有 {host} 的登录。",
   "overlay.menu.loginCount": "{host} 有 {count} 条登录。",

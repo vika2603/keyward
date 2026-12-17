@@ -25,6 +25,7 @@ import {
   isCodeFor,
   loginId,
   parseLoginId,
+  passwordHost,
 } from "./listing"
 import { APPLE_VAULT_ID } from "./vault-id"
 
@@ -153,12 +154,13 @@ export class AppleProvider implements VaultProvider {
     return entries
   }
 
-  /** The login the helper lists for `host` under this username and site, if any. */
+  /** Page fills must still match the ID offered to that page. Popup reads recheck the saved host. */
   private async listedLogin(
-    host: string,
+    host: string | null,
     username: string,
     site: string,
   ): Promise<Entry | undefined> {
+    if (host === null) return this.uniqueLoginForHost(site, username)
     return (await this.listForPage(host)).find(
       (entry) => entry.username === username && entry.site === site,
     )
@@ -181,7 +183,7 @@ export class AppleProvider implements VaultProvider {
     page: URL | null,
   ): Promise<{ username: string; site: string }> {
     const { username, site } = siteLoginOf(id)
-    if (!(await this.listedLogin(page?.hostname ?? site, username, site)))
+    if (!(await this.listedLogin(page?.hostname ?? null, username, site)))
       throw new VaultError("The login does not match this page", "notFound")
     return { username, site }
   }
@@ -212,7 +214,7 @@ export class AppleProvider implements VaultProvider {
   ): Promise<LoginDetails> {
     const { username, site } = siteLoginOf(id)
     const target = page ?? new URL(`https://${site}`)
-    const entry = await this.listedLogin(target.hostname, username, site)
+    const entry = await this.listedLogin(page?.hostname ?? null, username, site)
     if (!entry)
       throw new VaultError("The login does not match this page", "notFound")
     const codes = await this.api.listCodes(target, []).catch(() => [])
@@ -344,6 +346,31 @@ export class AppleProvider implements VaultProvider {
     return loginId(username, current.site)
   }
 
+  /** Apple suggests related sites too. Only count sites on the login itself, in any order. */
+  private async savedForHost(host: string): Promise<Entry[]> {
+    const { logins } = await this.api.listLogins(host)
+    return logins.filter((entry) =>
+      entry.sites.some((site) => passwordHost(site) === host.toLowerCase()),
+    )
+  }
+
+  /** Check before deduplicating for display, since the helper cannot select between duplicates. */
+  private async uniqueLoginForHost(
+    host: string,
+    username: string,
+  ): Promise<Entry | undefined> {
+    const logins = await this.savedForHost(host)
+    const [entry, other] = logins.filter(
+      (candidate) => candidate.username === username,
+    )
+    if (other)
+      throw new VaultError(
+        "Several Apple logins match the username and site",
+        "apple.passwordMismatch",
+      )
+    return entry
+  }
+
   /** Sends a login with `send`, then checks the listing of `host` for it. */
   private offer({
     host,
@@ -381,14 +408,13 @@ export class AppleProvider implements VaultProvider {
     }
     return this.saveQueue(async () => {
       const entryKey = (entry: Entry) => loginId(entry.username, entry.site)
-      const listedLogins = async () => (await this.api.listLogins(host)).logins
       const entriesBefore = username
         ? new Set<string>()
-        : new Set((await listedLogins()).map(entryKey))
+        : new Set((await this.savedForHost(host)).map(entryKey))
       await send()
       for (const delay of SAVE_CHECK_DELAYS_MS) {
         await new Promise((resolve) => setTimeout(resolve, delay))
-        const saved = await listedLogins()
+        const saved = await this.savedForHost(host)
         const stored = saved.some((entry) =>
           username
             ? entry.username === username
@@ -411,8 +437,7 @@ export class AppleProvider implements VaultProvider {
     page: URL,
     username: string,
   ): Promise<ExistingLogin | null> {
-    const { logins } = await this.api.listLogins(page.hostname)
-    const entry = logins.find((candidate) => candidate.username === username)
+    const entry = await this.uniqueLoginForHost(page.hostname, username.trim())
     return entry
       ? {
           loginId: loginId(entry.username, entry.site),
