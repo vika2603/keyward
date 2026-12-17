@@ -123,7 +123,14 @@ export function buttonPoints(group: Element): number {
   const pointsOf = (list: HTMLElement[], points: number) =>
     list.reduce((sum, button) => sum + signUpPoints(labelOf(button), points), 0)
   if (!submits.length) return pointsOf(others, SUBMIT_POINTS)
-  const submitScore = pointsOf(submits, SUBMIT_POINTS)
+  // A mode switch can omit type and look like a second submit. If the actions
+  // cancel each other, prefer the one explicitly marked as the submit control.
+  const submitScore =
+    pointsOf(submits, SUBMIT_POINTS) ||
+    pointsOf(
+      submits.filter((button) => button.hasAttribute("type")),
+      SUBMIT_POINTS,
+    )
   // When the submit button already names sign-up or sign-in, outbound links only add noise
   // (e.g. a "Create a business account" link on a personal sign-up form). Flip outbound links
   // only when the submit button is generic (e.g. "Continue", "Next").
@@ -153,6 +160,46 @@ export function buttonPoints(group: Element): number {
     Math.min(OTHER_BUTTON_POINTS, rawFlippedLinks),
   )
   return -pointsOf(others, OTHER_BUTTON_POINTS) + flippedLinkPoints
+}
+
+/** Only the form's own ID and name count, never its action URL or query parameters. */
+function formNames(form: HTMLFormElement): string[] {
+  return [form.getAttribute("id"), form.getAttribute("name")].map((name) =>
+    (name ?? "").replace(/[-_]/g, "").toLowerCase(),
+  )
+}
+
+const LOGIN_FORM = /^(?:form)?(?:login|signin)(?:form)?$/
+const SIGNUP_FORM =
+  /^(?:form)?(?:signup|register|registration|createaccount)(?:form)?$/
+
+/** Break a tie on a generic step such as "Continue", leaving mixed-mode forms alone. */
+export function namedSignUpForm(group: Element): boolean {
+  if (!(group instanceof HTMLFormElement)) return false
+  const names = formNames(group)
+  return (
+    names.some((name) => SIGNUP_FORM.test(name)) &&
+    !names.some((name) => /login|signin/.test(name))
+  )
+}
+
+/** Some login forms set new-password to disable browser autofill. Require both
+ * the form and its primary action to say login before questioning that mark. */
+export function explicitlySignsIn(form: HTMLFormElement): boolean {
+  const names = formNames(form)
+  if (
+    !names.some((name) => LOGIN_FORM.test(name)) ||
+    names.some((name) =>
+      /signup|register|registration|createaccount/.test(name),
+    )
+  )
+    return false
+  const submits = controlLabels(form, SUBMIT_CONTROLS)
+  return (
+    submits.length === 1 &&
+    /^(?:log ?in|sign ?in|entrar|登录|登入|登錄)$/i.test(submits[0] ?? "") &&
+    !requirementPoints(form)
+  )
 }
 
 /** Points for a sign-up when a group states requirements for a new password. */

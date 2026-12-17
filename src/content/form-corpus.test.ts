@@ -45,15 +45,15 @@ interface Score {
 /** Scores where higher is better, with their floors. */
 const FLOORS = {
   /** Username and email fields on sign-in pages that offer logins. */
-  signInUsernames: 284,
+  signInUsernames: 287,
   /** Sign-in passwords whose login fill reaches the annotated username of the same form. */
-  pairedUsernames: 262,
+  pairedUsernames: 265,
   /** Unlabelled password fields on sign-up pages that read as new. */
-  signUpPasswords: 158,
+  signUpPasswords: 160,
   /** Fields labelled as a new password that read as new. */
   newPasswords: 81,
   /** Fields labelled as a current password that offer logins. */
-  currentPasswords: 56,
+  currentPasswords: 57,
   /** Fields labelled as a one-time code that read as code fields. */
   codes: 7,
   /** Annotated submit controls on sign-in and sign-up pages that a click reports. */
@@ -62,11 +62,11 @@ const FLOORS = {
 /** Scores of false detection, where lower is better, with their ceilings. */
 const CEILINGS = {
   /** Typed fields of other data, or without a label, taken for a login, new password or code field. */
-  otherFields: 52,
+  otherFields: 50,
   /** Pages without a login, password or code field that still get the field icon. */
   pagesWithoutLogins: 2,
   /** Current passwords taken for new ones, which a suggested password would overwrite. */
-  currentAsNew: 1,
+  currentAsNew: 0,
 }
 
 type Scores = Record<keyof typeof FLOORS | keyof typeof CEILINGS, Score>

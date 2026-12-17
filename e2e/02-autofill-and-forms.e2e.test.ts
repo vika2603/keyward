@@ -75,6 +75,40 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await extension.seedBitwarden({ server: bitwarden })
   }
 
+  it("pairs the login around a domain field and offers generation only in the registration form", async () => {
+    await seedAutofillVault()
+    const page = await extension.context.newPage()
+    await page.route(`${site.origin}/accounts`, (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: `<form><input name="username"><input name="domain" value="team">
+          <input type="password" id="secret"><button>Sign in</button></form>
+          <form id="create-account"><input type="email"><input type="password" id="other">
+          <button>Continue</button></form>`,
+      }),
+    )
+    await page.goto(`${site.origin}/accounts`, { waitUntil: "networkidle" })
+    await page.locator("#secret").click()
+    const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
+    const rows = menu.getByRole("menuitem")
+    await clickOverlay(
+      menu,
+      rows.filter({ hasText: "target-alice@example.test" }),
+    )
+    await expect
+      .poll(() => page.locator("#secret").inputValue())
+      .toBe("Targ3t!Strong#Pass99")
+    expect(await page.locator('[name="username"]').inputValue()).toBe(
+      "target-alice@example.test",
+    )
+    expect(await page.locator('[name="domain"]').inputValue()).toBe("team")
+    expect(await page.locator("#other").inputValue()).toBe("")
+    await page.locator("#other").click()
+    await rows
+      .filter({ hasText: "Use a strong password" })
+      .waitFor({ timeout: 5000 })
+  })
+
   it("opens inline menu, filters >=5 logins, and fills username, password, and custom field", async () => {
     await seedAutofillVault()
     const page = await extension.context.newPage()

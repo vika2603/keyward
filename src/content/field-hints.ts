@@ -268,6 +268,19 @@ export function namesLoginIdentifier(input: HTMLInputElement): boolean {
   return LOGIN_IDENTIFIER_HINT.test(hintWords(input))
 }
 
+/**
+ * Keep a plausible account or phone field beside the password. Farther up the form,
+ * require an explicit identifier hint before displacing a closer field. A bare email
+ * type could just be a contact address.
+ */
+export function preferredUsername(
+  field: HTMLInputElement,
+  closest: boolean,
+): boolean {
+  if (closest && (looksLikeUsername(field) || field.type === "tel")) return true
+  return marksUsername(field) || LOGIN_IDENTIFIER_HINT.test(hintWords(field))
+}
+
 /** Whether a field that looks like a username does so only as a phone number, which other forms ask for too. */
 export function suggestsOnlyPhone(input: HTMLInputElement): boolean {
   if (marksUsername(input) || input.type === "email") return false

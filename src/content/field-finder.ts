@@ -18,6 +18,7 @@ import {
   namesCurrentPassword,
   namesLoginIdentifier,
   namesNewPassword,
+  preferredUsername,
   suggestsOnlyPhone,
 } from "./field-hints"
 import {
@@ -25,6 +26,8 @@ import {
   buttonGroupOf,
   buttonPoints,
   controlLabels,
+  explicitlySignsIn,
+  namedSignUpForm,
   pagePoints,
   requirementPoints,
   SIGN_IN_LABEL,
@@ -323,22 +326,33 @@ export class FieldIndex {
   }
 
   /**
-   * The text field closest before a password field in the same form, which holds the username.
-   * Fields for a person's name are passed over, as forms that sign in with a member number may
-   * ask for a last name between it and the password.
+   * Prefer an identifiable username to a nearer generic text field (e.g. a domain).
+   * Only look farther within a form, and never past another password for a better match.
    */
   usernameFor(password: HTMLInputElement): HTMLInputElement | null {
-    const inputs = this.inputs(this.scope(password))
+    const scope = this.scope(password)
+    const inputs = this.inputs(scope)
+    let nearest: HTMLInputElement | null = null
     for (let index = inputs.indexOf(password) - 1; index >= 0; index--) {
       const input = inputs[index]
       if (!input) continue
       const forced = forcedFieldKind(input, this.fixes)
       if (forced === "username") return input
-      if (forced !== null) continue
-      if (isTextField(input) && !NAME_PART_HINT.test(hintWords(input)))
+      if (nearest && this.isEffectivePassword(input)) break
+      if (
+        forced !== null ||
+        !isTextField(input) ||
+        NAME_PART_HINT.test(hintWords(input))
+      )
+        continue
+      if (
+        scope === password.ownerDocument ||
+        preferredUsername(input, nearest === null)
+      )
         return input
+      nearest ??= input
     }
-    return null
+    return nearest
   }
 
   /**
@@ -360,7 +374,8 @@ export class FieldIndex {
   /**
    * Whether a password field takes a new password: site rules, the page or the field's name say so,
    * or its form has more password fields. A page's `new-password` mark is overruled by a
-   * forgot-password link around the field. Three fields are the current password, a new one and its
+   * forgot-password link or a single-password form with explicit login signals.
+   * Three fields are the current password, a new one and its
    * confirmation. Two are either a new password and its confirmation, as on sign-up, or the current
    * password and a new one; the first field counts as new only when the second asks to confirm it
    * or a username comes before it. Taking a current password for a new one would let a suggested
@@ -374,8 +389,7 @@ export class FieldIndex {
 
     if (hasAutocomplete(input, "current-password"))
       return this.signUpPoints(input) > CLEAR_SIGN_UP_POINTS
-    if (marksNewPassword(input))
-      return namesNewPassword(input) || !nearForgotPassword(input)
+    if (marksNewPassword(input)) return this.markedPasswordIsNew(input)
     if (namesCurrentPassword(input)) return false
     if (namesNewPassword(input)) return true
     const passwords = this.inputs(this.scope(input)).filter((field) =>
@@ -391,6 +405,18 @@ export class FieldIndex {
     return namesConfirmation(second) || this.usernameFor(input) !== null
   }
 
+  private markedPasswordIsNew(input: HTMLInputElement): boolean {
+    if (namesNewPassword(input)) return true
+    if (nearForgotPassword(input)) return false
+    const form = formOf(input)
+    if (!form || namesConfirmation(input) || !explicitlySignsIn(form))
+      return true
+    const passwords = this.inputs(form).filter((field) =>
+      this.isEffectivePassword(field),
+    )
+    return passwords.length !== 1 || !this.usernameFor(input)
+  }
+
   /**
    * How strongly the form of a password field looks like a sign-up: the points of `form-kind`,
    * with one for each typed field beyond a sign-in form's; above zero for a sign-up. A
@@ -404,12 +430,15 @@ export class FieldIndex {
     const typedFields = this.inputs(group).filter((field) =>
       TYPED_TYPES.has(field.type),
     ).length
-    return (
+    const buttons = buttonPoints(group)
+    const score =
       page +
-      buttonPoints(group) +
+      buttons +
       requirementPoints(group) +
       Math.max(0, typedFields - MAX_FIELDS_BESIDE_USERNAME)
-    )
+    if (score === 0 && buttons === 0 && page === 0 && namedSignUpForm(group))
+      return 1
+    return score
   }
 
   loginFields(root: Document): HTMLInputElement[] {

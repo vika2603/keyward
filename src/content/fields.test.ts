@@ -139,6 +139,43 @@ describe("a sign-in form", () => {
     expect(fillTargets(field("password")).username).toBe(field("email"))
   })
 
+  it("uses the login identifier before an extra text field for both filling and saving", () => {
+    document.body.innerHTML = `
+      <form>
+        <input name="username">
+        <input name="domain">
+        <input type="password" name="password">
+      </form>`
+    expect(names(scan().login)).toEqual(new Set(["username", "password"]))
+    expect(fillTargets(field("password")).username).toBe(field("username"))
+    type("username", "member")
+    type("domain", "team")
+    type("password", "example-only")
+    expect(credentialsAround(field("password"))?.username).toBe("member")
+  })
+
+  it("does not look past another password or outside the form for a better identifier", () => {
+    document.body.innerHTML = `
+      <form>
+        <input name="email">
+        <input type="password" name="first" autocomplete="current-password">
+        <input name="member">
+        <input type="password" name="second" autocomplete="current-password">
+      </form>
+      <input name="emailAddress"><input name="local"><input name="plain" type="password">`
+    expect(fillTargets(field("second")).username).toBe(field("member"))
+    expect(fillTargets(field("plain")).username).toBe(field("local"))
+  })
+
+  it("keeps the closest of two login identifiers", () => {
+    document.body.innerHTML = `<form><input type="email" name="contact"><input name="userId">
+      <input type="password" name="password"></form>`
+    expect(fillTargets(field("password")).username).toBe(field("userId"))
+    document.body.innerHTML = `<form><input name="email"><input name="phone">
+      <input type="password" name="password"></form>`
+    expect(fillTargets(field("password")).username).toBe(field("phone"))
+  })
+
   it("takes the page's mark for a username over the field's type and names, and passes over decoys", () => {
     document.body.innerHTML = `
       <form>
@@ -150,6 +187,30 @@ describe("a sign-in form", () => {
     expect(names(scan().login)).toEqual(new Set(["userID", "password"]))
     expect(scan().newPassword).toEqual([])
     expect(fillTargets(field("password")).username).toBe(field("userID"))
+  })
+
+  it("recognizes a login form that suppresses autofill only with corroborating signals", () => {
+    document.body.innerHTML = `
+      <form name="formLogin"><input name="account">
+        <input type="password" name="secret" autocomplete="new-password">
+        <button type="submit">Entrar</button></form>
+      <form id="login-form"><input name="account">
+        <input type="password" name="newSecret" autocomplete="new-password">
+        <button>Log in</button></form>
+      <form name="login"><input name="account">
+        <input type="password" name="step" autocomplete="new-password">
+        <button>Continue</button></form>
+      <form><input name="account">
+        <input type="password" name="marked" autocomplete="new-password">
+        <button>Sign in</button></form>
+      <form id="sign-in"><input name="account">
+        <input type="password" name="pair" autocomplete="new-password">
+        <input type="password" name="repeat" autocomplete="new-password">
+        <button>Sign in</button></form>`
+    expect(names(scan().newPassword)).toEqual(
+      new Set(["newSecret", "step", "marked", "pair", "repeat"]),
+    )
+    expect(fillTargets(field("secret")).username).toBe(field("account"))
   })
 
   it("keeps a password marked new-password as the login's when a forgot-password link is near", () => {
@@ -297,6 +358,25 @@ describe("a sign-up form", () => {
           <button type="button">Sign in</button>
         </form>`),
     ).toEqual(new Set(["password"]))
+  })
+
+  it("uses an explicit submit action when another button offers the opposite flow", () => {
+    document.body.innerHTML = `
+      <form><button>Sign in</button><input type="password" name="secretA"><button type="submit">Register</button></form>
+      <form><button>Register</button><input type="password" name="secretB"><button type="submit">Sign in</button></form>`
+    expect(names(scan().newPassword)).toEqual(new Set(["secretA"]))
+    expect(names(scan().login)).toEqual(new Set(["secretB"]))
+  })
+
+  it("uses an unambiguous registration form name for a generic step, without overriding a login", () => {
+    document.body.innerHTML = `
+      <form id="create-account"><input type="password" name="p1"><button>Continue</button></form>
+      <form name="signUpForm"><input type="password" name="p2"><button>Next</button></form>
+      <form id="signup"><input type="password" name="p3"><button>Log in</button></form>
+      <form id="signInSignUp"><input type="password" name="p4"><button>Next</button></form>
+      <form id="registration"><input type="password" name="p5" autocomplete="current-password"><button>Next</button></form>`
+    expect(names(scan().newPassword)).toEqual(new Set(["p1", "p2"]))
+    expect(names(scan().login)).toEqual(new Set(["p3", "p4", "p5"]))
   })
 
   it("judges a lone password field with no buttons by the page's headings and address", () => {
