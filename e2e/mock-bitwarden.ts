@@ -34,9 +34,14 @@ export interface MockBitwardenState {
 /**
  * How the server fails a request: `500` answers with a server error, `reset` drops the connection
  * without an answer, `hang` never answers until the test resets or closes the server, and `delay`
- * handles the request as usual after `delayMs`.
+ * handles the request as usual after `delayMs`. `hangAfterCreate` stores a cipher but holds the reply.
  */
-export type MockFailureKind = "500" | "reset" | "hang" | "delay"
+export type MockFailureKind =
+  | "500"
+  | "reset"
+  | "hang"
+  | "delay"
+  | "hangAfterCreate"
 
 /** A request the server fails instead of handling it, or handles late. */
 export interface MockFailure {
@@ -416,7 +421,8 @@ export async function startMockBitwarden(options?: {
     const failure = takeFailure(method, pathname)
     if (failure?.kind === "delay")
       await new Promise((resolve) => setTimeout(resolve, failure.delayMs ?? 0))
-    else if (failure) return fail(request, response, failure.kind)
+    else if (failure && failure.kind !== "hangAfterCreate")
+      return fail(request, response, failure.kind)
 
     if (pathname === "/" && method === "GET") {
       response.writeHead(200, { "Content-Type": "text/html" })
@@ -579,6 +585,8 @@ export async function startMockBitwarden(options?: {
       const created = toPascalCipher(id, cipherBody)
       state.ciphers.push(created)
       touchRevision()
+      if (failure?.kind === "hangAfterCreate")
+        return fail(request, response, "hang")
       return sendJson(response, 200, created)
     }
 
