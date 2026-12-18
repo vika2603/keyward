@@ -114,7 +114,9 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     await popup.getByText("Café Portal").click()
     await path.waitFor()
     await shot("login")
-    await back.click()
+    await path.click()
+    await popup.getByRole("button", { name: "Clear filters" }).click()
+    await popup.getByText("Incident Runbook").waitFor()
     await popup.getByRole("button", { name: "Folders", exact: true }).click()
     await popup.getByRole("menuitemradio", { name: "Work/Infra" }).click()
     const search = popup.getByPlaceholder("Search")
@@ -222,6 +224,14 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
         path: `${process.env.KEYWARD_UI_SHOTS_DIR}/detail-organization.png`,
         animations: "disabled",
       })
+    for (const name of ["Operations/Recovery", "Acme Studio", folder]) {
+      await popup.getByRole("button", { name, exact: true }).click()
+      await popup.getByRole("button", { name: "Clear filters" }).waitFor()
+      await popup.getByRole("button", { name, exact: true }).waitFor()
+      expect(await popup.getByPlaceholder("Search").inputValue()).toBe("")
+      await popup.getByText("Server recovery", { exact: true }).click()
+      await popup.getByText("Last edited", { exact: true }).waitFor()
+    }
     await popup.keyboard.press("Escape")
     await popup.getByRole("button", { name: "Add item" }).click()
     await popup.locator("#add-site").fill("portal.example.test")

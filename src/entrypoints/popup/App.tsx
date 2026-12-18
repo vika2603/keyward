@@ -18,6 +18,7 @@ import { CodeSetupView } from "./code-setup-view"
 import { ConnectView } from "./connect-view"
 import { CredentialsEditView } from "./credentials-edit-view"
 import { DetailView } from "./detail/detail-view"
+import { BrowseLocationContext } from "./detail/item-detail"
 import { NoteView } from "./detail/note-view"
 import { PasswordHistoryView } from "./detail/password-history-view"
 import { EditView } from "./edit-view"
@@ -30,6 +31,7 @@ import { BackActionContext, BackHeader, openConnectPage } from "./header"
 import { HistoryView } from "./history-view"
 import { HttpAuthView } from "./http-auth-view"
 import { loadReopenableCache, showsLockedVault } from "./locked-vault"
+import { type GroupFilter, scopedFilters } from "./main/group-filter"
 import { OpenPasswordsContext } from "./main/list-menu"
 import { type ListPlace, newListPlace } from "./main/list-place"
 import { MainView } from "./main/main-view"
@@ -81,7 +83,9 @@ function parentViewOf(view: View): View | null {
     case "passkey":
       return null
     case "detail":
-      return { name: view.fromCheckup ? "security" : "main" }
+      return view.fromCheckup
+        ? { name: "security", position: view.fromCheckup }
+        : { name: "main" }
     case "add":
     case "note":
     case "generator":
@@ -301,8 +305,9 @@ function CurrentView({
       return (
         <SecurityView
           onBack={back}
-          onOpenLogin={(vault, login) =>
-            onNavigate({ name: "detail", vault, login, fromCheckup: true })
+          position={view.position}
+          onOpenLogin={(vault, login, fromCheckup) =>
+            onNavigate({ name: "detail", vault, login, fromCheckup })
           }
         />
       )
@@ -371,6 +376,19 @@ export function App() {
   const [query, setQuery] = useState("")
   /** Where the main list was left, kept the same way. */
   const listPlace = useRef(newListPlace())
+  const browseLocation = (filter: Partial<GroupFilter>) => {
+    if (view?.name !== "detail" && view?.name !== "note") return
+    const place = listPlace.current
+    place.tab = "bitwarden"
+    place.itemFilter = "all"
+    place.groupFilters = scopedFilters(view.vault.id, filter)
+    place.scrollTop = 0
+    place.openedItem = null
+    delete place.openedBranch
+    delete place.beforeSearch
+    setQuery("")
+    setView({ name: "main" })
+  }
   const preview = useRef<GeneratorPreview | null>(null)
   useEffect(() => {
     if (view?.name === "main") preview.current = null
@@ -513,15 +531,26 @@ export function App() {
           {view && (
             <PreviewContext value={preview}>
               <BackActionContext value={backAction}>
-                <CurrentView
-                  view={view}
-                  onNavigate={setView}
-                  density={density}
-                  query={query}
-                  onQuery={setQuery}
-                  onOpenPasswords={openPasswords}
-                  listPlace={listPlace.current}
-                />
+                <BrowseLocationContext
+                  value={
+                    (view.name === "detail" || view.name === "note") &&
+                    !view.trashed &&
+                    !view.archived &&
+                    view.vault.kind === "bitwarden"
+                      ? browseLocation
+                      : null
+                  }
+                >
+                  <CurrentView
+                    view={view}
+                    onNavigate={setView}
+                    density={density}
+                    query={query}
+                    onQuery={setQuery}
+                    onOpenPasswords={openPasswords}
+                    listPlace={listPlace.current}
+                  />
+                </BrowseLocationContext>
               </BackActionContext>
             </PreviewContext>
           )}

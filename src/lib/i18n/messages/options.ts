@@ -58,16 +58,14 @@ export const en = {
   "options.fill.menuTrigger.click": "On icon click",
   "options.fill.menuTrigger.focus": "On field focus",
   "options.fill.menuTrigger.off": "Off",
-  "options.fill.crossSiteFrames.name": "Show in frames from other sites",
+  "options.fill.crossSiteFrames.name": "Show in embedded sites",
   "options.fill.crossSiteFrames.description":
     "Logins match the embedded site’s address.",
   "options.fill.contextMenu.name": "Show Keyward in the right-click menu",
-  "options.fill.takeOverPasskeys.name": "Offer passkeys in the menu",
-  "options.fill.takeOverPasskeys.description":
-    "Replaces Chrome’s passkey suggestions.",
-  "options.fill.httpAuth.name": "Sign in through the browser's dialog",
-  "options.fill.httpAuth.description":
-    "Keyward handles sign-in prompts such as router logins.",
+  "options.fill.takeOverPasskeys.name":
+    "Use Keyward for passkeys instead of Chrome",
+  "options.fill.httpAuth.name":
+    "Fill browser sign-in dialogs, including router logins",
   "options.fill.autofill.title": "Autofill",
   "options.fill.autoSubmit.name": "Submit after filling",
   "options.fill.autoSubmit.description":
@@ -75,9 +73,8 @@ export const en = {
   "options.fill.save.title": "Saving",
   "options.fill.askSave.name": "Ask to save new logins",
   "options.fill.askUpdate.name": "Ask to update changed passwords",
-  "options.fill.takeOverSaving.name": "Take over the browser's password saving",
-  "options.fill.takeOverSaving.description":
-    "Turn off the browser's own offer to save passwords, so only Keyward asks.",
+  "options.fill.takeOverSaving.name":
+    "Turn off the browser’s save password prompt",
   "options.fill.takeOverSaving.otherExtension":
     "iCloud Passwords or another extension controls this setting.",
   "options.fill.takeOverSaving.policy":
@@ -512,23 +509,18 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.fill.menuTrigger.click": "点击图标时",
   "options.fill.menuTrigger.focus": "输入框获得焦点时",
   "options.fill.menuTrigger.off": "不显示",
-  "options.fill.crossSiteFrames.name": "在其他网站的框架中显示",
+  "options.fill.crossSiteFrames.name": "在跨站嵌入的页面中显示",
   "options.fill.crossSiteFrames.description": "按嵌入页面的网址匹配登录。",
   "options.fill.contextMenu.name": "在右键菜单中显示 Keyward",
-  "options.fill.takeOverPasskeys.name": "在菜单里提供通行密钥",
-  "options.fill.takeOverPasskeys.description": "替代 Chrome 的通行密钥建议。",
-  "options.fill.httpAuth.name": "接管浏览器的登录对话框",
-  "options.fill.httpAuth.description":
-    "由 Keyward 处理路由器等设备的登录提示。",
+  "options.fill.takeOverPasskeys.name": "用 Keyward 替代 Chrome 的通行密钥建议",
+  "options.fill.httpAuth.name": "填充路由器等设备的浏览器登录框",
   "options.fill.autofill.title": "自动填充",
   "options.fill.autoSubmit.name": "填充后自动提交",
   "options.fill.autoSubmit.description": "仅适用于有提交按钮的登录表单。",
   "options.fill.save.title": "保存",
   "options.fill.askSave.name": "询问保存新登录",
   "options.fill.askUpdate.name": "询问更新已变更的密码",
-  "options.fill.takeOverSaving.name": "接管浏览器的密码保存",
-  "options.fill.takeOverSaving.description":
-    "关闭浏览器自带的「提示保存密码」，只由 Keyward 询问。",
+  "options.fill.takeOverSaving.name": "关闭浏览器自带的保存密码提示",
   "options.fill.takeOverSaving.otherExtension":
     "iCloud Passwords 或其他插件正在控制这项设置。",
   "options.fill.takeOverSaving.policy": "这个浏览器不允许插件修改这项设置。",
@@ -651,8 +643,8 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.sites.chip.noSave": "不询问保存",
   "options.sites.chip.askUpdate": "询问更新",
   "options.sites.chip.noUpdate": "不询问更新",
-  "options.sites.chip.crossSiteFrames": "在其他网站的框架中显示",
-  "options.sites.chip.noCrossSiteFrames": "不在其他网站的框架中显示",
+  "options.sites.chip.crossSiteFrames": "在跨站嵌入的页面中显示",
+  "options.sites.chip.noCrossSiteFrames": "不在跨站嵌入的页面中显示",
   "options.sites.chip.httpAuth": "接管浏览器登录对话框",
   "options.sites.chip.noHttpAuth": "不接管浏览器登录对话框",
   "options.sites.chip.generator": "生成 {summary}",

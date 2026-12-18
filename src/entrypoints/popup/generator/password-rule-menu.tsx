@@ -1,6 +1,5 @@
 import {
   ChevronDownIcon,
-  EllipsisIcon,
   GlobeIcon,
   RotateCcwIcon,
   SettingsIcon,
@@ -36,9 +35,8 @@ export function PasswordRuleMenu({
   host: string
   profile: Profile
 }) {
-  const { source, dirty, builtIn } = profile
+  const { source, dirty } = profile
   const label = t("popup.generator.siteMenu", { host })
-  const named = dirty || !!source || builtIn
   const direct = source?.site === host && !source.rule
   return (
     <DropdownMenu>
@@ -47,27 +45,21 @@ export function PasswordRuleMenu({
         render={
           <Button
             variant={dirty ? "default" : "ghost"}
-            size={named ? "sm" : "icon-sm"}
+            size="sm"
             className={
-              named
-                ? "max-w-36 gap-1"
-                : "text-muted-foreground hover:text-foreground"
+              dirty
+                ? "max-w-32 gap-1"
+                : "min-w-0 max-w-[35%] gap-1 px-1.5 text-muted-foreground hover:text-foreground"
             }
           />
         }
         aria-label={dirty ? t("popup.generator.saveRules") : label}
         title={label}
       >
-        {named ? (
-          <>
-            <span className="truncate">
-              {dirty ? t("popup.generator.saveRules") : host}
-            </span>
-            <ChevronDownIcon className="size-3.5" />
-          </>
-        ) : (
-          <EllipsisIcon />
-        )}
+        <span className="truncate">
+          {dirty ? t("popup.generator.saveRules") : host}
+        </span>
+        <ChevronDownIcon className="size-3.5" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto min-w-56 max-w-72">
         <DropdownMenuGroup>

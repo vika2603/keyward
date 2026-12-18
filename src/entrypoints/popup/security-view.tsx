@@ -4,7 +4,7 @@ import {
   ExternalLinkIcon,
   ShieldAlertIcon,
 } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { type CrossVaultConflict, callBackground } from "@/background/api"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
 import { BusyButton } from "@/components/keyward/busy-button"
@@ -18,21 +18,30 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useAction } from "@/hooks/use-action"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { t } from "@/lib/i18n"
-import type { SecurityAuditFinding } from "@/lib/providers/bitwarden/bitwarden-provider"
+import type {
+  SecurityAuditFinding,
+  SecurityAuditReport,
+} from "@/lib/providers/bitwarden/bitwarden-provider"
 import type { LoginSummary, VaultInfo } from "@/lib/providers/types"
 import { cn } from "@/lib/utils"
 import { BackHeader } from "./header"
 import { closeIfPopup } from "./pop-out"
 import { RetryLoad } from "./retry-load"
 import { useDraftLock } from "./use-draft-lock"
+import type { CheckupFilter, CheckupPosition } from "./views"
+
+const findingKey = (vault: VaultInfo, login: LoginSummary, conflict = false) =>
+  JSON.stringify([vault.id, login.id, conflict])
 
 function FindingRow({
   finding,
-  badge,
+  reasons,
+  showVault,
   onOpen,
 }: {
   finding: SecurityAuditFinding
-  badge?: string
+  reasons: string
+  showVault: boolean
   onOpen: (vault: VaultInfo, login: LoginSummary) => void
 }) {
   const { busy: checking, run } = useAction()
@@ -53,11 +62,12 @@ function FindingRow({
     })
 
   return (
-    <div className="flex items-center gap-2 py-2">
+    <div className="-mx-2 flex items-center gap-2 rounded-lg px-2 py-2.5 hover:bg-accent focus-within:bg-accent">
       <button
         type="button"
+        data-finding={findingKey(finding.vault, finding.login)}
         onClick={() => onOpen(finding.vault, finding.login)}
-        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left outline-none hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <SiteIcon
           host={finding.login.host}
@@ -66,11 +76,24 @@ function FindingRow({
         />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-sm font-medium">
-            {finding.login.title || finding.login.username}
+            {finding.login.title ||
+              finding.login.username ||
+              finding.login.host}
           </span>
-          <span className="truncate text-xs text-muted-foreground">
-            {finding.login.username || finding.login.host}
-            {badge ? ` · ${badge}` : ""}
+          <span
+            className="truncate text-xs text-muted-foreground"
+            title={showVault ? vaultLabel(finding.vault) : undefined}
+          >
+            {[
+              (finding.login.title && finding.login.username) ||
+                finding.login.host,
+              showVault && vaultLabel(finding.vault),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+          <span className="text-xs font-medium text-brand-ink">
+            {reasons}
             {breachCount !== null &&
               ` · ${
                 breachCount > 0
@@ -84,7 +107,7 @@ function FindingRow({
         <BusyButton
           type="button"
           variant="ghost"
-          size="icon-xs"
+          size="icon-sm"
           busy={checking}
           icon={<ShieldAlertIcon />}
           aria-label={t("popup.security.checkBreach")}
@@ -95,7 +118,7 @@ function FindingRow({
           <Button
             type="button"
             variant="ghost"
-            size="icon-xs"
+            size="icon-sm"
             aria-label={t("popup.security.changePassword")}
             title={t("popup.security.changePassword")}
             onClick={() => {
@@ -112,33 +135,32 @@ function FindingRow({
   )
 }
 
-function AuditSection({
-  title,
-  findings,
-  badgeOf,
-  onOpen,
-}: {
-  title: string
-  findings: readonly SecurityAuditFinding[]
-  badgeOf?: (finding: SecurityAuditFinding) => string
-  onOpen: (vault: VaultInfo, login: LoginSummary) => void
-}) {
-  if (!findings.length) return null
-  return (
-    <section className="border-t pt-3">
-      <h2 className="mb-1 text-sm font-semibold">
-        {title} ({findings.length})
-      </h2>
-      {findings.map((finding) => (
-        <FindingRow
-          key={`${finding.vault.id}:${finding.login.id}`}
-          finding={finding}
-          badge={badgeOf?.(finding)}
-          onOpen={onOpen}
-        />
-      ))}
-    </section>
-  )
+const ISSUE_TYPES = ["weak", "reused", "insecureHttp"] as const
+
+// Combine findings by vault and item, never by username or domain. Cross-vault
+// comparisons stay separate because their actions affect more than one item.
+function auditRows(report: SecurityAuditReport) {
+  const rows = new Map<
+    string,
+    { finding: SecurityAuditFinding; reasons: Map<CheckupFilter, string> }
+  >()
+  for (const kind of ISSUE_TYPES) {
+    for (const finding of report[kind]) {
+      const id = findingKey(finding.vault, finding.login)
+      const row = rows.get(id) ?? {
+        finding,
+        reasons: new Map<CheckupFilter, string>(),
+      }
+      row.reasons.set(
+        kind,
+        kind === "reused"
+          ? t("popup.security.reusedTimes", { count: finding.reuseCount ?? 2 })
+          : t(`popup.security.${kind}`),
+      )
+      rows.set(id, row)
+    }
+  }
+  return [...rows]
 }
 
 const conflictKeyOf = (conflict: CrossVaultConflict) =>
@@ -247,7 +269,7 @@ function CrossVaultSection({
   }
 
   return (
-    <section className="border-t pt-3">
+    <section>
       <h2
         ref={headingRef}
         tabIndex={-1}
@@ -299,6 +321,7 @@ function CrossVaultSection({
                   <button
                     key={`${entry.vault.id}:${entry.login.id}`}
                     type="button"
+                    data-finding={findingKey(entry.vault, entry.login, true)}
                     onClick={() => onOpen(entry.vault, entry.login)}
                     className="group/row flex items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-xs transition-colors hover:bg-muted/70"
                   >
@@ -363,9 +386,15 @@ function CrossVaultSection({
 export function SecurityView({
   onBack,
   onOpenLogin,
+  position,
 }: {
   onBack: () => void
-  onOpenLogin: (vault: VaultInfo, login: LoginSummary) => void
+  position?: CheckupPosition
+  onOpenLogin: (
+    vault: VaultInfo,
+    login: LoginSummary,
+    position: CheckupPosition,
+  ) => void
 }) {
   const {
     data: report,
@@ -376,14 +405,36 @@ export function SecurityView({
   // The report can combine logins from several accounts. Drop it on any vault lock.
   useDraftLock(null, onBack)
 
-  const conflictCount = report?.conflicts?.length ?? 0
-  const totalIssues = report
-    ? report.weak.length +
-      report.reused.length +
-      report.insecureHttp.length +
-      conflictCount
-    : 0
-
+  const [choice, setChoice] = useState<CheckupFilter>(position?.filter ?? "all")
+  const list = useRef<HTMLDivElement>(null)
+  const restore = useRef(position)
+  const rows = useMemo(() => (report ? auditRows(report) : []), [report])
+  const showVault =
+    new Set(rows.map(([, row]) => row.finding.vault.id)).size > 1
+  const filters = ([...ISSUE_TYPES, "conflicts"] as const).filter(
+    (kind) => report?.[kind]?.length,
+  )
+  const selected = choice !== "all" && report?.[choice]?.length ? choice : "all"
+  useLayoutEffect(() => {
+    if (!report || !restore.current || !list.current) return
+    const { scrollTop, focusKey } = restore.current
+    restore.current = undefined
+    list.current.scrollTop = scrollTop
+    // Don't steal focus from someone who tabbed away while the audit ran.
+    if (focusKey && document.activeElement?.tagName === "H1") {
+      list.current
+        .querySelector<HTMLButtonElement>(
+          `[data-finding="${CSS.escape(focusKey)}"]`,
+        )
+        ?.focus({ preventScroll: true })
+    }
+  }, [report])
+  const open = (vault: VaultInfo, login: LoginSummary, conflict = false) =>
+    onOpenLogin(vault, login, {
+      filter: selected,
+      focusKey: findingKey(vault, login, conflict),
+      scrollTop: list.current?.scrollTop ?? 0,
+    })
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <BackHeader
@@ -391,7 +442,30 @@ export function SecurityView({
         title={t("popup.security.title")}
         onBack={onBack}
       />
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4">
+      {report && filters.length > 1 && (
+        <div className="flex shrink-0 flex-wrap items-center gap-1 px-3 pt-3">
+          {(["all", ...filters] as const).map((kind) => (
+            <button
+              key={kind}
+              type="button"
+              aria-pressed={selected === kind}
+              className="flex h-8 items-center gap-1 rounded-lg px-2 text-[13px] font-medium text-muted-foreground outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+              onClick={() => {
+                setChoice(kind)
+                if (list.current) list.current.scrollTop = 0
+              }}
+            >
+              {kind === "all"
+                ? t("popup.main.all")
+                : t(`popup.security.${kind}`)}
+              {kind !== "all" && (
+                <span className="tabular-nums">{report[kind].length}</span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+      <div ref={list} className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
         {!report && !!error && <RetryLoad onRetry={reload} />}
         {!report && !error && (
           <div role="status" className="flex flex-col gap-2">
@@ -402,40 +476,8 @@ export function SecurityView({
         )}
         {report && (
           <div className={cn("flex flex-col gap-3", FADE_IN)}>
-            <dl className="grid grid-cols-4 gap-1 text-center">
-              {[
-                { label: t("popup.security.weak"), count: report.weak.length },
-                {
-                  label: t("popup.security.reused"),
-                  count: report.reused.length,
-                },
-                {
-                  label: t("popup.security.insecureHttp"),
-                  count: report.insecureHttp.length,
-                },
-                { label: t("popup.security.conflicts"), count: conflictCount },
-              ].map(({ label, count }) => (
-                <div
-                  key={label}
-                  className="flex flex-col-reverse justify-end gap-1"
-                >
-                  <dt className="text-xs text-muted-foreground">{label}</dt>
-                  <dd
-                    className={cn(
-                      "text-2xl font-semibold tabular-nums",
-                      count === 0 && "text-muted-foreground",
-                    )}
-                  >
-                    {count}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-            <p className="text-center text-xs text-muted-foreground">
-              {t("popup.security.hibpHint")}
-            </p>
-            {totalIssues === 0 ? (
-              <div className="flex flex-col items-center gap-2 border-t px-4 py-6 text-center">
+            {filters.length === 0 ? (
+              <div className="flex flex-col items-center gap-2 px-4 py-6 text-center">
                 <CheckCircle2Icon className="size-7 text-emerald-600" />
                 <p className="text-sm font-medium">
                   {t("popup.security.allClear")}
@@ -448,31 +490,35 @@ export function SecurityView({
               </div>
             ) : (
               <>
-                <CrossVaultSection
-                  conflicts={report.conflicts ?? []}
-                  onOpen={onOpenLogin}
-                  onSynced={reload}
-                />
-                <AuditSection
-                  title={t("popup.security.weak")}
-                  findings={report.weak}
-                  onOpen={onOpenLogin}
-                />
-                <AuditSection
-                  title={t("popup.security.reused")}
-                  findings={report.reused}
-                  badgeOf={(finding) =>
-                    t("popup.security.reusedTimes", {
-                      count: finding.reuseCount ?? 2,
-                    })
-                  }
-                  onOpen={onOpenLogin}
-                />
-                <AuditSection
-                  title={t("popup.security.insecureHttp")}
-                  findings={report.insecureHttp}
-                  onOpen={onOpenLogin}
-                />
+                {report.conflicts?.length > 0 && (
+                  <div hidden={selected !== "all" && selected !== "conflicts"}>
+                    <CrossVaultSection
+                      conflicts={report.conflicts}
+                      onOpen={(vault, login) => open(vault, login, true)}
+                      onSynced={reload}
+                    />
+                  </div>
+                )}
+                {rows.length > 0 && (
+                  <div hidden={selected === "conflicts"}>
+                    <p className="pb-2 text-xs text-muted-foreground">
+                      {t("popup.security.hibpHint")}
+                    </p>
+                    {rows.map(([key, { finding, reasons }]) => (
+                      <div
+                        key={key}
+                        hidden={selected !== "all" && !reasons.has(selected)}
+                      >
+                        <FindingRow
+                          finding={finding}
+                          reasons={[...reasons.values()].join(" · ")}
+                          showVault={showVault}
+                          onOpen={open}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
               </>
             )}
           </div>

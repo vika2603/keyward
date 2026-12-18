@@ -55,11 +55,29 @@ describe("E2E 05 — Generator, Strength Meter, History, Forwarded Aliases & Sec
     // Copy password -> records entry into Generator History.
     await popup.getByRole("button", { name: "Copy", exact: true }).click()
 
+    const symbols = popup.getByRole("checkbox", { name: "Symbols" })
+    const symbolSet = popup.getByLabel("Symbol set")
+    const originalSet = await symbolSet.inputValue()
+    await symbols.click()
+    expect(await symbolSet.count()).toBe(0)
+    expect(await popup.getByLabel("Minimum symbols").count()).toBe(0)
+    expect(await generatedValue.textContent()).toMatch(/^[a-zA-Z0-9]+$/)
+    await symbols.click()
+    expect(await symbolSet.inputValue()).toBe(originalSet)
+
     // Switch to Passphrase tab.
     await popup.getByRole("tab", { name: "Passphrase" }).click()
     await popup
       .getByTestId("password-strength-meter")
       .waitFor({ state: "visible", timeout: 5000 })
+
+    const wordCount = popup.getByRole("spinbutton", { name: "Words" })
+    const slider = popup.getByRole("slider", { name: "Words" })
+    const before = Number(await wordCount.inputValue())
+    await slider.press("ArrowRight")
+    await expect.poll(() => wordCount.inputValue()).toBe(String(before + 1))
+    await wordCount.fill("4")
+    await expect.poll(() => slider.getAttribute("aria-valuenow")).toBe("4")
 
     // Switch to Username tab -> Forwarded email alias -> verify 6 providers + API key field.
     await popup.getByRole("tab", { name: "Username" }).click()
@@ -292,6 +310,19 @@ describe("E2E 05 — Generator, Strength Meter, History, Forwarded Aliases & Sec
     // Reprompt-protected items stay excluded from automated audit.
     expect(await popup.getByText("Reprompt Protected").count()).toBe(0)
 
+    expect(await popup.getByText("Legacy Router").count()).toBe(1)
+    const reused = popup.getByRole("button", { name: /^Reused 2$/ })
+    await reused.click()
+    expect(await popup.getByText("Legacy Router").isVisible()).toBe(false)
+    await popup.getByText("Reused App One").click()
+    await popup.getByRole("heading", { name: "Login details" }).waitFor()
+    await popup.keyboard.press("Escape")
+    await reused.waitFor()
+    expect(await reused.getAttribute("aria-pressed")).toBe("true")
+    await expect
+      .poll(() => popup.locator(":focus").textContent())
+      .toContain("Reused App One")
+    await popup.getByRole("button", { name: "All", exact: true }).click()
     await popup.getByText("Legacy Router").first().click()
     await popup.getByRole("heading", { name: "Login details" }).waitFor()
     await popup.keyboard.press("Escape")

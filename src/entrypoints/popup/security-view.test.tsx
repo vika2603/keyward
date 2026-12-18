@@ -133,6 +133,22 @@ afterEach(() => {
 })
 
 describe("security checkup", () => {
+  it("keeps matching item IDs in separate accounts distinct when filtering", async () => {
+    background.weak = [WORK, HOME].map((vault) => ({
+      vault,
+      login: { id: "same", title: "Portal", username: "alex" },
+      changePasswordUrl: null,
+    }))
+    render(<SecurityView onBack={() => {}} onOpenLogin={() => {}} />)
+    fireEvent.click(await screen.findByRole("button", { name: /Weak 2/ }))
+    expect(screen.getAllByRole("button", { name: /Portal/ })).toHaveLength(2)
+    expect(screen.getByRole("button", { name: /Portal.*Work/ })).toBeTruthy()
+    expect(screen.getByRole("button", { name: /Portal.*Home/ })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: /Example Mail/ })).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "All" }))
+    expect(screen.getByRole("button", { name: /Example Mail/ })).toBeTruthy()
+  })
+
   it("names each conflicting login, so two from one vault differ", async () => {
     render(<SecurityView onBack={() => {}} onOpenLogin={() => {}} />)
 

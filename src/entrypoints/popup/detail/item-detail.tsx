@@ -1,5 +1,5 @@
-import { Building2Icon, FolderIcon, LayersIcon, PencilIcon } from "lucide-react"
-import { type ReactNode, useState } from "react"
+import { ChevronRightIcon, PencilIcon } from "lucide-react"
+import { createContext, type ReactNode, useContext, useState } from "react"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
 import { formatDate } from "@/components/keyward/format"
 import { FADE_IN } from "@/components/keyward/loading"
@@ -11,6 +11,7 @@ import type {
 } from "@/lib/providers/types"
 import { cn } from "@/lib/utils"
 import { BackHeader } from "../header"
+import type { GroupFilter } from "../main/group-filter"
 import type { ArchiveInfo, TrashInfo } from "../views"
 import {
   ArchiveActions,
@@ -119,6 +120,32 @@ export function CustomFieldsSection({ fields }: { fields: CustomField[] }) {
   )
 }
 
+/** Only live Bitwarden items offer shortcuts into the active list. */
+export const BrowseLocationContext = createContext<
+  ((filter: Partial<GroupFilter>) => void) | null
+>(null)
+
+function LocationLink({
+  name,
+  filter,
+}: {
+  name: string
+  filter?: Partial<GroupFilter>
+}) {
+  const browse = useContext(BrowseLocationContext)
+  if (!browse || !filter) return <span className="min-w-0">{name}</span>
+  return (
+    <button
+      type="button"
+      onClick={() => browse(filter)}
+      className="-my-1 flex min-h-7 min-w-0 max-w-full items-center gap-1 rounded-md text-right font-medium outline-none hover:text-brand-ink focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <span className="min-w-0">{name}</span>
+      <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
+    </button>
+  )
+}
+
 /** The vault and dates, with rows of the item's kind before and after them. */
 export function ItemInfoSection({
   vault,
@@ -144,37 +171,56 @@ export function ItemInfoSection({
       </InfoRow>
       {location?.folder && (
         <InfoRow label={t("popup.add.folder")}>
-          <FolderIcon className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="min-w-0">{location.folder}</span>
+          <LocationLink
+            name={location.folder}
+            filter={
+              location.folderId ? { folder: location.folderId } : undefined
+            }
+          />
         </InfoRow>
       )}
       {location?.organization && (
         <InfoRow label={t("popup.detail.organization")}>
-          <Building2Icon className="size-3.5 shrink-0 text-muted-foreground" />
-          <span className="min-w-0">{location.organization}</span>
+          <LocationLink
+            name={location.organization}
+            filter={
+              location.organizationId
+                ? { owner: location.organizationId }
+                : undefined
+            }
+          />
         </InfoRow>
       )}
       {location && location.collections.length > 0 && (
         <InfoRow label={t("popup.add.collections")}>
-          <span className="flex min-w-0 flex-col items-end gap-1.5">
+          <span className="flex min-w-0 flex-col items-end gap-3">
             {location.collections.map(({ id, name }) => (
-              <span key={id} className="flex max-w-full items-center gap-1.5">
-                <LayersIcon className="size-3.5 shrink-0 text-muted-foreground" />
-                <span className="min-w-0">{name}</span>
-              </span>
+              <LocationLink
+                key={id}
+                name={name}
+                filter={
+                  location.organizationId
+                    ? { owner: location.organizationId, collection: id }
+                    : undefined
+                }
+              />
             ))}
           </span>
         </InfoRow>
       )}
-      {modified !== undefined && (
-        <InfoRow label={t("popup.detail.modified")}>
-          {formatDate(modified)}
-        </InfoRow>
-      )}
-      {created !== undefined && (
-        <InfoRow label={t("popup.detail.created")}>
-          {formatDate(created)}
-        </InfoRow>
+      {(modified !== undefined || created !== undefined) && (
+        <div className="mt-2 border-t border-border/70 pt-2 text-muted-foreground">
+          {modified !== undefined && (
+            <InfoRow label={t("popup.detail.modified")}>
+              {formatDate(modified)}
+            </InfoRow>
+          )}
+          {created !== undefined && (
+            <InfoRow label={t("popup.detail.created")}>
+              {formatDate(created)}
+            </InfoRow>
+          )}
+        </div>
       )}
       {children}
     </Section>

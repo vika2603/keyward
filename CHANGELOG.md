@@ -1,5 +1,13 @@
 # Keyward changelog
 
+## 1.9.4 · Unreleased
+
+- Open a folder, organization or collection from an active Bitwarden login or secure note. The list switches to the right account and clears the previous search.
+- Keep missing parent names in folder and collection menus and leave room for the last part of a long path.
+- Group weak, reused and HTTP warnings by login in Security checkup. Filter the list by issue and return to the same place after inspecting a login. Cross-vault comparisons remain separate.
+- Show the current host in the generator’s site rules menu. Hide unused digit and symbol settings, and adjust passphrase word count with a slider or the keyboard.
+- Simplify Fill and save settings and give in-page menu sections consistent spacing, including locked and unavailable vaults.
+
 ## 1.9.3 · Unreleased
 
 - Keep unsaved password options when visiting history or opening a separate window on the same site. Revealed history entries wrap so the entire value is readable.

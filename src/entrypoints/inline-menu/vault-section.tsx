@@ -112,7 +112,10 @@ export function VaultSection({
 }) {
   if (waitsForUser(vault)) {
     return (
-      <fieldset aria-label={vaultLabel(vault)} className="min-w-0">
+      <fieldset
+        aria-label={vaultLabel(vault)}
+        className={cn("min-w-0", menuSectionDivider)}
+      >
         <ConnectRow vault={vault} disabled={disabled} onClick={onConnect} />
       </fieldset>
     )
@@ -126,7 +129,10 @@ export function VaultSection({
       <fieldset
         aria-labelledby={headingId}
         aria-describedby={vault.error ? errorId : undefined}
-        className="flex min-w-0 items-center gap-1.5 px-2 py-1.5 text-xs font-medium text-muted-foreground"
+        className={cn(
+          "flex min-w-0 items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-muted-foreground",
+          menuSectionDivider,
+        )}
       >
         <VaultHeading vault={vault} id={headingId} className="min-w-0 flex-1" />
         <span id={stateDescribesError ? errorId : undefined} className="py-1.5">

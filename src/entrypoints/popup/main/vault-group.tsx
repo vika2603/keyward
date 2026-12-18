@@ -154,7 +154,6 @@ export function VaultGroup({
       >
         <BrandIcon kind={vault.kind} className="size-3.5" />
         <span className="min-w-0 truncate">{vaultLabel(vault)}</span>
-        <span aria-hidden="true" className="h-px flex-1 bg-border" />
       </CollapsibleTrigger>
       {actions}
       <FoldToggle open={open} htmlFor={toggleId} />

@@ -61,9 +61,9 @@ export function PasswordOptionsForm({
           onValueChange={(length) => onChange({ length })}
         />
       </OptionRow>
-      <OptionRow
-        label={t("popup.generator.include")}
-        groupLabel={t("popup.generator.classesLabel")}
+      <fieldset
+        aria-label={t("popup.generator.classesLabel")}
+        className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 px-2 py-1.5"
       >
         {CLASSES.map(([key, label]) => (
           <CheckboxOption
@@ -73,53 +73,58 @@ export function PasswordOptionsForm({
             label={t(label)}
           />
         ))}
-      </OptionRow>
-      <OptionRow
-        label={t("popup.generator.symbolSet")}
-        htmlFor={`${ids}-symbols`}
-      >
-        <Input
-          id={`${ids}-symbols`}
-          className="min-w-0 flex-1 font-mono"
-          value={options.symbolSet}
-          disabled={!options.symbols}
-          spellCheck={false}
-          onChange={(event) => onChange({ symbolSet: event.target.value })}
-        />
-      </OptionRow>
-      <OptionRow label={t("popup.generator.minimum")}>
-        <div className="flex items-center gap-2">
-          <label htmlFor={`${ids}-minimum-digits`} className="text-sm">
-            {t("popup.generator.digits")}
-          </label>
-          <NumberInput
-            id={`${ids}-minimum-digits`}
-            className="w-12"
-            aria-label={t("popup.generator.minimumDigits")}
-            min={0}
-            max={MINIMUM_COUNT_MAX}
-            value={options.minimumDigits}
-            disabled={!options.digits}
-            onValueChange={(minimumDigits) => onChange({ minimumDigits })}
+      </fieldset>
+      {options.symbols && (
+        <OptionRow
+          label={t("popup.generator.symbolSet")}
+          htmlFor={`${ids}-symbols`}
+        >
+          <Input
+            id={`${ids}-symbols`}
+            className="min-w-0 flex-1 font-mono"
+            value={options.symbolSet}
+            spellCheck={false}
+            onChange={(event) => onChange({ symbolSet: event.target.value })}
           />
-        </div>
-        <div className="flex items-center gap-2">
-          <label htmlFor={`${ids}-minimum-symbols`} className="text-sm">
-            {t("popup.generator.symbols")}
-          </label>
-          <NumberInput
-            id={`${ids}-minimum-symbols`}
-            className="w-12"
-            aria-label={t("popup.generator.minimumSymbols")}
-            min={0}
-            max={MINIMUM_COUNT_MAX}
-            value={options.minimumSymbols}
-            disabled={!options.symbols}
-            onValueChange={(minimumSymbols) => onChange({ minimumSymbols })}
-          />
-        </div>
-      </OptionRow>
-      <OptionRow label={t("popup.generator.options")}>
+        </OptionRow>
+      )}
+      {(options.digits || options.symbols) && (
+        <OptionRow label={t("popup.generator.minimum")}>
+          {options.digits && (
+            <div className="flex flex-auto items-center justify-end gap-1.5 first:justify-start only:justify-start">
+              <label htmlFor={`${ids}-minimum-digits`} className="text-sm">
+                {t("popup.generator.digits")}
+              </label>
+              <NumberInput
+                id={`${ids}-minimum-digits`}
+                className="w-12"
+                aria-label={t("popup.generator.minimumDigits")}
+                min={0}
+                max={MINIMUM_COUNT_MAX}
+                value={options.minimumDigits}
+                onValueChange={(minimumDigits) => onChange({ minimumDigits })}
+              />
+            </div>
+          )}
+          {options.symbols && (
+            <div className="flex flex-auto items-center justify-end gap-1.5 first:justify-start only:justify-start">
+              <label htmlFor={`${ids}-minimum-symbols`} className="text-sm">
+                {t("popup.generator.symbols")}
+              </label>
+              <NumberInput
+                id={`${ids}-minimum-symbols`}
+                className="w-12"
+                aria-label={t("popup.generator.minimumSymbols")}
+                min={0}
+                max={MINIMUM_COUNT_MAX}
+                value={options.minimumSymbols}
+                onValueChange={(minimumSymbols) => onChange({ minimumSymbols })}
+              />
+            </div>
+          )}
+        </OptionRow>
+      )}
+      <div className="px-2 py-1.5">
         <CheckboxOption
           checked={options.avoidAmbiguousCharacters}
           onChange={(avoidAmbiguousCharacters) =>
@@ -127,7 +132,7 @@ export function PasswordOptionsForm({
           }
           label={t("popup.generator.avoidAmbiguous")}
         />
-      </OptionRow>
+      </div>
     </div>
   )
 }

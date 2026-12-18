@@ -124,6 +124,8 @@ export interface PasskeySummary {
 
 /** Display names in the account that owns the item, including the full nested paths. */
 export interface ItemLocation {
+  folderId?: string
+  organizationId?: string
   folder?: string
   organization?: string
   collections: { id: string; name: string }[]

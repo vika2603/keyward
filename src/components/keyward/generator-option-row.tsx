@@ -14,7 +14,6 @@ export function OptionRow({
   label,
   htmlFor,
   labelId,
-  groupLabel,
   hint,
   children,
 }: {
@@ -23,8 +22,6 @@ export function OptionRow({
   htmlFor?: string
   /** The name's ID, for controls that point at it themselves. */
   labelId?: string
-  /** The group's accessible name, when it says more than the name shown. */
-  groupLabel?: string
   hint?: string
   children: ReactNode
 }) {
@@ -42,7 +39,7 @@ export function OptionRow({
     </div>
   )
   return (
-    <div className="grid min-h-13 grid-cols-[--spacing(17)_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5 border-t px-2 py-3 first:border-t-0">
+    <div className="grid min-h-12 grid-cols-[--spacing(17)_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5 px-2 py-2">
       {htmlFor ? (
         <label htmlFor={htmlFor} className={LABEL_CLASS}>
           {label}
@@ -57,11 +54,7 @@ export function OptionRow({
       ) : (
         // Chrome does not lay out a fieldset's content as a flex container of its height, so the
         // fieldset only names the group and the div inside lays it out.
-        <fieldset
-          className="min-w-0"
-          aria-labelledby={groupLabel ? undefined : id}
-          aria-label={groupLabel}
-        >
+        <fieldset className="min-w-0" aria-labelledby={id}>
           {controls}
         </fieldset>
       )}
@@ -82,8 +75,12 @@ export function CheckboxOption({
   label: string
 }) {
   return (
-    <label className="flex cursor-pointer items-center gap-1.5 text-sm whitespace-nowrap">
-      <Checkbox checked={checked} onCheckedChange={() => onChange(!checked)} />
+    <label className="flex min-h-8 cursor-pointer items-center gap-1.5 text-sm whitespace-nowrap hover:text-brand-ink">
+      <Checkbox
+        className="after:inset-x-0"
+        checked={checked}
+        onCheckedChange={() => onChange(!checked)}
+      />
       {label}
     </label>
   )

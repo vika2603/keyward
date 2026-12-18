@@ -209,7 +209,24 @@ describe("E2E 09 — Vault Data Across Accounts, the Popup and the In-Page Menu"
     await search.fill("portal")
     await home.waitFor()
     await work.waitFor()
-    await search.fill("")
+    await work.click()
+    await button("Projects/Infra").click()
+    await button("Clear filters").waitFor()
+    expect(await search.inputValue()).toBe("")
+    await work.waitFor()
+    expect(await home.count()).toBe(0)
+    await button("Projects/Infra").click()
+    await popup
+      .getByRole("menuitemradio", { name: "Projects/Storage" })
+      .waitFor()
+    expect(
+      await popup
+        .getByRole("menuitemradio", { name: "Projects/Storage" })
+        .textContent(),
+    ).toContain("Projects/Storage")
+    await popup.keyboard.press("Escape")
+    await button("Bitwarden account").click()
+    await popup.getByRole("menuitemradio", { name: "All accounts" }).click()
     await parents.first().waitFor()
     await home.waitFor({ state: "hidden" })
     await button("Personal").click()

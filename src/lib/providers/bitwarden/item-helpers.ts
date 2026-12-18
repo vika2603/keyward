@@ -95,7 +95,13 @@ export function itemLocation(
         collections.push({ id: entry.id, name: entry.name })
     }
   }
-  return { folder, organization, collections }
+  return {
+    folder,
+    folderId: folderId ?? undefined,
+    organization,
+    organizationId: organizationId ?? undefined,
+    collections,
+  }
 }
 
 export function summaryOf(item: LoginItem): LoginSummary {

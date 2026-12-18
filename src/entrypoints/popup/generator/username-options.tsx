@@ -70,7 +70,10 @@ export function UsernameOptionsForm({
         </Select>
       </OptionRow>
       {options.type === "word" && (
-        <OptionRow label={t("popup.generator.options")}>
+        <fieldset
+          className="min-w-0 px-2 py-1.5"
+          aria-label={t("popup.generator.options")}
+        >
           <div className="flex flex-wrap gap-x-4 gap-y-1">
             <CheckboxOption
               checked={options.capitalize}
@@ -83,7 +86,7 @@ export function UsernameOptionsForm({
               label={t("popup.generator.includeNumber")}
             />
           </div>
-        </OptionRow>
+        </fieldset>
       )}
       {(plusEmail || options.type === "catchAll") && (
         <OptionRow

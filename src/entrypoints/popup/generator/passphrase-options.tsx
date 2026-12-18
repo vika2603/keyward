@@ -4,6 +4,7 @@ import {
   OptionRow,
 } from "@/components/keyward/generator-option-row"
 import { Input } from "@/components/ui/input"
+import { Slider } from "@/components/ui/slider"
 import { type PassphraseOptions, WORDS_MAX, WORDS_MIN } from "@/lib/generator"
 import { t } from "@/lib/i18n"
 
@@ -17,16 +18,21 @@ export function PassphraseOptionsForm({
 }) {
   return (
     <div>
-      <OptionRow
-        label={t("popup.generator.words")}
-        htmlFor="gen-words"
-        hint={t("popup.generator.wordsHint", {
-          min: WORDS_MIN,
-          max: WORDS_MAX,
-        })}
-      >
+      <OptionRow label={t("popup.generator.words")} labelId="gen-words">
+        <Slider
+          className="min-w-0 flex-1"
+          aria-labelledby="gen-words"
+          min={WORDS_MIN}
+          max={WORDS_MAX}
+          value={[options.words]}
+          onValueChange={(next) =>
+            onChange({
+              words: Array.isArray(next) ? (next[0] ?? options.words) : next,
+            })
+          }
+        />
         <NumberInput
-          id="gen-words"
+          aria-labelledby="gen-words"
           className="w-14"
           min={WORDS_MIN}
           max={WORDS_MAX}
@@ -44,7 +50,10 @@ export function PassphraseOptionsForm({
           onChange={(event) => onChange({ separator: event.target.value })}
         />
       </OptionRow>
-      <OptionRow label={t("popup.generator.options")}>
+      <fieldset
+        className="min-w-0 px-2 py-1.5"
+        aria-label={t("popup.generator.options")}
+      >
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           <CheckboxOption
             checked={options.capitalize}
@@ -57,7 +66,7 @@ export function PassphraseOptionsForm({
             label={t("popup.generator.includeNumber")}
           />
         </div>
-      </OptionRow>
+      </fieldset>
     </div>
   )
 }

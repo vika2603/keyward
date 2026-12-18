@@ -68,8 +68,10 @@ export function MainHeader({
           <LockIcon />
         </Button>
       )}
-      <SettingsButton />
-      <PopOutButton />
+      <div className="ml-2 flex items-center gap-1">
+        <SettingsButton />
+        <PopOutButton />
+      </div>
     </div>
   )
 }

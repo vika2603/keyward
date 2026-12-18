@@ -86,13 +86,15 @@ export function FillPage() {
           />
           <SwitchOption
             name={t("options.fill.takeOverPasskeys.name")}
-            description={t("options.fill.takeOverPasskeys.description")}
             checked={settings.takeOverPasskeys}
             onCheckedChange={(checked) => update({ takeOverPasskeys: checked })}
           />
+        </Card>
+      </Section>
+      <Section title={t("options.fill.autofill.title")}>
+        <Card>
           <SwitchOption
             name={t("options.fill.httpAuth.name")}
-            description={t("options.fill.httpAuth.description")}
             checked={settings.httpAuth}
             onCheckedChange={(checked) => update({ httpAuth: checked })}
           />
@@ -101,10 +103,6 @@ export function FillPage() {
             checked={settings.contextMenu}
             onCheckedChange={(checked) => update({ contextMenu: checked })}
           />
-        </Card>
-      </Section>
-      <Section title={t("options.fill.autofill.title")}>
-        <Card>
           <SwitchOption
             name={t("options.fill.autoSubmit.name")}
             description={t("options.fill.autoSubmit.description")}
@@ -128,17 +126,14 @@ export function FillPage() {
           <SwitchOption
             name={t("options.fill.takeOverSaving.name")}
             description={
-              <>
-                {t("options.fill.takeOverSaving.description")}
-                {settings.takeOverSaving &&
-                  (control === "otherExtension" || control === "policy") && (
-                    <span className="mt-1 block text-destructive">
-                      {control === "otherExtension"
-                        ? t("options.fill.takeOverSaving.otherExtension")
-                        : t("options.fill.takeOverSaving.policy")}
-                    </span>
-                  )}
-              </>
+              settings.takeOverSaving &&
+              (control === "otherExtension" || control === "policy") && (
+                <span className="block text-destructive">
+                  {control === "otherExtension"
+                    ? t("options.fill.takeOverSaving.otherExtension")
+                    : t("options.fill.takeOverSaving.policy")}
+                </span>
+              )
             }
             checked={settings.takeOverSaving}
             onCheckedChange={(checked) => update({ takeOverSaving: checked })}

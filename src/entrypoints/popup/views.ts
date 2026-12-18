@@ -19,18 +19,30 @@ export interface ArchiveInfo {
   archivedAt?: number
 }
 
-/** Remember when a login was opened from the security report. */
+/** Restore the report after inspecting a login, without caching audit results. */
+export type CheckupFilter =
+  | "all"
+  | "weak"
+  | "reused"
+  | "insecureHttp"
+  | "conflicts"
+export type CheckupPosition = {
+  filter: CheckupFilter
+  scrollTop: number
+  focusKey: string
+}
+
 type LoginRoute = {
   vault: VaultInfo
   login: LoginSummary
-  fromCheckup?: boolean
+  fromCheckup?: CheckupPosition
 }
 
 export type View =
   | PopupView
   | { name: "add"; vaultId?: string }
   | { name: "history" }
-  | { name: "security" }
+  | { name: "security"; position?: CheckupPosition }
   | (LoginRoute & {
       name: "detail" | "passwordHistory"
       trashed?: TrashInfo

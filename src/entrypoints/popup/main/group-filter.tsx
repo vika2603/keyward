@@ -45,7 +45,7 @@ const ALL = "all"
  * A narrowing of one account's items to an owner, a folder and a collection, as Bitwarden's own
  * filters do; organizations, folders and collections are each account's own.
  */
-interface GroupFilter {
+export interface GroupFilter {
   /** MY_VAULT or an organization ID. */
   owner: string | null
   /** A folder ID or NO_FOLDER. */
@@ -159,15 +159,28 @@ function FilterTrigger({
       data-filtered={active ? "" : undefined}
     >
       {Icon && <Icon className="size-4 shrink-0" />}
-      <span
-        className={
-          !active && Icon === FolderIcon
-            ? "truncate max-[370px]:sr-only"
-            : "truncate"
-        }
-      >
-        {label}
-      </span>
+      {active &&
+      (Icon === FolderIcon || Icon === LayersIcon) &&
+      label.includes("/") ? (
+        <span className="flex min-w-0">
+          <span className="truncate font-normal">
+            {label.slice(0, label.lastIndexOf("/"))}
+          </span>
+          <span className="max-w-[80%] shrink-0 truncate">
+            {label.slice(label.lastIndexOf("/"))}
+          </span>
+        </span>
+      ) : (
+        <span
+          className={
+            !active && Icon === FolderIcon
+              ? "truncate max-[370px]:sr-only"
+              : "truncate"
+          }
+        >
+          {label}
+        </span>
+      )}
       <ChevronDownIcon className="size-3.5 shrink-0" />
     </DropdownMenuTrigger>
   )
@@ -258,6 +271,18 @@ interface GroupFilters {
 /** The list's account filters, for the buttons and pickers placed with each account. */
 export const GroupFilterContext = createContext<GroupFilters | null>(null)
 
+// Keep missing parents in the name. A shared collection may be visible
+// without access to any of its ancestors.
+function menuPaths(entries: readonly { id: string; name: string }[]) {
+  const names = new Set(entries.map((entry) => entry.name))
+  return nestedFolderChoices(entries).map((entry) => {
+    const parent = entry.name.slice(0, entry.name.lastIndexOf("/"))
+    return entry.depth && names.has(parent)
+      ? { ...entry, displayName: entry.leafName }
+      : { ...entry, depth: 0, displayName: entry.name }
+  })
+}
+
 /** The owner and collection are one choice, so they cannot contradict each other. */
 function VaultMenu({
   vault,
@@ -326,21 +351,24 @@ function VaultMenu({
                 <Building2Icon />
                 <span className="truncate">{org.name}</span>
               </DropdownMenuRadioItem>
-              {byOrganization
-                .get(org.id)
-                ?.sort(byName)
-                .map((collection) => (
-                  <DropdownMenuRadioItem
-                    key={collection.id}
-                    value={`collection:${collection.id}`}
-                    closeOnClick
-                    aria-label={`${org.name}/${collection.name}`}
-                    title={`${org.name}/${collection.name}`}
-                  >
-                    <LayersIcon className="ml-3" />
-                    <span className="truncate">{collection.name}</span>
-                  </DropdownMenuRadioItem>
-                ))}
+              {menuPaths(byOrganization.get(org.id) ?? []).map((collection) => (
+                <DropdownMenuRadioItem
+                  key={collection.id}
+                  value={`collection:${collection.id}`}
+                  closeOnClick
+                  aria-label={`${org.name}/${collection.name}`}
+                  title={`${org.name}/${collection.name}`}
+                >
+                  <LayersIcon
+                    style={{
+                      marginLeft: 12 + Math.min(collection.depth, 6) * 14,
+                    }}
+                  />
+                  <span className="min-w-0 whitespace-normal [overflow-wrap:anywhere]">
+                    {collection.displayName}
+                  </span>
+                </DropdownMenuRadioItem>
+              ))}
             </Fragment>
           ))}
         </DropdownMenuRadioGroup>
@@ -466,7 +494,7 @@ function FolderMenu({ vaultId }: { vaultId: string }) {
               {t("popup.main.filter.allFolders")}
             </DropdownMenuRadioItem>
             {open &&
-              nestedFolderChoices(folders).map((folder) => (
+              menuPaths(folders).map((folder) => (
                 <DropdownMenuRadioItem
                   key={folder.id}
                   value={folder.id}
@@ -475,10 +503,10 @@ function FolderMenu({ vaultId }: { vaultId: string }) {
                   title={folder.name}
                 >
                   <span
-                    className="truncate"
+                    className="min-w-0 whitespace-normal [overflow-wrap:anywhere]"
                     style={{ paddingLeft: Math.min(folder.depth, 6) * 14 }}
                   >
-                    {folder.leafName}
+                    {folder.displayName}
                   </span>
                 </DropdownMenuRadioItem>
               ))}
