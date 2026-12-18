@@ -217,7 +217,7 @@ export function startBackground(): void {
   void watchAutoLock(bitwarden)
   browser.alarms.onAlarm.addListener((alarm) => {
     if (alarm.name === CLEAR_CLIPBOARD_ALARM)
-      void clearClipboard().catch(() => {})
+      void clearClipboard(alarm.scheduledTime).catch(() => {})
   })
 
   browser.commands.onCommand.addListener((command) => {

@@ -1,11 +1,14 @@
 import { clipboardWrite } from "@/lib/clipboard-message"
 import { VaultError } from "@/lib/providers/types"
+import { serialQueue } from "@/lib/serial-queue"
 import { getSettings } from "@/lib/settings"
 
 const OFFSCREEN_PATH = "/offscreen.html"
 export const CLEAR_CLIPBOARD_ALARM = "clearClipboard"
 
-let creating: Promise<void> | null = null
+/** A write and its clear timer belong together, even when several copies arrive at once. */
+const clipboardTurn = serialQueue()
+let lastCopyAt = 0
 
 /** Clipboard writes go through an offscreen document, so they work after the popup has closed. */
 async function ensureOffscreen(): Promise<void> {
@@ -15,17 +18,11 @@ async function ensureOffscreen(): Promise<void> {
     documentUrls: [url],
   })
   if (contexts.length) return
-  creating ??= browser.offscreen
-    .createDocument({
-      url: OFFSCREEN_PATH,
-      reasons: ["CLIPBOARD" as Browser.offscreen.Reason],
-      justification:
-        "Copy logins to the clipboard and clear them after a while",
-    })
-    .finally(() => {
-      creating = null
-    })
-  await creating
+  await browser.offscreen.createDocument({
+    url: OFFSCREEN_PATH,
+    reasons: ["CLIPBOARD" as Browser.offscreen.Reason],
+    justification: "Copy logins to the clipboard and clear them after a while",
+  })
 }
 
 async function write(text: string): Promise<void> {
@@ -38,20 +35,24 @@ async function write(text: string): Promise<void> {
 }
 
 /** Copies text; a secret is overwritten after the time set in the settings. */
-export async function copyText(text: string, secret: boolean): Promise<void> {
-  await write(text)
-  // Text that is not secret replaced whatever secret the clipboard held, so its clear is dropped.
-  if (!secret) {
-    await browser.alarms.clear(CLEAR_CLIPBOARD_ALARM)
-    return
-  }
-  const { clipboardClearSeconds } = await getSettings()
-  if (clipboardClearSeconds === null) return
-  await browser.alarms.create(CLEAR_CLIPBOARD_ALARM, {
-    when: Date.now() + clipboardClearSeconds * 1000,
+export function copyText(text: string, secret: boolean): Promise<void> {
+  return clipboardTurn(async () => {
+    const seconds = secret ? (await getSettings()).clipboardClearSeconds : null
+    await write(text)
+    lastCopyAt = Date.now()
+    if (seconds === null) {
+      await browser.alarms.clear(CLEAR_CLIPBOARD_ALARM)
+      return
+    }
+    await browser.alarms.create(CLEAR_CLIPBOARD_ALARM, {
+      when: lastCopyAt + seconds * 1000,
+    })
   })
 }
 
-export function clearClipboard(): Promise<void> {
-  return write("")
+/** A timer that fired during a later copy belongs to the previous clipboard contents. */
+export function clearClipboard(scheduledTime: number): Promise<void> {
+  return clipboardTurn(async () => {
+    if (scheduledTime > lastCopyAt) await write("")
+  })
 }
