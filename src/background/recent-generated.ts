@@ -1,4 +1,5 @@
 import { storage } from "wxt/utils/storage"
+import type { GeneratorOptions } from "@/lib/generator"
 import { serialQueue } from "@/lib/serial-queue"
 
 /** A generated password stays reusable on the same tab and site for this long. */
@@ -11,6 +12,12 @@ export interface RememberedGenerated {
   password: string
   /** Whether the password has actually been filled into a field on the page. */
   filled: boolean
+  /** The options used for a suggestion that has not been filled yet. */
+  preview?: {
+    options: GeneratorOptions
+    hasSiteRule: boolean
+    fieldRules: string | null
+  }
   at: number
 }
 
@@ -41,6 +48,7 @@ export function rememberGenerated(
   page: URL,
   password: string,
   filled: boolean,
+  preview?: RememberedGenerated["preview"],
 ): Promise<void> {
   return changeGenerated((entries) => {
     const previous = entries[tabId]
@@ -56,6 +64,7 @@ export function rememberGenerated(
         pageKey: pageKeyOf(page),
         password,
         filled: keepFilled,
+        preview,
         at: Date.now(),
       },
     }

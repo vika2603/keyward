@@ -75,7 +75,9 @@ export function SiteLookup({
   onOpenRule: (rule: SiteRule) => void
   onAddSite: (host: string) => void
 }) {
-  const [input, setInput] = useState("")
+  const [input, setInput] = useState(
+    () => new URLSearchParams(location.hash.split("?")[1]).get("host") ?? "",
+  )
   const field = useRef<HTMLInputElement>(null)
   const clear = () => {
     setInput("")

@@ -195,16 +195,17 @@ function largest(...values: (number | null | undefined)[]): number | null {
 }
 
 /**
- * What a password generated for a page's field keeps to: the field's own rules, else Apple's rules
- * for the site, within the field's length limits. Null when none of them sets anything.
+ * Honor the page's own restrictions. Use Apple's list only as a fallback when
+ * neither the user nor the field specifies a rule for this site.
  */
 export function passwordLimitsFor(
   host: string,
   field: FieldRules | null,
+  hasSiteRule = false,
 ): PasswordLimits | null {
   const rules =
     parsePasswordRules(field?.rules ?? "") ??
-    parsePasswordRules(siteRulesFor(host) ?? "")
+    (hasSiteRule ? null : parsePasswordRules(siteRulesFor(host) ?? ""))
   const minLength = largest(rules?.minLength, field?.minLength)
   const maxLength = smallest(rules?.maxLength, field?.maxLength)
   if (!rules && minLength === null && maxLength === null) return null

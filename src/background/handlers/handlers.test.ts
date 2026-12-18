@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
+import { defaultGeneratorOptions } from "@/lib/generator"
 import type { Sender } from "@/lib/messaging"
 import { AppleProvider } from "@/lib/providers/apple/apple-provider"
 import type { AppleState } from "@/lib/providers/apple/helper-session"
@@ -731,6 +732,100 @@ describe("request checks", () => {
     )) as { suggestion: string }
     expect(regen.suggestion).toBeTruthy()
     expect(regen.suggestion).not.toBe(state.suggestion)
+  })
+
+  it("updates a GitHub preview after a rule change, including inside an open menu", async () => {
+    setFrame(TAB, 0, "https://github.com/signup")
+    const content = {
+      kind: "contentScript",
+      tab: { id: TAB },
+      frameId: 0,
+    } as Sender
+    const open = async () =>
+      (await request(
+        "content.openMenu",
+        { kind: "login", newPassword: true },
+        content,
+      )) as { token: string }
+    const read = async (session: { token: string }) =>
+      (
+        (await request("menu.state", session, menuFrame)) as {
+          suggestion: string
+        }
+      ).suggestion
+    const first = await open()
+    expect(await read(first)).toHaveLength(20)
+    const generator = { ...defaultGeneratorOptions, length: 10, symbols: false }
+    await updateSettings({
+      rules: [{ id: "short", name: "Password rule", behavior: { generator } }],
+      sites: [{ site: "github.com", behavior: {}, rules: ["short"] }],
+    })
+    const changed = await read(first)
+    expect(changed).toMatch(/^[A-Za-z0-9]{10}$/)
+    expect(await read(await open())).toBe(changed)
+    setFrame(TAB, 0, "https://id.github.com/signup")
+    const sibling = await read(await open())
+    expect(sibling).toMatch(/^[A-Za-z0-9]{10}$/)
+    expect(sibling).not.toBe(changed)
+    await updateSettings({ sites: [] })
+    expect(await read(await open())).toHaveLength(20)
+  })
+
+  it("honors explicit overrides ahead of bundled defaults but still respects field limits", async () => {
+    setFrame(TAB, 0, "https://mail.163.com/register")
+    await updateSettings({
+      sites: [
+        {
+          site: "163.com",
+          rules: [],
+          behavior: { generator: { ...defaultGeneratorOptions, length: 22 } },
+        },
+      ],
+    })
+    const content = {
+      kind: "contentScript",
+      tab: { id: TAB },
+      frameId: 0,
+    } as Sender
+    const { token } = (await request(
+      "content.openMenu",
+      { kind: "login", newPassword: true },
+      content,
+    )) as { token: string }
+    expect(await request("menu.state", { token }, menuFrame)).toMatchObject({
+      suggestion: expect.stringMatching(/^.{22}$/),
+    })
+    const constrained = (await request(
+      "content.openMenu",
+      { kind: "login", newPassword: true, fieldRules: { maxLength: 12 } },
+      content,
+    )) as { token: string }
+    expect(
+      await request("menu.state", { token: constrained.token }, menuFrame),
+    ).toMatchObject({ suggestion: expect.stringMatching(/^.{12}$/) })
+  })
+
+  it("does not reuse an unfilled preview when the field changes its character rules", async () => {
+    setFrame(TAB, 0, "https://example.com/signup")
+    const content = {
+      kind: "contentScript",
+      tab: { id: TAB },
+      frameId: 0,
+    } as Sender
+    async function preview(rules: string) {
+      const session = (await request(
+        "content.openMenu",
+        { kind: "login", newPassword: true, fieldRules: { rules } },
+        content,
+      )) as { token: string }
+      return request("menu.state", session, menuFrame)
+    }
+    expect(await preview("allowed: digit;")).toMatchObject({
+      suggestion: expect.stringMatching(/^[0-9]+$/),
+    })
+    expect(await preview("allowed: lower;")).toMatchObject({
+      suggestion: expect.stringMatching(/^[a-z]+$/),
+    })
   })
 
   it("refuses a menu height that is not a number", async () => {

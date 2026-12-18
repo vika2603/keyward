@@ -33,6 +33,7 @@ function forwardingService(value: unknown): ForwardingService {
 
 export function generatorHandlers(forwarding: ForwardingStore) {
   return {
+    "generator.host": { allow: popupOnly, handle: () => activeHost() },
     "generator.copy": {
       allow: popupOnly,
       handle: async ({ password }) => {

@@ -4,7 +4,7 @@ import type { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-prov
 import { VaultError } from "@/lib/providers/types"
 import type { BackgroundApi } from "../api"
 import { fillCode, fillLogin, fillNewPassword } from "../autofill"
-import { menuState, regenerateSuggestion } from "../menu-state"
+import { menuState, menuSuggestion } from "../menu-state"
 import { menuSessions } from "../overlays"
 import { frameUrl, sendToFrame } from "../page"
 import { openPopup } from "../popup-window"
@@ -20,12 +20,19 @@ export function menuHandlers(
   return {
     "menu.state": {
       allow: ["menu"],
-      handle: async ({ token }, sender) => {
+      handle: async ({ token, part }, sender) => {
         const session = await menuSessions.claim(sender, token)
         const page = await frameUrl(session.tabId, session.frameId)
         if (!page)
           throw new VaultError("The frame is not a web page", "notWebPage")
-        return menuState(providers, bitwarden, session, page)
+        if (
+          part !== undefined &&
+          part !== "initial" &&
+          part !== "accounts" &&
+          part !== "suggestion"
+        )
+          throw new VaultError("Unknown menu request", "invalidInput")
+        return menuState(providers, bitwarden, session, page, part)
       },
     },
     "menu.fill": {
@@ -78,7 +85,7 @@ export function menuHandlers(
         const page = await frameUrl(session.tabId, session.frameId)
         if (!page)
           throw new VaultError("The frame is not a web page", "notWebPage")
-        return { suggestion: await regenerateSuggestion(session, page) }
+        return menuSuggestion(session, page, true)
       },
     },
     "menu.usePasskey": {

@@ -240,6 +240,8 @@ export function MenuFilterBar({
 /** Generated strong password suggestion row with a regenerate action button. */
 export function PasswordSuggestionRow({
   suggestion,
+  sitePassword,
+  reveal,
   compact,
   disabled,
   busy,
@@ -247,6 +249,8 @@ export function PasswordSuggestionRow({
   onRegenerate,
 }: {
   suggestion: string
+  sitePassword: boolean
+  reveal: boolean
   compact: boolean
   disabled: boolean
   busy: boolean
@@ -265,13 +269,17 @@ export function PasswordSuggestionRow({
           <KeyRoundIcon className="size-4 shrink-0" />
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate text-sm font-medium">
-              {t("overlay.menu.suggest")}
+              {sitePassword
+                ? t("overlay.menu.suggestSite", {
+                    length: [...suggestion].length,
+                  })
+                : t("overlay.menu.suggest")}
             </span>
             {!compact && (
               <span
                 className={cn("truncate font-mono text-xs", rowDetailClass)}
               >
-                {suggestion}
+                {reveal ? suggestion : "••••••••"}
               </span>
             )}
           </span>

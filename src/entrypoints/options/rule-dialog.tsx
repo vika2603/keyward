@@ -111,7 +111,11 @@ export function RuleDialog({
                 : t("options.sites.rules.add")}
             </DialogTitle>
             <DialogDescription>
-              {t("options.sites.ruleDialog.description")}
+              {t(
+                sites.sites.length || sites.draft.trim()
+                  ? "options.sites.ruleDialog.description"
+                  : "options.sites.ruleDialog.noSites",
+              )}
             </DialogDescription>
           </DialogHeader>
           <Field>
@@ -131,6 +135,18 @@ export function RuleDialog({
             />
             <FieldError className="text-xs">{nameError}</FieldError>
           </Field>
+          <SitesEditor
+            id={`${ids}-sites`}
+            label={t("options.sites.ruleDialog.sites")}
+            state={sites}
+            noteOf={(site) =>
+              behavior.generator &&
+              settings.sites.find((entry) => entry.site === site)?.behavior
+                .generator
+                ? t("options.sites.ruleDialog.ownPassword")
+                : null
+            }
+          />
           <Field>
             <Label>{t("options.sites.ruleDialog.settings")}</Label>
             <BehaviorTags
@@ -140,11 +156,6 @@ export function RuleDialog({
               vaultNames={vaultNames}
             />
           </Field>
-          <SitesEditor
-            id={`${ids}-sites`}
-            label={t("options.sites.ruleDialog.sites")}
-            state={sites}
-          />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>
               {t("options.sites.dialog.cancel")}

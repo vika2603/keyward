@@ -184,6 +184,11 @@ function RuleRow({
       <span className="inline-flex items-center gap-1.5 text-sm font-medium">
         <LayersIcon className="size-3.5 text-muted-foreground" />
         {rule.name}
+        {using.length === 0 && (
+          <span className="font-normal text-muted-foreground">
+            {t("options.sites.ruleDialog.unused")}
+          </span>
+        )}
       </span>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
         {chips.length ? <BehaviorSummary chips={chips} /> : <NothingSet />}

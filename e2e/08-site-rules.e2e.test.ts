@@ -50,7 +50,7 @@ const ASK_TO_UPDATE_RULE: SiteRule = {
   behavior: { askUpdate: true },
 }
 
-const SHORT_PASSWORDS_RULE: SiteRule = {
+const SHORT_PASSWORDS_RULE = {
   id: "short-passwords",
   name: "Short passwords",
   behavior: {
@@ -66,7 +66,7 @@ const SHORT_PASSWORDS_RULE: SiteRule = {
       avoidAmbiguousCharacters: false,
     },
   },
-}
+} satisfies SiteRule
 
 /** The stored settings a case writes over the harness's defaults. */
 type CaseSettings = Partial<Settings>
@@ -305,11 +305,54 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
     return page
   }
 
+  it("applies a new 10-character rule to an open suggestion and the next focus without refreshing", async () => {
+    await seedVault([])
+    const page = await openPage("/signup")
+    const field = page.locator("#new-pass")
+    await field.click()
+    await menuRow(page, "Use a strong password").waitFor({
+      timeout: VISIBLE_TIMEOUT_MS,
+    })
+    const rule = {
+      ...SHORT_PASSWORDS_RULE,
+      behavior: {
+        generator: { ...SHORT_PASSWORDS_RULE.behavior.generator, length: 10 },
+      },
+    }
+    await extension.serviceWorker.evaluate(
+      async (updated) => {
+        const { storage } = (
+          globalThis as unknown as { chrome: typeof browser }
+        ).chrome
+        const { settings } = (await storage.local.get("settings")) as {
+          settings: Partial<Settings>
+        }
+        await storage.local.set({ settings: { ...settings, ...updated } })
+      },
+      { rules: [rule], sites: [siteEntry("localhost", {}, [rule.id])] },
+    )
+    const row = menuRow(page, "Use a 10-character password")
+    await row.waitFor({ timeout: 5000 })
+    await expect.poll(() => row.textContent()).toMatch(/[A-Za-z0-9]{10}$/)
+    const before = await row.textContent()
+    await page.keyboard.press("Escape")
+    await page.locator(MENU_FRAME).waitFor({ state: "detached", timeout: 5000 })
+    await page.locator("#new-pass").blur()
+    await field.click()
+    await row.waitFor({ timeout: 5000 })
+    await expect.poll(() => row.textContent()).toBe(before)
+    await clickOverlay(menuOf(page), row)
+    await expect.poll(() => field.inputValue()).toBe(before?.slice(-10))
+    await page.close()
+  })
+
   /** Fills the suggested password into the sign-up form and returns it. */
-  async function suggestedPassword(): Promise<string> {
+  async function suggestedPassword(
+    label = "Use a strong password",
+  ): Promise<string> {
     const page = await openPage("/signup")
     await page.locator("#new-pass").click()
-    const row = menuRow(page, "Use a strong password")
+    const row = menuRow(page, label)
     await row.waitFor({ state: "visible", timeout: VISIBLE_TIMEOUT_MS })
     await clickOverlay(menuOf(page), row)
     const field = page.locator("#new-pass")
@@ -670,7 +713,7 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
           rules: [SHORT_PASSWORDS_RULE],
           sites: [siteEntry("localhost", {}, [SHORT_PASSWORDS_RULE.id])],
         })
-        const password = await suggestedPassword()
+        const password = await suggestedPassword("Use a 14-character password")
         expect(password).toMatch(/^[A-Za-z0-9]{14}$/)
       },
     },

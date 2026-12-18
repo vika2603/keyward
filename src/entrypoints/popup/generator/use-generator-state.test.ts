@@ -2,15 +2,21 @@
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
+import { defaultGeneratorOptions, getGeneratorOptions } from "@/lib/generator"
+import { getSettings, updateSettings } from "@/lib/settings"
 import { useGeneratorState } from "./use-generator-state"
 
 /** What the generator asks the background. */
-const background = vi.hoisted(() => ({ requests: [] as string[] }))
+const background = vi.hoisted(() => ({
+  requests: [] as string[],
+  host: null as string | null,
+}))
 
 vi.mock("@/background/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/background/api")>()),
   callBackground: async (type: string) => {
     background.requests.push(type)
+    if (type === "generator.host") return background.host
     if (type === "generator.forwardedEmail")
       return { alias: "alias@example.test" }
     return null
@@ -20,10 +26,83 @@ vi.mock("@/background/api", async (importOriginal) => ({
 beforeEach(() => {
   fakeBrowser.reset()
   background.requests = []
+  background.host = null
 })
 afterEach(cleanup)
 
 describe("generator state", () => {
+  it("opens with the inherited rule and saves only this host without changing its other settings", async () => {
+    background.host = "id.github.com"
+    const generator = { ...defaultGeneratorOptions, length: 10, symbols: false }
+    await updateSettings({
+      rules: [{ id: "short", name: "Password rule", behavior: { generator } }],
+      sites: [
+        { site: "github.com", rules: ["short"], behavior: {} },
+        { site: "id.github.com", rules: [], behavior: { askSave: false } },
+      ],
+    })
+    const view = renderHook(() => useGeneratorState())
+    await waitFor(() =>
+      expect(view.result.current?.value).toMatch(/^[A-Za-z0-9]{10}$/),
+    )
+    expect(view.result.current?.profile.source?.rule).toBe("Password rule")
+    act(() => view.result.current?.updatePasswordOptions({ length: 16 }))
+    expect(view.result.current?.value).toHaveLength(16)
+    const preview = view.result.current?.value
+    await act(async () => {
+      await view.result.current?.profile.save("site")
+    })
+    const settings = await getSettings()
+    expect(settings.sites[1]?.behavior).toEqual({
+      askSave: false,
+      generator: { ...generator, length: 16 },
+    })
+    expect(settings.rules[0]?.behavior.generator).toEqual(generator)
+    expect(await getGeneratorOptions()).toEqual(defaultGeneratorOptions)
+    expect(view.result.current?.value).toBe(preview)
+    view.unmount()
+    const reopened = renderHook(() => useGeneratorState())
+    await waitFor(() => expect(reopened.result.current?.value).toBe(preview))
+    reopened.unmount()
+    background.host = "github.com"
+    const parent = renderHook(() => useGeneratorState())
+    await waitFor(() =>
+      expect(parent.result.current?.value).toMatch(/^[A-Za-z0-9]{10}$/),
+    )
+  })
+
+  it("shows the built-in length and starts site edits at that length", async () => {
+    background.host = "passport.baidu.com"
+    const view = renderHook(() => useGeneratorState())
+    await waitFor(() => expect(view.result.current?.value).toHaveLength(14))
+    expect(view.result.current?.passwordOptions.length).toBe(14)
+    act(() => view.result.current?.updatePasswordOptions({ symbols: false }))
+    expect(view.result.current?.value).toMatch(/^[a-zA-Z0-9]{14}$/)
+    expect(await getGeneratorOptions()).toEqual(defaultGeneratorOptions)
+  })
+
+  it("keeps a preview local until saved and invalidates the value after changing sites", async () => {
+    background.host = "example.com"
+    const view = renderHook(() => useGeneratorState())
+    await waitFor(() => expect(view.result.current?.value).toHaveLength(20))
+    act(() => view.result.current?.updatePasswordOptions({ length: 19 }))
+    expect(await getGeneratorOptions()).toEqual(defaultGeneratorOptions)
+    act(() => view.result.current?.profile.reset())
+    expect(view.result.current?.value).toHaveLength(20)
+    act(() => view.result.current?.updatePasswordOptions({ length: 21 }))
+    await act(async () => {
+      await view.result.current?.profile.save("default")
+    })
+    expect((await getGeneratorOptions()).length).toBe(21)
+    expect((await getSettings()).sites).toHaveLength(0)
+    const password = view.result.current?.value
+    view.unmount()
+    background.host = "other.example.com"
+    const other = renderHook(() => useGeneratorState())
+    await waitFor(() => expect(other.result.current?.value).toHaveLength(21))
+    expect(other.result.current?.value).not.toBe(password)
+  })
+
   it("clears the old username and ignores an alias for a previous service", async () => {
     const { result } = renderHook(() => useGeneratorState())
     await waitFor(() => expect(result.current).not.toBeNull())

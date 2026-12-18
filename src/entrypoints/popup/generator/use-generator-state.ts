@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 import { callBackground } from "@/background/api"
 import { isUnsupportedRequest } from "@/components/keyward/errors"
 import { notifyError } from "@/components/keyward/notify"
@@ -13,15 +19,13 @@ import {
   generatePassword,
   generateUsername,
   generatorChoicesItem,
-  generatorOptionsItem,
-  getGeneratorOptions,
   loadWords,
   type PassphraseOptions,
-  passwordLength,
+  type ShownValues,
+  samePasswordOptions,
   type UsernameOptions,
 } from "@/lib/generator"
-
-type ShownValues = Partial<Record<GeneratorKind, string>>
+import { usePasswordProfile } from "./use-password-profile"
 
 /**
  * When a shown value enters the history: at once, or, for a value that follows an option as it
@@ -60,12 +64,15 @@ function withDefaults(saved: GeneratorChoices | null): GeneratorChoices {
 }
 
 /**
- * The generator's options and the value shown for each kind, kept in storage: the options for good,
- * the values for the browser session. Each change of an option saves it and shows a new value.
+ * The values last for the browser session. Reopen a password only for the same
+ * host and options, including when the user changed a rule from Settings.
  */
 export function useGeneratorState() {
-  const [passwordOptions, setPasswordOptions] =
-    useState<GeneratorOptions | null>(null)
+  const profile = usePasswordProfile()
+  const passwordOptions = profile?.options
+  const limits = profile?.limits ?? null
+  const host = profile?.host ?? null
+  const builtIn = !!limits
   const [choices, setChoices] = useState<GeneratorChoices | null>(null)
   const [values, setValues] = useState<ShownValues>({})
   const latestValues = useRef(values)
@@ -75,11 +82,9 @@ export function useGeneratorState() {
 
   useEffect(() => {
     void Promise.all([
-      getGeneratorOptions(),
       generatorChoicesItem.getValue(),
       generatedItem.getValue(),
-    ]).then(([savedPasswordOptions, savedChoices, savedValues]) => {
-      setPasswordOptions(savedPasswordOptions)
+    ]).then(([savedChoices, savedValues]) => {
       setChoices(withDefaults(savedChoices))
       latestValues.current = savedValues ?? {}
       setValues(latestValues.current)
@@ -105,13 +110,15 @@ export function useGeneratorState() {
       const next = { ...latestValues.current }
       if (value === null) delete next[which]
       else next[which] = value
+      if (which === "password" && passwordOptions)
+        next.passwordContext = { host, options: passwordOptions, builtIn }
       latestValues.current = next
       setValues(next)
       void generatedItem.setValue(next)
       if (value !== null && recording !== "alreadyRecorded")
         void recordShown(value, which, recording).catch(notifyError)
     },
-    [],
+    [host, passwordOptions, builtIn],
   )
 
   /** A new value for a kind, or null while the word list loads or a username needs more input. */
@@ -121,32 +128,50 @@ export function useGeneratorState() {
       options: GeneratorOptions,
       current: GeneratorChoices,
     ): string | null => {
-      if (which === "password") return generatePassword(options)
+      if (which === "password") return generatePassword(options, limits)
       if (!words) return null
       return which === "passphrase"
         ? generatePassphrase(current.passphrase, words)
         : generateUsername(current.username, words)
     },
-    [words],
+    [words, limits],
   )
 
-  // A kind shown for the first time this session gets a value once it can be generated.
-  useEffect(() => {
-    if (!passwordOptions || !choices || values[kind] !== undefined) return
+  const context = values.passwordContext
+  const stale =
+    kind === "password" &&
+    (!context ||
+      context.host !== host ||
+      context.builtIn !== builtIn ||
+      !passwordOptions ||
+      !samePasswordOptions(context.options, passwordOptions))
+  const shown = stale ? undefined : values[kind]
+  const editing = !!profile?.dirty
+  useLayoutEffect(() => {
+    if (!passwordOptions || !choices || shown !== undefined) return
     const value = generate(kind, passwordOptions, choices)
-    if (value !== null) show(kind, value, "now")
-  }, [passwordOptions, choices, values, kind, generate, show])
+    if (value !== null)
+      show(
+        kind,
+        value,
+        editing || (kind === "password" && context?.host === host)
+          ? "whenSettled"
+          : "now",
+      )
+  }, [
+    passwordOptions,
+    choices,
+    shown,
+    kind,
+    generate,
+    show,
+    editing,
+    context,
+    host,
+  ])
 
-  if (!passwordOptions || !choices) return null
+  if (!profile || !passwordOptions || !choices) return null
 
-  const updatePasswordOptions = (patch: Partial<GeneratorOptions>) => {
-    const changed = { ...passwordOptions, ...patch }
-    // The saved length follows the generated one, so the length controls show the length the password has.
-    const next = { ...changed, length: passwordLength(changed) }
-    setPasswordOptions(next)
-    void generatorOptionsItem.setValue(next)
-    show("password", generatePassword(next), "whenSettled")
-  }
   const updateChoices = (next: GeneratorChoices, regenerate: boolean) => {
     setChoices(next)
     void generatorChoicesItem.setValue(next)
@@ -168,7 +193,8 @@ export function useGeneratorState() {
 
   return {
     kind,
-    value: values[kind] ?? null,
+    value: shown ?? null,
+    profile,
     passwordOptions,
     choices,
     generatingAlias,
@@ -182,7 +208,7 @@ export function useGeneratorState() {
     },
     chooseKind: (next: GeneratorKind) =>
       updateChoices({ ...choices, kind: next }, false),
-    updatePasswordOptions,
+    updatePasswordOptions: profile.change,
     updatePassphrase: (patch: Partial<PassphraseOptions>) =>
       updateChoices(
         { ...choices, passphrase: { ...choices.passphrase, ...patch } },

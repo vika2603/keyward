@@ -109,8 +109,8 @@ export function App() {
     run(SUGGESTION_ID, () => callOverlay("menu.fillSuggestion", {}))
   const regenerateSuggestion = () =>
     run(SUGGESTION_ID, async () => {
-      const { suggestion } = await callOverlay("menu.regenerateSuggestion", {})
-      setState((current) => (current ? { ...current, suggestion } : current))
+      const fresh = await callOverlay("menu.regenerateSuggestion", {})
+      setState((current) => (current ? { ...current, ...fresh } : current))
     })
   const signInWithPasskey = () =>
     run(PASSKEY_ID, () => callOverlay("menu.usePasskey", {}))
@@ -153,9 +153,9 @@ export function App() {
   })
   const compact = density === "compact"
   const listing = state !== null && !pendingInsecure
-  // Show account names as soon as the frame is visible. Keep generated secrets
-  // and confirmations covered, and intercept pointer input for the full interval.
-  const preview = listing && !suggestion && visibility === "settling"
+  // Preview labels as soon as the frame is visible. Keep secrets masked
+  // and intercept pointer input for the full settling interval.
+  const preview = listing && visibility === "settling"
   return (
     <MenuCard
       cardRef={card}
@@ -179,14 +179,35 @@ export function App() {
           />
         ) : (
           listing && (
-            <MenuSearch
-              card={card}
-              embeddedInHost={state.embeddedInHost}
-              showFilter={showFilter}
-              filter={filter}
-              setFilter={setFilter}
-              noFilterMatches={noFilterMatches}
-            />
+            <>
+              <EmbeddedFrameNotice host={state.embeddedInHost} />
+              {/* Keep the suggestion above the filter when more logins arrive. */}
+              {suggestion && (
+                <div role="menu" className="mx-1.5 py-1.5">
+                  <PasswordSuggestionRow
+                    suggestion={suggestion}
+                    sitePassword={!!state.sitePassword}
+                    reveal={visibility === "settled"}
+                    compact={compact}
+                    disabled={busy !== null}
+                    busy={busy === SUGGESTION_ID}
+                    onFill={() => void fillSuggestion()}
+                    onRegenerate={() => void regenerateSuggestion()}
+                  />
+                </div>
+              )}
+              {suggestion &&
+                (shownVaults.length > 0 || offersPasskey || showFilter) && (
+                  <div className="mx-1.5 border-t" />
+                )}
+              <MenuSearch
+                card={card}
+                showFilter={showFilter}
+                filter={filter}
+                setFilter={setFilter}
+                noFilterMatches={noFilterMatches}
+              />
+            </>
           )
         )
       }
@@ -209,18 +230,8 @@ export function App() {
       }
     >
       {loading && <LoginListSkeleton compact={compact} heading={false} />}
-      {listing && (
+      {listing && (isEmpty || shownVaults.length > 0 || offersPasskey) && (
         <div className="flex flex-col">
-          {suggestion && (
-            <PasswordSuggestionRow
-              suggestion={suggestion}
-              compact={compact}
-              disabled={busy !== null}
-              busy={busy === SUGGESTION_ID}
-              onFill={() => void fillSuggestion()}
-              onRegenerate={() => void regenerateSuggestion()}
-            />
-          )}
           {isEmpty && (
             <EmptyMenu
               kind={state.kind}
@@ -272,7 +283,16 @@ function useMenuInteraction(
   ready: boolean,
 ) {
   const [visibility, setVisibility] = useState<OverlayVisibility>("hidden")
-  const guardClick = useClickGuard(card, ready, setVisibility)
+  // Let the iframe paint at its requested height first. Observing a still-hidden
+  // frame costs a full extra visibility sample (100 ms) before the guard starts.
+  const [painted, setPainted] = useState(false)
+  useEffect(() => {
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setPainted(true))
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  const guardClick = useClickGuard(card, ready && painted, setVisibility)
   useMenuKeyboard(card, ready && visibility !== "hidden")
   return { guardClick, visibility }
 }
@@ -337,14 +357,12 @@ function firstMatchingRow(card: HTMLElement | null) {
 
 function MenuSearch({
   card,
-  embeddedInHost,
   showFilter,
   filter,
   setFilter,
   noFilterMatches,
 }: {
   card: RefObject<HTMLDivElement | null>
-  embeddedInHost?: string
   showFilter: boolean
   filter: string
   setFilter: (value: string) => void
@@ -352,7 +370,6 @@ function MenuSearch({
 }) {
   return (
     <>
-      <EmbeddedFrameNotice host={embeddedInHost} />
       {showFilter && (
         <MenuFilterBar
           value={filter}

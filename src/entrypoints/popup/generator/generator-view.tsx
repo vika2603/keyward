@@ -7,6 +7,7 @@ import { type MessageKey, t } from "@/lib/i18n"
 import { BackHeader } from "../header"
 import { GeneratedValueCard } from "./generated-value-card"
 import { PassphraseOptionsForm } from "./passphrase-options"
+import { PasswordRuleMenu } from "./password-rule-menu"
 import { useGeneratorState } from "./use-generator-state"
 import { UsernameOptionsForm } from "./username-options"
 
@@ -49,6 +50,12 @@ export function GeneratorView({
         title={t("popup.generator.title")}
         onBack={onBack}
       >
+        {kind === "password" && generator.profile.host && (
+          <PasswordRuleMenu
+            host={generator.profile.host}
+            profile={generator.profile}
+          />
+        )}
         <Button
           variant="ghost"
           size="icon-sm"
@@ -84,10 +91,12 @@ export function GeneratorView({
         />
         <div className="shrink-0 border-t">
           {kind === "password" && (
-            <PasswordOptionsForm
-              options={generator.passwordOptions}
-              onChange={generator.updatePasswordOptions}
-            />
+            <fieldset className="min-w-0" disabled={generator.profile.busy}>
+              <PasswordOptionsForm
+                options={generator.passwordOptions}
+                onChange={generator.updatePasswordOptions}
+              />
+            </fieldset>
           )}
           {kind === "passphrase" && (
             <PassphraseOptionsForm

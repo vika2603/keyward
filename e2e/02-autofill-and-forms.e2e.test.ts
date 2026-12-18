@@ -863,7 +863,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     )
     const suggestRow = menuFrame
       .getByRole("menuitem")
-      .filter({ hasText: "Use a strong password" })
+      .filter({ hasText: "Use a 14-character password" })
     await suggestRow.waitFor({ state: "visible", timeout: 10_000 })
     await clickOverlay(menuFrame, suggestRow)
     await expect

@@ -88,6 +88,50 @@ afterEach(() => {
 })
 
 describe("inline menu", () => {
+  it("shows the suggestion before a slow vault and keeps a newly regenerated value", async () => {
+    const accounts = Promise.withResolvers<MenuState>()
+    const host = "github.com"
+    overlay.answer = (type, payload) => {
+      if (type === "menu.regenerateSuggestion")
+        return { suggestion: "NewSample123", sitePassword: true }
+      if (type !== "menu.state") return null
+      if ((payload as { part: string }).part === "accounts")
+        return accounts.promise
+      return {
+        host,
+        kind: "login",
+        vaults: [],
+        suggestion: "Sample1234",
+        sitePassword: true,
+        pendingAccounts: true,
+      }
+    }
+    render(<App />)
+    const row = await screen.findByRole("menuitem", {
+      name: /Use a 10-character password/,
+    })
+    expect(row.textContent).not.toContain("Sample1234")
+    fireEvent.click(
+      screen.getByRole("menuitem", { name: "Generate another password" }),
+    )
+    await screen.findByRole("menuitem", { name: /Use a 12-character password/ })
+    await act(async () =>
+      accounts.resolve({
+        host,
+        kind: "login",
+        vaults: [SIX_LOGINS],
+      }),
+    )
+    await screen.findByText("gitea")
+    const filter = await filterBox()
+    expect(
+      row.compareDocumentPosition(filter) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(
+      screen.getByRole("menuitem", { name: /Use a 12-character password/ }),
+    ).toBe(row)
+  })
+
   it("refreshes the originating field after pairing without filling a login", async () => {
     const apple: VaultView = {
       id: "apple",

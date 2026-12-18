@@ -1,15 +1,11 @@
 import { storage } from "wxt/utils/storage"
 import { generatePassword } from "@/lib/generator"
 import { resolveLanguage } from "@/lib/i18n/language"
-import { fieldRulesFrom, passwordLimitsFor } from "@/lib/password-rules"
+import { passwordProfileFor } from "@/lib/password-profile"
+import { fieldRulesFrom } from "@/lib/password-rules"
 import { type Credential, VaultError } from "@/lib/providers/types"
 import { serialQueue } from "@/lib/serial-queue"
-import {
-  getSettings,
-  passwordOptionsFor,
-  type Settings,
-  siteSettingsFor,
-} from "@/lib/settings"
+import { getSettings, type Settings, siteSettingsFor } from "@/lib/settings"
 import { siteDomainOf } from "@/lib/site"
 import type { ContentConfig, ContentMessage, FieldInfo } from "./api"
 import { rememberFill } from "./filled-logins"
@@ -314,13 +310,11 @@ export async function passwordForFrame(
   const rules = await sendToFrame<unknown>(tabId, frameId, {
     type: "newPasswordRules",
   }).catch(() => null)
-  const limits = page
-    ? passwordLimitsFor(page.hostname, fieldRulesFrom(rules))
-    : null
-  return generatePassword(
-    await passwordOptionsFor(page?.hostname ?? null),
-    limits,
+  const { options, limits } = await passwordProfileFor(
+    page?.hostname ?? null,
+    fieldRulesFrom(rules),
   )
+  return generatePassword(options, limits)
 }
 
 /**

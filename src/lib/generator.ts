@@ -118,6 +118,16 @@ export async function getGeneratorOptions(): Promise<GeneratorOptions> {
   }
 }
 
+/** Storage may return the same fields in a different order. */
+export function samePasswordOptions(
+  a: GeneratorOptions,
+  b: GeneratorOptions,
+): boolean {
+  return (
+    Object.keys(defaultGeneratorOptions) as (keyof GeneratorOptions)[]
+  ).every((key) => a[key] === b[key])
+}
+
 export type GeneratorKind = "password" | "passphrase" | "username"
 
 export interface PassphraseOptions {
@@ -184,9 +194,18 @@ export const generatorChoicesItem = storage.defineItem<GeneratorChoices>(
 )
 
 /** The values the generator shows, per kind, kept for the browser session so that reopening it shows the same ones. */
-export const generatedItem = storage.defineItem<
-  Partial<Record<GeneratorKind, string>>
->("session:generator.shown", { fallback: {} })
+export type ShownValues = Partial<Record<GeneratorKind, string>> & {
+  passwordContext?: {
+    host: string | null
+    builtIn: boolean
+    options: GeneratorOptions
+  }
+}
+
+export const generatedItem = storage.defineItem<ShownValues>(
+  "session:generator.shown",
+  { fallback: {} },
+)
 
 export const UPPER = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 export const LOWER = "abcdefghijklmnopqrstuvwxyz"
@@ -281,14 +300,24 @@ function characterClasses(options: GeneratorOptions): CharacterClass[] {
  * too short for the required characters (one of each included class, or its minimum when higher).
  * Raising the length, as Bitwarden does, keeps every minimum met instead of dropping some.
  */
-export function passwordLength(options: GeneratorOptions): number {
+export function passwordLength(
+  options: GeneratorOptions,
+  limits?: PasswordLimits | null,
+): number {
   const required = characterClasses(options).reduce(
     (sum, characterClass) => sum + characterClass.required,
     0,
   )
-  return Math.max(
+  const requested = Math.max(
     required,
     clampedInteger(options.length, LENGTH_MIN, LENGTH_MAX),
+  )
+  if (!limits) return requested
+  // A page sets the limits, so the generator's own maximum still holds.
+  return Math.min(
+    LENGTH_MAX,
+    limits.maxLength ?? LENGTH_MAX,
+    Math.max(limits.minLength ?? 0, requested),
   )
 }
 
@@ -302,12 +331,7 @@ export function generatePassword(
 ): string {
   if (!limits)
     return passwordFrom(characterClasses(options), passwordLength(options))
-  // A page sets the limits, so the generator's own maximum still holds.
-  const length = Math.min(
-    LENGTH_MAX,
-    limits.maxLength ?? LENGTH_MAX,
-    Math.max(limits.minLength ?? 0, passwordLength(options)),
-  )
+  const length = passwordLength(options, limits)
   const classes = classesWithin(options, limits, length)
   let password = passwordFrom(classes, length)
   for (

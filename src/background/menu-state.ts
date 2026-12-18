@@ -1,47 +1,57 @@
-import { generatePassword } from "@/lib/generator"
+import { generatePassword, samePasswordOptions } from "@/lib/generator"
 import type { PasskeyOption } from "@/lib/passkeys/types"
 import { isValidRpId } from "@/lib/passkeys/webauthn"
-import { passwordLimitsFor } from "@/lib/password-rules"
+import { passwordProfileFor } from "@/lib/password-profile"
 import type { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
-import { passwordOptionsFor } from "@/lib/settings"
 import { siteDomainOf } from "@/lib/site"
 import type { BackgroundApi } from "./api"
 import { type MenuSession, menuSessions } from "./overlays"
 import { frameUrl } from "./page"
 import { type Providers, siteVaults } from "./providers"
-import { recallGenerated, rememberGenerated } from "./recent-generated"
+import {
+  pageKeyOf,
+  recallGenerated,
+  rememberGenerated,
+} from "./recent-generated"
 import { markRecent, recallSignIn } from "./recent-usernames"
 
 type MenuState = BackgroundApi["menu.state"]["result"]
 
-/** A strong password within what the menu's field and the page's site allow. */
-async function generatedPasswordFor(
+/** Reuse a preview only while the origin and effective options match. A filled
+ * password must still be offered in the confirmation field after a settings change. */
+export async function menuSuggestion(
   session: MenuSession,
   page: URL,
-): Promise<string> {
-  return generatePassword(
-    await passwordOptionsFor(page.hostname),
-    passwordLimitsFor(page.hostname, session.fieldRules ?? null),
-  )
-}
-
-/**
- * The password the menu offers for a new-password field. The tab keeps the one it generated for
- * the site, so the confirm field's menu offers the same password as the first.
- */
-async function menuSuggestion(
-  session: MenuSession,
-  page: URL,
-): Promise<string | undefined> {
-  if (!session.newPassword || session.suggestion) return session.suggestion
+  regenerate = false,
+) {
   const site = siteDomainOf(page.hostname)
-  const cached = await recallGenerated(session.tabId, site)
-  const suggestion =
-    cached?.password ?? (await generatedPasswordFor(session, page))
-  if (!cached)
-    await rememberGenerated(session.tabId, site, page, suggestion, false)
-  await menuSessions.set({ ...session, suggestion })
-  return suggestion
+  const [{ options, limits, source }, cached] = await Promise.all([
+    passwordProfileFor(page.hostname, session.fieldRules),
+    regenerate ? null : recallGenerated(session.tabId, site),
+  ])
+  const preview = cached?.preview
+  const fieldRules = session.fieldRules?.rules ?? null
+  const sameRule =
+    preview &&
+    preview.hasSiteRule === !!source &&
+    preview.fieldRules === fieldRules &&
+    samePasswordOptions(preview.options, options)
+  const samePage = cached?.pageKey === pageKeyOf(page)
+  const length = [...(cached?.password ?? "")].length
+  const fitsField =
+    length >= (limits?.minLength ?? 0) &&
+    length <= (limits?.maxLength ?? Infinity)
+  const reuse = samePage && (cached.filled || (sameRule && fitsField))
+  const suggestion = reuse ? cached.password : generatePassword(options, limits)
+  if (!reuse)
+    await rememberGenerated(session.tabId, site, page, suggestion, false, {
+      options,
+      hasSiteRule: !!source,
+      fieldRules,
+    })
+  if (session.suggestion !== suggestion)
+    await menuSessions.set({ ...session, suggestion })
+  return { suggestion, sitePassword: !!source }
 }
 
 /** The Bitwarden passkeys for the sign-in the page holds; none when it holds none or names another site. */
@@ -80,48 +90,40 @@ export async function menuState(
   bitwarden: BitwardenProvider | undefined,
   session: MenuSession,
   page: URL,
+  part?: BackgroundApi["menu.state"]["payload"]["part"],
 ): Promise<MenuState> {
   const kind = session.kind ?? "login"
-  const embeddedInHost = await embeddingHost(session, page)
-  // The account this tab used on the site moments ago comes first: the password step of a
-  // two-step login, or the code step after a password.
-  const recent = await recallSignIn(session.tabId, siteDomainOf(page.hostname))
-  const shared = {
+  const suggest = kind === "login" && session.newPassword && part !== "accounts"
+  // A new password is local. Never put a native vault lookup on its critical path.
+  const localOnly = suggest && (part === "initial" || part === "suggestion")
+  const [embeddedInHost, suggestion, recent, vaults, passkeys] =
+    await Promise.all([
+      embeddingHost(session, page),
+      suggest ? menuSuggestion(session, page) : undefined,
+      localOnly
+        ? null
+        : recallSignIn(session.tabId, siteDomainOf(page.hostname)),
+      localOnly ? [] : accounts(),
+      localOnly || kind !== "login"
+        ? []
+        : menuPasskeys(bitwarden, session, page),
+    ])
+  return {
     host: page.hostname,
     kind,
     ...(embeddedInHost ? { embeddedInHost } : {}),
+    vaults: markRecent(vaults, recent),
+    ...suggestion,
+    ...(localOnly && part === "initial" ? { pendingAccounts: true } : {}),
+    ...(!localOnly && session.passkey ? { passkey: true } : {}),
+    ...(passkeys.length ? { passkeys } : {}),
   }
-  if (kind !== "login") {
-    const vaults = await providers.codeLoginsForPage(page, {
+
+  function accounts() {
+    if (kind === "login") return providers.loginsForPage(page)
+    return providers.codeLoginsForPage(page, {
       tabId: session.tabId,
       frameId: session.frameId,
     })
-    return { ...shared, vaults: markRecent(vaults, recent) }
   }
-  const suggestion = await menuSuggestion(session, page)
-  const passkeys = await menuPasskeys(bitwarden, session, page)
-  return {
-    ...shared,
-    vaults: markRecent(await providers.loginsForPage(page), recent),
-    ...(suggestion ? { suggestion } : {}),
-    ...(session.passkey ? { passkey: true } : {}),
-    ...(passkeys.length ? { passkeys } : {}),
-  }
-}
-
-/** Generates a new password for the menu's field, which the menu and the tab then offer. */
-export async function regenerateSuggestion(
-  session: MenuSession,
-  page: URL,
-): Promise<string> {
-  const suggestion = await generatedPasswordFor(session, page)
-  await rememberGenerated(
-    session.tabId,
-    siteDomainOf(page.hostname),
-    page,
-    suggestion,
-    false,
-  )
-  await menuSessions.set({ ...session, suggestion })
-  return suggestion
 }

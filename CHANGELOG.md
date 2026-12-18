@@ -1,5 +1,12 @@
 # Keyward changelog
 
+## 1.8.4 (unreleased)
+
+- New password suggestions appear while Apple Passwords and Bitwarden load. The password stays masked until the menu is stable and ready for clicks.
+- Changing a password rule refreshes an open suggestion. A password already filled on the same page stays available for confirmation.
+- In Generator, preview changes and save them for the current host without changing a shared rule. The site menu shows which rule applies. Explicit site settings override built-in suggestions, while the form's own restrictions still apply.
+- Site rules show which sites use a rule and where a site has its own settings.
+
 ## 1.8.3 (unreleased)
 
 - Escape dismisses the context menu in Passwords and Bitwarden even when focus is moving or text composition has just ended. The search query and selected items stay in place.

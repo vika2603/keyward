@@ -725,17 +725,20 @@ export type BackgroundApi = {
     payload: { password: string; site: string }
     result: null
   }
+  "generator.host": { payload: null; result: string | null }
   "history.list": { payload: null; result: HistoryEntry[] }
   "history.copy": { payload: { id: string }; result: null }
   "history.clear": { payload: null; result: null }
   "menu.state": {
-    payload: { token: string }
+    payload: { token: string; part?: "initial" | "accounts" | "suggestion" }
     result: {
       host: string
       kind: FieldKind
       vaults: VaultView[]
       /** A generated password offered for a field that takes a new one. */
       suggestion?: string
+      sitePassword?: boolean
+      pendingAccounts?: boolean
       /** Whether the page waits for a passkey sign-in, which the menu offers. */
       passkey?: boolean
       /** Matching Bitwarden passkeys for the held conditional passkey request. */
@@ -759,7 +762,7 @@ export type BackgroundApi = {
   /** Generates a fresh strong password for the open new-password menu, replacing the cached one. */
   "menu.regenerateSuggestion": {
     payload: { token: string }
-    result: { suggestion: string }
+    result: { suggestion: string; sitePassword: boolean }
   }
   /** Has the page sign in with a passkey, through the browser's passkey dialog. */
   "menu.usePasskey": { payload: { token: string }; result: null }
