@@ -1,14 +1,15 @@
-import { LayersIcon, PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
-import { type ReactNode, useEffect, useState } from "react"
+import { PlusIcon } from "lucide-react"
+import { useEffect, useState } from "react"
 import { callBackground } from "@/background/api"
 import { configuredVaults } from "@/components/keyward/configured-vaults"
 import { matchNames } from "@/components/keyward/match-names"
 import { notifyError, notifyWithUndo } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useSettings } from "@/hooks/use-settings"
 import { t } from "@/lib/i18n"
 import type { AccountSummary } from "@/lib/providers/bitwarden/bitwarden-provider"
-import { updateSettings } from "@/lib/settings"
+import { type SettingsChange, updateSettings } from "@/lib/settings"
 import {
   type SiteEntry,
   type SiteRule,
@@ -21,188 +22,14 @@ import {
   type EquivalentDomainsEditing,
   groupKey,
 } from "./equivalent-domains-card"
-import {
-  Card,
-  ChoiceSelect,
-  moveFocusOffRow,
-  Option,
-  PageHeader,
-  Section,
-} from "./parts"
-import { DomainChipContent } from "./pattern-input"
+import { MatchTest } from "./match-test"
+import { Card, ChoiceSelect, Option, PageHeader, Section } from "./parts"
 import { RuleDialog, type RuleEditing } from "./rule-dialog"
 import { SiteDialog, type SiteEditing } from "./site-dialog"
+import { SiteFiles } from "./site-files"
 import { SiteLookup } from "./site-lookup"
-import { behaviorChips, type VaultNames } from "./site-rule-names"
-
-function SiteName({ site }: { site: string }) {
-  return (
-    <span className="inline-flex max-w-full items-center gap-2 text-sm font-medium [overflow-wrap:anywhere]">
-      <DomainChipContent entry={site} />
-    </span>
-  )
-}
-
-function BehaviorSummary({ chips }: { chips: readonly string[] }) {
-  return chips.map((chip) => (
-    <span
-      key={chip}
-      className="text-xs text-muted-foreground [overflow-wrap:anywhere]"
-    >
-      {chip}
-    </span>
-  ))
-}
-
-function NothingSet() {
-  return (
-    <span className="text-xs text-muted-foreground">
-      {t("options.sites.nothingSet")}
-    </span>
-  )
-}
-
-/** A row of a list, with buttons to change or delete what it shows. */
-function ListRow({
-  children,
-  label,
-  editLabel,
-  deleteLabel,
-  onEdit,
-  onDelete,
-}: {
-  children: ReactNode
-  label: string
-  editLabel: string
-  deleteLabel: string
-  onEdit: () => void
-  onDelete: () => void
-}) {
-  return (
-    <li
-      aria-label={label}
-      className="flex items-start justify-between gap-3 border-t px-4 py-3 first:border-t-0"
-    >
-      <div className="flex min-w-0 flex-col gap-1.5">{children}</div>
-      <div className="flex shrink-0 gap-0.5">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={editLabel}
-          title={editLabel}
-          onClick={onEdit}
-        >
-          <PencilIcon />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={deleteLabel}
-          title={deleteLabel}
-          onClick={(event) => {
-            moveFocusOffRow(event.currentTarget.closest("li"))
-            onDelete()
-          }}
-        >
-          <Trash2Icon />
-        </Button>
-      </div>
-    </li>
-  )
-}
-
-/** A site: the rules it takes on, which open on a click, and what it sets itself. */
-function SiteRow({
-  entry,
-  rules,
-  vaultNames,
-  onEdit,
-  onDelete,
-  onOpenRule,
-}: {
-  entry: SiteEntry
-  rules: readonly SiteRule[]
-  vaultNames: VaultNames
-  onEdit: () => void
-  onDelete: () => void
-  onOpenRule: (rule: SiteRule) => void
-}) {
-  const taken = rules.filter((rule) => entry.rules.includes(rule.id))
-  const chips = behaviorChips(entry.behavior, vaultNames)
-  return (
-    <ListRow
-      label={entry.site}
-      editLabel={t("options.sites.sites.edit", { site: entry.site })}
-      deleteLabel={t("options.sites.sites.delete", { site: entry.site })}
-      onEdit={onEdit}
-      onDelete={onDelete}
-    >
-      <SiteName site={entry.site} />
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-        {taken.map((rule) => (
-          <button
-            key={rule.id}
-            type="button"
-            onClick={() => onOpenRule(rule)}
-            className="inline-flex max-w-full items-center gap-1 text-left text-xs font-medium underline-offset-4 [overflow-wrap:anywhere] hover:underline"
-          >
-            <LayersIcon className="size-3 text-muted-foreground" />
-            {rule.name}
-          </button>
-        ))}
-        <BehaviorSummary chips={chips} />
-        {taken.length === 0 && chips.length === 0 && <NothingSet />}
-      </div>
-    </ListRow>
-  )
-}
-
-/** A rule: its name, what it sets, and the sites that take it on. */
-function RuleRow({
-  rule,
-  sites,
-  vaultNames,
-  onEdit,
-  onDelete,
-}: {
-  rule: SiteRule
-  sites: readonly SiteEntry[]
-  vaultNames: VaultNames
-  onEdit: () => void
-  onDelete: () => void
-}) {
-  const chips = behaviorChips(rule.behavior, vaultNames)
-  const using = sites.filter((entry) => entry.rules.includes(rule.id))
-  return (
-    <ListRow
-      label={rule.name}
-      editLabel={t("options.sites.rules.edit", { rule: rule.name })}
-      deleteLabel={t("options.sites.rules.delete", { rule: rule.name })}
-      onEdit={onEdit}
-      onDelete={onDelete}
-    >
-      <span className="inline-flex items-center gap-1.5 text-sm font-medium">
-        <LayersIcon className="size-3.5 text-muted-foreground" />
-        {rule.name}
-        {using.length === 0 && (
-          <span className="font-normal text-muted-foreground">
-            {t("options.sites.ruleDialog.unused")}
-          </span>
-        )}
-      </span>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-        {chips.length ? <BehaviorSummary chips={chips} /> : <NothingSet />}
-      </div>
-      {using.length > 0 && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-          {using.map((entry) => (
-            <SiteName key={entry.site} site={entry.site} />
-          ))}
-        </div>
-      )}
-    </ListRow>
-  )
-}
+import { RuleRows, SiteRows } from "./site-rows"
+import type { VaultNames } from "./site-rule-names"
 
 /** Puts a deleted group of equivalent domains back where it was, unless a group took its domains since. */
 async function restoreDomainGroup(
@@ -267,6 +94,7 @@ async function restoreRule(
 
 export function SitesPage() {
   const [settings, update] = useSettings()
+  const [saving, setSaving] = useState(false)
   const [accounts, setAccounts] = useState<AccountSummary[]>([])
   const [siteEditing, setSiteEditing] = useState<SiteEditing | null>(null)
   const [ruleEditing, setRuleEditing] = useState<RuleEditing | null>(null)
@@ -286,10 +114,21 @@ export function SitesPage() {
     saveVaults.map((vault) => [vault.id, vault.label]),
   )
 
+  // Keep the draft open until storage acknowledges the write, including on failure.
+  function saveEdit(change: SettingsChange, close: () => void) {
+    if (saving) return
+    setSaving(true)
+    void updateSettings(change)
+      .then(close, notifyError)
+      .finally(() => setSaving(false))
+  }
   const saveSites = (replaced: string | null, entries: SiteEntry[]) =>
-    update(({ sites }) => ({
-      sites: withSiteEntries(sites, replaced, entries),
-    }))
+    saveEdit(
+      ({ sites }) => ({
+        sites: withSiteEntries(sites, replaced, entries),
+      }),
+      () => setSiteEditing(null),
+    )
 
   const deleteSite = (entry: SiteEntry) => {
     const index = settings.sites.indexOf(entry)
@@ -317,12 +156,15 @@ export function SitesPage() {
   }
 
   const saveRule = (rule: SiteRule, ruleSites: string[]) => {
-    update(({ rules, sites }) => ({
-      rules: rules.some((saved) => saved.id === rule.id)
-        ? rules.map((saved) => (saved.id === rule.id ? rule : saved))
-        : [...rules, rule],
-      sites: withRuleSites(sites, rule.id, ruleSites),
-    }))
+    saveEdit(
+      ({ rules, sites }) => ({
+        rules: rules.some((saved) => saved.id === rule.id)
+          ? rules.map((saved) => (saved.id === rule.id ? rule : saved))
+          : [...rules, rule],
+        sites: withRuleSites(sites, rule.id, ruleSites),
+      }),
+      () => setRuleEditing(null),
+    )
   }
 
   const deleteRule = (rule: SiteRule) => {
@@ -338,135 +180,150 @@ export function SitesPage() {
     )
   }
 
+  const changeRule = (id: string, action: "toggle" | "up" | "down") => {
+    update(({ rules }) => {
+      const index = rules.findIndex((rule) => rule.id === id)
+      const target = rules[index]
+      if (!target) return {}
+      const next = rules.slice()
+      if (action === "toggle")
+        next[index] = { ...target, paused: !target.paused }
+      else {
+        const to = index + (action === "up" ? -1 : 1)
+        if (!next[to]) return {}
+        next.splice(index, 1)
+        next.splice(to, 0, target)
+      }
+      return { rules: next }
+    })
+  }
+
   return (
     <>
-      <PageHeader title={t("options.sites.title")} />
-      <Card>
-        <Option
-          name={t("options.sites.defaultMatch.name")}
-          description={t("options.sites.defaultMatch.description")}
-        >
-          <ChoiceSelect
-            names={matchNames()}
-            value={settings.defaultMatch}
-            onChange={(defaultMatch) => update({ defaultMatch })}
-            label={t("options.sites.defaultMatch.name")}
+      <div className="flex items-center justify-between">
+        <PageHeader title={t("options.sites.title")} />
+        <SiteFiles settings={settings} />
+      </div>
+      <Tabs defaultValue="websites" className="gap-5">
+        <TabsList aria-label={t("options.sites.title")} className="h-9 w-full">
+          <TabsTrigger value="websites">
+            {t("options.sites.sites.title")}
+          </TabsTrigger>
+          <TabsTrigger value="rules">
+            {t("options.sites.rules.title")}
+          </TabsTrigger>
+          <TabsTrigger value="matching">
+            {t("options.sites.matching")}
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="websites" keepMounted>
+          <SiteLookup
+            settings={settings}
+            vaultNames={vaultNames}
+            onOpenSite={(entry) => setSiteEditing({ entry })}
+            onOpenRule={(rule) => setRuleEditing({ rule })}
+            onAddSite={(host) => setSiteEditing({ entry: null, sites: [host] })}
+            action={
+              <Button
+                id="add-site"
+                variant="outline"
+                className="h-10"
+                onClick={() => setSiteEditing({ entry: null, sites: [] })}
+              >
+                <PlusIcon />
+                {t("options.sites.sites.add")}
+              </Button>
+            }
+          >
+            {(entries) => (
+              <SiteRows
+                settings={settings}
+                entries={entries}
+                vaultNames={vaultNames}
+                onEdit={(entry) => setSiteEditing({ entry })}
+                onDelete={deleteSite}
+              />
+            )}
+          </SiteLookup>
+        </TabsContent>
+        <TabsContent value="rules">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <p className="text-sm text-muted-foreground">
+              {t("options.sites.priority")}
+            </p>
+            <Button
+              id="add-rule"
+              variant="outline"
+              onClick={() => setRuleEditing({ rule: null })}
+            >
+              <PlusIcon />
+              {t("options.sites.rules.add")}
+            </Button>
+          </div>
+          <RuleRows
+            settings={settings}
+            vaultNames={vaultNames}
+            onEdit={(rule) => setRuleEditing({ rule })}
+            onCopy={(copy) => setRuleEditing({ rule: null, copy })}
+            onDelete={deleteRule}
+            onChange={changeRule}
           />
-        </Option>
-      </Card>
-      <Section title={t("options.sites.lookup.title")}>
-        <SiteLookup
-          settings={settings}
-          vaultNames={vaultNames}
-          onOpenSite={(entry) => setSiteEditing({ entry })}
-          onOpenRule={(rule) => setRuleEditing({ rule })}
-          onAddSite={(host) => setSiteEditing({ entry: null, sites: [host] })}
-        />
-      </Section>
-      <Section
-        title={t("options.sites.sites.title")}
-        action={
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setSiteEditing({ entry: null, sites: [] })}
+        </TabsContent>
+        <TabsContent value="matching" className="space-y-6">
+          <Card>
+            <Option
+              name={t("options.sites.defaultMatch.name")}
+              description={t("options.sites.defaultMatch.description")}
+            >
+              <ChoiceSelect
+                names={matchNames()}
+                value={settings.defaultMatch}
+                onChange={(defaultMatch) => update({ defaultMatch })}
+                label={t("options.sites.defaultMatch.name")}
+              />
+            </Option>
+          </Card>
+          <Section
+            title={t("options.sites.domains.title")}
+            action={
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  setDomainEditing({ target: "new", chipIndex: null })
+                }
+              >
+                <PlusIcon />
+                {t("options.sites.domains.add")}
+              </Button>
+            }
           >
-            <PlusIcon />
-            {t("options.sites.sites.add")}
-          </Button>
-        }
-      >
-        <Card>
-          {settings.sites.length ? (
-            <ul>
-              {settings.sites.map((entry) => (
-                <SiteRow
-                  key={entry.site}
-                  entry={entry}
-                  rules={settings.rules}
-                  vaultNames={vaultNames}
-                  onEdit={() => setSiteEditing({ entry })}
-                  onDelete={() => deleteSite(entry)}
-                  onOpenRule={(rule) => setRuleEditing({ rule })}
-                />
-              ))}
-            </ul>
-          ) : (
-            <p className="px-4 py-3 text-sm text-muted-foreground">
-              {t("options.sites.sites.empty")}
+            <p className="text-sm text-muted-foreground">
+              {t("options.sites.domains.description")}
             </p>
-          )}
-        </Card>
-      </Section>
-      <Section
-        title={t("options.sites.rules.title")}
-        action={
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setRuleEditing({ rule: null })}
-          >
-            <PlusIcon />
-            {t("options.sites.rules.add")}
-          </Button>
-        }
-      >
-        <Card>
-          {settings.rules.length ? (
-            <ul>
-              {settings.rules.map((rule) => (
-                <RuleRow
-                  key={rule.id}
-                  rule={rule}
-                  sites={settings.sites}
-                  vaultNames={vaultNames}
-                  onEdit={() => setRuleEditing({ rule })}
-                  onDelete={() => deleteRule(rule)}
-                />
-              ))}
-            </ul>
-          ) : (
-            <p className="px-4 py-3 text-sm text-muted-foreground">
-              {t("options.sites.rules.empty")}
-            </p>
-          )}
-        </Card>
-      </Section>
-      <Section
-        title={t("options.sites.domains.title")}
-        action={
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setDomainEditing({ target: "new", chipIndex: null })}
-          >
-            <PlusIcon />
-            {t("options.sites.domains.add")}
-          </Button>
-        }
-      >
-        <p className="text-sm text-muted-foreground">
-          {t("options.sites.domains.description")}
-        </p>
-        <EquivalentDomainsCard
-          groups={settings.equivalentDomains}
-          editing={domainEditing}
-          onStartEdit={setDomainEditing}
-          onCloseEdit={() => setDomainEditing(null)}
-          onChange={(edit) =>
-            update(({ equivalentDomains }) => ({
-              equivalentDomains: edit(equivalentDomains),
-            }))
-          }
-          onDelete={deleteDomainGroup}
-        />
-      </Section>
+            <EquivalentDomainsCard
+              groups={settings.equivalentDomains}
+              editing={domainEditing}
+              onStartEdit={setDomainEditing}
+              onCloseEdit={() => setDomainEditing(null)}
+              onChange={(edit) =>
+                update(({ equivalentDomains }) => ({
+                  equivalentDomains: edit(equivalentDomains),
+                }))
+              }
+              onDelete={deleteDomainGroup}
+            />
+          </Section>
+          <MatchTest settings={settings} />
+        </TabsContent>
+      </Tabs>
       <SiteDialog
         editing={siteEditing}
         settings={settings}
         vaults={saveVaults}
         vaultNames={vaultNames}
-        onClose={() => setSiteEditing(null)}
+        saving={saving}
+        onClose={() => !saving && setSiteEditing(null)}
         onSave={saveSites}
       />
       <RuleDialog
@@ -474,7 +331,8 @@ export function SitesPage() {
         settings={settings}
         vaults={saveVaults}
         vaultNames={vaultNames}
-        onClose={() => setRuleEditing(null)}
+        saving={saving}
+        onClose={() => !saving && setRuleEditing(null)}
         onSave={saveRule}
       />
     </>

@@ -5,16 +5,46 @@ import {
   defaultSettings,
   getSettings,
   importedSettings,
+  importedSitePreferences,
   MatchType,
   passwordOptionsFor,
   type Settings,
   settingsFile,
+  sitePreferencesFile,
   siteSettingsFor,
   updateSettings,
 } from "./settings"
 import type { SiteEntry, SiteRule } from "./site-rules"
 
 beforeEach(() => fakeBrowser.reset())
+
+it("shares only sites and rules, preserving paused rules and rejecting partial replacements", async () => {
+  const data = {
+    rules: [
+      { id: "work", name: "Work", behavior: { askSave: false }, paused: true },
+    ],
+    sites: [
+      { site: "example.com", rules: ["work"], behavior: { autoSubmit: true } },
+    ],
+  }
+  const settings = await updateSettings({ ...data, theme: "dark" })
+  const file = sitePreferencesFile(settings)
+  expect(importedSitePreferences(file)).toEqual(data)
+  expect(importedSitePreferences(settingsFile(settings))).toEqual(data)
+  expect(importedSettings(file)).toEqual(data)
+  expect(
+    importedSitePreferences({
+      ...file,
+      settings: { sites: data.sites, rules: [] },
+    }),
+  ).toBeNull()
+  expect(
+    importedSitePreferences({ ...file, settings: { rules: data.rules } }),
+  ).toBeNull()
+  expect(
+    importedSitePreferences({ ...file, settings: { ...data, sites: [null] } }),
+  ).toBeNull()
+})
 
 it("keeps independent changes saved at the same time", async () => {
   await Promise.all([

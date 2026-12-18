@@ -313,9 +313,17 @@ function SiteResults({
       {!search && page && lists.activeTab !== "apple" && (
         <h2 className="flex items-center gap-2 px-4 py-2 text-base font-semibold tracking-tight">
           <SiteIcon host={page.host} className="size-6 rounded-md" />
-          <span title={page.host} className="truncate">
+          <button
+            type="button"
+            title={t("options.sites.forHost", { host: page.host })}
+            aria-label={t("options.sites.forHost", { host: page.host })}
+            onClick={() =>
+              openOptions(`sites?host=${encodeURIComponent(page.host)}`)
+            }
+            className="truncate rounded-sm hover:text-accent-foreground"
+          >
             {page.host}
-          </span>
+          </button>
         </h2>
       )}
       {lists.listed.map((vault) =>

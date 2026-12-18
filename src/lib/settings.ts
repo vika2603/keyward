@@ -370,6 +370,46 @@ export type ExportedSettings = Pick<Settings, ExportableKey>
 
 const SETTINGS_FILE_FORMAT = "keyward-settings"
 
+type SitePreferences = Pick<Settings, "sites" | "rules">
+
+/** A subset of a settings file, also readable by the general settings importer. */
+export function sitePreferencesFile({ sites, rules }: SitePreferences) {
+  return { format: SETTINGS_FILE_FORMAT, settings: { sites, rules } }
+}
+
+/** A replacement must not silently drop malformed sites, references or settings. */
+export function importedSitePreferences(data: unknown): SitePreferences | null {
+  if (!isRecord(data) || !isRecord(data.settings)) return null
+  const parsed = importedSettings(data)
+  if (!parsed?.rules || !parsed.sites) return null
+  const { sites, rules } = parsed
+  if (
+    !sameValues(data.settings.sites, sites) ||
+    !sameValues(data.settings.rules, rules)
+  )
+    return null
+  return { sites, rules }
+}
+
+function sameValues(input: unknown, parsed: unknown): boolean {
+  if (input === parsed) return true
+  if (Array.isArray(input))
+    return (
+      Array.isArray(parsed) &&
+      input.length === parsed.length &&
+      input.every((value, index) => sameValues(value, parsed[index]))
+    )
+  if (!isRecord(input) || !isRecord(parsed)) return false
+  const keys = Object.keys(input)
+  return (
+    keys.length === Object.keys(parsed).length &&
+    keys.every(
+      (key) =>
+        Object.hasOwn(parsed, key) && sameValues(input[key], parsed[key]),
+    )
+  )
+}
+
 /** The contents of a settings file for the given settings. */
 export function settingsFile(settings: Settings): {
   format: string

@@ -32,11 +32,18 @@ afterEach(() => {
 })
 
 async function deleteSite(site: string) {
-  const button = await screen.findByRole("button", { name: `Delete ${site}` })
+  const button = await screen.findByRole("button", {
+    name: `Actions for ${site}`,
+  })
   button.focus()
-  fireEvent.click(button)
+  fireEvent.keyDown(button, { key: "ArrowDown" })
+  fireEvent.click(
+    await screen.findByRole("menuitem", { name: `Delete ${site}` }),
+  )
   await waitFor(() =>
-    expect(screen.queryByRole("button", { name: `Delete ${site}` })).toBeNull(),
+    expect(
+      screen.queryByRole("button", { name: `Actions for ${site}` }),
+    ).toBeNull(),
   )
 }
 
@@ -79,6 +86,7 @@ describe("Site settings", () => {
         <SitesPage />
       </Toaster>,
     )
+    fireEvent.click(await screen.findByRole("tab", { name: "Domain matching" }))
     const [deleteAlpha] = await screen.findAllByRole("button", {
       name: "Delete this group of equivalent domains",
     })
@@ -118,6 +126,7 @@ describe("Site settings", () => {
         <SitesPage />
       </Toaster>,
     )
+    fireEvent.click(await screen.findByRole("tab", { name: "Domain matching" }))
     const buttons = await screen.findAllByRole("button", {
       name: "Delete this group of equivalent domains",
     })
@@ -139,6 +148,7 @@ describe("Site settings", () => {
         <SitesPage />
       </Toaster>,
     )
+    fireEvent.click(await screen.findByRole("tab", { name: "Domain matching" }))
     const [, editBeta] = await screen.findAllByRole("button", {
       name: "Edit this group of equivalent domains",
     })

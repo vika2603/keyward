@@ -13,17 +13,18 @@ import { Field, FieldError } from "@/components/ui/field"
 import { Label } from "@/components/ui/label"
 import { t } from "@/lib/i18n"
 import type { VaultInfo } from "@/lib/providers/types"
-import { type Settings, siteSettingsOf } from "@/lib/settings"
+import type { Settings } from "@/lib/settings"
 import { parseRegexDomainEntry } from "@/lib/site"
 import {
+  behaviorForEntry,
   behaviorForHost,
-  behaviorOfRules,
+  type HostBehavior,
   parseSiteEntry,
   type SiteBehavior,
   type SiteEntry,
   siteEntryKind,
 } from "@/lib/site-rules"
-import { BehaviorTags, keptBehavior } from "./behavior-tags"
+import { BehaviorEditor, keptBehavior } from "./behavior-editor"
 import { useDialogOpening } from "./parts"
 import { PatternInput } from "./pattern-input"
 import { behaviorChips, type VaultNames } from "./site-rule-names"
@@ -44,10 +45,10 @@ function behaviorWithout(
   editing: SiteEntry | null,
   sites: readonly string[],
   ruleIds: readonly string[],
-): SiteBehavior {
+): HostBehavior {
   const [only] = sites
   if (sites.length !== 1 || !only || siteEntryKind(only) !== "host")
-    return behaviorOfRules(
+    return behaviorForEntry(
       { site: only ?? "", rules: [...ruleIds], behavior: {} },
       settings.rules,
     )
@@ -62,7 +63,7 @@ function behaviorWithout(
   const others = settings.sites.filter(
     (entry) => entry.site !== editing?.site && entry.site !== only,
   )
-  return behaviorForHost([...others, draft], settings.rules, only).behavior
+  return behaviorForHost([...others, draft], settings.rules, only)
 }
 
 /** The text a saved site shows in the field: a regular expression without its slashes. */
@@ -97,12 +98,14 @@ export function SiteDialog({
   vaults,
   vaultNames,
   onClose,
+  saving,
   onSave,
 }: {
   editing: SiteEditing | null
   settings: Settings
   vaults: VaultInfo[]
   vaultNames: VaultNames
+  saving: boolean
   onClose: () => void
   /** Saves `entries` in place of the site `replaced`, or as added sites when it is null. */
   onSave: (replaced: string | null, entries: SiteEntry[]) => void
@@ -128,10 +131,13 @@ export function SiteDialog({
 
   const editedSite = saved ? editedSiteOf(saved, siteText, siteIsRegex) : null
   const shownSites = saved ? [editedSite ?? saved.site] : newSites.sites
-  const current = siteSettingsOf(
-    settings,
-    behaviorWithout(settings, saved, shownSites, ruleIds),
-  )
+  const inherited = behaviorWithout(settings, saved, shownSites, ruleIds)
+  const host =
+    shownSites.length === 1 &&
+    shownSites[0] &&
+    siteEntryKind(shownSites[0]) === "host"
+      ? shownSites[0]
+      : undefined
   const isListed = (site: string) =>
     settings.sites.some((entry) => entry.site === site)
 
@@ -157,6 +163,7 @@ export function SiteDialog({
   }
 
   const submit = () => {
+    if (saving) return
     const sites = finalSites()
     if (!sites) return
     const kept = keptBehavior(behavior, vaults)
@@ -167,7 +174,6 @@ export function SiteDialog({
       saved?.site ?? null,
       sites.map((site) => ({ site, rules, behavior: kept })),
     )
-    onClose()
   }
 
   const toggleRule = (id: string, checked: boolean) =>
@@ -179,110 +185,128 @@ export function SiteDialog({
 
   return (
     <Dialog open={editing !== null} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="overflow-hidden p-0 sm:max-w-xl">
         <form
-          className="flex flex-col gap-5"
+          className="flex max-h-[calc(100svh-2rem)] min-w-0 flex-col"
           onSubmit={(event) => {
             event.preventDefault()
             submit()
           }}
         >
-          <DialogHeader>
+          <DialogHeader className="shrink-0 border-b px-5 py-4 pr-12">
             <DialogTitle>
               {saved
                 ? t("options.sites.siteDialog.editTitle")
                 : t("options.sites.sites.add")}
             </DialogTitle>
-            <DialogDescription>
+            <DialogDescription className="sr-only">
               {t("options.sites.siteDialog.description")}
             </DialogDescription>
           </DialogHeader>
-          {saved ? (
-            <Field>
-              <Label htmlFor={`${ids}-site`}>
-                {t("options.sites.siteDialog.site")}
-              </Label>
-              <PatternInput
-                id={`${ids}-site`}
-                value={siteText}
-                isRegex={siteIsRegex}
-                onRegexChange={(next) => {
-                  setSiteIsRegex(next)
-                  setSiteError(null)
-                }}
-                onChange={(event) => {
-                  setSiteText(event.target.value)
-                  setSiteError(null)
-                }}
-                placeholder={
-                  siteIsRegex
-                    ? t("options.sites.ruleDialog.regexPlaceholder")
-                    : t("options.sites.ruleDialog.sitePlaceholder")
+          <div className="flex min-h-0 flex-col gap-5 overflow-y-auto px-5 py-4">
+            {saved ? (
+              <Field>
+                <Label htmlFor={`${ids}-site`}>
+                  {t("options.sites.siteDialog.site")}
+                </Label>
+                <PatternInput
+                  id={`${ids}-site`}
+                  value={siteText}
+                  isRegex={siteIsRegex}
+                  onRegexChange={(next) => {
+                    setSiteIsRegex(next)
+                    setSiteError(null)
+                  }}
+                  onChange={(event) => {
+                    setSiteText(event.target.value)
+                    setSiteError(null)
+                  }}
+                  placeholder={
+                    siteIsRegex
+                      ? t("options.sites.ruleDialog.regexPlaceholder")
+                      : t("options.sites.ruleDialog.sitePlaceholder")
+                  }
+                  aria-invalid={siteError !== null || undefined}
+                />
+                <FieldError className="text-xs">{siteError}</FieldError>
+              </Field>
+            ) : (
+              <SitesEditor
+                id={`${ids}-sites`}
+                label={t("options.sites.siteDialog.sites")}
+                state={newSites}
+                noteOf={(site) =>
+                  isListed(site)
+                    ? t("options.sites.siteDialog.listedNote")
+                    : null
                 }
-                aria-invalid={siteError !== null || undefined}
               />
-              <FieldError className="text-xs">{siteError}</FieldError>
-            </Field>
-          ) : (
-            <SitesEditor
-              id={`${ids}-sites`}
-              label={t("options.sites.siteDialog.sites")}
-              state={newSites}
-              noteOf={(site) =>
-                isListed(site) ? t("options.sites.siteDialog.listedNote") : null
-              }
-            />
-          )}
-          {settings.rules.length > 0 && (
-            <Field>
-              <Label>{t("options.sites.siteDialog.rules")}</Label>
-              <div className="flex flex-col gap-0.5 rounded-lg border border-border/80 bg-muted/20 p-1.5">
-                {settings.rules.map((rule) => {
-                  const checkboxId = `${ids}-rule-${rule.id}`
-                  const chips = behaviorChips(rule.behavior, vaultNames)
-                  return (
-                    <label
-                      key={rule.id}
-                      htmlFor={checkboxId}
-                      className="flex min-w-0 cursor-pointer items-center gap-2.5 rounded-md px-1.5 py-1.5 text-sm hover:bg-muted/60"
-                    >
-                      <Checkbox
-                        id={checkboxId}
-                        checked={ruleIds.includes(rule.id)}
-                        onCheckedChange={(checked) =>
-                          toggleRule(rule.id, checked === true)
-                        }
-                      />
-                      <span className="shrink-0 font-medium">{rule.name}</span>
-                      {chips.length > 0 && (
-                        <span className="min-w-0 truncate text-xs text-muted-foreground">
-                          {chips.join(" · ")}
+            )}
+            {settings.rules.length > 0 && (
+              <Field>
+                <Label>{t("options.sites.siteDialog.rules")}</Label>
+                <div className="flex max-h-36 flex-col gap-0.5 overflow-y-auto">
+                  {settings.rules.map((rule) => {
+                    const checkboxId = `${ids}-rule-${rule.id}`
+                    const chips = behaviorChips(rule.behavior, vaultNames)
+                    return (
+                      <label
+                        key={rule.id}
+                        htmlFor={checkboxId}
+                        className="flex min-w-0 cursor-pointer items-center gap-2.5 rounded-md px-1.5 py-1.5 text-sm hover:bg-muted/60"
+                      >
+                        <Checkbox
+                          id={checkboxId}
+                          checked={ruleIds.includes(rule.id)}
+                          onCheckedChange={(checked) =>
+                            toggleRule(rule.id, checked === true)
+                          }
+                        />
+                        <span className="min-w-0 truncate font-medium">
+                          {rule.name}
                         </span>
-                      )}
-                    </label>
-                  )
-                })}
-              </div>
-            </Field>
-          )}
-          <Field>
-            <Label>{t("options.sites.siteDialog.settings")}</Label>
-            <BehaviorTags
+                        {rule.paused && (
+                          <span className="text-muted-foreground">
+                            {t("options.sites.paused")}
+                          </span>
+                        )}
+                        {chips.length > 0 && (
+                          <span className="min-w-0 truncate text-xs text-muted-foreground">
+                            {chips.join(" · ")}
+                          </span>
+                        )}
+                      </label>
+                    )
+                  })}
+                </div>
+              </Field>
+            )}
+            <BehaviorEditor
+              settings={settings}
               behavior={behavior}
               onChange={setBehavior}
               vaults={vaults}
               vaultNames={vaultNames}
-              current={current}
+              inherited={inherited}
+              host={host}
             />
-          </Field>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+          </div>
+          <DialogFooter className="m-0 shrink-0 bg-popover px-5 py-3 sm:flex-row max-sm:flex-row max-sm:justify-end">
+            <Button
+              type="button"
+              disabled={saving}
+              variant="outline"
+              onClick={onClose}
+            >
               {t("options.sites.dialog.cancel")}
             </Button>
             <Button
               type="submit"
               disabled={
-                !saved && newSites.sites.length === 0 && !newSites.draft.trim()
+                saving ||
+                (!saved &&
+                  newSites.sites.length === 0 &&
+                  !newSites.draft.trim())
               }
             >
               {saved

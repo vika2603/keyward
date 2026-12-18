@@ -4,6 +4,7 @@ import { MatchType } from "./setting-values"
 import {
   behaviorForHost,
   type LegacyGeneralSettings,
+  listBehaviors,
   parseSiteEntry,
   type SiteEntry,
   type SiteRule,
@@ -27,6 +28,33 @@ const rule = (id: string, behavior: SiteRule["behavior"]): SiteRule => ({
 })
 
 describe("behaviorForHost", () => {
+  it("keeps the list in sync with lookup across parents, patterns and paused rules", () => {
+    const rules = [
+      { ...rule("first", { autoSubmit: true }), paused: true },
+      rule("second", { autoSubmit: false }),
+    ]
+    const wildcard = site("*.example.com", { httpAuth: false })
+    const login = site("login.example.com", {}, ["first", "second"])
+    const sites = [
+      site("example.com", { askSave: false }),
+      wildcard,
+      site("/^login/", { crossSiteFrames: false }),
+      login,
+    ]
+    const listing = listBehaviors(sites, rules)
+    const resolved = behaviorForHost(sites, rules, "login.example.com")
+    expect(resolved.behavior).toEqual({
+      askSave: false,
+      httpAuth: false,
+      crossSiteFrames: false,
+      autoSubmit: false,
+    })
+    expect(listing.get(login)).toEqual(resolved)
+    expect(listing.get(wildcard)?.behavior).toEqual({
+      httpAuth: false,
+    })
+  })
+
   it("takes each item from the closest site that sets it, by itself or through its rules", () => {
     const rules = [rule("click", { menuTrigger: "click", autoSubmit: true })]
     const sites = [

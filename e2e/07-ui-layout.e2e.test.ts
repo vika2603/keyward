@@ -665,14 +665,18 @@ describe("E2E 07 — UI layout in each language and theme", () => {
     await check(settings, "options-site-dialog")
     await settings
       .getByRole("dialog")
-      .getByRole("button", { name: text("options.sites.tags.add") })
+      .getByRole("button", {
+        name: new RegExp(`^${text("options.sites.item.generator")}`),
+      })
       .click()
-    await settings.getByRole("menu").waitFor()
-    await check(settings, "options-site-dialog-add-setting")
-    await settings.keyboard.press("Escape")
+    await settings.getByRole("dialog").getByRole("slider").first().waitFor()
+    await check(settings, "options-site-dialog-generator")
     await settings.keyboard.press("Escape")
     await settings.getByRole("dialog").waitFor({ state: "hidden" })
 
+    await settings
+      .getByRole("tab", { name: text("options.sites.rules.title") })
+      .click()
     const ruleName = siteSettings(language).rules[0]?.name ?? ""
     await settings
       .getByRole("button", {
@@ -684,6 +688,9 @@ describe("E2E 07 — UI layout in each language and theme", () => {
     await settings.keyboard.press("Escape")
     await settings.getByRole("dialog").waitFor({ state: "hidden" })
 
+    await settings
+      .getByRole("tab", { name: text("options.sites.matching") })
+      .click()
     // A group of equivalent domains is edited in place, in its own row.
     await settings
       .getByRole("button", { name: text("options.sites.domains.edit") })

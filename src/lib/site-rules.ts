@@ -91,6 +91,8 @@ function isSiteBehaviorKey(key: string): key is SiteBehaviorKey {
 
 /** A named set of items that any number of sites take on. */
 export interface SiteRule {
+  /** Pausing keeps site assignments and the rule's priority intact. */
+  paused?: boolean
   id: string
   name: string
   behavior: SiteBehavior
@@ -212,7 +214,7 @@ function layersOf(site: SiteEntry, rules: readonly SiteRule[]): Layer[] {
   return [
     { behavior: site.behavior, source: { site, rule: null } },
     ...rules
-      .filter((rule) => site.rules.includes(rule.id))
+      .filter((rule) => !rule.paused && site.rules.includes(rule.id))
       .map((rule) => ({ behavior: rule.behavior, source: { site, rule } })),
   ]
 }
@@ -251,12 +253,43 @@ export function behaviorForHost(
   )
 }
 
-/** What a site takes from its rules alone. */
-export function behaviorOfRules(
+/** Resolve a list without scanning every other hostname for each row. Keep patterns
+ * in storage order so equal-priority matches agree with a single-host lookup. */
+export function listBehaviors(
+  sites: readonly SiteEntry[],
+  rules: readonly SiteRule[],
+) {
+  const hosts = new Map<string, SiteEntry>()
+  const patterns: SiteEntry[] = []
+  for (const entry of sites) {
+    if (siteEntryKind(entry.site) === "host")
+      hosts.set(entry.site.replace(/\.$/, ""), entry)
+    else patterns.push(entry)
+  }
+  const result = new Map<SiteEntry, HostBehavior>()
+  for (const entry of patterns)
+    result.set(entry, behaviorForEntry(entry, rules))
+  for (const [host, entry] of hosts) {
+    const candidates = [entry, ...patterns]
+    for (
+      let dot = host.indexOf(".");
+      dot >= 0;
+      dot = host.indexOf(".", dot + 1)
+    ) {
+      const parent = hosts.get(host.slice(dot + 1))
+      if (parent) candidates.push(parent)
+    }
+    result.set(entry, behaviorForHost(candidates, rules, host))
+  }
+  return result
+}
+
+/** Resolve a single entry without interpreting a wildcard as a concrete host. */
+export function behaviorForEntry(
   site: SiteEntry,
   rules: readonly SiteRule[],
-): SiteBehavior {
-  return mergedLayers(layersOf({ ...site, behavior: {} }, rules)).behavior
+): HostBehavior {
+  return mergedLayers(layersOf(site, rules))
 }
 
 /**
@@ -383,7 +416,12 @@ function siteRuleFrom(value: unknown): SiteRule | null {
   if (typeof name !== "string") return null
   const trimmedName = name.trim()
   if (!trimmedName || trimmedName.length > MAX_NAME_LENGTH) return null
-  return { id, name: trimmedName, behavior: behaviorFrom(value.behavior) }
+  return {
+    id,
+    name: trimmedName,
+    behavior: behaviorFrom(value.behavior),
+    ...(value.paused === true ? { paused: true } : {}),
+  }
 }
 
 /** The rules a value from storage or a file holds, each the first with its ID; others are left out. */

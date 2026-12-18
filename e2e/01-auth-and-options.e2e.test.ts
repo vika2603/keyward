@@ -10,24 +10,15 @@ import {
 import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
 import { startTestSite, type TestSiteServer } from "./test-site"
 
-/** Adds an item to the site or rule in the open dialog through its add menu. */
+/** Choose a value from one of the inline settings. */
 async function addSetting(page: Page, item: RegExp, value: string | RegExp) {
-  await page.getByRole("button", { name: "Add setting" }).click()
-  // A click while the menu still animates open can land on another item.
+  await page.getByRole("dialog").getByRole("button", { name: item }).click()
   const menu = page.getByRole("menu")
   await menu.waitFor({ state: "visible" })
-  await menu.evaluate((element) =>
-    Promise.allSettled(
-      element.getAnimations().map((animation) => animation.finished),
-    ),
-  )
-  await page.getByRole("menuitem", { name: item }).click()
-  await page
-    .getByRole("menuitem", {
-      name: value,
-      exact: typeof value === "string",
-    })
-    .click()
+  await menu.getByText(value, { exact: typeof value === "string" }).click()
+  if (await menu.locator('[role="menuitemcheckbox"]').count())
+    await page.keyboard.press("Escape")
+  await menu.waitFor({ state: "hidden" })
 }
 
 describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
@@ -212,6 +203,7 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
 
     // Add a rule turning Keyward off, with localhost taking it on.
     await options.getByRole("link", { name: "Site rules" }).click()
+    await options.getByRole("tab", { name: "Shared rules" }).click()
     await options.getByRole("button", { name: "Add rule" }).click()
 
     await options
@@ -260,12 +252,14 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
       .getByRole("dialog")
       .waitFor({ state: "hidden", timeout: 5000 })
     await options
+      .getByRole("listitem", { name: "Quiet" })
       .getByText("Keyward off")
       .waitFor({ state: "visible", timeout: 5000 })
     // The site the rule named is listed on its own, taking the rule on.
+    await options.getByRole("tab", { name: "Websites" }).click()
     await options
       .getByRole("listitem", { name: "localhost" })
-      .getByRole("button", { name: "Quiet" })
+      .getByRole("button", { name: "Edit localhost" })
       .waitFor({ state: "visible", timeout: 5000 })
 
     // Looking the page up names the rule and the site each item comes from.
@@ -295,17 +289,22 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
     await webPage.close()
 
     // Deleting the rule takes along the site that set nothing else; undo brings both back.
-    await options.getByRole("button", { name: "Delete rule Quiet" }).click()
+    await options.getByRole("tab", { name: "Shared rules" }).click()
+    await options.getByRole("button", { name: "Actions for Quiet" }).click()
+    await options.getByRole("menuitem", { name: "Delete rule Quiet" }).click()
+    await options.getByText("No rules yet.").waitFor({ state: "visible" })
+    await options.getByRole("tab", { name: "Websites" }).click()
     await options
       .getByText("No sites yet.")
       .waitFor({ state: "visible", timeout: 5000 })
-    await options.getByText("No rules yet.").waitFor({ state: "visible" })
     await options.getByRole("button", { name: "Undo" }).click()
     await options
       .getByRole("listitem", { name: "localhost" })
-      .getByRole("button", { name: "Quiet" })
+      .getByRole("button", { name: "Edit localhost" })
       .waitFor({ state: "visible", timeout: 5000 })
-    await options.getByRole("button", { name: "Delete rule Quiet" }).click()
+    await options.getByRole("tab", { name: "Shared rules" }).click()
+    await options.getByRole("button", { name: "Actions for Quiet" }).click()
+    await options.getByRole("menuitem", { name: "Delete rule Quiet" }).click()
     await options
       .getByText("No rules yet.")
       .waitFor({ state: "visible", timeout: 5000 })

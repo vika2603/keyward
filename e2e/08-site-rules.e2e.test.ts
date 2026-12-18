@@ -207,6 +207,66 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
     await site?.close()
   })
 
+  it("shows the effective generator, resets just that override, and respects rule priority and pause", async () => {
+    const optionsFor = (length: number) => ({
+      generator: { ...SHORT_PASSWORDS_RULE.behavior.generator, length },
+    })
+    await extension.clearStorage({
+      sites: [
+        {
+          site: "github.com",
+          rules: ["short", "long"],
+          behavior: { ...optionsFor(128), askSave: false },
+        },
+      ],
+      rules: [
+        { id: "short", name: "Short", behavior: optionsFor(10) },
+        { id: "long", name: "Long", behavior: optionsFor(30) },
+      ],
+    })
+    const page = await extension.openExtensionPage("options.html#sites")
+    page.setDefaultTimeout(4000)
+    const tab = (name: string) => page.getByRole("tab", { name }).click()
+    const siteRow = page.getByRole("button", { name: "Edit github.com" })
+    const change = async (action: string, length: number) => {
+      await tab("Shared rules")
+      await page.getByRole("button", { name: "Actions for Long" }).click()
+      await page.getByRole("menuitem", { name: action }).click()
+      await tab("Websites")
+      await siteRow
+        .getByText(new RegExp(`Generates ${length} characters`))
+        .waitFor()
+    }
+    try {
+      await siteRow.getByText(/Generates 128 characters/).waitFor()
+      await siteRow.click()
+      const dialog = page.getByRole("dialog")
+      await dialog.getByText("Overrides Short").waitFor()
+      await dialog.getByRole("button", { name: /^Use inherited value/ }).click()
+      await dialog
+        .getByRole("button", { name: /^Generated passwords: 10 characters/ })
+        .waitFor()
+      await dialog.getByRole("button", { name: "Save", exact: true }).click()
+      await dialog.waitFor({ state: "hidden" })
+      await page.reload()
+      await siteRow.getByText(/Generates 10 characters/).waitFor()
+      expect(await siteRow.textContent()).toContain("Doesn't ask to save")
+      await change("Move up", 30)
+      await change("Pause", 10)
+      await change("Resume", 30)
+      await tab("Domain matching")
+      await page.getByLabel("Saved URI").fill("https://example.com")
+      await page.getByLabel("Page URL").fill("https://login.example.com")
+      await page.getByRole("button", { name: "Test", exact: true }).click()
+      await page.getByText("Match · Base domain", { exact: true }).waitFor()
+      await page.getByLabel("Page URL").fill("https://another.example")
+      await page.getByRole("button", { name: "Test", exact: true }).click()
+      await page.getByText("No match · Base domain", { exact: true }).waitFor()
+    } finally {
+      await page.close()
+    }
+  })
+
   /** The test site's page at `path` on `host`, which may be any `*.localhost` name or 127.0.0.1. */
   function pageUrl(path: string, host = "localhost"): string {
     const url = new URL(path, site.origin)

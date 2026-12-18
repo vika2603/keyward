@@ -1,5 +1,12 @@
 # Keyward changelog
 
+## 1.9.0 (unreleased)
+
+- Site rules now has separate views for websites, shared rules and domain matching. Search by name or paste a URL to see which settings apply. Click the current hostname in the popup to look it up.
+- Edit settings in place, preview password changes and reset individual overrides to inherit a shared rule or a default. A site with its own password length shows where that value comes from.
+- Pause, duplicate or reorder shared rules, choose several existing sites and see which settings are overridden. Websites and shared rules can be exported and imported together without changing other settings.
+- Compare a saved address and a page URL locally using Bitwarden’s default matching method for that page and your equivalent domains.
+
 ## 1.8.5 (unreleased)
 
 - Switching back to a new-password field shows the unused preview as soon as the menu is visible, without a loading animation. Clicks still require a stable frame, and confirmation passwords stay masked until then.
