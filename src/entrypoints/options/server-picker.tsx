@@ -231,7 +231,7 @@ function SelfHostedDialog({
             autoFocus
           />
           <Collapsible open={customOpen} onOpenChange={setCustomOpen}>
-            <CollapsibleTrigger className="flex items-center gap-1 rounded-md text-sm font-medium outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
+            <CollapsibleTrigger className="flex items-center gap-1 rounded-md text-sm font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
               <ChevronDownIcon
                 className={cn(
                   "size-4 transition-transform",

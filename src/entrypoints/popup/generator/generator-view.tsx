@@ -66,8 +66,7 @@ export function GeneratorView({
           onValueChange={(next) => generator.chooseKind(next as GeneratorKind)}
         >
           <TabsList
-            variant="line"
-            className="w-full border-b"
+            className="w-full"
             aria-label={t("popup.generator.kindsLabel")}
           >
             {KINDS.map(([value, label]) => (

@@ -52,7 +52,7 @@ export function MenuRow({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "group/row flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-left outline-hidden hover:bg-accent focus-visible:bg-brand/15 focus-visible:text-brand-ink focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-ink/25 disabled:cursor-wait",
+        "group/row flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-left outline-hidden hover:bg-accent focus-visible:bg-accent-pressed focus-visible:text-brand-ink focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-ink/25 disabled:cursor-wait",
         compact ? "min-h-9" : "min-h-12",
         busy && "bg-muted",
       )}

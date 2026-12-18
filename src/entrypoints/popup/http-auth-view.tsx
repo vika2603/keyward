@@ -171,7 +171,7 @@ export function HttpAuthView({
                       type="button"
                       {...busyRowState(busy, login.id)}
                       onClick={() => void choose(vault, login)}
-                      className="group/row flex min-h-12 w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-accent focus-visible:bg-brand/15 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-ink/25 disabled:cursor-wait aria-disabled:cursor-wait"
+                      className="group/row flex min-h-12 w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-accent focus-visible:bg-accent-pressed focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-ink/25 disabled:cursor-wait aria-disabled:cursor-wait"
                     >
                       <SiteIcon host={login.host} text={login.title} />
                       <span className="flex min-w-0 flex-1 flex-col">

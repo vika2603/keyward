@@ -516,12 +516,12 @@ export function AddView({ onBack }: { onBack: () => void }) {
         onBack={onBack}
       />
       {notesPossible && (
-        <div className="border-b border-border/70 px-4">
+        <div className="px-4">
           <Tabs
             value={kind}
             onValueChange={(value) => setKind(value as AddKind)}
           >
-            <TabsList variant="line" className="w-full">
+            <TabsList className="w-full">
               <TabsTrigger value="login">{t("popup.add.login")}</TabsTrigger>
               <TabsTrigger value="note">{t("popup.add.note")}</TabsTrigger>
             </TabsList>

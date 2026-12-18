@@ -45,7 +45,7 @@ function RowShell({
   return (
     <div
       className={cn(
-        "group/row flex items-center gap-1.5 rounded-lg px-2 transition-colors hover:bg-accent has-[:focus-visible]:bg-accent has-[[data-row]:focus-visible]:bg-brand/15 has-[[data-row]:focus-visible]:ring-1 has-[[data-row]:focus-visible]:ring-inset has-[[data-row]:focus-visible]:ring-brand-ink/25",
+        "group/row flex items-center gap-1.5 rounded-lg px-2 transition-colors hover:bg-accent has-[:focus-visible]:bg-accent has-[[data-row]:focus-visible]:bg-accent-pressed has-[[data-row]:focus-visible]:ring-1 has-[[data-row]:focus-visible]:ring-inset has-[[data-row]:focus-visible]:ring-brand-ink/25",
         compact ? "min-h-9 py-1" : "min-h-13 py-2",
       )}
     >

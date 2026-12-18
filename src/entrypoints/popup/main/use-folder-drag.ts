@@ -45,7 +45,7 @@ function setItemPreview(event: DragEvent, count: number) {
   if (count > 1) {
     const badge = document.createElement("span")
     badge.className =
-      "rounded-full bg-brand text-brand-foreground shrink-0 px-2 py-0.5 text-xs font-medium"
+      "rounded-full bg-accent-pressed text-accent-foreground shrink-0 px-2 py-0.5 text-xs font-medium"
     badge.textContent = String(count)
     preview.append(badge)
   }

@@ -282,7 +282,7 @@ export function MainView({
             value={tab}
             onValueChange={(value) => changeTab(value as ProviderTab)}
           >
-            <TabsList variant="line" className="w-full">
+            <TabsList className="w-full">
               <TabsTrigger value="all">
                 {t(lists.search ? "popup.main.all" : "popup.main.thisSite")}
               </TabsTrigger>
@@ -349,8 +349,7 @@ export function MainView({
           </Button>
         )}
         <Button
-          variant="ghost"
-          className="ml-auto bg-accent text-[13px] text-brand-ink hover:bg-brand/12 hover:text-brand-ink active:bg-brand/16 disabled:bg-muted disabled:text-muted-foreground disabled:opacity-75 dark:hover:bg-brand/18 dark:active:bg-brand/22"
+          className="ml-auto text-[13px]"
           disabled={!loading && !anyVaultReady}
           onClick={() => onNavigate({ name: "add" })}
         >

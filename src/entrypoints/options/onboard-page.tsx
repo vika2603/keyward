@@ -478,7 +478,7 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
                 type="button"
                 key={account.loginId}
                 onClick={() => chooseAccount(account.loginId, account.email)}
-                className="flex w-full flex-col gap-0.5 rounded-sm px-2.5 py-2 text-left text-sm outline-none hover:bg-accent focus-visible:bg-brand/15 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-ink/25"
+                className="flex w-full flex-col gap-0.5 rounded-sm px-2.5 py-2 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent-pressed focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-ink/25"
               >
                 <span
                   className="max-w-full truncate font-medium"

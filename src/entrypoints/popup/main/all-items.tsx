@@ -413,7 +413,7 @@ export function VirtualRows({
               tabIndex={-1}
               data-unfile=""
               {...folders.target(folders.unfile)}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-muted text-sm font-medium data-[drop-target]:bg-brand/15 data-[drop-target]:text-brand-ink"
+              className="flex w-full items-center justify-center gap-2 rounded-lg bg-muted text-sm font-medium data-[drop-target]:bg-accent-pressed data-[drop-target]:text-brand-ink"
             >
               <FolderMinusIcon className="size-4" />
               {folders.unfile.name}
@@ -448,7 +448,7 @@ export function VirtualRows({
               }
               data-branch={"branchKey" in row ? row.branchKey : undefined}
               ref={virtualizer.measureElement}
-              className="absolute top-0 left-0 w-full px-2 pb-0.5 data-selected:[&>*]:bg-brand/15 data-dragging:opacity-45 data-dragging:[&>div]:bg-transparent!"
+              className="absolute top-0 left-0 w-full px-2 pb-0.5 data-selected:[&>*]:bg-accent-pressed data-dragging:opacity-45 data-dragging:[&>div]:bg-transparent!"
               style={{
                 transform: `translateY(${item.start - scrollMargin}px)`,
                 paddingInlineStart:
@@ -470,7 +470,7 @@ export function VirtualRows({
                     type="button"
                     aria-expanded={row.open}
                     onClick={() => onToggleVault?.(row.vault.id)}
-                    className="flex min-w-0 flex-1 items-center gap-1.5 self-stretch rounded-md px-1.5 text-left text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
+                    className="flex min-w-0 flex-1 items-center gap-1.5 self-stretch rounded-md px-1.5 text-left text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <BrandIcon kind={row.vault.kind} className="size-3.5" />
                     <span className="min-w-0 truncate">

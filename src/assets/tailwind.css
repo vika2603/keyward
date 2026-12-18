@@ -9,7 +9,9 @@
 @theme inline {
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, monospace;
-  --color-brand-foreground: var(--brand-foreground);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-pressed: var(--accent-pressed);
+  --color-accent-border: var(--accent-border);
   --color-brand: var(--brand);
   --color-brand-ink: var(--brand-ink);
   --color-background: var(--background);
@@ -104,10 +106,10 @@
 
 :root {
   --radius: 0.5625rem;
-  /* Solid actions use charcoal text. Fine details need the higher contrast ink. */
+  /* Reserve solid orange for the mark and small indicators. Actions and selections
+     share a tinted surface, with stronger ink for their labels and icons. */
   --brand: #ff642c;
-  --brand-foreground: #17181b;
-  --brand-ink: #b63608;
+  --brand-ink: #a83f16;
   --background: #ffffff;
   --canvas: #f5f6f8;
   --foreground: #17181b;
@@ -122,11 +124,14 @@
   --muted: var(--secondary);
   --muted-foreground: #66686f;
   --accent: #fff3ec;
+  --accent-hover: #ffebe0;
+  --accent-pressed: #ffe2d2;
+  --accent-border: #f2cdbb;
   --accent-foreground: var(--brand-ink);
   --destructive: oklch(0.577 0.245 27.325);
   --border: #e3e4e7;
   --input: #d1d2d7;
-  --ring: #d74b13;
+  --ring: #c4663e;
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
@@ -150,8 +155,7 @@
 
 .dark {
   --brand: #ff713d;
-  --brand-foreground: var(--background);
-  --brand-ink: #ff9266;
+  --brand-ink: #f9a07b;
   --background: #17181b;
   --canvas: #101114;
   --foreground: #fafafa;
@@ -165,12 +169,15 @@
   --secondary-foreground: var(--foreground);
   --muted: var(--secondary);
   --muted-foreground: #afafb6;
-  --accent: #382720;
+  --accent: #382923;
+  --accent-hover: #443027;
+  --accent-pressed: #50362a;
+  --accent-border: #734631;
   --accent-foreground: var(--brand-ink);
   --destructive: oklch(0.704 0.191 22.216);
   --border: #35363b;
   --input: #505158;
-  --ring: #ff814b;
+  --ring: #e8916a;
   --chart-1: oklch(0.488 0.243 264.376);
   --chart-2: oklch(0.696 0.17 162.48);
   --chart-3: oklch(0.769 0.188 70.08);

@@ -159,7 +159,7 @@ export function VaultGroup({
       {/* The chevron stays last and the lock, which every group has, next to it, so both line up
           across groups; the Apple group's extra button sits further left. */}
       <h2 className="flex min-h-8 items-center gap-0.5 pr-3">
-        <CollapsibleTrigger className="flex min-w-0 flex-1 items-center gap-2 self-stretch pr-1 pl-4 text-left text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+        <CollapsibleTrigger className="flex min-w-0 flex-1 items-center gap-2 self-stretch pr-1 pl-4 text-left text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
           <BrandIcon kind={vault.kind} className="size-3.5" />
           <span className="min-w-0 truncate">{vaultLabel(vault)}</span>
           <span aria-hidden="true" className="h-px flex-1 bg-border" />

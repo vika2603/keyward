@@ -16,7 +16,11 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
-import { tabsIndicatorClassName } from "@/components/ui/tabs"
+import {
+  segmentIndicator,
+  segmentItem,
+  segmentTrack,
+} from "@/components/ui/tabs"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { cn } from "@/lib/utils"
 
@@ -170,13 +174,13 @@ export function Segmented<T extends string>({
         const option = options.find(([optionValue]) => optionValue === chosen)
         if (option) onChange(option[0])
       }}
-      className="relative inline-flex h-8 max-w-full min-w-0 gap-0 bg-muted p-[3px]"
+      className={cn(segmentTrack, "max-w-full min-w-0")}
     >
       {/* Before the options, so they paint over it. */}
       {pressedBox && (
         <span
           aria-hidden="true"
-          className={tabsIndicatorClassName}
+          className={segmentIndicator}
           style={pressedBox}
         />
       )}
@@ -185,7 +189,10 @@ export function Segmented<T extends string>({
           key={optionValue}
           value={optionValue}
           data-value={optionValue}
-          className="relative h-full shrink rounded-md border border-transparent text-foreground/60 hover:bg-transparent aria-pressed:bg-transparent aria-pressed:text-brand-ink dark:text-muted-foreground dark:aria-pressed:text-brand-ink"
+          className={cn(
+            segmentItem,
+            "shrink aria-pressed:border-transparent aria-pressed:bg-transparent",
+          )}
         >
           {text}
         </ToggleGroupItem>

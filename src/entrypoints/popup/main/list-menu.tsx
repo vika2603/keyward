@@ -152,7 +152,7 @@ function DestinationPicker({
             <button
               type="button"
               key={choice.id ?? ""}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left [overflow-wrap:anywhere] outline-none hover:bg-accent focus-visible:bg-brand/15"
+              className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left [overflow-wrap:anywhere] outline-none hover:bg-accent focus-visible:bg-accent-pressed"
               onClick={() => {
                 close()
                 picker.choose(choice)

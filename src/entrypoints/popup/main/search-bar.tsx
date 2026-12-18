@@ -53,7 +53,7 @@ export function SearchBar({
           spellCheck={false}
           autoFocus
           className={cn(
-            "h-10 border-transparent bg-muted pl-9 focus-visible:border-brand-ink focus-visible:ring-2 focus-visible:ring-ring/10 dark:bg-muted [&::-webkit-search-cancel-button]:appearance-none",
+            "h-10 border-transparent bg-muted pl-9 dark:bg-muted [&::-webkit-search-cancel-button]:appearance-none",
             query ? "pr-16" : "pr-10",
           )}
         />

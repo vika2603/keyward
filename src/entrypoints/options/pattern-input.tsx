@@ -34,7 +34,7 @@ export function PatternInput({
           onPressedChange={onRegexChange}
           aria-label={toggleLabel}
           title={toggleLabel}
-          className="text-muted-foreground hover:text-foreground aria-pressed:border-brand/40"
+          className="text-muted-foreground hover:text-foreground"
         >
           <RegexIcon />
         </Toggle>
