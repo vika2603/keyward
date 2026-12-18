@@ -12,7 +12,7 @@ A browser extension for filling, generating, and saving passwords with macOS **P
   <img src="store/en/screenshot-2-popup.png" width="49%" alt="The popup with the current site's logins from Passwords and two Bitwarden accounts">
   <img src="store/en/screenshot-3-generator.png" width="49%" alt="The password generator">
   <img src="store/en/screenshot-4-save.png" width="49%" alt="The offer to save a new login after signing up">
-  <img src="store/en/screenshot-5-settings.png" width="49%" alt="The fill and save settings">
+  <img src="store/en/screenshot-5-settings.png" width="49%" alt="Site rules showing effective settings for each website">
 </p>
 
 ## Build

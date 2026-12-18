@@ -1,27 +1,24 @@
 # Keyward changelog
 
-## 1.9.0 (unreleased)
+## [1.9.0](https://github.com/vika2603/keyward/releases/tag/v1.9.0) · 2026-12-18
 
-- Site rules now has separate views for websites, shared rules and domain matching. Search by name or paste a URL to see which settings apply. Click the current hostname in the popup to look it up.
-- Edit settings in place, preview password changes and reset individual overrides to inherit a shared rule or a default. A site with its own password length shows where that value comes from.
-- Pause, duplicate or reorder shared rules, choose several existing sites and see which settings are overridden. Websites and shared rules can be exported and imported together without changing other settings.
-- Compare a saved address and a page URL locally using Bitwarden’s default matching method for that page and your equivalent domains.
+Changes since [1.8.2](https://github.com/vika2603/keyward/releases/tag/v1.8.2), including the 1.8.3 through 1.8.5 builds.
 
-## 1.8.5 (unreleased)
+### See what applies to a website
 
-- Switching back to a new-password field shows the unused preview as soon as the menu is visible, without a loading animation. Clicks still require a stable frame, and confirmation passwords stay masked until then.
-- Vault chevrons now activate the group heading without taking focus themselves. List measurements are batched across resizes.
+- **Site rules** now has three views. In **Websites**, search for a domain or paste a URL to see the settings that apply and where they come from. You can also click the hostname in the popup to look up the current site.
+- Edit settings directly and preview password changes. If a site sets its own password length, use **Use inherited value** to follow its shared rule or default again without changing other settings.
+- In **Shared rules**, assign several sites at once, duplicate a rule, pause it or change its priority. When two rules on a site set the same option, the higher one wins. The site's own settings take priority over both.
+- Export or import websites and shared rules together. Import replaces those two lists after confirmation and leaves other settings intact.
+- In **Domain matching**, test a saved URI against a page URL locally using the site's default Bitwarden match method and your equivalent domains.
 
-## 1.8.4 (unreleased)
+### Password suggestions and keyboard controls
 
-- New password suggestions appear while Apple Passwords and Bitwarden load. Clicks wait until the menu is stable.
-- Changing a password rule refreshes an open suggestion. A password already filled on the same page stays available for confirmation.
-- In Generator, preview changes and save them for the current host without changing a shared rule. The site menu shows which rule applies. Explicit site settings override built-in suggestions, while the form's own restrictions still apply.
-- Site rules show which sites use a rule and where a site has its own settings.
+- Password suggestions can appear while vaults load. Changing a rule updates an open suggestion. Returning to a new-password field shows its unused preview again. A filled password stays available for confirmation.
+- Save password options for the current host from **Generator**. Explicit site settings take priority over built-in suggestions. The form's own restrictions still apply.
+- Escape dismisses context menus in both vaults without clearing your search or selection. Vault headings keep keyboard focus when expanded or collapsed.
 
-## 1.8.3 (unreleased)
-
-- Escape dismisses the context menu in Passwords and Bitwarden even when focus is moving or text composition has just ended. The search query and selected items stay in place.
+[Full comparison](https://github.com/vika2603/keyward/compare/v1.8.2...v1.9.0) · [Earlier releases](https://github.com/vika2603/keyward/releases)
 
 ## [1.8.2](https://github.com/vika2603/keyward/releases/tag/v1.8.2) · 2026-12-18
 
