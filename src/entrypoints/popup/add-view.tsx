@@ -367,7 +367,7 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
         void save()
       }}
     >
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
         <FormField label={t("popup.add.site")} htmlFor="add-site">
           <Input
             id="add-site"
@@ -483,7 +483,7 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
         )}
       </div>
       <Separator />
-      <div className="px-3 pt-2.5 pb-3">
+      <div className="px-4 pt-2.5 pb-3">
         <BusyButton
           type="submit"
           className="w-full"
@@ -516,12 +516,12 @@ export function AddView({ onBack }: { onBack: () => void }) {
         onBack={onBack}
       />
       {notesPossible && (
-        <div className="border-b border-border/70 px-3 pb-2.5">
+        <div className="border-b border-border/70 px-4">
           <Tabs
             value={kind}
             onValueChange={(value) => setKind(value as AddKind)}
           >
-            <TabsList className="w-full">
+            <TabsList variant="line" className="w-full">
               <TabsTrigger value="login">{t("popup.add.login")}</TabsTrigger>
               <TabsTrigger value="note">{t("popup.add.note")}</TabsTrigger>
             </TabsList>

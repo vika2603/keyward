@@ -102,6 +102,7 @@ export class AppleProvider implements VaultProvider {
       username: entry.username,
       title: entry.customTitle || entry.site,
       host: entry.site,
+      canUpdatePassword: this.canUpdateEntry(entry),
       hasCode: codes.some((code) =>
         isCodeFor(code, entry.username, entry.site),
       ),
@@ -207,6 +208,16 @@ export class AppleProvider implements VaultProvider {
     return (await this.loginForPage(id, page)).username
   }
 
+  private canUpdateEntry(entry: Entry) {
+    return entry.sites.some((savedSite) => {
+      try {
+        return this.canSave(new URL(`https://${savedSite}`))
+      } catch {
+        return false
+      }
+    })
+  }
+
   async details(
     _vaultId: string,
     id: string,
@@ -226,13 +237,7 @@ export class AppleProvider implements VaultProvider {
       secretsWithheld: false,
       // The helper has no command to change or delete a login; the Passwords app does that.
       editable: false,
-      canUpdatePassword: entry.sites.some((savedSite) => {
-        try {
-          return this.canSave(new URL(`https://${savedSite}`))
-        } catch {
-          return false
-        }
-      }),
+      canUpdatePassword: this.canUpdateEntry(entry),
     }
   }
 

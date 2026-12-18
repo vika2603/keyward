@@ -132,7 +132,9 @@ export function SiteIcon({
     <span
       aria-hidden="true"
       className={cn(
-        "inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-sm font-medium text-muted-foreground",
+        "inline-flex size-8 shrink-0 items-center justify-center text-sm font-medium text-muted-foreground",
+        !favicon && text !== undefined && "rounded-full bg-muted",
+        tileTone && "rounded-md",
         className,
         // A dark icon on a light tile and a light one on a dark tile, hovered or not.
         tileTone === "dark" && "dark:bg-neutral-100!",
@@ -141,15 +143,15 @@ export function SiteIcon({
     >
       {favicon ? (
         <img
+          draggable={false}
           alt=""
-          className={cn("size-4", recolored && "brightness-0 dark:invert")}
+          className={cn("size-[70%]", recolored && "brightness-0 dark:invert")}
           src={icon ?? undefined}
           onLoad={(event) => setLook(lookOf(event.currentTarget))}
           onError={() => setFailed(true)}
         />
       ) : (
-        // Keep the tile empty while the cache is checked.
-        icon !== undefined && fallback
+        fallback
       )}
     </span>
   )

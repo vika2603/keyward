@@ -15,6 +15,7 @@ import { copyText } from "../clipboard"
 import type { HttpAuth } from "../http-auth"
 import {
   MAX_COPIED_TEXT_LENGTH,
+  MAX_FOLDER_ID_LENGTH,
   MAX_PASSWORD_LENGTH,
   MAX_SEARCH_LENGTH,
 } from "../limits"
@@ -30,6 +31,13 @@ import {
   requireText,
   siteInput,
 } from "./validation"
+
+function folderOrNull(value: unknown): string | null {
+  if (value === null) return null
+  const id = requireText(value, "folderId", MAX_FOLDER_ID_LENGTH)
+  if (!id) throw new VaultError("Invalid folderId", "invalidInput")
+  return id
+}
 
 export function popupItemHandlers(
   providers: Providers,
@@ -477,6 +485,43 @@ export function popupItemHandlers(
       handle: async ({ vaultId, itemId }) => {
         const vault = namedVaultWith(providers, vaultId, "purge")
         await vault.provider.purge(vault.vaultId, requireText(itemId, "itemId"))
+        return null
+      },
+    },
+    "popup.addToCollection": {
+      allow: popupOnly,
+      handle: async ({ vaultId, itemId, collectionId }) => {
+        const vault = namedVaultWith(providers, vaultId, "addToCollection")
+        await vault.provider.addToCollection(
+          vault.vaultId,
+          requireText(itemId, "itemId"),
+          requireText(collectionId, "collectionId"),
+        )
+        return null
+      },
+    },
+    "popup.removeFromCollection": {
+      allow: popupOnly,
+      handle: async ({ vaultId, itemId, collectionId }) => {
+        const vault = namedVaultWith(providers, vaultId, "removeFromCollection")
+        await vault.provider.removeFromCollection(
+          vault.vaultId,
+          requireText(itemId, "itemId"),
+          requireText(collectionId, "collectionId"),
+        )
+        return null
+      },
+    },
+    "popup.moveToFolder": {
+      allow: popupOnly,
+      handle: async ({ vaultId, itemId, fromFolderId, folderId }) => {
+        const vault = namedVaultWith(providers, vaultId, "moveToFolder")
+        await vault.provider.moveToFolder(
+          vault.vaultId,
+          requireText(itemId, "itemId"),
+          folderOrNull(fromFolderId),
+          folderOrNull(folderId),
+        )
         return null
       },
     },

@@ -77,6 +77,7 @@ export interface ItemGrouping {
   /** The organization that owns the item; null for the account's own vault. */
   organizationId: string | null
   folderId: string | null
+  collectionReadOnly?: boolean
   collectionIds: string[]
 }
 
@@ -84,7 +85,12 @@ export interface ItemGrouping {
 export interface VaultGroups {
   organizations: { id: string; name: string }[]
   folders: { id: string; name: string }[]
-  collections: { id: string; organizationId: string; name: string }[]
+  collections: {
+    id: string
+    organizationId: string
+    name: string
+    readOnly?: boolean
+  }[]
 }
 
 /** A login without its password, as lists and menus show it. */
@@ -94,8 +100,10 @@ export interface LoginSummary {
   username: string
   /** The line under the user name: the site for Apple, the item name for Bitwarden. */
   title: string
-  /** The host of the login's site, for its icon. */
+  /** The matched saved host on a page, or the first saved host in the vault browser. */
   host?: string
+  /** Whether the limited credential editor is available for this login. */
+  canUpdatePassword?: boolean
   /** Whether the login is known to give one-time codes. */
   hasCode?: boolean
   /** The login this tab signed in with on the site moments ago, listed first for its code. */
@@ -453,6 +461,24 @@ export interface VaultProvider {
   restore?(vaultId: string, itemId: string): Promise<void>
   /** Deletes a login or note in the trash for good. */
   purge?(vaultId: string, itemId: string): Promise<void>
+  /** Adds an organization item to a collection without taking it out of others. */
+  addToCollection?(
+    vaultId: string,
+    itemId: string,
+    collectionId: string,
+  ): Promise<void>
+  removeFromCollection?(
+    vaultId: string,
+    itemId: string,
+    collectionId: string,
+  ): Promise<void>
+  /** Moves a login or note only if it still belongs to the expected folder. */
+  moveToFolder?(
+    vaultId: string,
+    itemId: string,
+    fromFolderId: string | null,
+    folderId: string | null,
+  ): Promise<void>
   /** Stars a login or note, or takes its star away. */
   setFavorite?(
     vaultId: string,

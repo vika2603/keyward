@@ -42,6 +42,180 @@ function described(rows: ReturnType<typeof rowsOf>["rows"]): string[] {
 }
 
 describe("rowsOf", () => {
+  it("offers empty folders but never guesses an implicit or ambiguous drop target", () => {
+    const groups = {
+      folders: [
+        { id: "first", name: "Shared" },
+        { id: "second", name: "Shared" },
+        { id: "empty", name: "Work/Infra" },
+      ],
+      organizations: [],
+      collections: [],
+    }
+    const items = [{ ...WORK, groups }]
+    const tree = rowsOf(items, "all", new Set(), [], [], new Set())
+    expect(
+      tree.rows
+        .filter((row) => row.type === "folder")
+        .map((row) => [row.path, row.folderId]),
+    ).toEqual([
+      ["Shared", undefined],
+      ["Work", undefined],
+      ["Work/Infra", "empty"],
+    ])
+    expect(tree.itemCount).toBe(3)
+    for (const kind of ["archive", "trash"] as const) {
+      expect(
+        rowsOf(items, kind, new Set(), [], [], new Set()).rows.some(
+          (row) => row.type === "folder",
+        ),
+      ).toBe(false)
+    }
+  })
+
+  it("keeps implicit parents, orphaned logins and like-named folders in separate accounts", () => {
+    const folders = [{ id: "infra", name: "Work/Infra" }]
+    const groups = { folders, organizations: [], collections: [] }
+    const grouping = {
+      folderId: "infra",
+      organizationId: null,
+      collectionIds: [],
+    }
+    const make = (id: string) =>
+      vault(id, {
+        groups,
+        logins: [
+          { id: "1", title: "Portal", username: "a", grouping },
+          {
+            id: "2",
+            title: "Old",
+            username: "b",
+            grouping: { ...grouping, folderId: "removed" },
+          },
+        ],
+      })
+    const items = [make("a"), make("b")]
+    const tree = (folded: string[]) =>
+      rowsOf(items, "all", new Set(), [], [], new Set(folded))
+    const first = tree([]).rows.find((row) => row.type === "folder")
+    if (!first) throw new Error("Missing parent")
+    expect(first.name).toBe("Work")
+    const result = tree([first.key])
+    expect(described(result.rows)).toEqual([
+      "[a 2]",
+      "Work",
+      "Old",
+      "[b 2]",
+      "Work",
+      "Infra",
+      "Portal",
+      "Old",
+    ])
+    expect(result.itemCount).toBe(4)
+  })
+
+  it("only offers writable, unambiguous collection paths for organization items", () => {
+    const groups = {
+      folders: [],
+      organizations: [{ id: "a", name: "Team" }],
+      collections: ["Parent/Empty", "Locked", "Duplicate", "Duplicate"].map(
+        (name, index) => ({
+          name,
+          id: String(index),
+          organizationId: "a",
+          readOnly: name === "Locked",
+        }),
+      ),
+    }
+    const grouping = { organizationId: "a", folderId: null, collectionIds: [] }
+    const bw = vault("bw", {
+      groups,
+      notes: [
+        { id: "shared", name: "Shared", grouping },
+        {
+          id: "locked",
+          name: "Locked item",
+          grouping: { ...grouping, collectionReadOnly: true },
+        },
+        { id: "mine", name: "Personal" },
+      ],
+    })
+    const { rows } = rowsOf([bw], "all", new Set(), [], [], new Set(), true)
+    expect(
+      rows.filter((row) => row.type === "folder" && row.collectionId),
+    ).toMatchObject([
+      { path: "Team/Parent/Empty", organizationId: "a", collectionId: "0" },
+    ])
+    expect(
+      rows.filter((row) => row.type === "note" && row.dragKind),
+    ).toMatchObject([{ name: "Shared", dragKind: "collection" }])
+  })
+
+  it("nests collections within their organization, keeping multiple memberships and a unique count", () => {
+    const groups = {
+      folders: [],
+      organizations: [
+        { id: "a", name: "A" },
+        { id: "b", name: "B" },
+      ],
+      collections: [
+        { id: "one", organizationId: "a", name: "Work/Infra" },
+        { id: "two", organizationId: "a", name: "Work/Design" },
+        { id: "three", organizationId: "b", name: "Work/Infra" },
+      ],
+    }
+    const grouping = {
+      organizationId: "a",
+      folderId: null,
+      collectionIds: ["one", "two", "one", "three"],
+    }
+    const shared = vault("bw", {
+      groups,
+      logins: [{ id: "1", title: "Portal", username: "alex", grouping }],
+      notes: [
+        {
+          id: "n",
+          name: "Note",
+          grouping: {
+            ...grouping,
+            organizationId: "b",
+            collectionIds: ["three"],
+          },
+        },
+      ],
+    })
+    const tree = (folded: string[]) =>
+      rowsOf([shared], "all", new Set(), [], [], new Set(folded), true)
+    const result = tree([])
+    expect(result.itemCount).toBe(2)
+    expect(described(result.rows)).toEqual([
+      "A",
+      "Work",
+      "Design",
+      "Portal",
+      "Infra",
+      "Portal",
+      "B",
+      "Work",
+      "Infra",
+      "Note",
+    ])
+    const parent = result.rows.find(
+      (row) => row.type === "folder" && row.path === "A/Work",
+    )
+    if (parent?.type !== "folder") throw new Error("Missing parent")
+    expect(described(tree([parent.key]).rows)).toEqual([
+      "A",
+      "Work",
+      "B",
+      "Work",
+      "Infra",
+      "Note",
+    ])
+    const links = result.rows.filter((row) => row.type === "login")
+    expect(links[0]?.branchKey).not.toBe(links[1]?.branchKey)
+  })
+
   it("lists one vault's items of a kind: favorites and others by name, the trash and the archive newest first", () => {
     const rowsOfKind = (kind: Parameters<typeof rowsOf>[1]) =>
       described(rowsOf([WORK], kind, new Set(), []).rows)

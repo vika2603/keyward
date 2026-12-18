@@ -56,7 +56,7 @@ export function FolderManagerDialog({
     if (open) nameRef.current?.focus()
   }, [busy, open])
 
-  const choices = nestedFolderChoices(folders)
+  const choices = open ? nestedFolderChoices(folders) : []
 
   const runAction = (key: string, task: () => Promise<void>) =>
     run(async () => {

@@ -32,6 +32,7 @@ import type { Settings } from "@/lib/settings"
 import { cn } from "@/lib/utils"
 import { useTrashActions } from "../detail/trash-actions"
 import { listedItemKey } from "./list-place"
+import type { ItemDrag } from "./use-folder-drag"
 
 /** A row of the list, highlighted while the pointer or the focus is on it. */
 function RowShell({
@@ -44,7 +45,7 @@ function RowShell({
   return (
     <div
       className={cn(
-        "group/row flex items-center gap-1.5 rounded-lg px-2 transition-colors hover:bg-accent focus-within:bg-accent has-[[data-row]:focus-visible]:ring-[1.5px] has-[[data-row]:focus-visible]:ring-inset has-[[data-row]:focus-visible]:ring-brand-ink",
+        "group/row flex items-center gap-1.5 rounded-lg px-2 transition-colors hover:bg-accent has-[:focus-visible]:bg-accent has-[[data-row]:focus-visible]:bg-brand/15 has-[[data-row]:focus-visible]:ring-1 has-[[data-row]:focus-visible]:ring-inset has-[[data-row]:focus-visible]:ring-brand-ink/25",
         compact ? "min-h-9 py-1" : "min-h-13 py-2",
       )}
     >
@@ -53,22 +54,20 @@ function RowShell({
   )
 }
 
-/** A row's icon tile, which stands apart from the row's highlight. */
 function rowIconClass(compact: boolean): string {
-  return cn(
-    "bg-muted/65 group-hover/row:bg-background group-focus-within/row:bg-background group-has-[[data-row]:focus-visible]/row:text-brand-ink",
-    compact && "size-6",
-  )
+  return compact ? "size-6 text-xs" : "size-7"
 }
 
 /** The part of a row that opens its item; the arrow keys move between these. */
 function OpenItemButton({
   itemKey,
+  drag,
   onOpen,
   children,
 }: {
   /** The item's `listedItemKey`, by which the list finds the row again. */
   itemKey: string
+  drag?: ItemDrag
   onOpen: () => void
   children: ReactNode
 }) {
@@ -76,6 +75,7 @@ function OpenItemButton({
     <button
       type="button"
       title={t("popup.main.viewDetails")}
+      {...drag}
       data-row={itemKey}
       onClick={onOpen}
       className="flex min-w-0 flex-1 items-center gap-2.5 self-stretch text-left outline-none"
@@ -85,10 +85,22 @@ function OpenItemButton({
   )
 }
 
-/** Keep the actions in the layout so hovering never covers the account name. */
-function RowActions({ children }: { children: ReactNode }) {
+/** Reserve the hit area to keep the label steady. Touch users always get direct actions. */
+function RowActions({
+  children,
+  quickCopy = false,
+}: {
+  children: ReactNode
+  quickCopy?: boolean
+}) {
   return (
-    <div className="flex shrink-0 items-center gap-0.5 text-muted-foreground">
+    <div
+      className={cn(
+        "flex shrink-0 items-center gap-0.5 text-muted-foreground",
+        quickCopy &&
+          "[@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-has-[:focus-visible]/row:pointer-events-auto group-has-[:focus-visible]/row:opacity-100 in-[[data-dragging]]:opacity-0!",
+      )}
+    >
       {children}
     </div>
   )
@@ -304,16 +316,35 @@ export function ArchivedRow({
   )
 }
 
+export async function copyNoteText(vaultId: string, noteId: string) {
+  const details = await callBackground("popup.note", {
+    vaultId,
+    noteId,
+  })
+  if (details.withheld) {
+    notify(t("popup.note.withheld"))
+    return false
+  }
+  if (!details.text) return false
+  await callBackground("popup.copyText", {
+    text: details.text,
+    secret: true,
+  })
+  return true
+}
+
 /** A secure note in a list: opens on click, and copies its text from a button. */
 export function NoteRow({
   vault,
   note,
   density,
+  drag,
   onOpen,
 }: {
   vault: VaultInfo
   note: NoteSummary
   density: Settings["density"]
+  drag?: ItemDrag
   onOpen: () => void
 }) {
   const [copied, showCopied] = useCopiedFeedback<true>()
@@ -322,36 +353,23 @@ export function NoteRow({
 
   const copy = () =>
     run(async () => {
-      const details = await callBackground("popup.note", {
-        vaultId: vault.id,
-        noteId: note.id,
-      })
-      if (details.withheld) {
-        notify(t("popup.note.withheld"))
-        return
-      }
-      if (!details.text) return
-      await callBackground("popup.copyText", {
-        text: details.text,
-        secret: true,
-      })
-      showCopied(true)
+      if (await copyNoteText(vault.id, note.id)) showCopied(true)
     })
 
   return (
     <RowShell compact={compact}>
       <OpenItemButton
+        drag={drag}
         itemKey={listedItemKey(vault.id, note.id)}
         onOpen={onOpen}
       >
         <NoteIcon className={rowIconClass(compact)} />
-        <LoginLabel
-          primary={note.name}
-          detail={t("popup.note.title")}
-          compact={compact}
-        />
+        <span className="truncate text-sm font-medium" title={note.name}>
+          {note.name}
+        </span>
+        <span className="sr-only">{t("popup.note.title")}</span>
       </OpenItemButton>
-      <RowActions>
+      <RowActions quickCopy>
         <RowActionButton
           label={t("popup.note.copy")}
           onClick={() => void copy()}
@@ -365,11 +383,27 @@ export function NoteRow({
 
 type Copyable = "username" | "password" | "code"
 
+export async function copyLoginField(
+  vaultId: string,
+  login: LoginSummary,
+  what: Copyable,
+) {
+  const ids = { vaultId, loginId: login.id }
+  if (what === "username")
+    await callBackground("popup.copyText", { text: login.username })
+  else if (what === "password") await callBackground("popup.copyPassword", ids)
+  else {
+    const { code } = await callBackground("popup.oneTimeCode", ids)
+    await callBackground("popup.copyText", { text: code, secret: true })
+  }
+}
+
 export function LoginRow({
   vault,
   login,
   density,
   nameFirst = false,
+  drag,
   onOpen,
 }: {
   vault: VaultInfo
@@ -380,28 +414,27 @@ export function LoginRow({
    * shows the username first, since every login there is for the same site.
    */
   nameFirst?: boolean
+  drag?: ItemDrag
   onOpen: () => void
 }) {
   const [copied, showCopied] = useCopiedFeedback<Copyable>()
   // The system asks for Touch ID before some vaults hand out a password; the row says so meanwhile.
   const [confirming, setConfirming] = useState(false)
   const compact = density === "compact"
-  const ids = { vaultId: vault.id, loginId: login.id }
+  const site =
+    login.host &&
+    login.title &&
+    login.title.toLowerCase() !== login.host.toLowerCase()
+      ? `${login.host} · ${login.title}`
+      : login.host || login.title
   const secondLine = nameFirst
-    ? login.username || t("common.noUsername")
-    : login.title
+    ? login.username || login.host || t("common.noUsername")
+    : site
 
   const copy = async (what: Copyable) => {
     if (what === "password" && confirmsWithSystem(vault)) setConfirming(true)
     try {
-      if (what === "username")
-        await callBackground("popup.copyText", { text: login.username })
-      else if (what === "password")
-        await callBackground("popup.copyPassword", ids)
-      else {
-        const { code } = await callBackground("popup.oneTimeCode", ids)
-        await callBackground("popup.copyText", { text: code, secret: true })
-      }
+      await copyLoginField(vault.id, login, what)
       showCopied(what)
     } catch (error) {
       // The login's details ask for the master password, after which it can be copied.
@@ -415,6 +448,7 @@ export function LoginRow({
   return (
     <RowShell compact={compact}>
       <OpenItemButton
+        drag={drag}
         itemKey={listedItemKey(vault.id, login.id)}
         onOpen={onOpen}
       >
@@ -431,7 +465,7 @@ export function LoginRow({
           compact={compact}
         />
       </OpenItemButton>
-      <RowActions>
+      <RowActions quickCopy>
         {login.hasCode && (
           <RowActionButton
             label={t("popup.copyCode")}

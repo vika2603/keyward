@@ -142,7 +142,7 @@ export type PopupView =
       name: "connect"
       kind: ProviderKind
       vaultId?: string
-      /** Close the pairing popup to return to the field's still-open menu. */
+      /** Close the connection popup to return to the field's still-open menu. */
       fromMenu?: boolean
       back?: "codeSetup" | "httpAuth" | "passkey" | "generator"
     }
@@ -440,6 +440,23 @@ export type BackgroundApi = {
     payload: { vaultId: string; itemId: string }
     result: null
   }
+  "popup.addToCollection": {
+    payload: { vaultId: string; itemId: string; collectionId: string }
+    result: null
+  }
+  "popup.removeFromCollection": {
+    payload: { vaultId: string; itemId: string; collectionId: string }
+    result: null
+  }
+  "popup.moveToFolder": {
+    payload: {
+      vaultId: string
+      itemId: string
+      fromFolderId: string | null
+      folderId: string | null
+    }
+    result: null
+  }
   /** Stars a login or a note, or takes its star away. */
   "popup.setFavorite": {
     payload: { vaultId: string; itemId: string; favorite: boolean }
@@ -652,6 +669,15 @@ export type BackgroundApi = {
   }
   /** Fetches an unlocked account's items from its server now. */
   "bitwarden.sync": { payload: { accountId: string }; result: null }
+  /** Exact-host Apple Passwords matches. Secrets never enter the sign-in page. */
+  "bitwarden.passwordsLogins": {
+    payload: { server: string; endpoints?: CustomEndpoints }
+    result: { loginId: string; email: string; host: string }[]
+  }
+  "bitwarden.signInFromPasswords": {
+    payload: { server: string; endpoints?: CustomEndpoints; loginId: string }
+    result: SignInOutcome
+  }
   "bitwarden.signIn": {
     payload: {
       server: string

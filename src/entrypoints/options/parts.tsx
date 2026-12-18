@@ -118,7 +118,7 @@ export function SwitchOption({
   onCheckedChange,
 }: {
   name: string
-  description: ReactNode
+  description?: ReactNode
   checked: boolean
   onCheckedChange: (checked: boolean) => void
 }) {
@@ -131,12 +131,12 @@ export function SwitchOption({
           {name}
         </label>
       }
-      description={<span id={descriptionId}>{description}</span>}
+      description={description && <span id={descriptionId}>{description}</span>}
     >
       <Switch
         id={id}
         aria-label={name}
-        aria-describedby={descriptionId}
+        aria-describedby={description ? descriptionId : undefined}
         checked={checked}
         onCheckedChange={onCheckedChange}
       />

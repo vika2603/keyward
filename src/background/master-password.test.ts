@@ -1,7 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { AccountSummary } from "@/lib/providers/bitwarden/bitwarden-provider"
 import type { LoginSummary } from "@/lib/providers/types"
-import { masterPasswordLogins, unlockFromVault } from "./master-password"
+import {
+  masterPasswordLogins,
+  passwordsLogins,
+  signInFromPasswords,
+  unlockFromVault,
+} from "./master-password"
 import {
   accountVault,
   appleVault,
@@ -114,5 +119,100 @@ describe("unlockFromVault", () => {
       unlockFromVault(providers, bitwarden, account, appleVault.id, "own"),
     ).rejects.toMatchObject({ code: "noPassword" })
     expect(bitwarden.unlock).not.toHaveBeenCalled()
+  })
+})
+
+describe("first sign-in from Passwords", () => {
+  const server = "https://vault.example.net"
+  function setup() {
+    const { providers, calls } = fakeProviders([passwords])
+    const exact = {
+      ...login("exact", account.email),
+      host: "vault.example.net",
+    }
+    const list = vi
+      .spyOn(providers.providerOf("apple"), "logins")
+      .mockResolvedValue([
+        exact,
+        { ...exact, id: "parent", host: "example.net" },
+        { ...exact, id: "sibling", host: "admin.example.net" },
+        { ...exact, id: "nameless", username: "" },
+        { ...exact, id: "unknown", host: undefined },
+      ])
+    const signIn = vi.fn(async () => ({
+      kind: "signedIn" as const,
+      accountId: "a",
+    }))
+    return { providers, calls, list, signIn }
+  }
+  it("lists only an exact saved host and reads no secret before selection", async () => {
+    const { providers, calls, list } = setup()
+    expect(await passwordsLogins(providers, server)).toEqual([
+      { loginId: "exact", host: "vault.example.net", email: account.email },
+    ])
+    expect(list).toHaveBeenCalledWith("apple", WEB_VAULT, { passive: true })
+    expect(calls.credential).not.toHaveBeenCalled()
+  })
+  it("passes the chosen secret only to signIn and preserves second step", async () => {
+    const { providers, calls, list } = setup()
+    list.mockResolvedValue([
+      {
+        ...login("exact", passwords.credential.username),
+        host: "vault.example.net",
+      },
+    ])
+    const pending = {
+      kind: "secondStep" as const,
+      pending: {
+        server,
+        email: passwords.credential.username,
+        methods: ["authenticator" as const],
+      },
+    }
+    const signIn = vi.fn(async () => pending)
+    expect(
+      await signInFromPasswords(
+        providers,
+        { signIn },
+        server,
+        undefined,
+        "exact",
+      ),
+    ).toBe(pending)
+    expect(calls.credential).toHaveBeenCalledWith("apple", "exact", WEB_VAULT)
+    expect(signIn).toHaveBeenCalledWith(
+      server,
+      { email: passwords.credential.username, password: "kept-master" },
+      undefined,
+    )
+  })
+  it("rejects stale choices, a different region, HTTP, and cross-origin endpoint overrides before reading", async () => {
+    const { providers, calls, signIn } = setup()
+    for (const [destination, endpoints, id] of [
+      [server, undefined, "parent"],
+      ["", undefined, "exact"],
+      ["https://vault.bitwarden.eu", undefined, "exact"],
+      ["http://vault.example.net", undefined, "exact"],
+      [server, { api: "https://other.example.net/api" }, "exact"],
+      [server, { identity: "https://other.example.net/identity" }, "exact"],
+    ] as const) {
+      await expect(
+        signInFromPasswords(providers, { signIn }, destination, endpoints, id),
+      ).rejects.toMatchObject({ code: "notFound" })
+    }
+    expect(calls.credential).not.toHaveBeenCalled()
+    expect(signIn).not.toHaveBeenCalled()
+  })
+  it("rechecks vault availability and the selected account", async () => {
+    const { providers, calls, signIn } = setup()
+    await expect(
+      signInFromPasswords(providers, { signIn }, server, undefined, "exact"),
+    ).rejects.toMatchObject({ code: "notFound" })
+    expect(calls.credential).toHaveBeenCalledTimes(1)
+    vi.spyOn(providers, "vaultsForPage").mockResolvedValue([
+      { ...appleVault, status: "locked" },
+    ])
+    expect(await passwordsLogins(providers, server)).toEqual([])
+    expect(signIn).not.toHaveBeenCalled()
   })
 })

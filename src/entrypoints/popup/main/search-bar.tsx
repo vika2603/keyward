@@ -75,7 +75,7 @@ export function SearchBar({
         ) : (
           <Kbd
             aria-hidden="true"
-            className="absolute top-2.5 right-3 border border-input bg-background group-focus-within/search:hidden"
+            className="absolute top-2.5 right-3 bg-transparent group-focus-within/search:hidden"
           >
             /
           </Kbd>

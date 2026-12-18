@@ -48,7 +48,7 @@ export function CredentialsSection({
   /** The password waits for Touch ID or the provider; the next code waits for it. */
   const [passwordPending, setPasswordPending] = useState(false)
   return (
-    <Section title={t("popup.detail.credentials")}>
+    <Section title={t("popup.detail.credentials")} hideTitle>
       <DetailRow
         label={t("popup.detail.username")}
         actions={
@@ -151,7 +151,7 @@ export function WebsitesSection({
         <button
           type="button"
           onClick={() => onLinkToPage(pageHost)}
-          className="flex min-h-10 w-full items-center gap-3 border-t px-3 py-2 text-left text-sm transition-colors outline-none first:border-t-0 hover:bg-muted focus-visible:bg-muted"
+          className="flex min-h-10 w-full items-center gap-3 rounded-md py-2 text-left text-sm transition-colors outline-none hover:text-brand-ink focus-visible:bg-accent"
         >
           <LinkIcon className="size-4 shrink-0 text-muted-foreground" />
           <span className="min-w-0 flex-1 truncate">
@@ -233,7 +233,7 @@ export function LoginInfoSection({
         <button
           type="button"
           onClick={onPasswordHistory}
-          className="flex min-h-10 w-full items-center gap-3 border-t px-3 py-2 text-left text-sm transition-colors outline-none first:border-t-0 hover:bg-muted focus-visible:bg-muted"
+          className="flex min-h-10 w-full items-center gap-3 rounded-md py-2 text-left text-sm transition-colors outline-none hover:text-brand-ink focus-visible:bg-accent"
         >
           <span className="flex-1">{t("popup.detail.passwordHistory")}</span>
           <span className="text-muted-foreground tabular-nums">

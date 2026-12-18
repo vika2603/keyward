@@ -63,16 +63,10 @@ export function FillPage() {
 
   return (
     <>
-      <PageHeader
-        title={t("options.fill.title")}
-        description={t("options.fill.description")}
-      />
+      <PageHeader title={t("options.fill.title")} />
       <Section title={t("options.fill.menu.title")}>
         <Card>
-          <Option
-            name={t("options.fill.menuTrigger.name")}
-            description={t("options.fill.menuTrigger.description")}
-          >
+          <Option name={t("options.fill.menuTrigger.name")}>
             <Segmented
               label={t("options.fill.menuTrigger.name")}
               value={settings.menuTrigger}
@@ -104,7 +98,6 @@ export function FillPage() {
           />
           <SwitchOption
             name={t("options.fill.contextMenu.name")}
-            description={t("options.fill.contextMenu.description")}
             checked={settings.contextMenu}
             onCheckedChange={(checked) => update({ contextMenu: checked })}
           />
@@ -124,13 +117,11 @@ export function FillPage() {
         <Card>
           <SwitchOption
             name={t("options.fill.askSave.name")}
-            description={t("options.fill.askSave.description")}
             checked={settings.askSave}
             onCheckedChange={(checked) => update({ askSave: checked })}
           />
           <SwitchOption
             name={t("options.fill.askUpdate.name")}
-            description={t("options.fill.askUpdate.description")}
             checked={settings.askUpdate}
             onCheckedChange={(checked) => update({ askUpdate: checked })}
           />

@@ -36,11 +36,9 @@ export function ConnectCard({
       aria-labelledby={describedByDetails ? titleId : undefined}
       aria-describedby={describedByDetails ? detailsId : undefined}
       onClick={onClick}
-      className="group/card flex w-full items-center gap-3 rounded-xl border border-border/80 bg-card px-3.5 py-3 text-left shadow-2xs outline-none transition-colors hover:border-brand/50 hover:bg-accent focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/15"
+      className="group/card flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left outline-none transition-colors hover:bg-accent focus-visible:bg-brand/15 focus-visible:ring-1 focus-visible:ring-brand-ink/25"
     >
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted group-hover/card:bg-background">
-        <BrandIcon kind={kind} className="size-5" />
-      </span>
+      <BrandIcon kind={kind} className="size-6 shrink-0" />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span id={titleId} className="text-sm font-medium">
           {title}

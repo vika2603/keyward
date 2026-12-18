@@ -7,8 +7,76 @@ import { LoginLabel, rowDetailClass } from "@/components/keyward/login-label"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { t } from "@/lib/i18n"
 import { waitsForUser } from "@/lib/offered-vaults"
+import type { LoginSummary } from "@/lib/providers/types"
+import { siteDomainOf } from "@/lib/site"
 import { cn } from "@/lib/utils"
-import { IconTile, MenuRow } from "./menu-sections"
+import { MenuRow, menuSectionDivider } from "./menu-sections"
+
+/** Keep the saved host directly under the account even when the item has a custom name. */
+function LoginChoice({
+  login,
+  compact,
+}: {
+  login: LoginSummary
+  compact: boolean
+}) {
+  const { host, username, recent } = login
+  const title = login.title.trim()
+  const alias = host && title.toLowerCase() !== host.toLowerCase() ? title : ""
+  const site = host || title
+  const detail = recent ? t("overlay.menu.recent", { site }) : site
+  if (compact || !host) {
+    return (
+      <LoginLabel
+        primary={username}
+        detail={alias ? `${detail} · ${alias}` : detail}
+        compact={compact}
+      />
+    )
+  }
+  const domain = siteDomainOf(host)
+  const prefix = host.endsWith(`.${domain}`)
+    ? host.slice(0, -domain.length - 1)
+    : ""
+  // On narrow menus the name shares the second line so the account gets the full width.
+  return (
+    <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_fit-content(40%)] items-center gap-y-0.5">
+      <span
+        className="col-span-2 truncate text-sm font-medium min-[336px]:col-span-1"
+        title={username || undefined}
+      >
+        {username || t("common.noUsername")}
+      </span>
+      <span
+        className={cn(
+          "col-start-1 row-start-2 truncate text-xs",
+          rowDetailClass,
+        )}
+        title={detail}
+      >
+        {prefix && !recent ? (
+          <>
+            <span className="font-semibold text-foreground">{prefix}</span>
+            {host.slice(prefix.length)}
+          </>
+        ) : (
+          detail
+        )}
+      </span>
+      {alias && (
+        <span
+          className={cn(
+            "col-start-2 row-start-2 ml-2 truncate text-xs min-[336px]:row-span-2 min-[336px]:row-start-1",
+            rowDetailClass,
+          )}
+          title={alias}
+        >
+          {alias}
+        </span>
+      )}
+    </span>
+  )
+}
 
 /**
  * One vault's part of the menu: a row to connect it while it waits for the user, what keeps it
@@ -44,7 +112,7 @@ export function VaultSection({
 }) {
   if (waitsForUser(vault)) {
     return (
-      <fieldset aria-label={vaultLabel(vault)} className="min-w-0 p-1">
+      <fieldset aria-label={vaultLabel(vault)} className="min-w-0">
         <ConnectRow vault={vault} disabled={disabled} onClick={onConnect} />
       </fieldset>
     )
@@ -58,7 +126,7 @@ export function VaultSection({
       <fieldset
         aria-labelledby={headingId}
         aria-describedby={vault.error ? errorId : undefined}
-        className="flex min-w-0 items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-muted-foreground first:pt-2"
+        className="flex min-w-0 items-center gap-1.5 px-2 py-1.5 text-xs font-medium text-muted-foreground"
       >
         <VaultHeading vault={vault} id={headingId} className="min-w-0 flex-1" />
         <span id={stateDescribesError ? errorId : undefined} className="py-1.5">
@@ -78,51 +146,38 @@ export function VaultSection({
     <fieldset
       aria-labelledby={headed ? headingId : undefined}
       aria-label={headed ? undefined : vaultLabel(vault)}
-      className="min-w-0"
+      className={cn("min-w-0", menuSectionDivider)}
     >
       {headed && (
         <VaultHeading
           vault={vault}
           id={headingId}
-          className="px-3 pt-2.5 pb-0.5 text-xs font-medium text-muted-foreground"
+          className="px-2.5 py-1.5 text-xs font-medium text-muted-foreground"
         />
       )}
-      <div className="flex flex-col gap-0.5 p-1">
-        {vault.logins.map((login) => (
-          <MenuRow
-            key={login.id}
-            compact={compact}
-            disabled={disabled}
-            busy={busyId === login.id}
-            loginId={login.id}
-            onClick={() => onFill(login.id)}
-          >
-            <SiteIcon
-              host={login.host}
-              text={login.title}
-              className={cn(
-                "group-hover/row:bg-background group-focus-visible/row:bg-background group-focus-visible/row:text-brand-ink",
-                compact && "size-6",
-              )}
+      {vault.logins.map((login) => (
+        <MenuRow
+          key={login.id}
+          compact={compact}
+          disabled={disabled}
+          busy={busyId === login.id}
+          loginId={login.id}
+          onClick={() => onFill(login.id)}
+        >
+          <SiteIcon
+            host={login.host}
+            text={login.host || login.title}
+            className={compact ? "size-5 text-xs" : "size-[26px] text-[13px]"}
+          />
+          <LoginChoice login={login} compact={compact} />
+          {kind === "code" && (
+            <TimerIcon
+              aria-label={t("overlay.menu.code")}
+              className="size-4 shrink-0 text-muted-foreground"
             />
-            <LoginLabel
-              primary={login.username}
-              detail={
-                login.recent
-                  ? t("overlay.menu.recent", { site: login.title })
-                  : login.title
-              }
-              compact={compact}
-            />
-            {kind === "code" && (
-              <TimerIcon
-                aria-label={t("overlay.menu.code")}
-                className="size-4 shrink-0 text-muted-foreground"
-              />
-            )}
-          </MenuRow>
-        ))}
-      </div>
+          )}
+        </MenuRow>
+      ))}
     </fieldset>
   )
 }
@@ -143,9 +198,7 @@ function ConnectRow({
   const { title, details } = connectTexts(vault)
   return (
     <MenuRow compact={false} disabled={disabled} busy={false} onClick={onClick}>
-      <IconTile compact={false}>
-        <BrandIcon kind={vault.kind} className="size-4" />
-      </IconTile>
+      <BrandIcon kind={vault.kind} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-medium">{title}</span>
         {details.map((line) => (

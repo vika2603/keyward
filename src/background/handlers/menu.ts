@@ -163,15 +163,13 @@ export function menuHandlers(
     "menu.connect": {
       allow: ["menu"],
       handle: async ({ token, vaultId }, sender) => {
-        const session = await menuSessions.claim(sender, token)
+        await menuSessions.claim(sender, token)
         const vault = namedVault(providers, vaultId)
-        const pairing = vault.provider.kind === "apple"
-        if (!pairing) await closeMenu(session.tabId)
         await openPopup({
           name: "connect",
           kind: vault.provider.kind,
           vaultId: vault.vaultId,
-          ...(pairing ? { fromMenu: true } : {}),
+          fromMenu: true,
         })
         return null
       },

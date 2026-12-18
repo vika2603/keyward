@@ -1,8 +1,13 @@
+import { APPLE_VAULT_ID } from "@/lib/providers/apple/vault-id"
 import type {
   AccountSummary,
   BitwardenProvider,
 } from "@/lib/providers/bitwarden/bitwarden-provider"
-import { webVaultUrl } from "@/lib/providers/bitwarden/server"
+import {
+  type CustomEndpoints,
+  serverUrls,
+  webVaultUrl,
+} from "@/lib/providers/bitwarden/server"
 import { type ProviderKind, VaultError } from "@/lib/providers/types"
 import type { Providers } from "./providers"
 
@@ -80,4 +85,77 @@ export async function unlockFromVault(
     .credential(vaultId, loginId, webVaultOf(account))
   if (!password) throw new VaultError("The login has no password", "noPassword")
   await bitwarden.unlock(account.id, password)
+}
+
+/** A new account has no trusted server record yet. Only use the web vault's own
+ * HTTPS endpoints, or the built-in API and identity hosts of its cloud region. */
+function passwordsTarget(server: string, endpoints?: CustomEndpoints) {
+  const page = new URL(webVaultUrl(server))
+  if (page.protocol !== "https:") return null
+  const defaults = serverUrls(server)
+  const resolved = serverUrls(server, endpoints)
+  for (const field of ["api", "identity"] as const) {
+    if (
+      resolved[field] !== defaults[field] &&
+      new URL(resolved[field]).origin !== page.origin
+    )
+      return null
+  }
+  return page
+}
+
+export async function passwordsLogins(
+  providers: Providers,
+  server: string,
+  endpoints?: CustomEndpoints,
+) {
+  const page = passwordsTarget(server, endpoints)
+  if (!page) return []
+  const vaults = await providers.vaultsForPage(page)
+  if (
+    !vaults.some(
+      (vault) => vault.id === APPLE_VAULT_ID && vault.status === "ready",
+    )
+  )
+    return []
+  const apple = providers.providerOf(APPLE_VAULT_ID)
+  const matches = await apple.logins(APPLE_VAULT_ID, page, { passive: true })
+  return matches
+    .filter(
+      (login) =>
+        login.host?.toLowerCase() === page.hostname &&
+        login.username.trim().includes("@"),
+    )
+    .map((login) => ({
+      loginId: login.id,
+      email: login.username.trim(),
+      host: page.host,
+    }))
+}
+
+/** Recheck the selected ID and destination immediately before asking macOS for a password. */
+export async function signInFromPasswords(
+  providers: Providers,
+  bitwarden: Pick<BitwardenProvider, "signIn">,
+  server: string,
+  endpoints: CustomEndpoints | undefined,
+  loginId: string,
+) {
+  const page = passwordsTarget(server, endpoints)
+  const choices = await passwordsLogins(providers, server, endpoints)
+  const selected = choices.find((choice) => choice.loginId === loginId)
+  if (!page || !selected)
+    throw new VaultError("No matching Passwords account", "notFound")
+  const credential = await providers
+    .providerOf(APPLE_VAULT_ID)
+    .credential(APPLE_VAULT_ID, loginId, page)
+  if (credential.username.trim() !== selected.email)
+    throw new VaultError("The account changed", "notFound")
+  if (!credential.password)
+    throw new VaultError("The login has no password", "noPassword")
+  return bitwarden.signIn(
+    server,
+    { email: selected.email, password: credential.password },
+    endpoints,
+  )
 }

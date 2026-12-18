@@ -2,9 +2,6 @@ import {
   ArrowRightLeftIcon,
   CheckCircle2Icon,
   ExternalLinkIcon,
-  GlobeLockIcon,
-  KeyRoundIcon,
-  Repeat2Icon,
   ShieldAlertIcon,
 } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
@@ -54,7 +51,7 @@ function FindingRow({
     })
 
   return (
-    <div className="flex items-center gap-2 border-t px-2.5 py-2 first:border-t-0">
+    <div className="flex items-center gap-2 py-2">
       <button
         type="button"
         onClick={() => onOpen(finding.vault, finding.login)}
@@ -126,20 +123,18 @@ function AuditSection({
 }) {
   if (!findings.length) return null
   return (
-    <section className="flex flex-col gap-1.5">
-      <h2 className="px-1 text-xs font-medium text-muted-foreground">
+    <section className="border-t pt-3">
+      <h2 className="mb-1 text-sm font-semibold">
         {title} ({findings.length})
       </h2>
-      <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-2xs">
-        {findings.map((finding) => (
-          <FindingRow
-            key={`${finding.vault.id}:${finding.login.id}`}
-            finding={finding}
-            badge={badgeOf?.(finding)}
-            onOpen={onOpen}
-          />
-        ))}
-      </div>
+      {findings.map((finding) => (
+        <FindingRow
+          key={`${finding.vault.id}:${finding.login.id}`}
+          finding={finding}
+          badge={badgeOf?.(finding)}
+          onOpen={onOpen}
+        />
+      ))}
     </section>
   )
 }
@@ -250,119 +245,114 @@ function CrossVaultSection({
   }
 
   return (
-    <section className="flex flex-col gap-1.5">
+    <section className="border-t pt-3">
       <h2
         ref={headingRef}
         tabIndex={-1}
-        className="px-1 text-xs font-medium text-muted-foreground outline-none"
+        className="mb-1 text-sm font-semibold outline-none"
       >
         {t("popup.security.conflicts")} ({conflicts.length})
       </h2>
-      <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-2xs">
-        {conflicts.map((conflict) => {
-          const key = conflictKeyOf(conflict)
-          const canSync =
-            conflict.kind === "mismatch" &&
-            conflict.entries.slice(1).some((entry) => entry.editable)
-          return (
-            <div
-              key={key}
-              className="flex flex-col gap-2 border-t px-2.5 py-2.5 first:border-t-0"
-            >
-              <div className="flex items-center gap-2">
-                <SiteIcon
-                  host={conflict.site}
-                  text={conflict.site}
-                  className="size-6 shrink-0"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-medium">
-                    {conflict.site}
-                  </div>
-                  <div className="truncate text-xs text-muted-foreground">
-                    {conflict.username}
-                  </div>
+      {conflicts.map((conflict) => {
+        const key = conflictKeyOf(conflict)
+        const canSync =
+          conflict.kind === "mismatch" &&
+          conflict.entries.slice(1).some((entry) => entry.editable)
+        return (
+          <div key={key} className="flex flex-col gap-2 py-2.5">
+            <div className="flex items-center gap-2">
+              <SiteIcon
+                host={conflict.site}
+                text={conflict.site}
+                className="size-6 shrink-0"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-sm font-medium">
+                  {conflict.site}
                 </div>
-                <span
-                  className={cn(
-                    "shrink-0 rounded px-1.5 py-0.5 text-xs font-medium",
-                    conflict.kind === "mismatch"
-                      ? "bg-amber-500/15 text-amber-800 dark:text-amber-400"
-                      : "bg-muted text-foreground/70",
-                  )}
-                >
-                  {conflict.kind === "mismatch"
-                    ? t("popup.security.mismatchBadge")
-                    : t("popup.security.duplicateBadge")}
-                </span>
+                <div className="truncate text-xs text-muted-foreground">
+                  {conflict.username}
+                </div>
               </div>
-              <div className="flex flex-col gap-1 pl-8">
-                {conflict.entries.map((entry) => {
-                  // A password never changed is as old as its item; an older background sends no
-                  // creation date.
-                  const timestamp =
-                    entry.passwordModified ?? entry.created ?? entry.modified
-                  return (
-                    <button
-                      key={`${entry.vault.id}:${entry.login.id}`}
-                      type="button"
-                      onClick={() => onOpen(entry.vault, entry.login)}
-                      className="group/row flex items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-xs transition-colors hover:bg-muted/70"
-                    >
-                      <BrandIcon
-                        kind={entry.vault.kind}
-                        className="size-3.5 shrink-0"
-                      />
-                      {/* The login's name tells the entries apart, so the vault's label truncates
-                          first; the name's cap keeps part of the label in view. */}
-                      <span className="flex min-w-0 flex-1 items-center gap-1.5">
-                        <span className="max-w-[60%] min-w-0 truncate font-medium">
-                          {entry.login.title}
-                        </span>
-                        <span
-                          className={cn(
-                            "min-w-0 flex-1 truncate",
-                            rowDetailClass,
-                          )}
-                        >
-                          {vaultLabel(entry.vault)}
-                        </span>
-                      </span>
-                      {timestamp !== undefined && (
-                        <span className={cn("shrink-0", rowDetailClass)}>
-                          {formatDate(timestamp)}
-                        </span>
-                      )}
-                    </button>
-                  )
-                })}
-                {canSync && (
-                  <div className="pt-0.5">
-                    <BusyButton
-                      ref={(button: HTMLButtonElement | null) => {
-                        if (!button) return
-                        syncButtons.current.set(key, button)
-                        return () => {
-                          syncButtons.current.delete(key)
-                        }
-                      }}
-                      type="button"
-                      size="xs"
-                      variant="outline"
-                      busy={syncingKey === key}
-                      disabled={syncing}
-                      icon={<ArrowRightLeftIcon />}
-                      onClick={() => syncNewer(conflict, key)}
-                    >
-                      {t("popup.security.syncNewer")}
-                    </BusyButton>
-                  </div>
+              <span
+                className={cn(
+                  "shrink-0 rounded px-1.5 py-0.5 text-xs font-medium",
+                  conflict.kind === "mismatch"
+                    ? "bg-amber-500/15 text-amber-800 dark:text-amber-400"
+                    : "bg-muted text-foreground/70",
                 )}
-              </div>
+              >
+                {conflict.kind === "mismatch"
+                  ? t("popup.security.mismatchBadge")
+                  : t("popup.security.duplicateBadge")}
+              </span>
             </div>
-          )
-        })}
-      </div>
+            <div className="flex flex-col gap-1 pl-8">
+              {conflict.entries.map((entry) => {
+                // A password never changed is as old as its item; an older background sends no
+                // creation date.
+                const timestamp =
+                  entry.passwordModified ?? entry.created ?? entry.modified
+                return (
+                  <button
+                    key={`${entry.vault.id}:${entry.login.id}`}
+                    type="button"
+                    onClick={() => onOpen(entry.vault, entry.login)}
+                    className="group/row flex items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-xs transition-colors hover:bg-muted/70"
+                  >
+                    <BrandIcon
+                      kind={entry.vault.kind}
+                      className="size-3.5 shrink-0"
+                    />
+                    {/* The login's name tells the entries apart, so the vault's label truncates
+                          first; the name's cap keeps part of the label in view. */}
+                    <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                      <span className="max-w-[60%] min-w-0 truncate font-medium">
+                        {entry.login.title}
+                      </span>
+                      <span
+                        className={cn(
+                          "min-w-0 flex-1 truncate",
+                          rowDetailClass,
+                        )}
+                      >
+                        {vaultLabel(entry.vault)}
+                      </span>
+                    </span>
+                    {timestamp !== undefined && (
+                      <span className={cn("shrink-0", rowDetailClass)}>
+                        {formatDate(timestamp)}
+                      </span>
+                    )}
+                  </button>
+                )
+              })}
+              {canSync && (
+                <div className="pt-0.5">
+                  <BusyButton
+                    ref={(button: HTMLButtonElement | null) => {
+                      if (!button) return
+                      syncButtons.current.set(key, button)
+                      return () => {
+                        syncButtons.current.delete(key)
+                      }
+                    }}
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    busy={syncingKey === key}
+                    disabled={syncing}
+                    icon={<ArrowRightLeftIcon />}
+                    onClick={() => syncNewer(conflict, key)}
+                  >
+                    {t("popup.security.syncNewer")}
+                  </BusyButton>
+                </div>
+              )}
+            </div>
+          </div>
+        )
+      })}
     </section>
   )
 }
@@ -396,7 +386,7 @@ export function SecurityView({
         title={t("popup.security.title")}
         onBack={onBack}
       />
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-canvas p-3">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4">
         {!report && !error && (
           <div role="status" className="flex flex-col gap-2">
             <span className="sr-only">{t("common.loading")}</span>
@@ -406,49 +396,40 @@ export function SecurityView({
         )}
         {report && (
           <div className={cn("flex flex-col gap-3", FADE_IN)}>
-            <div className="grid grid-cols-2 gap-2">
-              <div className="flex flex-col items-center gap-0.5 rounded-xl border border-border/80 bg-card p-2.5 text-center shadow-2xs">
-                <KeyRoundIcon className="size-4 text-muted-foreground" />
-                <span className="text-base font-semibold tabular-nums">
-                  {report.weak.length}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {t("popup.security.weak")}
-                </span>
-              </div>
-              <div className="flex flex-col items-center gap-0.5 rounded-xl border border-border/80 bg-card p-2.5 text-center shadow-2xs">
-                <Repeat2Icon className="size-4 text-muted-foreground" />
-                <span className="text-base font-semibold tabular-nums">
-                  {report.reused.length}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {t("popup.security.reused")}
-                </span>
-              </div>
-              <div className="flex flex-col items-center gap-0.5 rounded-xl border border-border/80 bg-card p-2.5 text-center shadow-2xs">
-                <GlobeLockIcon className="size-4 text-muted-foreground" />
-                <span className="text-base font-semibold tabular-nums">
-                  {report.insecureHttp.length}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {t("popup.security.insecureHttp")}
-                </span>
-              </div>
-              <div className="flex flex-col items-center gap-0.5 rounded-xl border border-border/80 bg-card p-2.5 text-center shadow-2xs">
-                <ArrowRightLeftIcon className="size-4 text-muted-foreground" />
-                <span className="text-base font-semibold tabular-nums">
-                  {conflictCount}
-                </span>
-                <span className="text-xs text-muted-foreground">
-                  {t("popup.security.conflicts")}
-                </span>
-              </div>
-            </div>
-            <p className="px-1 text-xs text-muted-foreground">
+            <dl className="grid grid-cols-4 gap-1 text-center">
+              {[
+                { label: t("popup.security.weak"), count: report.weak.length },
+                {
+                  label: t("popup.security.reused"),
+                  count: report.reused.length,
+                },
+                {
+                  label: t("popup.security.insecureHttp"),
+                  count: report.insecureHttp.length,
+                },
+                { label: t("popup.security.conflicts"), count: conflictCount },
+              ].map(({ label, count }) => (
+                <div
+                  key={label}
+                  className="flex flex-col-reverse justify-end gap-1"
+                >
+                  <dt className="text-xs text-muted-foreground">{label}</dt>
+                  <dd
+                    className={cn(
+                      "text-2xl font-semibold tabular-nums",
+                      count === 0 && "text-muted-foreground",
+                    )}
+                  >
+                    {count}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <p className="text-center text-xs text-muted-foreground">
               {t("popup.security.hibpHint")}
             </p>
             {totalIssues === 0 ? (
-              <div className="flex flex-col items-center gap-2 rounded-xl border border-border/80 bg-card px-4 py-6 text-center shadow-2xs">
+              <div className="flex flex-col items-center gap-2 border-t px-4 py-6 text-center">
                 <CheckCircle2Icon className="size-7 text-emerald-600" />
                 <p className="text-sm font-medium">
                   {t("popup.security.allClear")}

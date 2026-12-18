@@ -423,6 +423,29 @@ describe("VaultCache after a change of one item", () => {
 })
 
 describe("VaultCache answering a page with no decrypted vault in memory", () => {
+  it("shows the matched saved host on cold and cached reads without changing the item", async () => {
+    const login = loginCipher("work", "Work", "https://unrelated.test")
+    login.Login.Uris.push({ Uri: enc("https://a.example.com"), Match: null })
+    const { vaultId } = await seedUnlockedAccount({
+      userId: "user-multiple-sites",
+      userKey,
+      syncData: { Profile: {}, Folders: [], Ciphers: [login] },
+    })
+    const provider = new BitwardenProvider(async () => testVaultCrypto)
+    const page = new URL("https://accounts.example.com/")
+    const expected = [
+      expect.objectContaining({ id: "work", host: "a.example.com" }),
+    ]
+    expect(await provider.logins(vaultId, page)).toEqual(expected)
+    expect((await provider.allItems(vaultId)).logins[0]?.host).toBe(
+      "unrelated.test",
+    )
+    expect(await provider.logins(vaultId, page)).toEqual(expected)
+    expect((await provider.allItems(vaultId)).logins[0]?.host).toBe(
+      "unrelated.test",
+    )
+  })
+
   /** Twenty logins, each for a site of its own, and how many strings the whole vault decrypts. */
   async function seedSites() {
     const sites = Array.from({ length: 20 }, (_, index) =>

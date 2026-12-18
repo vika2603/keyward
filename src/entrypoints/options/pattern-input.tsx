@@ -70,11 +70,7 @@ export function DomainChipContent({ entry }: { entry: string }) {
   }
   return (
     <>
-      <SiteIcon
-        host={entry}
-        text={entry}
-        className="size-3.5 rounded-xs text-[9px]"
-      />
+      <SiteIcon host={entry} text={entry} className="size-4 text-[10px]" />
       <span>
         <BreakAfterDots text={entry} />
       </span>

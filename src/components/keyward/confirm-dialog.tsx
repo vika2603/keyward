@@ -36,6 +36,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel,
+  confirmVariant = "destructive",
   onClose,
   onConfirm,
 }: {
@@ -43,6 +44,7 @@ export function ConfirmDialog({
   title: string
   description: string
   confirmLabel: string
+  confirmVariant?: "default" | "destructive"
   /** The dialog asks to close, confirmed or not; `open` is to turn false. */
   onClose: () => void
   /** The user confirmed. Called once, after the dialog has closed and given the focus back. */
@@ -100,14 +102,16 @@ export function ConfirmDialog({
         finalFocus={false}
       >
         <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
+          <AlertDialogTitle className="max-h-[35vh] overflow-y-auto [overflow-wrap:anywhere]">
+            {title}
+          </AlertDialogTitle>
           <AlertDialogDescription>{description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel ref={cancelButton}>
             {t("popup.cancel")}
           </AlertDialogCancel>
-          <AlertDialogAction variant="destructive" onClick={confirm}>
+          <AlertDialogAction variant={confirmVariant} onClick={confirm}>
             {confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>

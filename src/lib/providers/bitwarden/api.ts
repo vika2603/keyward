@@ -468,6 +468,32 @@ export class BitwardenApi {
     })
   }
 
+  cipherDetails(
+    accessToken: string,
+    id: string,
+  ): Promise<Record<string, unknown>> {
+    return this.sendJson(
+      `${this.urls.api}/ciphers/${encodeURIComponent(id)}/details`,
+      { accessToken },
+    )
+  }
+
+  updateCipherCollections(
+    accessToken: string,
+    id: string,
+    collectionIds: string[],
+  ): Promise<Record<string, unknown>> {
+    return this.sendJson(
+      `${this.urls.api}/ciphers/${encodeURIComponent(id)}/collections`,
+      {
+        method: "PUT",
+        accessToken,
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify({ collectionIds }),
+      },
+    )
+  }
+
   updateCipher(
     accessToken: string,
     id: string,

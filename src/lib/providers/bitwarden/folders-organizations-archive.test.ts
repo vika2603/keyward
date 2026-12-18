@@ -134,6 +134,121 @@ afterEach(() => {
 })
 
 describe("nested folders, folder CRUD, organizations, reprompt, clone, and archive", () => {
+  it("rejects personal items, missing targets, and membership changes without write access", async () => {
+    const provider = new BitwardenProvider(async () => testVaultCrypto)
+    await expect(
+      provider.addToCollection(VAULT, "login-1", "col-eng"),
+    ).rejects.toMatchObject({ code: "notEditable" })
+    await expect(
+      provider.addToCollection(VAULT, "note-1", "unknown"),
+    ).rejects.toMatchObject({ code: "notFound" })
+    expect(requests.filter((request) => request.method === "PUT")).toEqual([])
+  })
+
+  it("rechecks access before adding an organization note and only sends its memberships", async () => {
+    const note = {
+      Id: "org-note",
+      Type: 2,
+      Reprompt: 0,
+      Edit: true,
+      OrganizationId: "org-1",
+      CollectionIds: ["col-eng"],
+      Name: encOrg("Shared note"),
+      Notes: encOrg("private text"),
+      SecureNote: { Type: 0 },
+    }
+    await seedUnlockedAccount({
+      server: SERVER,
+      userId: "user-p4",
+      email: "p4@example.test",
+      userKey,
+      syncData: {
+        ...syncData,
+        Ciphers: [note],
+        Collections: [
+          ...syncData.Collections,
+          {
+            Id: "col-read",
+            OrganizationId: "org-1",
+            Name: encOrg("Read only"),
+            ReadOnly: true,
+          },
+        ],
+      },
+    })
+    const provider = new BitwardenProvider(async () => testVaultCrypto)
+    const add = () => provider.addToCollection(VAULT, "org-note", "col-ops")
+    const fetch = vi.fn()
+    vi.stubGlobal("fetch", fetch)
+    await expect(
+      provider.addToCollection(VAULT, "org-note", "col-read"),
+    ).rejects.toMatchObject({ code: "notEditable" })
+    expect(fetch).not.toHaveBeenCalled()
+    for (const change of [
+      { Edit: false },
+      { ViewPassword: false },
+      { OrganizationId: "other" },
+      { ArchivedDate: "2026-01-01" },
+      { DeletedDate: "2026-01-01" },
+      { Reprompt: 1 },
+    ]) {
+      fetch.mockResolvedValueOnce(Response.json({ ...note, ...change }))
+      await expect(add()).rejects.toMatchObject({ code: "notEditable" })
+    }
+    fetch.mockResolvedValueOnce(Response.json({ ...note, CollectionIds: null }))
+    await expect(add()).rejects.toMatchObject({ code: "bitwarden.noData" })
+    expect(fetch.mock.calls.every(([url]) => url.endsWith("/details"))).toBe(
+      true,
+    )
+    const updated = { ...note, CollectionIds: ["col-eng", "col-ops"] }
+    fetch
+      .mockResolvedValueOnce(Response.json(note))
+      .mockResolvedValueOnce(Response.json(updated))
+    await add()
+    expect(fetch).toHaveBeenLastCalledWith(
+      `${SERVER}/api/ciphers/org-note/collections`,
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({ collectionIds: updated.CollectionIds }),
+      }),
+    )
+    expect(
+      (await provider.allItems(VAULT)).notes?.[0]?.grouping?.collectionIds,
+    ).toEqual(updated.CollectionIds)
+    fetch.mockClear().mockResolvedValueOnce(Response.json(updated))
+    await add()
+    expect(fetch).toHaveBeenCalledTimes(1)
+    const remove = () =>
+      provider.removeFromCollection(VAULT, "org-note", "col-ops")
+    fetch
+      .mockClear()
+      .mockResolvedValueOnce(
+        Response.json({ ...note, CollectionIds: ["col-ops", "hidden"] }),
+      )
+    await expect(remove()).rejects.toMatchObject({ code: "notEditable" })
+    expect(fetch).toHaveBeenCalledTimes(1)
+    const remaining = { ...note, CollectionIds: ["col-eng", "hidden"] }
+    fetch
+      .mockResolvedValueOnce(
+        Response.json({
+          ...note,
+          CollectionIds: ["col-eng", "col-ops", "hidden"],
+        }),
+      )
+      .mockResolvedValueOnce(Response.json(remaining))
+    await remove()
+    expect(fetch).toHaveBeenLastCalledWith(
+      `${SERVER}/api/ciphers/org-note/collections`,
+      expect.objectContaining({
+        method: "PUT",
+        body: JSON.stringify({ collectionIds: remaining.CollectionIds }),
+      }),
+    )
+    expect(
+      (await provider.allItems(VAULT)).notes?.[0]?.grouping?.collectionIds,
+    ).toEqual(remaining.CollectionIds)
+  })
+
   it("formats slash-delimited folders as a sorted nested tree and matches descendants", () => {
     const folders = [
       { id: "3", name: "Work/Infra/Prod" },

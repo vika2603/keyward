@@ -237,6 +237,7 @@ export async function launchExtension(): Promise<ExtensionHarness> {
       Profile: {
         Id: server.userId,
         Email: server.email,
+        PrivateKey: server.state.privateKey,
         Organizations: server.state.organizations,
       },
       Folders: server.state.folders,

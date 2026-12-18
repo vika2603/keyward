@@ -78,10 +78,14 @@ const requested = (type: string) =>
     .map(([, payload]) => payload)
 
 beforeEach(() => {
+  vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("No favicons"))
   overlay.fieldQuery = ""
   overlay.requests = []
 })
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 describe("inline menu", () => {
   it("refreshes the originating field after pairing without filling a login", async () => {
@@ -122,6 +126,35 @@ describe("inline menu", () => {
     expect(requested("menu.close")).toEqual([])
     await changed(3)
     expect(requested("menu.state")).toHaveLength(3)
+  })
+
+  it("returns to the password field only after the selected Bitwarden account unlocks", async () => {
+    const other = vault(["personal", "alex", "Personal"])
+    const work: VaultView = {
+      ...vault(),
+      id: "work",
+      keepsPageLogins: true,
+      status: "locked",
+      label: "Work",
+    }
+    showMenu({ vaults: [other, work] })
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: /Unlock Bitwarden/ }),
+    )
+    expect(requested("menu.connect")).toEqual([{ vaultId: "work" }])
+    const changed = (time: number) =>
+      act(async () => {
+        await fakeBrowser.storage.local.set({ [VAULTS_CHANGED_KEY]: time })
+      })
+    await changed(1)
+    expect(requested("menu.focusField")).toEqual([])
+    work.status = "ready"
+    work.logins = [{ id: "team", username: "colleague", title: "Team" }]
+    await changed(2)
+    expect(await screen.findByText("colleague")).toBeTruthy()
+    await changed(3)
+    expect(requested("menu.focusField")).toEqual([{}])
+    expect(requested("menu.fill")).toEqual([])
   })
 
   it("keeps the filter out of the rows' scroll area, so it stays in view in a long list", async () => {
@@ -338,6 +371,23 @@ describe("inline menu", () => {
       ).toBeTruthy()
       expect(document.body.innerHTML).not.toContain("Failed to fetch")
     })
+  })
+
+  it("distinguishes same-name logins by saved host without repeating a site title", async () => {
+    const work = vault()
+    work.logins = [
+      { id: "a", username: "alex", host: "a.example.com", title: "Work" },
+      { id: "b", username: "alex", host: "b.example.com", title: "Work" },
+      { id: "c", username: "alex", host: "example.com", title: "Example.com" },
+    ]
+    showMenu({ host: "example.com", vaults: [work] })
+    const rows = await screen.findAllByRole("menuitem")
+    expect(screen.getByText("A").getAttribute("aria-hidden")).toBe("true")
+    expect(screen.getByText("B").getAttribute("aria-hidden")).toBe("true")
+    expect(rows[0]?.textContent).toContain("a.example.com")
+    expect(rows[1]?.textContent).toContain("b.example.com")
+    expect(screen.getAllByText("Work")).toHaveLength(2)
+    expect(rows[2]?.textContent?.match(/example\.com/gi)).toHaveLength(1)
   })
 
   it("reads as just used on the login marked so only", async () => {

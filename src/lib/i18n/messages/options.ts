@@ -10,8 +10,6 @@ export const en = {
   "options.duration.hours": "{count} hours",
 
   "options.vaults.title": "Vaults",
-  "options.vaults.description":
-    "Items in the popup and the in-page menu come from the vaults connected here.",
   "options.vaults.apple.description":
     "Stays paired until it is locked, or until Chrome or Keyward restarts.",
   "options.vaults.apple.toggle": "Use Passwords",
@@ -55,38 +53,28 @@ export const en = {
   "options.vaults.saveTarget.name": "Save new logins to",
 
   "options.fill.title": "Fill and save",
-  "options.fill.description":
-    "Applies to all sites unless a site rule overrides it.",
   "options.fill.menu.title": "In-page menu",
   "options.fill.menuTrigger.name": "When to show the menu",
-  "options.fill.menuTrigger.description":
-    "Login and sign-up fields show the icon unless this is Off.",
   "options.fill.menuTrigger.click": "On icon click",
   "options.fill.menuTrigger.focus": "On field focus",
   "options.fill.menuTrigger.off": "Off",
   "options.fill.crossSiteFrames.name": "Show in frames from other sites",
   "options.fill.crossSiteFrames.description":
-    "Also offer logins in login forms that another site embeds, matched to that site.",
-  "options.fill.contextMenu.name": "Right-click menu",
-  "options.fill.contextMenu.description":
-    "Fill the page's logins, copy their usernames, passwords and verification codes, or generate a password from the browser's right-click menu.",
+    "Logins match the embedded site’s address.",
+  "options.fill.contextMenu.name": "Show Keyward in the right-click menu",
   "options.fill.takeOverPasskeys.name": "Offer passkeys in the menu",
   "options.fill.takeOverPasskeys.description":
-    "Replace Chrome's passkey list under the field with \"Sign in with a passkey\" in Keyward's menu.",
+    "Replaces Chrome’s passkey suggestions.",
   "options.fill.httpAuth.name": "Sign in through the browser's dialog",
   "options.fill.httpAuth.description":
-    "Sign in with Keyward's popup instead of the browser's own sign-in dialog, such as on a router's admin page.",
+    "Keyward handles sign-in prompts such as router logins.",
   "options.fill.autofill.title": "Autofill",
   "options.fill.autoSubmit.name": "Submit after filling",
   "options.fill.autoSubmit.description":
-    "Submit the login form after filling in the username and password, if it has a submit button.",
+    "Only for login forms with a submit button.",
   "options.fill.save.title": "Saving",
   "options.fill.askSave.name": "Ask to save new logins",
-  "options.fill.askSave.description":
-    "Show a save prompt after a login or sign-up form is submitted.",
   "options.fill.askUpdate.name": "Ask to update changed passwords",
-  "options.fill.askUpdate.description":
-    "Show an update prompt when the submitted password differs from the saved one.",
   "options.fill.takeOverSaving.name": "Take over the browser's password saving",
   "options.fill.takeOverSaving.description":
     "Turn off the browser's own offer to save passwords, so only Keyward asks.",
@@ -97,13 +85,11 @@ export const en = {
   "options.fill.clipboard.title": "Clipboard",
   "options.fill.clipboardClear.name": "Clear clipboard automatically",
   "options.fill.clipboardClear.description":
-    "Clear the clipboard this long after a password is copied, but not the history kept by the system or clipboard tools.",
+    "System and clipboard app histories are unaffected.",
   "options.fill.clipboardClear.label": "Time before clearing the clipboard",
   "options.fill.clipboardClear.never": "Never",
 
   "options.sites.title": "Site rules",
-  "options.sites.description":
-    "Set what Keyward does on each site, directly or through rules that several sites share.",
   "options.sites.match.domain": "Base domain",
   "options.sites.match.host": "Host",
   "options.sites.match.startsWith": "Starts with",
@@ -317,13 +303,9 @@ export const en = {
   "options.keys.theme.light": "Light",
   "options.keys.theme.dark": "Dark",
   "options.keys.density.name": "List density",
-  "options.keys.density.description":
-    "Compact puts the account name and the site (for Bitwarden, the item name) on one line.",
   "options.keys.density.standard": "Standard",
   "options.keys.density.compact": "Compact",
   "options.keys.loginCountBadge.name": "Login count on the toolbar icon",
-  "options.keys.loginCountBadge.description":
-    "Shows on Keyward's toolbar icon how many logins the current page has.",
   "options.keys.language.name": "Language",
   "options.keys.language.system": "Follow browser",
   "options.keys.language.zhCN": "简体中文",
@@ -429,6 +411,7 @@ export const en = {
   "options.onboard.server.save": "Save",
   "options.onboard.server.cancel": "Cancel",
   "options.onboard.signIn.email": "Email",
+  "options.onboard.signIn.passwords": "Sign in with Apple Passwords",
   "options.onboard.signIn.masterPassword": "Master password",
   "options.onboard.signIn.submit": "Sign in",
   "options.onboard.signIn.busy": "Signing in…",
@@ -447,8 +430,6 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.duration.hours": "{count} 小时",
 
   "options.vaults.title": "密码库",
-  "options.vaults.description":
-    "弹窗和页面内菜单里的条目来自这里连接的密码库。",
   "options.vaults.apple.description":
     "配对会保持到锁定，或 Chrome、Keyward 重启为止。",
   "options.vaults.apple.toggle": "使用 Passwords",
@@ -492,36 +473,25 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.vaults.saveTarget.name": "新登录默认保存到",
 
   "options.fill.title": "填充与保存",
-  "options.fill.description": "除非站点规则另有设置，否则对所有站点生效。",
   "options.fill.menu.title": "页面内菜单",
   "options.fill.menuTrigger.name": "何时显示候选菜单",
-  "options.fill.menuTrigger.description":
-    "除非选择不显示，登录和注册输入框里都有图标。",
   "options.fill.menuTrigger.click": "点击图标时",
   "options.fill.menuTrigger.focus": "输入框获得焦点时",
   "options.fill.menuTrigger.off": "不显示",
   "options.fill.crossSiteFrames.name": "在其他网站的框架中显示",
-  "options.fill.crossSiteFrames.description":
-    "其他网站嵌入的登录框也提供候选，按那个网站匹配。",
-  "options.fill.contextMenu.name": "右键菜单",
-  "options.fill.contextMenu.description":
-    "在浏览器的右键菜单里填充当前页面的登录，复制用户名、密码和验证码，或生成密码。",
+  "options.fill.crossSiteFrames.description": "按嵌入页面的网址匹配登录。",
+  "options.fill.contextMenu.name": "在右键菜单中显示 Keyward",
   "options.fill.takeOverPasskeys.name": "在菜单里提供通行密钥",
-  "options.fill.takeOverPasskeys.description":
-    "用菜单里的「使用通行密钥登录」代替 Chrome 在输入框下弹出的通行密钥列表。",
+  "options.fill.takeOverPasskeys.description": "替代 Chrome 的通行密钥建议。",
   "options.fill.httpAuth.name": "接管浏览器的登录对话框",
   "options.fill.httpAuth.description":
-    "用 Keyward 弹窗代替浏览器自带的登录对话框，例如路由器管理页的登录。",
+    "由 Keyward 处理路由器等设备的登录提示。",
   "options.fill.autofill.title": "自动填充",
   "options.fill.autoSubmit.name": "填充后自动提交",
-  "options.fill.autoSubmit.description":
-    "填入用户名和密码后提交登录表单，仅限有提交按钮的表单。",
+  "options.fill.autoSubmit.description": "仅适用于有提交按钮的登录表单。",
   "options.fill.save.title": "保存",
   "options.fill.askSave.name": "询问保存新登录",
-  "options.fill.askSave.description": "登录或注册表单提交后显示保存提示。",
   "options.fill.askUpdate.name": "询问更新已变更的密码",
-  "options.fill.askUpdate.description":
-    "提交的密码与已保存的不一致时显示更新提示。",
   "options.fill.takeOverSaving.name": "接管浏览器的密码保存",
   "options.fill.takeOverSaving.description":
     "关闭浏览器自带的「提示保存密码」，只由 Keyward 询问。",
@@ -531,13 +501,11 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.fill.clipboard.title": "剪贴板",
   "options.fill.clipboardClear.name": "自动清空剪贴板",
   "options.fill.clipboardClear.description":
-    "复制密码后经过这段时间清空剪贴板，但不影响系统或剪贴板工具留存的历史。",
+    "系统和剪贴板工具的历史记录仍会保留。",
   "options.fill.clipboardClear.label": "清空剪贴板前的等待时间",
   "options.fill.clipboardClear.never": "从不",
 
   "options.sites.title": "站点规则",
-  "options.sites.description":
-    "按网站设置 Keyward 的行为，可以直接设置，也可以套用多个网站共用的规则。",
   "options.sites.match.domain": "主域名",
   "options.sites.match.host": "主机名",
   "options.sites.match.startsWith": "开头一致",
@@ -743,13 +711,9 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.keys.theme.light": "浅色",
   "options.keys.theme.dark": "深色",
   "options.keys.density.name": "列表密度",
-  "options.keys.density.description":
-    "紧凑时账号名和站点（Bitwarden 为条目名称）显示在同一行。",
   "options.keys.density.standard": "标准",
   "options.keys.density.compact": "紧凑",
   "options.keys.loginCountBadge.name": "工具栏图标显示登录数量",
-  "options.keys.loginCountBadge.description":
-    "在工具栏的 Keyward 图标上显示当前页面有几个可用的登录。",
   "options.keys.language.name": "语言",
   "options.keys.language.system": "跟随浏览器",
   "options.keys.language.zhCN": "简体中文",
@@ -846,6 +810,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.onboard.server.save": "保存",
   "options.onboard.server.cancel": "取消",
   "options.onboard.signIn.email": "邮箱",
+  "options.onboard.signIn.passwords": "使用 Apple 密码登录",
   "options.onboard.signIn.masterPassword": "主密码",
   "options.onboard.signIn.submit": "登录",
   "options.onboard.signIn.busy": "正在登录…",

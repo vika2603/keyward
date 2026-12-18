@@ -13,6 +13,7 @@ import {
 import { t } from "@/lib/i18n"
 import type { LoginSummary, NoteSummary } from "@/lib/providers/types"
 import type { Settings } from "@/lib/settings"
+import type { View } from "../views"
 import { rowsOfVault, VirtualRows } from "./all-items"
 import { FoldToggle } from "./fold-toggle"
 
@@ -29,6 +30,7 @@ export function VaultGroup({
   lockShown,
   onLocked,
   onOpen,
+  onNavigate,
   onOpenNote,
 }: {
   vault: VaultView
@@ -50,6 +52,7 @@ export function VaultGroup({
   lockShown: boolean
   onLocked: () => void
   onOpen: (login: LoginSummary) => void
+  onNavigate?: (view: View) => void
   onOpenNote: (note: NoteSummary) => void
 }) {
   const rows = useMemo(() => rowsOfVault(vault), [vault])
@@ -94,6 +97,8 @@ export function VaultGroup({
       density={density}
       scrollElement={scrollElement}
       nameFirst={nameFirst}
+      onChanged={onLocked}
+      onNavigate={onNavigate}
       onOpenLogin={(_, login) => onOpen(login)}
       onOpenNote={(_, note) => onOpenNote(note)}
     />

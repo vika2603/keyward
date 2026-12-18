@@ -13,8 +13,17 @@ export interface ListPlace {
   itemFilter: ItemFilter | null
   /** Vaults whose logins for the site were folded. */
   foldedSiteVaults: ReadonlySet<string>
+  /** Folder paths stay in memory only, including while viewing an item. */
+  foldedFolders?: ReadonlySet<string>
   groupFilters: AccountFilters
   scrollTop: number
+  /** In-memory return point when a temporary search is cleared in the same list. */
+  beforeSearch?: Pick<
+    ListPlace,
+    "tab" | "itemFilter" | "groupFilters" | "scrollTop"
+  >
+  /** Disambiguates multiple appearances of an item in shared collections. */
+  openedBranch?: string
   /** The item opened from the list, whose row takes the focus back once the list shows again. */
   openedItem: string | null
 }

@@ -70,12 +70,14 @@ function selfHostedValue(server: SelfHostedServer): string {
  * known so far, and an entry that sets up another one.
  */
 export function ServerPicker({
+  disabled = false,
   choice,
   selfHosted,
   known,
   onChoose,
   onSelfHosted,
 }: {
+  disabled?: boolean
   choice: ServerChoice
   selfHosted: SelfHostedServer
   /** Self-hosted servers to offer, such as those of the signed-in accounts. */
@@ -100,6 +102,7 @@ export function ServerPicker({
       <span>{t("options.onboard.server.accessing")}</span>
       <DropdownMenu>
         <DropdownMenuTrigger
+          disabled={disabled}
           render={
             <Button
               variant="link"

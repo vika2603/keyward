@@ -186,10 +186,7 @@ export function VaultsPage() {
 
   return (
     <>
-      <PageHeader
-        title={t("options.vaults.title")}
-        description={t("options.vaults.description")}
-      />
+      <PageHeader title={t("options.vaults.title")} />
       <PasswordsCard
         enabled={settings.appleEnabled}
         supported={passwordsSupported}

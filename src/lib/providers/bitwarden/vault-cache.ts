@@ -65,10 +65,12 @@ interface EncryptedVault {
 
 type Opened = { cached: Vault } | EncryptedVault
 
-/** Makes a test of a login's saved addresses from the vault's equivalent domains. */
+type SavedAddress = LoginItem["uris"][number]
+
+/** Find the saved address that matched, so a page can show its host beside the login. */
 export type UriMatcherFactory = (
   equivalentDomains: string[][],
-) => (uris: LoginItem["uris"]) => boolean
+) => (uris: LoginItem["uris"]) => SavedAddress | undefined
 
 /** Decrypts each cipher; one that cannot be decrypted is left out rather than failing the list. */
 function decryptEach<T>(
@@ -343,19 +345,23 @@ export class VaultCache {
     accountId: string,
     passive: boolean,
     matcherFor: UriMatcherFactory,
-  ): Promise<LoginItem[]> {
+  ): Promise<{ item: LoginItem; address: SavedAddress }[]> {
     const opened = await this.open(accountId, passive)
     if ("cached" in opened) {
-      const matches = matcherFor(opened.cached.equivalentDomains)
-      return opened.cached.items.filter((item) => matches(item.uris))
+      const findMatch = matcherFor(opened.cached.equivalentDomains)
+      return opened.cached.items.flatMap((item) => {
+        const address = findMatch(item.uris)
+        return address ? [{ item, address }] : []
+      })
     }
     const { stored, keys } = opened
-    const matches = matcherFor(decryptEquivalentDomains(stored.data))
-    const matched = loginCiphers(stored.data).filter((cipher) => {
+    const findMatch = matcherFor(decryptEquivalentDomains(stored.data))
+    const matched = loginCiphers(stored.data).flatMap((cipher) => {
       try {
-        return matches(decryptLoginUris(cipher, keys))
+        const address = findMatch(decryptLoginUris(cipher, keys))
+        return address ? [{ item: decryptLogin(cipher, keys), address }] : []
       } catch {
-        return false
+        return []
       }
     })
     const isFirstPassiveRead =
@@ -368,7 +374,7 @@ export class VaultCache {
         void this.decryptStored(accountId, opened).catch(() => {})
       })
     }
-    return decryptEach(matched, (cipher) => decryptLogin(cipher, keys))
+    return matched
   }
 
   /** Decrypts a stored sync once, however many requests ask for it meanwhile. */

@@ -30,7 +30,7 @@ export function MenuCard({
         ref={cardRef}
         aria-busy={Boolean(placeholder)}
         className={cn(
-          "group/card relative flex max-h-(--menu-max-height) w-full flex-col overflow-x-hidden overflow-y-auto rounded-xl border border-border/80 bg-popover text-popover-foreground shadow-md outline-none",
+          "group/card relative flex max-h-(--menu-max-height) w-full flex-col overflow-x-hidden overflow-y-auto rounded-lg border border-border/80 bg-popover text-popover-foreground shadow-md outline-none",
           hidden && "hidden",
         )}
       >
@@ -39,17 +39,16 @@ export function MenuCard({
           className="flex min-h-0 flex-col has-[[role=menuitem]]:min-h-8"
           viewportClassName="h-auto min-h-0 max-h-96"
         >
-          <div role="menu" className="flex flex-col pb-1">
+          <div role="menu" className="flex flex-col not-empty:p-1.5">
             {children}
           </div>
         </ScrollArea>
         {footer}
-        {/* Measure the real rows while the frame settles. Arrow keys can focus them
-            immediately, but a pointer must never click through the placeholder. */}
+        {/* Even a transparent preview must catch clicks until the frame settles. */}
         {placeholder && (
           <div
             aria-hidden="true"
-            className="absolute inset-0 z-10 cursor-wait overflow-hidden bg-popover group-focus-within/card:opacity-0"
+            className="absolute inset-0 z-10 cursor-wait overflow-hidden not-empty:bg-popover group-focus-within/card:opacity-0"
           >
             {placeholder}
           </div>

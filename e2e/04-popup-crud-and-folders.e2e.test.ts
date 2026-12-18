@@ -1,6 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { type ExtensionHarness, launchExtension } from "./harness"
-import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
+import {
+  type MockBitwardenServer,
+  mockOrganization,
+  startMockBitwarden,
+} from "./mock-bitwarden"
 
 const TEST_TOTP_SECRET = "JBSWY3DPEHPK3PXP"
 /** The toast for the mock server's 500 answer. */
@@ -21,7 +25,13 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     await bitwarden?.close()
   })
 
-  async function seedBaseVault() {
+  async function seedBaseVault({
+    favorite = false,
+    noteFolder = "folder-work",
+  }: {
+    favorite?: boolean
+    noteFolder?: string | null
+  } = {}) {
     bitwarden.reset({
       folders: [
         { Id: "folder-work", Name: bitwarden.encrypt("Work") ?? "" },
@@ -35,7 +45,7 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
           Id: "login-1",
           Type: 1,
           Edit: true,
-          Favorite: false,
+          Favorite: favorite,
           Reprompt: 0,
           FolderId: "folder-infra",
           Name: bitwarden.encrypt("Café Portal"),
@@ -66,7 +76,7 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
           Edit: true,
           Favorite: false,
           Reprompt: 0,
-          FolderId: "folder-work",
+          FolderId: noteFolder,
           Name: bitwarden.encrypt("Incident Runbook"),
           Notes: bitwarden.encrypt("Step 1: check dashboard"),
           SecureNote: { Type: 0 },
@@ -235,6 +245,382 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     await popup.close()
   })
 
+  it("confirms a drop into an empty nested collection and preserves other memberships", async () => {
+    const { privateKey, organization, encrypt } = mockOrganization(
+      bitwarden.userKey,
+      "org",
+      "Acme",
+    )
+    bitwarden.reset({
+      privateKey,
+      organizations: [organization],
+      collections: [
+        { Id: "devices", OrganizationId: "org", Name: encrypt("Devices") },
+        {
+          Id: "recovery",
+          OrganizationId: "org",
+          Name: encrypt("Team/Recovery"),
+        },
+      ],
+      ciphers: [
+        {
+          Id: "org-login",
+          Type: 1,
+          OrganizationId: "org",
+          CollectionIds: ["devices"],
+          Edit: true,
+          Reprompt: 0,
+          Name: encrypt("Laptop"),
+          Login: {
+            Username: encrypt("alex"),
+            Password: encrypt("example"),
+            Uris: [],
+          },
+        },
+        {
+          Id: "org-note",
+          Type: 2,
+          OrganizationId: "org",
+          CollectionIds: ["devices"],
+          Edit: true,
+          Reprompt: 0,
+          Name: encrypt("Tablet"),
+          Notes: encrypt("Inventory"),
+          SecureNote: { Type: 0 },
+        },
+      ],
+    })
+    await extension.seedBitwarden({ server: bitwarden })
+    const popup = await extension.openExtensionPage("popup.html")
+    const view = popup.getByRole("button", { name: "View as" })
+    await view.click()
+    await popup.getByRole("menuitemradio", { name: "By collection" }).click()
+    const entry = popup.getByText("Laptop", { exact: true })
+    const target = popup.getByRole("button", {
+      name: "Acme/Team/Recovery",
+      exact: true,
+    })
+    const confirmation = popup.getByRole("alertdialog")
+    const memberships = () => bitwarden.state.ciphers[0]?.CollectionIds
+    const parent = popup.getByRole("button", { name: "Acme/Team", exact: true })
+    await parent.press("ArrowLeft")
+    const dropIntoRecovery = async () => {
+      await entry.hover()
+      await popup.mouse.down()
+      await parent.hover()
+      await parent.hover()
+      await target.waitFor({ timeout: 3000 })
+      await target.hover()
+      await popup.mouse.up()
+    }
+    await dropIntoRecovery()
+    await confirmation.getByText(/Laptop.*Acme\/Team\/Recovery/).waitFor()
+    await confirmation.getByRole("button", { name: "Cancel" }).click()
+    await confirmation.waitFor({ state: "detached" })
+    expect(memberships()).toEqual(["devices"])
+    await expect.poll(() => parent.getAttribute("aria-expanded")).toBe("false")
+
+    await dropIntoRecovery()
+    // A different client adds an assignment after the popup opened.
+    const stored = bitwarden.state.ciphers[0]
+    if (!stored) throw new Error("Missing fixture")
+    stored.CollectionIds = ["devices", "other"]
+    await confirmation
+      .getByRole("button", { name: "Add to collection" })
+      .press("Enter")
+    await expect.poll(memberships).toEqual(["devices", "other", "recovery"])
+    await expect.poll(() => entry.count()).toBe(2)
+    await popup.reload()
+    await target.waitFor()
+    await expect.poll(() => entry.count()).toBe(2)
+    await entry.first().dragTo(target)
+    expect(await confirmation.count()).toBe(0)
+    await entry.last().click({ button: "right" })
+    const remove = popup.getByRole("menuitem", {
+      name: "Remove from collection",
+    })
+    await remove.click()
+    await popup
+      .getByRole("dialog")
+      .getByRole("button", { name: "Team/Recovery" })
+      .click()
+    await confirmation.getByText(/Laptop.*Acme\/Team\/Recovery/).waitFor()
+    await confirmation
+      .getByRole("button", { name: "Remove from collection" })
+      .press("Enter")
+    await expect.poll(memberships).toEqual(["devices", "other"])
+    await expect.poll(() => entry.count()).toBe(1)
+    await entry.click({ button: "right" })
+    await popup.getByRole("menuitem", { name: "Add to collection" }).waitFor()
+    expect(await remove.count()).toBe(0)
+    await popup.keyboard.press("Escape")
+    await entry.click({ modifiers: ["ControlOrMeta"] })
+    await popup
+      .getByText("Tablet", { exact: true })
+      .click({ modifiers: ["ControlOrMeta"] })
+    await entry.dragTo(target)
+    await confirmation
+      .getByText("Add 2 items to Acme/Team/Recovery?")
+      .waitFor({ timeout: 3000 })
+    expect(memberships()).toEqual(["devices", "other"])
+    await confirmation
+      .getByRole("button", { name: "Add to collection" })
+      .press("Enter")
+    await expect
+      .poll(() => bitwarden.state.ciphers.map((cipher) => cipher.CollectionIds))
+      .toEqual([
+        ["devices", "other", "recovery"],
+        ["devices", "recovery"],
+      ])
+    await view.click()
+    await popup.getByRole("menuitemradio", { name: "List view" }).click()
+    await popup.close()
+  })
+
+  it("organizes a search result without leaving the search", async () => {
+    await seedBaseVault()
+    const popup = await extension.openExtensionPage("popup.html")
+    popup.setDefaultTimeout(4000)
+    const search = popup.getByRole("searchbox")
+    await search.fill("cafe")
+    const login = popup.getByText("Café Portal", { exact: true })
+    await login.click({ button: "right" })
+    await popup.getByRole("menuitem", { name: "Add to favorites" }).click()
+    await expect.poll(() => bitwarden.state.ciphers[0]?.Favorite).toBe(true)
+    await login.click({ button: "right" })
+    await popup
+      .getByRole("menuitem", { name: "Remove from favorites" })
+      .waitFor()
+    await popup.getByRole("menuitem", { name: "Move to folder" }).click()
+    await popup
+      .getByRole("dialog")
+      .getByRole("button", { name: "Work", exact: true })
+      .click()
+    await expect
+      .poll(() => bitwarden.state.ciphers[0]?.FolderId)
+      .toBe("folder-work")
+    expect(await search.inputValue()).toBe("cafe")
+    await search.fill("runbook")
+    await popup
+      .getByText("Incident Runbook", { exact: true })
+      .click({ button: "right" })
+    await popup.getByRole("menuitem", { name: "Move to trash" }).click()
+    const dialog = popup.getByRole("alertdialog")
+    await dialog.getByRole("button", { name: "Cancel" }).click()
+    await dialog.waitFor({ state: "detached" })
+    expect(bitwarden.state.ciphers[1]?.DeletedDate).toBeFalsy()
+    await popup.close()
+  })
+
+  it("manages a nested folder and moves a selection to No folder with a single undo", async () => {
+    await seedBaseVault()
+    const popup = await extension.openExtensionPage("popup.html")
+    popup.setDefaultTimeout(4000)
+    await popup.setViewportSize({ width: 380, height: 600 })
+    await popup.getByRole("button", { name: "Tree view" }).click()
+    const work = popup.getByRole("button", { name: "Work", exact: true })
+    const login = popup.getByText("Café Portal", { exact: true })
+    const note = popup.getByText("Incident Runbook", { exact: true })
+    const view = popup.getByRole("button", { name: "View as" })
+    await view.click()
+    await popup.getByRole("menuitem", { name: "Collapse all" }).click()
+    await login.waitFor({ state: "detached" })
+    await view.click()
+    await popup.getByRole("menuitem", { name: "Expand all" }).click()
+    await login.waitFor()
+    const folderAction = async (action: string, name: string) => {
+      await popup.getByRole("menuitem", { name: action }).click()
+      const input = popup.getByRole("dialog").getByRole("textbox")
+      await input.fill(name)
+      await input.press("Enter")
+    }
+    await work.click({ button: "right" })
+    await folderAction("New subfolder", "Draft")
+    const draft = popup.getByRole("button", { name: "Work/Draft", exact: true })
+    await draft.click({ button: "right" })
+    await folderAction("Rename folder", "Work/New")
+    const renamed = popup.getByRole("button", { name: "Work/New", exact: true })
+    await renamed.click({ button: "right" })
+    await popup.getByRole("menuitem", { name: "Delete folder" }).click()
+    await popup
+      .getByRole("alertdialog")
+      .getByRole("button", { name: "Delete folder" })
+      .press("Enter")
+    await renamed.waitFor({ state: "detached" })
+    expect(bitwarden.state.folders).toHaveLength(2)
+    await login.click({ modifiers: ["ControlOrMeta"] })
+    await note.click({ modifiers: ["Shift"] })
+    expect(await popup.locator("[data-selected=true]").count()).toBe(2)
+    await login.hover()
+    await popup.mouse.down()
+    await work.hover()
+    await work.hover()
+    const unfile = popup.locator("[data-unfile]")
+    await unfile.hover()
+    await popup.mouse.up()
+    const folders = () =>
+      bitwarden.state.ciphers.map((cipher) => cipher.FolderId)
+    await expect.poll(folders).toEqual([null, null])
+    await unfile.waitFor({ state: "detached" })
+    await popup.getByRole("button", { name: "Undo", exact: true }).click()
+    await expect.poll(folders).toEqual(["folder-infra", "folder-work"])
+    await view.click()
+    await popup.getByRole("menuitemradio", { name: "List view" }).click()
+    await popup.close()
+  })
+
+  it("scrolls a long tree up and down during one drag and drops onto a previously unmounted folder", async () => {
+    bitwarden.reset({
+      folders: Array.from({ length: 45 }, (_, i) => ({
+        Id: `folder-${i}`,
+        Name: bitwarden.encrypt(`Folder ${String(i).padStart(2, "0")}`) ?? "",
+      })),
+      ciphers: [
+        {
+          Id: "note",
+          Type: 2,
+          Edit: true,
+          Reprompt: 0,
+          FolderId: null,
+          Name: bitwarden.encrypt("Loose note"),
+          Notes: bitwarden.encrypt("Example"),
+          SecureNote: { Type: 0 },
+        },
+      ],
+    })
+    await extension.seedBitwarden({ server: bitwarden })
+    const popup = await extension.openExtensionPage("popup.html")
+    await popup.getByRole("button", { name: "Tree view" }).click()
+    const first = popup.getByRole("button", { name: "Folder 00", exact: true })
+    await first.waitFor()
+    const list = popup
+      .locator("div.overflow-y-auto")
+      .filter({ has: popup.locator("[data-row]") })
+    const { x, top, bottom } = await list.evaluate((el) => {
+      const bounds = el.getBoundingClientRect()
+      el.scrollTop = el.scrollHeight
+      return { x: bounds.left + 100, top: bounds.top, bottom: bounds.bottom }
+    })
+    const scrollTop = () => list.evaluate((el) => el.scrollTop)
+    const note = popup.getByText("Loose note", { exact: true })
+    await note.hover()
+    await first.waitFor({ state: "detached" })
+    const start = await scrollTop()
+    const search = popup.getByRole("searchbox")
+    await search.fill("Loose")
+    await popup.getByText("Loose note", { exact: true }).waitFor()
+    await expect.poll(scrollTop).toBe(0)
+    await search.press("Escape")
+    await expect.poll(scrollTop).toBe(start)
+    await note.hover()
+    await popup.mouse.down()
+    const hold = async (y: number) => {
+      await popup.mouse.move(x, y)
+      await popup.mouse.move(x + 1, y)
+    }
+    // No pointer motion while waiting. The scroll must continue between native drag events.
+    await hold(top + 24)
+    await expect.poll(scrollTop, { timeout: 3000 }).toBeLessThan(start - 240)
+    await hold((top + bottom) / 2)
+    const assertStopped = async () => {
+      const position = await scrollTop()
+      await popup.evaluate(
+        () =>
+          new Promise<void>((done) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => done())),
+          ),
+      )
+      expect(await scrollTop()).toBe(position)
+      return position
+    }
+    const paused = await assertStopped()
+    await hold(bottom - 24)
+    await expect.poll(scrollTop, { timeout: 3000 }).toBeGreaterThan(paused + 80)
+    await hold(top - 8)
+    await expect.poll(scrollTop, { timeout: 5000 }).toBe(0)
+    await first.hover()
+    await popup.mouse.up()
+    await expect
+      .poll(() => bitwarden.state.ciphers[0]?.FolderId)
+      .toBe("folder-0")
+    await note.hover()
+    await popup.mouse.down()
+    await hold(bottom - 12)
+    await expect.poll(scrollTop, { timeout: 3000 }).toBeGreaterThan(130)
+    await popup.keyboard.press("Escape")
+    await popup.mouse.up()
+    await popup.locator("[data-dragging]").waitFor({ state: "detached" })
+    await assertStopped()
+    expect(bitwarden.state.ciphers[0]?.FolderId).toBe("folder-0")
+    await list.evaluate((el) => {
+      el.scrollTop = 0
+    })
+    await popup.getByRole("button", { name: "View as" }).click()
+    await popup.getByRole("menuitemradio", { name: "List view" }).click()
+    await popup.close()
+  })
+
+  it("drags logins and notes into folders, persists the move and supports undo", async () => {
+    await seedBaseVault({ favorite: true, noteFolder: null })
+    const popup = await extension.openExtensionPage("popup.html")
+    await popup.getByRole("button", { name: "Tree view" }).click()
+    const work = popup.getByRole("button", { name: "Work", exact: true })
+    const infra = popup.getByRole("button", { name: "Work/Infra", exact: true })
+    const login = popup.getByText("Café Portal", { exact: true })
+    const note = popup.getByText("Incident Runbook", { exact: true })
+    const loginFolder = () => bitwarden.state.ciphers[0]?.FolderId
+    const noteFolder = () => bitwarden.state.ciphers[1]?.FolderId
+
+    await login.dragTo(work)
+    await expect.poll(loginFolder).toBe("folder-work")
+    expect(bitwarden.state.ciphers[0]?.Favorite).toBe(true)
+    await popup.getByRole("button", { name: "Undo", exact: true }).click()
+    await expect.poll(loginFolder).toBe("folder-infra")
+    await expect
+      .poll(() =>
+        login
+          .locator("xpath=ancestor::*[@data-branch]")
+          .getAttribute("data-branch"),
+      )
+      .toContain("Infra")
+
+    await login.dragTo(work)
+    await expect.poll(loginFolder).toBe("folder-work")
+    await expect.poll(() => infra.getAttribute("aria-expanded")).toBe(null)
+    await login.waitFor()
+    await work.press("ArrowLeft")
+    await infra.waitFor({ state: "detached" })
+    await note.hover()
+    await popup.mouse.down()
+    await work.hover()
+    await work.hover()
+    await infra.waitFor({ timeout: 3000 })
+    await popup.keyboard.press("Escape")
+    await popup.mouse.up()
+    await expect.poll(() => work.getAttribute("aria-expanded")).toBe("false")
+    expect(noteFolder()).toBe(null)
+    await note.hover()
+    await popup.mouse.down()
+    await work.hover()
+    await work.hover()
+    await infra.waitFor({ timeout: 3000 })
+    await infra.hover()
+    await expect.poll(() => infra.getAttribute("data-drop-target")).toBe("true")
+    await popup.mouse.up()
+    await expect.poll(noteFolder).toBe("folder-infra")
+    await expect.poll(() => infra.getAttribute("aria-expanded")).toBe("true")
+    await note.waitFor()
+    await popup.reload()
+    await infra.press("ArrowRight")
+    await note.waitFor()
+    await infra.press("ArrowLeft")
+    await note.waitFor({ state: "detached" })
+    await login.waitFor()
+    await popup.getByRole("button", { name: "View as" }).click()
+    await popup.getByRole("menuitemradio", { name: "List view" }).click()
+    await popup.close()
+  })
+
   it("supports Clone, Archive/Unarchive, Trash/Restore/Purge, Nested Folder CRUD, and Popup View Cache", async () => {
     await seedBaseVault()
     const popup = await extension.openExtensionPage("popup.html")
@@ -346,8 +732,44 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     // 4. Nested Folder CRUD via Manage folders dialog.
     await popup.getByRole("combobox", { name: "Show" }).click()
     await popup.getByRole("option", { name: "All" }).click()
-    await popup.getByRole("button", { name: "Filter E2E Vault" }).click()
-    await popup.getByRole("button", { name: "Manage folders" }).click()
+    const tree = popup.getByRole("button", { name: "Tree view" })
+    await tree.click()
+    const parent = popup.getByRole("button", { name: "Work", exact: true })
+    const child = popup.getByRole("button", { name: "Work/Infra", exact: true })
+    const portal = popup.getByText("Café Portal", { exact: true })
+    await child.press("ArrowLeft")
+    await portal.waitFor({ state: "detached" })
+    await popup.getByText("Incident Runbook").click()
+    await popup.getByRole("button", { name: "Back", exact: true }).click()
+    await expect.poll(() => child.getAttribute("aria-expanded")).toBe("false")
+    await parent.click()
+    await child.waitFor({ state: "detached" })
+    const searchBox = popup.getByPlaceholder("Search")
+    await searchBox.fill("cafe")
+    await portal.waitFor()
+    await searchBox.press("Escape")
+    await expect.poll(() => parent.getAttribute("aria-expanded")).toBe("false")
+    await parent.press("ArrowRight")
+    await child.press("ArrowRight")
+    await portal.waitFor()
+    await popup.getByRole("button", { name: "View as" }).click()
+    await popup.getByRole("menuitemradio", { name: "List view" }).click()
+    await parent.waitFor({ state: "detached" })
+    const folders = popup.getByRole("button", { name: "Folders", exact: true })
+    await folders.click()
+    await popup.getByRole("menuitemradio", { name: "Work/Infra" }).click()
+    await popup.getByText("Café Portal", { exact: true }).waitFor()
+    await popup.getByText("Incident Runbook").waitFor({ state: "detached" })
+    await popup.getByRole("button", { name: "Work/Infra" }).click()
+    await popup
+      .getByRole("menuitemradio", { name: "Work", exact: true })
+      .click()
+    await popup.getByText("Incident Runbook").waitFor()
+    await popup.getByText("Café Portal", { exact: true }).waitFor()
+    await popup.getByRole("button", { name: "Work", exact: true }).click()
+    await popup.getByRole("menuitemradio", { name: "All folders" }).click()
+    await folders.click()
+    await popup.getByRole("menuitem", { name: "Manage folders" }).click()
     await popup
       .getByPlaceholder("Folder name (e.g. Work/Infra)")
       .fill("Work/QA")

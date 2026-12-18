@@ -137,6 +137,11 @@ function groupingOf(cipher: Record<string, unknown>): ItemGrouping {
   return {
     organizationId: isNonEmptyString(organizationId) ? organizationId : null,
     folderId: isNonEmptyString(folderId) ? folderId : null,
+    ...(valueAt(cipher, "Reprompt") === REPROMPT_PASSWORD ||
+    valueAt(cipher, "Edit") === false ||
+    valueAt(cipher, "ViewPassword") === false
+      ? { collectionReadOnly: true }
+      : {}),
     collectionIds: listOf(valueAt(cipher, "CollectionIds")).filter(
       isNonEmptyString,
     ),
@@ -323,7 +328,8 @@ export function decryptGroups(sync: unknown, keys: VaultKeys): VaultGroups {
       if (!key) return []
       try {
         const name = keys.decrypt(valueAt(collection, "Name"), key)
-        return [{ id, organizationId, name }]
+        const readOnly = valueAt(collection, "ReadOnly") === true
+        return [{ id, organizationId, name, ...(readOnly ? { readOnly } : {}) }]
       } catch {
         return []
       }

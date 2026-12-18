@@ -228,7 +228,7 @@ export function EditView({
         title={t("popup.edit.title")}
         onBack={() => void leave()}
       />
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
         {!form && (
           <div role="status" className="flex flex-col gap-4 py-1">
             <span className="sr-only">{t("common.loading")}</span>
@@ -383,7 +383,7 @@ export function EditView({
         )}
       </div>
       <Separator />
-      <div className="flex gap-2 px-3 pt-2.5 pb-3">
+      <div className="flex gap-2 px-4 pt-2.5 pb-3">
         <Button
           type="button"
           variant="outline"

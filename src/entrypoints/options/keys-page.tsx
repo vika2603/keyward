@@ -167,10 +167,7 @@ export function KeysPage() {
               onChange={(theme) => update({ theme })}
             />
           </Option>
-          <Option
-            name={t("options.keys.density.name")}
-            description={t("options.keys.density.description")}
-          >
+          <Option name={t("options.keys.density.name")}>
             <Segmented
               label={t("options.keys.density.name")}
               value={settings.density}
@@ -183,7 +180,6 @@ export function KeysPage() {
           </Option>
           <SwitchOption
             name={t("options.keys.loginCountBadge.name")}
-            description={t("options.keys.loginCountBadge.description")}
             checked={settings.loginCountBadge}
             onCheckedChange={(checked) => update({ loginCountBadge: checked })}
           />

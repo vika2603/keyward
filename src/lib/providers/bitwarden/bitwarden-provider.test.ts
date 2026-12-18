@@ -646,6 +646,35 @@ describe("trash", () => {
   })
 })
 
+describe("moveToFolder", () => {
+  it("can undo filing a shared item without editing the cipher contents", async () => {
+    await provider().moveToFolder(VAULT, "item-3", "folder-1", null)
+    expect(writes()).toEqual([
+      {
+        method: "PUT",
+        url: `${SERVER}/api/ciphers/item-3/partial`,
+        body: { folderId: null, favorite: false },
+        auth: `Bearer ${ACCESS_TOKEN}`,
+      },
+    ])
+  })
+
+  it("does not write on stale undo, missing folder, trash or a no-op", async () => {
+    const bw = provider()
+    await expect(
+      bw.moveToFolder(VAULT, "item-3", "previous", null),
+    ).rejects.toMatchObject({ code: "notEditable" })
+    await expect(
+      bw.moveToFolder(VAULT, "item-1", null, "missing"),
+    ).rejects.toMatchObject({ code: "notFound" })
+    await expect(
+      bw.moveToFolder(VAULT, "item-4", null, "missing"),
+    ).rejects.toMatchObject({ code: "notEditable" })
+    await bw.moveToFolder(VAULT, "item-1", null, null)
+    expect(writes()).toEqual([])
+  })
+})
+
 describe("setFavorite", () => {
   it("stars a read-only item of an organization and keeps its folder", async () => {
     const bw = provider()

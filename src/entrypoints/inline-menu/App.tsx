@@ -3,7 +3,7 @@ import { AnnounceOnce } from "@/components/keyward/announcer"
 import { useAppearance } from "@/components/keyward/appearance"
 import { errorCodeOf, errorMessage } from "@/components/keyward/errors"
 import { useLanguage } from "@/components/keyward/language"
-import { FADE_IN, LoginListSkeleton } from "@/components/keyward/loading"
+import { LoginListSkeleton } from "@/components/keyward/loading"
 import {
   callOverlay,
   type OverlayVisibility,
@@ -17,7 +17,6 @@ import {
 } from "@/components/keyward/overlay-notice"
 import { useReplaceableRequest } from "@/components/keyward/replaceable-request"
 import { t } from "@/lib/i18n"
-import { cn } from "@/lib/utils"
 import { AnnounceFilterResult } from "./filter-announcement"
 import { MenuCard } from "./menu-card"
 import { menuRows, useMenuKeyboard } from "./menu-keyboard"
@@ -68,7 +67,7 @@ export function App() {
   )
 
   const ready = state !== null && language !== null
-  const { guardClick, settled } = useMenuInteraction(card, ready)
+  const { guardClick, visibility } = useMenuInteraction(card, ready)
 
   /** Runs a fill after a click the page could not have faked; `id` marks the row as busy. */
   const run = (id: string, task: () => Promise<unknown>) =>
@@ -154,12 +153,18 @@ export function App() {
   })
   const compact = density === "compact"
   const listing = state !== null && !pendingInsecure
+  // Show account names as soon as the frame is visible. Keep generated secrets
+  // and confirmations covered, and intercept pointer input for the full interval.
+  const preview = listing && !suggestion && visibility === "settling"
   return (
     <MenuCard
       cardRef={card}
       hidden={hidden}
       placeholder={
-        hasGuardedActions && !settled && <WaitingForMenu compact={compact} />
+        hasGuardedActions &&
+        visibility !== "settled" && (
+          <WaitingForMenu compact={compact} preview={preview} />
+        )
       }
       header={
         // The confirmation sits outside the menu, which holds only rows.
@@ -205,7 +210,7 @@ export function App() {
     >
       {loading && <LoginListSkeleton compact={compact} heading={false} />}
       {listing && (
-        <div className={cn("flex flex-col", FADE_IN)}>
+        <div className="flex flex-col">
           {suggestion && (
             <PasswordSuggestionRow
               suggestion={suggestion}
@@ -269,11 +274,17 @@ function useMenuInteraction(
   const [visibility, setVisibility] = useState<OverlayVisibility>("hidden")
   const guardClick = useClickGuard(card, ready, setVisibility)
   useMenuKeyboard(card, ready && visibility !== "hidden")
-  return { guardClick, settled: visibility === "settled" }
+  return { guardClick, visibility }
 }
 
 /** Explain a persistently obstructed menu instead of leaving a loading animation indefinitely. */
-function WaitingForMenu({ compact }: { compact: boolean }) {
+function WaitingForMenu({
+  compact,
+  preview,
+}: {
+  compact: boolean
+  preview: boolean
+}) {
   const [delayed, setDelayed] = useState(false)
   useEffect(() => {
     const timer = setTimeout(() => setDelayed(true), 1500)
@@ -285,6 +296,7 @@ function WaitingForMenu({ compact }: { compact: boolean }) {
         {t("overlay.menu.guard")}
       </p>
     )
+  if (preview) return null
   return <LoginListSkeleton compact={compact} heading={false} />
 }
 
@@ -339,7 +351,7 @@ function MenuSearch({
   noFilterMatches: boolean
 }) {
   return (
-    <div className={FADE_IN}>
+    <>
       <EmbeddedFrameNotice host={embeddedInHost} />
       {showFilter && (
         <MenuFilterBar
@@ -353,6 +365,6 @@ function MenuSearch({
       {noFilterMatches && (
         <MenuMessage>{t("overlay.menu.noFilterMatches")}</MenuMessage>
       )}
-    </div>
+    </>
   )
 }

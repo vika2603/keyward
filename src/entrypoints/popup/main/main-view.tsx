@@ -17,6 +17,7 @@ import type { Settings } from "@/lib/settings"
 import { hasOpenPopupLayer } from "../open-layer"
 import { clearViewCache, saveNavigationState } from "../view-cache"
 import type { View } from "../views"
+import { useFolderView } from "./folder-view"
 import { ListArea } from "./list-area"
 import { type ListPlace, listedItemKey, usePlaceState } from "./list-place"
 import type { ProviderTab } from "./lists"
@@ -27,9 +28,17 @@ import { useMainLists } from "./use-main-lists"
 /** How many frames the list may take to draw the row that gets the focus back. */
 const RETURN_FOCUS_FRAMES = 10
 
-function targetRow(rows: HTMLButtonElement[], item: string | null) {
+function branchOf(element: Element | null) {
+  return element?.closest<HTMLElement>("[data-branch]")?.dataset.branch
+}
+function targetRow(
+  rows: HTMLButtonElement[],
+  item: string | null,
+  branch?: string,
+) {
   if (item === null) return rows[0]
-  return rows.find((button) => button.dataset.row === item)
+  const matches = rows.filter((button) => button.dataset.row === item)
+  return matches.find((button) => branchOf(button) === branch) ?? matches[0]
 }
 
 function activateRow(
@@ -42,8 +51,14 @@ function activateRow(
 
 /** The item a view opened from the list shows, whose row takes the focus back on return. */
 function openedItemOf(view: View): string | null {
-  if (view.name === "detail") return listedItemKey(view.vault.id, view.login.id)
-  if (view.name === "note") return listedItemKey(view.vault.id, view.note.id)
+  if (
+    view.name === "detail" ||
+    view.name === "edit" ||
+    view.name === "editCredentials"
+  )
+    return listedItemKey(view.vault.id, view.login.id)
+  if (view.name === "note" || view.name === "editNote")
+    return listedItemKey(view.vault.id, view.note.id)
   return null
 }
 
@@ -72,6 +87,7 @@ export function MainView({
     place,
     "groupFilters",
   )
+  const folderView = useFolderView(place)
   const lists = useMainLists({ query, tab, groupFilters })
   const { loading, anyVaultReady, listReady } = lists
 
@@ -123,13 +139,23 @@ export function MainView({
     if (!loading && !anyVaultReady && query) onQuery("")
   }, [loading, anyVaultReady, query, onQuery])
 
-  // Once the list is drawn the first time, it scrolls back to where it was left.
+  // Restore only after the full list replaces the (often much shorter) search results.
   const scrollRestored = useRef(false)
   useLayoutEffect(() => {
-    if (!listReady || scrollRestored.current) return
+    if (!listReady) return
+    const before = !query.trim() && place.beforeSearch
+    if (before) {
+      delete place.beforeSearch
+      if (
+        before.tab === tab &&
+        before.itemFilter === itemFilter &&
+        before.groupFilters === groupFilters
+      )
+        place.scrollTop = before.scrollTop
+    } else if (scrollRestored.current) return
     scrollRestored.current = true
     if (listRef.current) listRef.current.scrollTop = place.scrollTop
-  }, [listReady, place])
+  }, [listReady, place, query, tab, itemFilter, groupFilters])
 
   // A fast Enter or Down can arrive before the search reply or the virtual rows.
   const pendingRow = useRef<"focus" | "click" | null>(null)
@@ -157,7 +183,11 @@ export function MainView({
         return
       }
       if (!action && !place.openedItem) return
-      const row = targetRow(rowButtons(), action ? null : place.openedItem)
+      const row = targetRow(
+        rowButtons(),
+        action ? null : place.openedItem,
+        place.openedBranch,
+      )
       frames += 1
       if (!row && frames < RETURN_FOCUS_FRAMES) {
         request = requestAnimationFrame(reachRow)
@@ -173,14 +203,25 @@ export function MainView({
 
   const openFromList = (next: View) => {
     place.openedItem = openedItemOf(next)
+    place.openedBranch = branchOf(document.activeElement)
     onNavigate(next)
   }
   const changeQuery = (next: string) => {
     // A search typed meanwhile keeps the focus in the search box.
     cancelPendingRow()
     place.openedItem = null
-    place.scrollTop = 0
-    if (listRef.current) listRef.current.scrollTop = 0
+    if (!query.trim() && next.trim()) {
+      place.beforeSearch = {
+        tab,
+        itemFilter,
+        groupFilters,
+        scrollTop: listRef.current?.scrollTop ?? place.scrollTop,
+      }
+    }
+    if (query.trim() !== next.trim()) {
+      place.scrollTop = 0
+      if (listRef.current) listRef.current.scrollTop = 0
+    }
     onQuery(next)
   }
 
@@ -241,8 +282,10 @@ export function MainView({
             value={tab}
             onValueChange={(value) => changeTab(value as ProviderTab)}
           >
-            <TabsList className="w-full">
-              <TabsTrigger value="all">{t("popup.main.all")}</TabsTrigger>
+            <TabsList variant="line" className="w-full">
+              <TabsTrigger value="all">
+                {t(lists.search ? "popup.main.all" : "popup.main.thisSite")}
+              </TabsTrigger>
               {PROVIDER_KINDS.map((kind) => (
                 <TabsTrigger key={kind} value={kind}>
                   <BrandIcon kind={kind} />
@@ -274,6 +317,7 @@ export function MainView({
       >
         <ListArea
           lists={lists}
+          folderView={folderView}
           density={density}
           scrollElement={listRef}
           foldedSiteVaults={foldedSiteVaults}
@@ -285,7 +329,7 @@ export function MainView({
           onNavigate={openFromList}
         />
       </div>
-      <footer className="flex shrink-0 flex-wrap items-center gap-1 border-t bg-background px-3 py-3">
+      <footer className="relative flex shrink-0 flex-wrap items-center gap-1 border-t bg-background px-3 py-3">
         <Button
           variant="ghost"
           className="px-2 text-[13px] text-foreground/85 hover:text-foreground"
@@ -312,6 +356,10 @@ export function MainView({
           <PlusIcon />
           {t("popup.main.add")}
         </Button>
+        <div
+          ref={folderView.dropArea}
+          className="absolute inset-0 flex bg-background px-3 py-2 empty:hidden"
+        />
       </footer>
     </div>
   )

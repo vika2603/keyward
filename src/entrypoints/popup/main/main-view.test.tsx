@@ -108,10 +108,56 @@ afterEach(() => {
 })
 
 describe("popup main view", () => {
+  it("labels the combined tab by scope without switching providers", async () => {
+    answerWith([
+      { ...vault("apple", "Passwords", "ready", "First"), kind: "apple" },
+      vault("bw", "Work", "ready", "Second"),
+    ])
+    render(<Popup place={newListPlace()} />)
+    const combined = await screen.findByRole("tab", {
+      name: "This site",
+      selected: true,
+    })
+    const search = screen.getByRole("searchbox")
+    fireEvent.change(search, { target: { value: "   " } })
+    expect(screen.getByRole("tab", { name: "This site" })).toBe(combined)
+
+    const bitwarden = screen.getByRole("tab", { name: "Bitwarden" })
+    fireEvent.click(bitwarden)
+    fireEvent.change(search, { target: { value: "other.test" } })
+    expect(screen.getByRole("tab", { name: "All" })).toBe(combined)
+    fireEvent.keyDown(search, { key: "Escape" })
+    expect(screen.getByRole("tab", { name: "This site" })).toBe(combined)
+    expect(screen.getByRole("tab", { selected: true })).toBe(bitwarden)
+  })
+
+  it("opens the whole Bitwarden library from its tab even when this site has matches", async () => {
+    const apple = {
+      ...vault("apple", "Passwords", "ready", "First"),
+      kind: "apple" as const,
+    }
+    const work = vault("bw", "Work", "ready", "Second")
+    answerWith([apple, work])
+    const answer = background.answer
+    background.answer = (type, payload) =>
+      type === "popup.allItems"
+        ? [{ ...work, notes: [{ id: "note", name: "Library note" }] }]
+        : answer(type, payload)
+    render(<Popup place={newListPlace()} />)
+    fireEvent.click(await screen.findByRole("tab", { name: "Bitwarden" }))
+    expect(await screen.findByText("Library note")).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Folders" })).toBeTruthy()
+    fireEvent.click(screen.getByRole("tab", { name: "This site" }))
+    expect(screen.queryByText("Library note")).toBeNull()
+    expect(screen.queryByRole("button", { name: "Folders" })).toBeNull()
+  })
+
   it("gives the focus back to the row whose details were opened", async () => {
     answerWith([vault("bw", "Personal", "ready", "First", "Second", "Third")])
     render(<Popup place={newListPlace()} />)
-    const second = (await screen.findByText("Second")).closest("[data-row]")
+    const second = (await screen.findByText("example.com · Second")).closest(
+      "[data-row]",
+    )
     expect(second).not.toBeNull()
 
     fireEvent.click(second as Element)
@@ -149,7 +195,7 @@ describe("popup main view", () => {
 
     answerWith([vault("bw", "Personal", "ready", "Intranet")])
     render(<Popup place={newListPlace()} />)
-    await screen.findByText("Intranet")
+    await screen.findByText("example.com · Intranet")
     expect(screen.queryByRole("button", { name: "Lock Personal" })).toBeNull()
   })
 
@@ -167,7 +213,7 @@ describe("popup main view", () => {
     )
   })
 
-  it("names each vault's filter after the vault", async () => {
+  it("names each folder menu after its vault", async () => {
     const work = vault("bw-work", "Work", "ready", "Intranet")
     const home = vault("bw-home", "Home", "ready", "Router")
     // A page with no logins of its own lists every item, under each vault's heading.
@@ -189,9 +235,9 @@ describe("popup main view", () => {
     render(<Popup place={newListPlace()} />)
 
     expect(
-      await screen.findByRole("button", { name: "Filter Work" }),
+      await screen.findByRole("button", { name: "Folders · Work" }),
     ).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Filter Home" })).toBeTruthy()
+    expect(screen.getByRole("button", { name: "Folders · Home" })).toBeTruthy()
   })
 
   it("checks status without re-reading an idle vault on a sync signal", async () => {
@@ -199,13 +245,13 @@ describe("popup main view", () => {
     const answer = vi.fn(background.answer)
     background.answer = answer
     render(<Popup place={newListPlace()} />)
-    await screen.findByText("Alpha")
+    await screen.findByText("example.com · Alpha")
     answer.mockClear()
     await act(async () => {
       await fakeBrowser.storage.local.set({ [VAULTS_CHANGED_KEY]: 1 })
     })
     expect(answer.mock.calls).toEqual([["popup.state", { statusOnly: true }]])
-    expect(screen.getByText("Alpha")).toBeTruthy()
+    expect(screen.getByText("example.com · Alpha")).toBeTruthy()
   })
 
   it.each(["Enter", "ArrowDown"])(
@@ -358,7 +404,7 @@ describe("popup main view", () => {
     answerWith([vault("bw", "Personal", "ready", "First")])
     render(<Popup place={newListPlace()} />)
 
-    await screen.findByText("First")
+    await screen.findByText("example.com · First")
     expect(
       screen.getByRole("button", { name: "Add item" }).hasAttribute("disabled"),
     ).toBe(false)

@@ -29,7 +29,10 @@ export function LoginListSkeleton({
           )}
         >
           <Skeleton
-            className={cn("shrink-0 rounded-md", compact ? "size-6" : "size-8")}
+            className={cn(
+              "shrink-0 rounded-full",
+              compact ? "size-5" : "size-7",
+            )}
           />
           <div
             className={cn(

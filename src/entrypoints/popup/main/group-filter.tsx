@@ -1,4 +1,9 @@
-import { FolderCogIcon, ListFilterIcon } from "lucide-react"
+import {
+  ChevronDownIcon,
+  FolderCogIcon,
+  FolderIcon,
+  ListFilterIcon,
+} from "lucide-react"
 import { createContext, useContext, useState } from "react"
 import type { VaultView } from "@/background/api"
 import { vaultLabel } from "@/components/keyward/brand-icon"
@@ -8,7 +13,15 @@ import {
 } from "@/components/keyward/folder-tree"
 import { compareNames } from "@/components/keyward/format"
 import { keepsFolders } from "@/components/keyward/vault-traits"
-import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import {
   Select,
   SelectContent,
@@ -20,7 +33,7 @@ import {
 } from "@/components/ui/select"
 import { Toggle } from "@/components/ui/toggle"
 import { type MessageKey, t } from "@/lib/i18n"
-import type { Folder, ItemGrouping } from "@/lib/providers/types"
+import type { ItemGrouping } from "@/lib/providers/types"
 import { FolderManagerDialog } from "../folder-manager-dialog"
 
 /** The account's own vault, as an owner beside its organizations. */
@@ -57,7 +70,7 @@ export interface AccountFilters {
 
 export const NO_ACCOUNT_FILTERS: AccountFilters = { choices: {}, shown: [] }
 
-type Part = keyof GroupFilter
+type Part = "owner" | "collection"
 
 function isFiltering(filter: GroupFilter | undefined): boolean {
   return Boolean(filter?.owner || filter?.folder || filter?.collection)
@@ -66,7 +79,7 @@ function isFiltering(filter: GroupFilter | undefined): boolean {
 function fits(
   grouping: ItemGrouping | undefined,
   filter: GroupFilter,
-  folders: readonly Folder[],
+  allowedFolders: ReadonlySet<string> | null,
 ) {
   if (!grouping) return false
   if (filter.owner === MY_VAULT && grouping.organizationId !== null)
@@ -78,10 +91,11 @@ function fits(
   )
     return false
   if (filter.folder === NO_FOLDER && grouping.folderId !== null) return false
-  if (filter.folder && filter.folder !== NO_FOLDER) {
-    const allowed = folderSubtreeIds(folders, filter.folder)
-    if (!grouping.folderId || !allowed.has(grouping.folderId)) return false
-  }
+  if (
+    allowedFolders &&
+    (!grouping.folderId || !allowedFolders.has(grouping.folderId))
+  )
+    return false
   return (
     !filter.collection || grouping.collectionIds.includes(filter.collection)
   )
@@ -94,32 +108,23 @@ export function narrowed(
 ): VaultView {
   if (!filter || !isFiltering(filter)) return vault
   const folders = vault.groups?.folders ?? []
+  // Resolve the whole subtree once per account, even when the vault has thousands of items.
+  let allowedFolders: ReadonlySet<string> | null = null
+  if (filter.folder && filter.folder !== NO_FOLDER) {
+    // A folder removed in the manager or during sync must not leave an invisible filter.
+    if (!folders.some((folder) => folder.id === filter.folder))
+      return narrowed(vault, { ...filter, folder: null })
+    allowedFolders = folderSubtreeIds(folders, filter.folder)
+  }
+  const matches = (item: { grouping?: ItemGrouping }) =>
+    fits(item.grouping, filter, allowedFolders)
   return {
     ...vault,
-    logins: vault.logins.filter((login) =>
-      fits(login.grouping, filter, folders),
-    ),
-    notes: vault.notes?.filter((note) => fits(note.grouping, filter, folders)),
-    trashed: vault.trashed?.filter((item) =>
-      fits(item.grouping, filter, folders),
-    ),
-    archived: vault.archived?.filter((item) =>
-      fits(item.grouping, filter, folders),
-    ),
+    logins: vault.logins.filter(matches),
+    notes: vault.notes?.filter(matches),
+    trashed: vault.trashed?.filter(matches),
+    archived: vault.archived?.filter(matches),
   }
-}
-
-/** Whether an account has anything to filter by (or folders that can be managed). */
-function canFilter(vault: VaultView | undefined): boolean {
-  if (!vault) return false
-  if (keepsFolders(vault) && vault.status === "ready") return true
-  const groups = vault.groups
-  return Boolean(
-    groups &&
-      (groups.organizations.length > 0 ||
-        groups.folders.length > 0 ||
-        groups.collections.length > 0),
-  )
 }
 
 interface GroupFilters {
@@ -156,16 +161,6 @@ function choicesOf(vault: VaultView, part: Part): Choice[] {
         .sort(byName),
     ]
   }
-  if (part === "folder") {
-    if (!groups.folders.length) return []
-    return [
-      ...nestedFolderChoices(groups.folders).map((folder) => ({
-        value: folder.id,
-        label: folder.label,
-      })),
-      { value: NO_FOLDER, label: t("popup.main.filter.noFolder") },
-    ]
-  }
   const organizations = new Map(
     groups.organizations.map((organization) => [
       organization.id,
@@ -191,10 +186,6 @@ const PART_TEXT: Record<Part, { name: MessageKey; all: MessageKey }> = {
     name: "popup.main.filter.vault",
     all: "popup.main.filter.allVaults",
   },
-  folder: {
-    name: "popup.main.filter.folder",
-    all: "popup.main.filter.allFolders",
-  },
   collection: {
     name: "popup.main.filter.collection",
     all: "popup.main.filter.allCollections",
@@ -214,17 +205,26 @@ export function GroupFilterButton({
   if (!context) return null
   const { filters, vaults, onChange } = context
   const vault = vaults.find((candidate) => candidate.id === vaultId)
-  if (!vault || !canFilter(vault)) return null
+  if (
+    !vault?.groups ||
+    (!vault.groups.organizations.length && !vault.groups.collections.length)
+  )
+    return null
   const shown = filters.shown.includes(vaultId)
   const toggle = () => {
     if (!shown) {
       onChange({ ...filters, shown: [...filters.shown, vaultId] })
       return
     }
-    // Hiding the pickers drops what they chose, so nothing narrows the account unseen.
-    const { [vaultId]: _dropped, ...choices } = filters.choices
+    // The folder stays visible and independent of the organization pickers.
+    const { [vaultId]: previous, ...rest } = filters.choices
     onChange({
-      choices,
+      choices: previous?.folder
+        ? {
+            ...rest,
+            [vaultId]: { ...NO_GROUP_FILTER, folder: previous.folder },
+          }
+        : rest,
       shown: filters.shown.filter((id) => id !== vaultId),
     })
   }
@@ -243,19 +243,19 @@ export function GroupFilterButton({
   )
 }
 
-/** Pickers for an account's vault, folder and collection; a part it has nothing in is left out. */
+/** Only accounts with organizations or collections need the additional pickers. */
 export function GroupFilterBar({ vaultId }: { vaultId: string }) {
   const context = useContext(GroupFilterContext)
-  const [manageFoldersOpen, setManageFoldersOpen] = useState(false)
   const vault = context?.vaults.find((candidate) => candidate.id === vaultId)
   if (!context || !vault || !context.filters.shown.includes(vaultId))
     return null
-  const { filters, onChange, onChanged } = context
+  const { filters, onChange } = context
   const filter = filters.choices[vaultId] ?? NO_GROUP_FILTER
-  const parts = (["owner", "folder", "collection"] as const)
+  const parts = (["owner", "collection"] as const)
     .map((part) => ({ part, choices: choicesOf(vault, part) }))
     .filter(({ choices }) => choices.length > 0)
 
+  if (!parts.length) return null
   const choose = (part: Part, value: string) =>
     onChange({
       ...filters,
@@ -296,28 +296,98 @@ export function GroupFilterBar({ vaultId }: { vaultId: string }) {
           </SelectContent>
         </Select>
       ))}
-      {keepsFolders(vault) && (
-        <>
-          <Button
-            type="button"
-            variant="outline"
-            size="icon-sm"
-            className="shrink-0 text-muted-foreground hover:text-foreground"
-            aria-label={t("popup.folders.manage")}
-            title={t("popup.folders.manage")}
-            onClick={() => setManageFoldersOpen(true)}
-          >
-            <FolderCogIcon />
-          </Button>
-          <FolderManagerDialog
-            open={manageFoldersOpen}
-            onOpenChange={setManageFoldersOpen}
-            vaultId={vault.id}
-            folders={vault.groups?.folders ?? []}
-            onChanged={() => onChanged?.()}
-          />
-        </>
-      )}
     </div>
+  )
+}
+
+/** A direct route to one account's folders, independent of item kind or organization. */
+export function FolderMenu({
+  vaultId,
+  multiple = false,
+}: {
+  vaultId: string
+  multiple?: boolean
+}) {
+  const context = useContext(GroupFilterContext)
+  const [manage, setManage] = useState(false)
+  const [open, setOpen] = useState(false)
+  const vault = context?.vaults.find((candidate) => candidate.id === vaultId)
+  if (!context || !vault || !keepsFolders(vault)) return null
+  const { filters, onChange, onChanged } = context
+  const filter = filters.choices[vaultId] ?? NO_GROUP_FILTER
+  const folders = vault.groups?.folders ?? []
+  const selected =
+    filter.folder === NO_FOLDER
+      ? t("popup.main.filter.noFolder")
+      : folders.find((folder) => folder.id === filter.folder)?.name
+  const label = selected ?? t("popup.folders.title")
+  const choose = (value: string) =>
+    onChange({
+      ...filters,
+      choices: {
+        ...filters.choices,
+        [vaultId]: { ...filter, folder: value === ALL ? null : value },
+      },
+    })
+  return (
+    <>
+      <DropdownMenu open={open} onOpenChange={setOpen}>
+        <DropdownMenuTrigger
+          title={label}
+          aria-label={multiple ? `${label} · ${vaultLabel(vault)}` : label}
+          className="inline-flex h-7 min-w-0 max-w-36 items-center gap-1.5 rounded-md px-1 text-sm font-medium text-muted-foreground outline-none hover:text-brand-ink focus-visible:ring-2 focus-visible:ring-ring aria-expanded:text-brand-ink data-filtered:text-brand-ink"
+          data-filtered={selected ? "" : undefined}
+        >
+          <FolderIcon className="size-4 shrink-0" />
+          <span className="truncate">{label}</span>
+          <ChevronDownIcon className="size-3.5 shrink-0" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          className="w-56 max-w-(--available-width)"
+        >
+          <DropdownMenuRadioGroup
+            value={selected ? filter.folder : ALL}
+            onValueChange={choose}
+          >
+            <DropdownMenuRadioItem value={ALL} closeOnClick>
+              {t("popup.main.filter.allFolders")}
+            </DropdownMenuRadioItem>
+            {open &&
+              nestedFolderChoices(folders).map((folder) => (
+                <DropdownMenuRadioItem
+                  key={folder.id}
+                  value={folder.id}
+                  closeOnClick
+                  aria-label={folder.name}
+                  title={folder.name}
+                >
+                  <span
+                    className="truncate"
+                    style={{ paddingLeft: Math.min(folder.depth, 6) * 14 }}
+                  >
+                    {folder.leafName}
+                  </span>
+                </DropdownMenuRadioItem>
+              ))}
+            <DropdownMenuRadioItem value={NO_FOLDER} closeOnClick>
+              {t("popup.main.filter.noFolder")}
+            </DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => setManage(true)}>
+            <FolderCogIcon />
+            {t("popup.folders.manage")}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <FolderManagerDialog
+        open={manage}
+        onOpenChange={setManage}
+        vaultId={vaultId}
+        folders={folders}
+        onChanged={() => onChanged?.()}
+      />
+    </>
   )
 }

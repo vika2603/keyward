@@ -12,6 +12,7 @@ import { ConnectCard, LockedVaultCard } from "../connect-card"
 import { openConnectPage, openOptions } from "../header"
 import { storedItemView, type View } from "../views"
 import { ItemBrowser, type ItemFilter } from "./all-items"
+import type { FolderView } from "./folder-view"
 import { type AccountFilters, GroupFilterContext } from "./group-filter"
 import type { MainListsState } from "./use-main-lists"
 import { useResultAnnouncement } from "./use-result-announcement"
@@ -41,7 +42,7 @@ function EmptyState({
       {icon === "locked" && (
         <LockKeyholeIcon
           aria-hidden="true"
-          className="mb-1 size-14 self-center rounded-2xl bg-accent p-3.5 text-accent-foreground ring-6 ring-brand/5"
+          className="size-8 self-center text-brand-ink"
         />
       )}
       <p className="text-sm font-medium [overflow-wrap:anywhere]">{text}</p>
@@ -124,6 +125,7 @@ function emptyListMessage({
  * the site's logins or search results, or why there are none.
  */
 export function ListArea({
+  folderView,
   lists,
   density,
   scrollElement,
@@ -135,6 +137,7 @@ export function ListArea({
   onGroupFiltersChange,
   onNavigate,
 }: {
+  folderView: FolderView
   lists: MainListsState
   density: Settings["density"]
   scrollElement: RefObject<HTMLDivElement | null>
@@ -184,7 +187,12 @@ export function ListArea({
   const vaultGroup = (vault: VaultView, heading: "vault" | "tab") => (
     <VaultGroup
       key={vault.id}
-      vault={vault}
+      vault={{
+        ...vault,
+        groups:
+          filterable.find((entry) => entry.id === vault.id)?.groups ??
+          vault.groups,
+      }}
       heading={heading}
       title={
         heading === "tab" && !search && page
@@ -197,6 +205,7 @@ export function ListArea({
       open={!foldedSiteVaults.has(vault.id)}
       onOpenChange={(open) => onFoldSiteVault(vault.id, open)}
       lockShown={lockEach}
+      onNavigate={onNavigate}
       onLocked={lists.load}
       onOpen={(login) => onNavigate({ name: "detail", vault, login })}
       onOpenNote={(note) => onNavigate({ name: "note", vault, note })}
@@ -211,9 +220,10 @@ export function ListArea({
         <GroupFilterContext value={groupFilterContext}>
           <ItemBrowser
             vaults={lists.browsed}
+            folderView={folderView}
             allVaults={filterable}
             search={search}
-            host={page?.host ?? null}
+            host={lists.activeTab === "bitwarden" ? null : (page?.host ?? null)}
             siteItemCount={lists.siteItemCount}
             chosen={itemFilter}
             onChoose={onChooseItemFilter}
@@ -230,6 +240,7 @@ export function ListArea({
             density={density}
             scrollElement={scrollElement}
             lockEach={lockEach}
+            onNavigate={onNavigate}
             onOpenLogin={(vault, login) =>
               onNavigate({ name: "detail", vault, login })
             }

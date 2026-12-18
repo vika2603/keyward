@@ -69,26 +69,30 @@ export async function copyText(
 
 export function Section({
   title,
+  hideTitle = false,
   children,
 }: {
   title?: string
+  hideTitle?: boolean
   children: ReactNode
 }) {
   return (
-    <section className="flex flex-col gap-1.5">
+    <section className="border-t pt-3 first:border-t-0 first:pt-0">
       {title && (
-        <h2 className="px-1 text-xs font-medium text-muted-foreground">
+        <h2
+          className={
+            hideTitle ? "sr-only" : "text-xs font-medium text-muted-foreground"
+          }
+        >
           {title}
         </h2>
       )}
-      <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-2xs">
-        {children}
-      </div>
+      {children}
     </section>
   )
 }
 
-/** A row of a detail card: an optional label over the value, and the value's buttons on the right. */
+/** A detail row: an optional label over the value, and the value's buttons on the right. */
 export function DetailRow({
   label,
   children,
@@ -101,7 +105,7 @@ export function DetailRow({
   valueRef?: RefObject<HTMLDivElement | null>
 }) {
   return (
-    <div className="flex min-h-12 items-center gap-1.5 border-t py-2 pr-2 pl-3 first:border-t-0">
+    <div className="flex min-h-12 items-center gap-1.5 py-2">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         {label && (
           <span className="text-xs text-muted-foreground">{label}</span>
@@ -236,7 +240,7 @@ export function RepromptForm({
   }
   return (
     <form
-      className="flex flex-col gap-2 px-3 py-3"
+      className="flex flex-col gap-2 py-3"
       onSubmit={(event) => {
         event.preventDefault()
         void submit()
@@ -402,7 +406,7 @@ export function CustomFieldRow({
   }
 }
 
-/** A line of the item info card: a name on the left, its value on the right. */
+/** Item metadata with a name on the left, its value on the right. */
 export function InfoRow({
   label,
   children,
@@ -411,7 +415,7 @@ export function InfoRow({
   children: ReactNode
 }) {
   return (
-    <div className="flex min-h-10 items-center gap-3 border-t px-3 py-2 text-sm first:border-t-0">
+    <div className="flex min-h-10 items-center gap-3 py-2 text-sm">
       <span className="shrink-0">{label}</span>
       <span className="flex min-w-0 flex-1 items-center justify-end gap-1.5 text-muted-foreground">
         {children}
@@ -438,7 +442,8 @@ export function DeleteButton({
   return (
     <>
       <BusyButton
-        variant="outline"
+        variant="ghost"
+        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
         busy={busy}
         icon={<Trash2Icon />}
         onClick={() => setAsking(true)}

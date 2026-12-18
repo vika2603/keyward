@@ -307,7 +307,7 @@ describe("E2E 07 — UI layout in each language and theme", () => {
       })
 
       await walkOverlays(extension, check, text)
-      await walkPopup(extension, check, text, vaultName)
+      await walkPopup(extension, check, text)
       await walkSettings(extension, check, text, language, vaultName)
 
       // In compact mode, both labels and all copy actions must fit on a single line.
@@ -404,7 +404,6 @@ describe("E2E 07 — UI layout in each language and theme", () => {
     extension: ExtensionHarness,
     check: Check,
     text: Text,
-    vaultName: string,
   ) {
     const opened = extension.context.waitForEvent("page")
     await extension.serviceWorker.evaluate(
@@ -457,15 +456,21 @@ describe("E2E 07 — UI layout in each language and theme", () => {
       .getByRole("combobox", { name: text("popup.main.itemFilter") })
       .click()
     await popup.getByRole("option", { name: text("popup.main.all") }).click()
-    await popup
-      .getByRole("button", {
-        name: text("popup.main.filter.toggleVault", { vault: vaultName }),
-      })
-      .click()
+    const folders = popup.getByRole("button", {
+      name: text("popup.folders.title"),
+      exact: true,
+    })
+    await folders.click()
+    await popup.getByRole("menuitemradio", { name: "Work" }).waitFor()
     await check(popup, "popup-all-items-filters")
+    await popup.getByRole("menuitemradio", { name: "Work" }).click()
+    await popup.getByText("Wi-Fi at home").waitFor({ state: "detached" })
+    await popup.getByText("GitHub", { exact: true }).waitFor()
+    await check(popup, "popup-folder")
+    await popup.getByRole("button", { name: "Work", exact: true }).click()
     await popup
-      .getByRole("button", {
-        name: text("popup.main.filter.toggleVault", { vault: vaultName }),
+      .getByRole("menuitemradio", {
+        name: text("popup.main.filter.allFolders"),
       })
       .click()
 

@@ -6,20 +6,24 @@ import { callOverlay } from "@/components/keyward/overlay-frame"
 import { onVaultLock } from "@/lib/popup-session"
 import type { MenuState } from "./menu-view"
 
-/** Keeps the menu and its filter in place while the toolbar popup pairs Passwords. */
+/** Keeps the menu and its filter in place while the popup pairs or unlocks a vault. */
 export function useMenuSession(showNotice: (message: string | null) => void) {
   const [state, setState] = useState<MenuState | null>(null)
-  const pairing = useRef(false)
+  const connecting = useRef<string | null>(null)
 
   useEffect(() => {
     const loader = menuLoader(setState, showNotice, () => {
-      pairing.current = false
+      connecting.current = null
       void callOverlay("menu.focusField", {}).catch(() => {})
     })
-    void loader.load(false)
+    void loader.load()
     const refresh = (changes: Record<string, unknown>, area: string) => {
-      if (pairing.current && area === "local" && VAULTS_CHANGED_KEY in changes)
-        void loader.load(true)
+      if (
+        connecting.current &&
+        area === "local" &&
+        VAULTS_CHANGED_KEY in changes
+      )
+        void loader.load(connecting.current)
     }
     browser.storage.onChanged.addListener(refresh)
     const stop = onVaultLock(() => {
@@ -40,9 +44,9 @@ export function useMenuSession(showNotice: (message: string | null) => void) {
       void callOverlay("menu.close", {}).catch(() => {})
       return
     }
-    pairing.current = vault.kind === "apple"
+    connecting.current = vault.id
     void callOverlay("menu.connect", { vaultId: vault.id }).catch((error) => {
-      pairing.current = false
+      connecting.current = null
       showNotice(errorMessage(error))
     })
   }
@@ -53,36 +57,34 @@ export function useMenuSession(showNotice: (message: string | null) => void) {
 function menuLoader(
   setState: (state: MenuState) => void,
   showNotice: (message: string | null) => void,
-  afterPaired: () => void,
+  afterConnected: () => void,
 ) {
   let generation = 0
   let closed = false
   const cancel = () => {
     closed = true
   }
-  const failed = (afterPairing: boolean, error: unknown) => {
-    if (!afterPairing) setState({ host: "", kind: "login", vaults: [] })
-    showNotice(errorMessage(error))
-  }
-  async function load(afterPairing: boolean) {
+  async function load(vaultId?: string) {
     if (closed) return
     const request = ++generation
     const current = () => request === generation && !closed
     try {
       const next = await callOverlay("menu.state", {})
       if (!current()) return
-      if (afterPairing && !appleReady(next)) return
+      if (
+        vaultId &&
+        !next.vaults.some(
+          (vault) => vault.id === vaultId && vault.status === "ready",
+        )
+      )
+        return
       setState(next)
-      if (afterPairing) afterPaired()
+      if (vaultId) afterConnected()
     } catch (error) {
-      if (current()) failed(afterPairing, error)
+      if (!current()) return
+      if (!vaultId) setState({ host: "", kind: "login", vaults: [] })
+      showNotice(errorMessage(error))
     }
   }
   return { cancel, load }
-}
-
-function appleReady(state: MenuState): boolean {
-  return state.vaults.some(
-    (vault) => vault.kind === "apple" && vault.status === "ready",
-  )
 }

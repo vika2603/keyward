@@ -133,6 +133,22 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
       .filter({ hasText: "System / Passwords App passkey" })
       .waitFor({ state: "visible", timeout: 5000 })
 
+    // The row backgrounds on both sides must stop short of the divider.
+    const spacing = await bwRow.evaluate((passkey) => {
+      const section = passkey.parentElement
+      const login = section?.previousElementSibling?.querySelector(
+        "[data-login-id]:last-child",
+      )
+      if (!section || !login) throw new Error("Missing login before passkeys")
+      const top = section.getBoundingClientRect().top
+      const line = parseFloat(getComputedStyle(section).borderTopWidth)
+      return {
+        above: top - login.getBoundingClientRect().bottom,
+        below: passkey.getBoundingClientRect().top - top - line,
+      }
+    })
+    expect(spacing).toEqual({ above: 6, below: 6 })
+
     await clickOverlay(menuFrame, bwRow)
 
     await expect

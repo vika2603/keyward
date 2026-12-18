@@ -35,19 +35,19 @@ import { SiteDialog, type SiteEditing } from "./site-dialog"
 import { SiteLookup } from "./site-lookup"
 import { behaviorChips, type VaultNames } from "./site-rule-names"
 
-function SiteChip({ site }: { site: string }) {
+function SiteName({ site }: { site: string }) {
   return (
-    <span className="inline-flex max-w-full items-center gap-1.5 rounded-md border border-border/70 bg-muted/40 px-2 py-0.5 text-xs font-medium [overflow-wrap:anywhere]">
+    <span className="inline-flex max-w-full items-center gap-2 text-sm font-medium [overflow-wrap:anywhere]">
       <DomainChipContent entry={site} />
     </span>
   )
 }
 
-function BehaviorChips({ chips }: { chips: readonly string[] }) {
+function BehaviorSummary({ chips }: { chips: readonly string[] }) {
   return chips.map((chip) => (
     <span
       key={chip}
-      className="rounded-md bg-secondary px-1.5 py-0.5 text-xs text-secondary-foreground"
+      className="text-xs text-muted-foreground [overflow-wrap:anywhere]"
     >
       {chip}
     </span>
@@ -83,7 +83,7 @@ function ListRow({
       aria-label={label}
       className="flex items-start justify-between gap-3 border-t px-4 py-3 first:border-t-0"
     >
-      <div className="flex min-w-0 flex-col gap-2">{children}</div>
+      <div className="flex min-w-0 flex-col gap-1.5">{children}</div>
       <div className="flex shrink-0 gap-0.5">
         <Button
           variant="ghost"
@@ -137,22 +137,20 @@ function SiteRow({
       onEdit={onEdit}
       onDelete={onDelete}
     >
-      <div className="flex flex-wrap items-center gap-1.5">
-        <SiteChip site={entry.site} />
-      </div>
-      <div className="flex flex-wrap items-center gap-1.5">
+      <SiteName site={entry.site} />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
         {taken.map((rule) => (
           <button
             key={rule.id}
             type="button"
             onClick={() => onOpenRule(rule)}
-            className="inline-flex items-center gap-1 rounded-md border border-border/80 px-1.5 py-0.5 text-xs font-medium transition-colors hover:bg-muted"
+            className="inline-flex max-w-full items-center gap-1 text-left text-xs font-medium underline-offset-4 [overflow-wrap:anywhere] hover:underline"
           >
             <LayersIcon className="size-3 text-muted-foreground" />
             {rule.name}
           </button>
         ))}
-        <BehaviorChips chips={chips} />
+        <BehaviorSummary chips={chips} />
         {taken.length === 0 && chips.length === 0 && <NothingSet />}
       </div>
     </ListRow>
@@ -187,13 +185,13 @@ function RuleRow({
         <LayersIcon className="size-3.5 text-muted-foreground" />
         {rule.name}
       </span>
-      <div className="flex flex-wrap items-center gap-1.5">
-        {chips.length ? <BehaviorChips chips={chips} /> : <NothingSet />}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+        {chips.length ? <BehaviorSummary chips={chips} /> : <NothingSet />}
       </div>
       {using.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
           {using.map((entry) => (
-            <SiteChip key={entry.site} site={entry.site} />
+            <SiteName key={entry.site} site={entry.site} />
           ))}
         </div>
       )}
@@ -337,10 +335,7 @@ export function SitesPage() {
 
   return (
     <>
-      <PageHeader
-        title={t("options.sites.title")}
-        description={t("options.sites.description")}
-      />
+      <PageHeader title={t("options.sites.title")} />
       <Card>
         <Option
           name={t("options.sites.defaultMatch.name")}

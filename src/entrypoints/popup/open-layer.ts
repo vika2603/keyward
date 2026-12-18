@@ -6,7 +6,7 @@
 export function hasOpenPopupLayer(): boolean {
   return (
     document.querySelector(
-      "[data-slot='select-content'][data-open], [data-slot='dialog-content'][data-open], [data-slot='alert-dialog-content'][data-open]",
+      "[data-slot='dropdown-menu-content'][data-open], [data-slot='select-content'][data-open], [data-slot='dialog-content'][data-open], [data-slot='alert-dialog-content'][data-open]",
     ) !== null
   )
 }

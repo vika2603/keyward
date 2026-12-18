@@ -13,15 +13,13 @@ import { BusyButton } from "@/components/keyward/busy-button"
 import { FADE_IN } from "@/components/keyward/loading"
 import { LoginLabel, rowDetailClass } from "@/components/keyward/login-label"
 import { Button } from "@/components/ui/button"
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@/components/ui/input-group"
 import { t } from "@/lib/i18n"
 import type { PasskeyOption } from "@/lib/passkeys/types"
 import { cn } from "@/lib/utils"
+
+/** Leave the same space on either side of a divider as around the menu's rows. */
+export const menuSectionDivider =
+  "not-first:mt-1.5 not-first:border-t not-first:pt-1.5"
 
 /**
  * A row that fills something into the page: a login, the suggested password or a passkey. The
@@ -54,33 +52,13 @@ export function MenuRow({
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "group/row flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none transition-colors hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring disabled:cursor-wait",
+        "group/row flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-left outline-hidden hover:bg-accent focus-visible:bg-brand/15 focus-visible:text-brand-ink focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-ink/25 disabled:cursor-wait",
         compact ? "min-h-9" : "min-h-12",
         busy && "bg-muted",
       )}
     >
       {children}
     </button>
-  )
-}
-
-/** The square behind a row's icon, the size of a site icon. */
-export function IconTile({
-  compact,
-  children,
-}: {
-  compact: boolean
-  children: ReactNode
-}) {
-  return (
-    <span
-      className={cn(
-        "flex shrink-0 items-center justify-center rounded-lg bg-muted group-hover/row:bg-background group-focus-visible/row:bg-background group-focus-visible/row:text-brand-ink",
-        compact ? "size-6" : "size-8",
-      )}
-    >
-      {children}
-    </span>
   )
 }
 
@@ -105,12 +83,10 @@ export function EmbeddedFrameNotice({ host }: { host: string | undefined }) {
 /** The row that opens a new login for the site when the vaults have none. */
 export function NewLoginRow({ onClick }: { onClick: () => void }) {
   return (
-    <div className="p-1">
-      <MenuRow compact disabled={false} busy={false} onClick={onClick}>
-        <PlusIcon className="size-4 shrink-0 text-brand-ink" />
-        <span className="truncate text-sm">{t("overlay.menu.newLogin")}</span>
-      </MenuRow>
-    </div>
+    <MenuRow compact disabled={false} busy={false} onClick={onClick}>
+      <PlusIcon className="size-4 shrink-0 text-brand-ink" />
+      <span className="truncate text-sm">{t("overlay.menu.newLogin")}</span>
+    </MenuRow>
   )
 }
 
@@ -212,12 +188,10 @@ export function MenuFilterBar({
 }) {
   const input = useRef<HTMLInputElement>(null)
   return (
-    <div className="border-b border-border/60 p-1.5">
-      <InputGroup>
-        <InputGroupAddon>
-          <SearchIcon />
-        </InputGroupAddon>
-        <InputGroupInput
+    <div className="flex items-center border-b pr-1 focus-within:border-brand-ink">
+      <label className="flex min-w-0 flex-1 items-center gap-2 pl-3">
+        <SearchIcon className="size-4 shrink-0 text-muted-foreground" />
+        <input
           ref={input}
           type="search"
           value={value}
@@ -242,24 +216,23 @@ export function MenuFilterBar({
           aria-label={t("overlay.menu.filterPlaceholder")}
           autoComplete="off"
           spellCheck={false}
-          className="text-sm [&::-webkit-search-cancel-button]:appearance-none"
+          className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-hidden placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none"
         />
-        {value && (
-          <InputGroupAddon align="inline-end">
-            <InputGroupButton
-              size="icon-xs"
-              aria-label={t("overlay.menu.clearFilter")}
-              title={t("overlay.menu.clearFilter")}
-              onClick={() => {
-                onChange("")
-                input.current?.focus()
-              }}
-            >
-              <XIcon />
-            </InputGroupButton>
-          </InputGroupAddon>
-        )}
-      </InputGroup>
+      </label>
+      {value && (
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={t("overlay.menu.clearFilter")}
+          title={t("overlay.menu.clearFilter")}
+          onClick={() => {
+            onChange("")
+            input.current?.focus()
+          }}
+        >
+          <XIcon />
+        </Button>
+      )}
     </div>
   )
 }
@@ -281,7 +254,7 @@ export function PasswordSuggestionRow({
   onRegenerate: () => void
 }) {
   return (
-    <div className="flex items-center gap-0.5 p-1">
+    <div className="flex items-center gap-0.5">
       <div className="min-w-0 flex-1">
         <MenuRow
           compact={compact}
@@ -289,9 +262,7 @@ export function PasswordSuggestionRow({
           busy={busy}
           onClick={onFill}
         >
-          <IconTile compact={compact}>
-            <KeyRoundIcon className="size-4" />
-          </IconTile>
+          <KeyRoundIcon className="size-4 shrink-0" />
           <span className="flex min-w-0 flex-1 flex-col">
             <span className="truncate text-sm font-medium">
               {t("overlay.menu.suggest")}
@@ -342,7 +313,7 @@ export function PasskeyMenuSection({
   onUseNative: () => void
 }) {
   return (
-    <div className="flex flex-col gap-0.5 border-t p-1 first:border-t-0">
+    <div className={cn("flex flex-col", menuSectionDivider)}>
       {passkeys.map((option) => (
         <MenuRow
           key={`${option.vaultId}:${option.credentialId}`}
@@ -351,9 +322,7 @@ export function PasskeyMenuSection({
           busy={busyId === `passkey:${option.credentialId}`}
           onClick={() => onSignPasskey(option)}
         >
-          <IconTile compact={compact}>
-            <FingerprintPatternIcon className="size-4" />
-          </IconTile>
+          <FingerprintPatternIcon className="size-4 shrink-0" />
           <LoginLabel
             primary={
               option.userName || option.userDisplayName || option.itemName
@@ -371,9 +340,7 @@ export function PasskeyMenuSection({
         busy={nativeBusy}
         onClick={onUseNative}
       >
-        <IconTile compact={compact}>
-          <FingerprintPatternIcon className="size-4" />
-        </IconTile>
+        <FingerprintPatternIcon className="size-4 shrink-0" />
         <span className="truncate text-sm font-medium">
           {passkeys.length > 0
             ? t("overlay.menu.systemPasskey")

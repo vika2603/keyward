@@ -15,7 +15,8 @@ import {
   credentialIdBase64Url,
 } from "@/lib/passkeys/webauthn"
 import { textMatchesQuery } from "@/lib/search-text"
-import { getSettings, siteSettingsFor } from "@/lib/settings"
+import { serialQueue } from "@/lib/serial-queue"
+import { getSettings, MatchType, siteSettingsFor } from "@/lib/settings"
 import { hostOfSavedUri, siteDomainOf } from "@/lib/site"
 import { oneTimeCode } from "@/lib/totp"
 import {
@@ -447,7 +448,7 @@ export class BitwardenProvider implements VaultProvider {
     await this.cache.applyChange(accountId, outcome)
   }
 
-  /** Tests a login's saved addresses against the page, by the site's match rule. */
+  /** The first saved address accepted by the site's match rule. */
   private async pageMatcher(page: URL): Promise<UriMatcherFactory> {
     const settings = await getSettings()
     const { defaultMatch } = siteSettingsFor(settings, page.hostname)
@@ -456,8 +457,13 @@ export class BitwardenProvider implements VaultProvider {
         defaultMatch,
         equivalentDomains: [...settings.equivalentDomains, ...vaultDomains],
       }
-      return (uris) =>
-        uris.some(({ uri, match }) => uriMatches(uri, match, page, options))
+      return (uris) => {
+        const address = uris.find(({ uri, match }) =>
+          uriMatches(uri, match, page, options),
+        )
+        if (!address) return undefined
+        return { uri: address.uri, match: address.match ?? defaultMatch }
+      }
     }
   }
 
@@ -477,12 +483,18 @@ export class BitwardenProvider implements VaultProvider {
     page: URL,
     options?: ListOptions,
   ): Promise<LoginSummary[]> {
-    const items = await this.cache.matchingLogins(
+    const matches = await this.cache.matchingLogins(
       accountIdOfVault(vaultId),
       options?.passive ?? false,
       await this.pageMatcher(page),
     )
-    return items.map(summaryOf)
+    return matches.map(({ item, address }) =>
+      summaryOf({
+        ...item,
+        // A regular expression isn't a saved hostname.
+        uris: address.match === MatchType.RegularExpression ? [] : [address],
+      }),
+    )
   }
 
   async search(vaultId: string, query: string): Promise<LoginSummary[]> {
@@ -874,20 +886,141 @@ export class BitwardenProvider implements VaultProvider {
     await this.change(vaultId, vault.keys, cipher, changed)
   }
 
-  async setFavorite(
+  setFavorite(
     vaultId: string,
     itemId: string,
     favorite: boolean,
   ): Promise<void> {
-    const { cipher } = await this.anyItem(vaultId, itemId)
+    return this.updatePersonalFields(vaultId, itemId, { favorite })
+  }
+
+  private readonly collectionChanges = serialQueue()
+
+  addToCollection(
+    vaultId: string,
+    itemId: string,
+    collectionId: string,
+  ): Promise<void> {
+    return this.changeCollection(vaultId, itemId, collectionId, true)
+  }
+
+  removeFromCollection(
+    vaultId: string,
+    itemId: string,
+    collectionId: string,
+  ): Promise<void> {
+    return this.changeCollection(vaultId, itemId, collectionId, false)
+  }
+
+  private changeCollection(
+    vaultId: string,
+    itemId: string,
+    collectionId: string,
+    add: boolean,
+  ): Promise<void> {
+    return this.collectionChanges(async () => {
+      const { vault, item, cipher } = await this.anyItem(vaultId, itemId)
+      const target = vault.groups.collections.find(
+        (entry) => entry.id === collectionId,
+      )
+      if (!target) throw new VaultError("Unknown collection", "notFound")
+      const check = (record: Record<string, unknown>) => {
+        refuseEdit(item, record)
+        if (
+          target.readOnly ||
+          valueAt(record, "Id") !== itemId ||
+          valueAt(record, "OrganizationId") !== target.organizationId ||
+          valueAt(record, "ViewPassword") === false ||
+          valueAt(record, "ArchivedDate") ||
+          (valueAt(record, "Reprompt") ?? 0) !==
+            (valueAt(cipher, "Reprompt") ?? 0)
+        )
+          throw new VaultError("Cannot share this item", "notEditable")
+      }
+      check(cipher)
+      await this.write(vaultId, async ({ api, accessToken, account }) => {
+        // The endpoint replaces the whole membership list. Never derive it from a filtered popup or an old sync.
+        const current = await api.cipherDetails(accessToken, itemId)
+        check(current)
+        const ids = valueAt(current, "CollectionIds")
+        if (!isStringArray(ids))
+          throw new VaultError(
+            "Missing collection memberships",
+            "bitwarden.noData",
+          )
+        if (ids.includes(collectionId) === add)
+          return savedItem(current, itemId)
+        const next = add
+          ? [...ids, collectionId]
+          : ids.filter((id) => id !== collectionId)
+        if (
+          !add &&
+          !vault.groups.collections.some(
+            (entry) =>
+              entry.organizationId === target.organizationId &&
+              next.includes(entry.id),
+          )
+        ) {
+          throw new VaultError(
+            "Keep at least one visible collection",
+            "notEditable",
+          )
+        }
+        await this.sessions.unlockedSession(account.id)
+        const updated = await api.updateCipherCollections(
+          accessToken,
+          itemId,
+          next,
+        )
+        const saved = valueAt(updated, "CollectionIds")
+        if (!isStringArray(saved) || saved.includes(collectionId) !== add)
+          throw new VaultError(
+            "Collection assignment not confirmed",
+            "notEditable",
+          )
+        return savedItem(updated, itemId)
+      })
+    })
+  }
+
+  moveToFolder(
+    vaultId: string,
+    itemId: string,
+    fromFolderId: string | null,
+    folderId: string | null,
+  ): Promise<void> {
+    return this.updatePersonalFields(vaultId, itemId, {
+      fromFolderId,
+      folderId,
+    })
+  }
+
+  /** Bitwarden replaces both personal fields together, including on shared items. */
+  private async updatePersonalFields(
+    vaultId: string,
+    itemId: string,
+    change:
+      | { favorite: boolean }
+      | { fromFolderId: string | null; folderId: string | null },
+  ): Promise<void> {
+    const { vault, cipher } = await this.anyItem(vaultId, itemId)
     if (valueAt(cipher, "DeletedDate"))
       throw new VaultError("The item is in the trash", "notEditable")
-    // The request sets the folder as well, so the item's own goes with it.
-    const folderId = valueAt(cipher, "FolderId")
+    const current = valueAt(cipher, "FolderId")
+    let folderId = typeof current === "string" && current ? current : null
+    let favorite = valueAt(cipher, "Favorite") === true
+    if ("folderId" in change) {
+      if (valueAt(cipher, "ArchivedDate") || change.fromFolderId !== folderId)
+        throw new VaultError("The item was archived or moved", "notEditable")
+      if (change.folderId === folderId) return
+      folderId = requireFolder(vault.groups, change.folderId)
+    } else {
+      favorite = change.favorite
+    }
     await this.write(vaultId, async ({ api, accessToken }) =>
       savedItem(
         await api.updateCipherPartial(accessToken, itemId, {
-          folderId: typeof folderId === "string" && folderId ? folderId : null,
+          folderId,
           favorite,
         }),
         itemId,

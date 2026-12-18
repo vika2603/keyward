@@ -127,13 +127,9 @@ export function PasskeyView({
                 type="button"
                 {...busyRowState(busy, option.credentialId)}
                 onClick={() => void signWith(option)}
-                className="group/row flex min-h-12 w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted disabled:cursor-wait aria-disabled:cursor-wait"
+                className="group/row flex min-h-12 w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-accent focus-visible:bg-brand/15 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-ink/25 disabled:cursor-wait aria-disabled:cursor-wait"
               >
-                <SiteIcon
-                  host={option.rpId}
-                  text={option.itemName}
-                  className="group-hover/row:bg-background group-focus-visible/row:bg-background"
-                />
+                <SiteIcon host={option.rpId} text={option.itemName} />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-sm font-medium">
                     {option.userName ||
@@ -171,9 +167,9 @@ export function PasskeyView({
                   type="button"
                   {...busyRowState(busy, newKey)}
                   onClick={() => void saveTo(vault.id, null)}
-                  className="group/row flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted disabled:cursor-wait aria-disabled:cursor-wait"
+                  className="group/row flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-accent focus-visible:bg-brand/15 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-ink/25 disabled:cursor-wait aria-disabled:cursor-wait"
                 >
-                  <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground group-hover/row:bg-background group-focus-visible/row:bg-background">
+                  <span className="flex size-8 shrink-0 items-center justify-center text-muted-foreground">
                     <PlusIcon className="size-4" />
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col">
@@ -196,13 +192,9 @@ export function PasskeyView({
                       type="button"
                       {...busyRowState(busy, attachKey)}
                       onClick={() => void saveTo(vault.id, login.id)}
-                      className="group/row flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-muted focus-visible:bg-muted disabled:cursor-wait aria-disabled:cursor-wait"
+                      className="group/row flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-accent focus-visible:bg-brand/15 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-ink/25 disabled:cursor-wait aria-disabled:cursor-wait"
                     >
-                      <SiteIcon
-                        host={prompt.rpId}
-                        text={login.title}
-                        className="group-hover/row:bg-background group-focus-visible/row:bg-background"
-                      />
+                      <SiteIcon host={prompt.rpId} text={login.title} />
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate text-sm font-medium">
                           {t("popup.passkey.attachToLogin", {

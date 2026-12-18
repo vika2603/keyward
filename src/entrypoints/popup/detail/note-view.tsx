@@ -105,15 +105,12 @@ export function NoteView({
         onClone={!trashed && !archived ? clone : undefined}
         onTransfer={canTransfer ? onTransfer : undefined}
       />
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-canvas p-3">
-        <ItemTitle
-          icon={<NoteIcon className="size-10 rounded-lg" />}
-          name={name}
-        />
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4">
+        <ItemTitle icon={<NoteIcon />} name={name} />
         {!details && !loadError && (
           <div role="status" className="flex flex-col gap-1.5">
             <span className="sr-only">{t("common.loading")}</span>
-            <Skeleton className="mx-1 h-3 w-16" />
+            <Skeleton className="h-3 w-16" />
             <Skeleton className="h-20 w-full rounded-xl" />
           </div>
         )}

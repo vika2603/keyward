@@ -11,7 +11,12 @@ import {
   MAX_PASSKEY_PART_LENGTH,
   MAX_SECOND_STEP_CODE_LENGTH,
 } from "../limits"
-import { masterPasswordLogins, unlockFromVault } from "../master-password"
+import {
+  masterPasswordLogins,
+  passwordsLogins,
+  signInFromPasswords,
+  unlockFromVault,
+} from "../master-password"
 import { signInWithPasskey, signInWithSecurityKey } from "../passkey-sign-in"
 import type { Providers } from "../providers"
 import { connectPages, signInPages } from "./request-context"
@@ -110,6 +115,26 @@ export function bitwardenHandlers(
         )
         return null
       },
+    },
+    "bitwarden.passwordsLogins": {
+      allow: signInPages,
+      handle: ({ server, endpoints }) =>
+        passwordsLogins(
+          providers,
+          normalizeServerAddress(requireText(server, "server")),
+          customEndpointsOf(endpoints),
+        ),
+    },
+    "bitwarden.signInFromPasswords": {
+      allow: signInPages,
+      handle: ({ server, endpoints, loginId }) =>
+        signInFromPasswords(
+          providers,
+          bitwarden,
+          normalizeServerAddress(requireText(server, "server")),
+          customEndpointsOf(endpoints),
+          requireText(loginId, "loginId"),
+        ),
     },
     "bitwarden.signIn": {
       allow: signInPages,

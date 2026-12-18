@@ -26,6 +26,7 @@ import { BackActionContext, BackHeader, openConnectPage } from "./header"
 import { HistoryView } from "./history-view"
 import { HttpAuthView } from "./http-auth-view"
 import { loadReopenableCache, showsLockedVault } from "./locked-vault"
+import { OpenPasswordsContext } from "./main/list-menu"
 import { type ListPlace, newListPlace } from "./main/list-place"
 import { MainView } from "./main/main-view"
 import { NoteForm } from "./note-form"
@@ -170,13 +171,15 @@ function CurrentView({
   switch (view.name) {
     case "main":
       return (
-        <MainView
-          density={density}
-          query={query}
-          onQuery={onQuery}
-          place={listPlace}
-          onNavigate={onNavigate}
-        />
+        <OpenPasswordsContext value={onOpenPasswords}>
+          <MainView
+            density={density}
+            query={query}
+            onQuery={onQuery}
+            place={listPlace}
+            onNavigate={onNavigate}
+          />
+        </OpenPasswordsContext>
       )
     case "add":
       return <AddView onBack={back} />

@@ -112,6 +112,45 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       .waitFor({ timeout: 5000 })
   })
 
+  it("returns focus to the original password field after unlocking Bitwarden from the menu", async () => {
+    await seedAutofillVault()
+    await extension.seedBitwarden({ server: bitwarden, unlocked: false })
+    const page = await extension.context.newPage()
+    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    const password = page.locator("#password")
+    await password.click()
+    const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
+    await clickOverlay(
+      menu,
+      menu.getByRole("menuitem", { name: /Unlock Bitwarden/ }),
+    )
+    const popup = await extension.openRequestedPopup("connect")
+    try {
+      await popup.getByLabel("Master password").fill(bitwarden.masterPassword)
+      await popup.getByRole("button", { name: "Unlock", exact: true }).click()
+      await expect.poll(() => popup.isClosed(), { timeout: 5000 }).toBe(true)
+      await expect
+        .poll(() =>
+          password.evaluate(
+            (input) => input === document.activeElement && document.hasFocus(),
+          ),
+        )
+        .toBe(true)
+      await menu
+        .getByText("target-alice@example.test")
+        .click({ trial: true, timeout: 5000 })
+      await password.press("Escape")
+      await page
+        .locator('iframe[src*="inline-menu.html"]')
+        .waitFor({ state: "detached", timeout: 5000 })
+      expect(await password.inputValue()).toBe("")
+      expect(await page.locator("#username").inputValue()).toBe("")
+    } finally {
+      if (!popup.isClosed()) await popup.close()
+      await page.close()
+    }
+  })
+
   it("opens inline menu, filters >=5 logins, and fills username, password, and custom field", async () => {
     await seedAutofillVault()
     const page = await extension.context.newPage()
@@ -183,7 +222,10 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await password.evaluate((field) => {
       field.style.transform = "translateY(12px)"
     })
-    await menu.locator('[aria-busy="true"]').waitFor({ timeout: 3000 })
+    const settling = menu.locator('[aria-busy="true"]')
+    await settling.waitFor({ timeout: 3000 })
+    // The user can read the accounts while the pointer guard still covers them.
+    expect(await settling.locator('[data-slot="skeleton"]').count()).toBe(0)
     const box = await row.boundingBox()
     if (!box) throw new Error("Expected a measured row under the placeholder")
     const click = () =>
@@ -308,8 +350,9 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await filterInput.waitFor({ state: "visible", timeout: 10_000 })
     await expect.poll(() => rows.count()).toBe(ciphers.length)
     expect(await rows.first().textContent()).toContain(
-      "Just used · home assistant",
+      `Just used · ${new URL(site.origin).hostname}`,
     )
+    expect(await rows.first().textContent()).toContain("home assistant")
     expect(await rows.filter({ hasText: "Just used" }).count()).toBe(1)
 
     const filterBefore = await filterInput.boundingBox()

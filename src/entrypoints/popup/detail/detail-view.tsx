@@ -102,7 +102,7 @@ function PasskeysSection({
                 rows.current.delete(passkey.credentialId)
               }
             }}
-            className="flex items-center gap-2.5 border-t px-3 py-2 first:border-t-0"
+            className="flex items-center gap-2.5 py-2"
           >
             <KeyRoundIcon className="size-4 shrink-0 text-muted-foreground" />
             <div className="min-w-0 flex-1">
@@ -145,23 +145,20 @@ function PasskeysSection({
   )
 }
 
-/** The credentials card's shape, shown until the login's details arrive. */
+/** Placeholder rows shown until the login's details arrive. */
 function DetailSkeleton() {
   return (
     <div role="status" className="flex flex-col gap-1.5">
       <span className="sr-only">{t("common.loading")}</span>
-      <Skeleton className="mx-1 h-3 w-16" />
-      <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-2xs">
-        {["w-40", "w-28"].map((width) => (
-          <div
-            key={width}
-            className="flex min-h-12 flex-col justify-center gap-1.5 border-t px-3 py-2 first:border-t-0"
-          >
-            <Skeleton className="h-3 w-12" />
-            <Skeleton className={cn("h-3.5", width)} />
-          </div>
-        ))}
-      </div>
+      {["w-40", "w-28"].map((width) => (
+        <div
+          key={width}
+          className="flex min-h-12 flex-col justify-center gap-1.5 py-2"
+        >
+          <Skeleton className="h-3 w-12" />
+          <Skeleton className={cn("h-3.5", width)} />
+        </div>
+      ))}
     </div>
   )
 }
@@ -261,13 +258,13 @@ export function DetailView({
         onClone={!trashed && !archived ? clone : undefined}
         onTransfer={canTransfer ? onTransfer : undefined}
       />
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-canvas p-3">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4">
         <ItemTitle
           icon={
             <SiteIcon
               host={login.host}
               text={name}
-              className="size-10 rounded-lg text-sm"
+              className="size-8 text-sm"
             />
           }
           name={name}

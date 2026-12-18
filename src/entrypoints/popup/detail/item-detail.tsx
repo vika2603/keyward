@@ -106,9 +106,9 @@ export function ItemDetailHeader({
  */
 export function ItemTitle({ icon, name }: { icon: ReactNode; name: string }) {
   return (
-    <div className="flex items-start gap-3 px-1">
+    <div className="flex items-start gap-3">
       {icon}
-      <span className="flex min-h-10 min-w-0 items-center text-base font-medium [overflow-wrap:anywhere]">
+      <span className="flex min-h-8 min-w-0 items-center text-lg font-semibold [overflow-wrap:anywhere]">
         {name}
       </span>
     </div>
@@ -137,7 +137,7 @@ export function CustomFieldsSection({ fields }: { fields: CustomField[] }) {
   )
 }
 
-/** The Info card: the vault and dates, with rows of the item's kind before and after them. */
+/** The vault and dates, with rows of the item's kind before and after them. */
 export function ItemInfoSection({
   vault,
   modified,
@@ -152,7 +152,7 @@ export function ItemInfoSection({
   children?: ReactNode
 }) {
   return (
-    <Section title={t("popup.detail.info")}>
+    <Section title={t("popup.detail.info")} hideTitle>
       {leading}
       <InfoRow label={t("popup.detail.vault")}>
         <BrandIcon kind={vault.kind} className="size-3.5 shrink-0" />
@@ -223,8 +223,8 @@ export function ItemLifecycleActions({
       onDone()
     })
   return (
-    <div className="flex flex-col gap-2">
-      <Button variant="outline" onClick={archive}>
+    <div className="grid grid-cols-2 gap-2 border-t pt-3">
+      <Button variant="ghost" onClick={archive}>
         <ArchiveIcon />
         {t("popup.detail.archive")}
       </Button>
@@ -233,7 +233,7 @@ export function ItemLifecycleActions({
   )
 }
 
-/** Fallback card shown when a trashed item's details could not be loaded (e.g. older background). */
+/** Fallback shown when a trashed item's details could not be loaded (e.g. older background). */
 export function TrashedFallbackSection({
   vault,
   itemId,

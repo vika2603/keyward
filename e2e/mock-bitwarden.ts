@@ -15,7 +15,30 @@ const sdk = createRequire(import.meta.url)(
 ).PureCrypto as typeof PureCrypto
 const vaultCrypto = pureCryptoAdapter(sdk)
 
+/** Makes an encrypted test organization that the extension can unlock with the account. */
+export function mockOrganization(
+  userKey: Uint8Array,
+  id: string,
+  name: string,
+) {
+  const privateKey = sdk.rsa_generate_keypair()
+  const key = sdk.make_user_key_aes256_cbc_hmac()
+  return {
+    privateKey: sdk.wrap_decapsulation_key(privateKey, userKey),
+    organization: {
+      Id: id,
+      Name: name,
+      Key: sdk.encapsulate_key_unsigned(
+        key,
+        sdk.rsa_extract_public_key(privateKey),
+      ),
+    },
+    encrypt: (text: string) => sdk.symmetric_encrypt_string(text, key),
+  }
+}
+
 export interface MockBitwardenState {
+  privateKey?: string
   ciphers: Record<string, unknown>[]
   folders: { Id: string; Name: string }[]
   collections: { Id: string; OrganizationId: string; Name: string }[]
@@ -92,6 +115,9 @@ export interface MockBitwardenServer {
   failNext: (failure: MockFailure) => void
   state: MockBitwardenState
   reset: (seed?: {
+    privateKey?: string
+    organizations?: MockBitwardenState["organizations"]
+    collections?: MockBitwardenState["collections"]
     ciphers?: Record<string, unknown>[]
     folders?: { Id: string; Name: string }[]
     equivalentDomains?: string[][]
@@ -554,6 +580,7 @@ export async function startMockBitwarden(options?: {
         Profile: {
           Id: userId,
           Email: email,
+          PrivateKey: state.privateKey,
           Organizations: state.organizations,
         },
         Folders: state.folders,
@@ -608,6 +635,16 @@ export async function startMockBitwarden(options?: {
         state.ciphers[index] = updated
         touchRevision()
         return sendJson(response, 200, updated)
+      }
+      if (action === "details" && method === "GET")
+        return sendJson(response, 200, current)
+      if (action === "collections" && method === "PUT") {
+        const body = JSON.parse(await readBody(request)) as {
+          collectionIds: string[]
+        }
+        state.ciphers[index] = { ...current, CollectionIds: body.collectionIds }
+        touchRevision()
+        return sendJson(response, 200, state.ciphers[index])
       }
       if (action === "partial" && method === "PUT") {
         const body = JSON.parse(await readBody(request)) as {
@@ -727,6 +764,9 @@ export async function startMockBitwarden(options?: {
     },
     state,
     reset(seed) {
+      state.privateKey = seed?.privateKey
+      state.organizations = [...(seed?.organizations ?? [])]
+      state.collections = [...(seed?.collections ?? [])]
       state.ciphers = seed?.ciphers ? [...seed.ciphers] : []
       state.folders = seed?.folders ? [...seed.folders] : []
       state.equivalentDomains = seed?.equivalentDomains

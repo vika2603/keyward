@@ -16,7 +16,6 @@ import {
   sitesForHost,
 } from "@/lib/site-rules"
 import { cn } from "@/lib/utils"
-import { Card } from "./parts"
 import {
   effectiveValueName,
   itemName,
@@ -89,8 +88,8 @@ export function SiteLookup({
   const invalidId = `${id}-invalid`
 
   return (
-    <Card>
-      <div className="px-4 py-3">
+    <div className="flex flex-col gap-3">
+      <div>
         <div className="relative">
           <label htmlFor={id} className="sr-only">
             {t("options.sites.lookup.label")}
@@ -116,7 +115,7 @@ export function SiteLookup({
             spellCheck={false}
             aria-invalid={invalid || undefined}
             aria-describedby={invalid ? invalidId : undefined}
-            className="px-9"
+            className="h-10 px-9"
           />
           {input && (
             <button
@@ -146,7 +145,7 @@ export function SiteLookup({
           onAddSite={onAddSite}
         />
       )}
-    </Card>
+    </div>
   )
 }
 
@@ -181,7 +180,7 @@ function LookupResult({
   )
 
   return (
-    <div className="border-t">
+    <div className="overflow-hidden rounded-lg border">
       <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 bg-muted/30 px-4 py-2">
         <span className="text-sm">
           {covered ? (
