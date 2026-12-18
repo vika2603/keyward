@@ -738,6 +738,8 @@ export type BackgroundApi = {
       /** A generated password offered for a field that takes a new one. */
       suggestion?: string
       sitePassword?: boolean
+      /** An unfilled local preview may be read as soon as the frame is visible. */
+      unfilledPreview?: boolean
       pendingAccounts?: boolean
       /** Whether the page waits for a passkey sign-in, which the menu offers. */
       passkey?: boolean
@@ -762,7 +764,11 @@ export type BackgroundApi = {
   /** Generates a fresh strong password for the open new-password menu, replacing the cached one. */
   "menu.regenerateSuggestion": {
     payload: { token: string }
-    result: { suggestion: string; sitePassword: boolean }
+    result: {
+      suggestion: string
+      sitePassword: boolean
+      unfilledPreview: boolean
+    }
   }
   /** Has the page sign in with a passkey, through the browser's passkey dialog. */
   "menu.usePasskey": { payload: { token: string }; result: null }

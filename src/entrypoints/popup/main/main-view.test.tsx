@@ -208,6 +208,9 @@ describe("popup main view", () => {
 
     const chevrons = await screen.findAllByTitle("Show or hide")
     expect(chevrons.map((chevron) => chevron.tabIndex)).toEqual([-1, -1])
+    const toggle = screen.getByRole("button", { name: "Work", expanded: true })
+    expect(chevrons[0]?.getAttribute("for")).toBe(toggle.id)
+    expect(chevrons[0]?.tagName).toBe("LABEL")
     expect(screen.queryAllByRole("button", { name: "Show or hide" })).toEqual(
       [],
     )

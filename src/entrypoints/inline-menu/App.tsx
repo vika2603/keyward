@@ -3,7 +3,6 @@ import { AnnounceOnce } from "@/components/keyward/announcer"
 import { useAppearance } from "@/components/keyward/appearance"
 import { errorCodeOf, errorMessage } from "@/components/keyward/errors"
 import { useLanguage } from "@/components/keyward/language"
-import { LoginListSkeleton } from "@/components/keyward/loading"
 import {
   callOverlay,
   type OverlayVisibility,
@@ -59,10 +58,11 @@ export function App() {
   const { state, setState, connect } = useMenuSession(showNotice)
   const ids = useId()
 
-  // The frame shows placeholder rows while the logins load, so it opens at once.
+  // Size the frame for its real contents. Most lookups finish before the first paint.
+  const slow = useDelayedNotice(state === null, 350)
   useReportHeight(
     card,
-    language !== null,
+    language !== null && (state !== null || slow),
     (height) => void callOverlay("menu.resize", { height }).catch(() => {}),
   )
 
@@ -153,18 +153,18 @@ export function App() {
   })
   const compact = density === "compact"
   const listing = state !== null && !pendingInsecure
-  // Preview labels as soon as the frame is visible. Keep secrets masked
-  // and intercept pointer input for the full settling interval.
+  // A fresh suggestion has never been used. Keep confirmation passwords
+  // masked and pointer actions blocked until the frame has fully settled.
   const preview = listing && visibility === "settling"
+  const reveal =
+    visibility === "settled" || (preview && !!state.unfilledPreview)
   return (
     <MenuCard
       cardRef={card}
       hidden={hidden}
       placeholder={
         hasGuardedActions &&
-        visibility !== "settled" && (
-          <WaitingForMenu compact={compact} preview={preview} />
-        )
+        visibility !== "settled" && <WaitingForMenu preview={preview} />
       }
       header={
         // The confirmation sits outside the menu, which holds only rows.
@@ -187,7 +187,7 @@ export function App() {
                   <PasswordSuggestionRow
                     suggestion={suggestion}
                     sitePassword={!!state.sitePassword}
-                    reveal={visibility === "settled"}
+                    reveal={reveal}
                     compact={compact}
                     disabled={busy !== null}
                     busy={busy === SUGGESTION_ID}
@@ -229,7 +229,7 @@ export function App() {
         </>
       }
     >
-      {loading && <LoginListSkeleton compact={compact} heading={false} />}
+      {loading && slow && <MenuMessage>{t("common.loading")}</MenuMessage>}
       {listing && (isEmpty || shownVaults.length > 0 || offersPasskey) && (
         <div className="flex flex-col">
           {isEmpty && (
@@ -297,27 +297,26 @@ function useMenuInteraction(
   return { guardClick, visibility }
 }
 
-/** Explain a persistently obstructed menu instead of leaving a loading animation indefinitely. */
-function WaitingForMenu({
-  compact,
-  preview,
-}: {
-  compact: boolean
-  preview: boolean
-}) {
+function useDelayedNotice(waiting: boolean, delay: number) {
   const [delayed, setDelayed] = useState(false)
   useEffect(() => {
-    const timer = setTimeout(() => setDelayed(true), 1500)
+    if (!waiting) return
+    const timer = setTimeout(() => setDelayed(true), delay)
     return () => clearTimeout(timer)
-  }, [])
+  }, [waiting, delay])
+  return waiting && delayed
+}
+
+/** The transparent click shield stays mounted even when the rows are readable. */
+function WaitingForMenu({ preview }: { preview: boolean }) {
+  const delayed = useDelayedNotice(true, 1500)
   if (delayed)
     return (
       <p className="px-3 py-1 text-xs text-muted-foreground">
         {t("overlay.menu.guard")}
       </p>
     )
-  if (preview) return null
-  return <LoginListSkeleton compact={compact} heading={false} />
+  return preview ? null : <span />
 }
 
 interface PendingLogin {

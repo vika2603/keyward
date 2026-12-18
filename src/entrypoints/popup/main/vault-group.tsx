@@ -1,5 +1,5 @@
 import { ExternalLinkIcon, LockIcon } from "lucide-react"
-import { type RefObject, useMemo } from "react"
+import { type RefObject, useId, useMemo } from "react"
 import { callBackground, type VaultView } from "@/background/api"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
 import { loadFailureMessage } from "@/components/keyward/errors"
@@ -55,6 +55,7 @@ export function VaultGroup({
   onNavigate?: (view: View) => void
   onOpenNote: (note: NoteSummary) => void
 }) {
+  const toggleId = useId()
   const rows = useMemo(() => rowsOfVault(vault), [vault])
 
   const lock = async () => {
@@ -159,13 +160,17 @@ export function VaultGroup({
       {/* The chevron stays last and the lock, which every group has, next to it, so both line up
           across groups; the Apple group's extra button sits further left. */}
       <h2 className="flex min-h-8 items-center gap-0.5 pr-3">
-        <CollapsibleTrigger className="flex min-w-0 flex-1 items-center gap-2 self-stretch pr-1 pl-4 text-left text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
+        <CollapsibleTrigger
+          id={toggleId}
+          aria-label={vaultLabel(vault)}
+          className="flex min-w-0 flex-1 items-center gap-2 self-stretch pr-1 pl-4 text-left text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        >
           <BrandIcon kind={vault.kind} className="size-3.5" />
           <span className="min-w-0 truncate">{vaultLabel(vault)}</span>
           <span aria-hidden="true" className="h-px flex-1 bg-border" />
         </CollapsibleTrigger>
         {actions}
-        <CollapsibleTrigger render={<FoldToggle open={open} />} />
+        <FoldToggle open={open} htmlFor={toggleId} />
       </h2>
       <CollapsibleContent>
         <div className="pt-0.5">{rowList}</div>

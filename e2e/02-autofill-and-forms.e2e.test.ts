@@ -865,6 +865,18 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       .getByRole("menuitem")
       .filter({ hasText: "Use a 14-character password" })
     await suggestRow.waitFor({ state: "visible", timeout: 10_000 })
+    const visiblePreview = menuFrame
+      .locator('[aria-busy="true"]')
+      .getByRole("menuitem")
+      .filter({ hasText: /Use a 14-character password[A-Za-z0-9]{14}$/ })
+    await visiblePreview.waitFor({ timeout: 3000 })
+    const preview = await visiblePreview.textContent()
+    await page.keyboard.press("Shift+Tab")
+    await page.locator("#signup-user:focus").waitFor({ timeout: 3000 })
+    await page.keyboard.press("Tab")
+    await visiblePreview.waitFor({ timeout: 3000 })
+    expect(await visiblePreview.textContent()).toBe(preview)
+    expect(await menuFrame.locator('[data-slot="skeleton"]').count()).toBe(0)
     await clickOverlay(menuFrame, suggestRow)
     await expect
       .poll(() => page.locator("#new-pass").inputValue(), { timeout: 5000 })

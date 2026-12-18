@@ -114,13 +114,13 @@ function menuLoader(
   async function refreshSuggestion() {
     const request = ++suggestionGeneration
     try {
-      const { host, suggestion, sitePassword } = await callOverlay(
-        "menu.state",
-        { part: "suggestion" },
-      )
+      const { host, suggestion, sitePassword, unfilledPreview } =
+        await callOverlay("menu.state", { part: "suggestion" })
       if (closed || request !== suggestionGeneration || !suggestion) return
       setState((shown) =>
-        shown?.host === host ? { ...shown, suggestion, sitePassword } : shown,
+        shown?.host === host
+          ? { ...shown, suggestion, sitePassword, unfilledPreview }
+          : shown,
       )
     } catch (error) {
       if (!closed && request === suggestionGeneration)

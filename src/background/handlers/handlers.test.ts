@@ -14,6 +14,7 @@ import { MAX_PASSWORD_LENGTH } from "../limits"
 import { menuSessions, promptSessions } from "../overlays"
 import { PasskeyPrompt } from "../passkey-prompt"
 import { Providers } from "../providers"
+import { rememberGenerated } from "../recent-generated"
 import {
   accountVault,
   appleVault,
@@ -732,6 +733,35 @@ describe("request checks", () => {
     )) as { suggestion: string }
     expect(regen.suggestion).toBeTruthy()
     expect(regen.suggestion).not.toBe(state.suggestion)
+    expect(regen).toMatchObject({ unfilledPreview: true })
+
+    // An already-used password remains available for confirmation, but must
+    // not appear early like a new preview, even after changing the site rule.
+    await rememberGenerated(
+      TAB,
+      "163.com",
+      new URL("https://mail.163.com/register"),
+      regen.suggestion,
+      true,
+    )
+    await updateSettings({
+      sites: [
+        {
+          site: "163.com",
+          rules: [],
+          behavior: { generator: { ...defaultGeneratorOptions, length: 10 } },
+        },
+      ],
+    })
+    const confirmation = (await request(
+      "content.openMenu",
+      { kind: "login", newPassword: true },
+      contentScript,
+    )) as { token: string }
+    expect(await request("menu.state", confirmation, menuFrame)).toMatchObject({
+      suggestion: regen.suggestion,
+      unfilledPreview: false,
+    })
   })
 
   it("updates a GitHub preview after a rule change, including inside an open menu", async () => {

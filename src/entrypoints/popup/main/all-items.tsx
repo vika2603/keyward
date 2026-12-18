@@ -11,6 +11,7 @@ import {
   type RefObject,
   useCallback,
   useContext,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -336,6 +337,7 @@ export function VirtualRows({
     folders.hoverAt(row?.type === "folder" ? row : null)
   })
   const listRef = useRef<HTMLDivElement>(null)
+  const listId = useId()
   /** How far the rows start below the top of the scrolled content. */
   const [scrollMargin, setScrollMargin] = useState(0)
 
@@ -355,18 +357,30 @@ export function VirtualRows({
   useLayoutEffect(measure)
   useLayoutEffect(() => {
     const scroller = scrollElement.current
-    const observer = new ResizeObserver(measure)
+    let frame = 0
+    const observer = new ResizeObserver(() => {
+      if (frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        measure()
+      })
+    })
     let ancestor = listRef.current?.parentElement ?? null
     while (ancestor && ancestor !== scroller) {
       observer.observe(ancestor)
       ancestor = ancestor.parentElement
     }
-    return () => observer.disconnect()
+    return () => {
+      observer.disconnect()
+      cancelAnimationFrame(frame)
+    }
   }, [measure, scrollElement])
 
   const itemHeight = ITEM_ROW_HEIGHT[density]
   const virtualizer = useVirtualizer({
     count: rows.length,
+    // Folding a vault can resize both the rows and the shared viewport.
+    useAnimationFrameWithResizeObserver: true,
     getScrollElement: () => scrollElement.current,
     estimateSize: (index) => {
       const type = rows[index]?.type
@@ -469,6 +483,8 @@ export function VirtualRows({
                 <div className="flex h-7 items-center gap-0.5">
                   <button
                     type="button"
+                    id={`${listId}-vault-${row.vault.id}`}
+                    aria-label={vaultLabel(row.vault)}
                     aria-expanded={row.open}
                     onClick={() => onToggleVault?.(row.vault.id)}
                     className="flex min-w-0 flex-1 items-center gap-1.5 self-stretch rounded-md px-1.5 text-left text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
@@ -488,7 +504,7 @@ export function VirtualRows({
                   )}
                   <FoldToggle
                     open={row.open}
-                    onClick={() => onToggleVault?.(row.vault.id)}
+                    htmlFor={`${listId}-vault-${row.vault.id}`}
                   />
                 </div>
               )}

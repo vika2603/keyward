@@ -51,7 +51,11 @@ export async function menuSuggestion(
     })
   if (session.suggestion !== suggestion)
     await menuSessions.set({ ...session, suggestion })
-  return { suggestion, sitePassword: !!source }
+  return {
+    suggestion,
+    sitePassword: !!source,
+    unfilledPreview: !(reuse && cached.filled),
+  }
 }
 
 /** The Bitwarden passkeys for the sign-in the page holds; none when it holds none or names another site. */
