@@ -255,14 +255,16 @@ describe("E2E 07 — UI layout in each language and theme", () => {
     }
   })
 
-  for (const [language, theme] of [
-    ["en", "light"],
-    ["zh-CN", "dark"],
+  for (const [language, theme, narrow] of [
+    ["en", "light", false],
+    ["zh-CN", "dark", false],
+    ["en", "dark", true],
+    ["zh-CN", "light", true],
   ] as const) {
     it(
       `lays out every view in ${language} with the ${theme} theme`,
       async () => {
-        const faults = await walk(language, theme)
+        const faults = await walk(language, theme, narrow)
         expect(faults).toEqual([])
       },
       WALK_TIMEOUT_MS,
@@ -272,13 +274,16 @@ describe("E2E 07 — UI layout in each language and theme", () => {
   async function walk(
     language: Language,
     theme: "light" | "dark",
+    narrow: boolean,
   ): Promise<string[]> {
     const faults: string[] = []
     const text = (key: MessageKey, params: Record<string, string> = {}) => {
       setLanguage(language)
       return t(key, params)
     }
-    const shotsDir = SHOTS_DIR ? path.join(SHOTS_DIR, language) : null
+    const shotsDir = SHOTS_DIR
+      ? path.join(SHOTS_DIR, narrow ? `${language}-window` : language)
+      : null
     if (shotsDir) fs.mkdirSync(shotsDir, { recursive: true })
 
     /** Records the view's layout faults, and its screenshot when screenshots are kept. */
@@ -293,6 +298,13 @@ describe("E2E 07 — UI layout in each language and theme", () => {
 
     const extension: ExtensionHarness = await launchExtension()
     extension.context.on("page", (opened) => {
+      opened.on("console", (message) => {
+        if (
+          message.type() === "warning" &&
+          message.text().startsWith("Blocked aria-hidden")
+        )
+          faults.push(`Focused element hidden on ${opened.url()}`)
+      })
       opened.on("pageerror", (error) =>
         faults.push(`page error on ${opened.url()}: ${error.message}`),
       )
@@ -307,8 +319,8 @@ describe("E2E 07 — UI layout in each language and theme", () => {
       })
 
       await walkOverlays(extension, check, text)
-      await walkPopup(extension, check, text)
-      await walkSettings(extension, check, text, language, vaultName)
+      await walkPopup(extension, check, text, narrow)
+      await walkSettings(extension, check, text, language, vaultName, narrow)
 
       // In compact mode, both labels and all copy actions must fit on a single line.
       await extension.seedBitwarden({
@@ -404,6 +416,7 @@ describe("E2E 07 — UI layout in each language and theme", () => {
     extension: ExtensionHarness,
     check: Check,
     text: Text,
+    narrow: boolean,
   ) {
     const opened = extension.context.waitForEvent("page")
     await extension.serviceWorker.evaluate(
@@ -413,14 +426,20 @@ describe("E2E 07 — UI layout in each language and theme", () => {
         await windows.create({ url, type: "popup", width, height })
       },
       {
-        url: extension.extensionUrl("popup.html"),
+        url: extension.extensionUrl(
+          narrow ? "popup.html?window=1" : "popup.html",
+        ),
         width: POPUP_WIDTH,
         height: POPUP_HEIGHT,
       },
     )
-    const popup = await opened
+    let popup = await opened
     popup.setDefaultTimeout(10_000)
-    await popup.setViewportSize({ width: POPUP_WIDTH, height: POPUP_HEIGHT })
+    await popup.setViewportSize(
+      narrow
+        ? { width: 320, height: 520 }
+        : { width: POPUP_WIDTH, height: POPUP_HEIGHT },
+    )
     const back = () =>
       popup
         .getByRole("button", { name: text("popup.back") })
@@ -430,6 +449,15 @@ describe("E2E 07 — UI layout in each language and theme", () => {
 
     await popup.getByText("alice@example.test").first().waitFor()
     await check(popup, "popup-main")
+    // Each action fits on its own even when the last one has wrapped to a second line.
+    const toolbarRows = await popup
+      .locator("footer > button")
+      .evaluateAll(
+        (buttons) =>
+          new Set(buttons.map((button) => button.getBoundingClientRect().top))
+            .size,
+      )
+    expect(toolbarRows).toBe(1)
 
     // The slash shortcut returns from a row to search. In the search field it is plain text.
     await search.press("ArrowDown")
@@ -562,6 +590,7 @@ describe("E2E 07 — UI layout in each language and theme", () => {
       .poll(async () => (await generated.textContent())?.length)
       .toBe(maximum)
     await check(popup, "popup-generator-long")
+    const preview = await generated.textContent()
     // A wrapped value must leave the last option reachable by scrolling the page.
     const lastOption = popup.getByRole("checkbox", {
       name: text("popup.generator.avoidAmbiguous"),
@@ -589,6 +618,29 @@ describe("E2E 07 — UI layout in each language and theme", () => {
     // The history goes back to the generator, and the generator to the list.
     await back()
     await generated.waitFor()
+    await popup
+      .getByRole("tab", {
+        name: text("popup.generator.kind.password"),
+        exact: true,
+      })
+      .click()
+    await expect.poll(() => length.inputValue()).toBe(String(maximum))
+    expect(await generated.textContent()).toBe(preview)
+    if (!narrow) {
+      const openedWindow = extension.context.waitForEvent("page", {
+        timeout: 5000,
+      })
+      await popup.getByRole("button", { name: text("popup.popOut") }).click()
+      const popped = await openedWindow
+      await popped.getByTestId("generated-value").waitFor({ timeout: 5000 })
+      expect(await popped.getByTestId("generated-value").textContent()).toBe(
+        preview,
+      )
+      // Opening the separate window has dismissed the original toolbar popup.
+      popup = popped
+      popup.setDefaultTimeout(10_000)
+      await popup.setViewportSize({ width: POPUP_WIDTH, height: POPUP_HEIGHT })
+    }
     await back()
 
     await popup
@@ -620,6 +672,7 @@ describe("E2E 07 — UI layout in each language and theme", () => {
     text: Text,
     language: Language,
     vaultName: string,
+    narrow: boolean,
   ) {
     const settings = await extension.openExtensionPage("options.html#vaults")
     settings.setDefaultTimeout(10_000)
@@ -639,7 +692,7 @@ describe("E2E 07 — UI layout in each language and theme", () => {
       if (hash === "vaults")
         await settings.getByText(vaultName, { exact: true }).first().waitFor()
     }
-    for (const width of [1100, 700]) {
+    for (const width of narrow ? [400, 820] : [1100, 700]) {
       await settings.setViewportSize({ width, height: 900 })
       for (const hash of ["vaults", "fill", "sites", "keys"] as const) {
         await open(hash)

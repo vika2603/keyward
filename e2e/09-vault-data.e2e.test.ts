@@ -72,6 +72,76 @@ describe("E2E 09 — Vault Data Across Accounts, the Popup and the In-Page Menu"
     }
   }
 
+  it("exports and verifies a backup, then copies a folder between unlocked test vaults", async () => {
+    first.reset({
+      folders: [{ Id: "team", Name: first.encrypt("Team") ?? "" }],
+      ciphers: [
+        {
+          ...siteLogin(first, "portal", "Work Portal", "alex"),
+          FolderId: "team",
+        },
+      ],
+    })
+    second.reset({ ciphers: [] })
+    await seedTwoVaults(
+      extension,
+      { server: first, name: "Source" },
+      { server: second, name: "Destination" },
+    )
+    const settings = await extension.openExtensionPage("options.html#vaults")
+    settings.setDefaultTimeout(6000)
+    const dialog = settings.locator('[data-slot="dialog-content"]')
+    const password = "Local backup test"
+    await settings.getByRole("button", { name: "Export backup" }).click()
+    await dialog.getByLabel("Backup passphrase", { exact: true }).fill(password)
+    const confirm = dialog.getByLabel("Confirm passphrase", { exact: true })
+    await confirm.fill("wrong")
+    const exportButton = dialog.getByRole("button", { name: "Export backup" })
+    expect(await exportButton.isDisabled()).toBe(true)
+    await confirm.fill(password)
+    const download = settings.waitForEvent("download")
+    await exportButton.click()
+    const file = await download
+    await dialog.waitFor({ state: "hidden" })
+    await settings.getByRole("button", { name: "Verify backup" }).click()
+    await dialog.locator("input[type=file]").setInputFiles(await file.path())
+    const pass = dialog.getByLabel("Backup passphrase", { exact: true })
+    await pass.fill(password)
+    const verify = dialog.getByRole("button", { name: "Verify backup" })
+    await verify.click()
+    const success = dialog.getByText(/^Verified/)
+    await success.waitFor()
+    expect(await success.textContent()).toContain("Source")
+    await pass.fill("wrong passphrase")
+    expect.soft(await success.count()).toBe(0)
+    await verify.click()
+    await settings.getByText(/Verification failed/).waitFor()
+    await settings.keyboard.press("Escape")
+    await dialog.waitFor({ state: "hidden" })
+    await settings.getByRole("button", { name: "Migrate", exact: true }).click()
+    await dialog.getByRole("combobox", { name: "Folder" }).click()
+    await settings.getByRole("option", { name: "Team" }).click()
+    await dialog.getByRole("switch", { name: "Move" }).click()
+    const start = dialog.getByRole("button", { name: "Start migration" })
+    await start.click()
+    const warning = settings.getByRole("alertdialog")
+    await warning.waitFor()
+    await settings.keyboard.press("Escape")
+    await warning.waitFor({ state: "hidden" })
+    await dialog.getByRole("switch", { name: "Move" }).click()
+    await start.click()
+    await settings.getByText(/^Done:/).waitFor()
+    expect(first.state.ciphers).toHaveLength(1)
+    expect(second.state.ciphers).toHaveLength(1)
+    await extension.lockFromElsewhere()
+    await expect
+      .poll(() =>
+        settings.getByRole("button", { name: "Export backup" }).isDisabled(),
+      )
+      .toBe(true)
+    await settings.close()
+  })
+
   it("scopes folders, search, add and lock to the selected Bitwarden account", async () => {
     const studio = "studio@keyward.test"
     for (const [server, title] of [
@@ -175,6 +245,15 @@ describe("E2E 09 — Vault Data Across Accounts, the Popup and the In-Page Menu"
     await destination.getByText(studio).waitFor({ timeout: 4000 })
     await popup.getByRole("tab", { name: "Secure note" }).click()
     await destination.getByText(studio).waitFor({ timeout: 4000 })
+    await popup.locator("#note-name").fill("Team note")
+    await destination.click()
+    await popup.getByRole("option", { name: "Personal" }).click()
+    await popup.getByRole("tab", { name: "Login" }).click()
+    await popup.getByRole("tab", { name: "Secure note" }).click()
+    await destination.getByText("Personal").waitFor({ timeout: 4000 })
+    await expect
+      .poll(() => popup.locator("#note-name").inputValue())
+      .toBe("Team note")
     await button("Back").click()
     await work.waitFor()
     expect(await home.count()).toBe(0)

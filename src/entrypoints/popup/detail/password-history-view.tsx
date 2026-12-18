@@ -6,6 +6,7 @@ import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { t } from "@/lib/i18n"
 import type { LoginSummary, VaultInfo } from "@/lib/providers/types"
 import { BackHeader } from "../header"
+import { RetryLoad } from "../retry-load"
 import {
   CopyButton,
   copyText,
@@ -31,7 +32,11 @@ export function PasswordHistoryView({
     () => ({ vaultId: vault.id, loginId: login.id }),
     [vault.id, login.id],
   )
-  const { data: entries } = useBackgroundQuery("popup.passwordHistory", ids, {
+  const {
+    data: entries,
+    error,
+    reload,
+  } = useBackgroundQuery("popup.passwordHistory", ids, {
     onError: notifyError,
   })
   const [shownEntries, setShownEntries] = useState<ReadonlySet<number>>(
@@ -46,6 +51,7 @@ export function PasswordHistoryView({
         onBack={onBack}
       />
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4">
+        {!entries && !!error && <RetryLoad onRetry={reload} />}
         {entries?.length === 0 && (
           <p className="px-1 text-sm text-muted-foreground">
             {t("popup.passwordHistory.empty")}

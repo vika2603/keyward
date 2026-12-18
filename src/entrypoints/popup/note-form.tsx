@@ -55,6 +55,7 @@ type NoteFormTarget =
 function useNoteDraft(
   editing: EditedNote | null,
   vaultId: string | null,
+  initialVault: string | undefined,
   restoreDestination: (id: string) => boolean,
   onUnloaded: (error: unknown) => void,
 ) {
@@ -75,6 +76,11 @@ function useNoteDraft(
       void loadViewCache().then((cache) => {
         const draft = cache?.noteDrafts?.new
         if (!active || !draft) return
+        if (
+          initialVault &&
+          (cache.newNoteInitialVault ?? cache.newNoteVaultId) !== initialVault
+        )
+          return
         if (cache.newNoteVaultId && !restore(cache.newNoteVaultId)) return
         setForm(draft)
       })
@@ -95,13 +101,13 @@ function useNoteDraft(
     return () => {
       active = false
     }
-  }, [editedVaultId, editedNoteId, draftKey])
+  }, [editedVaultId, editedNoteId, draftKey, initialVault])
 
   const update = (change: Partial<EditableNote>, destination = vaultId) =>
     setForm((current) => {
       if (!current) return current
       const next = { ...current, ...change }
-      void saveNoteDraft(draftKey, next, destination)
+      void saveNoteDraft(draftKey, next, destination, initialVault)
       return next
     })
   return { form, update, draftKey }
@@ -166,6 +172,7 @@ export function NoteForm({
   const { form, update, draftKey } = useNoteDraft(
     editing,
     vaultId,
+    target.mode === "create" ? target.vaultId : undefined,
     (id) => {
       if (
         target.mode !== "create" ||
@@ -185,7 +192,7 @@ export function NoteForm({
   const [saveAttempt] = useState(() => crypto.randomUUID())
 
   const save = async () => {
-    if (!form) return
+    if (!form || !canSave) return
     await run(async () => {
       if (editing) {
         await callBackground("popup.editNote", {
@@ -226,7 +233,9 @@ export function NoteForm({
     Boolean(form?.organizationId) &&
     (form?.collectionIds?.length ?? 0) === 0
   const canSave =
-    form !== null && !needsCollection && (editing !== null || vaultId)
+    Boolean(form?.name.trim()) &&
+    !needsCollection &&
+    Boolean(editing || vaultId)
 
   return (
     <form

@@ -5,7 +5,7 @@ import { BusyButton } from "@/components/keyward/busy-button"
 import { vaultInfoOfAccount } from "@/components/keyward/configured-vaults"
 import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
 import { nestedFolderChoices } from "@/components/keyward/folder-tree"
-import { notify } from "@/components/keyward/notify"
+import { notify, notifyError } from "@/components/keyward/notify"
 import { SecretInput } from "@/components/keyward/secret-input"
 import { VaultSelect } from "@/components/keyward/vault-select"
 import { Button } from "@/components/ui/button"
@@ -37,7 +37,7 @@ import {
   type BackupVerificationSummary,
   verifyVaultBackup,
 } from "@/lib/vault-backup"
-import { Card, Option, Section } from "./parts"
+import { Card, Option, Section, useDialogOpening } from "./parts"
 
 function downloadTextFile(filename: string, content: string): void {
   const blob = new Blob([content], { type: "application/json;charset=utf-8" })
@@ -77,12 +77,11 @@ function ExportBackupDialog({
   const [confirmPassphrase, setConfirmPassphrase] = useState("")
   const { busy, run } = useAction()
 
-  useEffect(() => {
-    if (!open) return
+  useDialogOpening(open ? true : null, () => {
     setVaultId(vaults[0]?.id ?? null)
     setPassphrase("")
     setConfirmPassphrase("")
-  }, [open, vaults])
+  })
 
   const activeVaultId =
     vaults.find((vault) => vault.id === vaultId)?.id ?? vaults[0]?.id ?? null
@@ -209,6 +208,7 @@ function VerifyBackupDialog({
 }) {
   const inputId = useId()
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const fileRequest = useRef(0)
   const [rawFile, setRawFile] = useState<string | null>(null)
   const [fileName, setFileName] = useState("")
   const [passphrase, setPassphrase] = useState("")
@@ -217,7 +217,8 @@ function VerifyBackupDialog({
   const { busy, run } = useAction()
 
   useEffect(() => {
-    if (!open) return
+    if (open) return
+    fileRequest.current++
     setRawFile(null)
     setFileName("")
     setPassphrase("")
@@ -269,21 +270,35 @@ function VerifyBackupDialog({
               onChange={(event) => {
                 const file = event.target.files?.[0]
                 if (!file) return
+                event.currentTarget.value = ""
+                const request = ++fileRequest.current
+                setRawFile(null)
                 setFileName(file.name)
                 setVerified(null)
-                void file.text().then(setRawFile)
+                void file.text().then(
+                  (text) => {
+                    if (request === fileRequest.current) setRawFile(text)
+                  },
+                  (error) => {
+                    if (request === fileRequest.current) notifyError(error)
+                  },
+                )
               }}
             />
             <div className="flex items-center gap-2">
               <Button
                 type="button"
                 variant="outline"
+                disabled={busy}
                 onClick={() => fileInputRef.current?.click()}
               >
                 {t("options.vaults.backup.chooseFile")}
               </Button>
               {fileName && (
-                <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+                <span
+                  title={fileName}
+                  className="min-w-0 flex-1 truncate text-xs text-muted-foreground"
+                >
                   {fileName}
                 </span>
               )}
@@ -296,17 +311,28 @@ function VerifyBackupDialog({
             <SecretInput
               id={inputId}
               value={passphrase}
-              onChange={(event) => setPassphrase(event.target.value)}
+              onChange={(event) => {
+                setPassphrase(event.target.value)
+                setVerified(null)
+              }}
               readOnly={busy}
             />
           </Field>
           {verified && (
-            <p className="text-xs text-emerald-700 dark:text-emerald-400">
+            <p
+              role="status"
+              className="text-sm text-success [overflow-wrap:anywhere]"
+            >
               {verified}
             </p>
           )}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={busy}
+              onClick={onClose}
+            >
               {t("options.sites.dialog.cancel")}
             </Button>
             <BusyButton
@@ -345,15 +371,14 @@ function BatchMigrateDialog({
   const [askingToMigrate, setAskingToMigrate] = useState(false)
   const { busy, run } = useAction()
 
-  useEffect(() => {
-    if (!open) return
+  useDialogOpening(open ? true : null, () => {
     setSourceId(vaults[0]?.id ?? null)
     setTargetId(vaults[1]?.id ?? null)
     setFolderId("all")
     setIncludeSubfolders(true)
     setConflict("skip")
     setMove(false)
-  }, [open, vaults])
+  })
 
   const activeSourceId =
     vaults.find((vault) => vault.id === sourceId)?.id ?? vaults[0]?.id ?? null

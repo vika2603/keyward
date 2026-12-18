@@ -752,7 +752,7 @@ function ItemFilterHeader({
           items={filters.map((value) => ({ value, label: labelOf(value) }))}
         >
           <SelectTrigger
-            className="min-w-0 gap-2 border-transparent bg-transparent px-0 text-base font-semibold tracking-tight hover:text-brand-ink dark:bg-transparent dark:hover:bg-transparent"
+            className="min-w-0 gap-2 border-transparent bg-transparent px-0 text-base font-semibold tracking-tight hover:text-brand-ink max-[370px]:gap-1 max-[370px]:text-sm dark:bg-transparent dark:hover:bg-transparent"
             title={labelOf(filter)}
             aria-label={t("popup.main.itemFilter")}
           >
@@ -801,7 +801,7 @@ function ItemFilterHeader({
             title={onSite ? t("popup.main.allItems") : labelOf("site")}
             onClick={() => onChoose(onSite ? "all" : "site")}
           >
-            {!onSite && <ArrowLeftIcon />}
+            {!onSite && <ArrowLeftIcon className="max-[370px]:hidden" />}
             {t(onSite ? "popup.main.allItems" : "popup.main.thisSite")}
             {onSite && <ArrowRightIcon />}
           </Button>

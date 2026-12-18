@@ -85,7 +85,9 @@ function ListRow({
           <span className="text-muted-foreground">{description}</span>
         </span>
         {detail && (
-          <span className="max-w-full text-muted-foreground">{detail}</span>
+          <span className="max-w-full text-muted-foreground sm:max-w-[42%] sm:text-right">
+            {detail}
+          </span>
         )}
       </button>
       <DropdownMenu modal={false}>
@@ -94,6 +96,7 @@ function ListRow({
             <Button
               variant="ghost"
               size="icon-sm"
+              title={t("options.sites.actions", { name })}
               aria-label={t("options.sites.actions", { name })}
             />
           }

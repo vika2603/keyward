@@ -22,6 +22,10 @@ import { NoteView } from "./detail/note-view"
 import { PasswordHistoryView } from "./detail/password-history-view"
 import { EditView } from "./edit-view"
 import { GeneratorView } from "./generator/generator-view"
+import {
+  type GeneratorPreview,
+  PreviewContext,
+} from "./generator/use-password-profile"
 import { BackActionContext, BackHeader, openConnectPage } from "./header"
 import { HistoryView } from "./history-view"
 import { HttpAuthView } from "./http-auth-view"
@@ -76,8 +80,9 @@ function parentViewOf(view: View): View | null {
     case "httpAuth":
     case "passkey":
       return null
-    case "add":
     case "detail":
+      return { name: view.fromCheckup ? "security" : "main" }
+    case "add":
     case "note":
     case "generator":
     case "codeSetup":
@@ -196,14 +201,11 @@ function CurrentView({
           trashed={view.trashed}
           archived={view.archived}
           onBack={back}
-          onEdit={() =>
-            onNavigate({ name: "edit", vault: view.vault, login: view.login })
-          }
+          onEdit={() => onNavigate({ ...view, name: "edit" })}
           onTransfer={() =>
             onNavigate({
+              ...view,
               name: "transfer",
-              vault: view.vault,
-              login: view.login,
             })
           }
           onPasswordHistory={() =>
@@ -211,9 +213,8 @@ function CurrentView({
           }
           onEditCredentials={() =>
             onNavigate({
+              ...view,
               name: "editCredentials",
-              vault: view.vault,
-              login: view.login,
             })
           }
           onOpenPasswords={openPasswords}
@@ -265,9 +266,7 @@ function CurrentView({
         <CredentialsEditView
           vault={view.vault}
           login={view.login}
-          onDone={(login) =>
-            onNavigate({ name: "detail", vault: view.vault, login })
-          }
+          onDone={(login) => onNavigate({ ...view, name: "detail", login })}
           onCancel={back}
           onOpenPasswords={openPasswords}
         />
@@ -303,7 +302,7 @@ function CurrentView({
         <SecurityView
           onBack={back}
           onOpenLogin={(vault, login) =>
-            onNavigate({ name: "detail", vault, login })
+            onNavigate({ name: "detail", vault, login, fromCheckup: true })
           }
         />
       )
@@ -372,6 +371,10 @@ export function App() {
   const [query, setQuery] = useState("")
   /** Where the main list was left, kept the same way. */
   const listPlace = useRef(newListPlace())
+  const preview = useRef<GeneratorPreview | null>(null)
+  useEffect(() => {
+    if (view?.name === "main") preview.current = null
+  }, [view])
   /** The open view's Back action, which Escape runs; null in a view without a Back button. */
   const backAction = useRef<(() => void) | null>(null)
 
@@ -385,6 +388,13 @@ export function App() {
       const state = cached ?? start
       if ("place" in state) {
         listPlace.current = deserializeListPlace(state.place)
+        if ("preview" in state) {
+          preview.current = state.preview ?? null
+          if (state.foldedFolders)
+            listPlace.current.foldedFolders = new Set(state.foldedFolders)
+          listPlace.current.openedItem = state.openedItem ?? null
+          listPlace.current.openedBranch = state.openedBranch
+        }
         setQuery(state.query)
       }
       setView(state.view)
@@ -480,7 +490,12 @@ export function App() {
           isPoppedOut || !view || STAYS_IN_POPUP.has(view.name)
             ? null
             : () =>
-                void popOut(view, query, listPlace.current).catch(notifyError)
+                void popOut(
+                  view,
+                  query,
+                  listPlace.current,
+                  preview.current,
+                ).catch(notifyError)
         }
       >
         {/* A fixed size in the toolbar popup, and the window's viewport once popped out; every view
@@ -496,17 +511,19 @@ export function App() {
           }
         >
           {view && (
-            <BackActionContext value={backAction}>
-              <CurrentView
-                view={view}
-                onNavigate={setView}
-                density={density}
-                query={query}
-                onQuery={setQuery}
-                onOpenPasswords={openPasswords}
-                listPlace={listPlace.current}
-              />
-            </BackActionContext>
+            <PreviewContext value={preview}>
+              <BackActionContext value={backAction}>
+                <CurrentView
+                  view={view}
+                  onNavigate={setView}
+                  density={density}
+                  query={query}
+                  onQuery={setQuery}
+                  onOpenPasswords={openPasswords}
+                  listPlace={listPlace.current}
+                />
+              </BackActionContext>
+            </PreviewContext>
           )}
         </div>
         <Announcer />

@@ -23,6 +23,8 @@ import type { LoginSummary, VaultInfo } from "@/lib/providers/types"
 import { cn } from "@/lib/utils"
 import { BackHeader } from "./header"
 import { closeIfPopup } from "./pop-out"
+import { RetryLoad } from "./retry-load"
+import { useDraftLock } from "./use-draft-lock"
 
 function FindingRow({
   finding,
@@ -371,6 +373,9 @@ export function SecurityView({
     reload,
   } = useBackgroundQuery("popup.securityAudit", null, { onError: notifyError })
 
+  // The report can combine logins from several accounts. Drop it on any vault lock.
+  useDraftLock(null, onBack)
+
   const conflictCount = report?.conflicts?.length ?? 0
   const totalIssues = report
     ? report.weak.length +
@@ -387,6 +392,7 @@ export function SecurityView({
         onBack={onBack}
       />
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4">
+        {!report && !!error && <RetryLoad onRetry={reload} />}
         {!report && !error && (
           <div role="status" className="flex flex-col gap-2">
             <span className="sr-only">{t("common.loading")}</span>

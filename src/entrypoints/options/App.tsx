@@ -52,7 +52,10 @@ export function App() {
   const [hash, setHash] = useState(currentHash)
 
   useEffect(() => {
-    const update = () => setHash(currentHash())
+    const update = () => {
+      setHash(currentHash())
+      window.scrollTo(0, 0)
+    }
     addEventListener("hashchange", update)
     return () => removeEventListener("hashchange", update)
   }, [])

@@ -108,6 +108,26 @@ afterEach(() => {
 })
 
 describe("popup main view", () => {
+  it("offers a retry after a failed search without clearing the query", async () => {
+    const personal = vault("bw", "Personal", "ready", "Router")
+    answerWith([personal])
+    const answer = background.answer
+    let failed = false
+    background.answer = (type, payload) => {
+      if (type !== "popup.search") return answer(type, payload)
+      if (failed) return [personal]
+      failed = true
+      throw new Error("Search unavailable")
+    }
+    render(<Popup place={newListPlace()} />)
+    await screen.findByRole("button", { name: "Generator" })
+    const search = screen.getByRole("searchbox")
+    fireEvent.change(search, { target: { value: "Router" } })
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }))
+    expect(await screen.findByText("Router")).toBeTruthy()
+    expect(screen.getByDisplayValue("Router")).toBe(search)
+  })
+
   it("labels the combined tab by scope without switching providers", async () => {
     answerWith([
       { ...vault("apple", "Passwords", "ready", "First"), kind: "apple" },

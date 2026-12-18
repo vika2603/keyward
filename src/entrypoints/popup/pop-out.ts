@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react"
+import type { GeneratorPreview } from "./generator/use-password-profile"
 import type { ListPlace } from "./main/list-place"
 import { type SerializedListPlace, serializeListPlace } from "./view-cache"
 import type { View } from "./views"
@@ -8,6 +9,10 @@ interface WindowState {
   view: View
   query: string
   place: SerializedListPlace
+  preview?: GeneratorPreview | null
+  foldedFolders?: string[]
+  openedItem?: string | null
+  openedBranch?: string
 }
 const POPPED_VIEW_KEY = "popup.poppedView:"
 
@@ -42,6 +47,7 @@ export async function popOut(
   view: View,
   query: string,
   place: ListPlace,
+  preview: GeneratorPreview | null,
 ): Promise<void> {
   // Only an opaque handoff key goes in the URL. Two concurrent windows cannot take one another's state.
   const token = crypto.randomUUID()
@@ -50,6 +56,10 @@ export async function popOut(
     view: withoutItems(view),
     query,
     place: serializeListPlace(place),
+    preview,
+    foldedFolders: place.foldedFolders && [...place.foldedFolders],
+    openedItem: place.openedItem,
+    openedBranch: place.openedBranch,
   }
   await browser.storage.session.set({ [key]: state })
   try {

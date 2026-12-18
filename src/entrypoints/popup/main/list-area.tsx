@@ -16,6 +16,7 @@ import { t } from "@/lib/i18n"
 import type { Settings } from "@/lib/settings"
 import { ConnectCard, LockedVaultCard } from "../connect-card"
 import { openConnectPage, openOptions } from "../header"
+import { RetryLoad } from "../retry-load"
 import { storedItemView, type View } from "../views"
 import { ItemBrowser, type ItemFilter } from "./all-items"
 import type { FolderView } from "./folder-view"
@@ -186,7 +187,9 @@ export function ListArea({
   )
   useListedResults(lists)
   if (!lists.listReady)
-    return lists.failed ? null : (
+    return lists.failed ? (
+      <RetryLoad onRetry={lists.load} />
+    ) : (
       <LoginListSkeleton compact={density === "compact"} />
     )
 

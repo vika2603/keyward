@@ -159,7 +159,15 @@ function FilterTrigger({
       data-filtered={active ? "" : undefined}
     >
       {Icon && <Icon className="size-4 shrink-0" />}
-      <span className="truncate">{label}</span>
+      <span
+        className={
+          !active && Icon === FolderIcon
+            ? "truncate max-[370px]:sr-only"
+            : "truncate"
+        }
+      >
+        {label}
+      </span>
       <ChevronDownIcon className="size-3.5 shrink-0" />
     </DropdownMenuTrigger>
   )

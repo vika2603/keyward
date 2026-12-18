@@ -1,5 +1,14 @@
 # Keyward changelog
 
+## 1.9.3 · Unreleased
+
+- Keep unsaved password options when visiting history or opening a separate window on the same site. Revealed history entries wrap so the entire value is readable.
+- Return to Security checkup after inspecting a finding. Locking a vault dismisses the report and updates backup and migration controls in Settings.
+- Keep a typed website when switching between login and note drafts. Reject blank note names and offer a retry if a search or history request fails.
+- Choose the collection when an organization has several. Changing the destination account resets its folder and organization choices.
+- Clear an old backup verification result as soon as the file or passphrase changes.
+- Keep folded folders when opening a separate window, follow the active site on return, and fit the toolbar on one line in narrower windows.
+
 ## 1.9.2 · Unreleased
 
 - Login and secure note details show the full Bitwarden folder path and any organization and collections. The account name wraps when it needs more room.

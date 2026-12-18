@@ -142,6 +142,27 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     if (!popup.isClosed()) await popup.close()
   })
 
+  it("keeps the website on switching add tabs and rejects blank names", async () => {
+    await seedBaseVault()
+    const popup = await extension.openExtensionPage("popup.html")
+    popup.setDefaultTimeout(5000)
+    await popup.getByRole("button", { name: "Add item" }).click()
+    const site = popup.locator("#add-site")
+    await site.fill("id.example.test")
+    await popup.getByRole("tab", { name: "Secure note" }).click()
+    const save = popup.getByRole("button", { name: "Save", exact: true })
+    await popup.locator("#note-name").fill("  ")
+    expect.soft(await save.isDisabled()).toBe(true)
+    await popup.locator("#note-name").fill("Operations")
+    await popup.getByRole("tab", { name: "Login" }).click()
+    await expect.poll(() => site.inputValue()).toBe("id.example.test")
+    await popup.getByRole("tab", { name: "Secure note" }).click()
+    await expect
+      .poll(() => popup.locator("#note-name").inputValue())
+      .toBe("Operations")
+    await popup.close()
+  })
+
   it("shows the account, full folder, organization and every collection without clipping", async () => {
     const { privateKey, organization, encrypt } = mockOrganization(
       bitwarden.userKey,
@@ -199,6 +220,22 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     if (process.env.KEYWARD_UI_SHOTS_DIR)
       await popup.screenshot({
         path: `${process.env.KEYWARD_UI_SHOTS_DIR}/detail-organization.png`,
+        animations: "disabled",
+      })
+    await popup.keyboard.press("Escape")
+    await popup.getByRole("button", { name: "Add item" }).click()
+    await popup.locator("#add-site").fill("portal.example.test")
+    await popup.locator("#add-username").fill("alex")
+    await popup.getByRole("combobox", { name: "Owner" }).click()
+    await popup.getByRole("option", { name: "Acme Studio" }).click()
+    const save = popup.getByRole("button", { name: "Save", exact: true })
+    expect(await save.isDisabled()).toBe(true)
+    await popup.getByText("Operations/Recovery", { exact: true }).click()
+    expect(await save.isEnabled()).toBe(true)
+    expect(await popup.evaluate(documentLayoutFaults)).toEqual([])
+    if (process.env.KEYWARD_UI_SHOTS_DIR)
+      await popup.screenshot({
+        path: `${process.env.KEYWARD_UI_SHOTS_DIR}/add-collection.png`,
         animations: "disabled",
       })
     await popup.close()

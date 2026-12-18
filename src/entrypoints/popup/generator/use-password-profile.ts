@@ -1,4 +1,11 @@
-import { useEffect, useState } from "react"
+import {
+  createContext,
+  type RefObject,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useState,
+} from "react"
 import { callBackground } from "@/background/api"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { useAction } from "@/hooks/use-action"
@@ -17,6 +24,15 @@ import {
 import { updateSettings } from "@/lib/settings"
 import { siteEntryKind, withSiteEntries } from "@/lib/site-rules"
 import { isPoppedOut } from "../pop-out"
+
+/** Only the options, never a generated secret. Keep a preview across history and window changes. */
+export interface GeneratorPreview {
+  host: string
+  base: GeneratorOptions
+  draft: GeneratorOptions
+}
+export const PreviewContext =
+  createContext<RefObject<GeneratorPreview | null> | null>(null)
 
 type ProfileState = { saved: PasswordProfile; draft?: GeneratorOptions }
 
@@ -42,6 +58,15 @@ async function activeProfile() {
 export function usePasswordProfile() {
   const [state, setState] = useState<ProfileState | null>(null)
   const { busy, run } = useAction()
+  const preview = useContext(PreviewContext)
+  useLayoutEffect(() => {
+    if (!preview || !state) return
+    const { saved, draft } = state
+    preview.current =
+      saved.host && draft
+        ? { host: saved.host, base: saved.options, draft }
+        : null
+  }, [preview, state])
 
   useEffect(() => {
     let generation = 0
@@ -49,7 +74,15 @@ export function usePasswordProfile() {
       const request = ++generation
       void activeProfile().then((profile) => {
         if (generation !== request) return
+        const pending = preview?.current
         setState((previous) => {
+          if (
+            !previous &&
+            pending &&
+            pending.host === profile.host &&
+            samePasswordOptions(pending.base, profile.options)
+          )
+            return { saved: profile, draft: pending.draft }
           if (
             previous?.saved.host === profile.host &&
             samePasswordOptions(previous.saved.options, profile.options)
@@ -66,7 +99,7 @@ export function usePasswordProfile() {
       generation++
       window.removeEventListener("focus", refresh)
     }
-  }, [])
+  }, [preview])
 
   if (!state) return null
   const { saved, draft } = state

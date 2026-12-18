@@ -1,6 +1,6 @@
 import { CheckIcon, PencilIcon, PlusIcon, RefreshCwIcon } from "lucide-react"
-import { useCallback, useEffect, useState } from "react"
-import { callBackground } from "@/background/api"
+import { useEffect, useState } from "react"
+import { callBackground, VAULTS_CHANGED_KEY } from "@/background/api"
 import { announce } from "@/components/keyward/announcer"
 import { BrandIcon, providerName } from "@/components/keyward/brand-icon"
 import { configuredVaults } from "@/components/keyward/configured-vaults"
@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
+import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { useSettings } from "@/hooks/use-settings"
 import {
   COPIED_FEEDBACK_MS,
@@ -137,7 +138,12 @@ function PasswordsCard({
 
 export function VaultsPage() {
   const [settings, update] = useSettings()
-  const [accounts, setAccounts] = useState<AccountSummary[]>([])
+  const { data, reload: load } = useBackgroundQuery(
+    "bitwarden.accounts",
+    null,
+    { onError: notifyError },
+  )
+  const accounts = data ?? []
   const [renaming, setRenaming] = useState<AccountSummary | null>(null)
   /** The account whose sign-out waits for confirmation. */
   const [signingOut, setSigningOut] = useState<AccountSummary | null>(null)
@@ -145,10 +151,13 @@ export function VaultsPage() {
   const [syncing, setSyncing] = useState<string | null>(null)
   const [syncedId, showSynced] = useTransientValue<string>(COPIED_FEEDBACK_MS)
 
-  const load = useCallback(() => {
-    callBackground("bitwarden.accounts", null).then(setAccounts, notifyError)
-  }, [])
-  useEffect(load, [load])
+  useEffect(() => {
+    const refresh = (changes: Record<string, unknown>, area: string) => {
+      if (area === "local" && VAULTS_CHANGED_KEY in changes) load()
+    }
+    browser.storage.onChanged.addListener(refresh)
+    return () => browser.storage.onChanged.removeListener(refresh)
+  }, [load])
 
   const passwordsSupported = usePasswordsSupported()
   const passwords = usePasswordsAvailability()
@@ -325,7 +334,15 @@ export function VaultsPage() {
           </Card>
         </Section>
       )}
-      <VaultToolsSection accounts={accounts} />
+      {/* Never silently switch the destination of an open export or migration after a lock. */}
+      <VaultToolsSection
+        key={JSON.stringify(
+          accounts
+            .filter((account) => account.unlocked)
+            .map((account) => account.id),
+        )}
+        accounts={accounts}
+      />
       <RenameDialog
         account={renaming}
         onClose={() => setRenaming(null)}

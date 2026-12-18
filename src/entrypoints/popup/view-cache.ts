@@ -35,6 +35,8 @@ export interface SerializedListPlace {
 }
 
 export interface AddLoginDraft {
+  /** Scope the form was opened in, independent of a manually chosen save destination. */
+  initialVault?: string
   site: string
   username: string
   password: string
@@ -57,6 +59,7 @@ export interface PopupViewCache {
   editDrafts?: Record<string, EditableLogin>
   noteDrafts?: Record<string, EditableNote>
   newNoteVaultId?: string | null
+  newNoteInitialVault?: string
 }
 
 /** Names the draft of an existing login or note being edited. */
@@ -193,11 +196,15 @@ export function saveNoteDraft(
   key: string,
   draft: EditableNote | null,
   vaultId?: string | null,
+  initialVault?: string,
 ): Promise<void> {
   return changeCache(
     (cache) => {
       cache.noteDrafts = setDraft(cache.noteDrafts, key, draft)
-      if (key === "new") cache.newNoteVaultId = vaultId
+      if (key === "new") {
+        cache.newNoteVaultId = vaultId
+        cache.newNoteInitialVault = initialVault
+      }
     },
     draft ? { name: "main" } : null,
   )

@@ -1,4 +1,4 @@
-import { CheckIcon, CopyIcon, EyeIcon, Trash2Icon } from "lucide-react"
+import { CheckIcon, CopyIcon, Trash2Icon } from "lucide-react"
 import { useCallback, useMemo, useRef, useState } from "react"
 import { callBackground, historyEntryOf } from "@/background/api"
 import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
@@ -8,14 +8,14 @@ import { rowDetailClass } from "@/components/keyward/login-label"
 import { notifyError } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
-import { Toggle } from "@/components/ui/toggle"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { useCopiedFeedback } from "@/hooks/use-copied-feedback"
 import type { GeneratorKind } from "@/lib/generator"
 import { type MessageKey, t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
-import { SECRET_MASK } from "./detail/detail-parts"
+import { RevealButton, SECRET_MASK } from "./detail/detail-parts"
 import { BackHeader } from "./header"
+import { RetryLoad } from "./retry-load"
 
 const COPY_LABELS: Record<GeneratorKind, MessageKey> = {
   password: "popup.history.copyPassword",
@@ -35,11 +35,12 @@ function whenText(at: number): string {
 }
 
 export function HistoryView({ onBack }: { onBack: () => void }) {
-  const { data: received, update: updateEntries } = useBackgroundQuery(
-    "history.list",
-    null,
-    { onError: notifyError },
-  )
+  const {
+    data: received,
+    update: updateEntries,
+    error: loadError,
+    reload,
+  } = useBackgroundQuery("history.list", null, { onError: notifyError })
   // A background from before the kinds still sends entries in its own form until it reloads.
   const entries = useMemo(() => received?.map(historyEntryOf), [received])
   const [shown, setShown] = useState(false)
@@ -73,6 +74,7 @@ export function HistoryView({ onBack }: { onBack: () => void }) {
     try {
       await callBackground("history.clear", null)
       updateEntries(() => [])
+      setShown(false)
       // With nothing left, the clear button turns disabled and would drop the focus.
       document.querySelector<HTMLElement>("h1")?.focus()
     } catch (error) {
@@ -84,16 +86,13 @@ export function HistoryView({ onBack }: { onBack: () => void }) {
     <div className="flex min-h-0 flex-1 flex-col">
       <BackHeader focusTitle title={t("popup.history.title")} onBack={onBack}>
         <div className="flex gap-0.5">
-          <Toggle
-            size="sm"
-            className="w-7 px-0 text-muted-foreground hover:text-foreground"
-            aria-label={t("popup.history.show")}
-            title={t("popup.history.show")}
-            pressed={shown}
-            onPressedChange={setShown}
-          >
-            <EyeIcon />
-          </Toggle>
+          <RevealButton
+            shown={shown}
+            showLabel={t("popup.history.show")}
+            hideLabel={t("popup.history.hide")}
+            disabled={!entries?.some((entry) => entry.kind !== "username")}
+            onClick={() => setShown(!shown)}
+          />
           <Button
             variant="ghost"
             size="icon-sm"
@@ -116,6 +115,7 @@ export function HistoryView({ onBack }: { onBack: () => void }) {
         onConfirm={() => void clear()}
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
+        {!entries && !!loadError && <RetryLoad onRetry={reload} />}
         {entries && !entries.length && (
           <p className="flex h-full items-center justify-center px-3 pb-12 text-center text-sm text-muted-foreground">
             {t("popup.history.empty")}
@@ -134,7 +134,7 @@ export function HistoryView({ onBack }: { onBack: () => void }) {
                 <div className="flex min-w-0 flex-1 flex-col">
                   <span
                     data-entry={visible ? entry.id : undefined}
-                    className="truncate font-mono text-sm font-medium select-all"
+                    className="font-mono text-sm font-medium select-all [overflow-wrap:anywhere]"
                   >
                     {visible ? entry.value : SECRET_MASK}
                   </span>
@@ -143,7 +143,9 @@ export function HistoryView({ onBack }: { onBack: () => void }) {
                     className={cn("flex min-w-0 gap-1 text-xs", rowDetailClass)}
                   >
                     {entry.host && (
-                      <span className="truncate">{entry.host}</span>
+                      <span className="truncate" title={entry.host}>
+                        {entry.host}
+                      </span>
                     )}
                     <span className="shrink-0">
                       {entry.host

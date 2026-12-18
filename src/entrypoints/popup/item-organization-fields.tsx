@@ -102,18 +102,14 @@ export function OwnerAndCollectionsField({
           value={organizationId ?? PERSONAL_OWNER}
           onValueChange={(next) => {
             const nextOrganization = next === PERSONAL_OWNER ? null : next
-            const defaultCollections = nextOrganization
-              ? groups.collections
-                  .filter(
-                    (collection) =>
-                      collection.organizationId === nextOrganization,
-                  )
-                  .slice(0, 1)
-                  .map((collection) => collection.id)
-              : []
+            const choices = groups.collections.filter(
+              (collection) => collection.organizationId === nextOrganization,
+            )
+            // A shared item should never go to an arbitrary first collection.
+            const only = choices.length === 1 ? choices[0] : undefined
             onChange({
               organizationId: nextOrganization,
-              collectionIds: defaultCollections,
+              collectionIds: only ? [only.id] : [],
             })
           }}
           items={ownerChoices}
@@ -134,13 +130,13 @@ export function OwnerAndCollectionsField({
       </FormField>
       {organizationId && (
         <FormField label={t("popup.add.collections")}>
-          <div className="flex flex-col gap-1.5 rounded-lg border border-input bg-background/50 p-2">
+          <div className="flex flex-col gap-1">
             {orgCollections.map((collection) => {
               const checked = collectionIds.includes(collection.id)
               return (
                 <label
                   key={collection.id}
-                  className="flex cursor-pointer items-center gap-2 text-xs"
+                  className="flex min-h-7 cursor-pointer items-center gap-2 text-sm"
                 >
                   <Checkbox
                     checked={checked}
@@ -148,7 +144,9 @@ export function OwnerAndCollectionsField({
                       toggleCollection(collection.id, value === true)
                     }
                   />
-                  <span className="truncate">{collection.name}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">
+                    {collection.name}
+                  </span>
                 </label>
               )
             })}
@@ -174,9 +172,9 @@ export function RepromptSwitchField({
 }) {
   const id = useId()
   return (
-    <div className="flex items-start justify-between gap-3 rounded-lg border border-border/70 px-3 py-2.5">
+    <div className="flex items-start justify-between gap-3 border-t pt-3">
       <div className="flex min-w-0 flex-col gap-0.5">
-        <label htmlFor={id} className="text-xs font-medium">
+        <label htmlFor={id} className="text-sm font-medium">
           {t("popup.edit.reprompt")}
         </label>
         <p className="text-xs text-muted-foreground">

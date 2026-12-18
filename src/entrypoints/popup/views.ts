@@ -19,29 +19,24 @@ export interface ArchiveInfo {
   archivedAt?: number
 }
 
-/** The popup's views, with what each one shows. */
+/** Remember when a login was opened from the security report. */
+type LoginRoute = {
+  vault: VaultInfo
+  login: LoginSummary
+  fromCheckup?: boolean
+}
+
 export type View =
   | PopupView
   | { name: "add"; vaultId?: string }
   | { name: "history" }
   | { name: "security" }
-  | {
-      name: "detail"
-      vault: VaultInfo
-      login: LoginSummary
+  | (LoginRoute & {
+      name: "detail" | "passwordHistory"
       trashed?: TrashInfo
       archived?: ArchiveInfo
-    }
-  | { name: "edit"; vault: VaultInfo; login: LoginSummary }
-  | { name: "editCredentials"; vault: VaultInfo; login: LoginSummary }
-  | { name: "transfer"; vault: VaultInfo; login: LoginSummary }
-  | {
-      name: "passwordHistory"
-      vault: VaultInfo
-      login: LoginSummary
-      trashed?: TrashInfo
-      archived?: ArchiveInfo
-    }
+    })
+  | (LoginRoute & { name: "edit" | "editCredentials" | "transfer" })
   | {
       name: "note"
       vault: VaultInfo

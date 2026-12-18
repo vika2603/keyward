@@ -89,6 +89,13 @@ describe("E2E 05 — Generator, Strength Meter, History, Forwarded Aliases & Sec
     await popup
       .getByRole("heading", { name: "Generator history" })
       .waitFor({ state: "visible", timeout: 5000 })
+    await popup.getByRole("button", { name: "Show passwords" }).click()
+    await popup.getByText(opened, { exact: true }).first().waitFor()
+    await popup.getByRole("button", { name: "Hide passwords" }).click()
+    await popup
+      .getByText(opened, { exact: true })
+      .first()
+      .waitFor({ state: "hidden" })
     await popup.getByRole("button", { name: "Clear history" }).click()
     await popup
       .getByRole("alertdialog", { name: "Clear the generator history?" })
@@ -97,6 +104,9 @@ describe("E2E 05 — Generator, Strength Meter, History, Forwarded Aliases & Sec
     await popup
       .getByText("No history")
       .waitFor({ state: "visible", timeout: 5000 })
+    expect(
+      await popup.getByRole("button", { name: "Show passwords" }).isDisabled(),
+    ).toBe(true)
     await popup.close()
   })
 
@@ -281,6 +291,19 @@ describe("E2E 05 — Generator, Strength Meter, History, Forwarded Aliases & Sec
       .waitFor({ state: "visible", timeout: 5000 })
     // Reprompt-protected items stay excluded from automated audit.
     expect(await popup.getByText("Reprompt Protected").count()).toBe(0)
+
+    await popup.getByText("Legacy Router").first().click()
+    await popup.getByRole("heading", { name: "Login details" }).waitFor()
+    await popup.keyboard.press("Escape")
+    await expect
+      .poll(() => popup.locator("h1").textContent())
+      .toBe("Security checkup")
+    await popup.getByText("Legacy Router").first().waitFor()
+    await extension.lockFromElsewhere()
+    await expect.poll(() => popup.getByText("Legacy Router").count()).toBe(0)
+    await popup
+      .getByText("Unlock Bitwarden", { exact: true })
+      .waitFor({ timeout: 5000 })
     await popup.close()
   })
 })

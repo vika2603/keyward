@@ -53,6 +53,37 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
     }
   })
 
+  it("round-trips settings and checks positive and negative domain matches", async () => {
+    await extension.clearStorage({ theme: "light" })
+    const settings = await extension.openExtensionPage("options.html#keys")
+    settings.setDefaultTimeout(5000)
+    const download = settings.waitForEvent("download")
+    await settings.getByRole("button", { name: "Export", exact: true }).click()
+    const file = await download
+    const input = settings.locator("input[type=file]")
+    await input.setInputFiles(await file.path())
+    const dialog = settings.getByRole("alertdialog")
+    await dialog.getByRole("button", { name: "Cancel" }).click()
+    await dialog.waitFor({ state: "hidden" })
+    await input.setInputFiles(await file.path())
+    await dialog
+      .getByRole("button", { name: "Import", exact: true })
+      .press("Enter")
+    await settings.getByText("Imported.", { exact: true }).waitFor()
+    await settings.goto(extension.extensionUrl("options.html#sites"))
+    await settings.getByRole("tab", { name: "Domain matching" }).click()
+    await settings.locator('[name="saved"]').fill("https://example.com")
+    const page = settings.locator('[name="page"]')
+    await page.fill("https://login.example.com")
+    await page.press("Enter")
+    await settings.getByText(/^Match ·/).waitFor()
+    await page.fill("https://example.org")
+    expect(await settings.getByText(/^Match ·/).count()).toBe(0)
+    await page.press("Enter")
+    await settings.getByText(/^No match ·/).waitFor()
+    await settings.close()
+  })
+
   it("retains both rapid save preferences after switching sections and reloading", async () => {
     await extension.clearStorage()
     const options = await extension.openExtensionPage("options.html#fill")

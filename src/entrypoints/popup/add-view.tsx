@@ -152,6 +152,7 @@ const EMPTY_DETAILS: Omit<NewLoginDetails, "folderId"> = {
 interface Destination {
   vaultId: string | null
   folderId: string | null
+  details: Omit<NewLoginDetails, "folderId">
 }
 
 function loginRequirements(
@@ -191,6 +192,7 @@ function AddLoginForm({
   vaultId?: string
 }) {
   const [site, setSite] = useState("")
+  const [siteEdited, setSiteEdited] = useState(false)
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [revealed, setRevealed] = useState(false)
@@ -199,6 +201,7 @@ function AddLoginForm({
   const [destination, setDestination] = useState<Destination>({
     vaultId: initialVault ?? null,
     folderId: null,
+    details: EMPTY_DETAILS,
   })
   const target = destination.vaultId
   useDraftLock(target, onDone)
@@ -210,13 +213,18 @@ function AddLoginForm({
     (choose: (current: string | null) => string | null) =>
       setDestination((current) => {
         const vaultId = choose(current.vaultId)
-        return vaultId === current.vaultId
-          ? current
-          : { vaultId, folderId: null }
+        if (vaultId === current.vaultId) return current
+        // Folder and organization IDs only have meaning in the previous account.
+        const {
+          organizationId: _owner,
+          collectionIds: _collections,
+          ...details
+        } = current.details
+        return { vaultId, folderId: null, details }
       }),
     [],
   )
-  const [details, setDetails] = useState(EMPTY_DETAILS)
+  const { details } = destination
   const [draftLoaded, setDraftLoaded] = useState(false)
   const siteRef = useRef<HTMLInputElement>(null)
   const usernameRef = useRef<HTMLInputElement>(null)
@@ -229,21 +237,30 @@ function AddLoginForm({
 
   useEffect(() => {
     void loadAddDraft().then((draft) => {
-      if (draft) {
+      if (
+        draft &&
+        (!initialVault ||
+          (draft.initialVault ?? draft.vaultId) === initialVault)
+      ) {
+        setSiteEdited(true)
         setSite(draft.site)
         setUsername(draft.username)
         setPassword(draft.password)
-        setDestination({ vaultId: draft.vaultId, folderId: draft.folderId })
-        setDetails(draft.details)
+        setDestination({
+          vaultId: draft.vaultId,
+          folderId: draft.folderId,
+          details: draft.details,
+        })
         if (draft.attempt) setSaveAttempt(draft.attempt)
       }
       setDraftLoaded(true)
     })
-  }, [])
+  }, [initialVault])
 
   useEffect(() => {
     if (!draftLoaded) return
     const hasContent =
+      (siteEdited && Boolean(site.trim())) ||
       Boolean(username) ||
       Boolean(password) ||
       Boolean(details.name) ||
@@ -253,6 +270,7 @@ function AddLoginForm({
     void saveAddDraft(
       hasContent
         ? {
+            initialVault,
             site,
             username,
             password,
@@ -263,7 +281,17 @@ function AddLoginForm({
           }
         : null,
     )
-  }, [draftLoaded, site, username, password, destination, details, saveAttempt])
+  }, [
+    draftLoaded,
+    initialVault,
+    siteEdited,
+    site,
+    username,
+    password,
+    destination,
+    details,
+    saveAttempt,
+  ])
 
   useEffect(() => {
     const focusInitial = (prefilledSite: boolean) => {
@@ -329,7 +357,7 @@ function AddLoginForm({
   }
 
   const save = async () => {
-    if (!target) return
+    if (!target || !canSave) return
     await run(async () => {
       await callBackground("popup.saveLogin", {
         vaultId: target,
@@ -360,6 +388,13 @@ function AddLoginForm({
     missingPassword,
     passwordRequired,
   } = loginRequirements(targetVault, site, username, password)
+  const needsCollection =
+    keepsDetails &&
+    Boolean(details.organizationId) &&
+    !details.collectionIds?.length
+  const canSave = Boolean(
+    target && site.trim() && hasCredential && !needsCollection,
+  )
   // The Passwords app's own form also takes a title and notes, which Keyward cannot save there.
   const openNewPasswordSheet = () =>
     requestOrNotify(() =>
@@ -379,7 +414,10 @@ function AddLoginForm({
             id="add-site"
             ref={siteRef}
             value={site}
-            onChange={(event) => setSite(event.target.value)}
+            onChange={(event) => {
+              setSiteEdited(true)
+              setSite(event.target.value)
+            }}
             required
           />
           {reservedSite && (
@@ -476,9 +514,11 @@ function AddLoginForm({
             site={site}
             details={{ ...details, folderId: destination.folderId }}
             onChange={({ folderId, ...change }) => {
-              if (folderId !== undefined)
-                setDestination((current) => ({ ...current, folderId }))
-              setDetails((current) => ({ ...current, ...change }))
+              setDestination((current) => ({
+                ...current,
+                folderId: folderId === undefined ? current.folderId : folderId,
+                details: { ...current.details, ...change },
+              }))
             }}
           />
         )}
@@ -494,7 +534,7 @@ function AddLoginForm({
           type="submit"
           className="w-full"
           busy={busy}
-          disabled={!target || !site || !hasCredential}
+          disabled={!canSave}
         >
           {t("popup.add.save")}
         </BusyButton>
@@ -528,7 +568,7 @@ export function AddView({
         onBack={onBack}
       />
       {notesPossible && (
-        <div className="px-4">
+        <div className="px-4 pb-1.5">
           <Tabs
             value={kind}
             onValueChange={(value) => setKind(value as AddKind)}
