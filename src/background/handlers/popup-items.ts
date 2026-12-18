@@ -120,8 +120,11 @@ export function popupItemHandlers(
     },
     "popup.search": {
       allow: popupOnly,
-      handle: ({ query }) =>
-        providers.search(requireText(query, "query", MAX_SEARCH_LENGTH)),
+      handle: ({ query, scope }) =>
+        providers.search(
+          requireText(query, "query", MAX_SEARCH_LENGTH),
+          optionalText(scope, "scope"),
+        ),
     },
     "popup.copyPassword": {
       allow: popupOnly,

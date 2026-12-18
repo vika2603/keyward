@@ -364,10 +364,17 @@ export function FolderHeading({
       className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm font-medium outline-none hover:bg-accent data-[drop-target]:bg-accent-pressed data-[drop-target]:text-brand-ink data-[drop-target]:hover:bg-accent-pressed data-[drop-target]:[&_svg]:text-brand-ink focus-visible:bg-accent-pressed focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-ink/25"
       onClick={() => !row.empty && onToggle(row.key)}
       onKeyDown={(event) => {
-        if (row.empty) return
-        if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
+        if (
+          row.empty ||
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.shiftKey
+        )
+          return
+        if (event.key !== (row.open ? "ArrowLeft" : "ArrowRight")) return
         event.preventDefault()
-        if (row.open === (event.key === "ArrowLeft")) onToggle(row.key)
+        onToggle(row.key)
       }}
     >
       <ChevronRightIcon

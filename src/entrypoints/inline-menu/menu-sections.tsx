@@ -10,7 +10,6 @@ import {
 import { type ReactNode, useEffect, useId, useRef } from "react"
 import type { FieldKind } from "@/background/api"
 import { BusyButton } from "@/components/keyward/busy-button"
-import { FADE_IN } from "@/components/keyward/loading"
 import { LoginLabel, rowDetailClass } from "@/components/keyward/login-label"
 import { Button } from "@/components/ui/button"
 import { t } from "@/lib/i18n"
@@ -140,7 +139,7 @@ export function InsecureHttpConfirm({
       role="alertdialog"
       aria-labelledby={titleId}
       aria-describedby={bodyId}
-      className={cn("flex flex-col gap-2.5 p-3", FADE_IN)}
+      className="flex flex-col gap-2.5 p-3"
     >
       <div className="flex items-start gap-2">
         <ShieldAlertIcon className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />

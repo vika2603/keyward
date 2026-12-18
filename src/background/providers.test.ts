@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { vaultIdOf } from "@/lib/providers/bitwarden/vault-id"
 import {
@@ -8,6 +8,7 @@ import {
   type VaultProvider,
 } from "@/lib/providers/types"
 import { Providers } from "./providers"
+import { fakeProviders } from "./test-support"
 
 const VAULT: VaultInfo = {
   id: vaultIdOf("account"),
@@ -37,6 +38,35 @@ class ListingProvider {
 }
 
 const noVaults = { ownsVault: () => false, vaults: async () => [] }
+
+describe("Providers.search", () => {
+  it("searches only the selected vault or provider, including secure notes", async () => {
+    const other = { ...VAULT, id: vaultIdOf("other") }
+    const apple: VaultInfo = { ...VAULT, id: "apple", kind: "apple" }
+    const { providers } = fakeProviders(
+      [VAULT, other, apple].map((info) => ({ info })),
+    )
+    const all = [VAULT, other, apple].map((vault) =>
+      providers.providerOf(vault.id),
+    )
+    const offScope = vi.spyOn(providers.providerOf(other.id), "search")
+    const native = vi.spyOn(providers.providerOf(apple.id), "search")
+    const notes = vi.fn(async () => [])
+    providers.providerOf(other.id).searchNotes = notes
+    const vaults = new Providers(all)
+    expect(
+      (await vaults.search("example.test", VAULT.id)).map((v) => v.id),
+    ).toEqual([VAULT.id])
+    expect(offScope).not.toHaveBeenCalled()
+    expect(notes).not.toHaveBeenCalled()
+    expect(await vaults.search("example.test", "absent")).toEqual([])
+    expect(await vaults.search("example.test", "bitwarden")).toHaveLength(2)
+    expect(notes).toHaveBeenCalledOnce()
+    expect(native).not.toHaveBeenCalled()
+    expect(await vaults.search("example.test")).toHaveLength(3)
+    expect(native).toHaveBeenCalledOnce()
+  })
+})
 
 describe("Providers.allItems", () => {
   it("lists a whole vault through its provider", async () => {

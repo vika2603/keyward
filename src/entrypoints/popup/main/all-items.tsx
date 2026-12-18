@@ -53,6 +53,7 @@ import {
   GroupFilterButton,
   GroupFilterContext,
   isFiltering,
+  scopedFilters,
   validFilter,
 } from "./group-filter"
 import { ArchivedRow, LoginRow, NoteRow, TrashedRow } from "./item-rows"
@@ -230,6 +231,30 @@ function keyOf(row: ListRow): string {
   }
 }
 
+/** After a heading handles expand/collapse, the other arrow follows the tree. */
+function relatedRow(rows: readonly ListRow[], index: number, right: boolean) {
+  const row = rows[index]
+  if (!row || row.type === "vault") return
+  if (right) {
+    if (row.type === "folder" && row.open && !row.empty) return index + 1
+    return
+  }
+  if (!row.depth) return
+  for (let parent = index - 1; parent >= 0; parent--) {
+    const candidate = rows[parent]
+    if (candidate?.type === "vault") return
+    if (candidate?.type === "folder" && candidate.depth < row.depth)
+      return parent
+  }
+  return undefined
+}
+
+function rowButton(list: HTMLElement | null, index: number) {
+  return list?.querySelector<HTMLButtonElement>(
+    `[data-index="${index}"] [data-row]`,
+  )
+}
+
 /**
  * Rows of logins and notes in the popup's list area. Only the rows near the visible part are drawn,
  * so thousands of rows scroll as smoothly as a few. The rows scroll with the list area, below
@@ -353,6 +378,29 @@ export function VirtualRows({
     scrollMargin,
   })
 
+  // A large branch's parent may already be outside the mounted rows.
+  const pendingParent = useRef<{
+    index: number
+    row: ListRow
+    from: Element
+  } | null>(null)
+  useLayoutEffect(() => {
+    const pending = pendingParent.current
+    if (!pending) return
+    const active = document.activeElement
+    if (
+      rows[pending.index] !== pending.row ||
+      (active !== pending.from && active !== document.body)
+    ) {
+      pendingParent.current = null
+      return
+    }
+    const button = rowButton(listRef.current, pending.index)
+    if (!button) return
+    pendingParent.current = null
+    button.focus()
+  })
+
   return (
     <ListMenu
       rows={rows}
@@ -368,8 +416,37 @@ export function VirtualRows({
       onNavigate={onNavigate}
       onChanged={onChanged}
     >
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: Delegate tree navigation to the mounted rows. */}
       <div
         ref={listRef}
+        onKeyDown={(event) => {
+          if (
+            event.defaultPrevented ||
+            event.altKey ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.shiftKey
+          )
+            return
+          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
+          const from = event.target
+          if (!(from instanceof HTMLElement) || !from.matches("[data-row]"))
+            return
+          const index = Number(
+            from.closest<HTMLElement>("[data-index]")?.dataset.index,
+          )
+          const next = relatedRow(rows, index, event.key === "ArrowRight")
+          if (next === undefined) return
+          const row = rows[next]
+          if (!row) return
+          event.preventDefault()
+          const button = rowButton(listRef.current, next)
+          if (button) button.focus()
+          else {
+            pendingParent.current = { index: next, row, from }
+            virtualizer.scrollToIndex(next)
+          }
+        }}
         className="relative"
         style={{ height: virtualizer.getTotalSize() }}
       >
@@ -513,11 +590,11 @@ export function ItemBrowser({
   vaults,
   folderView,
   accountPicker,
-  allVaults,
+  filters,
   search = "",
   host,
   siteItemCount,
-  chosen,
+  filter,
   onChoose,
   site,
   density,
@@ -534,13 +611,13 @@ export function ItemBrowser({
   folderView: FolderView
   accountPicker?: ReactNode
   /** The vaults before search narrowing, so kind filters stay offered while searching. */
-  allVaults?: readonly VaultView[]
+  filters: ItemFilter[]
   search?: string
   /** The page's host; the filter offers the site's items only when there is one and nothing is searched. */
   host: string | null
   siteItemCount: number
   /** The filter the user chose; until there is one, the site's items if it has any, else every item. */
-  chosen: ItemFilter | null
+  filter: ItemFilter
   onChoose: (filter: ItemFilter) => void
   /** The site's items, shown while the filter is on them. */
   site: ReactNode
@@ -556,17 +633,12 @@ export function ItemBrowser({
   /** Something in the vaults changed from the list, as a restore from the trash. */
   onChanged: () => void
 }) {
-  const offersSite = Boolean(host) && !search
-  const filters = offeredFilters(allVaults ?? vaults, offersSite)
-  const filter = shownFilter(
-    chosen,
-    filters,
-    !search && host !== null && siteItemCount > 0,
-  )
+  const offersSite = filters.includes("site")
   const [savedFolds, setFoldedVaults] = useState(savedFoldedVaults)
   const [searchFolds, setSearchFolds] = useState<ReadonlySet<string>>(new Set())
   const foldedVaults = search ? searchFolds : savedFolds
-  const groupFilters = useContext(GroupFilterContext)?.filters
+  const filterContext = useContext(GroupFilterContext)
+  const groupFilters = filterContext?.filters
   const folders = vaults.some(
     (vault) => vault.kind === "bitwarden" && vault.groups?.folders.length,
   )
@@ -621,6 +693,27 @@ export function ItemBrowser({
     setFoldedVaults(next)
     localStorage.setItem(FOLDED_VAULTS_KEY, JSON.stringify([...next]))
   }
+  // Widen one scope at a time, preserving the query. Never mix trash or archive into live items.
+  const widen = () => {
+    if (filtered)
+      return {
+        label: t("popup.main.filter.resetLocation"),
+        run: () =>
+          filterContext?.onChange(scopedFilters(groupFilters?.accountId)),
+      }
+    if (filter === "notes" || filter === "favorites" || filter === "logins")
+      return {
+        label: t("popup.main.filter.showAllItems"),
+        run: () => onChoose("all"),
+      }
+    if (search && accountPicker && groupFilters?.accountId)
+      return {
+        label: t("popup.main.filter.searchAccounts"),
+        run: () => filterContext?.onChange(scopedFilters()),
+      }
+    return undefined
+  }
+  const recovery = itemCount === 0 ? widen() : undefined
   const listedItems =
     itemCount === 0 ? (
       <div className="flex flex-col items-center gap-3 px-6 py-16 text-center text-sm text-muted-foreground">
@@ -630,6 +723,11 @@ export function ItemBrowser({
             ? t("popup.main.noResults", { query: search })
             : t("popup.main.noItems")}
         </p>
+        {recovery && (
+          <Button size="sm" variant="outline" onClick={recovery.run}>
+            {recovery.label}
+          </Button>
+        )}
       </div>
     ) : (
       <VirtualRows
@@ -839,7 +937,7 @@ export function offeredFilters(
 }
 
 /** The filter shown: the chosen one while it is offered, else the site's items when it has some, else all. */
-function shownFilter(
+export function shownFilter(
   chosen: ItemFilter | null,
   offered: ItemFilter[],
   siteHasItems: boolean,

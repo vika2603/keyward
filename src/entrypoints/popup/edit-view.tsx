@@ -3,7 +3,6 @@ import { useEffect, useEffectEvent, useState } from "react"
 import { callBackground } from "@/background/api"
 import { BusyButton } from "@/components/keyward/busy-button"
 import { FormField } from "@/components/keyward/form-field"
-import { FADE_IN } from "@/components/keyward/loading"
 import { matchNames } from "@/components/keyward/match-names"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { PasswordStrengthMeter } from "@/components/keyward/password-strength-meter"
@@ -241,7 +240,7 @@ export function EditView({
           </div>
         )}
         {form && (
-          <div className={cn("flex flex-col gap-3", FADE_IN)}>
+          <div className="flex flex-col gap-3">
             <FormField label={t("popup.edit.name")} htmlFor="edit-name">
               <Input
                 id="edit-name"

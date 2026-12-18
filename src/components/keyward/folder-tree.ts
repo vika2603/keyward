@@ -70,3 +70,15 @@ export function folderSubtreeIds(
   }
   return ids
 }
+
+// Keep missing parents in the name. A shared collection may be visible
+// without access to any of its ancestors.
+export function menuPaths(entries: readonly { id: string; name: string }[]) {
+  const names = new Set(entries.map((entry) => entry.name))
+  return nestedFolderChoices(entries).map((entry) => {
+    const parent = entry.name.slice(0, entry.name.lastIndexOf("/"))
+    return entry.depth && names.has(parent)
+      ? { ...entry, displayName: entry.leafName }
+      : { ...entry, depth: 0, displayName: entry.name }
+  })
+}

@@ -114,10 +114,13 @@ export class Providers {
     )
   }
 
-  /** Every vault with its logins and notes that match a search of the whole vault, whatever the page. */
-  async search(query: string): Promise<VaultView[]> {
+  /** A selected vault ID or provider kind narrows both logins and notes before any search runs. */
+  async search(
+    query: string,
+    scope: string | null = null,
+  ): Promise<VaultView[]> {
     const views = await this.listEach(
-      await this.vaults(),
+      vaultsAllowed(await this.vaults(), scope === null ? null : [scope]),
       (provider, vaultId) => provider.search(vaultId, query),
     )
     return Promise.all(views.map((view) => this.withNotes(view, query)))

@@ -19,6 +19,7 @@ import { isPoppedOut } from "../pop-out"
 import { clearViewCache, saveNavigationState } from "../view-cache"
 import type { View } from "../views"
 import { useFolderView } from "./folder-view"
+import { NO_FOLDER, validFilter } from "./group-filter"
 import { ListArea } from "./list-area"
 import { type ListPlace, listedItemKey, usePlaceState } from "./list-place"
 import type { ProviderTab } from "./lists"
@@ -89,8 +90,26 @@ export function MainView({
     "groupFilters",
   )
   const folderView = useFolderView(place)
-  const lists = useMainLists({ query, tab, groupFilters })
+  const lists = useMainLists({ query, tab, groupFilters, itemFilter })
   const { loading, anyVaultReady, listReady } = lists
+
+  const addItem = () => {
+    const browsing = lists.browsable && lists.filter !== "site"
+    const vault =
+      browsing && lists.filterable.length === 1
+        ? lists.filterable[0]
+        : undefined
+    // A folder is private to one account. Sharing with an organization always needs an explicit choice.
+    const folder =
+      vault && validFilter(vault, lists.activeFilters.choices[vault.id]).folder
+    const folderId = folder && folder !== NO_FOLDER ? folder : undefined
+    onNavigate({
+      name: "add",
+      vaultId: lists.account?.id ?? (folderId ? vault?.id : undefined),
+      folderId,
+      startWithNote: browsing && lists.filter === "notes",
+    })
+  }
 
   const searchRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -269,6 +288,11 @@ export function MainView({
       />
       {(loading || anyVaultReady) && (
         <SearchBar
+          websiteOnly={
+            lists.activeTab === "apple" ||
+            (lists.vaults.length > 0 &&
+              lists.vaults.every((vault) => vault.kind === "apple"))
+          }
           query={query}
           onQuery={changeQuery}
           inputRef={searchRef}
@@ -324,7 +348,6 @@ export function MainView({
           scrollElement={listRef}
           foldedSiteVaults={foldedSiteVaults}
           onFoldSiteVault={foldSiteVault}
-          itemFilter={itemFilter}
           onChooseItemFilter={chooseItemFilter}
           onGroupFiltersChange={changeGroupFilters}
           onNavigate={openFromList}
@@ -355,9 +378,7 @@ export function MainView({
             !anyVaultReady ||
             Boolean(lists.account && lists.account.status !== "ready")
           }
-          onClick={() =>
-            onNavigate({ name: "add", vaultId: lists.account?.id })
-          }
+          onClick={addItem}
         >
           <PlusIcon />
           {t("popup.main.add")}

@@ -4,7 +4,6 @@ import { callBackground } from "@/background/api"
 import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
 import { errorCodeOf } from "@/components/keyward/errors"
 import { formatDate } from "@/components/keyward/format"
-import { FADE_IN } from "@/components/keyward/loading"
 import {
   notify,
   notifyError,
@@ -269,7 +268,7 @@ export function DetailView({
         />
         {!details && !loadError && <DetailSkeleton />}
         {details && (
-          <div className={cn("flex flex-col gap-3", FADE_IN)}>
+          <div className="flex flex-col gap-3">
             <CredentialsSection
               ids={ids}
               details={details}

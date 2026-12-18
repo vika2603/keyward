@@ -212,15 +212,19 @@ describe("security checkup", () => {
     ]
     render(<SecurityView onBack={() => {}} onOpenLogin={() => {}} />)
     const check = await screen.findByRole("button", {
-      name: "Check for breaches (HIBP)",
+      name: "More actions",
     })
-
     check.focus()
-    fireEvent.click(check)
+    fireEvent.keyDown(check, { key: "ArrowDown" })
+    const action = await screen.findByRole("menuitem", {
+      name: /Check for breaches/,
+    })
+    expect(action.textContent).toContain("hash prefix")
+    fireEvent.click(action)
 
     await waitFor(() => expect(check.getAttribute("aria-busy")).toBe("true"))
     expect(check.matches(":disabled")).toBe(false)
-    expect(document.activeElement).toBe(check)
+    await waitFor(() => expect(document.activeElement).toBe(check))
   })
 
   it("syncs the other logins after one refuses the password, and reports both once", async () => {

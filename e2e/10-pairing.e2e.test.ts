@@ -327,7 +327,7 @@ it("offers Passwords actions on this site and search results, preserving the cho
     await menu.getByRole("menuitem", { name: "View details" }).waitFor()
     expect(await menu.getByRole("menuitem", { name: "Edit" }).count()).toBe(0)
     await popup.keyboard.press("Escape")
-    await popup.getByRole("searchbox").fill("example.test")
+    await popup.getByPlaceholder("Search by website").fill("example.test")
     await rightClick()
     await menu.getByRole("menuitem", { name: "Open in Passwords App" }).click()
     await expect

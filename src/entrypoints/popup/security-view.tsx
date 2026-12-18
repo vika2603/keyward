@@ -1,6 +1,7 @@
 import {
   ArrowRightLeftIcon,
   CheckCircle2Icon,
+  EllipsisIcon,
   ExternalLinkIcon,
   ShieldAlertIcon,
 } from "lucide-react"
@@ -9,11 +10,15 @@ import { type CrossVaultConflict, callBackground } from "@/background/api"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
 import { BusyButton } from "@/components/keyward/busy-button"
 import { formatDate } from "@/components/keyward/format"
-import { FADE_IN } from "@/components/keyward/loading"
 import { rowDetailClass } from "@/components/keyward/login-label"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { SiteIcon } from "@/components/keyward/site-icon"
-import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useAction } from "@/hooks/use-action"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
@@ -103,34 +108,47 @@ function FindingRow({
           </span>
         </span>
       </button>
-      <div className="flex shrink-0 items-center gap-0.5">
-        <BusyButton
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          busy={checking}
-          icon={<ShieldAlertIcon />}
-          aria-label={t("popup.security.checkBreach")}
-          title={t("popup.security.checkBreach")}
-          onClick={() => void checkBreach()}
+      <DropdownMenu disabled={checking}>
+        <DropdownMenuTrigger
+          aria-label={t("popup.detail.more")}
+          title={t("popup.detail.more")}
+          render={
+            <BusyButton
+              variant="ghost"
+              size="icon"
+              busy={checking}
+              icon={<EllipsisIcon />}
+              className="text-muted-foreground hover:text-foreground"
+            />
+          }
         />
-        {finding.changePasswordUrl && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t("popup.security.changePassword")}
-            title={t("popup.security.changePassword")}
-            onClick={() => {
-              if (!finding.changePasswordUrl) return
-              void browser.tabs.create({ url: finding.changePasswordUrl })
-              closeIfPopup()
-            }}
+        <DropdownMenuContent align="end" className="w-auto max-w-72">
+          {finding.changePasswordUrl && (
+            <DropdownMenuItem
+              onClick={() => {
+                if (!finding.changePasswordUrl) return
+                void browser.tabs.create({ url: finding.changePasswordUrl })
+                closeIfPopup()
+              }}
+            >
+              <ExternalLinkIcon />
+              {t("popup.security.changePassword")}
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem
+            className="items-start"
+            onClick={() => void checkBreach()}
           >
-            <ExternalLinkIcon />
-          </Button>
-        )}
-      </div>
+            <ShieldAlertIcon className="mt-0.5" />
+            <span className="flex flex-col gap-0.5">
+              {t("popup.security.checkBreach")}
+              <span className="text-xs text-muted-foreground">
+                {t("popup.security.hibpHint")}
+              </span>
+            </span>
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   )
 }
@@ -475,7 +493,7 @@ export function SecurityView({
           </div>
         )}
         {report && (
-          <div className={cn("flex flex-col gap-3", FADE_IN)}>
+          <div className="flex flex-col gap-3">
             {filters.length === 0 ? (
               <div className="flex flex-col items-center gap-2 px-4 py-6 text-center">
                 <CheckCircle2Icon className="size-7 text-emerald-600" />
@@ -501,9 +519,6 @@ export function SecurityView({
                 )}
                 {rows.length > 0 && (
                   <div hidden={selected === "conflicts"}>
-                    <p className="pb-2 text-xs text-muted-foreground">
-                      {t("popup.security.hibpHint")}
-                    </p>
                     {rows.map(([key, { finding, reasons }]) => (
                       <div
                         key={key}

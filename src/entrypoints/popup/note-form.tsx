@@ -1,8 +1,7 @@
-import { useEffect, useEffectEvent, useState } from "react"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
 import { BusyButton } from "@/components/keyward/busy-button"
 import { FormField } from "@/components/keyward/form-field"
-import { FADE_IN } from "@/components/keyward/loading"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { VaultSelect } from "@/components/keyward/vault-select"
 import { Button } from "@/components/ui/button"
@@ -19,7 +18,6 @@ import type {
   VaultGroups,
   VaultInfo,
 } from "@/lib/providers/types"
-import { cn } from "@/lib/utils"
 import { CustomFieldsEditor } from "./custom-fields-editor"
 import {
   FolderSelectField,
@@ -45,7 +43,12 @@ interface EditedNote {
 /** What the form works on: an existing note, or a new one saved to one of `targets`. */
 type NoteFormTarget =
   | { mode: "edit"; vault: VaultInfo; note: NoteSummary }
-  | { mode: "create"; targets: VaultInfo[]; vaultId?: string }
+  | {
+      mode: "create"
+      targets: VaultInfo[]
+      vaultId?: string
+      folderId?: string
+    }
 
 /**
  * The note in the form, and the change that also keeps it as a draft: the draft kept for the note,
@@ -55,19 +58,24 @@ type NoteFormTarget =
 function useNoteDraft(
   editing: EditedNote | null,
   vaultId: string | null,
-  initialVault: string | undefined,
+  creating: Extract<NoteFormTarget, { mode: "create" }> | null,
   restoreDestination: (id: string) => boolean,
   onUnloaded: (error: unknown) => void,
 ) {
-  const [form, setForm] = useState<EditableNote | null>(
-    editing ? null : EMPTY_NOTE,
-  )
+  const initialVault = creating?.vaultId
+  const [form, setForm] = useState<EditableNote | null>(() => {
+    if (editing) return null
+    if (creating?.folderId && initialVault === vaultId)
+      return { ...EMPTY_NOTE, folderId: creating.folderId }
+    return EMPTY_NOTE
+  })
   const editedVaultId = editing?.vault.id
   const editedNoteId = editing?.note.id
   const draftKey =
     editedVaultId && editedNoteId
       ? itemDraftKey(editedVaultId, editedNoteId)
       : "new"
+  const touched = useRef(false)
   const restore = useEffectEvent(restoreDestination)
   const leaveUnloaded = useEffectEvent(onUnloaded)
   useEffect(() => {
@@ -75,7 +83,7 @@ function useNoteDraft(
     if (!editedVaultId || !editedNoteId) {
       void loadViewCache().then((cache) => {
         const draft = cache?.noteDrafts?.new
-        if (!active || !draft) return
+        if (!active || touched.current || !draft) return
         if (
           initialVault &&
           (cache.newNoteInitialVault ?? cache.newNoteVaultId) !== initialVault
@@ -103,13 +111,21 @@ function useNoteDraft(
     }
   }, [editedVaultId, editedNoteId, draftKey, initialVault])
 
-  const update = (change: Partial<EditableNote>, destination = vaultId) =>
-    setForm((current) => {
-      if (!current) return current
-      const next = { ...current, ...change }
-      void saveNoteDraft(draftKey, next, destination, initialVault)
-      return next
-    })
+  const update = (change: Partial<EditableNote>, destination = vaultId) => {
+    if (!form) return
+    touched.current = true
+    const next = { ...form, ...change }
+    setForm(next)
+    // Changing the account alone must not redirect the next new note.
+    const hasContent =
+      editing || next.name || next.text || next.customFields.length
+    void saveNoteDraft(
+      draftKey,
+      hasContent ? next : null,
+      destination,
+      initialVault,
+    )
+  }
   return { form, update, draftKey }
 }
 
@@ -172,7 +188,7 @@ export function NoteForm({
   const { form, update, draftKey } = useNoteDraft(
     editing,
     vaultId,
-    target.mode === "create" ? target.vaultId : undefined,
+    target.mode === "create" ? target : null,
     (id) => {
       if (
         target.mode !== "create" ||
@@ -254,7 +270,7 @@ export function NoteForm({
           </div>
         )}
         {form && (
-          <div className={cn("flex flex-col gap-3", FADE_IN)}>
+          <div className="flex flex-col gap-3">
             <FormField label={t("popup.edit.name")} htmlFor="note-name">
               <Input
                 id="note-name"
@@ -268,7 +284,8 @@ export function NoteForm({
             <FormField label={t("popup.note.content")} htmlFor="note-text">
               <Textarea
                 id="note-text"
-                rows={6}
+                rows={3}
+                className="min-h-19 max-h-56 field-sizing-content"
                 value={form.text}
                 onChange={(event) => update({ text: event.target.value })}
               />

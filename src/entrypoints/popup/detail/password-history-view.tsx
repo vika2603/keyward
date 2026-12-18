@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react"
 import { formatDate } from "@/components/keyward/format"
-import { FADE_IN } from "@/components/keyward/loading"
 import { notifyError } from "@/components/keyward/notify"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { t } from "@/lib/i18n"
@@ -58,7 +57,7 @@ export function PasswordHistoryView({
           </p>
         )}
         {entries && entries.length > 0 && (
-          <div className={FADE_IN}>
+          <div>
             <Section>
               {entries.map((entry, index) => {
                 const shown = shownEntries.has(index)

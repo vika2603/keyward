@@ -1,5 +1,5 @@
 import { useId } from "react"
-import { nestedFolderChoices } from "@/components/keyward/folder-tree"
+import { menuPaths } from "@/components/keyward/folder-tree"
 import { FormField } from "@/components/keyward/form-field"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -13,6 +13,7 @@ import {
 import { Switch } from "@/components/ui/switch"
 import { t } from "@/lib/i18n"
 import type { Folder, VaultGroups } from "@/lib/providers/types"
+import { FolderPath } from "./folder-path"
 import { NO_FOLDER } from "./main/group-filter"
 
 const PERSONAL_OWNER = "personal"
@@ -29,12 +30,22 @@ export function FolderSelectField({
 }) {
   if (!folders.length) return null
   const folderChoices = [
-    { value: NO_FOLDER, label: t("popup.main.filter.noFolder") },
-    ...nestedFolderChoices(folders).map((folder) => ({
+    {
+      value: NO_FOLDER,
+      label: t("popup.main.filter.noFolder"),
+      depth: 0,
+      displayName: t("popup.main.filter.noFolder"),
+    },
+    ...menuPaths(folders).map((folder) => ({
       value: folder.id,
-      label: folder.label,
+      label: folder.name,
+      depth: folder.depth,
+      displayName: folder.displayName,
     })),
   ]
+  const selected = folderChoices.find(
+    (choice) => choice.value === (value ?? NO_FOLDER),
+  )
   return (
     <FormField label={t("popup.add.folder")}>
       <Select
@@ -43,13 +54,26 @@ export function FolderSelectField({
         items={folderChoices}
       >
         <SelectTrigger className="w-full" aria-label={t("popup.add.folder")}>
-          <SelectValue />
+          <SelectValue className="min-w-0">
+            {selected && <FolderPath label={selected.label} />}
+          </SelectValue>
         </SelectTrigger>
         <SelectContent>
           <SelectGroup>
             {folderChoices.map((choice) => (
-              <SelectItem key={choice.value} value={choice.value}>
-                {choice.label}
+              <SelectItem
+                key={choice.value}
+                value={choice.value}
+                aria-label={choice.label}
+                title={choice.label}
+                className="[&>span]:min-w-0"
+              >
+                <span
+                  className="min-w-0 whitespace-normal [overflow-wrap:anywhere]"
+                  style={{ paddingLeft: Math.min(choice.depth, 6) * 14 }}
+                >
+                  {choice.displayName}
+                </span>
               </SelectItem>
             ))}
           </SelectGroup>

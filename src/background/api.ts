@@ -274,7 +274,10 @@ export type BackgroundApi = {
   /** Every login and note of each vault that can list itself whole, for browsing in the popup. */
   "popup.allItems": { payload: null; result: VaultView[] }
   /** Logins of the whole vault matching the query, per vault. */
-  "popup.search": { payload: { query: string }; result: VaultView[] }
+  "popup.search": {
+    payload: { query: string; scope?: string }
+    result: VaultView[]
+  }
   /**
    * The popup's reads below take any login of the vault, as a search finds them; what they return
    * stays in the popup or goes to the clipboard, never into a page.

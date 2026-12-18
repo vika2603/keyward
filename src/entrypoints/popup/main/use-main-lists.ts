@@ -15,6 +15,7 @@ import { notifyError } from "@/components/keyward/notify"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { textMatchesQuery } from "@/lib/search-text"
 import { isPoppedOut } from "../pop-out"
+import { type ItemFilter, offeredFilters, shownFilter } from "./all-items"
 import {
   type AccountFilters,
   NO_ACCOUNT_FILTERS,
@@ -22,8 +23,9 @@ import {
 } from "./group-filter"
 import { mainLists, type ProviderTab } from "./lists"
 
-/** A search waits for typing to pause this long. */
-const SEARCH_DELAY_MS = 80
+// Coalesce fast edits locally. A domain lookup can also ask the native Passwords helper.
+const LOCAL_SEARCH_DELAY_MS = 24
+const NATIVE_SEARCH_DELAY_MS = 80
 
 const NO_VAULTS: VaultView[] = []
 
@@ -35,11 +37,13 @@ export function useMainLists({
   query,
   tab,
   groupFilters,
+  itemFilter,
 }: {
   /** Searches the whole vault while not empty; the page's logins show otherwise. */
   query: string
   tab: ProviderTab
   groupFilters: AccountFilters
+  itemFilter: ItemFilter | null
 }) {
   const stateQuery = useBackgroundQuery("popup.state", null, {
     onError: notifyError,
@@ -62,10 +66,17 @@ export function useMainLists({
   const [reply, setReply] = useState<{
     query: string
     source: typeof popupState
+    tab: ProviderTab
+    accountId?: string
     vaults: VaultView[] | null
   } | null>(null)
   const current =
-    reply?.query === query.trim() && reply.source === popupState ? reply : null
+    reply?.query === query.trim() &&
+    reply.source === popupState &&
+    reply.tab === tab &&
+    reply.accountId === groupFilters.accountId
+      ? reply
+      : null
   const results = current?.vaults ?? null
   const searchFailed = current?.vaults === null
 
@@ -125,26 +136,43 @@ export function useMainLists({
     return () => window.removeEventListener("focus", refresh)
   }, [tab, search, load, reloadState])
 
+  const scope =
+    lists.account?.id ??
+    (lists.activeTab === "all" ? undefined : lists.activeTab)
+  const nativeLookup =
+    search.includes(".") &&
+    lists.activeTab !== "bitwarden" &&
+    popupState?.vaults.some(
+      (vault) => vault.kind === "apple" && vault.status === "ready",
+    )
   useEffect(() => {
     setReply(null)
     if (!search) return
-    const request = { query: search, source: popupState }
+    const request = {
+      query: search,
+      source: popupState,
+      tab,
+      accountId: groupFilters.accountId,
+    }
     let stale = false
-    const timer = setTimeout(() => {
-      callBackground("popup.search", { query: search }).then(
-        (found) => !stale && setReply({ ...request, vaults: found }),
-        (error) => {
-          if (stale) return
-          setReply({ ...request, vaults: null })
-          notifyError(error)
-        },
-      )
-    }, SEARCH_DELAY_MS)
+    const timer = setTimeout(
+      () => {
+        callBackground("popup.search", { query: search, scope }).then(
+          (found) => !stale && setReply({ ...request, vaults: found }),
+          (error) => {
+            if (stale) return
+            setReply({ ...request, vaults: null })
+            notifyError(error)
+          },
+        )
+      },
+      nativeLookup ? NATIVE_SEARCH_DELAY_MS : LOCAL_SEARCH_DELAY_MS,
+    )
     return () => {
       stale = true
       clearTimeout(timer)
     }
-  }, [search, popupState])
+  }, [search, popupState, tab, groupFilters.accountId, scope, nativeLookup])
 
   // An old popup session can still carry per-account filters from before the account picker.
   const activeFilters =
@@ -187,10 +215,25 @@ export function useMainLists({
       notifyError(allItemsError)
   }, [browsing, allItemsError])
 
+  const browserHost =
+    lists.activeTab === "bitwarden" ? null : (popupState?.page?.host ?? null)
+  const offersSite = Boolean(browserHost) && !search
+  const filters = useMemo(
+    () => offeredFilters(lists.kindVaults, offersSite),
+    [lists.kindVaults, offersSite],
+  )
+  const filter = shownFilter(
+    itemFilter,
+    filters,
+    offersSite && lists.siteItemCount > 0,
+  )
   const loading = popupState === null
   const waitingForItems = browsing && allItems === null
   return {
     ...lists,
+    browserHost,
+    filters,
+    filter,
     activeFilters,
     loading,
     /** A request failed and its toast shows; the list stops waiting for it. */

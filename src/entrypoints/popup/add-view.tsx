@@ -187,9 +187,11 @@ function loginRequirements(
 function AddLoginForm({
   onDone,
   vaultId: initialVault,
+  folderId: initialFolder,
 }: {
   onDone: () => void
   vaultId?: string
+  folderId?: string
 }) {
   const [site, setSite] = useState("")
   const [siteEdited, setSiteEdited] = useState(false)
@@ -200,7 +202,7 @@ function AddLoginForm({
   const [unsupported, setUnsupported] = useState<VaultInfo[]>([])
   const [destination, setDestination] = useState<Destination>({
     vaultId: initialVault ?? null,
-    folderId: null,
+    folderId: initialFolder ?? null,
     details: EMPTY_DETAILS,
   })
   const target = destination.vaultId
@@ -549,20 +551,32 @@ type AddKind = "login" | "note"
 export function AddView({
   onBack,
   vaultId,
+  folderId,
+  startWithNote,
 }: {
   onBack: () => void
   vaultId?: string
+  folderId?: string
+  startWithNote?: boolean
 }) {
-  const [kind, setKind] = useState<AddKind>("login")
+  const [kind, setKind] = useState<AddKind>(startWithNote ? "note" : "login")
   // Without targets, as when the request fails, the view offers logins only.
-  const { data: noteTargets } = useBackgroundQuery("popup.noteTargets", null)
+  const { data: noteTargets, error: noteError } = useBackgroundQuery(
+    "popup.noteTargets",
+    null,
+  )
 
   const notesPossible = noteTargets !== null && noteTargets.length > 0
+  const pendingNote =
+    kind === "note" && noteTargets === null && noteError === null
+  const showNote = kind === "note" && notesPossible
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <BackHeader
         title={
-          kind === "note" ? t("popup.note.addTitle") : t("popup.add.title")
+          showNote || pendingNote
+            ? t("popup.note.addTitle")
+            : t("popup.add.title")
         }
         bordered={!notesPossible}
         onBack={onBack}
@@ -580,13 +594,15 @@ export function AddView({
           </Tabs>
         </div>
       )}
-      {kind === "note" && noteTargets ? (
+      {showNote ? (
         <NoteForm
-          target={{ mode: "create", targets: noteTargets, vaultId }}
+          target={{ mode: "create", targets: noteTargets, vaultId, folderId }}
           onDone={onBack}
         />
       ) : (
-        <AddLoginForm onDone={onBack} vaultId={vaultId} />
+        !pendingNote && (
+          <AddLoginForm onDone={onBack} vaultId={vaultId} folderId={folderId} />
+        )
       )}
     </div>
   )

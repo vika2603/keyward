@@ -9,7 +9,7 @@ import {
 import keywardIcon from "@/assets/icon.svg"
 import type { VaultView } from "@/background/api"
 import { vaultLabel } from "@/components/keyward/brand-icon"
-import { FADE_IN, LoginListSkeleton } from "@/components/keyward/loading"
+import { LoginListSkeleton } from "@/components/keyward/loading"
 import { usePasswordsAvailability } from "@/components/keyward/passwords-setup"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { t } from "@/lib/i18n"
@@ -143,7 +143,6 @@ export function ListArea({
   scrollElement,
   foldedSiteVaults,
   onFoldSiteVault,
-  itemFilter,
   onChooseItemFilter,
   onGroupFiltersChange,
   onNavigate,
@@ -154,7 +153,6 @@ export function ListArea({
   scrollElement: RefObject<HTMLDivElement | null>
   foldedSiteVaults: ReadonlySet<string>
   onFoldSiteVault: (vaultId: string, open: boolean) => void
-  itemFilter: ItemFilter | null
   onChooseItemFilter: (filter: ItemFilter) => void
   onGroupFiltersChange: (filters: AccountFilters) => void
   onNavigate: (view: View) => void
@@ -190,7 +188,9 @@ export function ListArea({
     return lists.failed ? (
       <RetryLoad onRetry={lists.load} />
     ) : (
-      <LoginListSkeleton compact={density === "compact"} />
+      <div className="animate-in fade-in-0 fill-mode-backwards [animation-delay:120ms] duration-75 motion-reduce:animate-none">
+        <LoginListSkeleton compact={density === "compact"} />
+      </div>
     )
 
   if (!lists.vaults.length) return <NoVault onNavigate={onNavigate} />
@@ -254,7 +254,7 @@ export function ListArea({
     )
   if (lists.browsable) {
     return (
-      <div className={FADE_IN}>
+      <div>
         {lockedCards.length > 0 && (
           <div className="flex flex-col gap-2 px-3 pt-3">{lockedCards}</div>
         )}
@@ -263,11 +263,11 @@ export function ListArea({
             accountPicker={accountPicker}
             vaults={lists.browsed}
             folderView={folderView}
-            allVaults={lists.kindVaults}
+            filters={lists.filters}
             search={search}
-            host={lists.activeTab === "bitwarden" ? null : (page?.host ?? null)}
+            host={lists.browserHost}
             siteItemCount={lists.siteItemCount}
-            chosen={itemFilter}
+            filter={lists.filter}
             onChoose={onChooseItemFilter}
             onChanged={lists.load}
             site={
@@ -356,7 +356,7 @@ function SiteResults({
   }
 
   return (
-    <div className={FADE_IN}>
+    <div>
       {!search && page && lists.activeTab !== "apple" && (
         <h2 className="flex items-center gap-2 px-4 py-2 text-base font-semibold tracking-tight">
           <SiteIcon host={page.host} className="size-6 rounded-md" />

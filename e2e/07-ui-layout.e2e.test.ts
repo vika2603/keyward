@@ -654,6 +654,20 @@ describe("E2E 07 — UI layout in each language and theme", () => {
       .filter({ hasText: text("common.loading") })
       .waitFor({ state: "detached" })
     await check(popup, "popup-security")
+    const actions = popup
+      .getByRole("button", { name: text("popup.detail.more") })
+      .first()
+    await actions.press("ArrowDown")
+    await popup
+      .getByRole("menuitem", { name: text("popup.security.checkBreach") })
+      .waitFor({ timeout: 4000 })
+    await check(popup, "popup-security-actions")
+    await popup.keyboard.press("Escape")
+    await expect
+      .poll(() =>
+        actions.evaluate((button) => document.activeElement === button),
+      )
+      .toBe(true)
     await back()
 
     await popup

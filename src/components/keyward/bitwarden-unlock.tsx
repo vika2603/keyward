@@ -7,12 +7,11 @@ import { useBackgroundQuery } from "@/hooks/use-background-query"
 import type { ErrorCode } from "@/lib/error-codes"
 import { t } from "@/lib/i18n"
 import { serverHost } from "@/lib/providers/bitwarden/server"
-import { cn } from "@/lib/utils"
 import { BrandIcon, vaultLabel } from "./brand-icon"
 import { BusyButton } from "./busy-button"
 import { errorMessage } from "./errors"
 import { FormError } from "./form-field"
-import { FADE_IN, FieldsSkeleton } from "./loading"
+import { FieldsSkeleton } from "./loading"
 import { notifyError } from "./notify"
 import { unlockWithPasskey } from "./passkey-unlock"
 import { useReplaceableRequest } from "./replaceable-request"
@@ -181,9 +180,7 @@ export function BitwardenUnlock({
   }
 
   return (
-    <div
-      className={cn("flex flex-col items-center gap-4 text-center", FADE_IN)}
-    >
+    <div className="flex flex-col items-center gap-4 text-center">
       <div className="flex min-w-0 flex-col items-center gap-2">
         <div className="mb-1 flex size-11 items-center justify-center rounded-xl bg-muted">
           <BrandIcon kind="bitwarden" className="size-6" />

@@ -1,5 +1,13 @@
 # Keyward changelog
 
+## 1.9.5 · Unreleased
+
+- Search only the selected account or provider. Empty results offer to widen the search without losing the query. The Passwords tab prompts for a website.
+- Show results, details and edit forms as soon as they are ready. Short lookups skip the loading animation.
+- Start new logins and secure notes in the folder being browsed. The Secure notes filter opens the note form directly. Switching accounts clears the folder, and an empty note no longer changes where the next note goes.
+- Keep nested folder names recognizable in both filters and forms. Use Right to enter an open branch and Left to return to its parent, even when it has scrolled out of view.
+- In Security checkup, open a login’s actions menu to change the password or check for breaches. The menu explains what the breach check sends before you choose it.
+
 ## 1.9.4 · Unreleased
 
 - Open a folder, organization or collection from an active Bitwarden login or secure note. The list switches to the right account and clears the previous search.

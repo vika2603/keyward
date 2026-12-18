@@ -13,10 +13,7 @@ import {
 import { createContext, Fragment, useContext, useState } from "react"
 import type { VaultView } from "@/background/api"
 import { vaultLabel } from "@/components/keyward/brand-icon"
-import {
-  folderSubtreeIds,
-  nestedFolderChoices,
-} from "@/components/keyward/folder-tree"
+import { folderSubtreeIds, menuPaths } from "@/components/keyward/folder-tree"
 import { compareNames } from "@/components/keyward/format"
 import { keepsFolders } from "@/components/keyward/vault-traits"
 import { Button } from "@/components/ui/button"
@@ -33,6 +30,7 @@ import { Toggle } from "@/components/ui/toggle"
 import { t } from "@/lib/i18n"
 import type { ItemGrouping } from "@/lib/providers/types"
 import { FolderManagerDialog } from "../folder-manager-dialog"
+import { FolderPath } from "../folder-path"
 import { LockVaultButton } from "./lock-vault"
 
 /** The account's own vault, as an owner beside its organizations. */
@@ -162,14 +160,7 @@ function FilterTrigger({
       {active &&
       (Icon === FolderIcon || Icon === LayersIcon) &&
       label.includes("/") ? (
-        <span className="flex min-w-0">
-          <span className="truncate font-normal">
-            {label.slice(0, label.lastIndexOf("/"))}
-          </span>
-          <span className="max-w-[80%] shrink-0 truncate">
-            {label.slice(label.lastIndexOf("/"))}
-          </span>
-        </span>
+        <FolderPath label={label} />
       ) : (
         <span
           className={
@@ -270,18 +261,6 @@ interface GroupFilters {
 
 /** The list's account filters, for the buttons and pickers placed with each account. */
 export const GroupFilterContext = createContext<GroupFilters | null>(null)
-
-// Keep missing parents in the name. A shared collection may be visible
-// without access to any of its ancestors.
-function menuPaths(entries: readonly { id: string; name: string }[]) {
-  const names = new Set(entries.map((entry) => entry.name))
-  return nestedFolderChoices(entries).map((entry) => {
-    const parent = entry.name.slice(0, entry.name.lastIndexOf("/"))
-    return entry.depth && names.has(parent)
-      ? { ...entry, displayName: entry.leafName }
-      : { ...entry, depth: 0, displayName: entry.name }
-  })
-}
 
 /** The owner and collection are one choice, so they cannot contradict each other. */
 function VaultMenu({

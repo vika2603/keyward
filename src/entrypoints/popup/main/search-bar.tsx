@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils"
 /** The search box over the main list; the arrow down key and Enter reach the list's first row. */
 export function SearchBar({
   query,
+  websiteOnly,
   onQuery,
   inputRef,
   onBlur,
@@ -16,6 +17,7 @@ export function SearchBar({
   onOpenFirstRow,
 }: {
   query: string
+  websiteOnly: boolean
   onQuery: (query: string) => void
   inputRef: RefObject<HTMLInputElement | null>
   onBlur: () => void
@@ -46,7 +48,9 @@ export function SearchBar({
               onOpenFirstRow()
             }
           }}
-          placeholder={t("popup.main.search")}
+          placeholder={t(
+            websiteOnly ? "popup.main.searchWebsite" : "popup.main.search",
+          )}
           aria-label={t("popup.main.search")}
           aria-keyshortcuts="/"
           autoComplete="off"

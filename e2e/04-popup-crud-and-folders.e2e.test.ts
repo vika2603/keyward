@@ -236,6 +236,10 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     await popup.getByRole("button", { name: "Add item" }).click()
     await popup.locator("#add-site").fill("portal.example.test")
     await popup.locator("#add-username").fill("alex")
+    await popup
+      .getByRole("combobox", { name: "Folder" })
+      .getByTitle(folder)
+      .waitFor({ timeout: 4000 })
     await popup.getByRole("combobox", { name: "Owner" }).click()
     await popup.getByRole("option", { name: "Acme Studio" }).click()
     const save = popup.getByRole("button", { name: "Save", exact: true })
@@ -711,6 +715,52 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     await popup.close()
   })
 
+  it("returns from a nested row to a parent outside the mounted tree", async () => {
+    bitwarden.reset({
+      folders: Array.from({ length: 50 }, (_, index) => ({
+        Id: `child-${index}`,
+        Name:
+          bitwarden.encrypt(
+            `Parent/Folder ${String(index).padStart(2, "0")}`,
+          ) ?? "",
+      })),
+      ciphers: [
+        {
+          Id: "note",
+          Type: 2,
+          Edit: true,
+          Reprompt: 0,
+          FolderId: "child-0",
+          Name: bitwarden.encrypt("Example"),
+          Notes: bitwarden.encrypt("Example"),
+          SecureNote: { Type: 0 },
+        },
+      ],
+    })
+    await extension.seedBitwarden({ server: bitwarden })
+    const popup = await extension.openExtensionPage("popup.html")
+    await popup.getByRole("button", { name: "Tree view" }).click()
+    const parent = popup.getByRole("button", { name: "Parent", exact: true })
+    await parent.waitFor()
+    await parent.evaluate((element) => {
+      const list = element.closest("div.overflow-y-auto")
+      if (list) list.scrollTop = list.scrollHeight
+    })
+    await parent.waitFor({ state: "detached", timeout: 4000 })
+    await popup
+      .getByRole("button", { name: "Parent/Folder 49" })
+      .press("ArrowLeft")
+    await parent.waitFor({ timeout: 4000 })
+    await expect
+      .poll(() =>
+        parent.evaluate((element) => element === document.activeElement),
+      )
+      .toBe(true)
+    await popup.getByRole("button", { name: "View as" }).click()
+    await popup.getByRole("menuitemradio", { name: "List view" }).click()
+    await popup.close()
+  })
+
   it("scrolls a long tree up and down during one drag and drops onto a previously unmounted folder", async () => {
     bitwarden.reset({
       folders: Array.from({ length: 45 }, (_, i) => ({
@@ -995,8 +1045,28 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     const parent = popup.getByRole("button", { name: "Work", exact: true })
     const child = popup.getByRole("button", { name: "Work/Infra", exact: true })
     const portal = popup.getByText("Café Portal", { exact: true })
-    await child.press("ArrowLeft")
+    await parent.press("ArrowRight")
+    await expect
+      .poll(() => child.evaluate((button) => button === document.activeElement))
+      .toBe(true)
+    await popup.keyboard.press("ArrowRight")
+    await expect
+      .poll(() =>
+        portal.evaluate((label) => document.activeElement?.contains(label)),
+      )
+      .toBe(true)
+    await popup.keyboard.press("ArrowLeft")
+    await expect
+      .poll(() => child.evaluate((button) => button === document.activeElement))
+      .toBe(true)
+    await popup.keyboard.press("ArrowLeft")
     await portal.waitFor({ state: "detached" })
+    await popup.keyboard.press("ArrowLeft")
+    await expect
+      .poll(() =>
+        parent.evaluate((button) => button === document.activeElement),
+      )
+      .toBe(true)
     await popup.getByText("Incident Runbook").click()
     await popup.getByRole("button", { name: "Back", exact: true }).click()
     await expect.poll(() => child.getAttribute("aria-expanded")).toBe("false")

@@ -2,7 +2,6 @@ import { useMemo } from "react"
 import { callBackground } from "@/background/api"
 import { errorCodeOf } from "@/components/keyward/errors"
 import { formatDate } from "@/components/keyward/format"
-import { FADE_IN } from "@/components/keyward/loading"
 import { NoteIcon } from "@/components/keyward/note-icon"
 import {
   notify,
@@ -13,7 +12,6 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { t } from "@/lib/i18n"
 import type { NoteSummary, VaultInfo } from "@/lib/providers/types"
-import { cn } from "@/lib/utils"
 import type { ArchiveInfo, TrashInfo } from "../views"
 import {
   CopyButton,
@@ -113,7 +111,7 @@ export function NoteView({
           </div>
         )}
         {details && (
-          <div className={cn("flex flex-col gap-3", FADE_IN)}>
+          <div className="flex flex-col gap-3">
             {details.withheld && (
               <Section>
                 <RepromptForm

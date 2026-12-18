@@ -2,14 +2,12 @@ import { ChevronRightIcon, PencilIcon } from "lucide-react"
 import { createContext, type ReactNode, useContext, useState } from "react"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
 import { formatDate } from "@/components/keyward/format"
-import { FADE_IN } from "@/components/keyward/loading"
 import { t } from "@/lib/i18n"
 import type {
   CustomField,
   ItemLocation,
   VaultInfo,
 } from "@/lib/providers/types"
-import { cn } from "@/lib/utils"
 import { BackHeader } from "../header"
 import type { GroupFilter } from "../main/group-filter"
 import type { ArchiveInfo, TrashInfo } from "../views"
@@ -283,7 +281,7 @@ export function TrashedFallbackSection({
   onDone: () => void
 }) {
   return (
-    <div className={cn("flex flex-col gap-3", FADE_IN)}>
+    <div className="flex flex-col gap-3">
       <ItemInfoSection vault={vault}>
         {trashed.deletedAt !== undefined && (
           <InfoRow label={t("popup.detail.deleted")}>

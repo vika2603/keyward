@@ -4,7 +4,7 @@ import { callBackground } from "@/background/api"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
 import { BusyButton } from "@/components/keyward/busy-button"
 import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
-import { FADE_IN, LoginListSkeleton } from "@/components/keyward/loading"
+import { LoginListSkeleton } from "@/components/keyward/loading"
 import { LoginLabel } from "@/components/keyward/login-label"
 import { notifyError } from "@/components/keyward/notify"
 import { SiteIcon } from "@/components/keyward/site-icon"
@@ -14,7 +14,6 @@ import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { t } from "@/lib/i18n"
 import { APPLE_VAULT_ID } from "@/lib/providers/apple/vault-id"
 import type { LoginSummary, VaultInfo } from "@/lib/providers/types"
-import { cn } from "@/lib/utils"
 import { LockedVaultCard } from "./connect-card"
 import { BackHeader } from "./header"
 import { isPoppedOut } from "./pop-out"
@@ -162,7 +161,7 @@ export function CodeSetupView({
       />
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-canvas p-3">
         {setup && (
-          <div className={cn("flex items-center gap-3 px-1", FADE_IN)}>
+          <div className="flex items-center gap-3 px-1">
             <SiteIcon
               host={setup.host}
               text={setup.issuer ?? setup.host}
@@ -182,12 +181,7 @@ export function CodeSetupView({
           <LoginListSkeleton compact={false} heading={false} />
         )}
         {done ? (
-          <div
-            className={cn(
-              "flex flex-col items-center gap-3 py-6 text-center",
-              FADE_IN,
-            )}
-          >
+          <div className="flex flex-col items-center gap-3 py-6 text-center">
             <span className="flex size-10 items-center justify-center rounded-full bg-muted">
               <CheckIcon className="size-5" />
             </span>
@@ -206,7 +200,7 @@ export function CodeSetupView({
           </div>
         ) : (
           setup && (
-            <div className={cn("flex flex-col gap-3", FADE_IN)}>
+            <div className="flex flex-col gap-3">
               {empty && (
                 <p className="px-1 text-sm text-muted-foreground">
                   {t("popup.codeSetup.noTarget")}

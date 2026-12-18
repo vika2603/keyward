@@ -40,7 +40,12 @@ type LoginRoute = {
 
 export type View =
   | PopupView
-  | { name: "add"; vaultId?: string }
+  | {
+      name: "add"
+      vaultId?: string
+      folderId?: string
+      startWithNote?: boolean
+    }
   | { name: "history" }
   | { name: "security"; position?: CheckupPosition }
   | (LoginRoute & {
