@@ -395,6 +395,7 @@ export function VirtualRows({
     <ListMenu
       rows={rows}
       folders={folders}
+      open={highlight !== null}
       onCreated={folderView?.toggle}
       onHighlight={setHighlight}
       onNavigate={onNavigate}

@@ -377,6 +377,43 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     await popup.close()
   })
 
+  it("dismisses only the context menu on the first Escape after composition", async () => {
+    await seedBaseVault()
+    const popup = await extension.openExtensionPage("popup.html")
+    popup.setDefaultTimeout(4000)
+    const search = popup.getByRole("searchbox")
+    await search.fill("cafe")
+    await popup
+      .getByText("Café Portal", { exact: true })
+      .click({ button: "right" })
+    const menu = popup.getByRole("menu")
+    await menu.waitFor()
+    const handled = await menu.evaluate((element) => {
+      const pressEscape = (isComposing: boolean) =>
+        !element.dispatchEvent(
+          new KeyboardEvent("keydown", {
+            key: "Escape",
+            bubbles: true,
+            cancelable: true,
+            isComposing,
+          }),
+        )
+      element.dispatchEvent(
+        new CompositionEvent("compositionstart", { bubbles: true }),
+      )
+      const during = pressEscape(true)
+      element.dispatchEvent(
+        new CompositionEvent("compositionend", { bubbles: true }),
+      )
+      return [during, pressEscape(false)]
+    })
+    expect(handled).toEqual([false, true])
+    await menu.waitFor({ state: "detached" })
+    expect(await search.inputValue()).toBe("cafe")
+    expect(await popup.locator("[data-selected=true]").count()).toBe(0)
+    await popup.close()
+  })
+
   it("organizes a search result without leaving the search", async () => {
     await seedBaseVault()
     const popup = await extension.openExtensionPage("popup.html")
@@ -450,6 +487,11 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     expect(bitwarden.state.folders).toHaveLength(2)
     await login.click({ modifiers: ["ControlOrMeta"] })
     await note.click({ modifiers: ["Shift"] })
+    expect(await popup.locator("[data-selected=true]").count()).toBe(2)
+    await work.click({ button: "right" })
+    await popup.getByRole("menuitem", { name: "Rename folder" }).hover()
+    await popup.keyboard.press("Escape")
+    await popup.getByRole("menu").waitFor({ state: "detached" })
     expect(await popup.locator("[data-selected=true]").count()).toBe(2)
     await login.hover()
     await popup.mouse.down()

@@ -1,5 +1,9 @@
 # Keyward changelog
 
+## 1.8.3 (unreleased)
+
+- Escape dismisses the context menu in Passwords and Bitwarden even when focus is moving or text composition has just ended. The search query and selected items stay in place.
+
 ## [1.8.2](https://github.com/vika2603/keyward/releases/tag/v1.8.2) · 2026-12-18
 
 Changes since [1.7.2](https://github.com/vika2603/keyward/releases/tag/v1.7.2), including the 1.8.0 and 1.8.1 builds.

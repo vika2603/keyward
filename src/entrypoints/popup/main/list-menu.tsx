@@ -19,6 +19,7 @@ import {
   createContext,
   type ReactElement,
   useContext,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react"
@@ -422,6 +423,7 @@ function EntryActions({
 export function ListMenu({
   rows,
   folders,
+  open,
   onNavigate,
   onChanged,
   onCreated,
@@ -430,6 +432,7 @@ export function ListMenu({
 }: {
   rows: readonly ListRow[]
   folders: Actions
+  open: boolean
   onNavigate?: (view: View) => void
   onChanged?: () => void
   onCreated?: (key: string) => void
@@ -438,6 +441,21 @@ export function ListMenu({
 }) {
   // A mouse-opened menu must not refocus its row on dismissal, even when dismissed with Escape.
   const keyboardMenu = useRef(false)
+  const actions = useRef<ContextMenu.Root.Actions>(null)
+  useLayoutEffect(() => {
+    if (!open) return
+    // Catch Escape even before focus enters the menu. Base UI can still consider
+    // composition active for a tick after Chromium has ended it.
+    const dismiss = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing || event.defaultPrevented)
+        return
+      event.preventDefault()
+      event.stopPropagation()
+      actions.current?.close()
+    }
+    window.addEventListener("keydown", dismiss, true)
+    return () => window.removeEventListener("keydown", dismiss, true)
+  }, [open])
   const [row, setRow] = useState<Target | null>(null)
   const [picker, setPicker] = useState<Picker | null>(null)
   const [form, setForm] = useState<"create" | "rename" | null>(null)
@@ -470,8 +488,9 @@ export function ListMenu({
   return (
     <>
       <ContextMenu.Root
-        onOpenChange={(open, details) => {
-          if (!open) return onHighlight(null)
+        actionsRef={actions}
+        onOpenChange={(nextOpen, details) => {
+          if (!nextOpen) return onHighlight(null)
           const target = details.event.target
           const index =
             target instanceof Element
