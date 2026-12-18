@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { type ExtensionHarness, launchExtension } from "./harness"
+import { documentLayoutFaults } from "./layout-faults"
 import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
 import { startTestSite, type TestSiteServer } from "./test-site"
 import { seedTwoVaults } from "./two-vaults"
@@ -70,6 +71,129 @@ describe("E2E 09 — Vault Data Across Accounts, the Popup and the In-Page Menu"
       },
     }
   }
+
+  it("scopes folders, search, add and lock to the selected Bitwarden account", async () => {
+    const studio = "studio@keyward.test"
+    for (const [server, title] of [
+      [first, "Home Portal"],
+      [second, "Work Portal"],
+    ] as const) {
+      server.reset({
+        folders: [
+          { Id: "shared-id", Name: server.encrypt("Projects/Infra") ?? "" },
+          { Id: "archive-id", Name: server.encrypt("Projects/Storage") ?? "" },
+        ],
+        ciphers: [
+          {
+            ...siteLogin(server, "portal", title, "alex"),
+            FolderId: "shared-id",
+          },
+        ],
+      })
+    }
+    await seedTwoVaults(
+      extension,
+      { server: first, name: "Personal" },
+      { server: second, name: studio },
+    )
+    const popup = await extension.openExtensionPage("popup.html")
+    await popup.setViewportSize({ width: 380, height: 600 })
+    const button = (name: string) =>
+      popup.getByRole("button", { name, exact: true })
+    const home = popup.getByText("Home Portal", { exact: true })
+    const work = popup.getByText("Work Portal", { exact: true })
+    await work.waitFor()
+    await button("Tree view").click()
+    const parents = button("Projects")
+    await parents.first().waitFor()
+    await parents.first().click({ button: "right" })
+    const menu = popup.getByRole("menu")
+    const shot = async (view: string) => {
+      if (process.env.KEYWARD_UI_SHOTS_DIR)
+        await popup.screenshot({
+          path: `${process.env.KEYWARD_UI_SHOTS_DIR}/bw-${view}.png`,
+          animations: "disabled",
+        })
+    }
+    await menu.getByText("Collapse", { exact: true }).waitFor()
+    expect(await menu.getByText("Delete folder").count()).toBe(0)
+    await shot("parent")
+    await popup.keyboard.press("Escape")
+    await menu.waitFor({ state: "hidden" })
+    await popup.mouse.move(3, 3)
+    await shot("tree")
+    // Both accounts even have the same item and folder IDs. The second account is off limits.
+    const otherStorage = button("Projects/Storage").last()
+    await home.hover()
+    await popup.mouse.down()
+    await otherStorage.hover()
+    await otherStorage.hover()
+    await popup.locator("[data-dragging]").waitFor({ timeout: 2000 })
+    expect(await otherStorage.getAttribute("data-drop-target")).toBeNull()
+    await popup.mouse.up()
+    await popup.locator("[data-dragging]").waitFor({ state: "detached" })
+    expect(first.state.ciphers[0]?.FolderId).toBe("shared-id")
+    expect(second.state.ciphers[0]?.FolderId).toBe("shared-id")
+    await button("Personal").click()
+    const search = popup.getByPlaceholder("Search")
+    await search.fill("portal")
+    await home.waitFor()
+    await work.waitFor()
+    await search.fill("")
+    await parents.first().waitFor()
+    await home.waitFor({ state: "hidden" })
+    await button("Personal").click()
+    await button(studio).click({ button: "right" })
+    await menu.getByText("Show only this account").click()
+    await home.waitFor({ state: "hidden" })
+    await work.waitFor()
+    await shot("studio")
+    expect(await popup.evaluate(documentLayoutFaults)).toEqual([])
+    await search.fill("portal")
+    await work.waitFor()
+    expect(await home.count()).toBe(0)
+    await search.fill("")
+    await button("Projects/Infra").click({ button: "right" })
+    await menu.getByText("Filter by this folder").click()
+    await work.waitFor()
+    await button("Clear filters").waitFor()
+    await shot("filtered")
+    expect(await popup.evaluate(documentLayoutFaults)).toEqual([])
+    await button("Clear filters").click()
+    await button("Bitwarden account").click()
+    await shot("accounts")
+    await popup.getByRole("menuitemradio", { name: "All accounts" }).click()
+    await home.waitFor()
+    await work.waitFor()
+    await button("View as").click()
+    await popup.getByRole("menuitemradio", { name: "List view" }).click()
+    await button("Bitwarden account").click()
+    await popup.getByRole("menuitemradio", { name: studio }).click()
+    await home.waitFor({ state: "hidden" })
+    await button("Add item").click()
+    const destination = popup.getByRole("combobox", { name: "Save to" })
+    await destination.getByText(studio).waitFor({ timeout: 4000 })
+    await popup.getByRole("tab", { name: "Secure note" }).click()
+    await destination.getByText(studio).waitFor({ timeout: 4000 })
+    await button("Back").click()
+    await work.waitFor()
+    expect(await home.count()).toBe(0)
+    await button("Bitwarden account").click()
+    await popup
+      .getByRole("menuitem", { name: `Lock ${studio}`, exact: true })
+      .click()
+    await popup
+      .getByText("Unlock Bitwarden", { exact: true })
+      .waitFor({ timeout: 4000 })
+    await shot("locked")
+    expect(await home.count()).toBe(0)
+    expect(await button("Add item").isDisabled()).toBe(true)
+    await button("Bitwarden account").click()
+    await popup.getByRole("menuitemradio", { name: "All accounts" }).click()
+    await home.waitFor()
+    expect(await work.count()).toBe(0)
+    await popup.close()
+  })
 
   it("keeps listing one account's items and its stored data when the other account signs out", async () => {
     first.reset({

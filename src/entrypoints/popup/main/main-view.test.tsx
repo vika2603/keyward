@@ -216,7 +216,7 @@ describe("popup main view", () => {
     )
   })
 
-  it("names each folder menu after its vault", async () => {
+  it("uses one account picker instead of duplicating filters on each heading", async () => {
     const work = vault("bw-work", "Work", "ready", "Intranet")
     const home = vault("bw-home", "Home", "ready", "Router")
     // A page with no logins of its own lists every item, under each vault's heading.
@@ -238,9 +238,9 @@ describe("popup main view", () => {
     render(<Popup place={newListPlace()} />)
 
     expect(
-      await screen.findByRole("button", { name: "Folders · Work" }),
+      await screen.findByRole("button", { name: "Bitwarden account" }),
     ).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Folders · Home" })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: /Folders/ })).toBeNull()
   })
 
   it("checks status without re-reading an idle vault on a sync signal", async () => {

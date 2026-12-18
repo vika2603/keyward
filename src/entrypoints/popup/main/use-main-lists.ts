@@ -14,7 +14,11 @@ import { isUnsupportedRequest } from "@/components/keyward/errors"
 import { notifyError } from "@/components/keyward/notify"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { textMatchesQuery } from "@/lib/search-text"
-import { type AccountFilters, narrowed } from "./group-filter"
+import {
+  type AccountFilters,
+  NO_ACCOUNT_FILTERS,
+  narrowed,
+} from "./group-filter"
 import { mainLists, type ProviderTab } from "./lists"
 
 /** A search waits for typing to pause this long. */
@@ -71,6 +75,7 @@ export function useMainLists({
     const changed = (vault: VaultView) => status.get(vault.id) !== vault.status
     if (
       !popupState ||
+      popupState.vaults.length !== vaults.length ||
       popupState.vaults.some(changed) ||
       allItems?.some(changed) ||
       results?.some(changed)
@@ -105,8 +110,9 @@ export function useMainLists({
         allItems,
         query,
         tab,
+        accountId: groupFilters.accountId,
       }),
-    [popupState, results, allItems, query, tab],
+    [popupState, results, allItems, query, tab, groupFilters.accountId],
   )
   const { search, browsing, filterable } = lists
 
@@ -138,8 +144,11 @@ export function useMainLists({
     }
   }, [search, popupState])
 
-  // Each account's group filter narrows its part of the list of whole vaults; when searching, each
-  // account keeps its matched logins, notes and trashed items.
+  // An old popup session can still carry per-account filters from before the account picker.
+  const activeFilters =
+    lists.accounts.length > 1 && !lists.account
+      ? NO_ACCOUNT_FILTERS
+      : groupFilters
   const browsed = useMemo(() => {
     const byId =
       search && results
@@ -165,9 +174,9 @@ export function useMainLists({
             ),
           }
         : vault
-      return narrowed(searched, groupFilters.choices[vault.id])
+      return narrowed(searched, activeFilters.choices[vault.id])
     })
-  }, [filterable, groupFilters, results, search])
+  }, [filterable, activeFilters, results, search])
 
   // The whole vault is asked for on every opening; its failure matters only where it would show. A
   // background without the request leaves the site's logins, which need no message.
@@ -180,6 +189,7 @@ export function useMainLists({
   const waitingForItems = browsing && allItems === null
   return {
     ...lists,
+    activeFilters,
     loading,
     /** A request failed and its toast shows; the list stops waiting for it. */
     failed: stateQuery.error !== null || searchFailed,

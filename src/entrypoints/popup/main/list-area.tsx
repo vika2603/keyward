@@ -1,5 +1,11 @@
 import { LockKeyholeIcon } from "lucide-react"
-import { type ReactNode, type RefObject, useMemo } from "react"
+import {
+  type ReactNode,
+  type RefObject,
+  useCallback,
+  useMemo,
+  useState,
+} from "react"
 import keywardIcon from "@/assets/icon.svg"
 import type { VaultView } from "@/background/api"
 import { vaultLabel } from "@/components/keyward/brand-icon"
@@ -13,7 +19,12 @@ import { openConnectPage, openOptions } from "../header"
 import { storedItemView, type View } from "../views"
 import { ItemBrowser, type ItemFilter } from "./all-items"
 import type { FolderView } from "./folder-view"
-import { type AccountFilters, GroupFilterContext } from "./group-filter"
+import {
+  type AccountFilters,
+  AccountPicker,
+  GroupFilterContext,
+  scopedFilters,
+} from "./group-filter"
 import type { MainListsState } from "./use-main-lists"
 import { useResultAnnouncement } from "./use-result-announcement"
 import { VaultGroup } from "./vault-group"
@@ -133,7 +144,6 @@ export function ListArea({
   onFoldSiteVault,
   itemFilter,
   onChooseItemFilter,
-  groupFilters,
   onGroupFiltersChange,
   onNavigate,
 }: {
@@ -145,19 +155,34 @@ export function ListArea({
   onFoldSiteVault: (vaultId: string, open: boolean) => void
   itemFilter: ItemFilter | null
   onChooseItemFilter: (filter: ItemFilter) => void
-  groupFilters: AccountFilters
   onGroupFiltersChange: (filters: AccountFilters) => void
   onNavigate: (view: View) => void
 }) {
-  const { filterable } = lists
+  const { filterable, activeFilters } = lists
+  const [searchFolds, setSearchFolds] = useState<ReadonlySet<string>>(new Set())
+  const changeScope = useCallback(
+    (filters: AccountFilters) => {
+      if (scrollElement.current) scrollElement.current.scrollTop = 0
+      onGroupFiltersChange(filters)
+    },
+    [scrollElement, onGroupFiltersChange],
+  )
+  const accountPicker = lists.accounts.length > 1 && lists.anyVaultReady && (
+    <AccountPicker
+      accounts={lists.accounts}
+      account={lists.account}
+      onLocked={lists.load}
+      onSelect={(id) => changeScope(scopedFilters(id))}
+    />
+  )
   const groupFilterContext = useMemo(
     () => ({
-      filters: groupFilters,
+      filters: activeFilters,
       vaults: filterable,
-      onChange: onGroupFiltersChange,
+      onChange: changeScope,
       onChanged: lists.load,
     }),
-    [groupFilters, filterable, onGroupFiltersChange, lists.load],
+    [activeFilters, filterable, changeScope, lists.load],
   )
   useListedResults(lists)
   if (!lists.listReady)
@@ -202,8 +227,14 @@ export function ListArea({
       nameFirst={Boolean(search)}
       density={density}
       scrollElement={scrollElement}
-      open={!foldedSiteVaults.has(vault.id)}
-      onOpenChange={(open) => onFoldSiteVault(vault.id, open)}
+      open={!(search ? searchFolds : foldedSiteVaults).has(vault.id)}
+      onOpenChange={(open) => {
+        if (!search) return onFoldSiteVault(vault.id, open)
+        const next = new Set(searchFolds)
+        if (open) next.delete(vault.id)
+        else next.add(vault.id)
+        setSearchFolds(next)
+      }}
       lockShown={lockEach}
       onNavigate={onNavigate}
       onLocked={lists.load}
@@ -211,6 +242,13 @@ export function ListArea({
       onOpenNote={(note) => onNavigate({ name: "note", vault, note })}
     />
   )
+  if (lists.account && lists.locked.length)
+    return (
+      <div className="flex flex-col gap-2 px-3 py-2">
+        <div className="flex justify-end">{accountPicker}</div>
+        {lockedCards}
+      </div>
+    )
   if (lists.browsable) {
     return (
       <div className={FADE_IN}>
@@ -219,9 +257,10 @@ export function ListArea({
         )}
         <GroupFilterContext value={groupFilterContext}>
           <ItemBrowser
+            accountPicker={accountPicker}
             vaults={lists.browsed}
             folderView={folderView}
-            allVaults={filterable}
+            allVaults={lists.kindVaults}
             search={search}
             host={lists.activeTab === "bitwarden" ? null : (page?.host ?? null)}
             siteItemCount={lists.siteItemCount}
@@ -274,11 +313,16 @@ export function ListArea({
   }
 
   return (
-    <SiteResults
-      lists={lists}
-      lockedCards={lockedCards}
-      vaultGroup={vaultGroup}
-    />
+    <>
+      {accountPicker && (
+        <div className="flex justify-end px-4 py-2">{accountPicker}</div>
+      )}
+      <SiteResults
+        lists={lists}
+        lockedCards={lockedCards}
+        vaultGroup={vaultGroup}
+      />
+    </>
   )
 }
 

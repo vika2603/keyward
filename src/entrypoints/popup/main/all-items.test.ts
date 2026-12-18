@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { VaultView } from "@/background/api"
 import { offeredFilters, rowsOf } from "./all-items"
+import { MY_VAULT, narrowed, validFilter } from "./group-filter"
 
 function vault(id: string, items: Partial<VaultView> = {}): VaultView {
   return {
@@ -36,7 +37,6 @@ const HOME = vault("home", {
 function described(rows: ReturnType<typeof rowsOf>["rows"]): string[] {
   return rows.map((row) => {
     if (row.type === "vault") return `[${row.vault.id} ${row.count}]`
-    if (row.type === "groupFilter") return `(filters ${row.vault.id})`
     return row.name
   })
 }
@@ -53,7 +53,7 @@ describe("rowsOf", () => {
       collections: [],
     }
     const items = [{ ...WORK, groups }]
-    const tree = rowsOf(items, "all", new Set(), [], [], new Set())
+    const tree = rowsOf(items, "all", new Set(), new Set())
     expect(
       tree.rows
         .filter((row) => row.type === "folder")
@@ -66,7 +66,7 @@ describe("rowsOf", () => {
     expect(tree.itemCount).toBe(3)
     for (const kind of ["archive", "trash"] as const) {
       expect(
-        rowsOf(items, kind, new Set(), [], [], new Set()).rows.some(
+        rowsOf(items, kind, new Set(), new Set()).rows.some(
           (row) => row.type === "folder",
         ),
       ).toBe(false)
@@ -96,7 +96,7 @@ describe("rowsOf", () => {
       })
     const items = [make("a"), make("b")]
     const tree = (folded: string[]) =>
-      rowsOf(items, "all", new Set(), [], [], new Set(folded))
+      rowsOf(items, "all", new Set(), new Set(folded))
     const first = tree([]).rows.find((row) => row.type === "folder")
     if (!first) throw new Error("Missing parent")
     expect(first.name).toBe("Work")
@@ -140,12 +140,20 @@ describe("rowsOf", () => {
         { id: "mine", name: "Personal" },
       ],
     })
-    const { rows } = rowsOf([bw], "all", new Set(), [], [], new Set(), true)
+    const { rows } = rowsOf([bw], "all", new Set(), new Set(), true)
     expect(
       rows.filter((row) => row.type === "folder" && row.collectionId),
     ).toMatchObject([
       { path: "Team/Parent/Empty", organizationId: "a", collectionId: "0" },
     ])
+    expect(
+      rows.find((row) => row.type === "folder" && row.path === "Team/Locked"),
+    ).toMatchObject({ filterId: "1", collectionId: undefined })
+    expect(
+      rows.find(
+        (row) => row.type === "folder" && row.path === "Team/Duplicate",
+      ),
+    ).toMatchObject({ filterId: undefined, collectionId: undefined })
     expect(
       rows.filter((row) => row.type === "note" && row.dragKind),
     ).toMatchObject([{ name: "Shared", dragKind: "collection" }])
@@ -185,7 +193,7 @@ describe("rowsOf", () => {
       ],
     })
     const tree = (folded: string[]) =>
-      rowsOf([shared], "all", new Set(), [], [], new Set(folded), true)
+      rowsOf([shared], "all", new Set(), new Set(folded), true)
     const result = tree([])
     expect(result.itemCount).toBe(2)
     expect(described(result.rows)).toEqual([
@@ -218,7 +226,7 @@ describe("rowsOf", () => {
 
   it("lists one vault's items of a kind: favorites and others by name, the trash and the archive newest first", () => {
     const rowsOfKind = (kind: Parameters<typeof rowsOf>[1]) =>
-      described(rowsOf([WORK], kind, new Set(), []).rows)
+      described(rowsOf([WORK], kind, new Set()).rows)
 
     expect(rowsOfKind("all")).toEqual(["alice", "Door code", "Zebra"])
     expect(rowsOfKind("favorites")).toEqual(["Door code", "Zebra"])
@@ -230,23 +238,12 @@ describe("rowsOf", () => {
 
   it("heads each of several vaults, folds one to its heading, and leaves out one with nothing of a narrower kind", () => {
     expect(
-      described(rowsOf([WORK, HOME], "all", new Set(["home"]), ["work"]).rows),
-    ).toEqual([
-      "[work 3]",
-      "(filters work)",
-      "alice",
-      "Door code",
-      "Zebra",
-      "[home 1]",
-    ])
+      described(rowsOf([WORK, HOME], "all", new Set(["home"])).rows),
+    ).toEqual(["[work 3]", "alice", "Door code", "Zebra", "[home 1]"])
 
-    const notes = rowsOf([WORK, HOME], "notes", new Set(), [])
+    const notes = rowsOf([WORK, HOME], "notes", new Set())
     expect(described(notes.rows)).toEqual(["[work 1]", "Door code"])
     expect(notes.itemCount).toBe(1)
-
-    expect(
-      described(rowsOf([WORK, HOME], "notes", new Set(), ["home"]).rows),
-    ).toEqual(["[work 1]", "Door code", "[home 0]", "(filters home)"])
   })
 })
 
@@ -262,5 +259,57 @@ describe("offeredFilters", () => {
       "archive",
       "trash",
     ])
+  })
+})
+
+describe("account filters", () => {
+  const groups = {
+    folders: [
+      { id: "work", name: "Work" },
+      { id: "ops", name: "Work/Ops" },
+    ],
+    organizations: [
+      { id: "north", name: "North" },
+      { id: "south", name: "South" },
+    ],
+    collections: [
+      { id: "n", organizationId: "north", name: "Servers" },
+      { id: "s", organizationId: "south", name: "Servers" },
+    ],
+  }
+  const account = vault("team", {
+    groups,
+    logins: ["north", "south"].map((org, index) => ({
+      id: org,
+      title: org,
+      username: "admin",
+      grouping: {
+        folderId: "ops",
+        organizationId: org,
+        collectionIds: [index ? "s" : "n"],
+      },
+    })),
+  })
+
+  it("intersects a folder subtree with the selected organization's collection", () => {
+    const filter = { folder: "work", owner: "north", collection: "n" }
+    expect(narrowed(account, filter).logins.map((login) => login.id)).toEqual([
+      "north",
+    ])
+    expect(
+      validFilter(account, { ...filter, owner: MY_VAULT }).collection,
+    ).toBeNull()
+    expect(
+      validFilter(account, { ...filter, owner: "south" }).collection,
+    ).toBeNull()
+  })
+  it("drops settings that no longer exist after a sync", () => {
+    const removed = { folder: "missing", owner: "removed", collection: "gone" }
+    expect(narrowed(account, removed)).toBe(account)
+    expect(validFilter(account, removed)).toEqual({
+      folder: null,
+      owner: null,
+      collection: null,
+    })
   })
 })

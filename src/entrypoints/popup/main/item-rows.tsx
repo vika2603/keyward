@@ -260,6 +260,26 @@ export function TrashedRow({
   )
 }
 
+export function useUnarchive(
+  vaultId: string,
+  item: ArchivedItem,
+  onChanged: () => void,
+) {
+  const { busy, run } = useAction()
+  const unarchive = () =>
+    run(async () => {
+      await callBackground("popup.unarchiveItem", {
+        vaultId,
+        itemId: item.id,
+      })
+      notify(t("popup.archive.unarchived", { name: item.name }), "success")
+      moveFocusOffRow(listedItemKey(vaultId, item.id))
+      onChanged()
+    })
+
+  return { busy, unarchive }
+}
+
 /** A login or note in the archive: opens on click and can be restored to the active vault. */
 export function ArchivedRow({
   vault,
@@ -274,20 +294,9 @@ export function ArchivedRow({
   onOpen: () => void
   onChanged: () => void
 }) {
-  const { busy, run } = useAction()
+  const { busy, unarchive } = useUnarchive(vault.id, item, onChanged)
   const compact = density === "compact"
   const detail = item.username || item.host || ""
-
-  const unarchive = () =>
-    run(async () => {
-      await callBackground("popup.unarchiveItem", {
-        vaultId: vault.id,
-        itemId: item.id,
-      })
-      notify(t("popup.archive.unarchived", { name: item.name }), "success")
-      moveFocusOffRow(listedItemKey(vault.id, item.id))
-      onChanged()
-    })
 
   return (
     <RowShell compact={compact}>

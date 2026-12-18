@@ -6,6 +6,8 @@ export type ProviderTab = "all" | ProviderKind
 
 /** The vaults the main list shows, and how, from the popup's state and the user's choices. */
 export interface MainLists {
+  accounts: VaultView[]
+  account?: VaultView
   anyVaultReady: boolean
   /** What is searched; empty for the page's logins, and until a vault is ready to search. */
   search: string
@@ -25,6 +27,8 @@ export interface MainLists {
   listed: VaultView[]
   /** Every ready vault of the tab, as listed whole: what the group filter picks from. */
   filterable: VaultView[]
+  /** Keep the chosen kind available when another account has no items of that kind. */
+  kindVaults: VaultView[]
   /** The site's items in ready vaults. */
   siteItemCount: number
   /** Whether to say that Apple's helper cannot search for the text. */
@@ -37,6 +41,7 @@ export function mainLists({
   allItems,
   query,
   tab,
+  accountId,
 }: {
   /** The page's vaults. */
   vaults: readonly VaultView[]
@@ -46,6 +51,7 @@ export function mainLists({
   allItems: readonly VaultView[] | null
   /** What is typed in the search box. */
   query: string
+  accountId?: string
   /** The tab the user chose. */
   tab: ProviderTab
 }): MainLists {
@@ -56,8 +62,20 @@ export function mainLists({
   const tabsShown = anyVaultReady && kinds.size > 1
   // Locking hides the tabs, and with them the choice of one; the choice comes back with them.
   const activeTab = tabsShown ? tab : "all"
+  // The combined site tab and Passwords always keep their own scope.
+  const accountView =
+    activeTab === "bitwarden" || (kinds.size === 1 && kinds.has("bitwarden"))
+  const accounts = accountView
+    ? vaults.filter((vault) => vault.kind === "bitwarden")
+    : []
+  const account =
+    anyVaultReady && accounts.length > 1
+      ? accounts.find((vault) => vault.id === accountId)
+      : undefined
   const inTab = (vault: VaultView) =>
-    activeTab === "all" || vault.kind === activeTab
+    account
+      ? vault.id === account.id
+      : activeTab === "all" || vault.kind === activeTab
   const shown = (search ? (results ?? []) : vaults).filter(inTab)
   const shownReady = shown.some((vault) => vault.status === "ready")
   // With one provider in view, a provider that can list a whole vault offers its item and group
@@ -77,9 +95,17 @@ export function mainLists({
         vault.logins.length ||
         vault.notes?.length),
   )
-  const filterable = (allItems ?? []).filter(
-    (vault) => inTab(vault) && vault.status === "ready" && !vault.error,
+  const readyIds = new Set(
+    vaults.filter((vault) => vault.status === "ready").map((vault) => vault.id),
   )
+  const kindVaults = (allItems ?? []).filter(
+    (vault) =>
+      (activeTab === "all" || vault.kind === activeTab) &&
+      readyIds.has(vault.id) &&
+      vault.status === "ready" &&
+      !vault.error,
+  )
+  const filterable = account ? kindVaults.filter(inTab) : kindVaults
   const siteItemCount = listed.reduce(
     (count, vault) =>
       vault.status === "ready" && !vault.error
@@ -93,6 +119,8 @@ export function mainLists({
     !search.includes(".") &&
     shown.some((vault) => vault.kind === "apple" && vault.status === "ready")
   return {
+    accounts,
+    account,
     anyVaultReady,
     search,
     tabsShown,
@@ -103,6 +131,7 @@ export function mainLists({
     locked,
     listed,
     filterable,
+    kindVaults,
     siteItemCount,
     appleSearchHint,
   }

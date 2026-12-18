@@ -324,7 +324,6 @@ export function MainView({
           onFoldSiteVault={foldSiteVault}
           itemFilter={itemFilter}
           onChooseItemFilter={chooseItemFilter}
-          groupFilters={groupFilters}
           onGroupFiltersChange={changeGroupFilters}
           onNavigate={openFromList}
         />
@@ -350,8 +349,14 @@ export function MainView({
         )}
         <Button
           className="ml-auto text-[13px]"
-          disabled={!loading && !anyVaultReady}
-          onClick={() => onNavigate({ name: "add" })}
+          disabled={
+            !loading &&
+            (!anyVaultReady ||
+              Boolean(lists.account && lists.account.status !== "ready"))
+          }
+          onClick={() =>
+            onNavigate({ name: "add", vaultId: lists.account?.id })
+          }
         >
           <PlusIcon />
           {t("popup.main.add")}

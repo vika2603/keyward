@@ -182,7 +182,12 @@ function CurrentView({
         </OpenPasswordsContext>
       )
     case "add":
-      return <AddView onBack={back} />
+      return (
+        <AddView
+          onBack={back}
+          vaultId={"vaultId" in view ? view.vaultId : undefined}
+        />
+      )
     case "detail":
       return (
         <DetailView

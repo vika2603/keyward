@@ -74,4 +74,51 @@ describe("mainLists", () => {
     expect(lists.browsing).toBe(true)
     expect(lists.search).toBe("git")
   })
+
+  it("keeps the Bitwarden account scope out of This site and Passwords", () => {
+    const work = bitwardenVault("ready")
+    const home = {
+      ...work,
+      id: "home",
+      label: "Home",
+      notes: [{ id: "n", name: "Wi-Fi" }],
+    }
+    const vaults = [appleVault("ready"), work, home]
+    const input = {
+      ...noSearch,
+      vaults,
+      allItems: [work, home],
+      accountId: work.id,
+    }
+    const selected = mainLists({ ...input, tab: "bitwarden" })
+    expect(selected.filterable).toEqual([work])
+    expect(selected.kindVaults).toEqual([work, home])
+    expect(selected.siteItemCount).toBe(1)
+    expect(mainLists({ ...input, tab: "all" }).shown).toEqual(vaults)
+    expect(mainLists({ ...input, tab: "apple" }).accounts).toEqual([])
+    expect(
+      mainLists({ ...input, tab: "bitwarden", accountId: "removed" })
+        .filterable,
+    ).toEqual([work, home])
+  })
+
+  it("hides a newly locked account even if its item snapshot has not refreshed", () => {
+    const work = bitwardenVault("ready")
+    const home = { ...work, id: "home", label: "Home" }
+    const locked = bitwardenVault("locked")
+    const input = {
+      ...noSearch,
+      tab: "all" as const,
+      allItems: [work, home],
+      accountId: work.id,
+    }
+    const selected = mainLists({ ...input, vaults: [locked, home] })
+    expect(selected.locked).toEqual([locked])
+    expect(selected.filterable).toEqual([])
+    const allLocked = mainLists({
+      ...input,
+      vaults: [locked, { ...home, status: "locked", logins: [] }],
+    })
+    expect(allLocked.locked).toHaveLength(2)
+  })
 })

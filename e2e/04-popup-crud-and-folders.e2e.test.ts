@@ -303,6 +303,41 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     const confirmation = popup.getByRole("alertdialog")
     const memberships = () => bitwarden.state.ciphers[0]?.CollectionIds
     const parent = popup.getByRole("button", { name: "Acme/Team", exact: true })
+    await target.click({ button: "right" })
+    const filterCollection = popup.getByRole("menuitem", {
+      name: "Filter by this collection",
+    })
+    await filterCollection.waitFor()
+    expect(
+      await popup.getByRole("menuitem", { name: "Rename folder" }).count(),
+    ).toBe(0)
+    await filterCollection.click()
+    await entry.waitFor({ state: "hidden" })
+    const clearFilters = popup.getByRole("button", { name: "Clear filters" })
+    await clearFilters.waitFor()
+    await popup
+      .getByRole("button", { name: "Team/Recovery", exact: true })
+      .click()
+    const devices = popup.getByRole("menuitemradio", { name: "Acme/Devices" })
+    await devices.waitFor()
+    if (process.env.KEYWARD_UI_SHOTS_DIR)
+      await popup.screenshot({
+        path: `${process.env.KEYWARD_UI_SHOTS_DIR}/bw-collections.png`,
+        animations: "disabled",
+        clip: { x: 0, y: 0, width: 380, height: 600 },
+      })
+    await devices.click()
+    await entry.waitFor()
+    await popup.getByRole("button", { name: "Devices", exact: true }).click()
+    await popup.getByRole("menuitemradio", { name: "My vault" }).click()
+    await entry.waitFor({ state: "hidden" })
+    await clearFilters.click()
+    await entry.waitFor()
+    await popup
+      .getByRole("button", { name: "Acme", exact: true })
+      .click({ button: "right" })
+    await popup.getByRole("menuitem", { name: "Filter by this vault" }).click()
+    await clearFilters.click()
     await parent.press("ArrowLeft")
     const dropIntoRecovery = async () => {
       await entry.hover()
@@ -702,6 +737,9 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
       name: /^Café Portal - Clone/,
     })
     await archivedClone.waitFor({ state: "visible", timeout: 10_000 })
+    await archivedClone.click({ button: "right" })
+    await popup.getByRole("menuitem", { name: "Unarchive" }).waitFor()
+    await popup.keyboard.press("Escape")
     await archivedClone.click()
     await popup.getByRole("button", { name: "Unarchive" }).click()
     await expect
@@ -753,7 +791,11 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     await popup.getByRole("combobox", { name: "Show" }).click()
     await popup.getByRole("option", { name: "Trash" }).click()
     // The row's Restore and Delete permanently buttons name the item too.
-    await popup.getByRole("button", { name: /^Café Portal - Clone/ }).click()
+    await popup
+      .getByRole("button", { name: /^Café Portal - Clone/ })
+      .click({ button: "right" })
+    await popup.getByRole("menuitem", { name: "Restore" }).waitFor()
+    await popup.getByRole("menuitem", { name: "View details" }).click()
     // A double click opens the dialog once and leaves the item in the trash.
     await popup
       .getByRole("button", { name: "Delete permanently", exact: true })

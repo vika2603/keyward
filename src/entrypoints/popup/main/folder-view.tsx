@@ -169,6 +169,7 @@ export interface FolderRow {
   vaultId: string
   folderId?: string | null
   empty: boolean
+  filterId?: string
   collectionId?: string
   organizationId?: string
   hasSubfolders: boolean
@@ -200,12 +201,23 @@ function child<T>(parent: Branch<T>, key: string, name: string) {
   return node
 }
 
-function descend<T>(parent: Branch<T>, path: string) {
-  return path
+function descend<T>(parent: Branch<T>, path: string): Branch<T>
+function descend<T>(
+  parent: Branch<T>,
+  path: string,
+  create: boolean,
+): Branch<T> | undefined
+function descend<T>(parent: Branch<T>, path: string, create = true) {
+  let node = parent
+  for (const part of path
     .split("/")
-    .map((part) => part.trim())
-    .filter(Boolean)
-    .reduce((node, part) => child(node, part, part), parent)
+    .map((segment) => segment.trim())
+    .filter(Boolean)) {
+    const next = create ? child(node, part, part) : node.children.get(part)
+    if (!next) return undefined
+    node = next
+  }
+  return node
 }
 
 /** Personal folders can be empty drop targets. Shared items can appear on several
@@ -259,22 +271,19 @@ export function folderRows<T extends object>(
   // A path inferred from a child, or shared by two folder IDs, has no unique destination.
   const destinations = new Map<Branch<T>, string | undefined>()
   const movable = allowMoves && (collections ? shared.size > 0 : paths.size > 0)
-  if (movable && collections) {
+  if (collections) {
     for (const collection of shared.values()) {
       const parent = root.children.get(collection.organizationId)
       if (!parent) continue
-      const node = descend(parent, collection.name)
+      const node = descend(parent, collection.name, movable)
+      if (!node) continue
       if (node === parent) continue
-      destinations.set(
-        node,
-        destinations.has(node) || collection.readOnly
-          ? undefined
-          : collection.id,
-      )
+      destinations.set(node, destinations.has(node) ? undefined : collection.id)
     }
-  } else if (movable) {
+  } else {
     for (const [id, path] of paths) {
-      const node = descend(root, path)
+      const node = descend(root, path, movable)
+      if (!node) continue
       destinations.set(node, destinations.has(node) ? undefined : id)
     }
   }
@@ -297,12 +306,15 @@ export function folderRows<T extends object>(
       const open = !folded.has(nextKey)
       const organizationId = collections && depth === 0 ? id : org
       const sharedIcon = depth === 0 ? "organization" : "collection"
+      const filterId = destinations.get(next)
+      const writable = filterId && !shared.get(filterId)?.readOnly
       rows.push({
         type: "folder",
+        filterId,
         vaultId,
-        folderId: collections ? undefined : destinations.get(next),
+        folderId: !collections && movable ? filterId : undefined,
         organizationId,
-        collectionId: collections ? destinations.get(next) : undefined,
+        collectionId: collections && movable && writable ? filterId : undefined,
         empty: !next.children.size && !next.items.size,
         hasSubfolders: next.children.size > 0,
         key: nextKey,

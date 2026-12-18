@@ -1,10 +1,16 @@
 import {
+  Building2Icon,
   ChevronDownIcon,
   FolderCogIcon,
   FolderIcon,
+  LayersIcon,
   ListFilterIcon,
+  LockIcon,
+  type LucideIcon,
+  UsersIcon,
+  XIcon,
 } from "lucide-react"
-import { createContext, useContext, useState } from "react"
+import { createContext, Fragment, useContext, useState } from "react"
 import type { VaultView } from "@/background/api"
 import { vaultLabel } from "@/components/keyward/brand-icon"
 import {
@@ -13,6 +19,7 @@ import {
 } from "@/components/keyward/folder-tree"
 import { compareNames } from "@/components/keyward/format"
 import { keepsFolders } from "@/components/keyward/vault-traits"
+import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,22 +29,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectSeparator,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
 import { Toggle } from "@/components/ui/toggle"
-import { type MessageKey, t } from "@/lib/i18n"
+import { t } from "@/lib/i18n"
 import type { ItemGrouping } from "@/lib/providers/types"
 import { FolderManagerDialog } from "../folder-manager-dialog"
+import { LockVaultButton } from "./lock-vault"
 
 /** The account's own vault, as an owner beside its organizations. */
-const MY_VAULT = "mine"
+export const MY_VAULT = "mine"
 /** No folder, as a choice among the folders: for items in none, or a new login put in none. */
 export const NO_FOLDER = "none"
 const ALL = "all"
@@ -62,6 +61,7 @@ const NO_GROUP_FILTER: GroupFilter = {
 
 /** The group filters of the accounts in the list. */
 export interface AccountFilters {
+  accountId?: string
   /** Each account's choices, by vault ID; an account without any is not narrowed. */
   choices: Readonly<Record<string, GroupFilter>>
   /** The accounts whose pickers are shown. */
@@ -70,9 +70,7 @@ export interface AccountFilters {
 
 export const NO_ACCOUNT_FILTERS: AccountFilters = { choices: {}, shown: [] }
 
-type Part = "owner" | "collection"
-
-function isFiltering(filter: GroupFilter | undefined): boolean {
+export function isFiltering(filter: GroupFilter | undefined): boolean {
   return Boolean(filter?.owner || filter?.folder || filter?.collection)
 }
 
@@ -101,23 +99,137 @@ function fits(
   )
 }
 
+/** Use the same valid choices for the controls and the results after a sync. */
+export function validFilter(
+  vault: VaultView,
+  filter = NO_GROUP_FILTER,
+): GroupFilter {
+  const { groups } = vault
+  if (!groups || !isFiltering(filter)) return NO_GROUP_FILTER
+  const ownerExists =
+    filter.owner === MY_VAULT
+      ? groups.organizations.length > 0
+      : groups.organizations.some((org) => org.id === filter.owner)
+  const owner = ownerExists ? filter.owner : null
+  const folderExists =
+    filter.folder === NO_FOLDER ||
+    groups.folders.some((folder) => folder.id === filter.folder)
+  const collection = groups.collections.find(
+    (entry) =>
+      entry.id === filter.collection &&
+      (!owner || entry.organizationId === owner),
+  )
+  return {
+    owner,
+    folder: folderExists ? filter.folder : null,
+    collection: collection?.id ?? null,
+  }
+}
+
+export function scopedFilters(
+  accountId?: string,
+  choice?: Partial<GroupFilter>,
+): AccountFilters {
+  if (!accountId || !choice) return { ...NO_ACCOUNT_FILTERS, accountId }
+  return {
+    accountId,
+    choices: { [accountId]: { ...NO_GROUP_FILTER, ...choice } },
+    shown: [accountId],
+  }
+}
+
+function FilterTrigger({
+  icon: Icon,
+  label,
+  title = label,
+  accessibleLabel = label,
+  active,
+}: {
+  icon?: LucideIcon
+  label: string
+  title?: string
+  accessibleLabel?: string
+  active: boolean
+}) {
+  return (
+    <DropdownMenuTrigger
+      className="inline-flex h-7 min-w-0 max-w-44 items-center gap-1.5 rounded-md px-1 text-sm font-medium text-muted-foreground outline-none hover:text-brand-ink focus-visible:ring-2 focus-visible:ring-ring aria-expanded:text-brand-ink data-filtered:text-brand-ink"
+      aria-label={accessibleLabel}
+      title={title}
+      data-filtered={active ? "" : undefined}
+    >
+      {Icon && <Icon className="size-4 shrink-0" />}
+      <span className="truncate">{label}</span>
+      <ChevronDownIcon className="size-3.5 shrink-0" />
+    </DropdownMenuTrigger>
+  )
+}
+
+export function AccountPicker({
+  accounts,
+  account,
+  onLocked,
+  onSelect,
+}: {
+  accounts: readonly VaultView[]
+  account?: VaultView
+  onLocked: () => void
+  onSelect: (id?: string) => void
+}) {
+  const all = t("popup.main.filter.accounts")
+  const label = account ? vaultLabel(account) : all
+  return (
+    <DropdownMenu>
+      <FilterTrigger
+        icon={account ? undefined : UsersIcon}
+        label={label}
+        accessibleLabel={t("popup.main.filter.account")}
+        active={Boolean(account)}
+      />
+      <DropdownMenuContent align="end" className="w-auto min-w-48 max-w-80">
+        <DropdownMenuRadioGroup
+          value={account?.id ?? ALL}
+          onValueChange={(value) => onSelect(value === ALL ? undefined : value)}
+        >
+          <DropdownMenuRadioItem value={ALL} closeOnClick>
+            {all}
+          </DropdownMenuRadioItem>
+          <DropdownMenuSeparator />
+          {accounts.map((vault) => (
+            <DropdownMenuRadioItem key={vault.id} value={vault.id} closeOnClick>
+              <span className="min-w-0 [overflow-wrap:anywhere]">
+                {vaultLabel(vault)}
+              </span>
+              {vault.status === "locked" && <LockIcon className="ml-auto" />}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        {account?.status === "ready" && (
+          <>
+            <DropdownMenuSeparator />
+            <LockVaultButton menu vault={account} onLocked={onLocked} />
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
 /** A vault with only the items its account's filter lets through. */
 export function narrowed(
   vault: VaultView,
   filter: GroupFilter | undefined,
 ): VaultView {
   if (!filter || !isFiltering(filter)) return vault
+  const active = validFilter(vault, filter)
+  if (!isFiltering(active)) return vault
   const folders = vault.groups?.folders ?? []
   // Resolve the whole subtree once per account, even when the vault has thousands of items.
   let allowedFolders: ReadonlySet<string> | null = null
-  if (filter.folder && filter.folder !== NO_FOLDER) {
-    // A folder removed in the manager or during sync must not leave an invisible filter.
-    if (!folders.some((folder) => folder.id === filter.folder))
-      return narrowed(vault, { ...filter, folder: null })
-    allowedFolders = folderSubtreeIds(folders, filter.folder)
-  }
+  if (active.folder && active.folder !== NO_FOLDER)
+    allowedFolders = folderSubtreeIds(folders, active.folder)
   const matches = (item: { grouping?: ItemGrouping }) =>
-    fits(item.grouping, filter, allowedFolders)
+    fits(item.grouping, active, allowedFolders)
   return {
     ...vault,
     logins: vault.logins.filter(matches),
@@ -138,100 +250,127 @@ interface GroupFilters {
 /** The list's account filters, for the buttons and pickers placed with each account. */
 export const GroupFilterContext = createContext<GroupFilters | null>(null)
 
-interface Choice {
-  value: string
-  label: string
-}
-
-/** An account's choices for one part of the filter; none when the account has nothing there. */
-function choicesOf(vault: VaultView, part: Part): Choice[] {
-  const groups = vault.groups
-  if (!groups) return []
-  const byName = (first: Choice, second: Choice) =>
-    compareNames(first.label, second.label)
-  if (part === "owner") {
-    if (!groups.organizations.length) return []
-    return [
-      { value: MY_VAULT, label: t("popup.main.filter.myVault") },
-      ...groups.organizations
-        .map((organization) => ({
-          value: organization.id,
-          label: organization.name,
-        }))
-        .sort(byName),
-    ]
-  }
-  const organizations = new Map(
-    groups.organizations.map((organization) => [
-      organization.id,
-      organization.name,
-    ]),
-  )
-  // Collections of different organizations may share a name; each says whose it is.
-  const shared =
-    new Set(groups.collections.map((collection) => collection.name)).size <
-    groups.collections.length
-  return groups.collections
-    .map((collection) => ({
-      value: collection.id,
-      label: shared
-        ? `${collection.name} · ${organizations.get(collection.organizationId) ?? ""}`
-        : collection.name,
-    }))
-    .sort(byName)
-}
-
-const PART_TEXT: Record<Part, { name: MessageKey; all: MessageKey }> = {
-  owner: {
-    name: "popup.main.filter.vault",
-    all: "popup.main.filter.allVaults",
-  },
-  collection: {
-    name: "popup.main.filter.collection",
-    all: "popup.main.filter.allCollections",
-  },
-}
-
-/** Shows or hides an account's pickers; none for an account with nothing to filter by. */
-export function GroupFilterButton({
-  vaultId,
-  size = "icon-xs",
+/** The owner and collection are one choice, so they cannot contradict each other. */
+function VaultMenu({
+  vault,
+  filter,
+  onChoose,
 }: {
-  vaultId: string
-  /** As tall as the controls beside it: a heading's, or the list header's. */
-  size?: "icon-xs" | "icon-sm"
+  vault: VaultView
+  filter: GroupFilter
+  onChoose: (next: GroupFilter) => void
 }) {
-  const context = useContext(GroupFilterContext)
-  if (!context) return null
-  const { filters, vaults, onChange } = context
-  const vault = vaults.find((candidate) => candidate.id === vaultId)
-  if (
-    !vault?.groups ||
-    (!vault.groups.organizations.length && !vault.groups.collections.length)
-  )
+  const [open, setOpen] = useState(false)
+  const groups = vault.groups
+  if (!groups || (!groups.organizations.length && !groups.collections.length))
     return null
-  const shown = filters.shown.includes(vaultId)
-  const toggle = () => {
-    if (!shown) {
-      onChange({ ...filters, shown: [...filters.shown, vaultId] })
-      return
-    }
-    // The folder stays visible and independent of the organization pickers.
-    const { [vaultId]: previous, ...rest } = filters.choices
-    onChange({
-      choices: previous?.folder
-        ? {
-            ...rest,
-            [vaultId]: { ...NO_GROUP_FILTER, folder: previous.folder },
-          }
-        : rest,
-      shown: filters.shown.filter((id) => id !== vaultId),
+  const mine = t("popup.main.filter.myVault")
+  const all = t("popup.main.filter.allVaults")
+  const selected = groups.collections.find(
+    (entry) => entry.id === filter.collection,
+  )
+  const owner = groups.organizations.find((entry) => entry.id === filter.owner)
+  const name =
+    selected?.name ?? owner?.name ?? (filter.owner === MY_VAULT ? mine : all)
+  const byName = (a: { name: string }, b: { name: string }) =>
+    compareNames(a.name, b.name)
+  const choices = open ? groups.organizations.toSorted(byName) : []
+  const byOrganization = Map.groupBy(
+    open ? groups.collections : [],
+    (collection) => collection.organizationId,
+  )
+  const choose = (value: string) => {
+    const collection = groups.collections.find(
+      (entry) => value === `collection:${entry.id}`,
+    )
+    onChoose({
+      folder: filter.folder,
+      owner: collection?.organizationId ?? (value === ALL ? null : value),
+      collection: collection?.id ?? null,
     })
   }
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <FilterTrigger
+        icon={selected ? LayersIcon : Building2Icon}
+        label={name}
+        title={selected && owner ? `${owner.name} / ${name}` : name}
+        active={Boolean(filter.owner || selected)}
+      />
+      <DropdownMenuContent
+        align="end"
+        className="w-64 max-w-(--available-width)"
+      >
+        <DropdownMenuRadioGroup
+          value={selected ? `collection:${selected.id}` : (filter.owner ?? ALL)}
+          onValueChange={choose}
+        >
+          <DropdownMenuRadioItem value={ALL} closeOnClick>
+            {all}
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value={MY_VAULT} closeOnClick>
+            {mine}
+          </DropdownMenuRadioItem>
+          {choices.map((org) => (
+            <Fragment key={org.id}>
+              <DropdownMenuSeparator />
+              <DropdownMenuRadioItem value={org.id} closeOnClick>
+                <Building2Icon />
+                <span className="truncate">{org.name}</span>
+              </DropdownMenuRadioItem>
+              {byOrganization
+                .get(org.id)
+                ?.sort(byName)
+                .map((collection) => (
+                  <DropdownMenuRadioItem
+                    key={collection.id}
+                    value={`collection:${collection.id}`}
+                    closeOnClick
+                    aria-label={`${org.name}/${collection.name}`}
+                    title={`${org.name}/${collection.name}`}
+                  >
+                    <LayersIcon className="ml-3" />
+                    <span className="truncate">{collection.name}</span>
+                  </DropdownMenuRadioItem>
+                ))}
+            </Fragment>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** One compact control reveals the account's folder, owner and collection together. */
+export function GroupFilterButton({
+  vaultId,
+  compact,
+}: {
+  vaultId: string
+  compact: boolean
+}) {
+  const context = useContext(GroupFilterContext)
+  const vault = context?.vaults.find((candidate) => candidate.id === vaultId)
+  if (!context || !vault || !keepsFolders(vault)) return null
+  const { filters, onChange } = context
+  const shown = filters.shown.includes(vaultId)
+  if (
+    !compact &&
+    !shown &&
+    !vault.groups?.organizations.length &&
+    !vault.groups?.collections.length
+  )
+    return <FolderMenu vaultId={vaultId} />
+  const toggle = () =>
+    onChange(
+      shown
+        ? scopedFilters(filters.accountId)
+        : { ...filters, shown: [vaultId] },
+    )
   const label = t("popup.main.filter.toggleVault", { vault: vaultLabel(vault) })
   return (
     <Toggle
-      size={size}
+      size="icon-sm"
       className="text-muted-foreground"
       aria-label={label}
       title={label}
@@ -243,78 +382,48 @@ export function GroupFilterButton({
   )
 }
 
-/** Only accounts with organizations or collections need the additional pickers. */
 export function GroupFilterBar({ vaultId }: { vaultId: string }) {
   const context = useContext(GroupFilterContext)
   const vault = context?.vaults.find((candidate) => candidate.id === vaultId)
   if (!context || !vault || !context.filters.shown.includes(vaultId))
     return null
   const { filters, onChange } = context
-  const filter = filters.choices[vaultId] ?? NO_GROUP_FILTER
-  const parts = (["owner", "collection"] as const)
-    .map((part) => ({ part, choices: choicesOf(vault, part) }))
-    .filter(({ choices }) => choices.length > 0)
-
-  if (!parts.length) return null
-  const choose = (part: Part, value: string) =>
-    onChange({
-      ...filters,
-      choices: {
-        ...filters.choices,
-        [vaultId]: { ...filter, [part]: value === ALL ? null : value },
-      },
-    })
-
+  const filter = validFilter(vault, filters.choices[vaultId])
   return (
-    <div className="flex items-center gap-1.5 pb-2">
-      {parts.map(({ part, choices }) => (
-        <Select
-          key={part}
-          value={filter[part] ?? ALL}
-          onValueChange={(next) => choose(part, next as string)}
-          items={[{ value: ALL, label: t(PART_TEXT[part].name) }, ...choices]}
+    <div className="flex items-center gap-1 pb-2">
+      <FolderMenu vaultId={vaultId} />
+      <VaultMenu
+        vault={vault}
+        filter={filter}
+        onChoose={(next) =>
+          onChange({ ...filters, choices: { [vaultId]: next } })
+        }
+      />
+      {isFiltering(filter) && (
+        <Button
+          size="icon-xs"
+          variant="ghost"
+          className="ml-auto shrink-0 text-muted-foreground"
+          title={t("popup.main.filter.clear")}
+          aria-label={t("popup.main.filter.clear")}
+          onClick={() => onChange(scopedFilters(filters.accountId))}
         >
-          <SelectTrigger
-            size="sm"
-            className="min-w-0 flex-1 text-xs"
-            aria-label={t(PART_TEXT[part].name)}
-          >
-            <SelectValue className="truncate" />
-          </SelectTrigger>
-          <SelectContent className="w-auto max-w-(--available-width) min-w-(--anchor-width)">
-            <SelectGroup>
-              <SelectItem value={ALL}>{t(PART_TEXT[part].all)}</SelectItem>
-            </SelectGroup>
-            <SelectSeparator />
-            <SelectGroup>
-              {choices.map((choice) => (
-                <SelectItem key={choice.value} value={choice.value}>
-                  <span className="max-w-64 truncate">{choice.label}</span>
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-      ))}
+          <XIcon />
+        </Button>
+      )}
     </div>
   )
 }
 
 /** A direct route to one account's folders, independent of item kind or organization. */
-export function FolderMenu({
-  vaultId,
-  multiple = false,
-}: {
-  vaultId: string
-  multiple?: boolean
-}) {
+function FolderMenu({ vaultId }: { vaultId: string }) {
   const context = useContext(GroupFilterContext)
   const [manage, setManage] = useState(false)
   const [open, setOpen] = useState(false)
   const vault = context?.vaults.find((candidate) => candidate.id === vaultId)
   if (!context || !vault || !keepsFolders(vault)) return null
   const { filters, onChange, onChanged } = context
-  const filter = filters.choices[vaultId] ?? NO_GROUP_FILTER
+  const filter = validFilter(vault, filters.choices[vaultId])
   const folders = vault.groups?.folders ?? []
   const selected =
     filter.folder === NO_FOLDER
@@ -332,16 +441,11 @@ export function FolderMenu({
   return (
     <>
       <DropdownMenu open={open} onOpenChange={setOpen}>
-        <DropdownMenuTrigger
-          title={label}
-          aria-label={multiple ? `${label} · ${vaultLabel(vault)}` : label}
-          className="inline-flex h-7 min-w-0 max-w-36 items-center gap-1.5 rounded-md px-1 text-sm font-medium text-muted-foreground outline-none hover:text-brand-ink focus-visible:ring-2 focus-visible:ring-ring aria-expanded:text-brand-ink data-filtered:text-brand-ink"
-          data-filtered={selected ? "" : undefined}
-        >
-          <FolderIcon className="size-4 shrink-0" />
-          <span className="truncate">{label}</span>
-          <ChevronDownIcon className="size-3.5 shrink-0" />
-        </DropdownMenuTrigger>
+        <FilterTrigger
+          icon={FolderIcon}
+          label={label}
+          active={Boolean(selected)}
+        />
         <DropdownMenuContent
           align="end"
           className="w-56 max-w-(--available-width)"

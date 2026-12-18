@@ -3,7 +3,6 @@ import {
   ArrowLeftIcon,
   ArrowRightIcon,
   FolderMinusIcon,
-  LockIcon,
   SearchXIcon,
 } from "lucide-react"
 import {
@@ -18,11 +17,10 @@ import {
   useState,
 } from "react"
 import { createPortal } from "react-dom"
-import { callBackground, type VaultView } from "@/background/api"
+import type { VaultView } from "@/background/api"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
 import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
 import { compareNames } from "@/components/keyward/format"
-import { notifyError } from "@/components/keyward/notify"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { Button } from "@/components/ui/button"
 import {
@@ -51,13 +49,15 @@ import {
   ViewSwitch,
 } from "./folder-view"
 import {
-  FolderMenu,
   GroupFilterBar,
   GroupFilterButton,
   GroupFilterContext,
+  isFiltering,
+  validFilter,
 } from "./group-filter"
 import { ArchivedRow, LoginRow, NoteRow, TrashedRow } from "./item-rows"
 import { ListMenu } from "./list-menu"
+import { LockVaultButton } from "./lock-vault"
 import { useDragScroll } from "./use-drag-scroll"
 import { useFolderDrag } from "./use-folder-drag"
 import { useResultAnnouncement } from "./use-result-announcement"
@@ -91,9 +91,6 @@ export type ListRow =
   | FolderRow
   /** An account's heading when several are listed; its items follow it while it is open. */
   | { type: "vault"; vault: VaultView; count: number; open: boolean }
-  /** The pickers of an account's group filter, under its heading while they are shown. */
-  | { type: "groupFilter"; vault: VaultView }
-
 /**
  * The vaults whose part of the list of every item was last left folded, as a JSON list of vault
  * IDs. A view preference of the popup, kept in its own page storage so it is known before the
@@ -115,7 +112,6 @@ function savedFoldedVaults(): ReadonlySet<string> {
 
 /** Estimated heights in pixels; each row is measured once it is drawn. */
 const VAULT_ROW_HEIGHT = 28
-const GROUP_FILTER_ROW_HEIGHT = 36
 const ITEM_ROW_HEIGHT = { standard: 54, compact: 38 }
 
 function loginRows(vault: VaultView): ItemRow[] {
@@ -173,30 +169,19 @@ export function rowsOf(
   vaults: readonly VaultView[],
   kind: ItemKind,
   foldedVaults: ReadonlySet<string>,
-  /** Accounts whose group filter pickers are shown. */
-  filtersShown: readonly string[],
-  folderFilters: readonly string[] = [],
   foldedFolders?: ReadonlySet<string>,
   collections = false,
+  headings = vaults.length > 1,
 ): { rows: ListRow[]; itemCount: number } {
   const rows: ListRow[] = []
   let itemCount = 0
   for (const vault of vaults) {
     const items = itemRowsOf(vault, kind)
     itemCount += items.length
-    // An account with nothing of a narrower kind is left out, unless its pickers are shown and may
-    // be what narrowed it.
-    const isNarrowedAway =
-      kind !== "all" &&
-      items.length === 0 &&
-      !filtersShown.includes(vault.id) &&
-      !folderFilters.includes(vault.id)
-    if (isNarrowedAway) continue
-    const open = vaults.length === 1 || !foldedVaults.has(vault.id)
-    if (vaults.length > 1) {
+    if (kind !== "all" && !items.length) continue
+    const open = !headings || !foldedVaults.has(vault.id)
+    if (headings) {
       rows.push({ type: "vault", vault, count: items.length, open })
-      if (open && filtersShown.includes(vault.id))
-        rows.push({ type: "groupFilter", vault })
     }
     if (!open) continue
     if (foldedFolders && vault.kind === "bitwarden") {
@@ -208,9 +193,7 @@ export function rowsOf(
           itemGrouping,
           foldedFolders,
           collections,
-          kind !== "archive" &&
-            kind !== "trash" &&
-            !folderFilters.includes(vault.id),
+          kind !== "archive" && kind !== "trash",
         ),
       )
     } else rows.push(...items)
@@ -236,8 +219,6 @@ function keyOf(row: ListRow): string {
       return `folder:${row.key}`
     case "vault":
       return `vault:${row.vault.id}`
-    case "groupFilter":
-      return `groupFilter:${row.vault.id}`
     case "login":
       return `login:${row.vault.id}:${row.login.id}${suffix}`
     case "note":
@@ -247,39 +228,6 @@ function keyOf(row: ListRow): string {
     case "archived":
       return `archived:${row.vault.id}:${row.item.id}${suffix}`
   }
-}
-
-/** Locks one vault, named in its label so that several such buttons tell apart. */
-function LockVaultButton({
-  vault,
-  size = "icon-xs",
-  onLocked,
-}: {
-  vault: VaultView
-  size?: "icon-xs" | "icon-sm"
-  onLocked?: () => void
-}) {
-  const label = t("popup.main.lockVault", { vault: vaultLabel(vault) })
-  const lock = async () => {
-    try {
-      await callBackground("popup.lock", { vaultId: vault.id })
-    } catch (error) {
-      notifyError(error)
-    }
-    onLocked?.()
-  }
-  return (
-    <Button
-      variant="ghost"
-      size={size}
-      className="text-muted-foreground"
-      aria-label={label}
-      title={label}
-      onClick={() => void lock()}
-    >
-      <LockIcon />
-    </Button>
-  )
 }
 
 /**
@@ -386,7 +334,7 @@ export function VirtualRows({
       const type = rows[index]?.type
       if (type === "folder") return 34
       if (type === "vault") return VAULT_ROW_HEIGHT
-      return type === "groupFilter" ? GROUP_FILTER_ROW_HEIGHT : itemHeight
+      return itemHeight
     },
     getItemKey: (index) => {
       const row = rows[index]
@@ -410,7 +358,12 @@ export function VirtualRows({
       rows={rows}
       folders={folders}
       open={highlight !== null}
-      onCreated={folderView?.toggle}
+      onToggleFolder={folderView?.toggle}
+      onToggleVault={onToggleVault}
+      onOpenStored={(row) => {
+        if (row.type === "trashed") onOpenTrashed?.(row.vault, row.item)
+        else onOpenArchived?.(row.vault, row.item)
+      }}
       onHighlight={setHighlight}
       onNavigate={onNavigate}
       onChanged={onChanged}
@@ -484,6 +437,7 @@ export function VirtualRows({
                   <button
                     type="button"
                     id={`${listId}-vault-${row.vault.id}`}
+                    title={vaultLabel(row.vault)}
                     aria-label={vaultLabel(row.vault)}
                     aria-expanded={row.open}
                     onClick={() => onToggleVault?.(row.vault.id)}
@@ -494,8 +448,6 @@ export function VirtualRows({
                       {vaultLabel(row.vault)}
                     </span>
                   </button>
-                  <FolderMenu vaultId={row.vault.id} multiple />
-                  <GroupFilterButton vaultId={row.vault.id} />
                   <span className="px-1 text-xs text-muted-foreground tabular-nums">
                     {row.count}
                   </span>
@@ -506,11 +458,6 @@ export function VirtualRows({
                     open={row.open}
                     htmlFor={`${listId}-vault-${row.vault.id}`}
                   />
-                </div>
-              )}
-              {row.type === "groupFilter" && (
-                <div className="px-1.5">
-                  <GroupFilterBar vaultId={row.vault.id} />
                 </div>
               )}
               {row.type === "login" && (
@@ -565,6 +512,7 @@ export function VirtualRows({
 export function ItemBrowser({
   vaults,
   folderView,
+  accountPicker,
   allVaults,
   search = "",
   host,
@@ -584,6 +532,7 @@ export function ItemBrowser({
 }: {
   vaults: readonly VaultView[]
   folderView: FolderView
+  accountPicker?: ReactNode
   /** The vaults before search narrowing, so kind filters stay offered while searching. */
   allVaults?: readonly VaultView[]
   search?: string
@@ -614,7 +563,9 @@ export function ItemBrowser({
     filters,
     !search && host !== null && siteItemCount > 0,
   )
-  const [foldedVaults, setFoldedVaults] = useState(savedFoldedVaults)
+  const [savedFolds, setFoldedVaults] = useState(savedFoldedVaults)
+  const [searchFolds, setSearchFolds] = useState<ReadonlySet<string>>(new Set())
+  const foldedVaults = search ? searchFolds : savedFolds
   const groupFilters = useContext(GroupFilterContext)?.filters
   const folders = vaults.some(
     (vault) => vault.kind === "bitwarden" && vault.groups?.folders.length,
@@ -622,19 +573,20 @@ export function ItemBrowser({
   const collections = vaults.some(
     (vault) => vault.kind === "bitwarden" && vault.groups?.collections.length,
   )
-  const canShowTree = filter !== "site" && !search && (folders || collections)
+  const headings =
+    vaults.length > 1 || Boolean(accountPicker && !groupFilters?.accountId)
+  const filtered =
+    !headings &&
+    vaults.some((vault) =>
+      isFiltering(validFilter(vault, groupFilters?.choices[vault.id])),
+    )
+  const canShowTree =
+    filter !== "site" && !search && !filtered && (folders || collections)
   const byCollection = collections && folderView.layout === "collections"
   const foldedFolders =
     canShowTree && (byCollection || (folders && folderView.layout === "tree"))
       ? folderView.folded
       : undefined
-  const folderFilters = useMemo(
-    () =>
-      vaults
-        .filter((vault) => groupFilters?.choices[vault.id]?.folder)
-        .map((vault) => vault.id),
-    [vaults, groupFilters],
-  )
   const { rows, itemCount } = useMemo(
     () =>
       filter === "site"
@@ -643,18 +595,16 @@ export function ItemBrowser({
             vaults,
             filter,
             foldedVaults,
-            groupFilters?.shown ?? [],
-            folderFilters,
             foldedFolders,
             byCollection,
+            headings,
           ),
     [
       vaults,
       filter,
       foldedVaults,
       siteItemCount,
-      groupFilters,
-      folderFilters,
+      headings,
       foldedFolders,
       byCollection,
     ],
@@ -662,22 +612,17 @@ export function ItemBrowser({
   useResultAnnouncement(search, itemCount)
   // One account's list has no heading of its own, so its group filter sits in the list's header.
   // The site's few logins need none.
-  const onlyVault =
-    filter !== "site" && vaults.length === 1 ? vaults[0] : undefined
+  const onlyVault = filter !== "site" && !headings ? vaults[0] : undefined
   const toggleVault = (vaultId: string) => {
     const next = new Set(foldedVaults)
     if (next.has(vaultId)) next.delete(vaultId)
     else next.add(vaultId)
+    if (search) return setSearchFolds(next)
     setFoldedVaults(next)
     localStorage.setItem(FOLDED_VAULTS_KEY, JSON.stringify([...next]))
   }
-  // Keep a multi-account filter reachable even if it excluded the last item.
-  const showFilters =
-    vaults.length > 1 &&
-    rows.length > 0 &&
-    (groupFilters?.shown.length || folderFilters.length)
   const listedItems =
-    itemCount === 0 && !showFilters ? (
+    itemCount === 0 ? (
       <div className="flex flex-col items-center gap-3 px-6 py-16 text-center text-sm text-muted-foreground">
         <SearchXIcon aria-hidden="true" className="size-6" />
         <p className="[overflow-wrap:anywhere]">
@@ -707,6 +652,7 @@ export function ItemBrowser({
   return (
     <section>
       <ItemFilterHeader
+        accountPicker={accountPicker}
         viewSwitch={
           canShowTree && (
             <ViewSwitch
@@ -716,10 +662,9 @@ export function ItemBrowser({
                   vaults,
                   filter,
                   foldedVaults,
-                  groupFilters?.shown ?? [],
-                  folderFilters,
                   new Set(),
                   byCollection,
+                  headings,
                 )
                 folderView.setBranches(
                   all.rows.flatMap((row) =>
@@ -755,6 +700,7 @@ export function ItemBrowser({
 }
 
 function ItemFilterHeader({
+  accountPicker,
   viewSwitch,
   filters,
   filter,
@@ -766,6 +712,7 @@ function ItemFilterHeader({
   onChoose,
   onChanged,
 }: {
+  accountPicker?: ReactNode
   viewSwitch?: ReactNode
   filters: readonly ItemFilter[]
   filter: ItemFilter
@@ -792,7 +739,10 @@ function ItemFilterHeader({
   )
 
   return (
-    <div className="flex min-h-12 items-center gap-1.5 px-4 py-2">
+    <div
+      className="flex min-h-12 items-center gap-1.5 px-4 py-2 data-multiple:[&>:first-child]:max-w-[44%] data-multiple:[&>:first-child]:shrink-0"
+      data-multiple={accountPicker ? "" : undefined}
+    >
       {filters.length > 1 ? (
         <Select
           value={filter}
@@ -836,11 +786,14 @@ function ItemFilterHeader({
         </h2>
       )}
       <span className="ml-auto flex min-w-0 items-center gap-1">
-        {onlyVault && <FolderMenu vaultId={onlyVault.id} />}
+        {accountPicker}
         {onlyVault && (
-          <GroupFilterButton vaultId={onlyVault.id} size="icon-sm" />
+          <GroupFilterButton
+            vaultId={onlyVault.id}
+            compact={Boolean(accountPicker)}
+          />
         )}
-        {offersSite && (
+        {offersSite && !accountPicker && (
           <Button
             variant="ghost"
             size="sm"
@@ -854,12 +807,8 @@ function ItemFilterHeader({
           </Button>
         )}
         {viewSwitch}
-        {onlyVault && lockEach && (
-          <LockVaultButton
-            vault={onlyVault}
-            size="icon-xs"
-            onLocked={onChanged}
-          />
+        {onlyVault && lockEach && !accountPicker && (
+          <LockVaultButton vault={onlyVault} onLocked={onChanged} />
         )}
       </span>
     </div>

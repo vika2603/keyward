@@ -1,5 +1,8 @@
 import { ContextMenu } from "@base-ui/react/context-menu"
 import {
+  ArchiveRestoreIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
   CopyIcon,
   ExternalLinkIcon,
   FolderIcon,
@@ -8,12 +11,14 @@ import {
   InfoIcon,
   KeyRoundIcon,
   LayersIcon,
+  ListFilterIcon,
   PencilIcon,
   StarIcon,
   StarOffIcon,
   TimerIcon,
   Trash2Icon,
   UserIcon,
+  UsersIcon,
 } from "lucide-react"
 import {
   createContext,
@@ -43,11 +48,12 @@ import {
 import { Input } from "@/components/ui/input"
 import { useAction } from "@/hooks/use-action"
 import { t } from "@/lib/i18n"
+import { useTrashActions } from "../detail/trash-actions"
 import type { View } from "../views"
 import type { ListRow } from "./all-items"
 import type { FolderRow } from "./folder-view"
-import { GroupFilterContext } from "./group-filter"
-import { copyLoginField, copyNoteText } from "./item-rows"
+import { GroupFilterContext, MY_VAULT, scopedFilters } from "./group-filter"
+import { copyLoginField, copyNoteText, useUnarchive } from "./item-rows"
 import type { useFolderDrag } from "./use-folder-drag"
 import { type EntryRow, entryOf } from "./use-row-selection"
 
@@ -419,6 +425,128 @@ function EntryActions({
   )
 }
 
+type StoredRow = Extract<ListRow, { type: "archived" | "trashed" }>
+
+function RestoreAction({
+  row,
+  onChanged,
+}: {
+  row: StoredRow
+  onChanged: () => void
+}) {
+  if (row.type === "archived")
+    return <UnarchiveAction row={row} onChanged={onChanged} />
+  return <RestoreTrashAction row={row} onChanged={onChanged} />
+}
+
+function UnarchiveAction({
+  row,
+  onChanged,
+}: {
+  row: Extract<StoredRow, { type: "archived" }>
+  onChanged: () => void
+}) {
+  const { unarchive } = useUnarchive(row.vault.id, row.item, onChanged)
+  return (
+    <DropdownMenuItem onClick={() => void unarchive()}>
+      <ArchiveRestoreIcon />
+      {t("popup.archive.unarchive")}
+    </DropdownMenuItem>
+  )
+}
+
+function RestoreTrashAction({
+  row,
+  onChanged,
+}: {
+  row: Extract<StoredRow, { type: "trashed" }>
+  onChanged: () => void
+}) {
+  const { restore } = useTrashActions({
+    vaultId: row.vault.id,
+    itemId: row.item.id,
+    name: row.name,
+    onDone: onChanged,
+  })
+  return (
+    <DropdownMenuItem onClick={() => void restore()}>
+      <ArchiveRestoreIcon />
+      {t("popup.trash.restore")}
+    </DropdownMenuItem>
+  )
+}
+
+/** Browsing is independent of the right to move items or rename a folder. */
+function BranchActions({
+  row,
+  toggle,
+}: {
+  row: FolderRow | Extract<ListRow, { type: "vault" }>
+  toggle: () => void
+}) {
+  const context = useContext(GroupFilterContext)
+  const { run } = useAction()
+  const canToggle = row.type === "vault" || !row.empty
+  const choose = () => {
+    if (!context) return
+    if (row.type === "vault")
+      return context.onChange(scopedFilters(row.vault.id))
+    if (row.icon === "organization")
+      return context.onChange(
+        scopedFilters(row.vaultId, { owner: row.organizationId || MY_VAULT }),
+      )
+    if (row.icon === "collection")
+      return context.onChange(
+        scopedFilters(row.vaultId, {
+          collection: row.filterId,
+          owner: row.organizationId,
+        }),
+      )
+    context.onChange(scopedFilters(row.vaultId, { folder: row.filterId }))
+  }
+  const labels = {
+    organization: "popup.main.filter.byOwner",
+    collection: "popup.main.filter.byCollection",
+    folder: "popup.main.filter.byFolder",
+  } as const
+  const canFilter =
+    row.type === "vault" || row.icon === "organization" || row.filterId
+  return (
+    <>
+      {context && canFilter && (
+        <DropdownMenuItem onClick={choose}>
+          {row.type === "vault" ? <UsersIcon /> : <ListFilterIcon />}
+          {t(
+            row.type === "vault" ? "popup.main.filter.only" : labels[row.icon],
+          )}
+        </DropdownMenuItem>
+      )}
+      {canToggle && (
+        <DropdownMenuItem onClick={toggle}>
+          {row.open ? <ChevronDownIcon /> : <ChevronRightIcon />}
+          {t(
+            row.open
+              ? "popup.main.filter.collapse"
+              : "popup.main.filter.expand",
+          )}
+        </DropdownMenuItem>
+      )}
+      {row.type === "folder" && !canFilter && (
+        <DropdownMenuItem
+          onClick={() =>
+            void run(async () => {
+              await callBackground("popup.copyText", { text: row.path })
+            })
+          }
+        >
+          <CopyIcon />
+          {t("popup.main.filter.copyPath")}
+        </DropdownMenuItem>
+      )}
+    </>
+  )
+}
+
 /** One menu per virtual list. Resolve the row once, before scrolling can recycle its element. */
 export function ListMenu({
   rows,
@@ -426,7 +554,9 @@ export function ListMenu({
   open,
   onNavigate,
   onChanged,
-  onCreated,
+  onToggleFolder,
+  onToggleVault,
+  onOpenStored,
   onHighlight,
   children,
 }: {
@@ -435,7 +565,9 @@ export function ListMenu({
   open: boolean
   onNavigate?: (view: View) => void
   onChanged?: () => void
-  onCreated?: (key: string) => void
+  onToggleFolder?: (key: string) => void
+  onToggleVault?: (id: string) => void
+  onOpenStored: (row: StoredRow) => void
   onHighlight: (row: ListRow | null) => void
   children: ReactElement
 }) {
@@ -456,7 +588,7 @@ export function ListMenu({
     window.addEventListener("keydown", dismiss, true)
     return () => window.removeEventListener("keydown", dismiss, true)
   }, [open])
-  const [row, setRow] = useState<Target | null>(null)
+  const [row, setRow] = useState<ListRow | null>(null)
   const [picker, setPicker] = useState<Picker | null>(null)
   const [form, setForm] = useState<"create" | "rename" | null>(null)
   const [deleting, setDeleting] = useState<{
@@ -484,6 +616,10 @@ export function ListMenu({
       }
       onChanged?.()
     })
+  const editableFolder =
+    row?.type === "folder" && row.folderId
+      ? { ...row, folderId: row.folderId }
+      : null
   const folder = deleting?.target.type === "folder" ? deleting.target : null
   return (
     <>
@@ -497,10 +633,8 @@ export function ListMenu({
               ? target.closest<HTMLElement>("[data-index]")?.dataset.index
               : undefined
           const item = rows[Number(index)]
-          if (item?.type === "folder" && item.folderId)
-            setRow({ ...item, folderId: item.folderId })
-          else if (item?.type === "login" || item?.type === "note") setRow(item)
-          else return details.cancel()
+          if (!item) return details.cancel()
+          setRow(item)
           keyboardMenu.current =
             details.event instanceof MouseEvent &&
             details.event.button !== 2 &&
@@ -524,48 +658,72 @@ export function ListMenu({
           side="right"
           sideOffset={3}
         >
-          {row &&
-            (row.type === "folder" ? (
-              <>
-                <DropdownMenuItem onClick={() => setForm("create")}>
-                  <FolderPlusIcon />
-                  {t("popup.folders.sub")}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setForm("rename")}>
-                  <PencilIcon />
-                  {t("popup.folders.rename")}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  variant="destructive"
-                  onClick={() => setDeleting({ target: row, open: true })}
-                >
-                  <Trash2Icon />
-                  {t("popup.folders.delete")}
-                </DropdownMenuItem>
-              </>
-            ) : (
-              <EntryActions
-                row={row}
-                folders={folders}
-                onNavigate={onNavigate}
-                onChanged={onChanged}
-                pick={setPicker}
-                askDelete={() => setDeleting({ target: row, open: true })}
-              />
-            ))}
+          {(row?.type === "vault" || row?.type === "folder") && (
+            <BranchActions
+              row={row}
+              toggle={() => {
+                if (row.type === "vault") onToggleVault?.(row.vault.id)
+                else onToggleFolder?.(row.key)
+              }}
+            />
+          )}
+          {(row?.type === "archived" || row?.type === "trashed") && (
+            <>
+              <DropdownMenuItem onClick={() => onOpenStored(row)}>
+                <InfoIcon />
+                {t("popup.main.viewDetails")}
+              </DropdownMenuItem>
+              {row.item.editable && (
+                <RestoreAction row={row} onChanged={() => onChanged?.()} />
+              )}
+            </>
+          )}
+          {editableFolder && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => setForm("create")}>
+                <FolderPlusIcon />
+                {t("popup.folders.sub")}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setForm("rename")}>
+                <PencilIcon />
+                {t("popup.folders.rename")}
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                onClick={() =>
+                  setDeleting({ target: editableFolder, open: true })
+                }
+              >
+                <Trash2Icon />
+                {t("popup.folders.delete")}
+              </DropdownMenuItem>
+            </>
+          )}
+          {(row?.type === "login" || row?.type === "note") && (
+            <EntryActions
+              row={row}
+              folders={folders}
+              onNavigate={onNavigate}
+              onChanged={onChanged}
+              pick={setPicker}
+              askDelete={() => setDeleting({ target: row, open: true })}
+            />
+          )}
         </DropdownMenuContent>
       </ContextMenu.Root>
       {picker && (
         <DestinationPicker picker={picker} close={() => setPicker(null)} />
       )}
-      {form && row?.type === "folder" && (
+      {form && editableFolder && (
         <FolderForm
-          row={row}
+          row={editableFolder}
           create={form === "create"}
           close={() => setForm(null)}
           onChanged={() => {
-            if (form === "create" && !row.open) onCreated?.(row.key)
+            if (form === "create" && !editableFolder.open)
+              onToggleFolder?.(editableFolder.key)
             onChanged?.()
           }}
         />

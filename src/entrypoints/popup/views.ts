@@ -22,7 +22,7 @@ export interface ArchiveInfo {
 /** The popup's views, with what each one shows. */
 export type View =
   | PopupView
-  | { name: "add" }
+  | { name: "add"; vaultId?: string }
   | { name: "history" }
   | { name: "security" }
   | {

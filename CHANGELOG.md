@@ -1,5 +1,11 @@
 # Keyward changelog
 
+## 1.9.1 · Unreleased
+
+- Use **All accounts** to browse one Bitwarden account at a time. Search and new items follow the selected account. The combined **This site** tab still covers every vault.
+- Pick a collection under its organization in one menu. Clear filters to return to the tree. Searching also reveals results in collapsed accounts.
+- Right-click an account, folder, organization or collection for actions that apply there. Archived and trashed items now offer details and, when permitted, restore actions.
+
 ## [1.9.0](https://github.com/vika2603/keyward/releases/tag/v1.9.0) · 2026-12-18
 
 Changes since [1.8.2](https://github.com/vika2603/keyward/releases/tag/v1.8.2), including the 1.8.3 through 1.8.5 builds.

@@ -45,7 +45,7 @@ interface EditedNote {
 /** What the form works on: an existing note, or a new one saved to one of `targets`. */
 type NoteFormTarget =
   | { mode: "edit"; vault: VaultInfo; note: NoteSummary }
-  | { mode: "create"; targets: VaultInfo[] }
+  | { mode: "create"; targets: VaultInfo[]; vaultId?: string }
 
 /**
  * The note in the form, and the change that also keeps it as a draft: the draft kept for the note,
@@ -156,7 +156,11 @@ export function NoteForm({
 }) {
   const editing = target.mode === "edit" ? target : null
   const [vaultId, setVaultId] = useState<string | null>(
-    target.mode === "create" ? (target.targets[0]?.id ?? null) : null,
+    target.mode === "create"
+      ? (target.targets.find((vault) => vault.id === target.vaultId)?.id ??
+          target.targets[0]?.id ??
+          null)
+      : null,
   )
   // Without the note there is nothing to edit; its draft stays for the next try.
   const { form, update, draftKey } = useNoteDraft(

@@ -183,7 +183,13 @@ function loginRequirements(
 }
 
 /** A new login: its site, username, password and the vault it goes to. */
-function AddLoginForm({ onDone }: { onDone: () => void }) {
+function AddLoginForm({
+  onDone,
+  vaultId: initialVault,
+}: {
+  onDone: () => void
+  vaultId?: string
+}) {
   const [site, setSite] = useState("")
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
@@ -191,7 +197,7 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
   const [targets, setTargets] = useState<SaveTarget[] | null>(null)
   const [unsupported, setUnsupported] = useState<VaultInfo[]>([])
   const [destination, setDestination] = useState<Destination>({
-    vaultId: null,
+    vaultId: initialVault ?? null,
     folderId: null,
   })
   const target = destination.vaultId
@@ -500,7 +506,13 @@ function AddLoginForm({ onDone }: { onDone: () => void }) {
 type AddKind = "login" | "note"
 
 /** Adds a login, or a secure note when a ready vault keeps notes. */
-export function AddView({ onBack }: { onBack: () => void }) {
+export function AddView({
+  onBack,
+  vaultId,
+}: {
+  onBack: () => void
+  vaultId?: string
+}) {
   const [kind, setKind] = useState<AddKind>("login")
   // Without targets, as when the request fails, the view offers logins only.
   const { data: noteTargets } = useBackgroundQuery("popup.noteTargets", null)
@@ -530,11 +542,11 @@ export function AddView({ onBack }: { onBack: () => void }) {
       )}
       {kind === "note" && noteTargets ? (
         <NoteForm
-          target={{ mode: "create", targets: noteTargets }}
+          target={{ mode: "create", targets: noteTargets, vaultId }}
           onDone={onBack}
         />
       ) : (
-        <AddLoginForm onDone={onBack} />
+        <AddLoginForm onDone={onBack} vaultId={vaultId} />
       )}
     </div>
   )

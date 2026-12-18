@@ -1,4 +1,9 @@
-import { ExternalLinkIcon, LockIcon } from "lucide-react"
+import { ContextMenu } from "@base-ui/react/context-menu"
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  ExternalLinkIcon,
+} from "lucide-react"
 import { type RefObject, useId, useMemo } from "react"
 import { callBackground, type VaultView } from "@/background/api"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
@@ -10,12 +15,17 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible"
+import {
+  DropdownMenuContent,
+  DropdownMenuItem,
+} from "@/components/ui/dropdown-menu"
 import { t } from "@/lib/i18n"
 import type { LoginSummary, NoteSummary } from "@/lib/providers/types"
 import type { Settings } from "@/lib/settings"
 import type { View } from "../views"
 import { rowsOfVault, VirtualRows } from "./all-items"
 import { FoldToggle } from "./fold-toggle"
+import { LockVaultButton } from "./lock-vault"
 
 /** One vault's logins for the site or the search, under the vault's name and buttons. */
 export function VaultGroup({
@@ -58,15 +68,6 @@ export function VaultGroup({
   const toggleId = useId()
   const rows = useMemo(() => rowsOfVault(vault), [vault])
 
-  const lock = async () => {
-    try {
-      await callBackground("popup.lock", { vaultId: vault.id })
-    } catch (error) {
-      notifyError(error)
-    }
-    onLocked()
-  }
-
   if (vault.status !== "ready" || vault.error) {
     const failure = loadFailureMessage(vault.errorCode)
     return (
@@ -104,7 +105,6 @@ export function VaultGroup({
       onOpenNote={(_, note) => onOpenNote(note)}
     />
   )
-  const lockLabel = t("popup.main.lockVault", { vault: vaultLabel(vault) })
   const actions = (
     <>
       {vault.kind === "apple" && (
@@ -121,18 +121,7 @@ export function VaultGroup({
           <ExternalLinkIcon />
         </Button>
       )}
-      {lockShown && (
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className="text-muted-foreground"
-          aria-label={lockLabel}
-          title={lockLabel}
-          onClick={() => void lock()}
-        >
-          <LockIcon />
-        </Button>
-      )}
+      {lockShown && <LockVaultButton vault={vault} onLocked={onLocked} />}
     </>
   )
 
@@ -155,23 +144,50 @@ export function VaultGroup({
     )
   }
 
+  const groupHeading = (
+    <h2 className="flex min-h-8 items-center gap-0.5 pr-3">
+      <CollapsibleTrigger
+        id={toggleId}
+        title={vaultLabel(vault)}
+        aria-label={vaultLabel(vault)}
+        className="flex min-w-0 flex-1 items-center gap-2 self-stretch pr-1 pl-4 text-left text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <BrandIcon kind={vault.kind} className="size-3.5" />
+        <span className="min-w-0 truncate">{vaultLabel(vault)}</span>
+        <span aria-hidden="true" className="h-px flex-1 bg-border" />
+      </CollapsibleTrigger>
+      {actions}
+      <FoldToggle open={open} htmlFor={toggleId} />
+    </h2>
+  )
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} render={<section />}>
       {/* The chevron stays last and the lock, which every group has, next to it, so both line up
           across groups; the Apple group's extra button sits further left. */}
-      <h2 className="flex min-h-8 items-center gap-0.5 pr-3">
-        <CollapsibleTrigger
-          id={toggleId}
-          aria-label={vaultLabel(vault)}
-          className="flex min-w-0 flex-1 items-center gap-2 self-stretch pr-1 pl-4 text-left text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <BrandIcon kind={vault.kind} className="size-3.5" />
-          <span className="min-w-0 truncate">{vaultLabel(vault)}</span>
-          <span aria-hidden="true" className="h-px flex-1 bg-border" />
-        </CollapsibleTrigger>
-        {actions}
-        <FoldToggle open={open} htmlFor={toggleId} />
-      </h2>
+      {vault.kind === "bitwarden" ? (
+        <ContextMenu.Root>
+          <ContextMenu.Trigger render={groupHeading} />
+          <DropdownMenuContent
+            className="w-auto min-w-44 max-w-80"
+            side="right"
+            sideOffset={3}
+          >
+            <DropdownMenuItem onClick={() => onOpenChange(!open)}>
+              {open ? <ChevronDownIcon /> : <ChevronRightIcon />}
+              {t(
+                open
+                  ? "popup.main.filter.collapse"
+                  : "popup.main.filter.expand",
+              )}
+            </DropdownMenuItem>
+            {lockShown && (
+              <LockVaultButton menu vault={vault} onLocked={onLocked} />
+            )}
+          </DropdownMenuContent>
+        </ContextMenu.Root>
+      ) : (
+        groupHeading
+      )}
       <CollapsibleContent>
         <div className="pt-0.5">{rowList}</div>
       </CollapsibleContent>
