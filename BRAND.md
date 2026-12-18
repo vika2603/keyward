@@ -16,17 +16,20 @@ Keep the tile charcoal (`#17181B`), the dots white and the asterisk orange (`#FF
 
 | Role | Light | Dark | Use |
 | --- | --- | --- | --- |
-| Main action and active controls · `brand` | `#FF642C` | `#FF713D` | The highest priority action |
-| Action text · `brand-foreground` | `#17181B` | `#17181B` | Text and icons on the main action |
-| Active ink · `brand-ink` | `#B63608` | `#FF9266` | Active navigation, keyboard focus and fine lines |
-| Tint · `accent` | `#FFF3EC` | `#382720` | Selected tabs, navigation and highlighted items |
+| Signal orange · `brand` | `#FF642C` | `#FF713D` | Brand details and small indicators |
+| Active ink · `brand-ink` | `#A83F16` | `#F9A07B` | Labels and icons on tinted controls |
+| Tint · `accent` | `#FFF3EC` | `#382923` | Primary actions, selected tabs and highlighted items |
+| Tint border · `accent-border` | `#F2CDBB` | `#734631` | Selected segments and enabled switch tracks |
+| Focus · `ring` | `#C4663E` | `#E8916A` | Keyboard focus and enabled switch thumbs |
 | Surface · `background` | `#FFFFFF` | `#17181B` | The reading surface |
 | Canvas · `canvas` | `#F5F6F8` | `#101114` | Behind settings and detail sections |
 | Ink · `foreground` | `#17181B` | `#FAFAFA` | Account names and labels |
 | Secondary text · `muted-foreground` | `#66686F` | `#AFAFB6` | Site names, counts and hints |
 | Hairline · `border` | `#E3E4E7` | `#35363B` | Separation inside a group |
 
-Give one action the strongest emphasis in each task. In the list it is **Add item**. In the generator it is **Copy**. Use the same orange fill for enabled switches, checked boxes, the filled length of a slider and the toolbar count. Keep inactive tracks neutral. Use a warm tint and dark orange text on light surfaces, or a dark tint and light orange text on dark surfaces, for the selected tab or menu item. Keep the check, thumb position or underline visible so selection never depends solely on color. Preserve each provider's own logo colors.
+Use a warm tint and contrasting orange text for the main action, such as **Add item** in the list or **Copy** in the generator. Deepen the tint on hover and press with `accent-hover` and `accent-pressed`. Keep the other actions neutral.
+
+Show the selected tab as a rounded, tinted segment on a neutral track. Keep the selection border visible when keyboard focus moves away. Use the same tint for checked boxes and enabled switches. The check mark and thumb position make the state visible without relying on color. Preserve each provider's own logo colors.
 
 Use the separate destructive style for irreversible actions, name the consequence and keep Cancel focused in the confirmation. A successful copy gets a check mark and an announcement. Password strength always has a text label. Teal digits and ochre symbols distinguish characters in a revealed secret.
 
@@ -39,7 +42,7 @@ Use the separate destructive style for irreversible actions, name the consequenc
 
 ## Behavior and voice
 
-1. **Show the destination.** For a single site, show its hostname and icon once and lead each row with the username. Across sites, lead with the item name and its cached favicon. A globe or an initial works when the browser has no icon.
+1. **Show the destination.** In **This site**, lead with the username and keep the saved hostname beneath it so people can distinguish subdomains. Across sites, lead with the item name and its cached favicon. A globe or an initial works when the browser has no icon.
 2. **Keep frequent paths short.** Search is ready on open. Down moves to a result, Enter opens it, and / returns from a row to search. In an input, / stays literal. Escape clears a query before closing the popup.
 3. **Say what changes.** Use the verb and object where the action could be ambiguous. Keep account names in accessible copy labels. Name the affected vault when several are available.
 4. **Respect the page.** Field icons and menus should occupy only the space needed to select a login. Never fetch a remote favicon for decoration. Keep hidden secrets masked.
