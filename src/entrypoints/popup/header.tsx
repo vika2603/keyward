@@ -1,8 +1,4 @@
-import {
-  ChevronLeftIcon,
-  SettingsIcon,
-  SquareArrowOutUpRightIcon,
-} from "lucide-react"
+import { AppWindowIcon, ChevronLeftIcon, SettingsIcon } from "lucide-react"
 import {
   createContext,
   type ReactNode,
@@ -41,7 +37,6 @@ export function BackHeader({
   onBack: () => void
   children?: ReactNode
 }) {
-  const popOut = usePopOut()
   const titleRef = useRef<HTMLHeadingElement>(null)
   const backAction = useContext(BackActionContext)
   const goBack = useEffectEvent(onBack)
@@ -84,19 +79,26 @@ export function BackHeader({
         <div className="flex-1" />
       )}
       {children}
-      {popOut && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="text-muted-foreground hover:text-foreground"
-          aria-label={t("popup.popOut")}
-          title={t("popup.popOut")}
-          onClick={popOut}
-        >
-          <SquareArrowOutUpRightIcon />
-        </Button>
-      )}
+      <PopOutButton size="icon-sm" />
     </div>
+  )
+}
+
+export function PopOutButton({ size = "icon" }: { size?: "icon" | "icon-sm" }) {
+  const popOut = usePopOut()
+  if (!popOut) return null
+  const label = t("popup.popOut")
+  return (
+    <Button
+      variant="ghost"
+      size={size}
+      className="text-muted-foreground hover:text-foreground"
+      aria-label={label}
+      title={label}
+      onClick={popOut}
+    >
+      <AppWindowIcon />
+    </Button>
   )
 }
 

@@ -1,25 +1,20 @@
-import {
-  ArchiveIcon,
-  ArrowRightLeftIcon,
-  CopyPlusIcon,
-  PencilIcon,
-} from "lucide-react"
+import { Building2Icon, FolderIcon, LayersIcon, PencilIcon } from "lucide-react"
 import { type ReactNode, useState } from "react"
-import { callBackground } from "@/background/api"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
 import { formatDate } from "@/components/keyward/format"
 import { FADE_IN } from "@/components/keyward/loading"
-import { notify, requestOrNotify } from "@/components/keyward/notify"
-import { Button } from "@/components/ui/button"
 import { t } from "@/lib/i18n"
-import type { CustomField, VaultInfo } from "@/lib/providers/types"
+import type {
+  CustomField,
+  ItemLocation,
+  VaultInfo,
+} from "@/lib/providers/types"
 import { cn } from "@/lib/utils"
 import { BackHeader } from "../header"
 import type { ArchiveInfo, TrashInfo } from "../views"
 import {
   ArchiveActions,
   CustomFieldRow,
-  DeleteButton,
   FavoriteButton,
   IconButton,
   InfoRow,
@@ -27,20 +22,7 @@ import {
   TrashActions,
   toggled,
 } from "./detail-parts"
-
-/** Clones a login or secure note and notifies on success. */
-export function cloneVaultItem(
-  vaultId: string,
-  itemId: string,
-  name: string,
-  onDone: () => void,
-): void {
-  void requestOrNotify(async () => {
-    await callBackground("popup.cloneItem", { vaultId, itemId })
-    notify(t("popup.detail.cloned", { name }), "success")
-    onDone()
-  })
-}
+import { ItemActionsMenu } from "./item-actions-menu"
 
 /**
  * A login's or note's header: back, and the star and edit buttons once the details tell. A vault
@@ -54,7 +36,8 @@ export function ItemDetailHeader({
   onFavoriteChange,
   onBack,
   onEdit,
-  onClone,
+  name,
+  onDelete,
   onTransfer,
 }: {
   title: string
@@ -68,7 +51,8 @@ export function ItemDetailHeader({
   onFavoriteChange: (favorite: boolean) => void
   onBack: () => void
   onEdit: () => void
-  onClone?: () => void
+  name: string
+  onDelete?: () => Promise<boolean>
   onTransfer?: () => void
 }) {
   return (
@@ -81,21 +65,19 @@ export function ItemDetailHeader({
           onChange={onFavoriteChange}
         />
       )}
-      {onTransfer && (
-        <IconButton label={t("popup.detail.transfer")} onClick={onTransfer}>
-          <ArrowRightLeftIcon />
-        </IconButton>
-      )}
-      {details?.editable && onClone && (
-        <IconButton label={t("popup.detail.clone")} onClick={onClone}>
-          <CopyPlusIcon />
-        </IconButton>
-      )}
       {(details?.editable || details?.canUpdatePassword) && (
         <IconButton label={t("popup.detail.edit")} onClick={onEdit}>
           <PencilIcon />
         </IconButton>
       )}
+      <ItemActionsMenu
+        vaultId={vaultId}
+        itemId={itemId}
+        name={name}
+        onDone={onBack}
+        onTransfer={onTransfer}
+        onDelete={details?.editable ? onDelete : undefined}
+      />
     </BackHeader>
   )
 }
@@ -140,12 +122,14 @@ export function CustomFieldsSection({ fields }: { fields: CustomField[] }) {
 /** The vault and dates, with rows of the item's kind before and after them. */
 export function ItemInfoSection({
   vault,
+  location,
   modified,
   created,
   leading,
   children,
 }: {
   vault: VaultInfo
+  location?: ItemLocation
   modified?: number
   created?: number
   leading?: ReactNode
@@ -156,8 +140,32 @@ export function ItemInfoSection({
       {leading}
       <InfoRow label={t("popup.detail.vault")}>
         <BrandIcon kind={vault.kind} className="size-3.5 shrink-0" />
-        <span className="truncate">{vaultLabel(vault)}</span>
+        <span className="min-w-0">{vaultLabel(vault)}</span>
       </InfoRow>
+      {location?.folder && (
+        <InfoRow label={t("popup.add.folder")}>
+          <FolderIcon className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="min-w-0">{location.folder}</span>
+        </InfoRow>
+      )}
+      {location?.organization && (
+        <InfoRow label={t("popup.detail.organization")}>
+          <Building2Icon className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="min-w-0">{location.organization}</span>
+        </InfoRow>
+      )}
+      {location && location.collections.length > 0 && (
+        <InfoRow label={t("popup.add.collections")}>
+          <span className="flex min-w-0 flex-col items-end gap-1.5">
+            {location.collections.map(({ id, name }) => (
+              <span key={id} className="flex max-w-full items-center gap-1.5">
+                <LayersIcon className="size-3.5 shrink-0 text-muted-foreground" />
+                <span className="min-w-0">{name}</span>
+              </span>
+            ))}
+          </span>
+        </InfoRow>
+      )}
       {modified !== undefined && (
         <InfoRow label={t("popup.detail.modified")}>
           {formatDate(modified)}
@@ -173,24 +181,20 @@ export function ItemInfoSection({
   )
 }
 
-/** Shared bottom actions for a login or note: trash restore/purge, archive restore, or archive + delete. */
+/** Keep recovery actions visible on archived and trashed items. */
 export function ItemLifecycleActions({
   vaultId,
   itemId,
   name,
-  editable,
   trashed,
   archived,
-  onDelete,
   onDone,
 }: {
   vaultId: string
   itemId: string
   name: string
-  editable: boolean
   trashed?: TrashInfo
   archived?: ArchiveInfo
-  onDelete: () => Promise<boolean>
   onDone: () => void
 }) {
   if (trashed) {
@@ -215,22 +219,7 @@ export function ItemLifecycleActions({
       />
     )
   }
-  if (!editable) return null
-  const archive = () =>
-    void requestOrNotify(async () => {
-      await callBackground("popup.archiveItem", { vaultId, itemId })
-      notify(t("popup.detail.archivedNotice", { name }), "success")
-      onDone()
-    })
-  return (
-    <div className="grid grid-cols-2 gap-2 border-t pt-3">
-      <Button variant="ghost" onClick={archive}>
-        <ArchiveIcon />
-        {t("popup.detail.archive")}
-      </Button>
-      <DeleteButton name={name} onDelete={onDelete} />
-    </div>
-  )
+  return null
 }
 
 /** Fallback shown when a trashed item's details could not be loaded (e.g. older background). */

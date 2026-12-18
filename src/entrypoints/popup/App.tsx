@@ -106,11 +106,11 @@ function parentViewOf(view: View): View | null {
 
 // Requested once per popup: the background hands out a pending view only to the first request. A
 // popped-out window opens on the view it was popped out from.
-const initialView: Promise<View> = isPoppedOut
-  ? takePoppedView().then((view) => view ?? { name: "main" })
-  : callBackground("popup.takeView", null).catch(
-      (): PopupView => ({ name: "main" }),
-    )
+const initialView = isPoppedOut
+  ? takePoppedView()
+  : callBackground("popup.takeView", null)
+      .catch((): PopupView => ({ name: "main" }))
+      .then((view) => ({ view }))
 
 /** A secure note's form, to change it; going back returns to the note. */
 function EditNoteView({
@@ -377,16 +377,17 @@ export function App() {
 
   useEffect(() => {
     void initialView.then(async (resolved) => {
-      if (!isPoppedOut && resolved.name === "main") {
-        const cached = await loadReopenableCache()
-        if (cached) {
-          listPlace.current = deserializeListPlace(cached.place)
-          setQuery(cached.query)
-          setView(cached.view)
-          return
-        }
+      const start = resolved ?? { view: { name: "main" as const } }
+      const cached =
+        !isPoppedOut && start.view.name === "main"
+          ? await loadReopenableCache()
+          : null
+      const state = cached ?? start
+      if ("place" in state) {
+        listPlace.current = deserializeListPlace(state.place)
+        setQuery(state.query)
       }
-      setView(resolved)
+      setView(state.view)
     })
     // A window opened in place of the toolbar popup is fitted as well as a popped-out one.
     void fitWindow().catch(() => {})
@@ -478,7 +479,8 @@ export function App() {
         value={
           isPoppedOut || !view || STAYS_IN_POPUP.has(view.name)
             ? null
-            : () => void popOut(view).catch(notifyError)
+            : () =>
+                void popOut(view, query, listPlace.current).catch(notifyError)
         }
       >
         {/* A fixed size in the toolbar popup, and the window's viewport once popped out; every view

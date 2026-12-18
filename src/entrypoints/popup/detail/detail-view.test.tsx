@@ -47,7 +47,10 @@ const DETAILS: LoginDetails = {
 
 /** Presses Delete and confirms it in the dialog from the keyboard, once the details offer it. */
 async function deleteFromDetails() {
-  fireEvent.click(await screen.findByRole("button", { name: "Delete" }))
+  fireEvent.click(await screen.findByRole("button", { name: "More actions" }))
+  fireEvent.click(
+    await screen.findByRole("menuitem", { name: "Move to trash" }),
+  )
   const dialog = await screen.findByRole("alertdialog")
   fireEvent.click(within(dialog).getByRole("button", { name: "Move to trash" }))
 }

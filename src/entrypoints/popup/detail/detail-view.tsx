@@ -26,7 +26,6 @@ import type { ArchiveInfo, TrashInfo } from "../views"
 import { IconButton, Section } from "./detail-parts"
 import {
   CustomFieldsSection,
-  cloneVaultItem,
   ItemDetailHeader,
   ItemLifecycleActions,
   ItemTitle,
@@ -241,8 +240,6 @@ export function DetailView({
     })
 
   const name = details?.name || login.title
-  const clone = () => cloneVaultItem(vault.id, login.id, name, onBack)
-
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <ItemDetailHeader
@@ -255,7 +252,8 @@ export function DetailView({
         }
         onBack={onBack}
         onEdit={details?.editable ? onEdit : onEditCredentials}
-        onClone={!trashed && !archived ? clone : undefined}
+        name={name}
+        onDelete={!trashed && !archived ? remove : undefined}
         onTransfer={canTransfer ? onTransfer : undefined}
       />
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4">
@@ -320,10 +318,8 @@ export function DetailView({
               vaultId={vault.id}
               itemId={login.id}
               name={name}
-              editable={details.editable}
               trashed={trashed}
               archived={archived}
-              onDelete={remove}
               onDone={onBack}
             />
           </div>

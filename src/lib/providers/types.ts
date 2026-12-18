@@ -122,8 +122,16 @@ export interface PasskeySummary {
   creationDate: string
 }
 
+/** Display names in the account that owns the item, including the full nested paths. */
+export interface ItemLocation {
+  folder?: string
+  organization?: string
+  collections: { id: string; name: string }[]
+}
+
 /** What the detail view shows of a login. The password and one-time code are read on request. */
 export interface LoginDetails {
+  location?: ItemLocation
   username: string
   /** The item name, when the provider keeps one apart from the site. */
   name?: string
@@ -169,6 +177,7 @@ export interface NoteSummary {
 }
 
 export interface NoteDetails {
+  location?: ItemLocation
   name: string
   /** Left out when the note's contents are withheld. */
   text?: string

@@ -1,5 +1,11 @@
 # Keyward changelog
 
+## 1.9.2 · Unreleased
+
+- Login and secure note details show the full Bitwarden folder path and any organization and collections. The account name wraps when it needs more room.
+- Keep favorite and edit in the header. Open **More actions** for clone, transfer, archive and move to trash.
+- Open Keyward in a separate window from the main list. The new window keeps the selected account, search and filters.
+
 ## 1.9.1 · Unreleased
 
 - Use **All accounts** to browse one Bitwarden account at a time. Search and new items follow the selected account. The combined **This site** tab still covers every vault.

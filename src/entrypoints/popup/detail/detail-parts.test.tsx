@@ -13,10 +13,10 @@ import { Announcer } from "@/components/keyward/announcer"
 import {
   ArchiveActions,
   CopyButton,
-  DeleteButton,
   FavoriteButton,
   TrashActions,
 } from "./detail-parts"
+import { ItemActionsMenu } from "./item-actions-menu"
 
 /** Holds the background's answers until `release` is called. */
 const background = vi.hoisted(() => ({
@@ -73,12 +73,23 @@ describe("details view parts", () => {
           finish = resolve
         }),
     )
-    render(<DeleteButton name="GitHub" onDelete={onDelete} />)
-    const remove = screen.getByRole("button", { name: "Delete" })
-
+    render(
+      <ItemActionsMenu
+        name="GitHub"
+        vaultId="bw"
+        itemId="one"
+        onDone={() => {}}
+        onDelete={onDelete}
+      />,
+    )
+    const remove = screen.getByRole("button", { name: "More actions" })
     remove.focus()
-    fireEvent.click(remove, { detail: 1 })
-    fireEvent.click(remove, { detail: 2 })
+    fireEvent.click(remove)
+    const action = await screen.findByRole("menuitem", {
+      name: "Move to trash",
+    })
+    fireEvent.click(action, { detail: 1 })
+    fireEvent.click(action, { detail: 2 })
     const dialog = await screen.findByRole("alertdialog", {
       name: "Move GitHub to the trash?",
     })

@@ -92,6 +92,7 @@ import {
   editableNoteOf,
   fillFields,
   isEditable,
+  itemLocation,
   loginChanges,
   noteSummaryOf,
   refuseEdit,
@@ -614,6 +615,7 @@ export class BitwardenProvider implements VaultProvider {
       Boolean(valueAt(cipher, "ArchivedDate"))
     return {
       name: note.name,
+      location: itemLocation(vault.groups, note.grouping),
       // Like a login's secrets, a re-prompted note's contents stay in Bitwarden's own apps.
       text: note.reprompt ? undefined : details.notes,
       customFields: note.reprompt ? undefined : details.customFields,
@@ -788,6 +790,7 @@ export class BitwardenProvider implements VaultProvider {
     return {
       username: item.username,
       name: item.name,
+      location: itemLocation(vault.groups, item.grouping),
       uris: item.uris.map(({ uri }) => uri).filter((uri) => uri !== ""),
       // Notes, fields and earlier passwords may hold secrets too, so a re-prompted item keeps them back.
       notes: item.reprompt ? undefined : details.notes || undefined,

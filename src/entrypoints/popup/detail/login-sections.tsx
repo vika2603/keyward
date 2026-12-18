@@ -204,6 +204,7 @@ export function LoginInfoSection({
   return (
     <ItemInfoSection
       vault={vault}
+      location={details.location}
       modified={details.modified}
       created={details.created}
       leading={

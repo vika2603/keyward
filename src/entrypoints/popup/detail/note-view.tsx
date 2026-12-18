@@ -25,7 +25,6 @@ import {
 } from "./detail-parts"
 import {
   CustomFieldsSection,
-  cloneVaultItem,
   ItemDetailHeader,
   ItemInfoSection,
   ItemLifecycleActions,
@@ -88,8 +87,6 @@ export function NoteView({
 
   const name = details?.name || note.name
   const text = details?.text ?? ""
-  const clone = () => cloneVaultItem(vault.id, note.id, name, onBack)
-
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <ItemDetailHeader
@@ -102,7 +99,8 @@ export function NoteView({
         }
         onBack={onBack}
         onEdit={onEdit}
-        onClone={!trashed && !archived ? clone : undefined}
+        name={name}
+        onDelete={!trashed && !archived ? remove : undefined}
         onTransfer={canTransfer ? onTransfer : undefined}
       />
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4">
@@ -127,7 +125,7 @@ export function NoteView({
               </Section>
             )}
             {text && (
-              <Section title={t("popup.note.content")}>
+              <Section title={t("popup.note.content")} hideTitle>
                 <DetailRow
                   actions={
                     <CopyButton
@@ -136,13 +134,16 @@ export function NoteView({
                     />
                   }
                 >
-                  <span className="whitespace-pre-wrap">{text}</span>
+                  <span className="leading-relaxed whitespace-pre-wrap">
+                    {text}
+                  </span>
                 </DetailRow>
               </Section>
             )}
             <CustomFieldsSection fields={details.customFields ?? []} />
             <ItemInfoSection
               vault={vault}
+              location={details.location}
               modified={details.modified}
               created={details.created}
             >
@@ -161,10 +162,8 @@ export function NoteView({
               vaultId={vault.id}
               itemId={note.id}
               name={name}
-              editable={details.editable}
               trashed={trashed}
               archived={archived}
-              onDelete={remove}
               onDone={onBack}
             />
           </div>

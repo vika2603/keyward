@@ -1,8 +1,15 @@
 import { createContext, useContext } from "react"
+import type { ListPlace } from "./main/list-place"
+import { type SerializedListPlace, serializeListPlace } from "./view-cache"
 import type { View } from "./views"
 
 /** The view the popup was popped out on, handed to the window that opens next. */
-const POPPED_VIEW_KEY = "popup.poppedView"
+interface WindowState {
+  view: View
+  query: string
+  place: SerializedListPlace
+}
+const POPPED_VIEW_KEY = "popup.poppedView:"
 
 /** The popup's size in CSS pixels; a popped-out window is fitted to it. */
 export const POPUP_WIDTH = 380
@@ -31,15 +38,32 @@ export function holdPopupPort(name: string): void {
  * Opens the popup's current view in a window of its own and closes the popup. Unlike the popup,
  * the window stays open when another window takes the focus.
  */
-export async function popOut(view: View): Promise<void> {
-  await browser.storage.session.set({ [POPPED_VIEW_KEY]: withoutItems(view) })
-  await browser.windows.create({
-    url: browser.runtime.getURL("/popup.html?window"),
-    type: "popup",
-    width: POPUP_WIDTH,
-    height: POPUP_HEIGHT,
-    focused: true,
-  })
+export async function popOut(
+  view: View,
+  query: string,
+  place: ListPlace,
+): Promise<void> {
+  // Only an opaque handoff key goes in the URL. Two concurrent windows cannot take one another's state.
+  const token = crypto.randomUUID()
+  const key = POPPED_VIEW_KEY + token
+  const state: WindowState = {
+    view: withoutItems(view),
+    query,
+    place: serializeListPlace(place),
+  }
+  await browser.storage.session.set({ [key]: state })
+  try {
+    await browser.windows.create({
+      url: `${browser.runtime.getURL("/popup.html")}?window=${token}`,
+      type: "popup",
+      width: POPUP_WIDTH,
+      height: POPUP_HEIGHT,
+      focused: true,
+    })
+  } catch (error) {
+    await browser.storage.session.remove(key)
+    throw error
+  }
   window.close()
 }
 
@@ -51,13 +75,15 @@ function withoutItems(view: View): View {
 }
 
 /** The view to open with, once; null when the window was not opened by a pop-out. */
-export async function takePoppedView(): Promise<View | null> {
-  const stored = await browser.storage.session.get(POPPED_VIEW_KEY)
-  await browser.storage.session.remove(POPPED_VIEW_KEY)
-  // Only popOut writes the key, and session storage is cleared when the extension reloads, so the
-  // value has this version's shape.
-  const view = stored[POPPED_VIEW_KEY] as View | undefined
-  return view ?? null
+export async function takePoppedView(): Promise<WindowState | null> {
+  const token = new URLSearchParams(location.search).get("window")
+  if (!token) return null
+  const key = POPPED_VIEW_KEY + token
+  const stored = await browser.storage.session.get(key)
+  if (!stored[key]) return null
+  await browser.storage.session.remove(key)
+  // Only popOut writes this session key.
+  return stored[key] as WindowState
 }
 
 /**

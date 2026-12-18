@@ -3,7 +3,7 @@ import keywardMark from "@/assets/mark.svg"
 import { Button } from "@/components/ui/button"
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
-import { SettingsButton } from "../header"
+import { PopOutButton, SettingsButton } from "../header"
 
 /** Vault controls stay in the header while the item list scrolls. */
 export function MainHeader({
@@ -69,6 +69,7 @@ export function MainHeader({
         </Button>
       )}
       <SettingsButton />
+      <PopOutButton />
     </div>
   )
 }

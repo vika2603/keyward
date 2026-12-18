@@ -298,8 +298,9 @@ describe("E2E 09 — Vault Data Across Accounts, the Popup and the In-Page Menu"
 
     const popup = await extension.openExtensionPage("popup.html")
     await popup.getByText("Moving Login").click()
+    await popup.getByRole("button", { name: "More actions" }).click()
     await popup
-      .getByRole("button", { name: "Transfer to another vault" })
+      .getByRole("menuitem", { name: "Transfer to another vault" })
       .click()
     await popup
       .getByRole("switch", { name: "Remove original after transfer" })

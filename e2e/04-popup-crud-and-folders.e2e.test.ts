@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { type ExtensionHarness, launchExtension } from "./harness"
+import { documentLayoutFaults } from "./layout-faults"
 import {
   type MockBitwardenServer,
   mockOrganization,
@@ -85,6 +86,123 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     })
     await extension.seedBitwarden({ server: bitwarden })
   }
+
+  it("shows folder paths on both kinds of details and carries a search into a separate window", async () => {
+    await seedBaseVault({ noteFolder: "folder-infra" })
+    const popup = await extension.openExtensionPage("popup.html")
+    await popup.setViewportSize({ width: 380, height: 600 })
+    await popup.emulateMedia({ colorScheme: "dark" })
+    const shot = async (view: string) => {
+      expect(await popup.evaluate(documentLayoutFaults)).toEqual([])
+      if (process.env.KEYWARD_UI_SHOTS_DIR)
+        await popup.screenshot({
+          path: `${process.env.KEYWARD_UI_SHOTS_DIR}/detail-${view}.png`,
+          animations: "disabled",
+        })
+    }
+    const path = popup.getByText("Work/Infra", { exact: true })
+    const back = popup.getByRole("button", { name: "Back", exact: true })
+    await popup.getByText("Incident Runbook").click()
+    await path.waitFor()
+    await shot("note")
+    await popup.getByRole("button", { name: "More actions" }).click()
+    await popup.getByRole("menuitem", { name: "Move to trash" }).waitFor()
+    await shot("menu")
+    await popup.keyboard.press("Escape")
+    await path.waitFor()
+    await back.click()
+    await popup.getByText("Café Portal").click()
+    await path.waitFor()
+    await shot("login")
+    await back.click()
+    await popup.getByRole("button", { name: "Folders", exact: true }).click()
+    await popup.getByRole("menuitemradio", { name: "Work/Infra" }).click()
+    const search = popup.getByPlaceholder("Search")
+    await search.fill("Runbook")
+    await popup.getByText("Café Portal").waitFor({ state: "hidden" })
+    await popup.getByText("Incident Runbook").waitFor()
+    await shot("main")
+    const opened = extension.context.waitForEvent("page", { timeout: 6000 })
+    await popup.getByRole("button", { name: "Open in a window" }).click()
+    const windowPage = await opened
+    await windowPage.getByText("Incident Runbook").waitFor({ timeout: 6000 })
+    expect(await windowPage.getByPlaceholder("Search").inputValue()).toBe(
+      "Runbook",
+    )
+    expect(
+      await windowPage.getByRole("button", { name: "Work/Infra" }).count(),
+    ).toBe(1)
+    expect(
+      await windowPage
+        .getByRole("button", { name: "Open in a window" })
+        .count(),
+    ).toBe(0)
+    expect(windowPage.url()).not.toContain("Runbook")
+    await windowPage.close()
+    if (!popup.isClosed()) await popup.close()
+  })
+
+  it("shows the account, full folder, organization and every collection without clipping", async () => {
+    const { privateKey, organization, encrypt } = mockOrganization(
+      bitwarden.userKey,
+      "acme",
+      "Acme Studio",
+    )
+    const folder = "Work/Infrastructure/Production"
+    const paths = ["Engineering/Infrastructure", "Operations/Recovery"]
+    bitwarden.reset({
+      privateKey,
+      organizations: [organization],
+      folders: [{ Id: "infra", Name: bitwarden.encrypt(folder) ?? "" }],
+      collections: paths.map((path, index) => ({
+        Id: `collection-${index}`,
+        OrganizationId: "acme",
+        Name: encrypt(path),
+      })),
+      ciphers: [
+        {
+          Id: "org-note",
+          Type: 2,
+          OrganizationId: "acme",
+          FolderId: "infra",
+          CollectionIds: ["collection-0", "collection-1"],
+          Edit: true,
+          Favorite: true,
+          Reprompt: 0,
+          CreationDate: "2026-01-09T09:00:00Z",
+          RevisionDate: "2026-11-25T09:25:00Z",
+          Name: encrypt("Server recovery"),
+          Notes: encrypt(
+            "Recovery instructions are in the operations handbook.",
+          ),
+          SecureNote: { Type: 0 },
+        },
+      ],
+    })
+    const account = "studio@keyward.test · bitwarden.com"
+    await extension.seedBitwarden({ server: bitwarden, name: account })
+    const popup = await extension.openExtensionPage("popup.html")
+    await popup.setViewportSize({ width: 380, height: 600 })
+    await popup.emulateMedia({ colorScheme: "dark" })
+    await popup.getByText("Server recovery", { exact: true }).click()
+    for (const text of [
+      account,
+      folder,
+      "Acme Studio",
+      ...paths,
+      "Created",
+      "Last edited",
+    ]) {
+      await popup.getByText(text, { exact: true }).waitFor({ timeout: 3000 })
+    }
+    expect(await popup.evaluate(documentLayoutFaults)).toEqual([])
+    if (process.env.KEYWARD_UI_SHOTS_DIR)
+      await popup.screenshot({
+        path: `${process.env.KEYWARD_UI_SHOTS_DIR}/detail-organization.png`,
+        animations: "disabled",
+      })
+    await popup.close()
+  })
 
   it("supports accent-insensitive expanded search (notes, custom fields, folders), detail reveal, TOTP, favorite, edit & password history", async () => {
     await seedBaseVault()
@@ -707,7 +825,9 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
       .getByText("Café Portal")
       .waitFor({ state: "visible", timeout: 10_000 })
     await popup.getByText("Café Portal").click()
-    await popup.getByRole("button", { name: "Clone item" }).click()
+    const more = popup.getByRole("button", { name: "More actions" })
+    await more.click()
+    await popup.getByRole("menuitem", { name: "Clone item" }).click()
     await expect
       .poll(() => bitwarden.state.ciphers.length, { timeout: 10_000 })
       .toBe(3)
@@ -717,7 +837,8 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
       .getByText("Café Portal - Clone")
       .waitFor({ state: "visible", timeout: 10_000 })
     await popup.getByText("Café Portal - Clone").click()
-    await popup.getByRole("button", { name: "Archive" }).click()
+    await more.click()
+    await popup.getByRole("menuitem", { name: "Archive" }).click()
 
     await expect
       .poll(
@@ -760,10 +881,11 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     const focusedText = () =>
       popup.evaluate(() => document.activeElement?.textContent)
     // Delete asks in a dialog that starts on Cancel, so a second Enter cancels.
-    const deleteButton = popup.getByRole("button", {
-      name: "Delete",
+    const deleteButton = popup.getByRole("menuitem", {
+      name: "Move to trash",
       exact: true,
     })
+    await more.press("Enter")
     await deleteButton.press("Enter")
     const moveConfirmation = popup.getByRole("alertdialog", {
       name: "Move Café Portal - Clone to the trash?",
@@ -772,10 +894,15 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     await expect.poll(focusedText).toBe("Cancel")
     await popup.keyboard.press("Enter")
     await moveConfirmation.waitFor({ state: "detached" })
-    await expect.poll(focusedText).toBe("Delete")
+    await expect
+      .poll(() =>
+        more.evaluate((element) => element === document.activeElement),
+      )
+      .toBe(true)
     expect(
       bitwarden.state.ciphers.some((cipher) => Boolean(cipher.DeletedDate)),
     ).toBe(false)
+    await more.press("Enter")
     await deleteButton.press("Enter")
     await moveConfirmation
       .getByRole("button", { name: "Move to trash" })

@@ -492,8 +492,12 @@ describe("E2E 07 — UI layout in each language and theme", () => {
       .getByRole("button", { name: text("popup.detail.showCode") })
       .click()
     await check(popup, "popup-detail")
+    await popup.getByRole("button", { name: text("popup.detail.more") }).click()
     await popup
-      .getByRole("button", { name: text("popup.detail.delete"), exact: true })
+      .getByRole("menuitem", {
+        name: text("popup.detail.moveToTrash"),
+        exact: true,
+      })
       .click()
     await popup.getByRole("alertdialog").waitFor()
     await check(popup, "popup-confirm-delete")
@@ -519,8 +523,12 @@ describe("E2E 07 — UI layout in each language and theme", () => {
       .getByRole("button", { name: text("popup.detail.edit") })
       .waitFor()
     await check(popup, "popup-detail-long-names")
+    await popup.getByRole("button", { name: text("popup.detail.more") }).click()
     await popup
-      .getByRole("button", { name: text("popup.detail.delete"), exact: true })
+      .getByRole("menuitem", {
+        name: text("popup.detail.moveToTrash"),
+        exact: true,
+      })
       .click()
     await popup.getByRole("alertdialog").waitFor()
     await check(popup, "popup-confirm-delete-long-name")

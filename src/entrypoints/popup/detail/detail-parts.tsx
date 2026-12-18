@@ -415,50 +415,12 @@ export function InfoRow({
   children: ReactNode
 }) {
   return (
-    <div className="flex min-h-10 items-center gap-3 py-2 text-sm">
-      <span className="shrink-0">{label}</span>
-      <span className="flex min-w-0 flex-1 items-center justify-end gap-1.5 text-muted-foreground">
+    <div className="flex min-h-9 items-start gap-4 py-2 text-sm">
+      <span className="shrink-0 text-muted-foreground">{label}</span>
+      <span className="flex min-w-0 flex-1 items-center justify-end gap-1.5 text-right [overflow-wrap:anywhere]">
         {children}
       </span>
     </div>
-  )
-}
-
-/**
- * The delete button of a detail view, which moves the item to the trash once the user confirms it
- * in a dialog. After a failed delete the button can be used again.
- */
-export function DeleteButton({
-  name,
-  onDelete,
-}: {
-  /** The item's name, which the dialog asks about. */
-  name: string
-  /** False when the delete failed and its toast shows. */
-  onDelete: () => Promise<boolean>
-}) {
-  const { busy, run } = useAction()
-  const [asking, setAsking] = useState(false)
-  return (
-    <>
-      <BusyButton
-        variant="ghost"
-        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-        busy={busy}
-        icon={<Trash2Icon />}
-        onClick={() => setAsking(true)}
-      >
-        {t("popup.detail.delete")}
-      </BusyButton>
-      <ConfirmDialog
-        open={asking}
-        title={t("popup.detail.deleteTitle", { name })}
-        description={t("popup.detail.deleteDescription")}
-        confirmLabel={t("popup.detail.moveToTrash")}
-        onClose={() => setAsking(false)}
-        onConfirm={() => void run(onDelete)}
-      />
-    </>
   )
 }
 

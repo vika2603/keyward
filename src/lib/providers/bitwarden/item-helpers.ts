@@ -4,6 +4,8 @@ import {
   type EditableLogin,
   type EditableNote,
   type FillField,
+  type ItemGrouping,
+  type ItemLocation,
   type LoginEdit,
   type LoginSummary,
   type NoteSummary,
@@ -66,6 +68,34 @@ export function accountLabelLines(
   )
   if (!sharesEmail) return [account.email]
   return [account.email, serverHost(account.server)]
+}
+
+/** Resolve against the same vault snapshot as the detail, including for archived items. */
+export function itemLocation(
+  groups: VaultGroups,
+  grouping: ItemGrouping,
+): ItemLocation | undefined {
+  const { folderId, organizationId, collectionIds } = grouping
+  if (!folderId && !organizationId) return undefined
+  const folder = folderId
+    ? groups.folders.find((entry) => entry.id === folderId)?.name
+    : undefined
+  const organization = organizationId
+    ? groups.organizations.find((entry) => entry.id === organizationId)?.name
+    : undefined
+  const collections: ItemLocation["collections"] = []
+  if (organizationId && collectionIds.length) {
+    const assigned = new Set(collectionIds)
+    for (const entry of groups.collections) {
+      if (
+        entry.organizationId === organizationId &&
+        assigned.has(entry.id) &&
+        entry.name
+      )
+        collections.push({ id: entry.id, name: entry.name })
+    }
+  }
+  return { folder, organization, collections }
 }
 
 export function summaryOf(item: LoginItem): LoginSummary {
