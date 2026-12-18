@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import type { LoginSummary } from "@/lib/providers/types"
 import type { VaultView } from "./api"
@@ -101,6 +101,66 @@ describe("recent usernames", () => {
     })
     expect(await recallSignIn(2, "example.com")).toEqual({ username: "typed" })
     expect(await recallUsername(1, "example.com")).toBe("cuiko")
+  })
+
+  it("keeps the exact selection when the site formats the phone number on submit", async () => {
+    const username = "+12025550123"
+    const login = { vaultId: "apple", loginId: "work" }
+    const choices = vault("apple", ["personal", username], ["work", username])
+    await rememberUsername(1, "example.com", username, login)
+    await rememberUsername(1, "example.com", "+1 (202) 555-0123")
+    const recent = await recallSignIn(1, "example.com")
+    expect(recent).toEqual({ username, login })
+    expect(order(markRecent([choices], recent))).toEqual([
+      ["work*", "personal"],
+    ])
+  })
+
+  it("keeps a selected namesake through submission, but lets a new selection replace it", async () => {
+    const first = { vaultId: "apple", loginId: "first" }
+    const second = { vaultId: "bw", loginId: "second" }
+    await rememberUsername(1, "example.com", "shared", first)
+    await rememberUsername(1, "example.com", "shared")
+    expect((await recallSignIn(1, "example.com"))?.login).toEqual(first)
+    await rememberUsername(1, "example.com", "shared", second)
+    expect((await recallSignIn(1, "example.com"))?.login).toEqual(second)
+  })
+
+  it.each([
+    ["+12025550123", "+1 202 555 0124"],
+    ["+12025550123", "2025550123"],
+    ["team-1", "team1"],
+    ["123-456-789", "123456789"],
+  ])("drops the selection when %s changes to %s", async (filled, submitted) => {
+    await rememberUsername(1, "example.com", filled, {
+      vaultId: "apple",
+      loginId: "first",
+    })
+    await rememberUsername(1, "example.com", submitted)
+    expect(await recallSignIn(1, "example.com")).toEqual({
+      username: submitted,
+    })
+  })
+
+  it("does not carry a selection across tabs, sites or the original five minutes", async () => {
+    vi.useFakeTimers()
+    try {
+      const login = { vaultId: "apple", loginId: "first" }
+      await rememberUsername(1, "example.com", "same", login)
+      await rememberUsername(2, "example.com", "same")
+      expect(await recallSignIn(2, "example.com")).toEqual({ username: "same" })
+      await rememberUsername(2, "example.com", "same", login)
+      await rememberUsername(2, "example.net", "same")
+      expect(await recallSignIn(2, "example.net")).toEqual({ username: "same" })
+      vi.advanceTimersByTime(4 * 60_000)
+      await rememberUsername(1, "example.com", "same")
+      vi.advanceTimersByTime(60_001)
+      expect(await recallSignIn(1, "example.com")).toBeNull()
+      await rememberUsername(1, "example.com", "same")
+      expect(await recallSignIn(1, "example.com")).toEqual({ username: "same" })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("forgets a closed tab's username only", async () => {

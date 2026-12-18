@@ -42,6 +42,26 @@ function changeUsernames(
   )
 }
 
+function recentEntry(
+  usernames: RememberedUsernames,
+  tabId: number,
+  site: string,
+) {
+  const entry = usernames[tabId]
+  if (!entry || entry.site !== site || Date.now() - entry.at > USERNAME_TTL_MS)
+    return null
+  return entry
+}
+
+/** A site can format an international phone number between filling it and submitting step one.
+ * Only compare formatting against an explicit selection, never across the vault's usernames. */
+function confirmsSelection(filled: string, submitted: string): boolean {
+  if (filled.trim() === submitted.trim()) return true
+  const compact = (value: string) => value.trim().replace(/[\s()-]/g, "")
+  const phone = compact(filled)
+  return /^\+[1-9]\d{6,14}$/.test(phone) && phone === compact(submitted)
+}
+
 /**
  * Remembers the username a tab last signed in with on a site, and the login Keyward filled for it
  * when there is one, for the steps that follow.
@@ -52,10 +72,21 @@ export function rememberUsername(
   username: string,
   login?: LoginRef,
 ): Promise<void> {
-  return changeUsernames((usernames) => ({
-    ...usernames,
-    [tabId]: { site, username, ...(login ? { login } : {}), at: Date.now() },
-  }))
+  return changeUsernames((usernames) => {
+    // A username-only submission can confirm a fill. Keep its exact vault and login ID
+    // and the original expiry, even when several saved logins share that username.
+    const previous = recentEntry(usernames, tabId, site)
+    if (
+      !login &&
+      previous?.login &&
+      confirmsSelection(previous.username, username)
+    )
+      return usernames
+    return {
+      ...usernames,
+      [tabId]: { site, username, ...(login ? { login } : {}), at: Date.now() },
+    }
+  })
 }
 
 /**
@@ -67,9 +98,8 @@ export async function recallSignIn(
   tabId: number,
   site: string,
 ): Promise<RecentSignIn | null> {
-  const entry = (await usernamesItem.getValue())[tabId]
-  if (!entry || entry.site !== site || Date.now() - entry.at > USERNAME_TTL_MS)
-    return null
+  const entry = recentEntry(await usernamesItem.getValue(), tabId, site)
+  if (!entry) return null
   return {
     username: entry.username,
     ...(entry.login ? { login: entry.login } : {}),

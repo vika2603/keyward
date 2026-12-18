@@ -32,7 +32,10 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await site?.close()
   })
 
-  async function seedAutofillVault(origin = site.origin) {
+  async function seedAutofillVault(
+    origin = site.origin,
+    username = "target-alice@example.test",
+  ) {
     const extraLogins = Array.from({ length: 4 }, (_, index) => ({
       Id: `extra-${index + 1}`,
       Type: 1,
@@ -63,7 +66,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
             },
           ],
           Login: {
-            Username: bitwarden.encrypt("target-alice@example.test"),
+            Username: bitwarden.encrypt(username),
             Password: bitwarden.encrypt("Targ3t!Strong#Pass99"),
             Totp: bitwarden.encrypt(TEST_TOTP_SECRET),
             Uris: [{ Uri: bitwarden.encrypt(origin), Match: null }],
@@ -496,6 +499,46 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       .poll(() => page.locator("#two-step-pass").inputValue())
       .toBe("TwoStep!Pass#2026")
     await page.close()
+  })
+
+  it("keeps Just used on the selected phone login when the first step inserts spaces", async () => {
+    const phone = "+12025550123"
+    await seedAutofillVault(site.origin, phone)
+    const page = await extension.context.newPage()
+    await page.route(`${site.origin}/phone-login`, (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: `<form><input name="identifier" autocomplete="username"><button>Continue</button></form>
+          <script>
+            const form = document.querySelector("form")
+            const user = form.querySelector("input")
+            user.oninput = () => {
+              if (user.value === "${phone}") user.value = "+1 202 555 0123"
+            }
+            form.onsubmit = event => {
+              event.preventDefault()
+              user.readOnly = true
+              form.querySelector("button").remove()
+              const password = document.createElement("input")
+              password.type = "password"
+              form.append(password)
+            }
+          </script>`,
+      }),
+    )
+    await page.goto(`${site.origin}/phone-login`, { waitUntil: "networkidle" })
+    const user = page.locator('[name="identifier"]')
+    await user.click()
+    const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
+    const rows = menu.getByRole("menuitem")
+    await clickOverlay(menu, rows.filter({ hasText: phone }))
+    await expect.poll(() => user.inputValue()).toBe("+1 202 555 0123")
+    await page.getByRole("button", { name: "Continue" }).click()
+    await page.locator('[type="password"]').click()
+    await rows.filter({ hasText: phone }).waitFor({ timeout: 5000 })
+    expect(await rows.first().textContent()).toContain(phone)
+    expect(await rows.first().textContent()).toContain("Just used")
+    expect(await rows.filter({ hasText: "Just used" }).count()).toBe(1)
   })
 
   it("takes a login in two fills, as a vault that asks the user before it gives a password sends it", async () => {

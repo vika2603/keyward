@@ -13,9 +13,11 @@ import { isFilledPassword } from "./filled-logins"
 import { listHistory } from "./history"
 import {
   markRecent,
+  recallSignIn,
   recallUsername,
   rememberUsername,
 } from "./recent-usernames"
+import { onSubmitted } from "./save-prompt"
 import {
   accountVault,
   appleVault,
@@ -152,6 +154,22 @@ describe("fillLogin", () => {
       )
       // The password step that follows offers this login first.
       expect(await recallUsername(TAB, "example.com")).toBe("someone")
+    })
+
+    it("keeps the chosen Passwords entry through a formatted username step without reading a password", async () => {
+      const username = "+12025550123"
+      const { providers, calls } = fakeProviders([{ ...asking, username }])
+      pageModule.sendToDocument.mockResolvedValueOnce(false)
+      await fillLogin(providers, TAB, 0, appleVault.id, "phone-entry")
+      await onSubmitted(providers, TAB, 0, {
+        username: "+1 202 555 0123",
+        password: "",
+      })
+      expect(await recallSignIn(TAB, "example.com")).toEqual({
+        username,
+        login: { vaultId: appleVault.id, loginId: "phone-entry" },
+      })
+      expect(calls.credential).not.toHaveBeenCalled()
     })
 
     it.each([
