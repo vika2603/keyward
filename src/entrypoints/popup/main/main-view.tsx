@@ -349,7 +349,8 @@ export function MainView({
           </Button>
         )}
         <Button
-          className="ml-auto text-[13px] disabled:bg-muted disabled:text-muted-foreground disabled:opacity-75 disabled:shadow-none"
+          variant="ghost"
+          className="ml-auto bg-accent text-[13px] text-brand-ink hover:bg-brand/12 hover:text-brand-ink active:bg-brand/16 disabled:bg-muted disabled:text-muted-foreground disabled:opacity-75 dark:hover:bg-brand/18 dark:active:bg-brand/22"
           disabled={!loading && !anyVaultReady}
           onClick={() => onNavigate({ name: "add" })}
         >
