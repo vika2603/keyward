@@ -1,41 +1,27 @@
 # Keyward changelog
 
-## 1.9.5 · Unreleased
+## [1.9.5](https://github.com/vika2603/keyward/releases/tag/v1.9.5) · 2026-12-18
 
-- Search only the selected account or provider. Empty results offer to widen the search without losing the query. The Passwords tab prompts for a website.
-- Show results, details and edit forms as soon as they are ready. Short lookups skip the loading animation.
-- Start new logins and secure notes in the folder being browsed. The Secure notes filter opens the note form directly. Switching accounts clears the folder, and an empty note no longer changes where the next note goes.
-- Keep nested folder names recognizable in both filters and forms. Use Right to enter an open branch and Left to return to its parent, even when it has scrolled out of view.
-- In Security checkup, open a login’s actions menu to change the password or check for breaches. The menu explains what the breach check sends before you choose it.
+Changes since [1.9.0](https://github.com/vika2603/keyward/releases/tag/v1.9.0), including the 1.9.1 through 1.9.4 builds.
 
-## 1.9.4 · Unreleased
+### Find and organize Bitwarden items
 
-- Open a folder, organization or collection from an active Bitwarden login or secure note. The list switches to the right account and clears the previous search.
-- Keep missing parent names in folder and collection menus and leave room for the last part of a long path.
-- Group weak, reused and HTTP warnings by login in Security checkup. Filter the list by issue and return to the same place after inspecting a login. Cross-vault comparisons remain separate.
-- Show the current host in the generator’s site rules menu. Hide unused digit and symbol settings, and adjust passphrase word count with a slider or the keyboard.
-- Simplify Fill and save settings and give in-page menu sections consistent spacing, including locked and unavailable vaults.
+- Choose a Bitwarden account to search just that vault. When a search comes up empty, broaden it without retyping. **This site** still combines vaults, and Passwords prompts you to search by website.
+- Open a login or secure note to see its full folder path, organization and collections. Select a location to browse it in the right account. Right-click a heading for actions specific to that account, folder, organization or collection.
+- Add a login or secure note directly to the folder you’re browsing. In **Secure notes**, **Add item** opens the note form. Switching accounts clears the folder. An empty note no longer changes the destination for your next note.
+- Use Right to enter an expanded branch and Left to return to its parent, even when it has scrolled out of view. Clear filters to return to the tree.
+- Favorite and edit stay in the detail header. **More actions** includes clone, transfer, archive and move to trash. Archived and trashed items have their own menus.
 
-## 1.9.3 · Unreleased
+### Pick up where you left off
 
-- Keep unsaved password options when visiting history or opening a separate window on the same site. Revealed history entries wrap so the entire value is readable.
-- Return to Security checkup after inspecting a finding. Locking a vault dismisses the report and updates backup and migration controls in Settings.
-- Keep a typed website when switching between login and note drafts. Reject blank note names and offer a retry if a search or history request fails.
-- Choose the collection when an organization has several. Changing the destination account resets its folder and organization choices.
-- Clear an old backup verification result as soon as the file or passphrase changes.
-- Keep folded folders when opening a separate window, follow the active site on return, and fit the toolbar on one line in narrower windows.
+- Results, details and forms appear without a repeated fade. Short lookups skip the loading animation.
+- Open the main list in a separate window with your account, filters, search and collapsed folders intact. The toolbar fits narrower windows.
+- Keep the website you typed when switching between login and note drafts. A failed search or history request can be retried in place.
+- **Generator** keeps unsaved options when you visit history or open a separate window on the same site. The rules menu shows the host, and long history entries wrap when revealed.
+- **Security checkup** groups weak, reused and HTTP warnings by login. Filter by issue, inspect a login and return to the same spot. Open the login’s menu to change its password or check for breaches. Cross-vault comparisons stay separate.
+- Locking a vault dismisses its report and updates backup and migration controls. Changing a backup file or passphrase clears the previous verification result.
 
-## 1.9.2 · Unreleased
-
-- Login and secure note details show the full Bitwarden folder path and any organization and collections. The account name wraps when it needs more room.
-- Keep favorite and edit in the header. Open **More actions** for clone, transfer, archive and move to trash.
-- Open Keyward in a separate window from the main list. The new window keeps the selected account, search and filters.
-
-## 1.9.1 · Unreleased
-
-- Use **All accounts** to browse one Bitwarden account at a time. Search and new items follow the selected account. The combined **This site** tab still covers every vault.
-- Pick a collection under its organization in one menu. Clear filters to return to the tree. Searching also reveals results in collapsed accounts.
-- Right-click an account, folder, organization or collection for actions that apply there. Archived and trashed items now offer details and, when permitted, restore actions.
+[Full comparison](https://github.com/vika2603/keyward/compare/v1.9.0...v1.9.5) · [Earlier releases](https://github.com/vika2603/keyward/releases)
 
 ## [1.9.0](https://github.com/vika2603/keyward/releases/tag/v1.9.0) · 2026-12-18
 
