@@ -51,6 +51,7 @@ import {
   Option,
   PageHeader,
   Section,
+  SwitchOption,
   useDialogOpening,
 } from "./parts"
 import { VaultToolsSection } from "./vault-tools"
@@ -297,7 +298,7 @@ export function VaultsPage() {
           </Option>
         )}
         {accounts.length > 0 && (
-          <Option
+          <SwitchOption
             name={t("options.vaults.lockOnSystemLock.name")}
             description={
               passwordsSupported
@@ -306,15 +307,9 @@ export function VaultsPage() {
                     "options.vaults.lockOnSystemLock.descriptionWithoutPasswords",
                   )
             }
-          >
-            <Switch
-              aria-label={t("options.vaults.lockOnSystemLock.name")}
-              checked={settings.lockOnSystemLock}
-              onCheckedChange={(checked) =>
-                update({ lockOnSystemLock: checked })
-              }
-            />
-          </Option>
+            checked={settings.lockOnSystemLock}
+            onCheckedChange={(checked) => update({ lockOnSystemLock: checked })}
+          />
         )}
       </Card>
       {targets.length > 0 && (

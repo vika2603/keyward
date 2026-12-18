@@ -106,6 +106,27 @@ describe("Site settings", () => {
     )
   })
 
+  it("keeps both deletions when two equivalent domain groups are removed together", async () => {
+    await updateSettings({
+      equivalentDomains: [
+        ["alpha.example", "alpha.test"],
+        ["beta.example", "beta.test"],
+      ],
+    })
+    render(
+      <Toaster>
+        <SitesPage />
+      </Toaster>,
+    )
+    const buttons = await screen.findAllByRole("button", {
+      name: "Delete this group of equivalent domains",
+    })
+    for (const button of buttons) fireEvent.click(button)
+    await waitFor(async () =>
+      expect((await getSettings()).equivalentDomains).toEqual([]),
+    )
+  })
+
   it("keeps editing a group while another group before it is deleted", async () => {
     await updateSettings({
       equivalentDomains: [

@@ -2,7 +2,7 @@ import type { Handlers } from "@/lib/messaging"
 import type { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
 import { type Credential, VaultError } from "@/lib/providers/types"
 import { checkPasswordBreach } from "@/lib/security-check"
-import { getSettings, updateSettings } from "@/lib/settings"
+import { updateSettings } from "@/lib/settings"
 import {
   hostOfSavedUri,
   isHostName,
@@ -160,23 +160,36 @@ export function popupItemHandlers(
       handle: async ({ vaultId, loginId }) => {
         const link = await pageLinkOf(vaultId, loginId)
         if (!link) return null
-        const { equivalentDomains } = await getSettings()
-        await updateSettings({
-          equivalentDomains: [
-            ...equivalentDomains,
-            [siteDomainOf(link.page.hostname), siteDomainOf(link.loginHost)],
-          ],
-        })
-        // A login matched by its full address, or kept from the site by its site settings, stays
-        // apart however the sites are joined; the group would only clutter the list then.
-        const checkedId = requireText(loginId, "loginId")
-        const vault = namedVault(providers, vaultId)
-        if (await offeredOn(link.page, vault.vaultId, checkedId)) return null
-        await updateSettings({ equivalentDomains })
-        throw new VaultError(
+        const pair = [
+          siteDomainOf(link.page.hostname),
+          siteDomainOf(link.loginHost),
+        ]
+        const samePair = (group: string[]) =>
+          group.length === pair.length &&
+          group.every((host, index) => host === pair[index])
+        const ineffective = new VaultError(
           "The login does not match the page however the sites share logins",
           "linkIneffective",
         )
+        await updateSettings(({ equivalentDomains }) => {
+          if (equivalentDomains.some(samePair)) throw ineffective
+          return { equivalentDomains: [...equivalentDomains, pair] }
+        })
+        // A full-address match may still exclude the login. Roll back just this
+        // pair on any failure, preserving edits made while the vault was queried.
+        try {
+          const checkedId = requireText(loginId, "loginId")
+          const vault = namedVault(providers, vaultId)
+          if (await offeredOn(link.page, vault.vaultId, checkedId)) return null
+          throw ineffective
+        } catch (error) {
+          await updateSettings(({ equivalentDomains }) => ({
+            equivalentDomains: equivalentDomains.filter(
+              (group) => !samePair(group),
+            ),
+          }))
+          throw error
+        }
       },
     },
     "popup.revealPassword": {

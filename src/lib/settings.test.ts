@@ -16,6 +16,19 @@ import type { SiteEntry, SiteRule } from "./site-rules"
 
 beforeEach(() => fakeBrowser.reset())
 
+it("keeps independent changes saved at the same time", async () => {
+  await Promise.all([
+    updateSettings({ askSave: false }),
+    updateSettings({ askUpdate: false }),
+    updateSettings({ theme: "dark" }),
+  ])
+  expect(await getSettings()).toMatchObject({
+    askSave: false,
+    askUpdate: false,
+    theme: "dark",
+  })
+})
+
 /** Rules as versions before 1.5 saved them: one site each, with one behavior. */
 const oldRules = [
   {

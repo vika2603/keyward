@@ -115,6 +115,7 @@ export const en = {
   "options.sites.defaultMatch.description":
     "Applies to Bitwarden items, while the system matches Passwords items.",
   "options.sites.lookup.title": "Look up a site",
+  "options.sites.lookup.clear": "Clear web address",
   "options.sites.lookup.label": "Web address",
   "options.sites.lookup.placeholder": "github.com or https://github.com/login",
   "options.sites.lookup.invalid": "Enter a web address.",
@@ -548,6 +549,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.sites.defaultMatch.description":
     "对 Bitwarden 条目生效，Passwords 的匹配由系统决定。",
   "options.sites.lookup.title": "查网址",
+  "options.sites.lookup.clear": "清空网址",
   "options.sites.lookup.label": "网址",
   "options.sites.lookup.placeholder": "github.com 或 https://github.com/login",
   "options.sites.lookup.invalid": "请输入网址。",

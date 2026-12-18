@@ -1,6 +1,7 @@
 import { storage } from "wxt/utils/storage"
 import { type GeneratorOptions, getGeneratorOptions } from "./generator"
 import { isRecord } from "./guards"
+import { serialQueue } from "./serial-queue"
 import {
   isMatchType,
   isMenuTrigger,
@@ -266,12 +267,24 @@ export async function getSettings(): Promise<Settings> {
   }
 }
 
-export async function updateSettings(
-  patch: Partial<Settings>,
-): Promise<Settings> {
-  const next = { ...(await getSettings()), ...patch }
-  await settingsItem.setValue(next)
-  return next
+const localWrites = serialQueue()
+
+/** A change to a list can depend on edits made while the caller was showing it. */
+export type SettingsChange =
+  | Partial<Settings>
+  | ((current: Settings) => Partial<Settings>)
+
+/** Serialize the whole read/merge/write across settings tabs, the popup and the worker. */
+export function updateSettings(change: SettingsChange): Promise<Settings> {
+  const save = async () => {
+    const current = await getSettings()
+    const patch = typeof change === "function" ? change(current) : change
+    const next = { ...current, ...patch }
+    await settingsItem.setValue(next)
+    return next
+  }
+  if (!globalThis.navigator?.locks) return localWrites(save)
+  return navigator.locks.request("keyward.settings", save)
 }
 
 /** The settings that apply on a site: the general ones, with what the site's rules set in their place. */

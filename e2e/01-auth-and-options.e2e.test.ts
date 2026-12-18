@@ -62,6 +62,54 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
     }
   })
 
+  it("retains both rapid save preferences after switching sections and reloading", async () => {
+    await extension.clearStorage()
+    const options = await extension.openExtensionPage("options.html#fill")
+    options.setDefaultTimeout(5000)
+    try {
+      const save = options.getByRole("switch", {
+        name: "Ask to save new logins",
+      })
+      const update = options.getByRole("switch", {
+        name: "Ask to update changed passwords",
+      })
+      await save.waitFor()
+      await options.evaluate(() => {
+        for (const label of [
+          "Ask to save new logins",
+          "Ask to update changed passwords",
+        ]) {
+          document
+            .querySelector<HTMLElement>(
+              `[role="switch"][aria-label="${label}"]`,
+            )
+            ?.click()
+        }
+      })
+      await expect
+        .poll(async () => [await save.isChecked(), await update.isChecked()])
+        .toEqual([false, false])
+      await options
+        .getByRole("link", { name: "Shortcuts and appearance" })
+        .click()
+      await options
+        .getByRole("heading", { name: "Shortcuts and appearance" })
+        .waitFor()
+      await options.getByRole("link", { name: "Fill and save" }).click()
+      await options.reload({ waitUntil: "networkidle" })
+      expect(await save.isChecked()).toBe(false)
+      expect(await update.isChecked()).toBe(false)
+      await options.getByText("Ask to save new logins", { exact: true }).click()
+      await expect.poll(() => save.isChecked()).toBe(true)
+      expect(await update.isChecked()).toBe(false)
+      await update.focus()
+      await options.keyboard.press("Space")
+      await expect.poll(() => update.isChecked()).toBe(true)
+    } finally {
+      await options.close()
+    }
+  })
+
   it("signs in to a self-hosted Bitwarden server, syncs, locks, unlocks, renames, and signs out", async () => {
     await extension.clearStorage()
     bitwarden.reset({
@@ -225,7 +273,15 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
     await options
       .getByRole("button", { name: "Quiet · localhost", exact: true })
       .waitFor({ state: "visible", timeout: 5000 })
-    await options.getByLabel("Web address").fill("")
+    const address = options.getByLabel("Web address", { exact: true })
+    await options.getByRole("button", { name: "Clear web address" }).click()
+    expect(await address.inputValue()).toBe("")
+    expect(
+      await address.evaluate((field) => field === document.activeElement),
+    ).toBe(true)
+    await address.fill("https://another.example")
+    await address.press("Escape")
+    expect(await address.inputValue()).toBe("")
 
     // Visit /login -> Keyward must NOT open an inline menu when disabled by site rule.
     const webPage = await extension.context.newPage()

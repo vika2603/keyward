@@ -832,6 +832,29 @@ describe("using a login found by search on the active page", () => {
     })
   })
 
+  it("undoes only the new domain pair if checking the link fails during another edit", async () => {
+    const providers = passwordsWithOneLogin()
+    const other = ["other.org", "other.net"]
+    vi.spyOn(providers, "loginsForPage")
+      .mockResolvedValueOnce([])
+      .mockImplementationOnce(async () => {
+        const { equivalentDomains } = await getSettings()
+        await updateSettings({
+          equivalentDomains: [...equivalentDomains, other],
+        })
+        throw new Error("Lookup interrupted")
+      })
+    await expect(
+      request(
+        "popup.linkToPage",
+        { vaultId: APPLE_VAULT_ID, loginId: appleLogin },
+        popup,
+        providers,
+      ),
+    ).rejects.toThrow("Lookup interrupted")
+    expect((await getSettings()).equivalentDomains).toEqual([other])
+  })
+
   it("takes the group back when the page would still not offer the login", async () => {
     const before = [["other.org", "other.net"]]
     await updateSettings({ equivalentDomains: before })

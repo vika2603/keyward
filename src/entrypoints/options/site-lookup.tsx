@@ -1,5 +1,5 @@
-import { ChevronDownIcon, PlusIcon, SearchIcon } from "lucide-react"
-import { useId, useState } from "react"
+import { ChevronDownIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react"
+import { useId, useRef, useState } from "react"
 import { BreakAfterDots } from "@/components/keyward/break-after-dots"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -77,6 +77,11 @@ export function SiteLookup({
   onAddSite: (host: string) => void
 }) {
   const [input, setInput] = useState("")
+  const field = useRef<HTMLInputElement>(null)
+  const clear = () => {
+    setInput("")
+    field.current?.focus()
+  }
   const id = useId()
   const typed = input.trim()
   const host = typed ? (normalizeSiteInput(typed)?.hostname ?? null) : null
@@ -85,22 +90,45 @@ export function SiteLookup({
 
   return (
     <Card>
-      <div className="relative px-4 py-3">
-        <label htmlFor={id} className="sr-only">
-          {t("options.sites.lookup.label")}
-        </label>
-        <SearchIcon className="pointer-events-none absolute top-1/2 left-7 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input
-          id={id}
-          value={input}
-          onChange={(event) => setInput(event.target.value)}
-          placeholder={t("options.sites.lookup.placeholder")}
-          autoComplete="off"
-          spellCheck={false}
-          aria-invalid={invalid || undefined}
-          aria-describedby={invalid ? invalidId : undefined}
-          className="pl-9"
-        />
+      <div className="px-4 py-3">
+        <div className="relative">
+          <label htmlFor={id} className="sr-only">
+            {t("options.sites.lookup.label")}
+          </label>
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            id={id}
+            ref={field}
+            value={input}
+            onKeyDown={(event) => {
+              if (
+                event.key === "Escape" &&
+                !event.nativeEvent.isComposing &&
+                input
+              ) {
+                event.preventDefault()
+                clear()
+              }
+            }}
+            onChange={(event) => setInput(event.target.value)}
+            placeholder={t("options.sites.lookup.placeholder")}
+            autoComplete="off"
+            spellCheck={false}
+            aria-invalid={invalid || undefined}
+            aria-describedby={invalid ? invalidId : undefined}
+            className="px-9"
+          />
+          {input && (
+            <button
+              type="button"
+              aria-label={t("options.sites.lookup.clear")}
+              className="absolute top-1/2 right-1 flex size-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+              onClick={clear}
+            >
+              <XIcon className="size-4" aria-hidden="true" />
+            </button>
+          )}
+        </div>
         {invalid && (
           <p id={invalidId} className="mt-1.5 text-xs text-destructive">
             {t("options.sites.lookup.invalid")}

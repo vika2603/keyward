@@ -4,7 +4,6 @@ import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
-import { Switch } from "@/components/ui/switch"
 import { useSettings } from "@/hooks/use-settings"
 import { t } from "@/lib/i18n"
 import {
@@ -14,7 +13,14 @@ import {
   settingsFile,
   updateSettings,
 } from "@/lib/settings"
-import { Card, Option, PageHeader, Section, Segmented } from "./parts"
+import {
+  Card,
+  Option,
+  PageHeader,
+  Section,
+  Segmented,
+  SwitchOption,
+} from "./parts"
 
 function commandNames(): [string, string][] {
   return [
@@ -52,7 +58,12 @@ export function KeysPage() {
   } | null>(null)
 
   useEffect(() => {
-    void browser.commands.getAll().then(setCommands)
+    // Chrome edits shortcuts in another tab and sends no command-change event here.
+    const refresh = () =>
+      void browser.commands.getAll().then(setCommands, notifyError)
+    refresh()
+    window.addEventListener("focus", refresh)
+    return () => window.removeEventListener("focus", refresh)
   }, [])
 
   if (!settings) return null
@@ -170,18 +181,12 @@ export function KeysPage() {
               onChange={(density) => update({ density })}
             />
           </Option>
-          <Option
+          <SwitchOption
             name={t("options.keys.loginCountBadge.name")}
             description={t("options.keys.loginCountBadge.description")}
-          >
-            <Switch
-              aria-label={t("options.keys.loginCountBadge.name")}
-              checked={settings.loginCountBadge}
-              onCheckedChange={(checked) =>
-                update({ loginCountBadge: checked })
-              }
-            />
-          </Option>
+            checked={settings.loginCountBadge}
+            onCheckedChange={(checked) => update({ loginCountBadge: checked })}
+          />
           <Option name={t("options.keys.language.name")}>
             <Segmented
               label={t("options.keys.language.name")}

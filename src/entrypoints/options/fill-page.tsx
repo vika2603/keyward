@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react"
-import { Switch } from "@/components/ui/switch"
 import { useSettings } from "@/hooks/use-settings"
 import {
   type BrowserSavingControl,
@@ -17,6 +16,7 @@ import {
   PageHeader,
   Section,
   Segmented,
+  SwitchOption,
 } from "./parts"
 
 /** Who controls the browser's offer to save, read again when it may have changed. */
@@ -84,89 +84,57 @@ export function FillPage() {
               onChange={(menuTrigger) => update({ menuTrigger })}
             />
           </Option>
-          <Option
+          <SwitchOption
             name={t("options.fill.crossSiteFrames.name")}
             description={t("options.fill.crossSiteFrames.description")}
-          >
-            <Switch
-              aria-label={t("options.fill.crossSiteFrames.name")}
-              checked={settings.crossSiteFrames}
-              onCheckedChange={(checked) =>
-                update({ crossSiteFrames: checked })
-              }
-            />
-          </Option>
-          <Option
+            checked={settings.crossSiteFrames}
+            onCheckedChange={(checked) => update({ crossSiteFrames: checked })}
+          />
+          <SwitchOption
             name={t("options.fill.takeOverPasskeys.name")}
             description={t("options.fill.takeOverPasskeys.description")}
-          >
-            <Switch
-              aria-label={t("options.fill.takeOverPasskeys.name")}
-              checked={settings.takeOverPasskeys}
-              onCheckedChange={(checked) =>
-                update({ takeOverPasskeys: checked })
-              }
-            />
-          </Option>
-          <Option
+            checked={settings.takeOverPasskeys}
+            onCheckedChange={(checked) => update({ takeOverPasskeys: checked })}
+          />
+          <SwitchOption
             name={t("options.fill.httpAuth.name")}
             description={t("options.fill.httpAuth.description")}
-          >
-            <Switch
-              aria-label={t("options.fill.httpAuth.name")}
-              checked={settings.httpAuth}
-              onCheckedChange={(checked) => update({ httpAuth: checked })}
-            />
-          </Option>
-          <Option
+            checked={settings.httpAuth}
+            onCheckedChange={(checked) => update({ httpAuth: checked })}
+          />
+          <SwitchOption
             name={t("options.fill.contextMenu.name")}
             description={t("options.fill.contextMenu.description")}
-          >
-            <Switch
-              aria-label={t("options.fill.contextMenu.name")}
-              checked={settings.contextMenu}
-              onCheckedChange={(checked) => update({ contextMenu: checked })}
-            />
-          </Option>
+            checked={settings.contextMenu}
+            onCheckedChange={(checked) => update({ contextMenu: checked })}
+          />
         </Card>
       </Section>
       <Section title={t("options.fill.autofill.title")}>
         <Card>
-          <Option
+          <SwitchOption
             name={t("options.fill.autoSubmit.name")}
             description={t("options.fill.autoSubmit.description")}
-          >
-            <Switch
-              aria-label={t("options.fill.autoSubmit.name")}
-              checked={settings.autoSubmit}
-              onCheckedChange={(checked) => update({ autoSubmit: checked })}
-            />
-          </Option>
+            checked={settings.autoSubmit}
+            onCheckedChange={(checked) => update({ autoSubmit: checked })}
+          />
         </Card>
       </Section>
       <Section title={t("options.fill.save.title")}>
         <Card>
-          <Option
+          <SwitchOption
             name={t("options.fill.askSave.name")}
             description={t("options.fill.askSave.description")}
-          >
-            <Switch
-              aria-label={t("options.fill.askSave.name")}
-              checked={settings.askSave}
-              onCheckedChange={(checked) => update({ askSave: checked })}
-            />
-          </Option>
-          <Option
+            checked={settings.askSave}
+            onCheckedChange={(checked) => update({ askSave: checked })}
+          />
+          <SwitchOption
             name={t("options.fill.askUpdate.name")}
             description={t("options.fill.askUpdate.description")}
-          >
-            <Switch
-              aria-label={t("options.fill.askUpdate.name")}
-              checked={settings.askUpdate}
-              onCheckedChange={(checked) => update({ askUpdate: checked })}
-            />
-          </Option>
-          <Option
+            checked={settings.askUpdate}
+            onCheckedChange={(checked) => update({ askUpdate: checked })}
+          />
+          <SwitchOption
             name={t("options.fill.takeOverSaving.name")}
             description={
               <>
@@ -181,13 +149,9 @@ export function FillPage() {
                   )}
               </>
             }
-          >
-            <Switch
-              aria-label={t("options.fill.takeOverSaving.name")}
-              checked={settings.takeOverSaving}
-              onCheckedChange={(checked) => update({ takeOverSaving: checked })}
-            />
-          </Option>
+            checked={settings.takeOverSaving}
+            onCheckedChange={(checked) => update({ takeOverSaving: checked })}
+          />
         </Card>
       </Section>
       <Section title={t("options.fill.clipboard.title")}>

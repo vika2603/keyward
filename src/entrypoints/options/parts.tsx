@@ -2,6 +2,7 @@ import {
   type CSSProperties,
   type ReactNode,
   type RefObject,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -14,6 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { Switch } from "@/components/ui/switch"
 import { tabsIndicatorClassName } from "@/components/ui/tabs"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { cn } from "@/lib/utils"
@@ -105,6 +107,40 @@ export function Option({
       </div>
       {children}
     </div>
+  )
+}
+
+/** The label toggles the switch. Its explanatory text stays selectable without changing a setting. */
+export function SwitchOption({
+  name,
+  description,
+  checked,
+  onCheckedChange,
+}: {
+  name: string
+  description: ReactNode
+  checked: boolean
+  onCheckedChange: (checked: boolean) => void
+}) {
+  const id = useId()
+  const descriptionId = `${id}-description`
+  return (
+    <Option
+      name={
+        <label htmlFor={id} className="cursor-pointer">
+          {name}
+        </label>
+      }
+      description={<span id={descriptionId}>{description}</span>}
+    >
+      <Switch
+        id={id}
+        aria-label={name}
+        aria-describedby={descriptionId}
+        checked={checked}
+        onCheckedChange={onCheckedChange}
+      />
+    </Option>
   )
 }
 

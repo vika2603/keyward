@@ -25,6 +25,19 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+it("refreshes assigned shortcuts on returning from the browser shortcut editor", async () => {
+  let shortcut = "Ctrl+Shift+J"
+  vi.mocked(fakeBrowser.commands.getAll).mockImplementation((async () => [
+    { name: "fill-first", shortcut },
+  ]) as never)
+  render(<KeysPage />)
+  await screen.findByText("J")
+  shortcut = "Ctrl+Shift+K"
+  fireEvent.focus(window)
+  await screen.findByText("K")
+  expect(screen.queryByText("J")).toBeNull()
+})
+
 describe("importing settings", () => {
   it("replaces the settings only once the dialog is confirmed", async () => {
     const exported = settingsFile(await getSettings())

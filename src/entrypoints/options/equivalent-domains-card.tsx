@@ -407,7 +407,7 @@ export interface EquivalentDomainsEditing {
 }
 
 /** A group's key: a group has two domains or more, so it never reads "new". */
-function groupKey(group: readonly string[]): string {
+export function groupKey(group: readonly string[]): string {
   return group.join("\n")
 }
 
@@ -424,17 +424,15 @@ export function EquivalentDomainsCard({
   editing: EquivalentDomainsEditing | null
   onStartEdit: (next: EquivalentDomainsEditing) => void
   onCloseEdit: () => void
-  onChange: (next: string[][]) => void
+  onChange: (edit: (current: string[][]) => string[][]) => void
   /** Deletes a group, which the user can undo. */
   onDelete: (group: string[]) => void
 }) {
-  const saveGroup = (target: number | "new", group: string[]) => {
-    onChange(
+  const saveGroup = (target: string, group: string[]) => {
+    onChange((current) =>
       target === "new"
-        ? [...groups, group]
-        : groups.map((saved, position) =>
-            position === target ? group : saved,
-          ),
+        ? [...current, group]
+        : current.map((saved) => (groupKey(saved) === target ? group : saved)),
     )
     onCloseEdit()
   }
@@ -446,7 +444,7 @@ export function EquivalentDomainsCard({
           {t("options.sites.domains.empty")}
         </p>
       )}
-      {groups.map((group, index) => {
+      {groups.map((group) => {
         const key = groupKey(group)
         if (editing?.target === key) {
           return (
@@ -455,7 +453,7 @@ export function EquivalentDomainsCard({
               initialDomains={group}
               initialChipIndex={editing.chipIndex}
               isNew={false}
-              onSave={(next) => saveGroup(index, next)}
+              onSave={(next) => saveGroup(key, next)}
               onCancel={onCloseEdit}
             />
           )

@@ -3,12 +3,12 @@ import { type ReactNode, useEffect, useState } from "react"
 import { callBackground } from "@/background/api"
 import { configuredVaults } from "@/components/keyward/configured-vaults"
 import { matchNames } from "@/components/keyward/match-names"
-import { notifyWithUndo } from "@/components/keyward/notify"
+import { notifyError, notifyWithUndo } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
 import { useSettings } from "@/hooks/use-settings"
 import { t } from "@/lib/i18n"
 import type { AccountSummary } from "@/lib/providers/bitwarden/bitwarden-provider"
-import { getSettings, updateSettings } from "@/lib/settings"
+import { updateSettings } from "@/lib/settings"
 import {
   type SiteEntry,
   type SiteRule,
@@ -19,6 +19,7 @@ import {
 import {
   EquivalentDomainsCard,
   type EquivalentDomainsEditing,
+  groupKey,
 } from "./equivalent-domains-card"
 import {
   Card,
@@ -205,27 +206,29 @@ async function restoreDomainGroup(
   group: string[],
   index: number,
 ): Promise<void> {
-  const { equivalentDomains } = await getSettings()
-  const taken = equivalentDomains.some((saved) =>
-    saved.some((domain) => group.includes(domain)),
-  )
-  if (taken) return
-  await updateSettings({
-    equivalentDomains: [
-      ...equivalentDomains.slice(0, index),
-      group,
-      ...equivalentDomains.slice(index),
-    ],
-  })
+  await updateSettings(({ equivalentDomains }) => {
+    const taken = equivalentDomains.some((saved) =>
+      saved.some((domain) => group.includes(domain)),
+    )
+    if (taken) return {}
+    return {
+      equivalentDomains: [
+        ...equivalentDomains.slice(0, index),
+        group,
+        ...equivalentDomains.slice(index),
+      ],
+    }
+  }).catch(notifyError)
 }
 
 /** Puts a deleted site back where it was, unless it has been added again since. */
 async function restoreSite(entry: SiteEntry, index: number): Promise<void> {
-  const { sites } = await getSettings()
-  if (sites.some((saved) => saved.site === entry.site)) return
-  await updateSettings({
-    sites: [...sites.slice(0, index), entry, ...sites.slice(index)],
-  })
+  await updateSettings(({ sites }) => {
+    if (sites.some((saved) => saved.site === entry.site)) return {}
+    return {
+      sites: [...sites.slice(0, index), entry, ...sites.slice(index)],
+    }
+  }).catch(notifyError)
 }
 
 /**
@@ -237,25 +240,26 @@ async function restoreRule(
   index: number,
   before: readonly SiteEntry[],
 ): Promise<void> {
-  const { rules, sites } = await getSettings()
-  if (rules.some((saved) => saved.id === rule.id)) return
-  const restored = [...sites]
-  const ruleSites: string[] = []
-  before.forEach((entry, at) => {
-    if (!entry.rules.includes(rule.id)) return
-    ruleSites.push(entry.site)
-    const otherRules = entry.rules.filter((id) => id !== rule.id)
-    const wentWithRule = setsNothing({ ...entry, rules: otherRules })
-    const isListed = restored.some((saved) => saved.site === entry.site)
-    if (wentWithRule && !isListed) restored.splice(at, 0, entry)
-  })
-  const listed = ruleSites.filter((site) =>
-    restored.some((entry) => entry.site === site),
-  )
-  await updateSettings({
-    rules: [...rules.slice(0, index), rule, ...rules.slice(index)],
-    sites: withRuleSites(restored, rule.id, listed),
-  })
+  await updateSettings(({ rules, sites }) => {
+    if (rules.some((saved) => saved.id === rule.id)) return {}
+    const restored = [...sites]
+    const ruleSites: string[] = []
+    before.forEach((entry, at) => {
+      if (!entry.rules.includes(rule.id)) return
+      ruleSites.push(entry.site)
+      const otherRules = entry.rules.filter((id) => id !== rule.id)
+      const wentWithRule = setsNothing({ ...entry, rules: otherRules })
+      const isListed = restored.some((saved) => saved.site === entry.site)
+      if (wentWithRule && !isListed) restored.splice(at, 0, entry)
+    })
+    const listed = ruleSites.filter((site) =>
+      restored.some((entry) => entry.site === site),
+    )
+    return {
+      rules: [...rules.slice(0, index), rule, ...rules.slice(index)],
+      sites: withRuleSites(restored, rule.id, listed),
+    }
+  }).catch(notifyError)
 }
 
 export function SitesPage() {
@@ -280,11 +284,15 @@ export function SitesPage() {
   )
 
   const saveSites = (replaced: string | null, entries: SiteEntry[]) =>
-    update({ sites: withSiteEntries(settings.sites, replaced, entries) })
+    update(({ sites }) => ({
+      sites: withSiteEntries(sites, replaced, entries),
+    }))
 
   const deleteSite = (entry: SiteEntry) => {
     const index = settings.sites.indexOf(entry)
-    update({ sites: settings.sites.filter((saved) => saved !== entry) })
+    update(({ sites }) => ({
+      sites: sites.filter((saved) => saved.site !== entry.site),
+    }))
     notifyWithUndo(
       t("options.sites.sites.deleted", { site: entry.site }),
       () => void restoreSite(entry, index),
@@ -293,11 +301,12 @@ export function SitesPage() {
 
   const deleteDomainGroup = (group: string[]) => {
     const index = settings.equivalentDomains.indexOf(group)
-    update({
-      equivalentDomains: settings.equivalentDomains.filter(
-        (saved) => saved !== group,
+    const key = groupKey(group)
+    update(({ equivalentDomains }) => ({
+      equivalentDomains: equivalentDomains.filter(
+        (saved) => groupKey(saved) !== key,
       ),
-    })
+    }))
     notifyWithUndo(
       t("options.sites.domains.deleted"),
       () => void restoreDomainGroup(group, index),
@@ -305,22 +314,21 @@ export function SitesPage() {
   }
 
   const saveRule = (rule: SiteRule, ruleSites: string[]) => {
-    const isSaved = settings.rules.some((saved) => saved.id === rule.id)
-    update({
-      rules: isSaved
-        ? settings.rules.map((saved) => (saved.id === rule.id ? rule : saved))
-        : [...settings.rules, rule],
-      sites: withRuleSites(settings.sites, rule.id, ruleSites),
-    })
+    update(({ rules, sites }) => ({
+      rules: rules.some((saved) => saved.id === rule.id)
+        ? rules.map((saved) => (saved.id === rule.id ? rule : saved))
+        : [...rules, rule],
+      sites: withRuleSites(sites, rule.id, ruleSites),
+    }))
   }
 
   const deleteRule = (rule: SiteRule) => {
     const index = settings.rules.indexOf(rule)
     const before = settings.sites
-    update({
-      rules: settings.rules.filter((saved) => saved.id !== rule.id),
-      sites: withRuleSites(before, rule.id, []),
-    })
+    update(({ rules, sites }) => ({
+      rules: rules.filter((saved) => saved.id !== rule.id),
+      sites: withRuleSites(sites, rule.id, []),
+    }))
     notifyWithUndo(
       t("options.sites.rules.deleted", { rule: rule.name }),
       () => void restoreRule(rule, index, before),
@@ -445,7 +453,11 @@ export function SitesPage() {
           editing={domainEditing}
           onStartEdit={setDomainEditing}
           onCloseEdit={() => setDomainEditing(null)}
-          onChange={(equivalentDomains) => update({ equivalentDomains })}
+          onChange={(edit) =>
+            update(({ equivalentDomains }) => ({
+              equivalentDomains: edit(equivalentDomains),
+            }))
+          }
           onDelete={deleteDomainGroup}
         />
       </Section>
