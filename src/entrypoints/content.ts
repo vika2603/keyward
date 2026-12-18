@@ -310,6 +310,7 @@ export default defineContentScript({
           const focused = deepActiveElement()
           return {
             hasField: fields.login.length > 0,
+            fillsPassword: fields.login.length > 0 && fills.fillsPassword(),
             focused:
               focused instanceof HTMLInputElement && fields.isLogin(focused),
           }

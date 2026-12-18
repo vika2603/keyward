@@ -50,6 +50,22 @@ describe("fillLogin", () => {
     expect(await recallUsername(TAB, "example.com")).toBe("someone")
   })
 
+  it("replaces a previous username with the chosen password-only entry", async () => {
+    const { providers } = fakeProviders([
+      {
+        info: appleVault,
+        username: "",
+        credential: { ...credential, username: "" },
+      },
+    ])
+    await rememberUsername(TAB, "example.com", "earlier")
+    await fillLogin(providers, TAB, 0, appleVault.id, "no-name")
+    expect(await recallSignIn(TAB, "example.com")).toEqual({
+      username: "",
+      login: { vaultId: appleVault.id, loginId: "no-name" },
+    })
+  })
+
   it("keeps what it filled, so a login submitted with another password is told apart", async () => {
     const { providers } = fakeProviders([{ info: accountVault, credential }])
     await fillLogin(providers, TAB, 0, accountVault.id, "item-1")
@@ -416,6 +432,48 @@ describe("fillFirst", () => {
       "item-2",
       expect.any(URL),
     )
+  })
+
+  it("continues the chosen account on a password step at the same URL, then cycles", async () => {
+    const other = { id: "item-2", username: "another", title: "Example" }
+    const { providers, calls } = fakeProviders([
+      { info: accountVault, credential, logins: [login, other] },
+    ])
+    const step = (fillsPassword: boolean) =>
+      pageModule.sendToFrame.mockResolvedValue({
+        hasField: true,
+        focused: true,
+        fillsPassword,
+      })
+    step(false)
+    await fillFirst(providers)
+    step(true)
+    await fillFirst(providers)
+    await fillFirst(providers)
+    expect(calls.credential.mock.calls.map((call) => call[1])).toEqual([
+      "item-1",
+      "item-1",
+      "item-2",
+    ])
+  })
+
+  it("does not skip the chosen account when retrying a failed shortcut fill", async () => {
+    const other = { id: "item-2", username: "another", title: "Example" }
+    const { providers, calls } = fakeProviders([
+      {
+        info: appleVault,
+        username: "someone",
+        credential,
+        logins: [login, other],
+      },
+    ])
+    calls.credential.mockRejectedValueOnce(new Error("Canceled"))
+    await expect(fillFirst(providers)).rejects.toThrow("Canceled")
+    await fillFirst(providers)
+    expect(calls.credential.mock.calls.map((call) => call[1])).toEqual([
+      "item-1",
+      "item-1",
+    ])
   })
 
   it("fills the next login on each further press, and starts over after a while", async () => {

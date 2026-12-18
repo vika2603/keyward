@@ -10,12 +10,17 @@ import { siteDomainOf } from "@/lib/site"
 import { withoutSavePrompt } from "@/lib/site-rules"
 import type { PromptState } from "./api"
 import { errorCode } from "./error-code"
+import { isFilledPassword } from "./filled-logins"
 import { MAX_PASSWORD_LENGTH, MAX_TEXT_LENGTH } from "./limits"
 import { type PromptSession, promptSessions } from "./overlays"
 import { frameUrl, sendToFrame } from "./page"
 import type { Providers } from "./providers"
 import { forgetGenerated, pageKeyOf, recallGenerated } from "./recent-generated"
-import { recallUsername, rememberUsername } from "./recent-usernames"
+import {
+  confirmsSelection,
+  recallSignIn,
+  rememberUsername,
+} from "./recent-usernames"
 import {
   evaluateReadySubmission,
   type StoredLogin,
@@ -114,21 +119,38 @@ function exceedsLengthLimits(submitted: SubmittedLoginInput): boolean {
   )
 }
 
-/**
- * The username a submission is for. The username this tab used on the step before is surer than
- * the one the page names.
- */
+/** A password step may echo the selected phone number with formatting. Only use
+ * its saved spelling when the password was also filled from that exact login. */
 async function submittedUsername(
   tabId: number,
   site: string,
   submitted: SubmittedLoginInput,
 ): Promise<string> {
-  return (
-    submitted.username.trim() ||
-    (await recallUsername(tabId, site)) ||
-    submitted.usernameOnPage?.trim() ||
-    ""
+  const username = submitted.username.trim()
+  // A password change can be for another account. Let the current password
+  // identify it when the form has no username, even after a recent sign-in.
+  if (submitted.newPassword && submitted.currentPassword)
+    return username || submitted.usernameOnPage?.trim() || ""
+  if (
+    username &&
+    (!submitted.password || !username.startsWith("+") || submitted.newPassword)
   )
+    return username
+
+  const recent = await recallSignIn(tabId, site)
+  if (!username)
+    return recent?.username || submitted.usernameOnPage?.trim() || ""
+  if (!recent?.login || !confirmsSelection(recent.username, username))
+    return username
+  const { vaultId, loginId } = recent.login
+  const filled = await isFilledPassword(
+    tabId,
+    site,
+    vaultId,
+    loginId,
+    submitted.password,
+  )
+  return filled ? recent.username : username
 }
 
 /** How the tab's prompt last failed to save while it was not shown; given once. */
@@ -568,8 +590,9 @@ export async function confirmPrompt(
 /** Stops asking to save logins on the prompt's host; the host's other settings stay as they are. */
 export async function neverForSite(session: PromptSession): Promise<void> {
   const host = new URL(session.url).hostname
-  const { sites } = await getSettings()
-  await updateSettings({ sites: withoutSavePrompt(sites, host) })
+  await updateSettings(({ sites }) => ({
+    sites: withoutSavePrompt(sites, host),
+  }))
   await closePrompt(session.tabId)
 }
 

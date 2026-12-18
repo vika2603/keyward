@@ -760,6 +760,9 @@ describe("telling whether a login's password would be filled", () => {
     await openMenuOn(input("[name=username]"))
 
     expect(await page.send({ type: "fillsPassword" })).toBe(true)
+    expect(await page.send({ type: "fieldInfo" })).toMatchObject({
+      fillsPassword: true,
+    })
     expect(menuIsOpen()).toBe(true)
   })
 
@@ -770,6 +773,9 @@ describe("telling whether a login's password would be filled", () => {
     await openMenuOn(input("[name=identifier]"))
 
     expect(await page.send({ type: "fillsPassword" })).toBe(false)
+    expect(await page.send({ type: "fieldInfo" })).toMatchObject({
+      fillsPassword: false,
+    })
   })
 
   it("says not while the step's password field is still hidden", async () => {

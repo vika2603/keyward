@@ -55,7 +55,7 @@ function recentEntry(
 
 /** A site can format an international phone number between filling it and submitting step one.
  * Only compare formatting against an explicit selection, never across the vault's usernames. */
-function confirmsSelection(filled: string, submitted: string): boolean {
+export function confirmsSelection(filled: string, submitted: string): boolean {
   if (filled.trim() === submitted.trim()) return true
   const compact = (value: string) => value.trim().replace(/[\s()-]/g, "")
   const phone = compact(filled)

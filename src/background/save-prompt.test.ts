@@ -11,6 +11,7 @@ import { MAX_PASSWORD_LENGTH } from "./limits"
 import { refreshLockedPrompts, unlockAndSavePrompt } from "./locked-save"
 import { type PromptSession, promptSessions } from "./overlays"
 import { forgetGenerated, rememberGenerated } from "./recent-generated"
+import { rememberUsername } from "./recent-usernames"
 import {
   confirmPrompt,
   neverForSite,
@@ -259,6 +260,41 @@ describe("onSubmitted", () => {
     })
     await onSubmitted(providers, TAB, 0, login)
     expect(await promptSessions.get(TAB)).toBeNull()
+  })
+
+  it("does not offer to save the same filled phone login again under its formatted number", async () => {
+    const username = "+12025550123"
+    const ref = { vaultId: appleVault.id, loginId: "phone" }
+    const { providers } = fakeProviders([
+      {
+        info: appleVault,
+        findExisting: (_page, account) =>
+          account === username
+            ? { loginId: ref.loginId, samePassword: undefined }
+            : null,
+      },
+    ])
+    await rememberUsername(TAB, "example.com", username, ref)
+    await rememberFill(
+      TAB,
+      "example.com",
+      ref.vaultId,
+      ref.loginId,
+      "same-password",
+    )
+    await onSubmitted(providers, TAB, 0, {
+      username: "+1 202 555 0123",
+      password: "same-password",
+    })
+    expect(await promptSessions.get(TAB)).toBeNull()
+    await onSubmitted(providers, TAB, 0, {
+      username: "+1 202 555 0124",
+      password: "same-password",
+    })
+    expect(await promptSessions.get(TAB)).toMatchObject({
+      mode: "save",
+      username: "+1 202 555 0124",
+    })
   })
 
   it("joins the username of the first page of a two-step login with the password of the second", async () => {
@@ -700,6 +736,8 @@ describe("Phase 2 save & update matrix, editable prompt, locked deferral and gen
         },
       },
     ])
+    // A previous login in the same tab must not override the current password on a different account.
+    await rememberUsername(TAB, "example.com", "alice")
     await onSubmitted(providers, TAB, 0, {
       username: "",
       password: "bob-new-password",

@@ -903,6 +903,8 @@ export type ContentMessage =
   | { type: "fieldInfo" }
 
 export interface FieldInfo {
+  /** Absent on tabs that still run an older content script. */
+  fillsPassword?: boolean
   hasField: boolean
   focused: boolean
 }
