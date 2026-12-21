@@ -1,6 +1,5 @@
 import { PlusIcon } from "lucide-react"
 import { type RefObject, useState } from "react"
-import { configuredVaults } from "@/components/keyward/configured-vaults"
 import { notifyError, notifyWithUndo } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -26,8 +25,7 @@ import { SiteDialog, type SiteEditing } from "./site-dialog"
 import { SiteFiles } from "./site-files"
 import { type LookupMemory, SiteLookup } from "./site-lookup"
 import { RuleRows, SiteRows } from "./site-rows"
-import type { VaultNames } from "./site-rule-names"
-import { useVaultAccounts } from "./use-vault-accounts"
+import { useConfiguredVaults } from "./use-vault-accounts"
 
 /** Puts a deleted group of equivalent domains back where it was, unless a group took its domains since. */
 async function restoreDomainGroup(
@@ -98,18 +96,13 @@ export function SitesPage({
   const [settings, update] = useSettings()
   const [tab, setTab] = useState("websites")
   const [saving, setSaving] = useState(false)
-  const { accounts } = useVaultAccounts()
+  const { vaults, vaultNames } = useConfiguredVaults(settings?.appleEnabled)
   const [siteEditing, setSiteEditing] = useState<SiteEditing | null>(null)
   const [ruleEditing, setRuleEditing] = useState<RuleEditing | null>(null)
   const [domainEditing, setDomainEditing] =
     useState<EquivalentDomainsEditing | null>(null)
 
   if (!settings) return null
-
-  const saveVaults = configuredVaults(settings, accounts)
-  const vaultNames: VaultNames = new Map(
-    saveVaults.map((vault) => [vault.id, vault.label]),
-  )
 
   // Keep the draft open until storage acknowledges the write, including on failure.
   function saveEdit(change: SettingsChange, close: () => void) {
@@ -305,7 +298,7 @@ export function SitesPage({
       <SiteDialog
         editing={siteEditing}
         settings={settings}
-        vaults={saveVaults}
+        vaults={vaults}
         vaultNames={vaultNames}
         saving={saving}
         onClose={() => !saving && setSiteEditing(null)}
@@ -314,7 +307,7 @@ export function SitesPage({
       <RuleDialog
         editing={ruleEditing}
         settings={settings}
-        vaults={saveVaults}
+        vaults={vaults}
         vaultNames={vaultNames}
         saving={saving}
         onClose={() => !saving && setRuleEditing(null)}

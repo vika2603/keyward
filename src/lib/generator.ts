@@ -122,11 +122,14 @@ export function passwordPreferences(
 }
 
 /** The saved password options, with the default for each option the saved value lacks. */
+export function generatorOptionsFrom(
+  saved: Partial<GeneratorOptions> | null,
+): GeneratorOptions {
+  return usableSymbols({ ...defaultGeneratorOptions, ...saved })
+}
+
 export async function getGeneratorOptions(): Promise<GeneratorOptions> {
-  return usableSymbols({
-    ...defaultGeneratorOptions,
-    ...(await generatorOptionsItem.getValue()),
-  })
+  return generatorOptionsFrom(await generatorOptionsItem.getValue())
 }
 
 /** Storage may return the same fields in a different order. */

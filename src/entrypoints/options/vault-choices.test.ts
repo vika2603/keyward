@@ -64,6 +64,11 @@ describe("site vault choices", () => {
     ])
   })
 
+  it("keeps all accounts if a pending check is already covered by Bitwarden", () => {
+    const ids = ["apple", "bitwarden"]
+    expect(toggledVaults(ids, ACCOUNT_IDS, WORK.id, true)).toEqual(ids)
+  })
+
   it("leaves no limit once the last choice is unchecked", () => {
     expect(toggledVaults([WORK.id], ACCOUNT_IDS, WORK.id, false)).toEqual([])
   })

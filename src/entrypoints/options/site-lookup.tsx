@@ -34,7 +34,7 @@ import {
   sourceName,
   type VaultNames,
 } from "./site-rule-names"
-import { useDefaultPassword, useSitePassword } from "./use-site-password"
+import { useSitePreview } from "./use-site-preview"
 
 const ROW =
   "grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 border-t px-4 py-2 text-sm first:border-t-0"
@@ -339,9 +339,12 @@ function LookupResult({
     settings.rules,
     host,
   )
-  const defaults = useDefaultPassword()
-  const site = siteSettingsOf(settings, behavior)
-  const { password, limits } = useSitePassword(host, defaults, site.generator)
+  const { effective, limits } = useSitePreview(
+    settings,
+    behavior,
+    vaultNames,
+    host,
+  )
   const hasSource = (key: SiteBehaviorKey) =>
     !!sources[key] || (key === "generator" && !!limits)
   // Only the domains the settings join; Apple's list of shared sites is not set here.
@@ -352,21 +355,12 @@ function LookupResult({
   ).filter((domain) => !ownList.has(domain))
   const listed = settings.sites.find((entry) => entry.site === host)
   const general = SITE_BEHAVIOR_KEYS.filter((key) => !hasSource(key))
-  const target = settings.defaultSaveTarget
-  const displayed = {
-    ...site,
-    generator: password,
-    saveTargets:
-      !site.saveTargets.length && target && vaultNames.has(target)
-        ? [target]
-        : site.saveTargets,
-  }
   const row = (key: SiteBehaviorKey) => (
     <LookupRow
       key={host + key}
       host={host}
       name={itemName(key)}
-      value={effectiveValueName(key, displayed, vaultNames)}
+      value={effectiveValueName(key, effective, vaultNames)}
       builtIn={key === "generator" && !!limits}
       source={sources[key] ?? null}
       alternatives={

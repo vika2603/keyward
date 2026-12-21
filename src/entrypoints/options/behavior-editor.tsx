@@ -1,12 +1,9 @@
-import { ChevronDownIcon, RefreshCwIcon, RotateCcwIcon } from "lucide-react"
-import { useMemo, useState } from "react"
-import { BrandIcon } from "@/components/keyward/brand-icon"
+import { ChevronDownIcon, RotateCcwIcon } from "lucide-react"
+import { useState } from "react"
 import { matchNames } from "@/components/keyward/match-names"
-import { PasswordOptionsForm } from "@/components/keyward/password-options"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuRadioGroup,
@@ -14,32 +11,24 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import {
-  type GeneratorOptions,
-  generatePassword,
-  keptPasswordOptions,
-  needsSymbols,
-  type PasswordLimits,
-  passwordLength,
-} from "@/lib/generator"
+import { needsSymbols } from "@/lib/generator"
 import { type MessageKey, t } from "@/lib/i18n"
 import type { VaultInfo } from "@/lib/providers/types"
-import { type Settings, siteSettingsOf } from "@/lib/settings"
+import type { Settings } from "@/lib/settings"
 import type {
   HostBehavior,
   SiteBehavior,
   SiteBehaviorKey,
 } from "@/lib/site-rules"
 import { cn } from "@/lib/utils"
+import { PasswordFields } from "./password-fields"
 import {
   effectiveValueName,
-  generatorSummary,
   itemName,
   type VaultNames,
-  vaultListName,
 } from "./site-rule-names"
-import { useDefaultPassword, useSitePassword } from "./use-site-password"
-import { isVaultChecked, toggledVaults, vaultChoices } from "./vault-choices"
+import { useSitePreview } from "./use-site-preview"
+import { VaultMenuItems } from "./vault-menu"
 
 /** The items set by picking one value; the others take several vaults or a set of options. */
 type ChoiceKey = Exclude<
@@ -193,109 +182,8 @@ type EditorProps = {
   host?: string
 }
 
-export function PasswordFields({
-  defaults,
-  options,
-  limits,
-  onChange,
-}: {
-  defaults?: boolean
-  limits: PasswordLimits | null
-  options: GeneratorOptions
-  onChange: (options: GeneratorOptions) => void
-}) {
-  const [revision, setRevision] = useState(0)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: regenerate on request even without edits.
-  const sample = useMemo(
-    () => (needsSymbols(options) ? null : generatePassword(options, limits)),
-    [options, limits, revision],
-  )
-  return (
-    <div className="pb-2">
-      <div className="flex items-center gap-3 border-b py-2">
-        <span className="min-w-0 flex-1 break-all font-mono text-sm">
-          {sample}
-        </span>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t("options.sites.generator.another")}
-          disabled={!sample}
-          onClick={() => setRevision((value) => value + 1)}
-        >
-          <RefreshCwIcon />
-        </Button>
-      </div>
-      <PasswordOptionsForm
-        options={options}
-        onChange={(patch) => {
-          const changed = { ...options, ...patch }
-          const next = defaults ? changed : keptPasswordOptions(changed)
-          onChange({ ...next, length: passwordLength(next) })
-        }}
-      />
-    </div>
-  )
-}
-
 const triggerStyle =
   "inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-right text-sm hover:bg-muted aria-expanded:bg-accent aria-expanded:text-accent-foreground"
-
-export function VaultMenuItems({
-  setting,
-  vaults,
-  vaultNames,
-  ids,
-  onChange,
-}: {
-  setting: "vaults" | "saveTargets"
-  vaults: readonly VaultInfo[]
-  vaultNames: VaultNames
-  ids: readonly string[]
-  onChange: (ids: string[]) => void
-}) {
-  const accounts = vaults
-    .filter((vault) => vault.kind === "bitwarden")
-    .map((vault) => vault.id)
-  const choices = setting === "vaults" ? vaultChoices(vaults) : vaults
-  const gone = ids.filter((id) => !choices.some((choice) => choice.id === id))
-  const toggle = (id: string, checked: boolean) => {
-    let next = ids.filter((saved) => saved !== id)
-    if (setting === "vaults") next = toggledVaults(ids, accounts, id, checked)
-    else if (checked) next.push(id)
-    onChange(next)
-  }
-  return (
-    <>
-      {choices.map((choice) => (
-        <DropdownMenuCheckboxItem
-          key={choice.id}
-          checked={
-            setting === "vaults"
-              ? isVaultChecked(ids, accounts, choice.id)
-              : ids.includes(choice.id)
-          }
-          onCheckedChange={(checked) => toggle(choice.id, checked)}
-        >
-          <BrandIcon kind={choice.kind} className="size-4" />
-          <span className="min-w-0 max-w-64 [overflow-wrap:anywhere]">
-            {choice.label}
-          </span>
-        </DropdownMenuCheckboxItem>
-      ))}
-      {gone.map((id) => (
-        <DropdownMenuCheckboxItem
-          key={id}
-          checked
-          onCheckedChange={() => toggle(id, false)}
-        >
-          {vaultListName([id], vaultNames)}
-        </DropdownMenuCheckboxItem>
-      ))}
-    </>
-  )
-}
 
 function ValueMenu({
   setting,
@@ -339,13 +227,14 @@ function ValueMenu({
         vaults={vaults}
         vaultNames={vaultNames}
         ids={behavior[setting] ?? []}
-        onChange={(ids) =>
+        onChange={(change) => {
+          const ids = change(behavior[setting] ?? [])
           onChange(
             ids.length
               ? { ...behavior, [setting]: ids }
               : without(behavior, setting),
           )
-        }
+        }}
       />
     )
   }
@@ -382,21 +271,11 @@ export function BehaviorEditor(editor: EditorProps) {
   const { behavior, settings, onChange, vaultNames, vaults, inherited, host } =
     editor
   const [expanded, setExpanded] = useState(false)
-  const effective = siteSettingsOf(settings, {
-    ...inherited?.behavior,
-    ...behavior,
-  })
-  if (
-    !effective.saveTargets.length &&
-    settings.defaultSaveTarget &&
-    vaultNames.has(settings.defaultSaveTarget)
-  )
-    effective.saveTargets = [settings.defaultSaveTarget]
-  const defaults = useDefaultPassword()
-  const { password, limits } = useSitePassword(
+  const { effective, limits } = useSitePreview(
+    settings,
+    { ...inherited?.behavior, ...behavior },
+    vaultNames,
     host,
-    defaults,
-    effective.generator,
   )
   function row(key: SiteBehaviorKey) {
     const own = behavior[key] !== undefined
@@ -411,11 +290,11 @@ export function BehaviorEditor(editor: EditorProps) {
     let origin = source?.rule?.name ?? source?.site.site
     if (builtIn) origin = t("popup.generator.builtIn")
     const unset = !inherited && !own
-    let label = effectiveValueName(key, effective, vaultNames)
-    if (key === "generator" && password) label = generatorSummary(password)
-    if (unset) label = t("options.sites.unset")
+    const label = unset
+      ? t("options.sites.unset")
+      : effectiveValueName(key, effective, vaultNames)
     const reset = t(inherited ? "options.sites.reset" : "options.sites.unset")
-    const editable = key === "generator" && expanded && password
+    const editable = key === "generator" && expanded && effective.generator
     return (
       <div
         className="min-w-0 border-b border-border/60 last:border-b-0"
@@ -478,6 +357,7 @@ export function BehaviorEditor(editor: EditorProps) {
         </div>
         {editable && (
           <PasswordFields
+            scope="site"
             options={editable}
             limits={limits}
             onChange={(generator) => onChange({ ...behavior, generator })}

@@ -72,6 +72,8 @@ export function toggledVaults(
     return checked ? [...others, ALL_ACCOUNTS] : others
   }
   if (accountIds.includes(choiceId) && ids.includes(ALL_ACCOUNTS)) {
+    // An earlier queued action may already have selected all accounts.
+    if (checked) return [...ids]
     const rest = accountIds.filter((id) => id !== choiceId)
     return [...ids.filter((id) => id !== ALL_ACCOUNTS), ...rest]
   }

@@ -17,10 +17,10 @@ import {
   samePasswordOptions,
 } from "@/lib/generator"
 import { t } from "@/lib/i18n"
-import { PasswordFields } from "./behavior-editor"
 import { Option } from "./parts"
+import { PasswordFields } from "./password-fields"
 import { generatorSummary, itemName } from "./site-rule-names"
-import { useDefaultPassword } from "./use-site-password"
+import { useDefaultPassword } from "./use-site-preview"
 
 /** Previewing a password or trying a different length never changes the saved default. */
 export function DefaultPassword() {
@@ -59,7 +59,7 @@ export function DefaultPassword() {
           </DialogHeader>
           <div inert={busy} className="min-h-0 overflow-y-auto px-5">
             <PasswordFields
-              defaults
+              scope="general"
               options={draft}
               limits={null}
               onChange={setDraft}

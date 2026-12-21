@@ -1,16 +1,6 @@
-import { ChevronDownIcon } from "lucide-react"
 import { useEffect, useState } from "react"
-import { configuredVaults } from "@/components/keyward/configured-vaults"
 import { matchNames } from "@/components/keyward/match-names"
 import { VaultSelect } from "@/components/keyward/vault-select"
-import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { useSettings } from "@/hooks/use-settings"
 import {
   type BrowserSavingControl,
@@ -21,7 +11,6 @@ import {
   CLIPBOARD_CLEAR_SECONDS,
   type ClipboardClearSeconds,
 } from "@/lib/settings"
-import { VaultMenuItems } from "./behavior-editor"
 import { DefaultPassword } from "./default-password"
 import {
   Card,
@@ -32,22 +21,29 @@ import {
   Segmented,
   SwitchOption,
 } from "./parts"
-import { vaultListName } from "./site-rule-names"
-import { useVaultAccounts } from "./use-vault-accounts"
+import { useConfiguredVaults } from "./use-vault-accounts"
+import { DefaultVaultSources } from "./vault-menu"
 
 /** Who controls the browser's offer to save, read again when it may have changed. */
 function useBrowserSavingControl(
-  takeOver: boolean | undefined,
+  takeOver: boolean,
 ): BrowserSavingControl | null {
   const [control, setControl] = useState<BrowserSavingControl | null>(null)
   useEffect(() => {
-    if (takeOver === undefined) return
-    const read = () =>
-      void browserSavingControl().then(setControl, () => setControl(null))
+    if (!takeOver) return
+    let current = true
+    const read = () => {
+      void browserSavingControl()
+        .catch(() => null)
+        .then((value) => {
+          if (current) setControl(value)
+        })
+    }
     read()
     browser.privacy?.services.passwordSavingEnabled.onChange.addListener(read)
     addEventListener("focus", read)
     return () => {
+      current = false
       browser.privacy?.services.passwordSavingEnabled.onChange.removeListener(
         read,
       )
@@ -79,17 +75,12 @@ function focusLegacySaveLocation(element: HTMLDivElement | null) {
 
 export function GeneralPage() {
   const [settings, update] = useSettings()
-  const { accounts } = useVaultAccounts()
-  const control = useBrowserSavingControl(settings?.takeOverSaving)
+  const { vaults, vaultNames } = useConfiguredVaults(settings?.appleEnabled)
+  const control = useBrowserSavingControl(!!settings?.takeOverSaving)
   if (!settings) return null
 
-  const vaults = configuredVaults(settings, accounts)
-  const vaultNames = new Map(vaults.map((vault) => [vault.id, vault.label]))
   const target = settings.defaultSaveTarget
   const sources = settings.defaultVaults
-  const allVaults = t("options.sites.value.allVaults")
-  const sourceName = sources ? vaultListName(sources, vaultNames) : allVaults
-
   return (
     <>
       <PageHeader title={t("options.general.title")} />
@@ -174,42 +165,12 @@ export function GeneralPage() {
       <Section title={t("options.sites.group.logins")}>
         <Card className="[&>div]:py-3">
           {(vaults.length > 0 || sources) && (
-            <Option name={t("options.fill.sources")}>
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      variant="outline"
-                      className="max-w-full sm:max-w-72"
-                    />
-                  }
-                  aria-label={`${t("options.fill.sources")}: ${sourceName}`}
-                  title={sourceName}
-                >
-                  <span className="truncate">{sourceName}</span>
-                  <ChevronDownIcon className="text-muted-foreground" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-auto min-w-44">
-                  <DropdownMenuCheckboxItem
-                    checked={!sources}
-                    closeOnClick
-                    onCheckedChange={() => update({ defaultVaults: null })}
-                  >
-                    {allVaults}
-                  </DropdownMenuCheckboxItem>
-                  <DropdownMenuSeparator />
-                  <VaultMenuItems
-                    setting="vaults"
-                    vaults={vaults}
-                    vaultNames={vaultNames}
-                    ids={sources ?? []}
-                    onChange={(ids) =>
-                      update({ defaultVaults: ids.length ? ids : null })
-                    }
-                  />
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </Option>
+            <DefaultVaultSources
+              vaults={vaults}
+              vaultNames={vaultNames}
+              sources={sources}
+              update={update}
+            />
           )}
           <Option
             name={t("options.sites.defaultMatch.name")}

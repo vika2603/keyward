@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **General** replaces **Fill and save** in Settings. Change filling, saving, vault selection and Bitwarden matching in one place. Switches apply immediately. Preview password changes and choose **Save** to keep them.
+- Rapid vault selections now keep each checked source. A delayed read of password preferences can no longer replace a newer value in Settings.
 - Switch between **Site rules** and **General** without losing the domain you’re checking or its expanded list of inherited settings.
 - New and edited logins follow the same built-in website limits as the generator. Editing a login uses its current website fields.
 - Remove a site’s password override from the generator to return to inherited settings. For equally specific patterns, expand the setting in site lookup to choose which pattern takes priority.
