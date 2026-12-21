@@ -151,6 +151,12 @@ describe("inline menu", () => {
         vaults: [SIX_LOGINS],
       }),
     )
+    const toggle = await screen.findByRole("menuitem", {
+      name: "View saved logins",
+      expanded: false,
+    })
+    expect(screen.queryByText("gitea")).toBeNull()
+    fireEvent.click(toggle)
     await screen.findByText("gitea")
     const filter = await filterBox()
     expect(
@@ -263,7 +269,53 @@ describe("inline menu", () => {
       screen.getByRole("menuitem", { name: "Generate another password" }),
     )
     fireEvent.keyDown(window, { key: "ArrowDown" })
+    const toggle = screen.getByRole("menuitem", {
+      name: "View saved logins",
+      expanded: false,
+    })
+    expect(document.activeElement).toBe(toggle)
+    fireEvent.click(toggle)
+    fireEvent.keyDown(window, { key: "ArrowDown" })
     expect(document.activeElement?.textContent).toContain("home assistant")
+    fireEvent.click(toggle)
+    expect(screen.queryByText("home assistant")).toBeNull()
+  })
+
+  it("leads with each server in the expanded saved logins", async () => {
+    const email = "someone@example.test"
+    const servers = ["north.example.test", "south.example.test"]
+    showMenu({
+      suggestion: "FreshSample",
+      vaults: servers.map((server) => ({
+        ...vault([server, email, server]),
+        id: server,
+        label: `${email} · ${server}`,
+        labelLines: [email, server],
+      })),
+    })
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "View saved logins" }),
+    )
+    for (const server of servers)
+      expect(
+        screen.getByRole("heading", { name: `${server} · ${email}` }),
+      ).toBeTruthy()
+  })
+
+  it("offers the already filled password without exposing it again", async () => {
+    showMenu({
+      vaults: [],
+      suggestion: "AlreadyFilled",
+      unfilledPreview: false,
+      sitePassword: true,
+    })
+    const reuse = await screen.findByRole("menuitem", {
+      name: "Fill same password",
+    })
+    expect(document.body.textContent).not.toContain("AlreadyFilled")
+    expect(screen.queryByText("View saved logins")).toBeNull()
+    fireEvent.click(reuse)
+    expect(requested("menu.fillSuggestion")).toEqual([{}])
   })
 
   it("closes on Tab or Shift+Tab from a row and hands the focus back to the field", async () => {
@@ -497,8 +549,11 @@ describe("inline menu", () => {
     expect(requested("menu.close")).toEqual([])
   })
 
-  it("chooses only matching logins from the filter, even with a password suggestion", async () => {
+  it("opens a matching saved login from a new password menu without filling it", async () => {
     showMenu({ vaults: [SIX_LOGINS], suggestion: "Generated-Secret-1" })
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "View saved logins" }),
+    )
     const filter = await filterBox()
     filter.focus()
     fireEvent.change(filter, { target: { value: "missing" } })
@@ -510,7 +565,8 @@ describe("inline menu", () => {
     expect(document.activeElement?.getAttribute("data-login-id")).toBe("admin")
     filter.focus()
     fireEvent.keyDown(filter, { key: "Enter" })
-    expect(requested("menu.fill")).toEqual([
+    expect(requested("menu.fill")).toEqual([])
+    expect(requested("menu.viewLogin")).toEqual([
       { vaultId: "bw", loginId: "admin" },
     ])
   })

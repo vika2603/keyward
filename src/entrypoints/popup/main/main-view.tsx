@@ -308,6 +308,7 @@ export function MainView({
       }}
     >
       <MainHeader
+        account={lists.account}
         onRecent={() => onNavigate({ name: "recent" })}
         host={lists.page?.host}
         vaults={lists.vaults}

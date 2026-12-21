@@ -37,6 +37,12 @@ export function providerName(kind: ProviderKind): string {
   return t(NAME_KEYS[kind])
 }
 
+/** Put the distinguishing server first when an email is shared across vaults. */
+export function vaultHeading(vault: VaultInfo): string {
+  const [email, server] = vault.labelLines ?? []
+  return server && email ? `${server} · ${email}` : vaultLabel(vault)
+}
+
 /** A vault's name: Apple Passwords in the interface language, or a Bitwarden account's email. */
 export function vaultLabel(vault: Pick<VaultInfo, "kind" | "label">): string {
   return vault.kind === "apple" ? providerName("apple") : vault.label

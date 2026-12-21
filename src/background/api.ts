@@ -779,6 +779,10 @@ export type BackgroundApi = {
       embeddedInHost?: string
     }
   }
+  "menu.viewLogin": {
+    payload: { token: string; vaultId: string; loginId: string }
+    result: null
+  }
   "menu.fill": {
     payload: {
       token: string

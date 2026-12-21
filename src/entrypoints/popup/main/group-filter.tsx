@@ -31,7 +31,6 @@ import { t } from "@/lib/i18n"
 import type { ItemGrouping } from "@/lib/providers/types"
 import { FolderManagerDialog } from "../folder-manager-dialog"
 import { FolderPath } from "../folder-path"
-import { LockVaultButton } from "./lock-vault"
 
 /** The account's own vault, as an owner beside its organizations. */
 export const MY_VAULT = "mine"
@@ -180,21 +179,26 @@ function FilterTrigger({
 export function AccountPicker({
   accounts,
   account,
-  onLocked,
   onSelect,
 }: {
   accounts: readonly VaultView[]
   account?: VaultView
-  onLocked: () => void
   onSelect: (id?: string) => void
 }) {
   const all = t("popup.main.filter.accounts")
   const label = account ? vaultLabel(account) : all
+  const server = account?.labelLines?.[1]
+  const uniqueServer =
+    server &&
+    !accounts.some(
+      (vault) => vault.id !== account?.id && vault.labelLines?.[1] === server,
+    )
   return (
     <DropdownMenu>
       <FilterTrigger
         icon={account ? undefined : UsersIcon}
-        label={label}
+        label={uniqueServer ? server : label}
+        title={label}
         accessibleLabel={t("popup.main.filter.account")}
         active={Boolean(account)}
       />
@@ -210,18 +214,17 @@ export function AccountPicker({
           {accounts.map((vault) => (
             <DropdownMenuRadioItem key={vault.id} value={vault.id} closeOnClick>
               <span className="min-w-0 [overflow-wrap:anywhere]">
-                {vaultLabel(vault)}
+                {vault.labelLines?.[1] ?? vaultLabel(vault)}
+                {vault.labelLines?.[1] && (
+                  <span className="block text-xs text-muted-foreground">
+                    {vault.labelLines[0]}
+                  </span>
+                )}
               </span>
               {vault.status === "locked" && <LockIcon className="ml-auto" />}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
-        {account?.status === "ready" && (
-          <>
-            <DropdownMenuSeparator />
-            <LockVaultButton menu vault={account} onLocked={onLocked} />
-          </>
-        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

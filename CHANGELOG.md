@@ -4,6 +4,9 @@
 
 ### Popup and filling
 
+- On pages with both registration and sign-in, the form’s submit button takes priority over conflicting page headings. Icon-only actions with accessible labels count too.
+- New password fields keep saved logins behind **View saved logins**. Choose an account to see its details without filling the form. **Fill same password** reuses a previously filled suggestion without showing it again.
+- The Bitwarden account picker only switches accounts. Accounts sharing an email show the server first. Lock a selected account from the Keyward menu when multiple vaults are unlocked.
 - When both providers are configured, **This site** and **Passwords** open without loading the full Bitwarden library. Right-click a Bitwarden result to move it to a folder or manage its collections.
 - If a Bitwarden account fails to load, retry it without losing access to the other accounts. Pressing ↓ as a tab opens takes you to its first result when it arrives.
 - The popup saves your scroll position when scrolling stops. Quick searches skip the loading animation and its screen reader announcement.

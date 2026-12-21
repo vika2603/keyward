@@ -380,6 +380,29 @@ describe("popup main view", () => {
     ).toBeTruthy()
   })
 
+  it("leads with the server when two accounts share an email", async () => {
+    const email = "someone@example.test"
+    const accounts = ["north.example.test", "south.example.test"].map(
+      (server) => ({
+        ...vault(server, `${email} · ${server}`, "ready", server),
+        labelLines: [email, server],
+      }),
+    )
+    answerWith(accounts)
+    render(<Popup place={newListPlace()} />)
+    const picker = await screen.findByRole("button", {
+      name: "Bitwarden account",
+    })
+    fireEvent.click(picker)
+    const north = await screen.findByRole("menuitemradio", {
+      name: /north.example.test/,
+    })
+    expect(north.textContent).toMatch(/^north\.example\.test/)
+    fireEvent.click(north)
+    await waitFor(() => expect(picker.textContent).toBe("north.example.test"))
+    expect(picker.title).toBe(`${email} · north.example.test`)
+  })
+
   it("uses one account picker instead of duplicating filters on each heading", async () => {
     const work = vault("bw-work", "Work", "ready", "Intranet")
     const home = vault("bw-home", "Home", "ready", "Router")

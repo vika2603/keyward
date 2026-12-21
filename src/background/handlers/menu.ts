@@ -35,6 +35,28 @@ export function menuHandlers(
         return menuState(providers, bitwarden, session, page, part)
       },
     },
+    "menu.viewLogin": {
+      allow: ["menu"],
+      handle: async ({ token, vaultId, loginId }, sender) => {
+        const session = await menuSessions.claim(sender, token)
+        if (!session.newPassword)
+          throw new VaultError("Not a new password menu", "invalidInput")
+        const page = await frameUrl(session.tabId, session.frameId)
+        if (!page) throw new VaultError("Missing page", "notWebPage")
+        // The popup rechecks the active tab, origin, vault and login before showing details.
+        const target = {
+          name: "menuLogin" as const,
+          tabId: session.tabId,
+          origin: page.origin,
+          vaultId: requireText(vaultId, "vaultId"),
+          loginId: requireText(loginId, "loginId"),
+          edit: false,
+        }
+        await closeMenu(session.tabId)
+        await openPopup(target)
+        return null
+      },
+    },
     "menu.fill": {
       allow: ["menu"],
       handle: async ({ token, vaultId, loginId, confirmInsecure }, sender) => {

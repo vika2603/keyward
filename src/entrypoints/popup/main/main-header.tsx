@@ -30,11 +30,15 @@ import { OpenPasswordsContext } from "./list-menu"
 import { LockVaultButton } from "./lock-vault"
 
 type MenuActions = {
+  account?: VaultView
+  onLocked: () => void
   onRecent: () => void
   host?: string
 }
 
 function MainMenu({
+  account,
+  onLocked,
   host,
   ready,
   onRecent,
@@ -78,6 +82,9 @@ function MainMenu({
                 <GlobeIcon />
                 {t("popup.main.siteRules")}
               </DropdownMenuItem>
+            )}
+            {account?.status === "ready" && ready.length > 1 && (
+              <LockVaultButton menu vault={account} onLocked={onLocked} />
             )}
             <DropdownMenuSeparator className="mx-2" />
           </>
@@ -166,7 +173,6 @@ export function MainHeader({
   syncing: boolean
   synced: boolean
   vaults: readonly VaultView[]
-  onLocked: () => void
   onSync: () => void
   onLockAll: () => void
 }) {
@@ -203,7 +209,7 @@ export function MainHeader({
         </Button>
       )}
       <LockAction ready={ready} onLockAll={onLockAll} onLocked={onLocked} />
-      <MainMenu ready={ready} {...actions} />
+      <MainMenu ready={ready} onLocked={onLocked} {...actions} />
     </div>
   )
 }

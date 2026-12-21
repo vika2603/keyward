@@ -240,6 +240,7 @@ export function MenuFilterBar({
 export function PasswordSuggestionRow({
   suggestion,
   sitePassword,
+  reuse,
   reveal,
   compact,
   disabled,
@@ -249,6 +250,7 @@ export function PasswordSuggestionRow({
 }: {
   suggestion: string
   sitePassword: boolean
+  reuse: boolean
   reveal: boolean
   compact: boolean
   disabled: boolean
@@ -256,6 +258,10 @@ export function PasswordSuggestionRow({
   onFill: () => void
   onRegenerate: () => void
 }) {
+  let label = t("overlay.menu.suggest")
+  if (reuse) label = t("overlay.menu.reuse")
+  else if (sitePassword)
+    label = t("overlay.menu.suggestSite", { length: [...suggestion].length })
   return (
     <div className="flex items-center gap-1">
       <div className="min-w-0 flex-1">
@@ -267,14 +273,8 @@ export function PasswordSuggestionRow({
         >
           <KeyRoundIcon className="size-4 shrink-0" />
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-sm font-medium">
-              {sitePassword
-                ? t("overlay.menu.suggestSite", {
-                    length: [...suggestion].length,
-                  })
-                : t("overlay.menu.suggest")}
-            </span>
-            {!compact && (
+            <span className="text-sm font-medium">{label}</span>
+            {!compact && !reuse && (
               <span
                 className={cn("truncate font-mono text-xs", rowDetailClass)}
               >

@@ -317,6 +317,12 @@ describe("E2E 09 — Vault Data Across Accounts, the Popup and the In-Page Menu"
     await work.waitFor()
     expect(await home.count()).toBe(0)
     await button("Bitwarden account").click()
+    await popup.getByRole("menuitemradio", { name: "All accounts" }).waitFor()
+    expect(
+      await popup.getByRole("menuitem", { name: `Lock ${studio}` }).count(),
+    ).toBe(0)
+    await popup.keyboard.press("Escape")
+    await button("Keyward menu").click()
     await popup
       .getByRole("menuitem", { name: `Lock ${studio}`, exact: true })
       .click()

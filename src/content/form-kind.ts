@@ -72,9 +72,9 @@ export function textUpTo(element: Element, limit: number): string {
 }
 
 function labelOf(control: HTMLElement): string {
-  return collapsed(
-    control instanceof HTMLInputElement ? control.value : control.textContent,
-  )
+  const text =
+    control instanceof HTMLInputElement ? control.value : control.textContent
+  return collapsed(text) || collapsed(control.getAttribute("aria-label"))
 }
 
 /** The labels of the controls in `container` that match `selector`. */
@@ -116,13 +116,20 @@ function signUpPoints(text: string, points: number): number {
  * links inside a form flip polarity (e.g. a "Create an account" link inside a sign-in form
  * signals sign-in), except forgot-password and third-party SSO links.
  */
-export function buttonPoints(group: Element): number {
+export function buttonSignals(group: Element) {
   const buttons = [...group.querySelectorAll<HTMLElement>(BUTTONS)]
   const submits = buttons.filter((button) => button.matches(SUBMIT_CONTROLS))
   const others = buttons.filter((button) => !button.matches(SUBMIT_CONTROLS))
   const pointsOf = (list: HTMLElement[], points: number) =>
-    list.reduce((sum, button) => sum + signUpPoints(labelOf(button), points), 0)
-  if (!submits.length) return pointsOf(others, SUBMIT_POINTS)
+    list.reduce((sum, button) => {
+      const label = labelOf(button)
+      // A separate SSO button describes the provider flow, not the password form.
+      return SOCIAL_LOGIN_LINK.test(label)
+        ? sum
+        : sum + signUpPoints(label, points)
+    }, 0)
+  if (!submits.length)
+    return { points: pointsOf(others, SUBMIT_POINTS), submit: 0 }
   // A mode switch can omit type and look like a second submit. If the actions
   // cancel each other, prefer the one explicitly marked as the submit control.
   const submitScore =
@@ -135,7 +142,10 @@ export function buttonPoints(group: Element): number {
   // (e.g. a "Create a business account" link on a personal sign-up form). Flip outbound links
   // only when the submit button is generic (e.g. "Continue", "Next").
   if (submitScore !== 0)
-    return submitScore - pointsOf(others, OTHER_BUTTON_POINTS)
+    return {
+      points: submitScore - pointsOf(others, OTHER_BUTTON_POINTS),
+      submit: submitScore,
+    }
   const outboundLinks = [
     ...group.querySelectorAll<HTMLAnchorElement>("a[href]"),
   ]
@@ -159,7 +169,10 @@ export function buttonPoints(group: Element): number {
     -OTHER_BUTTON_POINTS,
     Math.min(OTHER_BUTTON_POINTS, rawFlippedLinks),
   )
-  return -pointsOf(others, OTHER_BUTTON_POINTS) + flippedLinkPoints
+  return {
+    points: -pointsOf(others, OTHER_BUTTON_POINTS) + flippedLinkPoints,
+    submit: 0,
+  }
 }
 
 /** Only the form's own ID and name count, never its action URL or query parameters. */

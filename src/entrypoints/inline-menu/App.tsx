@@ -1,3 +1,4 @@
+import { ChevronDownIcon, UsersIcon } from "lucide-react"
 import { type RefObject, useEffect, useId, useRef, useState } from "react"
 import { AnnounceOnce } from "@/components/keyward/announcer"
 import { useAppearance } from "@/components/keyward/appearance"
@@ -43,6 +44,7 @@ const PASSKEY_ID = "\npasskey"
 export function App() {
   const { language, density } = useAppearance()
   const card = useRef<HTMLDivElement>(null)
+  const [expandedLogins, setExpandedLogins] = useState(false)
   const [filter, setFilter] = useState("")
   const fieldQuery = useFieldQuery().trim()
   const [busy, setBusy] = useState<string | null>(null)
@@ -128,6 +130,7 @@ export function App() {
     hasGuardedActions,
     anyReady,
     showFilter,
+    canExpandLogins,
     shownVaults,
     hidden,
     suggestion,
@@ -141,6 +144,7 @@ export function App() {
   } = menuView({
     state,
     filter,
+    expandedLogins,
     fieldQuery,
     busyId: busy,
     confirmingInsecure: pendingInsecure !== null,
@@ -148,8 +152,7 @@ export function App() {
   })
   const compact = density === "compact"
   const listing = state !== null && !pendingInsecure
-  // A fresh suggestion has never been used. Keep confirmation passwords
-  // masked and pointer actions blocked until the frame has fully settled.
+  // Only fresh suggestions have a readable preview.
   const preview = listing && visibility === "settling"
   const reveal =
     visibility === "settled" || (preview && !!state.unfilledPreview)
@@ -182,6 +185,7 @@ export function App() {
                   <PasswordSuggestionRow
                     suggestion={suggestion}
                     sitePassword={!!state.sitePassword}
+                    reuse={state.unfilledPreview === false}
                     reveal={reveal}
                     compact={compact}
                     disabled={busy !== null}
@@ -192,9 +196,30 @@ export function App() {
                 </div>
               )}
               {suggestion &&
-                (shownVaults.length > 0 || offersPasskey || showFilter) && (
-                  <div className="mx-1.5 border-t" />
-                )}
+                (canExpandLogins ||
+                  shownVaults.length > 0 ||
+                  offersPasskey ||
+                  showFilter) && <div className="mx-1.5 border-t" />}
+              {canExpandLogins && (
+                <div role="menu" className="mx-1.5 py-1.5">
+                  <button
+                    type="button"
+                    role="menuitem"
+                    tabIndex={-1}
+                    aria-expanded={expandedLogins}
+                    disabled={busy !== null}
+                    onClick={() => {
+                      setExpandedLogins(!expandedLogins)
+                      setFilter("")
+                    }}
+                    className="group flex min-h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-sm text-muted-foreground outline-hidden hover:bg-accent hover:text-foreground focus-visible:bg-accent-pressed focus-visible:text-brand-ink"
+                  >
+                    <UsersIcon className="size-4" />
+                    {t("overlay.menu.savedLogins")}
+                    <ChevronDownIcon className="ml-auto size-3.5 group-aria-expanded:rotate-180" />
+                  </button>
+                </div>
+              )}
               <MenuSearch
                 card={card}
                 showFilter={showFilter}
@@ -245,7 +270,13 @@ export function App() {
               compact={compact}
               busyId={busy}
               disabled={vaultRowsDisabled}
-              onFill={(loginId) => void fill(vault.id, loginId)}
+              viewOnly={!!suggestion}
+              onChoose={(loginId) => {
+                if (!suggestion) return void fill(vault.id, loginId)
+                run(loginId, () =>
+                  callOverlay("menu.viewLogin", { vaultId: vault.id, loginId }),
+                )
+              }}
               onConnect={() => connect(vault)}
             />
           ))}

@@ -76,18 +76,6 @@ async function menuPasskeys(
   return found.passkeys
 }
 
-/** The host of a frame that another site embeds, which the menu names; undefined for a frame of the page's own site. */
-async function embeddingHost(
-  session: MenuSession,
-  page: URL,
-): Promise<string | undefined> {
-  if (session.frameId === 0) return undefined
-  const top = await frameUrl(session.tabId, 0)
-  const isOtherSite =
-    top !== null && siteDomainOf(top.hostname) !== siteDomainOf(page.hostname)
-  return isOtherSite ? page.hostname : undefined
-}
-
 /** What the in-page menu lists for its field on `page`: logins or codes, and what it offers besides. */
 export async function menuState(
   providers: Providers,
@@ -100,18 +88,20 @@ export async function menuState(
   const suggest = kind === "login" && session.newPassword && part !== "accounts"
   // A new password is local. Never put a native vault lookup on its critical path.
   const localOnly = suggest && (part === "initial" || part === "suggestion")
-  const [embeddedInHost, suggestion, recent, vaults, passkeys] =
-    await Promise.all([
-      embeddingHost(session, page),
-      suggest ? menuSuggestion(session, page) : undefined,
-      localOnly
-        ? null
-        : recallSignIn(session.tabId, siteDomainOf(page.hostname)),
-      localOnly ? [] : accounts(),
-      localOnly || kind !== "login"
-        ? []
-        : menuPasskeys(bitwarden, session, page),
-    ])
+  const topPage = session.frameId === 0 ? page : frameUrl(session.tabId, 0)
+  const [top, suggestion, recent, vaults, passkeys] = await Promise.all([
+    topPage,
+    suggest ? menuSuggestion(session, page) : undefined,
+    localOnly ? null : recallSignIn(session.tabId, siteDomainOf(page.hostname)),
+    localOnly ? [] : accounts(),
+    localOnly || kind !== "login" ? [] : menuPasskeys(bitwarden, session, page),
+  ])
+  const embeddedInHost =
+    top &&
+    session.frameId !== 0 &&
+    siteDomainOf(top.hostname) !== siteDomainOf(page.hostname)
+      ? page.hostname
+      : undefined
   return {
     host: page.hostname,
     kind,
@@ -123,7 +113,16 @@ export async function menuState(
     ...(passkeys.length ? { passkeys } : {}),
   }
 
-  function accounts() {
+  async function accounts() {
+    // Details open against the active tab. Don't offer another origin's records there.
+    if (
+      session.newPassword &&
+      session.frameId !== 0 &&
+      (await topPage)?.origin !== page.origin
+    ) {
+      const frameVaults = await providers.vaultsForPage(page)
+      return frameVaults.map((vault) => ({ ...vault, logins: [] }))
+    }
     if (kind === "login") return providers.loginsForPage(page)
     return providers.codeLoginsForPage(page, {
       tabId: session.tabId,

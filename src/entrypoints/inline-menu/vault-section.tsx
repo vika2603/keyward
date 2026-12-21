@@ -1,6 +1,10 @@
 import { ChevronRightIcon, TimerIcon } from "lucide-react"
 import type { FieldKind, VaultView } from "@/background/api"
-import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
+import {
+  BrandIcon,
+  vaultHeading,
+  vaultLabel,
+} from "@/components/keyward/brand-icon"
 import { connectTexts } from "@/components/keyward/connect-texts"
 import { loadFailureMessage } from "@/components/keyward/errors"
 import { LoginLabel, rowDetailClass } from "@/components/keyward/login-label"
@@ -90,7 +94,8 @@ export function VaultSection({
   compact,
   busyId,
   disabled,
-  onFill,
+  viewOnly,
+  onChoose,
   onConnect,
 }: {
   vault: VaultView
@@ -107,7 +112,8 @@ export function VaultSection({
    * asks again.
    */
   disabled: boolean
-  onFill: (loginId: string) => void
+  viewOnly: boolean
+  onChoose: (loginId: string) => void
   onConnect: () => void
 }) {
   if (waitsForUser(vault)) {
@@ -168,7 +174,7 @@ export function VaultSection({
           disabled={disabled}
           busy={busyId === login.id}
           loginId={login.id}
-          onClick={() => onFill(login.id)}
+          onClick={() => onChoose(login.id)}
         >
           <SiteIcon
             host={login.host}
@@ -176,6 +182,9 @@ export function VaultSection({
             className={compact ? "size-5 text-xs" : "size-[26px] text-[13px]"}
           />
           <LoginChoice login={login} compact={compact} />
+          {viewOnly && (
+            <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
+          )}
           {kind === "code" && (
             <TimerIcon
               aria-label={t("overlay.menu.code")}
@@ -234,7 +243,9 @@ function VaultHeading({
   return (
     <h2 id={id} className={cn("flex items-center gap-1.5", className)}>
       <BrandIcon kind={vault.kind} className="size-3.5" />
-      <span className="truncate">{vaultLabel(vault)}</span>
+      <span className="truncate" title={vaultLabel(vault)}>
+        {vaultHeading(vault)}
+      </span>
     </h2>
   )
 }

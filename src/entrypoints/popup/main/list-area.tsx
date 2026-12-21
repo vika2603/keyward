@@ -169,7 +169,6 @@ export function ListArea({
       <AccountPicker
         accounts={lists.accounts}
         account={lists.account}
-        onLocked={lists.load}
         onSelect={(id) => changeScope(scopedFilters(id))}
       />
     )

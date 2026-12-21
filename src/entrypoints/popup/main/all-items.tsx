@@ -18,7 +18,11 @@ import {
 } from "react"
 import { createPortal } from "react-dom"
 import type { VaultView } from "@/background/api"
-import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
+import {
+  BrandIcon,
+  vaultHeading,
+  vaultLabel,
+} from "@/components/keyward/brand-icon"
 import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
 import { compareNames } from "@/components/keyward/format"
 import { SiteIcon } from "@/components/keyward/site-icon"
@@ -522,7 +526,7 @@ export function VirtualRows({
                   >
                     <BrandIcon kind={row.vault.kind} className="size-3.5" />
                     <span className="min-w-0 truncate">
-                      {vaultLabel(row.vault)}
+                      {vaultHeading(row.vault)}
                     </span>
                   </button>
                   <span className="px-1 text-xs text-muted-foreground tabular-nums">

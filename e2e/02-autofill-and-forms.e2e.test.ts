@@ -112,6 +112,43 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       .waitFor({ timeout: 5000 })
   })
 
+  it("opens saved login details from registration without filling any fields", async () => {
+    await seedAutofillVault()
+    // Keep the active tab on the form when simulating Chrome opening its toolbar popup.
+    const popup = await extension.context.newPage()
+    const page = await extension.context.newPage()
+    try {
+      await page.goto(`${site.origin}/signup`, { waitUntil: "networkidle" })
+      await page.bringToFront()
+      await page.locator("#new-pass").click()
+      const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
+      await menu
+        .getByRole("menuitem", { name: "View saved logins" })
+        .click({ timeout: 5000 })
+      await clickOverlay(
+        menu,
+        menu
+          .getByRole("menuitem")
+          .filter({ hasText: "target-alice@example.test" }),
+      )
+      await page
+        .locator('iframe[src*="inline-menu.html"]')
+        .waitFor({ state: "detached", timeout: 5000 })
+      await popup.goto(extension.extensionUrl("popup.html"))
+      await popup
+        .getByText("Login details", { exact: true })
+        .waitFor({ timeout: 5000 })
+      await popup
+        .getByText("target-alice@example.test", { exact: true })
+        .waitFor({ timeout: 5000 })
+      for (const field of ["#new-pass", "#confirm-pass", "#signup-user"])
+        expect(await page.locator(field).inputValue()).toBe("")
+    } finally {
+      await popup.close()
+      await page.close()
+    }
+  })
+
   it("returns focus to the original password field after unlocking Bitwarden from the menu", async () => {
     await seedAutofillVault()
     await extension.seedBitwarden({ server: bitwarden, unlocked: false })

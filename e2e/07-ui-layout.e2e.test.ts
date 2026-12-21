@@ -393,13 +393,47 @@ describe("E2E 07 — UI layout in each language and theme", () => {
     const suggestion = menu
       .getByRole("menuitem")
       .filter({ hasText: text("overlay.menu.suggest") })
+    const saved = menu.getByRole("menuitem", {
+      name: text("overlay.menu.savedLogins"),
+    })
+    await saved.waitFor()
     await suggestion.click({ trial: true })
+    expect(await menu.locator("[data-login-id]").count()).toBe(0)
     await check(
       page,
       "overlay-signup-suggestion",
       await overlayFrame(page, "inline-menu.html"),
     )
+    await saved.click()
+    await menu.locator("[data-login-id]").first().waitFor()
+    await check(
+      page,
+      "overlay-signup-accounts",
+      await overlayFrame(page, "inline-menu.html"),
+    )
+    await saved.click()
     await clickOverlay(menu, suggestion)
+    const confirm = page.locator("#confirm-pass")
+    await expect
+      .poll(async () => (await confirm.inputValue()).length)
+      .toBeGreaterThan(0)
+    const generated = await page.locator("#new-pass").inputValue()
+    await confirm.fill("")
+    await confirm.click()
+    const reuse = menu.getByRole("menuitem", {
+      name: text("overlay.menu.reuse"),
+    })
+    await reuse.waitFor()
+    expect((await reuse.textContent())?.includes(generated)).toBe(false)
+    await check(
+      page,
+      "overlay-confirm-password",
+      await overlayFrame(page, "inline-menu.html"),
+    )
+    await clickOverlay(menu, reuse)
+    await expect
+      .poll(async () => (await confirm.inputValue()) === generated)
+      .toBe(true)
     await page.locator("#submit-signup").click()
     await promptHeading(prompt, text("overlay.prompt.saveTitle")).waitFor()
     await check(

@@ -27,7 +27,7 @@ import { userRole, withRoleScan } from "./field-roles"
 import {
   BUTTONS,
   buttonGroupOf,
-  buttonPoints,
+  buttonSignals,
   controlLabels,
   explicitlySignsIn,
   namedSignUpForm,
@@ -460,18 +460,22 @@ export class FieldIndex {
    */
   private signUpPoints(password: HTMLInputElement): number {
     if (nearForgotPassword(password, this)) return Number.NEGATIVE_INFINITY
-    const page = pagePoints(password.ownerDocument)
     const group = buttonGroupOf(password)
-    if (!group) return page
+    if (!group) return pagePoints(password.ownerDocument)
+    const { points: buttons, submit } = buttonSignals(group)
+    // On mixed pages a registration heading can appear several times above a login.
+    // The local submit action outranks page hints, but cannot by itself undo current-password.
+    if (submit < 0) return submit
+    const page = pagePoints(password.ownerDocument)
     const typedFields = this.inputs(group).filter((field) =>
       TYPED_TYPES.has(field.type),
     ).length
-    const buttons = buttonPoints(group)
     const score =
       page +
       buttons +
       requirementPoints(group) +
       Math.max(0, typedFields - MAX_FIELDS_BESIDE_USERNAME)
+    if (submit > 0 && score <= 0) return 1
     if (score === 0 && buttons === 0 && page === 0 && namedSignUpForm(group))
       return 1
     return score

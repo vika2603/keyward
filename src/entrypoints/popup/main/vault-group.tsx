@@ -6,7 +6,11 @@ import {
 } from "lucide-react"
 import { type RefObject, useId, useMemo } from "react"
 import { callBackground, type VaultView } from "@/background/api"
-import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
+import {
+  BrandIcon,
+  vaultHeading,
+  vaultLabel,
+} from "@/components/keyward/brand-icon"
 import { loadFailureMessage } from "@/components/keyward/errors"
 import { notifyError } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
@@ -68,7 +72,7 @@ export function VaultGroup({
       <section>
         <h2 className="flex min-h-9 items-center gap-1.5 px-3 pt-1.5 pb-0.5 text-xs font-medium text-muted-foreground">
           <BrandIcon kind={vault.kind} className="size-3.5" />
-          <span className="min-w-0 flex-1 truncate">{vaultLabel(vault)}</span>
+          <span className="min-w-0 flex-1 truncate">{vaultHeading(vault)}</span>
           {failure === null && (
             <span className="py-1.5">
               {vault.status === "ready"
@@ -131,7 +135,7 @@ export function VaultGroup({
         className="flex min-w-0 flex-1 items-center gap-2 self-stretch pr-1 pl-4 text-left text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
         <BrandIcon kind={vault.kind} className="size-3.5" />
-        <span className="min-w-0 truncate">{vaultLabel(vault)}</span>
+        <span className="min-w-0 truncate">{vaultHeading(vault)}</span>
       </CollapsibleTrigger>
       {actions}
       <FoldToggle open={open} htmlFor={toggleId} />

@@ -13,7 +13,7 @@ import { HttpAuth } from "../http-auth"
 import { MAX_PASSWORD_LENGTH } from "../limits"
 import { menuSessions, promptSessions } from "../overlays"
 import { PasskeyPrompt } from "../passkey-prompt"
-import { openPopup as requestPopup } from "../popup-window"
+import { openPopup as requestPopup, takeRequestedView } from "../popup-window"
 import { Providers } from "../providers"
 import { rememberGenerated } from "../recent-generated"
 import {
@@ -688,6 +688,63 @@ describe("request checks", () => {
       new URL("https://example.com/security"),
       expect.stringMatching(/^otpauth:/),
     )
+  })
+
+  it("keeps unlock available without offering another origin's login details in a registration frame", async () => {
+    setFrame(TAB, 0, "https://www.example.com")
+    setFrame(TAB, 2, "https://accounts.example.com/register")
+    const session = {
+      tabId: TAB,
+      frameId: 2,
+      overlayFrameId: 1,
+      kind: "login",
+      token: "embedded",
+      newPassword: true,
+    } as const
+    await menuSessions.set(session)
+    const { providers } = fakeProviders([
+      { info: { ...accountVault, status: "locked" } },
+    ])
+    const list = vi.spyOn(providers, "loginsForPage")
+    const data = await request(
+      "menu.state",
+      { token: session.token, part: "accounts" },
+      menuFrame,
+      providers,
+    )
+    expect(data).toMatchObject({ vaults: [{ status: "locked", logins: [] }] })
+    expect(list).not.toHaveBeenCalled()
+  })
+
+  it("only opens details for a new-password menu, leaving the popup to recheck the origin", async () => {
+    vi.spyOn(fakeBrowser.action, "openPopup").mockResolvedValue()
+    setFrame(TAB, 0, "https://example.com/register")
+    const session = {
+      tabId: TAB,
+      frameId: 0,
+      overlayFrameId: 1,
+      kind: "login",
+      token: "current",
+    } as const
+    const choice = {
+      token: session.token,
+      vaultId: accountVault.id,
+      loginId: "entry",
+    }
+    await menuSessions.set(session)
+    await expect(
+      request("menu.viewLogin", choice, menuFrame),
+    ).rejects.toMatchObject({ code: "invalidInput" })
+    await menuSessions.set({ ...session, newPassword: true })
+    await request("menu.viewLogin", choice, menuFrame)
+    expect(await takeRequestedView()).toEqual({
+      name: "menuLogin",
+      tabId: TAB,
+      origin: "https://example.com",
+      vaultId: accountVault.id,
+      loginId: "entry",
+      edit: false,
+    })
   })
 
   it("offers a suggested password within what the field and the site allow", async () => {

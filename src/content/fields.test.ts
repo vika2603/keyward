@@ -360,6 +360,26 @@ describe("a sign-up form", () => {
     ).toEqual(new Set(["password"]))
   })
 
+  it.each(["Sign in", "创建账号"])(
+    "uses each form's own submit action on a mixed page headed %s",
+    (heading) => {
+      document.body.innerHTML = `
+      <h1>${heading}</h1><h2>${heading}</h2><h2>${heading}</h2><h2>${heading}</h2>
+      <form><input type="password" name="first"><button type="submit" aria-label="登录"><svg></svg></button></form>
+      <form><input type="password" name="second"><button type="submit" aria-label="Create account"></button></form>`
+      expect(names(scan().newPassword)).toEqual(new Set(["second"]))
+      expect(names(scan().login)).toEqual(new Set(["first"]))
+    },
+  )
+
+  it("does not let a social sign-in button cancel registration on the same form", () => {
+    document.body.innerHTML = `
+      <form><button>Sign in with Google</button><input type="password" name="first"><button>Create account</button></form>
+      <form><button>Sign up with Google</button><input type="password" name="second"><button>Log in</button></form>`
+    expect(names(scan().newPassword)).toEqual(new Set(["first"]))
+    expect(names(scan().login)).toEqual(new Set(["second"]))
+  })
+
   it("uses an explicit submit action when another button offers the opposite flow", () => {
     document.body.innerHTML = `
       <form><button>Sign in</button><input type="password" name="secretA"><button type="submit">Register</button></form>

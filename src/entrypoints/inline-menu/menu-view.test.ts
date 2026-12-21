@@ -31,6 +31,7 @@ function viewOf(input: Partial<MenuInput>) {
   return menuView({
     state: null,
     filter: "",
+    expandedLogins: false,
     fieldQuery: "",
     busyId: null,
     confirmingInsecure: false,
@@ -156,12 +157,14 @@ describe("in-page menu view", () => {
     const filtered = viewOf({
       state: state([vault("bw", FIVE_LOGINS)], { suggestion: "generated" }),
       filter: "zed",
+      expandedLogins: true,
     })
     expect(filtered.status).toBe("No matching logins.")
   })
 
   it("tells a screen reader of a suggested password shown above logins, after their count", () => {
     const signUp = {
+      expandedLogins: true,
       state: state([vault("bw", [login("a", "ann"), login("b", "bob")])], {
         suggestion: "generated",
       }),

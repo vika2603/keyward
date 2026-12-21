@@ -19,6 +19,7 @@ export interface MenuInput {
   state: MenuState | null
   /** The menu's own filter, as typed. */
   filter: string
+  expandedLogins: boolean
   /** What the page's field holds, trimmed. */
   fieldQuery: string
   /** The row whose fill runs, by login ID or a row marker; null while none runs. */
@@ -39,6 +40,7 @@ export interface MenuView {
   anyReady: boolean
   /** Whether the menu's own filter box shows. */
   showFilter: boolean
+  canExpandLogins: boolean
   /** The vaults the menu lists, with only the logins that match. */
   shownVaults: VaultView[]
   /** Whether the menu hides altogether, as when no username matches what the field holds. */
@@ -104,6 +106,7 @@ export function menuView({
   state,
   filter,
   fieldQuery,
+  expandedLogins,
   busyId,
   confirmingInsecure,
   hasNotice,
@@ -111,14 +114,25 @@ export function menuView({
   const allVaults = state?.vaults ?? []
   const offeredVaults = vaultsToOffer(allVaults)
   const typed = fieldQuery !== ""
+  const suggestion = typed ? undefined : state?.suggestion
+  const canExpandLogins =
+    !!suggestion &&
+    offeredVaults.some(
+      (vault) =>
+        vault.status === "ready" && !vault.error && vault.logins.length > 0,
+    )
+  // Unlock and error actions stay available even with saved logins folded.
+  const visibleVaults =
+    canExpandLogins && !expandedLogins
+      ? offeredVaults.filter((vault) => vault.status !== "ready" || vault.error)
+      : offeredVaults
   const showFilter =
-    !typed && readyLoginCount(offeredVaults) >= FILTER_THRESHOLD
+    !typed && readyLoginCount(visibleVaults) >= FILTER_THRESHOLD
   const activeFilter = showFilter ? filter.trim() : ""
-  const shownVaults = shownVaultsOf(offeredVaults, fieldQuery, activeFilter)
+  const shownVaults = shownVaultsOf(visibleVaults, fieldQuery, activeFilter)
   const nothingShown = shownVaults.length === 0
   const hidden =
     typed && !confirmingInsecure && (state === null || nothingShown)
-  const suggestion = typed ? undefined : state?.suggestion
   const isEmpty =
     !typed && !activeFilter && nothingShown && !hasNotice && !suggestion
   const listing = state !== null && !confirmingInsecure && !hidden
@@ -138,6 +152,7 @@ export function menuView({
     loading: state === null && !typed,
     anyReady: allVaults.some((vault) => vault.status === "ready"),
     showFilter,
+    canExpandLogins,
     shownVaults,
     hidden,
     suggestion,
@@ -155,7 +170,8 @@ export function menuView({
           listedLogins,
           isEmpty,
           noFilterMatches,
-          suggested: Boolean(suggestion),
+          suggested: !!suggestion,
+          reuse: state.unfilledPreview === false,
           asksToConnect: shownVaults.some(waitsForUser),
         })
       : "",
@@ -175,6 +191,7 @@ function statusOf({
   isEmpty,
   noFilterMatches,
   suggested,
+  reuse,
   asksToConnect,
 }: {
   kind: FieldKind
@@ -183,11 +200,14 @@ function statusOf({
   isEmpty: boolean
   noFilterMatches: boolean
   suggested: boolean
+  reuse: boolean
   /** Whether a vault to pair, unlock or set up shows. */
   asksToConnect: boolean
 }): string {
   const forCodes = kind === "code"
-  const suggestion = suggested ? t("overlay.menu.suggested") : ""
+  const suggestion = suggested
+    ? t(reuse ? "overlay.menu.reuse" : "overlay.menu.suggested")
+    : ""
   if (listedLogins === 1)
     return joinSentences([
       t(forCodes ? "overlay.menu.oneCode" : "overlay.menu.oneLogin", { host }),
