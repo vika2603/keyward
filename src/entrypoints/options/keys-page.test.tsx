@@ -41,10 +41,20 @@ it("refreshes assigned shortcuts on returning from the browser shortcut editor",
 
 describe("importing settings", () => {
   it("replaces the settings only once the dialog is confirmed", async () => {
-    const exported = settingsFile(await getSettings(), {
-      ...defaultGeneratorOptions,
-      length: 31,
-    })
+    const exported = settingsFile(
+      await getSettings(),
+      {
+        ...defaultGeneratorOptions,
+        length: 31,
+      },
+      [
+        {
+          origin: "https://example.com",
+          key: JSON.stringify(["text", "user", "", "", ""]),
+          role: "username",
+        },
+      ],
+    )
     const file = new File(
       [
         JSON.stringify({
@@ -70,6 +80,7 @@ describe("importing settings", () => {
     const question = await screen.findByRole("alertdialog", {
       name: "Import settings from keyward-settings.json?",
     })
+    expect(question.textContent).toContain("field corrections")
     expect((await getSettings()).autoSubmit).toBe(false)
     expect(await getGeneratorOptions()).toEqual(defaultGeneratorOptions)
 

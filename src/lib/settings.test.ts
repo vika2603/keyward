@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { defaultGeneratorOptions } from "./generator"
 import { generateForHost } from "./password-profile"
+import { fieldRules, type SavedField } from "./saved-fields"
 import {
   defaultSettings,
   getSettings,
@@ -46,6 +47,43 @@ it("shares only sites and rules, preserving paused rules and rejecting partial r
   expect(
     importedSitePreferences({ ...file, settings: { ...data, sites: [null] } }),
   ).toBeNull()
+})
+
+it("shares corrections only on request and never clears them with an older file", async () => {
+  const settings = await getSettings()
+  const field: SavedField = {
+    origin: "https://login.example:8443",
+    key: JSON.stringify(["text", "user", "", "form", ""]),
+    role: "username",
+  }
+  const file = sitePreferencesFile(settings, [field])
+  expect(importedSitePreferences(file)?.fieldRoles).toEqual([field])
+  expect(
+    importedSettings(settingsFile(settings, defaultGeneratorOptions, [field]))
+      ?.fieldRoles,
+  ).toEqual([field])
+  await updateSettings({}, undefined, [field])
+  const old = importedSitePreferences(sitePreferencesFile(settings))
+  expect(old).not.toHaveProperty("fieldRoles")
+  await updateSettings({}, undefined, old?.fieldRoles)
+  expect(await fieldRules.getValue()).toEqual([field])
+  for (const fields of [
+    [field, field],
+    [{ ...field, role: "currentPassword" }],
+    [{ ...field, origin: "https://login.example/path" }],
+    [{ ...field, key: "invalid" }],
+    [{ ...field, value: "unwanted" }],
+    [{ ...field, role: "auto" }],
+  ]) {
+    const invalid = {
+      ...file,
+      settings: { ...file.settings, fieldRoles: fields },
+    }
+    expect(importedSitePreferences(invalid)).toBeNull()
+    expect(importedSettings(invalid)).toBeNull()
+  }
+  await updateSettings({}, undefined, [])
+  expect(await fieldRules.getValue()).toEqual([])
 })
 
 it("keeps independent changes saved at the same time", async () => {

@@ -1,4 +1,5 @@
 import type { FieldChoice, FieldRole, FieldRule } from "@/lib/field-roles"
+import { typeAcceptsRole } from "@/lib/field-roles"
 import { deepInputs } from "./deep-dom"
 
 const saved = new WeakMap<Document, Map<string, FieldRole>>()
@@ -62,19 +63,7 @@ export function userRole(input: HTMLInputElement): FieldRole | null {
   return role && unique(input, key) ? role : null
 }
 export function acceptsRole(input: HTMLInputElement, choice: FieldChoice) {
-  const password = choice === "currentPassword" || choice === "newPassword"
-  if (password && input.type !== "password") return false
-  if (
-    choice === "username" &&
-    !["text", "email", "tel", "number", "search"].includes(input.type)
-  )
-    return false
-  if (
-    choice === "code" &&
-    !["text", "tel", "number", "password"].includes(input.type)
-  )
-    return false
-  return true
+  return typeAcceptsRole(input.type, choice)
 }
 export function chooseRole(input: HTMLInputElement, choice: FieldChoice) {
   if (!acceptsRole(input, choice)) return false

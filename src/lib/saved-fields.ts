@@ -1,6 +1,13 @@
 import { storage } from "wxt/utils/storage"
-import type { FieldChoice, FieldRule } from "./field-roles"
+import {
+  FIELD_ROLES,
+  type FieldChoice,
+  type FieldRule,
+  typeAcceptsRole,
+} from "./field-roles"
+import { isRecord, isStringArray } from "./guards"
 import { serialQueue } from "./serial-queue"
+import { parseUrl } from "./site"
 
 export type SavedField = FieldRule & { origin: string }
 export const fieldRules = storage.defineItem<SavedField[]>("local:fieldRoles", {
@@ -8,7 +15,7 @@ export const fieldRules = storage.defineItem<SavedField[]>("local:fieldRoles", {
 })
 
 const queue = serialQueue()
-function write(task: () => Promise<void>) {
+export function withFieldWrite<T>(task: () => Promise<T>) {
   return globalThis.navigator?.locks
     ? navigator.locks.request("keyward.fieldRoles", task)
     : queue(task)
@@ -22,11 +29,15 @@ export async function rolesFor(origin: string) {
 }
 
 export function setFieldRole(origin: string, key: string, role: FieldChoice) {
-  return write(async () => {
-    const rules = (await fieldRules.getValue()).filter(
-      (item) => item.origin !== origin || item.key !== key,
+  return withFieldWrite(async () => {
+    const rules = await fieldRules.getValue()
+    const index = rules.findIndex(
+      (item) => item.origin === origin && item.key === key,
     )
-    if (role !== "auto") rules.push({ origin, key, role })
+    if (role === "auto") {
+      if (index < 0) return
+      rules.splice(index, 1)
+    } else rules[index < 0 ? rules.length : index] = { origin, key, role }
     await fieldRules.setValue(rules)
   })
 }
@@ -38,10 +49,60 @@ export const disabledFieldFixes = storage.defineItem<string[]>(
 )
 
 export function setFieldFixes(host: string, enabled: boolean) {
-  return write(async () => {
+  return withFieldWrite(async () => {
     const disabled = new Set(await disabledFieldFixes.getValue())
     if (enabled) disabled.delete(host)
     else disabled.add(host)
     await disabledFieldFixes.setValue([...disabled])
+  })
+}
+
+/** Decode just the stable identity written by fieldKey. Never import a value or selector. */
+export function fieldIdentity(key: string) {
+  if (key.length > 4096) return null
+  try {
+    const parts: unknown = JSON.parse(key)
+    if (
+      !isStringArray(parts) ||
+      parts.length !== 5 ||
+      parts.some((part) => part.length > 128) ||
+      JSON.stringify(parts) !== key
+    )
+      return null
+    const [type, id, name, formId, formName] = parts
+    if (!type || !(id || name)) return null
+    return { type, name: id || name, form: formId || formName }
+  } catch {
+    return null
+  }
+}
+
+export function isSavedFields(data: unknown): data is SavedField[] {
+  if (!Array.isArray(data)) return false
+  const seen = new Set<string>()
+  return data.every((field: unknown) => {
+    if (!isRecord(field) || Object.keys(field).length !== 3) return false
+    const { origin, key, role } = field
+    if (typeof origin !== "string" || typeof key !== "string") return false
+    const choice = FIELD_ROLES.find((value) => value === role)
+    const identity = fieldIdentity(key)
+    if (
+      !choice ||
+      choice === "auto" ||
+      !identity ||
+      !typeAcceptsRole(identity.type, choice)
+    )
+      return false
+    const url = parseUrl(origin)
+    if (
+      !url ||
+      !["https:", "http:"].includes(url.protocol) ||
+      url.origin !== origin
+    )
+      return false
+    const id = JSON.stringify([origin, key])
+    if (seen.has(id)) return false
+    seen.add(id)
+    return true
   })
 }

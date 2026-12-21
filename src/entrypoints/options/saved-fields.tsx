@@ -1,16 +1,19 @@
-import { useEffect, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { notifyError } from "@/components/keyward/notify"
-import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
-import { FIELD_ROLES, fieldLabels, fieldName } from "@/lib/field-roles"
+import { FIELD_ROLES, fieldLabels, typeAcceptsRole } from "@/lib/field-roles"
 import { currentLanguage, t } from "@/lib/i18n"
 import {
   disabledFieldFixes,
+  fieldIdentity,
   fieldRules,
+  type SavedField,
   setFieldFixes,
   setFieldRole,
 } from "@/lib/saved-fields"
+import { parseUrl } from "@/lib/site"
 import { hasFieldFix, matchingFixes } from "@/lib/site-fixes"
+import { ChoiceSelect } from "./parts"
 
 function useSavedList<T>(item: {
   getValue(): Promise<T[]>
@@ -81,42 +84,71 @@ function FieldFixControl({ host }: { host: string }) {
   )
 }
 
-export function SavedFields({ query }: { query: string }) {
-  const rules = useSavedList(fieldRules) ?? []
-  const matches = rules.filter(({ origin }) =>
-    new URL(origin).hostname.includes(query),
-  )
-  if (!matches.length) return null
+export function useFieldGroups() {
+  const rules = useSavedList(fieldRules)
+  return useMemo(() => {
+    const groups = new Map<string, SavedField[]>()
+    for (const rule of rules ?? []) {
+      const host = parseUrl(rule.origin)?.hostname
+      if (!host) continue
+      const group = groups.get(host) ?? []
+      group.push(rule)
+      groups.set(host, group)
+    }
+    return groups
+  }, [rules])
+}
+
+export function SavedFields({ fields }: { fields?: SavedField[] }) {
+  if (!fields?.length) return null
   const labels = fieldLabels[currentLanguage()]
   return (
-    <section className="mt-6">
-      <h3 className="mb-2 text-sm font-semibold">
-        {t("options.sites.fields")}
-      </h3>
-      <div className="divide-y">
-        {matches.map(({ origin, key, role }) => {
-          return (
-            <div
-              className="flex items-center gap-3 py-2 text-sm"
-              key={origin + key}
+    <fieldset
+      aria-label={t("options.sites.fields")}
+      className="divide-y divide-border/60 px-4 pb-2"
+    >
+      {fields.map(({ origin, key, role }) => {
+        const identity = fieldIdentity(key)
+        if (!identity) return null
+        const { type, name, form } = identity
+        const url = new URL(origin)
+        const qualifier = [
+          url.protocol !== "https:" || url.port ? origin : "",
+          form,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+        return (
+          <div
+            className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1 text-sm"
+            key={origin + key}
+          >
+            <span
+              className="min-w-0 flex-1 basis-36 [overflow-wrap:anywhere]"
+              title={origin}
             >
-              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                {origin} · {fieldName(key)}
+              <span className="text-muted-foreground">
+                {t("options.sites.field")} ·{" "}
               </span>
-              <span className="text-muted-foreground">{labels[role]}</span>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() =>
-                  void setFieldRole(origin, key, "auto").catch(notifyError)
-                }
-              >
-                {labels.auto}
-              </Button>
-            </div>
-          )
-        })}
-      </div>
-    </section>
+              {name}
+              {qualifier && (
+                <span className="text-muted-foreground"> · {qualifier}</span>
+              )}
+            </span>
+            <ChoiceSelect
+              className="max-w-full"
+              label={[origin, form, name].filter(Boolean).join(" · ")}
+              value={role}
+              names={FIELD_ROLES.filter((choice) =>
+                typeAcceptsRole(type, choice),
+              ).map((choice) => [choice, labels[choice]] as const)}
+              onChange={(choice) =>
+                void setFieldRole(origin, key, choice).catch(notifyError)
+              }
+            />
+          </div>
+        )
+      })}
+    </fieldset>
   )
 }

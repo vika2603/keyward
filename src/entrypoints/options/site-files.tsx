@@ -10,9 +10,11 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { t } from "@/lib/i18n"
+import { fieldRules } from "@/lib/saved-fields"
 import {
   importedSitePreferences,
   type Settings,
+  type SitePreferences,
   sitePreferencesFile,
   updateSettings,
 } from "@/lib/settings"
@@ -22,10 +24,13 @@ export function SiteFiles({ settings }: { settings: Settings }) {
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState<{
     file: string
-    data: Pick<Settings, "sites" | "rules">
+    data: SitePreferences
   } | null>(null)
-  function download() {
-    const file = sitePreferencesFile(settings)
+  async function download(includeFields = false) {
+    const file = sitePreferencesFile(
+      settings,
+      includeFields ? await fieldRules.getValue() : undefined,
+    )
     const url = URL.createObjectURL(
       new Blob([JSON.stringify(file, null, 2)], { type: "application/json" }),
     )
@@ -64,9 +69,15 @@ export function SiteFiles({ settings }: { settings: Settings }) {
           <EllipsisIcon />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-auto">
-          <DropdownMenuItem onClick={download}>
+          <DropdownMenuItem onClick={() => void download().catch(notifyError)}>
             <DownloadIcon />
             {t("options.sites.export")}
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onClick={() => void download(true).catch(notifyError)}
+          >
+            <DownloadIcon />
+            {t("options.sites.exportFields")}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => input.current?.click()}>
             <UploadIcon />
@@ -89,14 +100,26 @@ export function SiteFiles({ settings }: { settings: Settings }) {
         <ConfirmDialog
           open={open}
           title={t("options.keys.import.confirmTitle", { file: pending.file })}
-          description={t("options.sites.replace", {
-            sites: pending.data.sites.length,
-            rules: pending.data.rules.length,
-          })}
+          description={
+            t("options.sites.replace", {
+              sites: pending.data.sites.length,
+              rules: pending.data.rules.length,
+            }) +
+            (pending.data.fieldRoles
+              ? " " +
+                t("options.sites.replaceFields", {
+                  count: pending.data.fieldRoles.length,
+                })
+              : "")
+          }
           confirmLabel={t("options.keys.import.confirm")}
           onClose={() => setOpen(false)}
           onConfirm={() =>
-            void updateSettings(pending.data)
+            void updateSettings(
+              { sites: pending.data.sites, rules: pending.data.rules },
+              undefined,
+              pending.data.fieldRoles,
+            )
               .then(() => notify(t("options.keys.import.done"), "success"))
               .catch(notifyError)
           }

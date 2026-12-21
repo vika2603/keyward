@@ -122,6 +122,10 @@ export const en = {
     "Replace your websites and shared rules with the file’s contents ({sites} websites, {rules} rules). Domain matching and other settings stay unchanged.",
   "options.sites.title": "Site rules",
   "options.sites.fields": "Field corrections",
+  "options.sites.field": "Field",
+  "options.sites.exportFields": "Export with field corrections",
+  "options.sites.replaceFields":
+    "This also replaces all field corrections with the {count} in this file.",
   "options.sites.fieldFixes": "Built-in field detection fixes",
   "options.sites.excludeFields": "Exclude non-login fields",
   "options.sites.match.domain": "Base domain",
@@ -353,7 +357,7 @@ export const en = {
   "options.keys.file.title": "Settings file",
   "options.keys.export.name": "Export settings",
   "options.keys.export.description":
-    "Export site rules, password generation defaults and fill options as a JSON file, without any passwords.",
+    "Export site rules, field corrections, password generation defaults and fill options as a JSON file, without any passwords.",
   "options.keys.export.button": "Export",
   "options.keys.import.name": "Import settings",
   "options.keys.import.description":
@@ -576,6 +580,9 @@ export const zhCN: Record<keyof typeof en, string> = {
     "将用文件中的 {sites} 个网站和 {rules} 条共享规则替换现有网站和共享规则。域名匹配与其他设置保持不变。",
   "options.sites.title": "站点规则",
   "options.sites.fields": "字段纠正",
+  "options.sites.field": "字段",
+  "options.sites.exportFields": "导出并包含字段纠正",
+  "options.sites.replaceFields": "现有字段纠正也将替换为文件中的 {count} 条。",
   "options.sites.fieldFixes": "内置字段适配",
   "options.sites.excludeFields": "排除非登录字段",
   "options.sites.match.domain": "主域名",
@@ -800,7 +807,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.keys.file.title": "配置文件",
   "options.keys.export.name": "导出配置",
   "options.keys.export.description":
-    "把站点规则、密码生成偏好和填充选项导出为 JSON 文件，不含任何密码。",
+    "把站点规则、字段纠正、密码生成偏好和填充选项导出为 JSON 文件，不含任何密码。",
   "options.keys.export.button": "导出",
   "options.keys.import.name": "导入配置",
   "options.keys.import.description":

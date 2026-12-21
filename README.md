@@ -31,6 +31,10 @@ Open `chrome://extensions`, enable Developer mode, and load `.output/chrome-mv3`
 
 ## Website compatibility
 
+Right-click a field to correct its type or ignore it. In **Settings → Site rules**, change the field under its website or choose **Detect Automatically** to remove the correction. The same hostname can have separate corrections for different protocols and ports.
+
+Full settings backups include corrections. To share site rules without field identifiers, choose **Export sites and rules**. Use **Export with field corrections** to move them to another browser. Importing a file that includes corrections replaces your existing corrections after confirmation.
+
 See [website compatibility](src/lib/site-data/README.md) to contribute a field detection fix or refresh the bundled Apple data.
 
 ## Privacy

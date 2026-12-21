@@ -9,6 +9,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { Toaster } from "@/components/ui/toast"
+import { fieldRules } from "@/lib/saved-fields"
 import { getSettings, updateSettings } from "@/lib/settings"
 import { SitesPage } from "./sites-page"
 
@@ -48,6 +49,33 @@ async function deleteSite(site: string) {
 }
 
 describe("Site settings", () => {
+  it("groups corrections by exact host, including field-only sites, without changing their origins", async () => {
+    await updateSettings({ sites: [siteEntry("example.com")] })
+    const key = JSON.stringify(["text", "user", "", "", ""])
+    const origins = [
+      "https://example.com",
+      "https://example.com:8443",
+      "https://id.example.com",
+    ]
+    await fieldRules.setValue(
+      origins.map((origin) => ({ origin, key, role: "username" as const })),
+    )
+    render(<SitesPage />)
+    await screen.findByRole("listitem", { name: "id.example.com" })
+    expect(
+      screen.getAllByRole("listitem", { name: "example.com" }),
+    ).toHaveLength(1)
+    expect(screen.getAllByRole("combobox")).toHaveLength(3)
+    fireEvent.change(screen.getByRole("textbox"), {
+      target: { value: "https://example.com/signin" },
+    })
+    expect(screen.getAllByRole("combobox")).toHaveLength(2)
+    expect(screen.queryByRole("combobox", { name: /id\.example/ })).toBeNull()
+    expect((await getSettings()).sites.map((item) => item.site)).toEqual([
+      "example.com",
+    ])
+  })
+
   it("moves the focus from a deleted site to the next site, else the previous one, else Add site", async () => {
     await updateSettings({
       sites: ["alpha.example", "beta.example", "gamma.example"].map(siteEntry),

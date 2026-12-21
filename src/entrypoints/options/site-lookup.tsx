@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input"
 import { appendsCode } from "@/lib/appended-code"
 import { t } from "@/lib/i18n"
 import { equivalentDomainsOf } from "@/lib/matching"
+import type { SavedField } from "@/lib/saved-fields"
 import { type Settings, siteSettingsOf, updateSettings } from "@/lib/settings"
 import { normalizeSiteInput } from "@/lib/site"
 import {
@@ -29,7 +30,7 @@ import {
   tiedPatterns,
 } from "@/lib/site-rules"
 import { cn } from "@/lib/utils"
-import { FieldFixSwitch, SavedFields } from "./saved-fields"
+import { FieldFixSwitch, SavedFields, useFieldGroups } from "./saved-fields"
 import {
   effectiveValueName,
   itemName,
@@ -209,7 +210,10 @@ export function SiteLookup({
   vaultNames: VaultNames
   onOpenSite: (entry: SiteEntry) => void
   action?: ReactNode
-  children?: (entries: SiteEntry[]) => ReactNode
+  children?: (
+    entries: SiteEntry[],
+    fields: Map<string, SavedField[]>,
+  ) => ReactNode
   onOpenRule: (rule: SiteRule) => void
   memory?: RefObject<LookupMemory>
   onAddSite: (host: string) => void
@@ -236,10 +240,20 @@ export function SiteLookup({
         entry.site.toLowerCase().includes(typed.toLowerCase()),
       )
     : settings.sites
-  const exact = matches.some((entry) => entry.site === host)
+  const groups = useFieldGroups()
+  const matchingFields = typed
+    ? new Map(
+        [...groups].filter(([name]) => name.includes(typed.toLowerCase())),
+      )
+    : groups
+  const exact =
+    matches.some((entry) => entry.site === host) || (!!host && groups.has(host))
   const partial =
     !exact &&
-    matches.some((entry) => entry.site.startsWith(typed.toLowerCase()))
+    (matches.some((entry) => entry.site.startsWith(typed.toLowerCase())) ||
+      [...matchingFields.keys()].some((name) =>
+        name.startsWith(typed.toLowerCase()),
+      ))
   const lookup = partial ? null : host
   useEffect(() => {
     if (memory)
@@ -298,10 +312,11 @@ export function SiteLookup({
         </div>
         {!lookup && action}
       </div>
-      {!lookup && !invalid && children?.(matches)}
+      {!lookup && !invalid && children?.(matches, matchingFields)}
       {lookup && (
         <LookupResult
           host={lookup}
+          fields={groups.get(lookup)}
           onOpenSite={onOpenSite}
           settings={settings}
           vaultNames={vaultNames}
@@ -313,13 +328,13 @@ export function SiteLookup({
           onToggleGeneral={() => setShowGeneral((shown) => !shown)}
         />
       )}
-      <SavedFields query={lookup ?? typed.toLowerCase()} />
     </div>
   )
 }
 
 function LookupResult({
   host,
+  fields,
   showGeneral,
   onToggleGeneral,
   settings,
@@ -329,6 +344,7 @@ function LookupResult({
   onAddSite,
 }: {
   host: string
+  fields?: SavedField[]
   showGeneral: boolean
   onToggleGeneral: () => void
   settings: Settings
@@ -414,6 +430,7 @@ function LookupResult({
           </Button>
         )}
       </div>
+      <SavedFields fields={fields} />
       <div>
         {equivalent.length > 0 && (
           <div className={ROW}>

@@ -8,6 +8,12 @@ import {
   passwordPreferences,
 } from "./generator"
 import { isRecord } from "./guards"
+import {
+  fieldRules,
+  isSavedFields,
+  type SavedField,
+  withFieldWrite,
+} from "./saved-fields"
 import { serialQueue } from "./serial-queue"
 import {
   isMatchType,
@@ -292,17 +298,23 @@ export type SettingsChange =
 export function updateSettings(
   change: SettingsChange,
   generatorOptions?: GeneratorOptions,
+  fields?: SavedField[],
 ): Promise<Settings> {
   const save = async () => {
     const current = await getSettings()
     const patch = typeof change === "function" ? change(current) : change
     const next = { ...current, ...patch }
-    if (generatorOptions) {
-      // Import both local keys together so listeners see a consistent profile.
-      await storage.setItems([
-        { item: settingsItem, value: next },
-        { item: generatorOptionsItem, value: generatorOptions },
-      ])
+    if (generatorOptions || fields) {
+      // Apply a confirmed import together, without clearing keys omitted by older files.
+      const commit = () =>
+        storage.setItems([
+          { item: settingsItem, value: next },
+          ...(generatorOptions
+            ? [{ item: generatorOptionsItem, value: generatorOptions }]
+            : []),
+          ...(fields ? [{ item: fieldRules, value: fields }] : []),
+        ])
+      await (fields ? withFieldWrite(commit) : commit())
     } else await settingsItem.setValue(next)
     return next
   }
@@ -386,15 +398,25 @@ type ExportableKey = (typeof exportableKeys)[number]
 
 export type ExportedSettings = Pick<Settings, ExportableKey> & {
   generatorOptions?: GeneratorOptions
+  fieldRoles?: SavedField[]
 }
 
 const SETTINGS_FILE_FORMAT = "keyward-settings"
 
-type SitePreferences = Pick<Settings, "sites" | "rules">
+export type SitePreferences = Pick<
+  ExportedSettings,
+  "sites" | "rules" | "fieldRoles"
+>
 
 /** A subset of a settings file, also readable by the general settings importer. */
-export function sitePreferencesFile({ sites, rules }: SitePreferences) {
-  return { format: SETTINGS_FILE_FORMAT, settings: { sites, rules } }
+export function sitePreferencesFile(
+  { sites, rules }: SitePreferences,
+  fields?: SavedField[],
+) {
+  return {
+    format: SETTINGS_FILE_FORMAT,
+    settings: { sites, rules, ...(fields && { fieldRoles: fields }) },
+  }
 }
 
 /** A replacement must not silently drop malformed sites, references or settings. */
@@ -408,7 +430,11 @@ export function importedSitePreferences(data: unknown): SitePreferences | null {
     !sameValues(data.settings.rules, rules)
   )
     return null
-  return { sites, rules }
+  return {
+    sites,
+    rules,
+    ...(parsed.fieldRoles && { fieldRoles: parsed.fieldRoles }),
+  }
 }
 
 function sameValues(input: unknown, parsed: unknown): boolean {
@@ -434,6 +460,7 @@ function sameValues(input: unknown, parsed: unknown): boolean {
 export function settingsFile(
   settings: Settings,
   generatorOptions: GeneratorOptions,
+  fields?: SavedField[],
 ): {
   format: string
   settings: ExportedSettings
@@ -445,6 +472,7 @@ export function settingsFile(
         exportableKeys.map((key) => [key, settings[key]]),
       ) as Pick<Settings, ExportableKey>),
       generatorOptions: passwordPreferences(generatorOptions),
+      ...(fields && { fieldRoles: fields }),
     },
   }
 }
@@ -513,6 +541,10 @@ export function importedSettings(
   const importedData = data.settings
   if (!isRecord(importedData)) return null
   const result: Partial<ExportedSettings> = {}
+  if (Object.hasOwn(importedData, "fieldRoles")) {
+    if (!isSavedFields(importedData.fieldRoles)) return null
+    result.fieldRoles = importedData.fieldRoles
+  }
   for (const key of exportableKeys) importSetting(key, importedData, result)
   if (
     isPasswordOptions(importedData.generatorOptions, Infinity) &&

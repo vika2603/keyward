@@ -7,6 +7,7 @@ import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import { useSettings } from "@/hooks/use-settings"
 import { getGeneratorOptions } from "@/lib/generator"
 import { t } from "@/lib/i18n"
+import { fieldRules } from "@/lib/saved-fields"
 import {
   type ExportedSettings,
   getSettings,
@@ -70,7 +71,11 @@ export function KeysPage() {
   if (!settings) return null
 
   const exportSettings = async () => {
-    const data = settingsFile(await getSettings(), await getGeneratorOptions())
+    const data = settingsFile(
+      await getSettings(),
+      await getGeneratorOptions(),
+      await fieldRules.getValue(),
+    )
     const url = URL.createObjectURL(
       new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
     )
@@ -103,8 +108,9 @@ export function KeysPage() {
   const importSettings = async () => {
     if (!pendingImport) return
     try {
-      const { generatorOptions, ...preferences } = pendingImport.settings
-      await updateSettings(preferences, generatorOptions)
+      const { generatorOptions, fieldRoles, ...preferences } =
+        pendingImport.settings
+      await updateSettings(preferences, generatorOptions, fieldRoles)
       notify(t("options.keys.import.done"), "success")
     } catch (error) {
       notifyError(error)
@@ -205,7 +211,10 @@ export function KeysPage() {
             name={t("options.keys.export.name")}
             description={t("options.keys.export.description")}
           >
-            <Button variant="outline" onClick={() => void exportSettings()}>
+            <Button
+              variant="outline"
+              onClick={() => void exportSettings().catch(notifyError)}
+            >
               {t("options.keys.export.button")}
             </Button>
           </Option>
@@ -234,7 +243,15 @@ export function KeysPage() {
         title={t("options.keys.import.confirmTitle", {
           file: pendingImport?.fileName ?? "",
         })}
-        description={t("options.keys.import.description")}
+        description={
+          t("options.keys.import.description") +
+          (pendingImport?.settings.fieldRoles
+            ? " " +
+              t("options.sites.replaceFields", {
+                count: pendingImport.settings.fieldRoles.length,
+              })
+            : "")
+        }
         confirmLabel={t("options.keys.import.confirm")}
         onClose={() => setAskingToImport(false)}
         onConfirm={() => void importSettings()}

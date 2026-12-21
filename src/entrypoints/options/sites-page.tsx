@@ -226,8 +226,10 @@ export function SitesPage({
               </Button>
             }
           >
-            {(entries) => (
+            {(entries, fields) => (
               <SiteRows
+                fields={fields}
+                onAdd={(host) => setSiteEditing({ entry: null, sites: [host] })}
                 settings={settings}
                 entries={entries}
                 vaultNames={vaultNames}

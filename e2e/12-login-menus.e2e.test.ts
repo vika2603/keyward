@@ -223,12 +223,52 @@ it("registers native menu children and resolves the requested login in the popup
     await resume.click()
     await resume.waitFor({ state: "detached" })
     const settings = await extension.openExtensionPage("options.html#sites")
+    settings.setDefaultTimeout(4000)
+    const corrections = settings.getByRole("group", {
+      name: "Field corrections",
+    })
+    const field = corrections.getByRole("combobox")
+    await field.click({ timeout: 5000 })
+    expect(
+      await settings.getByRole("option", { name: "Current Password" }).count(),
+    ).toBe(0)
     await settings
-      .getByRole("button", { name: "Detect Automatically" })
-      .click({ timeout: 5000 })
-    await settings
-      .getByText("Field corrections")
-      .waitFor({ state: "detached", timeout: 5000 })
+      .getByRole("option", { name: "Username", exact: true })
+      .click()
+    await expect.poll(() => field.textContent()).toContain("Username")
+    const downloadRules = async (name: string) => {
+      await settings
+        .getByRole("button", { name: "Import or export site rules" })
+        .click()
+      const download = settings.waitForEvent("download", { timeout: 5000 })
+      await settings.getByRole("menuitem", { name, exact: true }).click()
+      return (await download).path()
+    }
+    const shared = await downloadRules("Export sites and rules")
+    const backup = await downloadRules("Export with field corrections")
+    await field.click()
+    await settings.getByRole("option", { name: "Detect Automatically" }).click()
+    await corrections.waitFor({ state: "detached", timeout: 5000 })
+    const dialog = settings.getByRole("alertdialog")
+    for (const file of [shared, backup]) {
+      await settings.locator("input[type=file]").setInputFiles(file)
+      await dialog.waitFor()
+      expect((await dialog.textContent())?.includes("field corrections")).toBe(
+        file === backup,
+      )
+      // The confirm button rejects pointer clicks during the double-click guard.
+      await dialog
+        .getByRole("button", { name: "Import", exact: true })
+        .press("Enter")
+      await dialog.waitFor({ state: "hidden" })
+      if (file === shared) {
+        await settings.getByText("Imported.", { exact: true }).waitFor()
+        expect(await corrections.count()).toBe(0)
+      }
+    }
+    await field.click({ timeout: 5000 })
+    await settings.getByRole("option", { name: "Detect Automatically" }).click()
+    await corrections.waitFor({ state: "detached", timeout: 5000 })
     await page.bringToFront()
     await page.locator("#username").click({ button: "right" })
     await page.keyboard.press("Escape")

@@ -29,14 +29,18 @@ export const fieldLabels = {
   },
 }
 
-/** Only display the ID or name, keeping the type and form identity for matching. */
-export function fieldName(key: string): string {
-  try {
-    const parts: unknown = JSON.parse(key)
-    if (Array.isArray(parts)) {
-      const name: unknown = parts[1] || parts[2]
-      if (typeof name === "string") return name
-    }
-  } catch {}
-  return ""
+export function typeAcceptsRole(type: string, choice: FieldChoice) {
+  const password = choice === "currentPassword" || choice === "newPassword"
+  if (password && type !== "password") return false
+  if (
+    choice === "username" &&
+    !["text", "email", "tel", "number", "search"].includes(type)
+  )
+    return false
+  if (
+    choice === "code" &&
+    !["text", "tel", "number", "password"].includes(type)
+  )
+    return false
+  return true
 }

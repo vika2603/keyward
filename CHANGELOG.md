@@ -1,27 +1,29 @@
 # Keyward changelog
 
-## Unreleased
+## [1.10.0](https://github.com/vika2603/keyward/releases/tag/v1.10.0) · 2026-12-21
 
-- Opening a site or shared rule from its menu keeps keyboard focus in the editor. Escape returns to the menu button.
+### Fill the right field
 
-- Look up a host in **Site rules** to see and toggle its built-in field fixes. Your own field corrections still apply. Detection, filling and save prompts now share field roles and keep separate forms apart.
-- On sites that append a verification code to a password, Keyward waits for the code by default and skips update prompts for a recognized password followed by a code.
-- Security checkup opens known same-site password change pages when available.
+- Right-click an input to correct its type or ignore it. **Site rules** groups corrections under each website, where you can change the type or restore automatic detection. Corrections for fields without a unique identifier last only on the open page.
+- Choose **Fill This Field Only** to fill a username, current password or verification code without submitting. Repeat the fill shortcut within 30 seconds to switch between matching logins.
+- Pin a login for a website, pause Keyward for 15 minutes, an hour or the current tab, and resume from the popup or browser menu. The optional **Recently used** list keeps the last ten accounts filled this session.
+- The browser menu distinguishes saved subdomains and vaults. Open a login, edit it, unlock a vault or search from the menu.
 
-- Right-click an input to correct its type or ignore it. Reset a correction from the field or **Site rules**. For an input with no unique identifier, the change lasts only on the open page.
-- Choose **Fill This Field Only** to fill a username, current password or verification code without submitting the form. With multiple matching accounts, repeat the fill shortcut (Control + Shift + U by default) within 30 seconds to switch accounts without submitting.
-- Pin a login on a specific host in the browser menu or **This site**. Pins stay within each vault, separate from favorites.
-- Pause Keyward on a host for 15 minutes, an hour or the life of the current tab. Resume from the browser menu or popup.
-- **Recently used** is optional and off by default. It keeps the last ten accounts filled this session. Open details from the list or clear it at any time.
+### Control site behavior
 
-- The browser’s right-click menu distinguishes accounts by item name and saved subdomain. Open details, edit eligible logins, unlock a vault or search directly. More includes the generator and settings for the current site.
-- **General** replaces **Fill and save** in Settings. Change filling, saving, vault selection and Bitwarden matching in one place. Switches apply immediately. Preview password changes and choose **Save** to keep them.
-- Rapid vault selections now keep each checked source. A delayed read of password preferences can no longer replace a newer value in Settings.
-- Switch between **Site rules** and **General** without losing the domain you’re checking or its expanded list of inherited settings.
-- New and edited logins follow the same built-in website limits as the generator. Editing a login uses its current website fields.
-- Remove a site’s password override from the generator to return to inherited settings. For equally specific patterns, expand the setting in site lookup to choose which pattern takes priority.
-- Enabling symbols requires a nonempty symbol set. Older settings with an empty set use the default symbols.
-- Settings exports now include password generation preferences. Sharing just sites and rules leaves global preferences out.
+- **General** brings together filling, saving, vault selection, matching and password defaults. Previewing a password no longer changes your defaults. Choose **Save** to keep your changes.
+- Site lookup shows where a setting comes from. Resolve ties between equally specific patterns, disable a host’s built-in field fixes, or remove its password override to use inherited settings. Switching to **General** and back preserves the lookup.
+- Full settings backups include password preferences and field corrections. **Export sites and rules** leaves both out. Choose **Export with field corrections** to include corrections. Files without corrections leave existing ones untouched.
+- The popup groups settings and window actions under **More**. Vault tabs keep their scroll positions, and login and note details show the vault below the item name.
+
+### Fixes and compatibility
+
+- Detection, filling and save prompts use consistent field types and keep separate forms apart. On supported sites that append a verification code to a password, Keyward waits for the code by default and avoids prompting to save it as a changed password.
+- Security checkup opens known same-site password change pages when available. Login editors and the generator apply the same built-in website limits.
+- Rapid vault selections keep each checked source. Saved generator preferences survive delayed reads, and an empty symbol set can no longer be saved with symbols enabled.
+- Opening a site or shared rule from its menu keeps focus in the editor. Escape returns to the menu button.
+
+[Full comparison](https://github.com/vika2603/keyward/compare/v1.9.5...v1.10.0) · [Earlier releases](https://github.com/vika2603/keyward/releases)
 
 ## [1.9.5](https://github.com/vika2603/keyward/releases/tag/v1.9.5) · 2026-12-18
 
