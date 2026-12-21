@@ -1,5 +1,9 @@
 # Keyward changelog
 
+## Unreleased
+
+- **General** now includes appearance, keyboard shortcuts and settings backups. Existing shortcut bookmarks open the expanded shortcut list.
+
 ## [1.10.0](https://github.com/vika2603/keyward/releases/tag/v1.10.0) · 2026-12-21
 
 ### Fill the right field

@@ -694,7 +694,6 @@ describe("E2E 07 — UI layout in each language and theme", () => {
       vaults: "options.vaults.title",
       general: "options.general.title",
       sites: "options.sites.title",
-      keys: "options.keys.title",
     } as const
     const open = async (hash: keyof typeof titles) => {
       await settings.goto(extension.extensionUrl(`options.html#${hash}`))
@@ -708,9 +707,28 @@ describe("E2E 07 — UI layout in each language and theme", () => {
     }
     for (const width of narrow ? [400, 820] : [1100, 700]) {
       await settings.setViewportSize({ width, height: 900 })
-      for (const hash of ["vaults", "general", "sites", "keys"] as const) {
+      for (const hash of ["vaults", "general", "sites"] as const) {
         await open(hash)
         await check(settings, `options-${hash}-${width}`)
+        if (hash === "general") {
+          const shortcuts = settings.getByRole("button", {
+            name: text("options.keys.shortcuts.title"),
+          })
+          const backup = settings.getByRole("button", {
+            name: text("options.keys.file.title"),
+          })
+          await shortcuts.click()
+          await settings
+            .getByRole("button", {
+              name: text("options.keys.shortcuts.change"),
+            })
+            .waitFor()
+          await backup.click()
+          await settings
+            .getByRole("button", { name: text("options.keys.import.button") })
+            .waitFor()
+          await check(settings, `options-general-tools-${width}`)
+        }
       }
     }
     await settings.setViewportSize({ width: 1100, height: 900 })

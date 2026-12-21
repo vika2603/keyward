@@ -57,6 +57,26 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
     await extension.clearStorage({ theme: "light" })
     const settings = await extension.openExtensionPage("options.html#keys")
     settings.setDefaultTimeout(5000)
+    const shortcuts = settings.getByRole("button", {
+      name: "Keyboard shortcuts",
+    })
+    await expect
+      .poll(() => shortcuts.getAttribute("aria-expanded"))
+      .toBe("true")
+    await expect
+      .poll(() => shortcuts.evaluate((el) => el === document.activeElement))
+      .toBe(true)
+    await settings.keyboard.press("Space")
+    await expect
+      .poll(() => shortcuts.getAttribute("aria-expanded"))
+      .toBe("false")
+    await settings.keyboard.press("Enter")
+    await expect
+      .poll(() => shortcuts.getAttribute("aria-expanded"))
+      .toBe("true")
+    expect(
+      await settings.getByRole("navigation").getByRole("link").count(),
+    ).toBe(3)
     const changeDefault = async (length: string) => {
       await settings.getByRole("link", { name: "General", exact: true }).click()
       const defaults = settings.getByRole("dialog", {
@@ -68,7 +88,11 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
       await defaults.getByRole("spinbutton", { name: "Length" }).fill(length)
       await defaults.getByRole("button", { name: "Save", exact: true }).click()
       await defaults.waitFor({ state: "hidden" })
-      await settings.goto(extension.extensionUrl("options.html#keys"))
+      const backup = settings.getByRole("button", {
+        name: "Back up and restore settings",
+      })
+      if ((await backup.getAttribute("aria-expanded")) !== "true")
+        await backup.click()
     }
     await changeDefault("31")
     const download = settings.waitForEvent("download")
@@ -130,12 +154,8 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
       await expect
         .poll(async () => [await save.isChecked(), await update.isChecked()])
         .toEqual([false, false])
-      await options
-        .getByRole("link", { name: "Shortcuts and appearance" })
-        .click()
-      await options
-        .getByRole("heading", { name: "Shortcuts and appearance" })
-        .waitFor()
+      await options.getByRole("link", { name: "Site rules" }).click()
+      await options.getByRole("heading", { name: "Site rules" }).waitFor()
       await options.getByRole("link", { name: "General", exact: true }).click()
       await options.reload({ waitUntil: "networkidle" })
       expect(await save.isChecked()).toBe(false)
@@ -360,18 +380,16 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
       .waitFor({ state: "visible", timeout: 5000 })
 
     // Switch language to 简体中文 and verify headings translate immediately.
-    await options
-      .getByRole("link", { name: "Shortcuts and appearance" })
-      .click()
+    await options.getByRole("link", { name: "General", exact: true }).click()
     await options.getByRole("button", { name: "简体中文" }).click()
     await options
-      .getByRole("heading", { name: "快捷键与外观" })
+      .getByRole("heading", { name: "外观", exact: true })
       .waitFor({ state: "visible", timeout: 5000 })
 
     // Restore English.
     await options.getByRole("button", { name: "English" }).click()
     await options
-      .getByRole("heading", { name: "Shortcuts and appearance" })
+      .getByRole("heading", { name: "Appearance", exact: true })
       .waitFor({ state: "visible", timeout: 5000 })
     await options.close()
   })

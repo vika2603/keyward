@@ -1,9 +1,4 @@
-import {
-  GlobeIcon,
-  KeyboardIcon,
-  SlidersHorizontalIcon,
-  VaultIcon,
-} from "lucide-react"
+import { GlobeIcon, SlidersHorizontalIcon, VaultIcon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import keywardIcon from "@/assets/icon.svg"
 import { Announcer } from "@/components/keyward/announcer"
@@ -13,7 +8,6 @@ import { Toaster } from "@/components/ui/toast"
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { GeneralPage } from "./general-page"
-import { KeysPage } from "./keys-page"
 import { currentHash } from "./navigation"
 import { OnboardPage } from "./onboard-page"
 import { SitesPage } from "./sites-page"
@@ -37,12 +31,6 @@ const PAGES = [
     titleKey: "options.sites.title",
     Icon: GlobeIcon,
     Page: SitesPage,
-  },
-  {
-    hash: "keys",
-    titleKey: "options.keys.title",
-    Icon: KeyboardIcon,
-    Page: KeysPage,
   },
 ] as const
 
@@ -72,7 +60,10 @@ export function App() {
 
 function Settings({ hash }: { hash: string }) {
   const lookupMemory = useRef({ host: "", expanded: false })
-  const page = PAGES.find((candidate) => candidate.hash === hash) ?? PAGES[0]
+  // Old shortcut bookmarks open General with the keyboard section expanded.
+  const activeHash = hash === "keys" ? "general" : hash
+  const page =
+    PAGES.find((candidate) => candidate.hash === activeHash) ?? PAGES[0]
   const { version } = browser.runtime.getManifest()
   return (
     <div className="flex min-h-screen flex-col bg-canvas md:flex-row">
@@ -129,7 +120,7 @@ function Settings({ hash }: { hash: string }) {
           {page.hash === "sites" ? (
             <page.Page lookupMemory={lookupMemory} />
           ) : (
-            <page.Page />
+            <page.Page key={hash} />
           )}
         </div>
       </main>

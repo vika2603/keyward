@@ -21,6 +21,7 @@ import {
   Segmented,
   SwitchOption,
 } from "./parts"
+import { SettingsTools } from "./settings-tools"
 import { useConfiguredVaults } from "./use-vault-accounts"
 import { DefaultVaultSources } from "./vault-menu"
 
@@ -224,6 +225,51 @@ export function GeneralPage() {
           </Option>
         </Card>
       </Section>
+      <Section title={t("options.keys.appearance.title")}>
+        <Card className="[&>div]:py-3">
+          <Option name={t("options.keys.theme.name")}>
+            <Segmented
+              label={t("options.keys.theme.name")}
+              value={settings.theme}
+              options={[
+                ["system", t("options.keys.theme.system")],
+                ["light", t("options.keys.theme.light")],
+                ["dark", t("options.keys.theme.dark")],
+              ]}
+              onChange={(theme) => update({ theme })}
+            />
+          </Option>
+          <Option name={t("options.keys.density.name")}>
+            <Segmented
+              label={t("options.keys.density.name")}
+              value={settings.density}
+              options={[
+                ["standard", t("options.keys.density.standard")],
+                ["compact", t("options.keys.density.compact")],
+              ]}
+              onChange={(density) => update({ density })}
+            />
+          </Option>
+          <SwitchOption
+            name={t("options.keys.loginCountBadge.name")}
+            checked={settings.loginCountBadge}
+            onCheckedChange={(checked) => update({ loginCountBadge: checked })}
+          />
+          <Option name={t("options.keys.language.name")}>
+            <Segmented
+              label={t("options.keys.language.name")}
+              value={settings.language}
+              options={[
+                ["system", t("options.keys.language.system")],
+                ["zh-CN", t("options.keys.language.zhCN")],
+                ["en", t("options.keys.language.en")],
+              ]}
+              onChange={(language) => update({ language })}
+            />
+          </Option>
+        </Card>
+      </Section>
+      <SettingsTools />
     </>
   )
 }

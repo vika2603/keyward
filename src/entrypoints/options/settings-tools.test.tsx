@@ -12,7 +12,7 @@ import { fakeBrowser } from "wxt/testing/fake-browser"
 import { Toaster } from "@/components/ui/toast"
 import { defaultGeneratorOptions, getGeneratorOptions } from "@/lib/generator"
 import { getSettings, settingsFile } from "@/lib/settings"
-import { KeysPage } from "./keys-page"
+import { SettingsTools } from "./settings-tools"
 
 beforeEach(() => {
   fakeBrowser.reset()
@@ -31,7 +31,9 @@ it("refreshes assigned shortcuts on returning from the browser shortcut editor",
   vi.mocked(fakeBrowser.commands.getAll).mockImplementation((async () => [
     { name: "fill-first", shortcut },
   ]) as never)
-  render(<KeysPage />)
+  render(<SettingsTools />)
+  expect(fakeBrowser.commands.getAll).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole("button", { name: "Keyboard shortcuts" }))
   await screen.findByText("J")
   shortcut = "Ctrl+Shift+K"
   fireEvent.focus(window)
@@ -67,8 +69,11 @@ describe("importing settings", () => {
     )
     const { container } = render(
       <Toaster>
-        <KeysPage />
+        <SettingsTools />
       </Toaster>,
+    )
+    fireEvent.click(
+      screen.getByRole("button", { name: "Back up and restore settings" }),
     )
     await screen.findByRole("button", { name: "Choose file" })
     const input =

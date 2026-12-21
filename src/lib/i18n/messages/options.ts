@@ -331,7 +331,6 @@ export const en = {
   "options.vaults.tools.needTwoUnlocked":
     "Migrating needs two unlocked Bitwarden accounts.",
 
-  "options.keys.title": "Shortcuts and appearance",
   "options.keys.shortcuts.title": "Keyboard shortcuts",
   "options.keys.shortcuts.change": "Change in browser",
   "options.keys.shortcuts.notSet": "Not set",
@@ -354,7 +353,7 @@ export const en = {
   "options.keys.language.system": "Follow browser",
   "options.keys.language.zhCN": "简体中文",
   "options.keys.language.en": "English",
-  "options.keys.file.title": "Settings file",
+  "options.keys.file.title": "Back up and restore settings",
   "options.keys.export.name": "Export settings",
   "options.keys.export.description":
     "Export site rules, field corrections, password generation defaults and fill options as a JSON file, without any passwords.",
@@ -782,7 +781,6 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.vaults.tools.needTwoUnlocked":
     "需要同时解锁两个 Bitwarden 账号才能批量迁移。",
 
-  "options.keys.title": "快捷键与外观",
   "options.keys.shortcuts.title": "快捷键",
   "options.keys.shortcuts.change": "在浏览器中修改",
   "options.keys.shortcuts.notSet": "未设置",
@@ -804,7 +802,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.keys.language.system": "跟随浏览器",
   "options.keys.language.zhCN": "简体中文",
   "options.keys.language.en": "English",
-  "options.keys.file.title": "配置文件",
+  "options.keys.file.title": "备份与恢复设置",
   "options.keys.export.name": "导出配置",
   "options.keys.export.description":
     "把站点规则、字段纠正、密码生成偏好和填充选项导出为 JSON 文件，不含任何密码。",
