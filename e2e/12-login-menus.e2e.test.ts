@@ -5,7 +5,10 @@ import { startTestSite } from "./test-site"
 
 interface MenuBrowser {
   chrome: {
-    tabs: { sendMessage(id: number, message: object): Promise<unknown> }
+    tabs: {
+      query(options: object): Promise<{ id?: number }[]>
+      sendMessage(id: number, message: object): Promise<unknown>
+    }
     storage: {
       local: { set(value: Record<string, unknown>): Promise<void> }
       session: {
@@ -165,14 +168,62 @@ it("registers native menu children and resolves the requested login in the popup
     await expect.poll(() => remember.getAttribute("aria-checked")).toBe("false")
     await back()
     await page.bringToFront()
-    // Exercise a browser-trusted context event, then the same commands as a native selection.
-    await page.locator("#username").click({ button: "right" })
-    await page.keyboard.press("Escape")
     const activeId = await extension.serviceWorker.evaluate(async () => {
       const { storage } = (globalThis as unknown as MenuBrowser).chrome
       const key = "loginMenus.listing"
       return ((await storage.session.get(key))[key] as { tabId: number }).tabId
     })
+    await extension.serviceWorker.evaluate(
+      ({ tabId, host }) =>
+        (globalThis as unknown as MenuBrowser).chrome.storage.session.set({
+          sitePauses: [{ tabId, host, until: null }],
+        }),
+      { tabId: activeId, host: new URL(site.origin).hostname },
+    )
+    const resume = popup.getByRole("button", { name: "Resume" })
+    await resume.waitFor()
+    await capture("site-pause")
+    await resume.click()
+    await resume.waitFor({ state: "detached" })
+  } finally {
+    await extension.close()
+    await server.close()
+    await site.close()
+  }
+})
+
+it("targets a single field and round-trips field corrections independently of the popup", async () => {
+  const site = await startTestSite()
+  const server = await startMockBitwarden()
+  const extension = await launchExtension()
+  try {
+    await extension.seedBitwarden({
+      server,
+      settings: { contextMenu: true, menuTrigger: "click" },
+    })
+    const page = await extension.context.newPage()
+    page.setDefaultTimeout(5000)
+    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    await page.bringToFront()
+    // Keep Chrome's native menu out of the headless run. The extension still
+    // receives a trusted contextmenu event and must capture the correct field.
+    await page.evaluate(() => {
+      document.addEventListener("contextmenu", (event) =>
+        event.preventDefault(),
+      )
+    })
+    const activeId = await extension.serviceWorker.evaluate(async () => {
+      const { tabs } = (globalThis as unknown as MenuBrowser).chrome
+      const [tab] = await tabs.query({ active: true, currentWindow: true })
+      if (!tab?.id) throw new Error("Missing active test tab")
+      return tab.id
+    })
+    const rightClick = async () => {
+      await page.locator("#username").click({ button: "right" })
+      await page.keyboard.press("Escape")
+    }
+    await page.locator("#password").fill("unchanged")
+    await rightClick()
     const send = (command: object) =>
       extension.serviceWorker.evaluate(
         ({ tabId, message, origin }) =>
@@ -198,8 +249,7 @@ it("registers native menu children and resolves the requested login in the popup
     ).toBe(true)
     expect(await page.locator("#username").inputValue()).toBe("different")
     expect(await page.locator("#password").inputValue()).toBe(previous)
-    await page.locator("#username").click({ button: "right" })
-    await page.keyboard.press("Escape")
+    await rightClick()
     const fieldKey = await send({ type: "setFieldRole", role: "unknown" })
     expect(typeof fieldKey).toBe("string")
     await extension.serviceWorker.evaluate(
@@ -210,18 +260,6 @@ it("registers native menu children and resolves the requested login in the popup
       { key: fieldKey, origin: site.origin },
     )
     await expect.poll(() => send({ type: "inspectField" })).toBe(false)
-    await extension.serviceWorker.evaluate(
-      ({ tabId, host }) =>
-        (globalThis as unknown as MenuBrowser).chrome.storage.session.set({
-          sitePauses: [{ tabId, host, until: null }],
-        }),
-      { tabId: activeId, host: new URL(site.origin).hostname },
-    )
-    const resume = popup.getByRole("button", { name: "Resume" })
-    await resume.waitFor()
-    await capture("site-pause")
-    await resume.click()
-    await resume.waitFor({ state: "detached" })
     const settings = await extension.openExtensionPage("options.html#sites")
     settings.setDefaultTimeout(4000)
     const corrections = settings.getByRole("group", {
@@ -270,8 +308,7 @@ it("registers native menu children and resolves the requested login in the popup
     await settings.getByRole("option", { name: "Detect Automatically" }).click()
     await corrections.waitFor({ state: "detached", timeout: 5000 })
     await page.bringToFront()
-    await page.locator("#username").click({ button: "right" })
-    await page.keyboard.press("Escape")
+    await rightClick()
     await expect
       .poll(() => send({ type: "inspectField" }))
       .toMatchObject({ kind: "username" })
