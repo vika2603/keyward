@@ -23,7 +23,7 @@ import {
   type SiteRule,
 } from "@/lib/site-rules"
 import { BehaviorEditor, keptBehavior } from "./behavior-editor"
-import { useDialogOpening } from "./parts"
+import { useDialogOpening, useEditorFocus } from "./parts"
 import { itemName, type VaultNames } from "./site-rule-names"
 import { SitesEditor, useSitesEditor } from "./sites-editor"
 
@@ -79,6 +79,7 @@ export function RuleDialog({
   })
   const saved = opened?.rule ?? null
   const ids = useId()
+  const { focusForm, finalFocus } = useEditorFocus()
 
   /** The name to save, or null with the error shown; two rules of one name could not be told apart. */
   const finalName = (): string | null => {
@@ -116,8 +117,12 @@ export function RuleDialog({
 
   return (
     <Dialog open={editing !== null} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="overflow-hidden p-0 sm:max-w-xl">
+      <DialogContent
+        finalFocus={finalFocus}
+        className="overflow-hidden p-0 sm:max-w-xl"
+      >
         <form
+          ref={focusForm}
           className="flex max-h-[calc(100svh-2rem)] min-w-0 flex-col"
           onSubmit={(event) => {
             event.preventDefault()

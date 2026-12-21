@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Opening a site or shared rule from its menu keeps keyboard focus in the editor. Escape returns to the menu button.
+
 - Look up a host in **Site rules** to see and toggle its built-in field fixes. Your own field corrections still apply. Detection, filling and save prompts now share field roles and keep separate forms apart.
 - On sites that append a verification code to a password, Keyward waits for the code by default and skips update prompts for a recognized password followed by a code.
 - Security checkup opens known same-site password change pages when available.

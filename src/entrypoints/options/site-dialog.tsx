@@ -26,7 +26,7 @@ import {
   siteEntryKind,
 } from "@/lib/site-rules"
 import { BehaviorEditor, keptBehavior } from "./behavior-editor"
-import { useDialogOpening } from "./parts"
+import { useDialogOpening, useEditorFocus } from "./parts"
 import { PatternInput } from "./pattern-input"
 import { behaviorChips, type VaultNames } from "./site-rule-names"
 import { SitesEditor, useSitesEditor } from "./sites-editor"
@@ -129,6 +129,7 @@ export function SiteDialog({
   })
   const saved = opened?.entry ?? null
   const ids = useId()
+  const { focusForm, finalFocus } = useEditorFocus()
 
   const editedSite = saved ? editedSiteOf(saved, siteText, siteIsRegex) : null
   const shownSites = saved ? [editedSite ?? saved.site] : newSites.sites
@@ -189,8 +190,12 @@ export function SiteDialog({
 
   return (
     <Dialog open={editing !== null} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="overflow-hidden p-0 sm:max-w-xl">
+      <DialogContent
+        finalFocus={finalFocus}
+        className="overflow-hidden p-0 sm:max-w-xl"
+      >
         <form
+          ref={focusForm}
           className="flex max-h-[calc(100svh-2rem)] min-w-0 flex-col"
           onSubmit={(event) => {
             event.preventDefault()

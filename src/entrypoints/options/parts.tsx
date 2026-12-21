@@ -2,6 +2,7 @@ import {
   type CSSProperties,
   type ReactNode,
   type RefObject,
+  useCallback,
   useId,
   useLayoutEffect,
   useRef,
@@ -320,4 +321,24 @@ export function useDialogOpening<T>(
     }
   }
   return opening ?? last
+}
+
+/** Move focus at mount, before the modal hides its background from assistive technology. */
+export function useEditorFocus() {
+  const finalFocus = useRef<HTMLElement | null>(null)
+  const focusForm = useCallback((form: HTMLFormElement | null) => {
+    if (!form || form.contains(document.activeElement)) return
+    const opener = document.activeElement
+    // Menu items disappear during the transition. Their menu is labelled by
+    // the row button, which is still available when the editor closes.
+    const trigger = opener
+      ?.closest('[role="menu"]')
+      ?.getAttribute("aria-labelledby")
+    const target = trigger ? document.getElementById(trigger) : opener
+    finalFocus.current = target instanceof HTMLElement ? target : null
+    form
+      .querySelector<HTMLInputElement>('input:not([type="hidden"]):enabled')
+      ?.focus({ preventScroll: true })
+  }, [])
+  return { focusForm, finalFocus }
 }

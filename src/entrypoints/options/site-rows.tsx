@@ -40,6 +40,7 @@ function ListRow({
   deleteLabel,
   onEdit,
   onDelete,
+  onCopy,
   actions,
 }: {
   name: string
@@ -50,12 +51,18 @@ function ListRow({
   deleteLabel: string
   onEdit: () => void
   onDelete: () => void
+  onCopy?: () => void
   actions?: ReactNode
 }) {
   const row = useRef<HTMLLIElement>(null)
-  const deleting = useRef(false)
+  const handoff = useRef(false)
+  function openEditor(open: () => void) {
+    // The editor owns focus even after the menu finishes its exit animation.
+    handoff.current = true
+    open()
+  }
   function remove() {
-    deleting.current = true
+    handoff.current = true
     const neighbor =
       row.current?.nextElementSibling ?? row.current?.previousElementSibling
     const target =
@@ -90,7 +97,12 @@ function ListRow({
           </span>
         )}
       </button>
-      <DropdownMenu modal={false}>
+      <DropdownMenu
+        modal={false}
+        onOpenChange={(open) => {
+          if (open) handoff.current = false
+        }}
+      >
         <DropdownMenuTrigger
           render={
             <Button
@@ -104,14 +116,20 @@ function ListRow({
           <EllipsisIcon />
         </DropdownMenuTrigger>
         <DropdownMenuContent
-          finalFocus={() => !deleting.current}
+          finalFocus={() => !handoff.current}
           align="end"
           className="w-auto min-w-40"
         >
-          <DropdownMenuItem onClick={onEdit}>
+          <DropdownMenuItem onClick={() => openEditor(onEdit)}>
             <PencilIcon />
             {t("options.sites.edit")}
           </DropdownMenuItem>
+          {onCopy && (
+            <DropdownMenuItem onClick={() => openEditor(onCopy)}>
+              <CopyIcon />
+              {t("options.sites.copy")}
+            </DropdownMenuItem>
+          )}
           {actions}
           <DropdownMenuSeparator />
           <DropdownMenuItem
@@ -259,12 +277,9 @@ export function RuleRows({
               deleteLabel={t("options.sites.rules.delete", { rule: rule.name })}
               onEdit={() => onEdit(rule)}
               onDelete={() => onDelete(rule)}
+              onCopy={() => onCopy(rule)}
               actions={
                 <>
-                  <DropdownMenuItem onClick={() => onCopy(rule)}>
-                    <CopyIcon />
-                    {t("options.sites.copy")}
-                  </DropdownMenuItem>
                   <DropdownMenuItem onClick={() => onChange(rule.id, "toggle")}>
                     {rule.paused ? <PlayIcon /> : <PauseIcon />}
                     {t(

@@ -208,6 +208,84 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
     await site?.close()
   })
 
+  it("keeps focus in site and rule editors through menu teardown and returns it on Escape", async () => {
+    await extension.clearStorage({
+      language: "en",
+      sites: [siteEntry("example.com", { askSave: false })],
+      rules: [SHORT_PASSWORDS_RULE],
+    })
+    const page = await extension.openExtensionPage("options.html#sites")
+    page.setDefaultTimeout(4000)
+    try {
+      // Chrome may report this only in extension errors. Also observe the actual
+      // focus transitions, including brief ones during opening and closing.
+      const hidden = await page.evaluateHandle(() => {
+        const faults: string[] = []
+        const check = () => {
+          const active = document.activeElement
+          if (active?.closest('[aria-hidden="true"]'))
+            faults.push(active.localName)
+        }
+        document.addEventListener("focusin", check)
+        new MutationObserver(check).observe(document.body, {
+          attributes: true,
+          attributeFilter: ["aria-hidden"],
+          subtree: true,
+        })
+        return faults
+      })
+      const button = (name: string) =>
+        page.getByRole("button", { name, exact: true })
+      const focused = (el: Locator) =>
+        el.evaluate((node) => node === document.activeElement)
+      async function checkEditor(opener: Locator) {
+        const dialog = page.getByRole("dialog")
+        await dialog.waitFor()
+        await page
+          .locator('[data-slot="dropdown-menu-content"]')
+          .waitFor({ state: "detached" })
+        await expect
+          .poll(() => focused(dialog.getByRole("textbox").first()))
+          .toBe(true)
+        await page.keyboard.press("Escape")
+        await page
+          .locator('[data-slot="dialog-content"]')
+          .waitFor({ state: "detached" })
+        await expect.poll(() => focused(opener)).toBe(true)
+        expect(await hidden.jsonValue()).toEqual([])
+      }
+      const add = button("Add site")
+      await add.click()
+      await checkEditor(add)
+      for (const [name, action] of [
+        ["example.com", "Edit"],
+        [SHORT_PASSWORDS_RULE.name, "Edit"],
+        [SHORT_PASSWORDS_RULE.name, "Duplicate"],
+      ] as const) {
+        if (name !== "example.com")
+          await page.getByRole("tab", { name: "Shared rules" }).click()
+        const more = button(`Actions for ${name}`)
+        const item = page.getByRole("menuitem", { name: action, exact: true })
+        await more.click()
+        await item.click()
+        await checkEditor(more)
+        await more.press("Enter")
+        await item.press("Enter")
+        await checkEditor(more)
+        // A subsequent menu dismissal with no editor still returns to the row.
+        await more.press("Enter")
+        await item.waitFor()
+        await page.keyboard.press("Escape")
+        await page
+          .locator('[data-slot="dropdown-menu-content"]')
+          .waitFor({ state: "detached" })
+        await expect.poll(() => focused(more)).toBe(true)
+      }
+    } finally {
+      await page.close()
+    }
+  })
+
   it("edits general settings without creating a wildcard or replacing explicit site and shared settings", async () => {
     await extension.clearStorage({
       language: "zh-CN",
