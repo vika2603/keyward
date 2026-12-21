@@ -4,6 +4,7 @@ import type {
   SavedForwarding,
 } from "@/lib/email-forwarding"
 import type { ErrorCode } from "@/lib/error-codes"
+import type { FieldChoice, FieldRule } from "@/lib/field-roles"
 import type { GeneratorKind } from "@/lib/generator"
 import type { Language } from "@/lib/i18n/language"
 import { sendRequest } from "@/lib/messaging"
@@ -51,6 +52,7 @@ import type {
 import type { MenuTrigger } from "@/lib/settings"
 import type { BatchConflictMode, BatchTransferResult } from "./batch-transfer"
 import type { MasterPasswordLogin } from "./master-password"
+import type { RecentFill } from "./recent-fills"
 import type { SaveTarget } from "./save-targets"
 import type {
   ExistingLoginChoice,
@@ -168,6 +170,7 @@ export type PopupLoginView = (
 export type FieldKind = "login" | "code"
 
 export interface PageInfo {
+  paused?: boolean
   url: string
   host: string
 }
@@ -200,6 +203,7 @@ export function historyEntryOf({
 }
 
 export interface ContentConfig {
+  fieldRoles?: FieldRule[]
   active: boolean
   /** Whether a vault can take an authenticator key, so QR codes under the pointer are read. */
   scanCodes: boolean
@@ -248,6 +252,15 @@ export type BackgroundApi = {
     /** A lock check asks only for vault status, without reading items or resetting idle timers. */
     payload: null | { statusOnly: true }
     result: { page: PageInfo | null; vaults: VaultView[] }
+  }
+  "popup.resume": { payload: { host: string }; result: null }
+  "popup.pin": {
+    payload: { host: string; vaultId: string; loginId: string; pinned: boolean }
+    result: null
+  }
+  "popup.recent": {
+    payload: { action: "list" | "enable" | "disable" | "clear" }
+    result: { enabled: boolean; entries: (RecentFill & { vault: VaultInfo })[] }
   }
   "popup.takeView": { payload: null; result: PopupView | PopupLoginView }
   /** The site waiting for a login through the browser's sign-in dialog; null once it stopped. */
@@ -938,6 +951,21 @@ export type ContentMessage =
   | { type: "newPasswordRules" }
   /** Identifier (`id`, `name`, label, etc.) of the right-clicked or focused editable control. */
   | { type: "elementIdentifier" }
+  | {
+      type: "setFieldRole"
+      role: FieldChoice
+      origin: string
+    }
+  | { type: "fieldRoleSaved"; origin: string; role: FieldChoice }
+  | { type: "inspectField"; origin: string }
+  | {
+      type: "fillField"
+      origin: string
+      token: string
+      kind: "username" | "password" | "code"
+      value: string
+    }
+  | { type: "cycleHint"; origin: string; index: number; total: number }
   | { type: "usePasskey" }
   | { type: "resolvePasskey"; credential: SerializedGetResult }
   | { type: "menu.resize"; height: number }

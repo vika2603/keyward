@@ -2,11 +2,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { updateSettings } from "@/lib/settings"
 import type { VaultView } from "./api"
-import { fillLogin, fillNewPassword, passwordForFrame } from "./autofill"
+import {
+  fillLogin,
+  fillNewPassword,
+  fillOneField,
+  passwordForFrame,
+} from "./autofill"
 import { copyText } from "./clipboard"
 import { LoginMenus } from "./login-menus"
 import { takeRequestedView } from "./popup-window"
 import { rememberUsername } from "./recent-usernames"
+import { isPaused } from "./site-pause"
 import {
   accountVault,
   fakeContextMenus,
@@ -18,6 +24,7 @@ vi.mock("./page", async () => (await import("./test-support")).pageModule)
 
 vi.mock("./autofill", () => ({
   fillLogin: vi.fn(),
+  fillOneField: vi.fn(),
   fillNewPassword: vi.fn(),
   passwordForFrame: vi.fn(() => Promise.resolve("generated-for-the-field")),
 }))
@@ -80,6 +87,39 @@ function setUp() {
 }
 
 describe("LoginMenus", () => {
+  it("routes a single-field command to the exact frame and replaces choices with resume on pause", async () => {
+    const { menus, vaults } = setUp()
+    await menus.show(vaults, tab)
+    contextMenus.click(
+      { menuItemId: id("fillField", "someone"), frameId: 3 },
+      tab,
+    )
+    await vi.waitFor(() =>
+      expect(fillOneField).toHaveBeenCalledWith(
+        expect.anything(),
+        TAB,
+        3,
+        accountVault.id,
+        someone.id,
+      ),
+    )
+    contextMenus.click({ menuItemId: "loginMenus.pause.tab", frameId: 0 }, tab)
+    await vi.waitFor(async () =>
+      expect(await isPaused(TAB, "example.com")).toBe(true),
+    )
+    contextMenus.created.length = 0
+    await menus.show(vaults, tab)
+    expect(loginMenu("someone")).toBeUndefined()
+    expect(loginMenu("Resume Keyward on This Site")).toBeDefined()
+    contextMenus.click(
+      { menuItemId: "loginMenus.pause.resume", frameId: 0 },
+      tab,
+    )
+    await vi.waitFor(async () =>
+      expect(await isPaused(TAB, "example.com")).toBe(false),
+    )
+  })
+
   it("lists each login once under its vault's heading, with only the actions it has", async () => {
     const { menus, vaults } = setUp()
     await menus.show(vaults, tab)
@@ -95,6 +135,7 @@ describe("LoginMenus", () => {
       "---",
       "Generate Password and Fill",
       "Generate Password and Copy",
+      "Set Field Type",
       "More",
     ])
     expect(contextMenus.created[0]?.enabled).toBe(false)
@@ -106,6 +147,7 @@ describe("LoginMenus", () => {
         )
     expect(actions("someone")).toEqual([
       "fill",
+      "fillField",
       "---",
       "copyUsername",
       "copyPassword",
@@ -113,14 +155,17 @@ describe("LoginMenus", () => {
       "---",
       "detail",
       "edit",
+      "pin",
     ])
     expect(actions("Shared account")).toEqual([
       "fill",
+      "fillField",
       "---",
       "copyPassword",
       "---",
       "detail",
       "edit",
+      "pin",
     ])
     expect(contextMenus.created.at(-1)?.id).toBe("loginMenus.copyIdentifier")
   })

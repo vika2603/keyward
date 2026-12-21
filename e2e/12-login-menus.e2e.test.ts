@@ -5,7 +5,9 @@ import { startTestSite } from "./test-site"
 
 interface MenuBrowser {
   chrome: {
+    tabs: { sendMessage(id: number, message: object): Promise<unknown> }
     storage: {
+      local: { set(value: Record<string, unknown>): Promise<void> }
       session: {
         get(key: string): Promise<Record<string, unknown>>
         set(value: Record<string, unknown>): Promise<void>
@@ -39,6 +41,13 @@ it("registers native menu children and resolves the requested login in the popup
     await extension.seedBitwarden({ server, settings: { contextMenu: true } })
     // Keep the website active while opening the extension in a background tab.
     const popup = await extension.context.newPage()
+    await popup.setViewportSize({ width: 380, height: 600 })
+    const capture = async (name: string) => {
+      if (process.env.KEYWARD_UI_SHOTS_DIR)
+        await popup.screenshot({
+          path: `${process.env.KEYWARD_UI_SHOTS_DIR}/${name}.png`,
+        })
+    }
     const page = await extension.context.newPage()
     await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
     await page.bringToFront()
@@ -61,10 +70,18 @@ it("registers native menu children and resolves the requested login in the popup
               | undefined
             const entry = listing?.entries[0]
             if (!listing || !entry) return null
-            const ids = ["detail", "edit", "fill", "copyPassword"].map(
-              (action) => `loginMenus.${action}.${listing.renderId}.0`,
-            )
+            const ids = [
+              "detail",
+              "edit",
+              "fill",
+              "fillField",
+              "pin",
+              "copyPassword",
+            ].map((action) => `loginMenus.${action}.${listing.renderId}.0`)
             ids.push(
+              "loginMenus.role.username",
+              "loginMenus.role.auto",
+              "loginMenus.pause.tab",
               "loginMenus.site",
               "loginMenus.generator",
               "loginMenus.add",
@@ -93,6 +110,131 @@ it("registers native menu children and resolves the requested login in the popup
       .getByText("Work portal", { exact: true })
       .waitFor({ timeout: 5000 })
     await popup.getByText("alice", { exact: true }).waitFor({ timeout: 5000 })
+
+    popup.setDefaultTimeout(5000)
+    const back = () =>
+      popup.getByRole("button", { name: "Back", exact: true }).click()
+    const recent = async () => {
+      await popup.getByRole("button", { name: "Keyward menu" }).click()
+      await popup.getByRole("menuitem", { name: "Recently used" }).click()
+    }
+    await back()
+    const login = popup.getByText("alice", { exact: true }).first()
+    await login.click({ button: "right" })
+    await popup
+      .getByRole("menuitem", { name: "Pin on this site", exact: true })
+      .click()
+    await popup.locator('[aria-label="Pinned on this site"]').waitFor()
+    await popup.locator('[role="menu"]').waitFor({ state: "detached" })
+    await popup.mouse.move(0, 0)
+    await capture("site-pin")
+    await login.click({ button: "right" })
+    await popup
+      .getByRole("menuitem", { name: "Unpin on this site", exact: true })
+      .click()
+    await popup
+      .locator('[aria-label="Pinned on this site"]')
+      .waitFor({ state: "detached" })
+    await recent()
+    const remember = popup.getByRole("switch", { name: /Remember the last 10/ })
+    expect(await remember.getAttribute("aria-checked")).toBe("false")
+    await remember.click()
+    await popup.getByText("No recent fills").waitFor()
+    await back()
+    await page.bringToFront()
+    await page.locator("#username").click()
+    await page
+      .frameLocator('iframe[src*="inline-menu.html"]')
+      .getByRole("menuitem")
+      .filter({ hasText: "alice" })
+      .first()
+      .click({ timeout: 5000 })
+    await expect
+      .poll(() => page.locator("#username").inputValue())
+      .toBe("alice")
+    await recent()
+    const row = popup.getByRole("button").filter({ hasText: "alice" }).first()
+    await row.waitFor()
+    await capture("recent-fills")
+    await row.click()
+    await popup.getByText("Login details").waitFor()
+    await back()
+    await popup.getByRole("button", { name: "Clear all" }).click()
+    await popup.getByText("No recent fills").waitFor()
+    await remember.click()
+    await expect.poll(() => remember.getAttribute("aria-checked")).toBe("false")
+    await back()
+    await page.bringToFront()
+    // Exercise a browser-trusted context event, then the same commands as a native selection.
+    await page.locator("#username").click({ button: "right" })
+    await page.keyboard.press("Escape")
+    const activeId = await extension.serviceWorker.evaluate(async () => {
+      const { storage } = (globalThis as unknown as MenuBrowser).chrome
+      const key = "loginMenus.listing"
+      return ((await storage.session.get(key))[key] as { tabId: number }).tabId
+    })
+    const send = (command: object) =>
+      extension.serviceWorker.evaluate(
+        ({ tabId, message, origin }) =>
+          (globalThis as unknown as MenuBrowser).chrome.tabs.sendMessage(
+            tabId,
+            { keywardContent: 1, origin, ...message },
+          ),
+        { tabId: activeId, message: command, origin: site.origin },
+      )
+    const target = (await send({ type: "inspectField" })) as {
+      kind: string
+      token: string
+    }
+    expect(target.kind).toBe("username")
+    const previous = await page.locator("#password").inputValue()
+    expect(
+      await send({
+        type: "fillField",
+        kind: "username",
+        token: target.token,
+        value: "different",
+      }),
+    ).toBe(true)
+    expect(await page.locator("#username").inputValue()).toBe("different")
+    expect(await page.locator("#password").inputValue()).toBe(previous)
+    await page.locator("#username").click({ button: "right" })
+    await page.keyboard.press("Escape")
+    const fieldKey = await send({ type: "setFieldRole", role: "unknown" })
+    expect(typeof fieldKey).toBe("string")
+    await extension.serviceWorker.evaluate(
+      ({ key, origin }) =>
+        (globalThis as unknown as MenuBrowser).chrome.storage.local.set({
+          fieldRoles: [{ key, origin, role: "unknown" }],
+        }),
+      { key: fieldKey, origin: site.origin },
+    )
+    await expect.poll(() => send({ type: "inspectField" })).toBe(false)
+    await extension.serviceWorker.evaluate(
+      ({ tabId, host }) =>
+        (globalThis as unknown as MenuBrowser).chrome.storage.session.set({
+          sitePauses: [{ tabId, host, until: null }],
+        }),
+      { tabId: activeId, host: new URL(site.origin).hostname },
+    )
+    const resume = popup.getByRole("button", { name: "Resume" })
+    await resume.waitFor()
+    await capture("site-pause")
+    await resume.click()
+    await resume.waitFor({ state: "detached" })
+    const settings = await extension.openExtensionPage("options.html#sites")
+    await settings
+      .getByRole("button", { name: "Detect Automatically" })
+      .click({ timeout: 5000 })
+    await settings
+      .getByText("Field corrections")
+      .waitFor({ state: "detached", timeout: 5000 })
+    await page.bringToFront()
+    await page.locator("#username").click({ button: "right" })
+    await page.keyboard.press("Escape")
+    await expect
+      .poll(() => send({ type: "inspectField" }))
+      .toMatchObject({ kind: "username" })
   } finally {
     await extension.close()
     await server.close()

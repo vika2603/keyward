@@ -1,0 +1,136 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { fakeBrowser } from "wxt/testing/fake-browser"
+import { rolesFor, setFieldRole } from "@/lib/saved-fields"
+import { forgetRecentVault, recentFills, recordFill } from "./recent-fills"
+import { siteToolClick } from "./site-menu"
+import { isPaused, pauseSite } from "./site-pause"
+import { setPinned, withSitePins } from "./site-pins"
+import {
+  accountVault,
+  appleVault,
+  pageModule,
+  resetBackground,
+  setFrame,
+} from "./test-support"
+
+vi.mock("./page", async () => (await import("./test-support")).pageModule)
+beforeEach(() => resetBackground())
+afterEach(() => {
+  vi.useRealTimers()
+})
+
+it("keeps corrections specific to an origin and removes a reset choice", async () => {
+  const origin = "https://a.example.com"
+  const key = '["text","uid","","",""]'
+  await Promise.all([
+    setFieldRole(origin, key, "unknown"),
+    setFieldRole(origin, key, "username"),
+  ])
+  expect(await rolesFor(origin)).toEqual([{ key, role: "username" }])
+  expect(await rolesFor("http://a.example.com")).toEqual([])
+  expect(await rolesFor("https://b.example.com")).toEqual([])
+  await setFieldRole(origin, key, "auto")
+  expect(await rolesFor(origin)).toEqual([])
+})
+it("saves a correction for the clicked frame only and confirms it after the write", async () => {
+  const origin = "https://accounts.example.com"
+  setFrame(1, 3, `${origin}/login`)
+  const key = '["text","uid","","",""]'
+  pageModule.sendToDocument.mockResolvedValueOnce(key)
+  await siteToolClick(
+    "loginMenus.role.username",
+    1,
+    3,
+    new URL("https://example.org"),
+  )
+  expect(await rolesFor(origin)).toEqual([{ key, role: "username" }])
+  expect(await rolesFor("https://example.org")).toEqual([])
+  expect(pageModule.sendToDocument).toHaveBeenLastCalledWith(
+    1,
+    `1:3 ${origin}/login`,
+    { type: "fieldRoleSaved", role: "username", origin },
+  )
+})
+it("isolates pins by hostname and vault and keeps identifiers off disk", async () => {
+  const host = "a.example.com"
+  const logins = ["first", "private@example.com"].map((id) => ({
+    id,
+    username: id,
+    title: "Test",
+  }))
+  const views = [appleVault, accountVault].map((v) => ({ ...v, logins }))
+  const pin = (on: boolean) =>
+    setPinned(host, appleVault.id, "private@example.com", on)
+  await pin(true)
+  const result = await withSitePins(views, host)
+  expect(result[0]?.logins[0]).toMatchObject({
+    id: "private@example.com",
+    pinned: true,
+  })
+  expect(result[1]?.logins[0]?.id).toBe("first")
+  expect((await withSitePins(views, "b.example.com"))[0]?.logins[0]?.id).toBe(
+    "first",
+  )
+  expect(JSON.stringify(await fakeBrowser.storage.local.get())).not.toContain(
+    "private@example.com",
+  )
+  await pin(false)
+  expect((await withSitePins(views, host))[0]?.logins[0]?.id).toBe("first")
+})
+it("pauses only the selected tab and its embedded frames, or a host until expiry", async () => {
+  vi.useFakeTimers()
+  const host = "a.example.com"
+  setFrame(1, 0, "https://a.example.com")
+  await pauseSite(1, host, "tab")
+  expect(await isPaused(1, "other.example", 7)).toBe(true)
+  expect(await isPaused(1, "b.example.com")).toBe(false)
+  expect(await isPaused(2, host)).toBe(false)
+  await pauseSite(1, host, "resume")
+  expect(await isPaused(1, host)).toBe(false)
+  for (const [choice, minutes] of [
+    ["quarter", 15],
+    ["hour", 60],
+  ] as const) {
+    await pauseSite(1, host, choice)
+    vi.advanceTimersByTime(minutes * 60000 - 1)
+    expect(await isPaused(2, host)).toBe(true)
+    vi.advanceTimersByTime(1)
+    expect(await isPaused(2, host)).toBe(false)
+  }
+})
+it("keeps at most ten distinct recent fills with opt-in, clearing on disable and lock", async () => {
+  const fill = (id: number) =>
+    recordFill({
+      loginId: String(id),
+      vaultId: id % 2 ? "a" : "b",
+      host: "example.com",
+      username: "user",
+    })
+  await fill(0)
+  expect(await recentFills("list")).toEqual({ enabled: false, entries: [] })
+  await recentFills("enable")
+  await Promise.all(Array.from({ length: 12 }, (_, i) => fill(i)))
+  await fill(5)
+  const { entries } = await recentFills("list")
+  expect(entries.map((item) => item.loginId)).toEqual([
+    "5",
+    "11",
+    "10",
+    "9",
+    "8",
+    "7",
+    "6",
+    "4",
+    "3",
+    "2",
+  ])
+  await forgetRecentVault("a")
+  expect(
+    (await recentFills("list")).entries.every((item) => item.vaultId === "b"),
+  ).toBe(true)
+  await recentFills("clear")
+  expect(await recentFills("list")).toEqual({ enabled: true, entries: [] })
+  await fill(7)
+  await recentFills("disable")
+  expect((await recentFills("enable")).entries).toEqual([])
+})

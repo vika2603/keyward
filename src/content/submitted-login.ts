@@ -7,6 +7,7 @@ import {
   isPasswordField,
   looksLikeUsername,
 } from "./field-hints"
+import { userRole } from "./field-roles"
 import { buttonGroupOf } from "./form-kind"
 
 /** Words of a hidden field's names that hold the account a password step is for. */
@@ -124,7 +125,10 @@ export function credentialsAround(element: Element): SubmittedLogin | null {
   const index = new FieldIndex()
   const scope = element instanceof HTMLFormElement ? element : scopeOf(element)
   const inputs = deepInputs(scope).filter(
-    (input) => !input.disabled && !isDecoyField(input),
+    (input) =>
+      !input.disabled &&
+      !isDecoyField(input) &&
+      !["unknown", "code"].includes(userRole(input) ?? ""),
   )
   const filled = inputs.filter((input) => isPasswordField(input) && input.value)
   const freshFields = filled.filter((input) => index.isNewPassword(input))
@@ -144,7 +148,9 @@ export function credentialsAround(element: Element): SubmittedLogin | null {
   if (inputs.some(isPasswordField)) return null
   const username = inputs.find(
     (input) =>
-      isFillable(input) && looksLikeUsername(input) && input.value.trim(),
+      isFillable(input) &&
+      (userRole(input) === "username" || looksLikeUsername(input)) &&
+      input.value.trim(),
   )
   return username
     ? { username: username.value.trim(), password: "", newPassword: false }

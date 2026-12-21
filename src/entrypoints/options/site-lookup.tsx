@@ -28,6 +28,7 @@ import {
   tiedPatterns,
 } from "@/lib/site-rules"
 import { cn } from "@/lib/utils"
+import { SavedFields } from "./saved-fields"
 import {
   effectiveValueName,
   itemName,
@@ -311,6 +312,7 @@ export function SiteLookup({
           onToggleGeneral={() => setShowGeneral((shown) => !shown)}
         />
       )}
+      <SavedFields query={lookup ?? typed.toLowerCase()} />
     </div>
   )
 }

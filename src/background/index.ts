@@ -1,6 +1,6 @@
 import { controlBrowserSaving } from "@/lib/browser-saving"
 import { senderKind, serveRequests } from "@/lib/messaging"
-import { announceVaultLock } from "@/lib/popup-session"
+import { announceVaultLock, onVaultLock } from "@/lib/popup-session"
 import { AppleProvider } from "@/lib/providers/apple/apple-provider"
 import { APPLE_VAULT_ID } from "@/lib/providers/apple/vault-id"
 import { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
@@ -31,9 +31,12 @@ import type { PopupPromptLifecycle } from "./popup-prompt"
 import { watchPopupSession } from "./popup-session"
 import { openPopup } from "./popup-window"
 import { Providers } from "./providers"
+import { forgetRecentVault } from "./recent-fills"
 import { forgetGenerated } from "./recent-generated"
 import { forgetUsername } from "./recent-usernames"
 import { onSubmitted } from "./save-prompt"
+import { watchPauses } from "./site-pause"
+import { pins } from "./site-pins"
 import { protectLocalStorage } from "./storage-access"
 import { SubmissionGate } from "./submission-gate"
 import { watchToolbar } from "./toolbar"
@@ -78,6 +81,7 @@ async function runCommand(
 export function startBackground(): void {
   protectLocalStorage()
   watchPopupSession()
+  onVaultLock((id) => void forgetRecentVault(id))
   const apple = new AppleProvider()
   const bitwarden = new BitwardenProvider(loadVaultCrypto)
   const providers = new Providers([apple, bitwarden])
@@ -142,6 +146,8 @@ export function startBackground(): void {
   const refreshToolbar = watchToolbar(providers, (vaults, tab) =>
     loginMenus.show(vaults, tab),
   )
+  watchPauses(refreshToolbar)
+  pins.watch(() => refreshToolbar())
   watchCodeSetup((view) => void openPopup(view).catch(() => {}))
 
   let announcing: ReturnType<typeof setTimeout> | undefined

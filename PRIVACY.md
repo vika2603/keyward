@@ -20,6 +20,9 @@ To find sign-in and sign-up forms and to offer the matching logins, Keyward read
 Keyward keeps the following in the browser's extension storage on your device:
 
 - Your settings, including any per-site rules you add.
+- Field corrections you choose, stored with the page origin, input type and the IDs and names of the input and form. The field value is excluded. Reset corrections in Site rules. A pin stores a local fingerprint of the site hostname, vault ID and item ID. Unpin the login to remove it.
+- Temporary pauses, stored for the browser session with the hostname and either an expiry time or a tab ID.
+- If you enable Recently used, Keyward remembers that choice on this device. The last ten distinct accounts filled are kept in session storage with the hostname, username, vault ID and item ID. This list excludes passwords and verification codes. Locking a vault removes its entries. Clearing the list, turning the feature off or ending the browser session removes all entries.
 - For each Bitwarden account: the email address, the server address, the name you gave it, the encrypted vault sync payload (for offline unlock), and the account key and sign-in token in encrypted form, which can be used only with your master password or a passkey set up to unlock that account. Also a random device identifier that Bitwarden servers require.
 - Your generator options.
 - The generator history: the 200 passwords, passphrases and usernames generated most recently, each with the site it was generated on and the time. It is stored unencrypted, so that a password generated but not yet saved to a vault outlasts a browser restart, and kept until you clear it in the generator or remove the extension.

@@ -7,10 +7,12 @@ import {
   fillFirst,
   fillLogin,
   fillNewPassword,
+  fillOneField,
   hasCodes,
 } from "./autofill"
 import { isFilledPassword } from "./filled-logins"
 import { listHistory } from "./history"
+import { recentFills } from "./recent-fills"
 import {
   markRecent,
   recallSignIn,
@@ -18,6 +20,7 @@ import {
   rememberUsername,
 } from "./recent-usernames"
 import { onSubmitted } from "./save-prompt"
+import { pauseSite } from "./site-pause"
 import {
   accountVault,
   appleVault,
@@ -41,6 +44,95 @@ const credential = { username: "someone", password: "stored-password" }
 beforeEach(() => {
   resetBackground()
   setFrame(TAB, 0, "https://accounts.example.com/login")
+})
+
+describe("fillOneField", () => {
+  it("requests only the code and leaves the account history alone", async () => {
+    const code = { code: "123456", period: 30, expiresAt: 60000 }
+    const { providers, calls } = fakeProviders([{ info: accountVault, code }])
+    await recentFills("enable")
+    pageModule.sendToDocument
+      .mockResolvedValueOnce({ kind: "code", token: "otp" })
+      .mockResolvedValueOnce(true)
+    await fillOneField(providers, TAB, 0, accountVault.id, "id")
+    expect(calls.credential).not.toHaveBeenCalled()
+    expect(pageModule.sendToDocument).toHaveBeenLastCalledWith(
+      ...TOP_DOCUMENT,
+      {
+        type: "fillField",
+        kind: "code",
+        token: "otp",
+        origin: "https://accounts.example.com",
+        value: code.code,
+      },
+    )
+    expect((await recentFills("list")).entries).toEqual([])
+  })
+  it("stops if the site was paused while the vault was confirming", async () => {
+    const { providers, calls } = fakeProviders([
+      { info: accountVault, credential },
+    ])
+    pageModule.sendToDocument.mockResolvedValueOnce({
+      kind: "password",
+      token: "target",
+    })
+    calls.credential.mockImplementationOnce(() =>
+      pauseSite(TAB, "accounts.example.com", "tab"),
+    )
+    await fillOneField(providers, TAB, 0, accountVault.id, "id")
+    expect(pageModule.sendToDocument).toHaveBeenCalledTimes(1)
+    expect((await contentConfig(providers, TAB, 0)).active).toBe(false)
+    await pauseSite(TAB, "accounts.example.com", "resume")
+    expect((await contentConfig(providers, TAB, 0)).active).toBe(true)
+  })
+
+  it("sends just the chosen username and never reads a password", async () => {
+    const { providers, calls } = fakeProviders([
+      {
+        info: accountVault,
+        credential,
+        logins: [{ id: "id", title: "Example", username: "someone" }],
+      },
+    ])
+    pageModule.sendToDocument
+      .mockResolvedValueOnce({ kind: "username", token: "target" })
+      .mockResolvedValueOnce(true)
+    await fillOneField(providers, TAB, 0, accountVault.id, "id")
+    expect(calls.credential).not.toHaveBeenCalled()
+    expect(pageModule.sendToDocument).toHaveBeenLastCalledWith(
+      ...TOP_DOCUMENT,
+      {
+        type: "fillField",
+        origin: "https://accounts.example.com",
+        kind: "username",
+        token: "target",
+        value: "someone",
+      },
+    )
+  })
+  it("does not read a secret when the target is gone", async () => {
+    const { providers, calls } = fakeProviders([
+      { info: accountVault, credential },
+    ])
+    pageModule.sendToDocument.mockResolvedValueOnce(false)
+    await fillOneField(providers, TAB, 0, accountVault.id, "id")
+    expect(calls.credential).not.toHaveBeenCalled()
+    expect(pageModule.sendToDocument).toHaveBeenCalledTimes(1)
+  })
+  it("checks HTTPS restrictions before sending the password", async () => {
+    setFrame(TAB, 0, "http://accounts.example.com/login")
+    const { providers } = fakeProviders([
+      { info: accountVault, credential: { ...credential, hasHttpsUri: true } },
+    ])
+    pageModule.sendToDocument.mockResolvedValueOnce({
+      kind: "password",
+      token: "target",
+    })
+    await expect(
+      fillOneField(providers, TAB, 0, accountVault.id, "id"),
+    ).rejects.toMatchObject({ code: "insecureHttp" })
+    expect(pageModule.sendToDocument).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe("fillLogin", () => {
@@ -407,6 +499,34 @@ describe("fillFirst", () => {
         ? { hasField: true, focused: true }
         : undefined,
     )
+  })
+
+  it("keeps multiple choices on the page and announces just the position", async () => {
+    await updateSettings({ sites: [siteEntry({ autoSubmit: true })] })
+    const { providers } = fakeProviders([
+      {
+        info: accountVault,
+        credential,
+        logins: [login, { ...login, id: "other" }],
+      },
+    ])
+    for (const index of [1, 2, 1]) {
+      await fillFirst(providers)
+      expect(pageModule.sendToDocument).toHaveBeenLastCalledWith(
+        ...TOP_DOCUMENT,
+        {
+          type: "cycleHint",
+          origin: "https://accounts.example.com",
+          index,
+          total: 2,
+        },
+      )
+    }
+    const fills = pageModule.sendToDocument.mock.calls
+      .map((call) => call[2])
+      .filter((msg) => (msg as { type: string }).type === "fill")
+    expect(fills).toHaveLength(3)
+    for (const fill of fills) expect(fill).toMatchObject({ autoSubmit: false })
   })
 
   it("fills the first login a ready vault lists for the page", async () => {

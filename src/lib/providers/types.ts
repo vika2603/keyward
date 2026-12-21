@@ -108,6 +108,8 @@ export interface LoginSummary {
   hasCode?: boolean
   /** The login this tab signed in with on the site moments ago, listed first for its code. */
   recent?: boolean
+  pinnedFor?: string
+  pinned?: boolean
   grouping?: ItemGrouping
   /** Left out by providers without favorites. */
   favorite?: boolean

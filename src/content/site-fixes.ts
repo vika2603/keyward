@@ -4,15 +4,12 @@
  * detection falls back to heuristics.
  */
 
+import type { FieldRole } from "@/lib/field-roles"
 import rawSiteFixes from "@/lib/site-data/site-fixes.json"
 import { composedClosest } from "./deep-dom"
+import { userRole } from "./field-roles"
 
-export type ForcedFieldKind =
-  | "username"
-  | "currentPassword"
-  | "newPassword"
-  | "code"
-  | "unknown"
+export type ForcedFieldKind = FieldRole
 
 export type ForcedFormKind = "login" | "signup"
 
@@ -131,6 +128,8 @@ export function forcedFieldKind(
   input: HTMLInputElement,
   fixes: ActiveSiteFixes,
 ): ForcedFieldKind | null {
+  const role = userRole(input)
+  if (role) return role
   for (const [selector, kind] of fixes.inputTypeSettings) {
     if (safeMatches(input, selector)) return kind
   }

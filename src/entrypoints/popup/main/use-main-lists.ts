@@ -97,6 +97,11 @@ export function useMainLists({
   useEffect(() => {
     let active = true
     const refresh = (changes: Record<string, unknown>, area: string) => {
+      if (
+        (area === "local" && "sitePins" in changes) ||
+        (area === "session" && "sitePauses" in changes)
+      )
+        return reloadState()
       if (area !== "local" || !(VAULTS_CHANGED_KEY in changes)) return
       void callBackground("popup.state", { statusOnly: true }).then(
         ({ vaults }) => {
@@ -112,7 +117,7 @@ export function useMainLists({
       active = false
       browser.storage.onChanged.removeListener(refresh)
     }
-  }, [load])
+  }, [load, reloadState])
 
   const lists = useMemo(
     () =>

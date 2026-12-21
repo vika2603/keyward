@@ -3,6 +3,7 @@ import {
   CheckIcon,
   CopyIcon,
   KeyRoundIcon,
+  PinIcon,
   TimerIcon,
   Trash2Icon,
   UserIcon,
@@ -471,6 +472,12 @@ export function LoginRow({
           detail={confirming ? t("popup.main.confirmTouchId") : secondLine}
           compact={compact}
         />
+        {login.pinned && (
+          <PinIcon
+            className="size-3.5 shrink-0 text-muted-foreground"
+            aria-label={t("popup.main.pinned")}
+          />
+        )}
       </OpenItemButton>
       <RowActions quickCopy>
         {login.hasCode && (

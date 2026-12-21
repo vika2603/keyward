@@ -4,6 +4,7 @@ import { resolveLanguage } from "@/lib/i18n/language"
 import { passwordProfileFor } from "@/lib/password-profile"
 import { fieldRulesFrom } from "@/lib/password-rules"
 import { type Credential, VaultError } from "@/lib/providers/types"
+import { rolesFor } from "@/lib/saved-fields"
 import { serialQueue } from "@/lib/serial-queue"
 import { getSettings, type Settings, siteSettingsFor } from "@/lib/settings"
 import { siteDomainOf } from "@/lib/site"
@@ -19,8 +20,10 @@ import {
   sendToFrame,
 } from "./page"
 import { type Providers, vaultsAllowed } from "./providers"
+import { recordFill } from "./recent-fills"
 import { rememberGenerated } from "./recent-generated"
 import { markRecent, recallSignIn, rememberUsername } from "./recent-usernames"
+import { isPaused } from "./site-pause"
 
 /**
  * Whether a frame may show the field icon and receive logins, given its URL and the settings. A
@@ -35,7 +38,11 @@ async function frameAllowed(
   page: URL,
   settings: Settings,
 ): Promise<boolean> {
-  if (!siteSettingsFor(settings, page.hostname).enabled) return false
+  if (
+    !siteSettingsFor(settings, page.hostname).enabled ||
+    (await isPaused(tabId, page.hostname, frameId))
+  )
+    return false
   if (frameId === 0) return true
   const top = await frameUrl(tabId, 0)
   if (top === null) return settings.crossSiteFrames
@@ -93,7 +100,11 @@ export async function contentConfig(
   const page = await allowedPage(tabId, frameId, settings)
   if (!page) return off
   const site = siteSettingsFor(settings, page.hostname)
-  const vaults = vaultsAllowed(await providers.vaults(), site.vaults)
+  const [available, fieldRoles] = await Promise.all([
+    providers.vaults(),
+    rolesFor(page.origin),
+  ])
+  const vaults = vaultsAllowed(available, site.vaults)
   if (!vaults.length) return off
   const scanCodes = vaults.some(
     (vault) =>
@@ -108,6 +119,7 @@ export async function contentConfig(
     vaults.some((vault) => providers.providerOf(vault.id).traits.keepsPasskeys)
   return {
     ...off,
+    ...(fieldRoles.length ? { fieldRoles } : {}),
     active: true,
     menuTrigger,
     scanCodes,
@@ -188,8 +200,8 @@ export async function fillLogin(
   frameId: number,
   vaultId: string,
   loginId: string,
-  options?: { allowInsecureHttp?: boolean },
-): Promise<void> {
+  options?: { allowInsecureHttp?: boolean; cycling?: boolean },
+): Promise<boolean> {
   const { target, settings } = await fillableDocument(
     providers,
     tabId,
@@ -226,24 +238,102 @@ export async function fillLogin(
     }
   }
   credential ??= await provider.credential(vaultId, loginId, page)
+  checkTransport(page, credential, options?.allowInsecureHttp)
+  const sent = await send(
+    credential,
+    !options?.cycling && siteSettingsFor(settings, page.hostname).autoSubmit,
+  )
+  if (sent === false) return false
+  if (credential.username || credential.password)
+    await rememberLogin(tabId, page, vaultId, loginId, credential)
+  return true
+}
+
+/** Both fill paths keep the same account for the next step and for optional history. */
+async function rememberLogin(
+  tabId: number,
+  page: URL,
+  vaultId: string,
+  loginId: string,
+  { username, password }: Credential,
+) {
+  const site = siteDomainOf(page.hostname)
+  await Promise.all([
+    password && rememberFill(tabId, site, vaultId, loginId, password),
+    rememberUsername(tabId, site, username, { vaultId, loginId }),
+    recordFill({ host: page.hostname, vaultId, loginId, username }).catch(
+      () => {},
+    ),
+  ])
+}
+
+function checkTransport(
+  page: URL,
+  credential: Credential,
+  allowInsecureHttp = false,
+) {
   if (
     page.protocol === "http:" &&
     credential.hasHttpsUri &&
     credential.password &&
-    !options?.allowInsecureHttp
+    !allowInsecureHttp
   ) {
     throw new VaultError(
       "This login is saved for HTTPS, but the page uses HTTP",
       "insecureHttp",
     )
   }
-  await send(credential, siteSettingsFor(settings, page.hostname).autoSubmit)
-  // A login submitted next is checked against this password, which Passwords cannot do itself.
-  if (credential.password)
-    await rememberFill(tabId, site, vaultId, loginId, credential.password)
-  // A password-only entry also replaces the previous account on this site.
-  if (credential.username || credential.password)
-    await rememberSignIn(credential.username)
+}
+
+/** A native single-field action never fills siblings or submits a form. */
+export async function fillOneField(
+  providers: Providers,
+  tabId: number,
+  frameId: number,
+  vaultId: string,
+  loginId: string,
+) {
+  const { target } = await fillableDocument(providers, tabId, frameId, vaultId)
+  const { page } = target
+  const origin = page.origin
+  const field = await sendToChecked<
+    { kind: "username" | "password" | "code"; token: string } | false
+  >(tabId, frameId, target, { type: "inspectField", origin })
+  if (!field) return
+  const { kind, token } = field
+  const provider = providers.providerOf(vaultId)
+  let value: string
+  let username = ""
+  if (kind === "code") {
+    value = (
+      await provider.oneTimeCode(vaultId, loginId, page, { tabId, frameId })
+    ).code
+  } else if (kind === "username") {
+    const match = (
+      await provider.logins(vaultId, page, { passive: true })
+    ).find((login) => login.id === loginId)
+    if (!match) return
+    username = match.username
+    value = username
+  } else if (kind === "password") {
+    const credential = await provider.credential(vaultId, loginId, page)
+    checkTransport(page, credential)
+    username = credential.username
+    value = credential.password
+  } else return
+  if (!value || (await isPaused(tabId, page.hostname, frameId))) return
+  const filled = await sendToChecked<boolean>(tabId, frameId, target, {
+    type: "fillField",
+    origin,
+    token,
+    kind,
+    value,
+  })
+  if (!filled || kind === "code") return
+  await rememberLogin(tabId, page, vaultId, loginId, {
+    username,
+    password: kind === "password" ? value : "",
+  })
 }
 
 /** Sends a login's current one-time code to one frame, with the same checks as `fillLogin`. */
@@ -394,7 +484,7 @@ async function advanceCycle(
   if (next === undefined) return null
   await fillCycleItem.setValue({ tabId, page: pageKey, order, index, at: now })
   const turn = ++latestTurn
-  return { next, undo: () => restoreCycle(turn, stored) }
+  return { next, index, undo: () => restoreCycle(turn, stored) }
 }
 
 /** The frame the fill shortcut fills: the one with a focused login field, else the top frame, else any with one. */
@@ -459,7 +549,28 @@ export async function fillFirst(
   if (!reservation) return "noLogin"
   const [vaultId, loginId] = JSON.parse(reservation.next) as [string, string]
   try {
-    await fillLogin(providers, tabId, target.frameId, vaultId, loginId)
+    const cycling = available.length > 1
+    const filled = await fillLogin(
+      providers,
+      tabId,
+      target.frameId,
+      vaultId,
+      loginId,
+      {
+        cycling,
+      },
+    )
+    if (!filled) {
+      await reservation.undo()
+      return "noField"
+    }
+    if (cycling)
+      await sendToDocument(tabId, documentId, {
+        type: "cycleHint",
+        origin: page.origin,
+        index: reservation.index + 1,
+        total: available.length,
+      }).catch(() => {})
   } catch (error) {
     await reservation.undo()
     throw error

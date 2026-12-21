@@ -7,6 +7,7 @@ export function protectLocalStorage(): void {
   browser.storage.local.onChanged.addListener((changes) => {
     if (
       changes.settings ||
+      changes.fieldRoles ||
       changes[ACCOUNTS_KEY] ||
       changes[VAULTS_CHANGED_KEY]
     )
@@ -15,7 +16,7 @@ export function protectLocalStorage(): void {
 }
 
 /** Notify all frames, including login forms embedded across origins. No stored values travel with the notice. */
-async function refreshFrames(): Promise<void> {
+export async function refreshFrames(): Promise<void> {
   const tabs = await browser.tabs.query({
     url: ["http://*/*", "https://*/*"],
     discarded: false,

@@ -24,6 +24,8 @@ const OBSERVE_OPTIONS: MutationObserverInit = {
   attributes: true,
   attributeFilter: [
     "type",
+    "name",
+    "id",
     "style",
     "class",
     "hidden",

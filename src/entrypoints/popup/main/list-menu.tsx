@@ -13,6 +13,8 @@ import {
   LayersIcon,
   ListFilterIcon,
   PencilIcon,
+  PinIcon,
+  PinOffIcon,
   StarIcon,
   StarOffIcon,
   TimerIcon,
@@ -296,6 +298,7 @@ function EntryActions({
   const { run } = useAction()
   const { vault } = row
   const { vaultId, itemId, grouping } = entryOf(row)
+  const pinHost = row.type === "login" && row.login.pinnedFor
   const { favorite } = row.type === "login" ? row.login : row.note
   const openPasswords = useContext(OpenPasswordsContext)
   const apple = vault.kind === "apple" && row.type === "login"
@@ -387,6 +390,23 @@ function EntryActions({
         >
           <PencilIcon />
           {t("popup.detail.edit")}
+        </DropdownMenuItem>
+      )}
+      {pinHost && row.type === "login" && (
+        <DropdownMenuItem
+          onClick={() =>
+            void run(() =>
+              callBackground("popup.pin", {
+                vaultId,
+                loginId: itemId,
+                host: pinHost,
+                pinned: !row.login.pinned,
+              }),
+            )
+          }
+        >
+          {row.login.pinned ? <PinOffIcon /> : <PinIcon />}
+          {t(row.login.pinned ? "popup.main.unpin" : "popup.main.pin")}
         </DropdownMenuItem>
       )}
       {!apple && (

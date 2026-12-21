@@ -75,7 +75,7 @@ export class FillHandlers {
     return this.fillingNow
   }
 
-  private canFillField(field: HTMLInputElement): boolean {
+  canFillField(field: HTMLInputElement): boolean {
     return !isOccluded(field, this.isOwnNode)
   }
 
@@ -101,18 +101,18 @@ export class FillHandlers {
     return anchor !== null && fillTargets(anchor).password !== null
   }
 
-  fill(message: Message<"fill">): void {
+  fill(message: Message<"fill">): boolean {
     // The background checked the login against this origin; the frame may have navigated since.
-    if (isSandboxedFrame() || location.origin !== message.origin) return
+    if (isSandboxedFrame() || location.origin !== message.origin) return false
     const anchor = this.loginAnchor()
     this.menu.close()
-    if (!anchor) return
+    if (!anchor) return false
     const { username, password } = fillTargets(anchor)
     const safeUsername =
       username && this.canFillField(username) ? username : null
     const safePassword =
       password && this.canFillField(password) ? password : null
-    if (!safeUsername && !safePassword) return
+    if (!safeUsername && !safePassword) return false
     const filledFields = [safeUsername, safePassword].filter(
       (field) => field !== null,
     )
@@ -143,6 +143,10 @@ export class FillHandlers {
       !leavesFieldEmpty(submitField)
     )
       submitFor(submitField)
+    return !!(
+      (safeUsername && message.username) ||
+      (safePassword && message.password)
+    )
   }
 
   fillCode(message: Message<"fillCode">): void {
@@ -199,6 +203,13 @@ export class FillHandlers {
     return isPasswordField(anchor) && !isNewPassword(anchor)
       ? [anchor]
       : newPasswordTargets(anchor, this.fields.newPassword)
+  }
+
+  fillField(input: HTMLInputElement, message: Message<"fillField">) {
+    this.whileFilling(() => {
+      if (message.kind === "code") fillCodeField(input, message.value)
+      else setFieldValue(input, message.value)
+    })
   }
 
   private whileFilling(fill: () => void): void {

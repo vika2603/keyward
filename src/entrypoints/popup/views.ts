@@ -35,6 +35,7 @@ export type CheckupPosition = {
 type LoginRoute = {
   vault: VaultInfo
   login: LoginSummary
+  fromRecent?: boolean
   fromCheckup?: CheckupPosition
 }
 
@@ -47,6 +48,7 @@ export type View =
       startWithNote?: boolean
     }
   | { name: "history" }
+  | { name: "recent" }
   | { name: "security"; position?: CheckupPosition }
   | (LoginRoute & {
       name: "detail" | "passwordHistory"

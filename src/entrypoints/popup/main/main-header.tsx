@@ -4,6 +4,7 @@ import {
   EllipsisIcon,
   ExternalLinkIcon,
   GlobeIcon,
+  HistoryIcon,
   LockIcon,
   RefreshCwIcon,
   SettingsIcon,
@@ -28,12 +29,13 @@ import { OpenPasswordsContext } from "./list-menu"
 import { LockVaultButton } from "./lock-vault"
 
 type ListActions = {
+  onRecent: () => void
   host?: string
   vaults: readonly VaultView[]
   onLocked: () => void
 }
 
-function MainMenu({ host, vaults, onLocked }: ListActions) {
+function MainMenu({ host, vaults, onLocked, onRecent }: ListActions) {
   const popOut = usePopOut()
   const openPasswords = useContext(OpenPasswordsContext)
   const ready = vaults.filter((vault) => vault.status === "ready")
@@ -58,6 +60,10 @@ function MainMenu({ host, vaults, onLocked }: ListActions) {
         align="end"
         className="w-auto min-w-44 max-w-[min(20rem,var(--available-width))]"
       >
+        <DropdownMenuItem onClick={onRecent}>
+          <HistoryIcon />
+          {t("popup.recent.title")}
+        </DropdownMenuItem>
         <DropdownMenuItem
           onClick={() => {
             void browser.runtime.openOptionsPage()

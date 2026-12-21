@@ -47,6 +47,7 @@ import {
   popOut,
   takePoppedView,
 } from "./pop-out"
+import { RecentView } from "./recent-view"
 import { SecurityView } from "./security-view"
 import { TransferNoteView, TransferView } from "./transfer-view"
 import {
@@ -83,11 +84,13 @@ function parentViewOf(view: View): View | null {
     case "passkey":
       return null
     case "detail":
+      if (view.fromRecent) return { name: "recent" }
       return view.fromCheckup
         ? { name: "security", position: view.fromCheckup }
         : { name: "main" }
     case "add":
     case "note":
+    case "recent":
     case "generator":
     case "codeSetup":
     case "security":
@@ -294,6 +297,8 @@ function CurrentView({
           }
         />
       )
+    case "recent":
+      return <RecentView onBack={back} onNavigate={onNavigate} />
     case "history":
       return <HistoryView onBack={back} />
     case "security":

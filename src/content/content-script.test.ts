@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import type { ContentScriptContext } from "wxt/utils/content-script-context"
 import { CONTENT_MESSAGE, type ContentMessage } from "@/background/api"
+import { fieldKey } from "./field-roles"
+import { credentialsAround } from "./submitted-login"
 import {
   countDocumentWalks,
   startContentScript,
@@ -1585,6 +1587,131 @@ describe("closing the menu when its field loses the focus", () => {
     )
     expect(menuIsOpen()).toBe(false)
     expect(modalEscape).not.toHaveBeenCalled()
+  })
+})
+describe("native field actions", () => {
+  it("uses the chosen username for both filling and saving, and excludes ignored passwords", async () => {
+    document.body.innerHTML =
+      '<form><input id="uid"><input type="email" name="email"><input type="password" name="password"></form>'
+    const user = input("#uid")
+    const password = input("[name=password]")
+    const usernameRule = {
+      key: fieldKey(user) ?? "",
+      role: "username" as const,
+    }
+    const page = await startContentScript({
+      config: { fieldRoles: [usernameRule] },
+    })
+    ctx = page.ctx
+    password.focus()
+    await page.send({
+      type: "fill",
+      origin: location.origin,
+      username: "chosen",
+      password: "test",
+      fields: [],
+      autoSubmit: false,
+    })
+    expect(user.value).toBe("chosen")
+    expect(input("[name=email]").value).toBe("")
+    expect(credentialsAround(password)?.username).toBe("chosen")
+    page.replies["content.init"] = {
+      ...(page.replies["content.init"] as object),
+      fieldRoles: [usernameRule, { key: fieldKey(password), role: "unknown" }],
+    }
+    await page.send({ type: "config.changed" })
+    await vi.advanceTimersByTimeAsync(10)
+    expect(credentialsAround(password)?.password).toBe("")
+    await page.send({
+      type: "fill",
+      origin: location.origin,
+      username: "chosen",
+      password: "replacement",
+      fields: [],
+      autoSubmit: false,
+    })
+    expect(password.value).toBe("test")
+  })
+  it("only fills the trusted right-click target and rejects a changed field", async () => {
+    document.body.innerHTML = SIGN_IN
+    const page = await startContentScript()
+    ctx = page.ctx
+    const user = input("[name=username]")
+    const password = input("[name=password]")
+    const origin = location.origin
+    const inspect = () => page.send({ type: "inspectField", origin })
+    const pick = (field: HTMLInputElement) =>
+      field.dispatchEvent(
+        trusted(new MouseEvent("contextmenu", { bubbles: true })),
+      )
+    user.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }))
+    expect(await inspect()).toBe(false)
+    pick(user)
+    expect(
+      await page.send({
+        type: "setFieldRole",
+        origin,
+        role: "currentPassword",
+      }),
+    ).toBe(false)
+    const result = (await inspect()) as { kind: string; token: string }
+    expect(result.kind).toBe("username")
+    expect(
+      await page.send({
+        type: "fillField",
+        origin,
+        kind: "username",
+        value: "user",
+        token: result.token,
+      }),
+    ).toBe(true)
+    expect(user.value).toBe("user")
+    expect(password.value).toBe("")
+    pick(password)
+    const { token } = (await inspect()) as { token: string }
+    password.type = "text"
+    expect(
+      await page.send({
+        type: "fillField",
+        origin,
+        kind: "password",
+        value: "secret",
+        token,
+      }),
+    ).toBe(false)
+    expect(password.value).toBe("")
+  })
+
+  it("remembers only a unique field identity and applies the new role on reload", async () => {
+    document.body.innerHTML =
+      '<input id="unusual" value="never-store"><input name="duplicate"><input name="duplicate">'
+    const page = await startContentScript()
+    ctx = page.ctx
+    const origin = location.origin
+    const pick = (field: HTMLInputElement) =>
+      field.dispatchEvent(
+        trusted(new MouseEvent("contextmenu", { bubbles: true })),
+      )
+    const choose = () =>
+      page.send({ type: "setFieldRole", origin, role: "username" })
+    pick(input("#unusual"))
+    const key = await choose()
+    expect(key).toBe('["text","unusual","","",""]')
+    page.replies["content.init"] = {
+      ...(page.replies["content.init"] as object),
+      fieldRoles: [{ key, role: "username" }],
+    }
+    await page.send({ type: "config.changed" })
+    await vi.advanceTimersByTimeAsync(10)
+    pick(input("#unusual"))
+    expect(await page.send({ type: "inspectField", origin })).toMatchObject({
+      kind: "username",
+    })
+    pick(input("[name=duplicate]"))
+    expect(await choose()).toBeNull()
+    expect(await page.send({ type: "inspectField", origin })).toMatchObject({
+      kind: "username",
+    })
   })
 
   it("returns the right-clicked field's identifier when asked", async () => {

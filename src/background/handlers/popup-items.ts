@@ -23,6 +23,9 @@ import { canEditLogin } from "../login-menu-items"
 import type { PasskeyPrompt } from "../passkey-prompt"
 import { takeRequestedView } from "../popup-window"
 import type { Providers } from "../providers"
+import { recentFills } from "../recent-fills"
+import { isPaused, pauseSite } from "../site-pause"
+import { setPinned } from "../site-pins"
 import { namedVault, namedVaultWith } from "./capabilities"
 import { activePage, popupOnly } from "./request-context"
 import {
@@ -98,10 +101,76 @@ export function popupItemHandlers(
       handle: async (request) => {
         if (request?.statusOnly)
           return { page: null, vaults: await providers.loginsForPage(null) }
-        const { page } = await activePage()
+        const { page, tabId } = await activePage()
+        const [vaults, paused] = await Promise.all([
+          providers.loginsForPage(page),
+          page && tabId !== undefined && isPaused(tabId, page.hostname),
+        ])
         return {
-          page: page ? { url: page.href, host: page.hostname } : null,
-          vaults: await providers.loginsForPage(page),
+          page: page
+            ? {
+                url: page.href,
+                host: page.hostname,
+                ...(paused ? { paused: true } : {}),
+              }
+            : null,
+          vaults,
+        }
+      },
+    },
+    "popup.resume": {
+      allow: popupOnly,
+      handle: async ({ host }) => {
+        const { page, tabId } = await activePage()
+        if (!page || tabId === undefined || page.hostname !== host)
+          throw new VaultError("The page changed", "pageChanged")
+        await pauseSite(tabId, page.hostname, "resume")
+        return null
+      },
+    },
+    "popup.pin": {
+      allow: popupOnly,
+      handle: async ({ host, vaultId: vault, loginId: login, pinned }) => {
+        const vaultId = requireText(vault, "vaultId")
+        const loginId = requireText(login, "loginId")
+        const { page } = await activePage()
+        if (
+          !page ||
+          page.hostname !== host ||
+          !(await offeredOn(page, vaultId, loginId))
+        )
+          throw new VaultError("The page changed", "pageChanged")
+        await setPinned(
+          host,
+          vaultId,
+          loginId,
+          requireBoolean(pinned, "pinned"),
+        )
+        return null
+      },
+    },
+    "popup.recent": {
+      allow: popupOnly,
+      handle: async ({ action }) => {
+        if (
+          action !== "list" &&
+          action !== "enable" &&
+          action !== "clear" &&
+          action !== "disable"
+        )
+          throw new VaultError("Invalid recent action", "invalidInput")
+        const history = await recentFills(action)
+        if (!history.entries.length)
+          return { enabled: history.enabled, entries: [] }
+        const ready = (await providers.vaults()).filter(
+          (v) => v.status === "ready",
+        )
+        return {
+          ...history,
+          entries: history.entries.flatMap((item) => {
+            const vault = ready.find((v) => v.id === item.vaultId)
+            return vault ? [{ ...item, vault }] : []
+          }),
         }
       },
     },

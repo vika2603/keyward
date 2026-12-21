@@ -305,6 +305,7 @@ export function MainView({
       }}
     >
       <MainHeader
+        onRecent={() => onNavigate({ name: "recent" })}
         host={lists.page?.host}
         vaults={lists.vaults}
         onLocked={lists.load}
@@ -316,6 +317,25 @@ export function MainView({
         onSync={() => void syncAll()}
         onLockAll={() => void lockAll()}
       />
+      {lists.page?.paused && (
+        <div className="mx-4 mb-2 flex items-center justify-between gap-2 text-sm">
+          <span className="truncate">
+            {t("options.sites.paused")} · {lists.page.host}
+          </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              if (lists.page)
+                void callBackground("popup.resume", {
+                  host: lists.page.host,
+                }).catch(notifyError)
+            }}
+          >
+            {t("options.sites.resume")}
+          </Button>
+        </div>
+      )}
       {(loading || anyVaultReady) && (
         <SearchBar
           websiteOnly={

@@ -8,6 +8,7 @@ import {
 } from "@/lib/providers/types"
 import { getSettings, siteSettingsFor } from "@/lib/settings"
 import type { VaultView } from "./api"
+import { withSitePins } from "./site-pins"
 
 /**
  * The vaults a site may use: those its rules name, by ID or by their provider's kind, or all of
@@ -91,7 +92,10 @@ export class Providers {
       provider.logins(vaultId, url, options),
     )
     if (!page) return views
-    return Promise.all(views.map((view) => this.withLockedLogins(view, page)))
+    return withSitePins(
+      await Promise.all(views.map((view) => this.withLockedLogins(view, page))),
+      page.hostname,
+    )
   }
 
   /** A vault that is not open, marked when it can tell that it keeps logins for the page. */
@@ -108,9 +112,12 @@ export class Providers {
   }
 
   /** Every vault with the logins that give one-time codes for the page. */
-  codeLoginsForPage(page: URL, frame: FrameRef): Promise<VaultView[]> {
-    return this.listForPage(page, (provider, vaultId, url) =>
-      provider.codeLogins(vaultId, url, frame),
+  async codeLoginsForPage(page: URL, frame: FrameRef): Promise<VaultView[]> {
+    return withSitePins(
+      await this.listForPage(page, (provider, vaultId, url) =>
+        provider.codeLogins(vaultId, url, frame),
+      ),
+      page.hostname,
     )
   }
 

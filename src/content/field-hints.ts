@@ -1,5 +1,7 @@
 /** What a field's type, autocomplete values, name and labels say it takes. */
 
+import { userRole } from "./field-roles"
+
 const TEXT_TYPES = new Set(["text", "email", "tel", ""])
 /** Words of a field for an account name or email; a phone number is told apart by `PHONE_HINT`. */
 const ACCOUNT_HINT =
@@ -85,6 +87,8 @@ export function isPasswordField(
 }
 
 function takesPassword(input: HTMLInputElement): boolean {
+  const role = userRole(input)
+  if (role) return role === "currentPassword" || role === "newPassword"
   if (input.type === "password") seenPasswordFields.add(input)
   else if (input.type !== "text" || !seenPasswordFields.has(input)) return false
   if (input.maxLength === 1) return false

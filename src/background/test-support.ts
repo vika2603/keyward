@@ -187,7 +187,7 @@ export function fakeProviders(vaults: FakeVault[]) {
     traits: traitsOf(vault.info.kind),
     ownsVault: (vaultId) => vaultId === vault.info.id,
     vaults: async () => [vault.info],
-    logins: async () => [],
+    logins: async () => vault.logins ?? [],
     search: async () => [],
     credential: async (...args) => {
       await calls.credential(...args)

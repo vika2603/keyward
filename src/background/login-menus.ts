@@ -8,7 +8,12 @@ import { serialQueue } from "@/lib/serial-queue"
 import { getSettings } from "@/lib/settings"
 import { siteDomainOf } from "@/lib/site"
 import type { VaultView } from "./api"
-import { fillLogin, fillNewPassword, passwordForFrame } from "./autofill"
+import {
+  fillLogin,
+  fillNewPassword,
+  fillOneField,
+  passwordForFrame,
+} from "./autofill"
 import { copyText } from "./clipboard"
 import { addHistory } from "./history"
 import {
@@ -20,14 +25,25 @@ import { sendToFrame, webPage } from "./page"
 import { openPopup } from "./popup-window"
 import type { Providers } from "./providers"
 import { recallSignIn } from "./recent-usernames"
+import {
+  type AddMenu,
+  addFieldMenu,
+  addPauseMenu,
+  menuTitles,
+  siteToolClick,
+} from "./site-menu"
+import { isPaused } from "./site-pause"
+import { setPinned } from "./site-pins"
 
 const ACTIONS = [
   "fill",
+  "fillField",
   "copyUsername",
   "copyPassword",
   "copyCode",
   "detail",
   "edit",
+  "pin",
 ] as const
 type Action = (typeof ACTIONS)[number]
 const GENERATE_ID = "loginMenus.generate"
@@ -64,62 +80,6 @@ const CONTEXTS: Browser.contextMenus.CreateProperties["contexts"] = [
   "link",
   "image",
 ]
-
-/** The menus' texts; kept here so the background does not carry the whole catalog. */
-const TITLES: Record<
-  Language,
-  Record<
-    | Action
-    | "generate"
-    | "generateFill"
-    | "copyIdentifier"
-    | "search"
-    | "add"
-    | "generator"
-    | "site"
-    | "unlock"
-    | "more"
-    | "all",
-    string
-  >
-> = {
-  "zh-CN": {
-    fill: "填充登录",
-    detail: "查看详情",
-    edit: "编辑条目…",
-    add: "添加登录项…",
-    search: "搜索登录项…",
-    all: "查看全部登录项…",
-    unlock: "解锁",
-    generator: "打开生成器…",
-    more: "更多",
-    site: "此网站的设置…",
-    copyUsername: "复制用户名",
-    copyPassword: "复制密码",
-    copyCode: "复制验证码",
-    generate: "生成密码并复制",
-    generateFill: "生成密码并填充",
-    copyIdentifier: "复制元素标识",
-  },
-  en: {
-    fill: "Fill Login",
-    detail: "View Details",
-    edit: "Edit Item…",
-    add: "Add Login…",
-    search: "Search Logins…",
-    all: "View All Logins…",
-    unlock: "Unlock",
-    generator: "Open Generator…",
-    more: "More",
-    site: "Settings for This Site…",
-    copyUsername: "Copy Username",
-    copyPassword: "Copy Password",
-    copyCode: "Copy Verification Code",
-    generate: "Generate Password and Copy",
-    generateFill: "Generate Password and Fill",
-    copyIdentifier: "Copy Element Identifier",
-  },
-}
 
 /** What a login's submenu offers: copying a username or a code only when it has one. */
 function actionsOf(entry: MenuEntry): Action[] {
@@ -201,6 +161,12 @@ export class LoginMenus {
   ): Promise<void> {
     if (!menuItemId.startsWith("loginMenus.")) return
     const page = webPage(tabUrl)
+    if (
+      page &&
+      (menuItemId.startsWith("loginMenus.role.") ||
+        menuItemId.startsWith("loginMenus.pause."))
+    )
+      return siteToolClick(menuItemId, tabId, frameId, page)
     if (menuItemId === "loginMenus.search")
       return openPopup({ name: "main", fresh: true })
     if (menuItemId === "loginMenus.add") return openPopup({ name: "add" })
@@ -275,6 +241,16 @@ export class LoginMenus {
     const { vaultId, loginId } = entry
     const provider = this.providers.providerOf(vaultId)
     switch (action) {
+      case "pin":
+        return setPinned(page.hostname, vaultId, loginId, !entry.pinned)
+      case "fillField":
+        return fillOneField(
+          this.providers,
+          tab.tabId,
+          tab.frameId,
+          vaultId,
+          loginId,
+        )
       case "detail":
       case "edit":
         return openPopup({
@@ -322,12 +298,13 @@ async function render(
   const page = webPage(tab?.url)
   const tabId = tab?.id
   const listing = settings.contextMenu && page !== null && tabId !== undefined
+  const paused = listing && (await isPaused(tabId, page.hostname))
   const recent =
     listing && vaults.some((vault) => vault.logins.length)
       ? await recallSignIn(tabId, siteDomainOf(page.hostname))
       : null
   const menu = loginMenuGroups(
-    listing ? vaults : [],
+    listing && !paused ? vaults : [],
     page?.hostname ?? "",
     recent,
   )
@@ -335,6 +312,7 @@ async function render(
   const hasListing = entries.length > 0 || menu.locked.length > 0
   const rendering = JSON.stringify({
     contextMenu: settings.contextMenu,
+    paused,
     language,
     menu,
     listing: hasListing ? { tabId, origin: page?.origin } : null,
@@ -357,7 +335,7 @@ async function render(
     await listingItem.removeValue()
   }
   const made = settings.contextMenu
-    ? await createMenus(menu, renderId, TITLES[language])
+    ? await createMenus(menu, renderId, language, paused)
     : []
   const madeOthers =
     made.length !== removed.length ||
@@ -373,14 +351,14 @@ async function render(
 async function createMenus(
   menu: MenuGroups,
   renderId: string,
-  titles: (typeof TITLES)[Language],
+  language: Language,
+  paused: boolean,
 ): Promise<string[]> {
+  const titles = menuTitles[language]
   const made: string[] = []
   const pending: Promise<void>[] = []
   // Chrome registers these in call order. Do not wait a round trip per menu item.
-  const add = (
-    properties: Browser.contextMenus.CreateProperties & { id: string },
-  ) => {
+  const add: AddMenu = (properties) => {
     pending.push(create({ contexts: CONTEXTS, ...properties }))
     if (properties.parentId === undefined) made.push(properties.id)
   }
@@ -402,13 +380,18 @@ async function createMenus(
       const parentId = `loginMenus.${renderId}.login.${index}`
       add({ id: parentId, title: entry.name })
       for (const action of actionsOf(entry)) {
+        if (
+          action === "copyUsername" ||
+          (action === "copyPassword" && !entry.username)
+        )
+          separator(`copy.${index}`, parentId)
         if (action === "detail") separator(`details.${index}`, parentId)
         add({
           id: itemId(action, renderId, index),
           parentId,
-          title: titles[action],
+          title: titles[action === "pin" && entry.pinned ? "unpin" : action],
+          contexts: action === "fillField" ? ["editable"] : CONTEXTS,
         })
-        if (action === "fill") separator(`copy.${index}`, parentId)
       }
       index++
     }
@@ -429,14 +412,18 @@ async function createMenus(
     add({ id: "loginMenus.add", title: titles.add })
   if (menu.canAdd || menu.locked.length)
     add({ id: "loginMenus.tools", type: "separator" })
-  add({
-    id: GENERATE_FILL_ID,
-    title: titles.generateFill,
-    contexts: ["editable"],
-  })
+  if (!paused)
+    add({
+      id: GENERATE_FILL_ID,
+      title: titles.generateFill,
+      contexts: ["editable"],
+    })
   add({ id: GENERATE_ID, title: titles.generate })
   const more = "loginMenus.more"
+  if (paused) add({ id: "loginMenus.pause.resume", title: titles.resume })
+  else if (menu.canAdd || menu.locked.length) addFieldMenu(add, language)
   add({ id: more, title: titles.more })
+  if (menu.canAdd || menu.locked.length) addPauseMenu(add, language, more)
   if (menu.groups.length)
     add({ id: "loginMenus.add", parentId: more, title: titles.add })
   add({

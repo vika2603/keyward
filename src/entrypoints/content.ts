@@ -13,8 +13,10 @@ import {
   listenToExtension,
   notifyBackground,
 } from "@/content/extension-messages"
+import { FieldActions } from "@/content/field-actions"
 import { fieldRulesOf, newPasswordTargets } from "@/content/field-finder"
 import { isPasswordField } from "@/content/field-hints"
+import { loadFieldRoles } from "@/content/field-roles"
 import { FieldTracker } from "@/content/field-tracker"
 import { elementIdentifierOf } from "@/content/fill-dom"
 import { FillHandlers } from "@/content/fill-handlers"
@@ -110,6 +112,7 @@ export default defineContentScript({
       () => lastMenuField,
       isKeywardNode,
     )
+    const fieldActions = new FieldActions(fills, fields, menu, language)
     /**
      * Counts calls to open the menu. Only the latest may show it: the background keeps the token of
      * the latest session only, and showing an earlier one would move the focus back to a field
@@ -210,8 +213,11 @@ export default defineContentScript({
     }
 
     function applyConfig(config: ContentConfig, previous: ContentConfig): void {
+      const changed = config.fieldRoles !== previous.fieldRoles
+      if (changed || !previous.active)
+        loadFieldRoles(document, config.fieldRoles)
       icons.setLanguage(config.language)
-      if (config.menuTrigger === "off") menu.close()
+      if (config.menuTrigger === "off" || changed) menu.close()
       updateFields(config, previous)
       steerPasskeys()
     }
@@ -235,6 +241,8 @@ export default defineContentScript({
         fields.start()
       } else {
         menu.close()
+        fieldActions.capture(null)
+        savePrompt?.close()
         fields.stop()
       }
     }
@@ -260,23 +268,35 @@ export default defineContentScript({
 
     function handle(
       message: ContentMessage,
-    ): FieldInfo | FieldRules | string | boolean | null | undefined {
+    ):
+      | FieldInfo
+      | FieldRules
+      | ReturnType<FieldActions["handle"]>
+      | string
+      | boolean
+      | null
+      | undefined {
       switch (message.type) {
         case "config.changed":
           void configuration.load()
           return
         case "fill":
-          fills.fill(message)
-          return
+          return configuration.current.active && fills.fill(message)
         case "fillsPassword":
           return fills.fillsPassword()
         case "fillCode":
-          fills.fillCode(message)
+          if (configuration.current.active) fills.fillCode(message)
           return
         case "fillNew":
-          return fills.fillNew(message)
+          return configuration.current.active && fills.fillNew(message)
         case "newPasswordRules":
           return fills.newPasswordRules()
+        case "inspectField":
+        case "fieldRoleSaved":
+        case "setFieldRole":
+        case "cycleHint":
+        case "fillField":
+          return configuration.current.active && fieldActions.handle(message)
         case "elementIdentifier":
           return elementIdentifierOf(lastContextTarget ?? deepActiveElement())
         case "usePasskey":
@@ -324,6 +344,7 @@ export default defineContentScript({
       "contextmenu",
       (event) => {
         const target = eventOrigin(event)
+        if (event.isTrusted) fieldActions.capture(target)
         lastContextTarget = target instanceof Element ? target : null
       },
       { capture: true },

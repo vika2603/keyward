@@ -11,6 +11,7 @@ import { getSettings, siteSettingsFor } from "@/lib/settings"
 import { frameUrl } from "./page"
 import { PopupPromptGate, type PopupPromptLifecycle } from "./popup-prompt"
 import { siteVaults } from "./providers"
+import { isPaused } from "./site-pause"
 
 type PendingPasskey =
   | {
@@ -262,7 +263,11 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
       }
     }
     const site = siteSettingsFor(await getSettings(), page.hostname)
-    if (!site.enabled || !site.takeOverPasskeys)
+    if (
+      !site.enabled ||
+      !site.takeOverPasskeys ||
+      (await isPaused(tabId, page.hostname, frameId))
+    )
       return { outcome: { kind: "fallback" } }
     const rpId = (rawRpId || page.hostname).trim().toLowerCase()
     if (!isValidRpId(rpId, page.origin)) {

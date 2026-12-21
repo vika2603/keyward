@@ -21,6 +21,7 @@ import {
   preferredUsername,
   suggestsOnlyPhone,
 } from "./field-hints"
+import { userRole, withRoleScan } from "./field-roles"
 import {
   BUTTONS,
   buttonGroupOf,
@@ -332,10 +333,17 @@ export class FieldIndex {
   usernameFor(password: HTMLInputElement): HTMLInputElement | null {
     const scope = this.scope(password)
     const inputs = this.inputs(scope)
+    let preferred: HTMLInputElement | null = null
     let nearest: HTMLInputElement | null = null
     for (let index = inputs.indexOf(password) - 1; index >= 0; index--) {
       const input = inputs[index]
       if (!input) continue
+      // Once a likely username is found only an explicit correction can outrank it.
+      if (preferred) {
+        if (input.type === "password") break
+        if (userRole(input) === "username") return input
+        continue
+      }
       const forced = forcedFieldKind(input, this.fixes)
       if (forced === "username") return input
       if (nearest && this.isEffectivePassword(input)) break
@@ -349,10 +357,10 @@ export class FieldIndex {
         scope === password.ownerDocument ||
         preferredUsername(input, nearest === null)
       )
-        return input
+        preferred = input
       nearest ??= input
     }
-    return nearest
+    return preferred ?? nearest
   }
 
   /**
@@ -503,7 +511,7 @@ export class FieldIndex {
     const found = new Set<HTMLInputElement>()
     for (const input of this.inputs(root)) {
       const forced = forcedFieldKind(input, this.fixes)
-      if (forced === "unknown") continue
+      if (forced && forced !== "code") continue
       if (
         (forced === "code" ||
           isCodeField(input) ||
@@ -550,7 +558,7 @@ export class FieldIndex {
  * fields are drawn much wider than they are tall.
  */
 function isCharacterBox(input: HTMLInputElement | undefined): boolean {
-  if (!input) return false
+  if (!input || userRole(input) === "unknown") return false
   if (input.maxLength === 1) return true
   if (!TYPED_TYPES.has(input.type)) return false
   const rect = input.getBoundingClientRect()
@@ -563,14 +571,16 @@ export function findFields(
   onShadowRoot?: (root: ShadowRoot) => void,
   fixes?: ActiveSiteFixes,
 ): FoundFields {
-  const index = new FieldIndex(root, onShadowRoot, fixes)
-  const login = index.loginFields(root)
-  const newPassword = index.newPasswordFields(root)
-  return {
-    login,
-    newPassword,
-    code: index.codeFields(root, [...login, ...newPassword]),
-  }
+  return withRoleScan(root, () => {
+    const index = new FieldIndex(root, onShadowRoot, fixes)
+    const login = index.loginFields(root)
+    const newPassword = index.newPasswordFields(root)
+    return {
+      login,
+      newPassword,
+      code: index.codeFields(root, [...login, ...newPassword]),
+    }
+  })
 }
 
 export function codeBoxes(field: HTMLInputElement): HTMLInputElement[] {
@@ -583,6 +593,9 @@ export function fillTargets(anchor: HTMLInputElement): {
   password: HTMLInputElement | null
 } {
   const index = new FieldIndex(anchor.ownerDocument)
+  const role = userRole(anchor)
+  if (role === "unknown" || role === "code" || role === "newPassword")
+    return { username: null, password: null }
   if (isPasswordField(anchor))
     return { username: index.usernameFor(anchor), password: anchor }
   return { username: anchor, password: index.passwordFor(anchor) }

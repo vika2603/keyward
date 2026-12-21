@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Right-click an input to correct its type or ignore it. Reset a correction from the field or **Site rules**. For an input with no unique identifier, the change lasts only on the open page.
+- Choose **Fill This Field Only** to fill a username, current password or verification code without submitting the form. With multiple matching accounts, repeat the fill shortcut (Control + Shift + U by default) within 30 seconds to switch accounts without submitting.
+- Pin a login on a specific host in the browser menu or **This site**. Pins stay within each vault, separate from favorites.
+- Pause Keyward on a host for 15 minutes, an hour or the life of the current tab. Resume from the browser menu or popup.
+- **Recently used** is optional and off by default. It keeps the last ten accounts filled this session. Open details from the list or clear it at any time.
+
 - The browser’s right-click menu distinguishes accounts by item name and saved subdomain. Open details, edit eligible logins, unlock a vault or search directly. More includes the generator and settings for the current site.
 - **General** replaces **Fill and save** in Settings. Change filling, saving, vault selection and Bitwarden matching in one place. Switches apply immediately. Preview password changes and choose **Save** to keep them.
 - Rapid vault selections now keep each checked source. A delayed read of password preferences can no longer replace a newer value in Settings.

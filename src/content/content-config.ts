@@ -49,6 +49,12 @@ export class ContentConfiguration {
     const config = await callBackground("content.init", null).catch(() => null)
     if (!config || request !== this.requests || this.ctx.isInvalid) return
     const previous = this.config
+    // Messages clone arrays. Reuse unchanged field rules so a vault sync doesn't rescan the DOM.
+    if (
+      config.fieldRoles &&
+      JSON.stringify(config.fieldRoles) === JSON.stringify(previous.fieldRoles)
+    )
+      config.fieldRoles = previous.fieldRoles
     this.config = config
     this.apply(config, previous)
   }

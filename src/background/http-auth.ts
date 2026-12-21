@@ -5,6 +5,7 @@ import type { HttpAuthView } from "./api"
 import { webPage } from "./page"
 import { PopupPromptGate, type PopupPromptLifecycle } from "./popup-prompt"
 import type { Providers } from "./providers"
+import { isPaused } from "./site-pause"
 
 /**
  * The schemes answered with a login. NTLM and Negotiate sign in with the computer's own account
@@ -111,7 +112,12 @@ export class HttpAuth implements PopupPromptLifecycle {
     const page = webPage(challenge.url)
     if (!page || !isChallenger(page, challenge.challenger)) return {}
     const site = siteSettingsFor(await getSettings(), page.hostname)
-    if (!site.enabled || !site.httpAuth) return {}
+    if (
+      !site.enabled ||
+      !site.httpAuth ||
+      (await isPaused(challenge.tabId, page.hostname))
+    )
+      return {}
     const answer = await this.gate.ask({
       requestId: challenge.requestId,
       tabId: challenge.tabId,

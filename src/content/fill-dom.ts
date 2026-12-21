@@ -10,6 +10,7 @@ import {
   scopeOf,
 } from "./deep-dom"
 import { codeBoxes, isFillable, isVisible } from "./field-finder"
+import { userRole } from "./field-roles"
 import { buttonGroupOf } from "./form-kind"
 
 /** Input types that take neither typed text nor a check/radio choice. */
@@ -328,7 +329,10 @@ export function fillCustomFields(
   const allCandidates = deepFormControls(scopeOf(anchor)).filter(
     (control) =>
       isFillableControl(control) &&
-      !(control instanceof HTMLInputElement && skip.includes(control)),
+      !(
+        control instanceof HTMLInputElement &&
+        (skip.includes(control) || userRole(control) === "unknown")
+      ),
   )
   const remaining = [...allCandidates]
   for (const field of fields) {

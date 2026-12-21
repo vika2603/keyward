@@ -31,6 +31,7 @@ import {
   defaultTargetsForPage,
   promptTargets,
 } from "./save-targets"
+import { isPaused } from "./site-pause"
 
 /**
  * The save running from each tab's prompt. Kept in memory only: a worker that stops during a save
@@ -232,7 +233,8 @@ export async function onSubmitted(
   if (!page) return
   const settings = await getSettings()
   const siteSettings = siteSettingsFor(settings, page.hostname)
-  if (!siteSettings.enabled) return
+  if (!siteSettings.enabled || (await isPaused(tabId, page.hostname, frameId)))
+    return
   const site = siteDomainOf(page.hostname)
   const username = await submittedUsername(tabId, site, submitted)
   const { password, isNewPassword } = await submittedPassword(

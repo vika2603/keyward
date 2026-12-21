@@ -121,6 +121,7 @@ export const en = {
   "options.sites.replace":
     "Replace your websites and shared rules with the file’s contents ({sites} websites, {rules} rules). Domain matching and other settings stay unchanged.",
   "options.sites.title": "Site rules",
+  "options.sites.fields": "Field corrections",
   "options.sites.match.domain": "Base domain",
   "options.sites.match.host": "Host",
   "options.sites.match.startsWith": "Starts with",
@@ -572,6 +573,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.sites.replace":
     "将用文件中的 {sites} 个网站和 {rules} 条共享规则替换现有网站和共享规则。域名匹配与其他设置保持不变。",
   "options.sites.title": "站点规则",
+  "options.sites.fields": "字段纠正",
   "options.sites.match.domain": "主域名",
   "options.sites.match.host": "主机名",
   "options.sites.match.startsWith": "开头一致",

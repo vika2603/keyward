@@ -49,8 +49,9 @@ function loginName(login: LoginSummary, host: string, showHost: boolean) {
 
 function rank(login: LoginSummary, host: string) {
   if (login.recent) return 0
-  if (login.host?.toLowerCase() === host) return 1
-  return login.favorite ? 2 : 3
+  if (login.pinned) return 1
+  if (login.host?.toLowerCase() === host) return 2
+  return login.favorite ? 3 : 4
 }
 
 /** Keep vault order stable. Reserve room for later accounts even on sites with many logins. */
@@ -107,6 +108,7 @@ export function loginMenuGroups(
             repeated.has(login.username.trim().toLowerCase()),
           ),
           hasCode: !!login.hasCode,
+          pinned: !!login.pinned,
           editable: canEditLogin(vault, login),
         })),
       })),
