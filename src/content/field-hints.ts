@@ -1,7 +1,5 @@
 /** What a field's type, autocomplete values, name and labels say it takes. */
 
-import { userRole } from "./field-roles"
-
 const TEXT_TYPES = new Set(["text", "email", "tel", ""])
 /** Words of a field for an account name or email; a phone number is told apart by `PHONE_HINT`. */
 const ACCOUNT_HINT =
@@ -74,23 +72,23 @@ export const NAME_PART_HINT =
  */
 const seenPasswordFields = new WeakSet<HTMLInputElement>()
 
+/** Never filter suggestions by the text of a password, even after a reveal. */
+export function hasPasswordType(input: HTMLInputElement): boolean {
+  if (input.type === "password") seenPasswordFields.add(input)
+  return (
+    input.type === "password" ||
+    (input.type === "text" && seenPasswordFields.has(input))
+  )
+}
+
 /**
  * A field that takes a password: a password-type field, or one that was until its page showed the
  * password in plain text, that is not marked or named for another secret that only hides like
  * one, such as a card's security code, nor a one-character box of a PIN or code. A text field is
  * not taken for one by its names or marks, which pages also put on fields that hold no password.
  */
-export function isPasswordField(
-  element: EventTarget | null,
-): element is HTMLInputElement {
-  return element instanceof HTMLInputElement && takesPassword(element)
-}
-
-function takesPassword(input: HTMLInputElement): boolean {
-  const role = userRole(input)
-  if (role) return role === "currentPassword" || role === "newPassword"
-  if (input.type === "password") seenPasswordFields.add(input)
-  else if (input.type !== "text" || !seenPasswordFields.has(input)) return false
+export function isPasswordField(input: HTMLInputElement): boolean {
+  if (!hasPasswordType(input)) return false
   if (input.maxLength === 1) return false
   if (marksOtherData(input) || hasCodeAutocomplete(input)) return false
   const words = hintWords(input)
@@ -243,7 +241,7 @@ function marksUsername(input: HTMLInputElement): boolean {
  */
 export function isTextField(input: HTMLInputElement): boolean {
   if (hasCodeAutocomplete(input) || marksOtherData(input)) return false
-  if (takesPassword(input)) return false
+  if (isPasswordField(input)) return false
   if (marksUsername(input))
     return TEXT_TYPES.has(input.type) || input.type === "search"
   return TEXT_TYPES.has(input.type) && !EXCLUDED_HINT.test(hintText(input))

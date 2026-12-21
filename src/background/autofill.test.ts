@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
+import { setFieldFixes } from "@/lib/saved-fields"
 import { updateSettings } from "@/lib/settings"
 import {
   contentConfig,
@@ -136,6 +137,26 @@ describe("fillOneField", () => {
 })
 
 describe("fillLogin", () => {
+  it("waits for the appended code even with global submit on, respecting an explicit site choice", async () => {
+    const { providers } = fakeProviders([{ info: accountVault, credential }])
+    await updateSettings({ autoSubmit: true })
+    setFrame(TAB, 0, "https://auth.redhat.com/login")
+    await fillLogin(providers, TAB, 0, accountVault.id, "item-1")
+    expect(pageModule.sendToDocument).toHaveBeenLastCalledWith(
+      TAB,
+      expect.any(String),
+      expect.objectContaining({ autoSubmit: false }),
+    )
+    await updateSettings({
+      sites: [siteEntry({ autoSubmit: true }, { site: "auth.redhat.com" })],
+    })
+    await fillLogin(providers, TAB, 0, accountVault.id, "item-1")
+    expect(pageModule.sendToDocument).toHaveBeenLastCalledWith(
+      TAB,
+      expect.any(String),
+      expect.objectContaining({ autoSubmit: true }),
+    )
+  })
   it("remembers who signed in, so a code step that follows offers that login first", async () => {
     const { providers } = fakeProviders([{ info: accountVault, credential }])
     await fillLogin(providers, TAB, 0, accountVault.id, "item-1")
@@ -727,6 +748,17 @@ describe("fillCode", () => {
 describe("contentConfig", () => {
   const configFor = async () =>
     contentConfig(fakeProviders([{ info: accountVault }]).providers, TAB, 0)
+
+  it("sends the built-in opt-out to the chosen host only", async () => {
+    setFrame(TAB, 0, "https://github.com/login")
+    await setFieldFixes("github.com", false)
+    expect((await configFor()).disableFieldFixes).toBe(true)
+    setFrame(TAB, 0, "https://docs.github.com/")
+    expect((await configFor()).disableFieldFixes).toBeUndefined()
+    await setFieldFixes("github.com", true)
+    setFrame(TAB, 0, "https://github.com/login")
+    expect((await configFor()).disableFieldFixes).toBeUndefined()
+  })
 
   it("lets a site's rule turn the menu off or back on", async () => {
     await updateSettings({ sites: [siteEntry({ menuTrigger: "off" })] })

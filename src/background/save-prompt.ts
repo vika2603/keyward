@@ -10,7 +10,7 @@ import { siteDomainOf } from "@/lib/site"
 import { withoutSavePrompt } from "@/lib/site-rules"
 import type { PromptState } from "./api"
 import { errorCode } from "./error-code"
-import { isFilledPassword } from "./filled-logins"
+import { appendedToFill, isFilledPassword } from "./filled-logins"
 import { MAX_PASSWORD_LENGTH, MAX_TEXT_LENGTH } from "./limits"
 import { type PromptSession, promptSessions } from "./overlays"
 import { frameUrl, sendToFrame } from "./page"
@@ -251,6 +251,11 @@ export async function onSubmitted(
     return
   }
   if (!siteSettings.askSave && !siteSettings.askUpdate) return
+  if (
+    !isNewPassword &&
+    (await appendedToFill(tabId, site, page.hostname, password))
+  )
+    return
 
   const submission: Submission = {
     username,

@@ -52,6 +52,47 @@ beforeEach(async () => {
 })
 
 describe("onSubmitted", () => {
+  it("keeps appended codes out of the prompt, but allows an actual password change", async () => {
+    const { providers } = fakeProviders([
+      {
+        info: appleVault,
+        existing: { loginId: "apple-1", samePassword: undefined },
+      },
+    ])
+    setFrame(TAB, 0, "https://auth.redhat.com/login")
+    await rememberFill(
+      TAB,
+      "redhat.com",
+      appleVault.id,
+      "apple-1",
+      login.password,
+    )
+    const submitted = { ...login, password: `${login.password}123456` }
+    await onSubmitted(providers, TAB, 0, submitted)
+    expect(await promptSessions.get(TAB)).toBeNull()
+    await onSubmitted(providers, TAB, 0, { ...submitted, newPassword: true })
+    expect(await promptSessions.get(TAB)).toMatchObject({
+      mode: "update",
+      password: submitted.password,
+    })
+  })
+  it("ignores the vault-confirmed code only for sign-in", async () => {
+    const { providers } = fakeProviders([
+      {
+        info: accountVault,
+        existing: {
+          loginId: "item-1",
+          samePassword: false,
+          appendedCode: true,
+        },
+      },
+    ])
+    setFrame(TAB, 0, "https://usaa.com/login")
+    await onSubmitted(providers, TAB, 0, login)
+    expect(await promptSessions.get(TAB)).toBeNull()
+    await onSubmitted(providers, TAB, 0, { ...login, newPassword: true })
+    expect(await promptSessions.get(TAB)).toMatchObject({ mode: "update" })
+  })
   it("offers to save a login that no vault has", async () => {
     const { providers } = fakeProviders([{ info: accountVault }])
     await onSubmitted(providers, TAB, 0, login)

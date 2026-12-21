@@ -29,6 +29,10 @@ Open `chrome://extensions`, enable Developer mode, and load `.output/chrome-mv3`
 
 `pnpm zip` packages the extension for the Chrome Web Store as `.output/keyward-<version>-chrome.zip`. The package carries no manifest key, since the store assigns the extension ID.
 
+## Website compatibility
+
+See [website compatibility](src/lib/site-data/README.md) to contribute a field detection fix or refresh the bundled Apple data.
+
 ## Privacy
 
 Keyward sends nothing to its developer. [PRIVACY.md](PRIVACY.md) describes what it handles and where the data goes.

@@ -332,6 +332,8 @@ export interface ExistingLogin {
   loginId: string
   /** Whether the saved password equals the submitted one; undefined when the provider cannot tell without asking the user. */
   samePassword: boolean | undefined
+  /** Only suppress update prompts on ordinary sign-in, never count this as password equality. */
+  appendedCode?: boolean
   /**
    * False when Keyward may not change the login, such as an organization's read-only item, so no
    * update is offered for it; missing when it can be changed.

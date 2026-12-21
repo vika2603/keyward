@@ -1,4 +1,5 @@
 import { storage } from "wxt/utils/storage"
+import { appendsCode } from "./appended-code"
 import {
   type GeneratorOptions,
   generatorOptionsItem,
@@ -333,18 +334,21 @@ export function siteSettingsFor(
   host: string,
 ): SiteSettings {
   const { behavior } = behaviorForHost(settings.sites, settings.rules, host)
-  return siteSettingsOf(settings, behavior)
+  return siteSettingsOf(settings, behavior, host)
 }
 
 /** The settings that apply where `behavior` is what the sites and rules set. */
 export function siteSettingsOf(
   settings: Settings,
   behavior: SiteBehavior,
+  host?: string,
 ): SiteSettings {
   return {
     enabled: behavior.enabled ?? settings.defaultEnabled,
     menuTrigger: behavior.menuTrigger ?? settings.menuTrigger,
-    autoSubmit: behavior.autoSubmit ?? settings.autoSubmit,
+    autoSubmit:
+      behavior.autoSubmit ??
+      (settings.autoSubmit && !(host && appendsCode(host))),
     crossSiteFrames: behavior.crossSiteFrames ?? settings.crossSiteFrames,
     httpAuth: behavior.httpAuth ?? settings.httpAuth,
     takeOverPasskeys: behavior.takeOverPasskeys ?? settings.takeOverPasskeys,

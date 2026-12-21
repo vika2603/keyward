@@ -42,7 +42,7 @@ export function useSitePreview(
   host?: string,
 ) {
   const defaults = useDefaultPassword()
-  const site = siteSettingsOf(settings, behavior)
+  const site = siteSettingsOf(settings, behavior, host)
   const configured = site.generator
   const options = configured ?? defaults
   const limits = useMemo(

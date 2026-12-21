@@ -1,5 +1,6 @@
 import { VaultError } from "./providers/types"
-import { isLoopbackHost } from "./site"
+import { isLoopbackHost, siteDomainOf } from "./site"
+import changeUrls from "./site-data/apple-change-password-urls.json"
 
 async function sha1HexUpper(text: string): Promise<string> {
   const bytes = new TextEncoder().encode(text)
@@ -55,12 +56,35 @@ export async function checkPasswordBreach(password: string): Promise<number> {
   return 0
 }
 
-/** Standard /.well-known/change-password URL for a site host, or null for non-web hosts. */
+/** Only follow a packaged HTTPS destination within the same site. Keep custom ports local. */
+const changePages = new Map(Object.entries(changeUrls))
 export function changePasswordUrlFor(host: string | undefined): string | null {
   const trimmed = host?.trim()
   if (!trimmed) return null
   try {
     const url = new URL(`https://${trimmed}/.well-known/change-password`)
+    if (
+      url.username ||
+      url.password ||
+      url.pathname !== "/.well-known/change-password" ||
+      url.search ||
+      url.hash
+    )
+      return null
+    if (url.port) return url.href
+    const site = siteDomainOf(url.hostname)
+    const target = changePages.get(url.hostname) ?? changePages.get(site)
+    if (target) {
+      const page = new URL(target)
+      if (
+        page.protocol === "https:" &&
+        !page.username &&
+        !page.password &&
+        !page.port &&
+        siteDomainOf(page.hostname) === site
+      )
+        return page.href
+    }
     return url.href
   } catch {
     return null

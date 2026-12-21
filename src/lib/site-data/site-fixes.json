@@ -1,58 +1,60 @@
 [
   {
     "domain": "apple.com",
-    "inputTypeSettings": {
-      "input[can-field=\"accountName\"]": "username"
+    "fields": {
+      "username": ["input[can-field=\"accountName\"]"]
     }
   },
   {
     "domain": "icloud.com",
-    "inputTypeSettings": {
-      "input[can-field=\"accountName\"]": "username"
+    "fields": {
+      "username": ["input[can-field=\"accountName\"]"]
     }
   },
   {
     "domain": "accounts.google.com",
-    "urlPattern": "^/v3/signin/identifier",
-    "inputTypeSettings": {
-      "input[name=\"identifier\"]": "username"
+    "pathPrefix": "/v3/signin/identifier",
+    "fields": {
+      "username": ["input[name=\"identifier\"]"]
     }
   },
   {
     "domain": "github.com",
-    "inputTypeSettings": {
-      "input[aria-label*=\"Filter\" i]": "unknown",
-      "input[placeholder*=\"Type or choose a user\" i]": "unknown"
+    "fields": {
+      "unknown": [
+        "input[aria-label*=\"Filter\" i]",
+        "input[placeholder*=\"Type or choose a user\" i]"
+      ]
     }
   },
   {
     "domain": "b2clogin.com",
-    "inputTypeSettings": {
-      "input[id=\"signInName\" i]": "username"
+    "fields": {
+      "username": ["input[id=\"signInName\" i]"]
     }
   },
   {
     "domain": "aa.com",
-    "inputTypeSettings": {
-      "input[name=\"loginId\" i]": "username"
+    "fields": {
+      "username": ["input[name=\"loginId\" i]"]
     }
   },
   {
     "domain": "fedex.com",
-    "inputTypeSettings": {
-      "input[id=\"password\" i]": "currentPassword"
+    "fields": {
+      "currentPassword": ["input[id=\"password\" i]"]
     }
   },
   {
     "domain": "zendesk.com",
-    "inputTypeSettings": {
-      "input[name=\"user[email]\" i]": "username"
+    "fields": {
+      "username": ["input[name=\"user[email]\" i]"]
     }
   },
   {
     "domain": "cvs.com",
-    "inputTypeSettings": {
-      "input[id=\"emailField\" i]": "username"
+    "fields": {
+      "username": ["input[id=\"emailField\" i]"]
     }
   },
   {

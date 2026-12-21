@@ -4,10 +4,11 @@ import { resolveLanguage } from "@/lib/i18n/language"
 import { passwordProfileFor } from "@/lib/password-profile"
 import { fieldRulesFrom } from "@/lib/password-rules"
 import { type Credential, VaultError } from "@/lib/providers/types"
-import { rolesFor } from "@/lib/saved-fields"
+import { disabledFieldFixes, rolesFor } from "@/lib/saved-fields"
 import { serialQueue } from "@/lib/serial-queue"
 import { getSettings, type Settings, siteSettingsFor } from "@/lib/settings"
 import { siteDomainOf } from "@/lib/site"
+import { hasFieldFix, matchingFixes } from "@/lib/site-fixes"
 import type { ContentConfig, ContentMessage, FieldInfo } from "./api"
 import { rememberFill } from "./filled-logins"
 import { addHistory } from "./history"
@@ -100,9 +101,12 @@ export async function contentConfig(
   const page = await allowedPage(tabId, frameId, settings)
   if (!page) return off
   const site = siteSettingsFor(settings, page.hostname)
-  const [available, fieldRoles] = await Promise.all([
+  const [available, fieldRoles, disabled] = await Promise.all([
     providers.vaults(),
     rolesFor(page.origin),
+    matchingFixes(page.hostname).some(hasFieldFix)
+      ? disabledFieldFixes.getValue()
+      : null,
   ])
   const vaults = vaultsAllowed(available, site.vaults)
   if (!vaults.length) return off
@@ -120,6 +124,7 @@ export async function contentConfig(
   return {
     ...off,
     ...(fieldRoles.length ? { fieldRoles } : {}),
+    ...(disabled?.includes(page.hostname) ? { disableFieldFixes: true } : {}),
     active: true,
     menuTrigger,
     scanCodes,

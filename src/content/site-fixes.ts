@@ -5,33 +5,16 @@
  */
 
 import type { FieldRole } from "@/lib/field-roles"
-import rawSiteFixes from "@/lib/site-data/site-fixes.json"
+import {
+  type ForcedFormKind,
+  matchingFixes,
+  type SiteFixRule,
+} from "@/lib/site-fixes"
 import { composedClosest } from "./deep-dom"
-import { userRole } from "./field-roles"
-
-export type ForcedFieldKind = FieldRole
-
-export type ForcedFormKind = "login" | "signup"
-
-export interface SiteFailsafe {
-  maxInputsPerPage?: number
-  maxInputsPerForm?: number
-}
-
-export interface SiteFixRule {
-  domain: string
-  urlPattern?: string
-  inputTypeSettings?: Record<string, ForcedFieldKind>
-  formTypeSettings?: Record<string, ForcedFormKind>
-  formBoundarySelector?: string
-  failsafeSettings?: SiteFailsafe
-}
+import { acceptsRole, userRole } from "./field-roles"
 
 export interface ActiveSiteFixes {
-  inputTypeSettings: readonly (readonly [
-    selector: string,
-    kind: ForcedFieldKind,
-  ])[]
+  fields: NonNullable<SiteFixRule["fields"]>
   formTypeSettings: readonly (readonly [
     selector: string,
     kind: ForcedFormKind,
@@ -48,58 +31,47 @@ export interface ActiveSiteFixes {
 export const DEFAULT_MAX_INPUTS_PER_PAGE = 500
 export const DEFAULT_MAX_INPUTS_PER_FORM = 200
 
-const SITE_FIXES = rawSiteFixes as SiteFixRule[]
+const disabled = new WeakSet<Document>()
+export function setFieldFixesDisabled(doc: Document, off: boolean) {
+  if (off) disabled.add(doc)
+  else disabled.delete(doc)
+}
+export function documentFixes(doc: Document) {
+  return siteFixesFor(doc.location, undefined, disabled.has(doc))
+}
 
 const EMPTY_FIXES: ActiveSiteFixes = {
-  inputTypeSettings: [],
+  fields: {},
   formTypeSettings: [],
   formBoundarySelectors: [],
   maxInputsPerPage: DEFAULT_MAX_INPUTS_PER_PAGE,
   maxInputsPerForm: DEFAULT_MAX_INPUTS_PER_FORM,
 }
 
-function hostMatchesDomain(hostname: string, domain: string): boolean {
-  const host = hostname.toLowerCase()
-  const target = domain.toLowerCase()
-  return host === target || host.endsWith(`.${target}`)
-}
-
-function urlMatchesPattern(pathAndSearch: string, pattern: string): boolean {
-  try {
-    return new RegExp(pattern, "i").test(pathAndSearch)
-  } catch {
-    return false
-  }
-}
-
-/** Resolves all declarative rules that apply to `location`, or defaults when none match. */
 export function siteFixesFor(
   location: Pick<Location, "hostname" | "pathname" | "search"> | null,
-  rules: readonly SiteFixRule[] = SITE_FIXES,
+  rules?: readonly SiteFixRule[],
+  disableFields = false,
 ): ActiveSiteFixes {
-  const hostname = location?.hostname
-  if (!hostname) return EMPTY_FIXES
-  const pathAndSearch = `${location.pathname ?? ""}${location.search ?? ""}`
-  const matching = rules.filter(
-    (rule) =>
-      hostMatchesDomain(hostname, rule.domain) &&
-      (!rule.urlPattern || urlMatchesPattern(pathAndSearch, rule.urlPattern)),
-  )
+  if (!location?.hostname) return EMPTY_FIXES
+  const matching = matchingFixes(location.hostname, location.pathname, rules)
   if (!matching.length) return EMPTY_FIXES
-
-  const inputTypeSettings: [string, ForcedFieldKind][] = []
+  const fields: ActiveSiteFixes["fields"] = {}
   const formTypeSettings: [string, ForcedFormKind][] = []
   const formBoundarySelectors: string[] = []
   let maxInputsPerPage = DEFAULT_MAX_INPUTS_PER_PAGE
   let maxInputsPerForm = DEFAULT_MAX_INPUTS_PER_FORM
 
   for (const rule of matching) {
-    if (rule.inputTypeSettings)
-      inputTypeSettings.push(...Object.entries(rule.inputTypeSettings))
-    if (rule.formTypeSettings)
-      formTypeSettings.push(...Object.entries(rule.formTypeSettings))
-    if (rule.formBoundarySelector)
-      formBoundarySelectors.push(rule.formBoundarySelector)
+    if (!disableFields) {
+      for (const role of Object.keys(rule.fields ?? {}) as FieldRole[]) {
+        fields[role] ??= rule.fields?.[role]
+      }
+      if (rule.formTypeSettings)
+        formTypeSettings.push(...Object.entries(rule.formTypeSettings))
+      if (rule.formBoundarySelector)
+        formBoundarySelectors.push(rule.formBoundarySelector)
+    }
     if (rule.failsafeSettings?.maxInputsPerPage !== undefined)
       maxInputsPerPage = rule.failsafeSettings.maxInputsPerPage
     if (rule.failsafeSettings?.maxInputsPerForm !== undefined)
@@ -107,7 +79,7 @@ export function siteFixesFor(
   }
 
   return {
-    inputTypeSettings,
+    fields,
     formTypeSettings,
     formBoundarySelectors,
     maxInputsPerPage,
@@ -123,17 +95,37 @@ function safeMatches(element: Element, selector: string): boolean {
   }
 }
 
-/** Forced field role from matching site rules, or null to fall back to heuristics. */
-export function forcedFieldKind(
-  input: HTMLInputElement,
+/** Ignored fields stay excluded even when they are hidden at submission. */
+export function ignoredBySite(input: HTMLInputElement, fixes: ActiveSiteFixes) {
+  return (
+    fixes.fields.unknown?.some((selector) => safeMatches(input, selector)) ??
+    false
+  )
+}
+
+/** Resolve each role once per form. Never break a tie by DOM order. */
+export function fieldOverrides(
+  inputs: HTMLInputElement[],
   fixes: ActiveSiteFixes,
-): ForcedFieldKind | null {
-  const role = userRole(input)
-  if (role) return role
-  for (const [selector, kind] of fixes.inputTypeSettings) {
-    if (safeMatches(input, selector)) return kind
+) {
+  const roles = new Map<HTMLInputElement, FieldRole>()
+  for (const kind of Object.keys(fixes.fields) as FieldRole[]) {
+    if (kind === "unknown") continue
+    for (const selector of fixes.fields[kind] ?? []) {
+      const matches = inputs.filter(
+        (input) =>
+          safeMatches(input, selector) &&
+          acceptsRole(input, kind) &&
+          !userRole(input) &&
+          !ignoredBySite(input, fixes),
+      )
+      if (matches.length !== 1 || !matches[0]) continue
+      const field = matches[0]
+      roles.set(field, roles.has(field) ? "unknown" : kind)
+      break
+    }
   }
-  return null
+  return roles
 }
 
 /** Forced form kind for `element`'s enclosing selector, or null to fall back to heuristics. */

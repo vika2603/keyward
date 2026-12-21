@@ -1,9 +1,8 @@
 import type { ContentMessage } from "@/background/api"
 import type { Language } from "@/lib/i18n/language"
 import { markOwnHost } from "./deep-dom"
-import { isFillable } from "./field-finder"
-import { isPasswordField } from "./field-hints"
-import { chooseRole, fieldKey, userRole } from "./field-roles"
+import { FieldIndex } from "./field-finder"
+import { chooseRole, fieldKey } from "./field-roles"
 import type { FieldTracker } from "./field-tracker"
 import { type FillHandlers, isSandboxedFrame } from "./fill-handlers"
 import type { InlineMenu } from "./overlays"
@@ -87,7 +86,6 @@ export class FieldActions {
       target.path !== location.pathname ||
       input.type !== target.type ||
       fieldKey(input) !== target.key ||
-      !isFillable(input) ||
       !this.fills.canFillField(input)
     ) {
       this.hint("请在可见输入框上重新右键", "Right-click a visible input again")
@@ -124,13 +122,17 @@ export class FieldActions {
     return true
   }
   private kind(input: HTMLInputElement) {
-    const role = userRole(input)
+    const index = new FieldIndex()
+    const role = index.role(input)
     if (role === "unknown" || role === "newPassword") return null
-    if (this.fields.isCode(input) || role === "code") return "code"
+    if (role === "code" || (!role && this.fields.isCode(input))) return "code"
     if (!this.fields.isLogin(input)) return null
-    if (input.type === "password") return "password"
+    if (input.type === "password")
+      return index.isEffectivePassword(input) && !index.isNewPassword(input)
+        ? "password"
+        : null
     return ["email", "text", "tel", "number", "search"].includes(input.type) &&
-      !isPasswordField(input)
+      !index.isEffectivePassword(input)
       ? "username"
       : null
   }

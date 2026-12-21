@@ -351,7 +351,18 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       await sites.click()
       await page.getByText("32 位", { exact: true }).waitFor()
       expect(await lookup.inputValue()).toBe("example.com")
+      const fixes = page.getByRole("switch", { name: "内置字段适配" })
+      expect(await fixes.count()).toBe(0)
       await lookup.fill("github.com")
+      await expect.poll(() => fixes.isChecked()).toBe(true)
+      await fixes.click()
+      await expect.poll(() => fixes.isChecked()).toBe(false)
+      await lookup.fill("docs.github.com")
+      await expect.poll(() => fixes.isChecked()).toBe(true)
+      await lookup.fill("github.com")
+      await expect.poll(() => fixes.isChecked()).toBe(false)
+      await fixes.press("Space")
+      await expect.poll(() => fixes.isChecked()).toBe(true)
       await page.getByText("14 位 · 无符号", { exact: true }).waitFor()
       expect(await submit.textContent()).toContain("关")
       await shot("overrides")
@@ -922,6 +933,52 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       expect(await keywardOverlaysIn(page)).toEqual({ fieldIcons: 0, menus: 0 })
     } finally {
       await page.close()
+    }
+  })
+
+  it("updates an open page when a built-in field exception is toggled", async () => {
+    await seedVault([], { menuTrigger: "click", language: "en" })
+    const page = await extension.context.newPage()
+    const settings = await extension.openExtensionPage("options.html#sites")
+    try {
+      await page.route("**/*", (route) =>
+        route.fulfill({
+          contentType: "text/html",
+          body: '<form><input style="height:40px" id="q" autocomplete="username" aria-label="Filter"><input type="password" style="height:40px"></form>',
+        }),
+      )
+      await page.goto("https://github.com/keyward-test")
+      const field = page.locator("#q")
+      await page.bringToFront()
+      await page.locator("input[type=password]").focus()
+      await fieldIconPoint(page, page.locator("input[type=password]"))
+      await field.focus()
+      const box = await field.boundingBox()
+      if (!box) throw new Error("Missing field")
+      const atIcon = () =>
+        page.evaluate(
+          ({ x, y, width, height }) =>
+            document.elementFromPoint(x + width - 18, y + height / 2)
+              ?.localName,
+          box,
+        )
+      expect(await atIcon()).toBe("input")
+      await settings
+        .getByRole("textbox", { name: "Web address" })
+        .fill("github.com")
+      const control = settings.getByRole("switch", {
+        name: "Built-in field detection fixes",
+      })
+      await control.click()
+      await page.bringToFront()
+      await field.focus()
+      await fieldIconPoint(page, field)
+      await control.click()
+      await page.bringToFront()
+      await expect.poll(atIcon).toBe("input")
+    } finally {
+      await page.close()
+      await settings.close()
     }
   })
 

@@ -1,13 +1,16 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import type { SiteFixRule } from "@/lib/site-fixes"
 import { formOf, scopeOf } from "./deep-dom"
 import { fillTargets, findFields, isOccluded, isVisible } from "./field-finder"
+import { fieldKey, loadFieldRoles } from "./field-roles"
 import {
   elementIdentifierOf,
   fillCustomFields,
   setFieldValue,
 } from "./fill-dom"
-import { type SiteFixRule, siteFixesFor } from "./site-fixes"
+import { setFieldFixesDisabled, siteFixesFor } from "./site-fixes"
+import { credentialsAround } from "./submitted-login"
 import { stubLayout } from "./test-support"
 
 function requireInput(selector: string): HTMLInputElement {
@@ -25,20 +28,22 @@ function requireElement(selector: string): HTMLElement {
 beforeEach(stubLayout)
 
 afterEach(() => {
+  loadFieldRoles(document)
+  setFieldFixesDisabled(document, false)
   vi.restoreAllMocks()
   document.head.innerHTML = ""
   document.body.innerHTML = ""
 })
 
 describe("declarative site fixes", () => {
-  it("applies domain and urlPattern rules and falls back to heuristics when selectors miss", () => {
+  it("applies domain and pathPrefix rules and falls back to heuristics when selectors miss", () => {
     const rules: SiteFixRule[] = [
       {
         domain: "example.com",
-        urlPattern: "^/custom-signin",
-        inputTypeSettings: {
-          'input[data-custom="acct"]': "username",
-          'input[name="ignored"]': "unknown",
+        pathPrefix: "/custom-signin",
+        fields: {
+          username: ['input[data-custom="acct"]'],
+          unknown: ['input[name="ignored"]'],
         },
         formTypeSettings: {
           ".forced-signup": "signup",
@@ -99,9 +104,9 @@ describe("declarative site fixes", () => {
       [
         {
           domain: "example.com",
-          inputTypeSettings: {
-            'input[name="marked-new"]': "currentPassword",
-            'input[name="marked-current"]': "newPassword",
+          fields: {
+            currentPassword: ['input[name="marked-new"]'],
+            newPassword: ['input[name="marked-current"]'],
           },
           formTypeSettings: { ".forced-login": "login" },
         },
@@ -332,5 +337,78 @@ describe("filling and custom fields", () => {
     expect(elementIdentifierOf(document.querySelector(".labeled"))).toBe(
       "Member number",
     )
+  })
+})
+
+describe("field role precedence", () => {
+  it("keeps standalone fields isolated from a different form during fill and submission", () => {
+    document.body.innerHTML =
+      '<input id="loose" autocomplete="username" value="standalone"><form><input type="password" value="separate"></form>'
+    const loose = requireInput("#loose")
+    expect(fillTargets(loose).password).toBeNull()
+    expect(credentialsAround(loose)).toMatchObject({
+      username: "standalone",
+      password: "",
+    })
+  })
+  it("does not fill an old login into a new-password field", () => {
+    document.body.innerHTML =
+      '<form><input type="password" autocomplete="new-password"></form>'
+    expect(fillTargets(requireInput("input")).password).toBeNull()
+  })
+  it("uses a unique visible fallback per form and reevaluates after DOM changes", () => {
+    const fixes = siteFixesFor(new URL("https://example.com/login"), [
+      {
+        domain: "example.com",
+        fields: {
+          username: ['input[name="primary"]', 'input[name="secondary"]'],
+          currentPassword: ['input[name="fake"]'],
+        },
+      },
+    ])
+    document.body.innerHTML = `
+      <form><input name="primary" readonly><input name="secondary" id="fallback"></form>
+      <form><input name="primary" style="display:none"><input name="secondary" id="visible"></form>
+      <form><input name="primary"><input name="primary"><input name="secondary" id="unique"></form>
+      <form><input name="primary" id="first"><input name="secondary"><input name="fake"></form>`
+    const found = () =>
+      findFields(document, undefined, fixes).login.map((input) => input.id)
+    expect(found()).toEqual(["fallback", "visible", "unique", "first"])
+    requireInput("#first").disabled = true
+    expect(found()).toEqual(["fallback", "visible", "unique", ""])
+  })
+
+  it("respects the same ignored field in detection, targeted filling, custom fields and submission", () => {
+    vi.spyOn(document, "location", "get").mockReturnValue(
+      new URL("https://github.com/login") as unknown as Location,
+    )
+    document.body.innerHTML =
+      '<form><input id="q" aria-label="Filter" autocomplete="username" value="query"><input type="password" value="example"></form>'
+    const input = requireInput("#q")
+    const password = requireInput('[type="password"]')
+    expect(findFields(document).login).toEqual([password])
+    expect(fillTargets(input)).toEqual({ username: null, password: null })
+    expect(fillTargets(password).username).toBeNull()
+    fillCustomFields(password, [{ name: "id=q", text: "overwrite" }], [])
+    expect(input.value).toBe("query")
+    expect(credentialsAround(password)?.username).toBe("")
+    loadFieldRoles(document, [{ key: fieldKey(input) ?? "", role: "username" }])
+    expect(fillTargets(password).username).toBe(input)
+    expect(credentialsAround(password)?.username).toBe("query")
+    loadFieldRoles(document)
+    setFieldFixesDisabled(document, true)
+    expect(fillTargets(password).username).toBe(input)
+    setFieldFixesDisabled(document, false)
+    expect(fillTargets(password).username).toBeNull()
+  })
+
+  it("does not turn an ordinary text field into a password or disable scan limits", () => {
+    const fixes = siteFixesFor(new URL("https://fedex.com/login"))
+    document.body.innerHTML = '<form><input id="password" type="text"></form>'
+    expect(findFields(document, undefined, fixes).login).toEqual([])
+    expect(
+      siteFixesFor(new URL("https://roll20.net/"), undefined, true)
+        .maxInputsPerPage,
+    ).toBe(0)
   })
 })

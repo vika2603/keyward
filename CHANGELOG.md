@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Look up a host in **Site rules** to see and toggle its built-in field fixes. Your own field corrections still apply. Detection, filling and save prompts now share field roles and keep separate forms apart.
+- On sites that append a verification code to a password, Keyward waits for the code by default and skips update prompts for a recognized password followed by a code.
+- Security checkup opens known same-site password change pages when available.
+
 - Right-click an input to correct its type or ignore it. Reset a correction from the field or **Site rules**. For an input with no unique identifier, the change lasts only on the open page.
 - Choose **Fill This Field Only** to fill a username, current password or verification code without submitting the form. With multiple matching accounts, repeat the fill shortcut (Control + Shift + U by default) within 30 seconds to switch accounts without submitting.
 - Pin a login on a specific host in the browser menu or **This site**. Pins stay within each vault, separate from favorites.

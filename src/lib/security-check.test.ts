@@ -52,3 +52,19 @@ describe("security checks", () => {
     expect(isInsecureHttpUri("http://127.0.0.1:8080/")).toBe(false)
   })
 })
+
+it("uses the same-site change page and falls back for cross-site links, lookalikes and custom ports", () => {
+  expect(changePasswordUrlFor("accounts.google.com")).toBe(
+    "https://myaccount.google.com/signinoptions/password",
+  )
+  expect(changePasswordUrlFor("6play.fr")).toBe(
+    "https://6play.fr/.well-known/change-password",
+  )
+  expect(changePasswordUrlFor("notgoogle.com")).toBe(
+    "https://notgoogle.com/.well-known/change-password",
+  )
+  expect(changePasswordUrlFor("google.com:8443")).toBe(
+    "https://google.com:8443/.well-known/change-password",
+  )
+  expect(changePasswordUrlFor("example.com@google.com")).toBeNull()
+})

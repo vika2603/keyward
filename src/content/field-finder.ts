@@ -1,9 +1,11 @@
 /** Finding the login, new-password and one-time code fields of a page, and the fields beside them. */
 
+import type { FieldRole } from "@/lib/field-roles"
 import type { FieldRules } from "@/lib/password-rules"
 import { composedParent, deepInputs, formOf, scopeOf } from "./deep-dom"
 import {
   hasAutocomplete,
+  hasPasswordType,
   hintWords,
   isCodeField,
   isDecoyField,
@@ -36,10 +38,11 @@ import {
 } from "./form-kind"
 import {
   type ActiveSiteFixes,
+  documentFixes,
+  fieldOverrides,
   forcedBoundaryOf,
-  forcedFieldKind,
   forcedFormKind,
-  siteFixesFor,
+  ignoredBySite,
 } from "./site-fixes"
 
 /** Elements smaller than this, in CSS pixels, either way are taken as hidden. */
@@ -207,6 +210,7 @@ export function isFillable(input: HTMLInputElement): boolean {
   return (
     input.type !== "hidden" &&
     !input.disabled &&
+    !input.matches(":disabled") &&
     !input.readOnly &&
     !isDecoyField(input) &&
     isVisible(input)
@@ -218,12 +222,15 @@ export function isFillable(input: HTMLInputElement): boolean {
  * the field is a sign-in form's, though the page may mark it `new-password` to keep the browser's
  * own autofill away. The link is often outside the `<form>`, so the search climbs past it.
  */
-function nearForgotPassword(password: HTMLInputElement): boolean {
+function nearForgotPassword(
+  password: HTMLInputElement,
+  index: FieldIndex,
+): boolean {
   for (let node = composedParent(password); node; node = composedParent(node)) {
     const text = textUpTo(node, SURROUNDING_TEXT_MAX)
     if (text.length > SURROUNDING_TEXT_MAX) return false
     const closerPassword = [...node.querySelectorAll("input")].some(
-      (field) => field !== password && isPasswordField(field),
+      (field) => field !== password && index.isEffectivePassword(field),
     )
     if (closerPassword) return false
     if (FORGOT_PASSWORD_HINT.test(text)) return true
@@ -263,37 +270,24 @@ export interface FoundFields {
   code: HTMLInputElement[]
 }
 
-/**
- * Whether the site's fixes take a password field for a new password, by the field's kind or else its
- * form's; null when they name neither.
- */
-function forcedNewPassword(
-  input: HTMLInputElement,
-  fixes: ActiveSiteFixes,
-): boolean | null {
-  const forced = forcedFieldKind(input, fixes)
-  if (forced === "newPassword") return true
-  if (forced === "currentPassword" || forced === "unknown") return false
-  const forcedForm = forcedFormKind(input, fixes)
-  if (forcedForm === "signup") return true
-  if (forcedForm === "login") return false
-  return null
-}
-
 /** The fillable inputs of each scope, a form or the document, found once per lookup. */
 export class FieldIndex {
   private readonly cache = new Map<ParentNode, HTMLInputElement[]>()
   private readonly fixes: ActiveSiteFixes
+  private readonly hasOverrides: boolean
 
   constructor(
     root: Document = document,
     private readonly onShadowRoot?: (root: ShadowRoot) => void,
     fixes?: ActiveSiteFixes,
   ) {
-    this.fixes = fixes ?? siteFixesFor(root.location)
+    this.fixes = fixes ?? documentFixes(root)
+    this.hasOverrides = Object.keys(this.fixes.fields).some(
+      (role) => role !== "unknown",
+    )
   }
 
-  private scope(element: Element): ParentNode {
+  scope(element: Element): ParentNode {
     return scopeOf(element, forcedBoundaryOf(element, this.fixes))
   }
 
@@ -318,12 +312,42 @@ export class FieldIndex {
     return inputs
   }
 
-  private isEffectivePassword(input: HTMLInputElement): boolean {
-    const forced = forcedFieldKind(input, this.fixes)
-    if (forced === "currentPassword" || forced === "newPassword") return true
-    if (forced === "unknown" || forced === "username" || forced === "code")
-      return false
-    return isPasswordField(input)
+  // The page scan includes nested forms. A field outside them must never be paired with their inputs.
+  private readonly grouped = new Map<ParentNode, HTMLInputElement[]>()
+  private peers(scope: ParentNode) {
+    let peers = this.grouped.get(scope)
+    if (!peers) {
+      peers = this.inputs(scope).filter((input) => this.scope(input) === scope)
+      this.grouped.set(scope, peers)
+    }
+    return peers
+  }
+
+  private readonly overrides = new Map<
+    ParentNode,
+    Map<HTMLInputElement, FieldRole>
+  >()
+  role(input: HTMLInputElement): FieldRole | null {
+    const local = userRole(input)
+    if (local) return local
+    if (ignoredBySite(input, this.fixes)) return "unknown"
+    if (!this.hasOverrides) return null
+    const scope = this.scope(input)
+    let roles = this.overrides.get(scope)
+    if (!roles) {
+      roles = fieldOverrides(this.peers(scope), this.fixes)
+      this.overrides.set(scope, roles)
+    }
+    return roles.get(input) ?? null
+  }
+
+  isEffectivePassword(input: HTMLInputElement): boolean {
+    const forced = this.role(input)
+    if (!forced) return isPasswordField(input)
+    return (
+      (forced === "currentPassword" || forced === "newPassword") &&
+      hasPasswordType(input)
+    )
   }
 
   /**
@@ -332,21 +356,21 @@ export class FieldIndex {
    */
   usernameFor(password: HTMLInputElement): HTMLInputElement | null {
     const scope = this.scope(password)
-    const inputs = this.inputs(scope)
+    const inputs = this.peers(scope)
     let preferred: HTMLInputElement | null = null
     let nearest: HTMLInputElement | null = null
     for (let index = inputs.indexOf(password) - 1; index >= 0; index--) {
       const input = inputs[index]
       if (!input) continue
-      // Once a likely username is found only an explicit correction can outrank it.
-      if (preferred) {
-        if (input.type === "password") break
+      // An explicit correction outranks the site's suggestion, then the nearest likely field.
+      const forced = this.role(input)
+      if (forced === "username") {
         if (userRole(input) === "username") return input
+        preferred = input
         continue
       }
-      const forced = forcedFieldKind(input, this.fixes)
-      if (forced === "username") return input
-      if (nearest && this.isEffectivePassword(input)) break
+      if ((preferred || nearest) && this.isEffectivePassword(input)) break
+      if (preferred) continue
       if (
         forced !== null ||
         !isTextField(input) ||
@@ -368,10 +392,12 @@ export class FieldIndex {
    * are skipped so filling a saved login never overwrites a registration or password-change field.
    */
   passwordFor(username: HTMLInputElement): HTMLInputElement | null {
-    const inputs = this.inputs(this.scope(username))
+    const inputs = this.peers(this.scope(username))
+    const start = inputs.indexOf(username)
+    if (start < 0) return null
     return (
       inputs
-        .slice(inputs.indexOf(username) + 1)
+        .slice(start + 1)
         .find(
           (field) =>
             this.isEffectivePassword(field) && !this.isNewPassword(field),
@@ -392,15 +418,17 @@ export class FieldIndex {
    * mark gives way only to a form that clearly signs up, as on Twitch's sign-up form.
    */
   isNewPassword(input: HTMLInputElement): boolean {
-    const forced = forcedNewPassword(input, this.fixes)
-    if (forced !== null) return forced
+    const role = this.role(input)
+    if (role) return role === "newPassword"
+    const form = forcedFormKind(input, this.fixes)
+    if (form) return form === "signup"
 
     if (hasAutocomplete(input, "current-password"))
       return this.signUpPoints(input) > CLEAR_SIGN_UP_POINTS
     if (marksNewPassword(input)) return this.markedPasswordIsNew(input)
     if (namesCurrentPassword(input)) return false
     if (namesNewPassword(input)) return true
-    const passwords = this.inputs(this.scope(input)).filter((field) =>
+    const passwords = this.peers(this.scope(input)).filter((field) =>
       this.isEffectivePassword(field),
     )
     const index = passwords.indexOf(input)
@@ -415,7 +443,7 @@ export class FieldIndex {
 
   private markedPasswordIsNew(input: HTMLInputElement): boolean {
     if (namesNewPassword(input)) return true
-    if (nearForgotPassword(input)) return false
+    if (nearForgotPassword(input, this)) return false
     const form = formOf(input)
     if (!form || namesConfirmation(input) || !explicitlySignsIn(form))
       return true
@@ -431,7 +459,7 @@ export class FieldIndex {
    * forgot-password link near the field makes it a sign-in's, whatever the points.
    */
   private signUpPoints(password: HTMLInputElement): number {
-    if (nearForgotPassword(password)) return Number.NEGATIVE_INFINITY
+    if (nearForgotPassword(password, this)) return Number.NEGATIVE_INFINITY
     const page = pagePoints(password.ownerDocument)
     const group = buttonGroupOf(password)
     if (!group) return page
@@ -461,7 +489,7 @@ export class FieldIndex {
       if (username) fields.add(username)
     }
     for (const input of inputs) {
-      const forced = forcedFieldKind(input, this.fixes)
+      const forced = this.role(input)
       if (forced === "unknown" || forced === "code") continue
       if (forced === "username") {
         fields.add(input)
@@ -470,7 +498,7 @@ export class FieldIndex {
       if (
         !fields.has(input) &&
         looksLikeUsername(input) &&
-        !this.inputs(this.scope(input)).some((field) =>
+        !this.peers(this.scope(input)).some((field) =>
           this.isEffectivePassword(field),
         ) &&
         !this.inLongerForm(input) &&
@@ -510,7 +538,7 @@ export class FieldIndex {
   ): HTMLInputElement[] {
     const found = new Set<HTMLInputElement>()
     for (const input of this.inputs(root)) {
-      const forced = forcedFieldKind(input, this.fixes)
+      const forced = this.role(input)
       if (forced && forced !== "code") continue
       if (
         (forced === "code" ||
@@ -540,14 +568,15 @@ export class FieldIndex {
    * just `field`.
    */
   codeBoxes(field: HTMLInputElement): HTMLInputElement[] {
-    if (!isCharacterBox(field)) return [field]
-    const inputs = this.inputs(this.scope(field))
+    if (!isCharacterBox(field, this)) return [field]
+    const inputs = this.peers(this.scope(field))
     const index = inputs.indexOf(field)
     if (index < 0) return [field]
     let start = index
-    while (start > 0 && isCharacterBox(inputs[start - 1])) start--
+    while (start > 0 && isCharacterBox(inputs[start - 1], this)) start--
     let end = index
-    while (end + 1 < inputs.length && isCharacterBox(inputs[end + 1])) end++
+    while (end + 1 < inputs.length && isCharacterBox(inputs[end + 1], this))
+      end++
     return inputs.slice(start, end + 1)
   }
 }
@@ -557,8 +586,13 @@ export class FieldIndex {
  * `maxlength` off such boxes, so a typed box drawn about as wide as it is tall counts too; text
  * fields are drawn much wider than they are tall.
  */
-function isCharacterBox(input: HTMLInputElement | undefined): boolean {
-  if (!input || userRole(input) === "unknown") return false
+function isCharacterBox(
+  input: HTMLInputElement | undefined,
+  index: FieldIndex,
+): boolean {
+  if (!input) return false
+  const role = index.role(input)
+  if (role && role !== "code") return false
   if (input.maxLength === 1) return true
   if (!TYPED_TYPES.has(input.type)) return false
   const rect = input.getBoundingClientRect()
@@ -593,11 +627,13 @@ export function fillTargets(anchor: HTMLInputElement): {
   password: HTMLInputElement | null
 } {
   const index = new FieldIndex(anchor.ownerDocument)
-  const role = userRole(anchor)
+  const role = index.role(anchor)
   if (role === "unknown" || role === "code" || role === "newPassword")
     return { username: null, password: null }
-  if (isPasswordField(anchor))
+  if (index.isEffectivePassword(anchor)) {
+    if (index.isNewPassword(anchor)) return { username: null, password: null }
     return { username: index.usernameFor(anchor), password: anchor }
+  }
   return { username: anchor, password: index.passwordFor(anchor) }
 }
 
@@ -627,11 +663,9 @@ export function newPasswordTargets(
   anchor: HTMLInputElement,
   fields: readonly HTMLInputElement[],
 ): HTMLInputElement[] {
-  const fixes = siteFixesFor(anchor.ownerDocument.location)
-  const scope = scopeOf(anchor, forcedBoundaryOf(anchor, fixes))
+  const index = new FieldIndex(anchor.ownerDocument)
+  const scope = index.scope(anchor)
   return fields.filter(
-    (field) =>
-      field === anchor ||
-      scopeOf(field, forcedBoundaryOf(field, fixes)) === scope,
+    (field) => field === anchor || index.scope(field) === scope,
   )
 }

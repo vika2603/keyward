@@ -2,12 +2,13 @@ import type { ContentMessage } from "@/background/api"
 import type { FieldRules } from "@/lib/password-rules"
 import { deepActiveElement } from "./deep-dom"
 import {
+  FieldIndex,
   fieldRulesOf,
   fillTargets,
+  isFillable,
   isOccluded,
   newPasswordTargets,
 } from "./field-finder"
-import { isPasswordField } from "./field-hints"
 import type { FieldTracker } from "./field-tracker"
 import {
   fillCodeField,
@@ -76,16 +77,17 @@ export class FillHandlers {
   }
 
   canFillField(field: HTMLInputElement): boolean {
-    return !isOccluded(field, this.isOwnNode)
+    return isFillable(field) && !isOccluded(field, this.isOwnNode)
   }
 
   /** The field whose form a login goes into now. */
   private loginAnchor(): HTMLInputElement | null {
+    const index = new FieldIndex()
     return resolveAnchor([
       [this.menu.openFor],
       [focusedInput(), (field) => this.fields.isLogin(field)],
       [this.lastMenuField(), (field) => field.isConnected],
-      [this.fields.login.find(isPasswordField)],
+      [this.fields.login.find((field) => index.isEffectivePassword(field))],
       [this.fields.login[0]],
     ])
   }
@@ -151,7 +153,11 @@ export class FillHandlers {
 
   fillCode(message: Message<"fillCode">): void {
     if (isSandboxedFrame() || location.origin !== message.origin) return
-    const isCode = (field: HTMLInputElement) => this.fields.isCode(field)
+    const index = new FieldIndex()
+    const isCode = (field: HTMLInputElement) => {
+      const role = index.role(field)
+      return this.fields.isCode(field) && (!role || role === "code")
+    }
     const anchor = resolveAnchor([
       [this.menu.openFor, isCode],
       [focusedInput(), isCode],
@@ -200,9 +206,14 @@ export class FillHandlers {
       ],
     ])
     if (!anchor) return []
-    return isPasswordField(anchor) && !isNewPassword(anchor)
+    const index = new FieldIndex()
+    if (index.role(anchor) === "unknown") return []
+    return index.isEffectivePassword(anchor) && !isNewPassword(anchor)
       ? [anchor]
-      : newPasswordTargets(anchor, this.fields.newPassword)
+      : newPasswordTargets(anchor, this.fields.newPassword).filter(
+          (field) =>
+            index.isEffectivePassword(field) && index.isNewPassword(field),
+        )
   }
 
   fillField(input: HTMLInputElement, message: Message<"fillField">) {

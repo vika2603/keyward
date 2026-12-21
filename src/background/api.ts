@@ -204,6 +204,7 @@ export function historyEntryOf({
 
 export interface ContentConfig {
   fieldRoles?: FieldRule[]
+  disableFieldFixes?: boolean
   active: boolean
   /** Whether a vault can take an authenticator key, so QR codes under the pointer are read. */
   scanCodes: boolean

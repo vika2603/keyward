@@ -30,3 +30,18 @@ export function setFieldRole(origin: string, key: string, role: FieldChoice) {
     await fieldRules.setValue(rules)
   })
 }
+
+// Only exact hosts are stored. A field correction stays available with built-ins off.
+export const disabledFieldFixes = storage.defineItem<string[]>(
+  "local:disabledFieldFixes",
+  { fallback: [] },
+)
+
+export function setFieldFixes(host: string, enabled: boolean) {
+  return write(async () => {
+    const disabled = new Set(await disabledFieldFixes.getValue())
+    if (enabled) disabled.delete(host)
+    else disabled.add(host)
+    await disabledFieldFixes.setValue([...disabled])
+  })
+}

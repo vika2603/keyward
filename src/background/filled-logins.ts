@@ -1,3 +1,4 @@
+import { possibleCodePrefixes } from "@/lib/appended-code"
 import { randomBytes, sha256, utf8 } from "@/lib/bytes"
 
 /** A login submitted within this time after Keyward filled it is compared with what was filled. */
@@ -33,7 +34,13 @@ export async function rememberFill(
   password: string,
 ): Promise<void> {
   const digest = await digestOf(password)
-  filledLogins.set(tabId, { site, vaultId, loginId, digest, at: Date.now() })
+  filledLogins.set(tabId, {
+    site,
+    vaultId,
+    loginId,
+    digest,
+    at: Date.now(),
+  })
 }
 
 /**
@@ -72,6 +79,19 @@ export async function filledLoginMatching(
   )
     return null
   return { vaultId: filled.vaultId, loginId: filled.loginId }
+}
+
+/** Check the recent fill even if the vault has subsequently locked. */
+export async function appendedToFill(
+  tabId: number,
+  site: string,
+  host: string,
+  submitted: string,
+) {
+  for (const prefix of possibleCodePrefixes(host, submitted)) {
+    if (await filledLoginMatching(tabId, site, prefix)) return true
+  }
+  return false
 }
 
 export function forgetFill(tabId: number): void {

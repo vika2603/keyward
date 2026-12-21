@@ -1,3 +1,4 @@
+import { hasAppendedCode } from "@/lib/appended-code"
 import { isStringArray } from "@/lib/guards"
 import { uriMatches } from "@/lib/matching"
 import type {
@@ -1136,6 +1137,10 @@ export class BitwardenProvider implements VaultProvider {
       loginId: item.id,
       samePassword:
         savedPassword === undefined ? undefined : savedPassword === password,
+      ...(savedPassword &&
+      hasAppendedCode(page.hostname, password, savedPassword)
+        ? { appendedCode: true }
+        : {}),
       editable: cipher !== undefined && isEditable(item, cipher),
     }
   }

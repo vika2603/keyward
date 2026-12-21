@@ -15,7 +15,7 @@ import {
 } from "@/content/extension-messages"
 import { FieldActions } from "@/content/field-actions"
 import { fieldRulesOf, newPasswordTargets } from "@/content/field-finder"
-import { isPasswordField } from "@/content/field-hints"
+import { hasPasswordType } from "@/content/field-hints"
 import { loadFieldRoles } from "@/content/field-roles"
 import { FieldTracker } from "@/content/field-tracker"
 import { elementIdentifierOf } from "@/content/fill-dom"
@@ -31,6 +31,7 @@ import {
 import { InlineMenu, SavePrompt } from "@/content/overlays"
 import { PageEvents } from "@/content/page-events"
 import { PasskeySteering } from "@/content/passkey-steering"
+import { setFieldFixesDisabled } from "@/content/site-fixes"
 import { watchSubmissions } from "@/content/submit"
 import type { FieldRules } from "@/lib/password-rules"
 import { isDarkTheme } from "@/lib/theme"
@@ -200,7 +201,7 @@ export default defineContentScript({
      * code field closes the menu instead, since what the user types there names no login.
      */
     function filtersByTyping(field: HTMLInputElement): boolean {
-      return fields.isLogin(field) && !isPasswordField(field)
+      return fields.isLogin(field) && !hasPasswordType(field)
     }
 
     function openForEarlyFocus(): void {
@@ -213,9 +214,13 @@ export default defineContentScript({
     }
 
     function applyConfig(config: ContentConfig, previous: ContentConfig): void {
-      const changed = config.fieldRoles !== previous.fieldRoles
-      if (changed || !previous.active)
+      const changed =
+        config.fieldRoles !== previous.fieldRoles ||
+        config.disableFieldFixes !== previous.disableFieldFixes
+      if (changed || !previous.active) {
         loadFieldRoles(document, config.fieldRoles)
+        setFieldFixesDisabled(document, !!config.disableFieldFixes)
+      }
       icons.setLanguage(config.language)
       if (config.menuTrigger === "off" || changed) menu.close()
       updateFields(config, previous)

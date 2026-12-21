@@ -1,13 +1,11 @@
-import { deepInputs, scopeOf } from "./deep-dom"
+import { deepInputs } from "./deep-dom"
 import { FieldIndex, isFillable } from "./field-finder"
 import {
   hasAutocomplete,
   hintWords,
   isDecoyField,
-  isPasswordField,
   looksLikeUsername,
 } from "./field-hints"
-import { userRole } from "./field-roles"
 import { buttonGroupOf } from "./form-kind"
 
 /** Words of a hidden field's names that hold the account a password step is for. */
@@ -122,15 +120,19 @@ function loginAround(
  * advised to keep one, or only show on the page; see `usernameOnPage`.
  */
 export function credentialsAround(element: Element): SubmittedLogin | null {
-  const index = new FieldIndex()
-  const scope = element instanceof HTMLFormElement ? element : scopeOf(element)
+  const index = new FieldIndex(element.ownerDocument)
+  const scope =
+    element instanceof HTMLFormElement ? element : index.scope(element)
   const inputs = deepInputs(scope).filter(
     (input) =>
+      (scope !== element.ownerDocument || index.scope(input) === scope) &&
       !input.disabled &&
       !isDecoyField(input) &&
-      !["unknown", "code"].includes(userRole(input) ?? ""),
+      !["unknown", "code"].includes(index.role(input) ?? ""),
   )
-  const filled = inputs.filter((input) => isPasswordField(input) && input.value)
+  const filled = inputs.filter(
+    (input) => index.isEffectivePassword(input) && input.value,
+  )
   const freshFields = filled.filter((input) => index.isNewPassword(input))
   // Ignore a sign-up or change-password form whose confirmation field does not match the new password.
   if (
@@ -145,11 +147,11 @@ export function credentialsAround(element: Element): SubmittedLogin | null {
   const password = fresh ?? filled[0]
   if (password)
     return loginAround(index, inputs, password, fresh !== undefined, current)
-  if (inputs.some(isPasswordField)) return null
+  if (inputs.some((input) => index.isEffectivePassword(input))) return null
   const username = inputs.find(
     (input) =>
       isFillable(input) &&
-      (userRole(input) === "username" || looksLikeUsername(input)) &&
+      (index.role(input) === "username" || looksLikeUsername(input)) &&
       input.value.trim(),
   )
   return username

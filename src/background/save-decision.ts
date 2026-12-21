@@ -154,6 +154,7 @@ async function holdingOf(
       .findExisting(vault.id, page, account, password)
       .catch(() => null)
     if (!existing) continue
+    if (!isNewPassword && existing.appendedCode) return { kind: "unchanged" }
     const samePassword =
       existing.samePassword ??
       (await isFilledPassword(

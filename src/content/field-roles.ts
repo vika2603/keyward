@@ -61,7 +61,7 @@ export function userRole(input: HTMLInputElement): FieldRole | null {
   const role = rules.get(key)
   return role && unique(input, key) ? role : null
 }
-export function chooseRole(input: HTMLInputElement, choice: FieldChoice) {
+export function acceptsRole(input: HTMLInputElement, choice: FieldChoice) {
   const password = choice === "currentPassword" || choice === "newPassword"
   if (password && input.type !== "password") return false
   if (
@@ -74,6 +74,10 @@ export function chooseRole(input: HTMLInputElement, choice: FieldChoice) {
     !["text", "tel", "number", "password"].includes(input.type)
   )
     return false
+  return true
+}
+export function chooseRole(input: HTMLInputElement, choice: FieldChoice) {
+  if (!acceptsRole(input, choice)) return false
   const key = fieldKey(input)
   temporary.delete(input)
   if (!key || !unique(input, key)) {

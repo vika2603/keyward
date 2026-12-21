@@ -13,6 +13,7 @@ import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
 import { notifyError } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { appendsCode } from "@/lib/appended-code"
 import { t } from "@/lib/i18n"
 import { equivalentDomainsOf } from "@/lib/matching"
 import { type Settings, siteSettingsOf, updateSettings } from "@/lib/settings"
@@ -28,7 +29,7 @@ import {
   tiedPatterns,
 } from "@/lib/site-rules"
 import { cn } from "@/lib/utils"
-import { SavedFields } from "./saved-fields"
+import { FieldFixSwitch, SavedFields } from "./saved-fields"
 import {
   effectiveValueName,
   itemName,
@@ -347,8 +348,10 @@ function LookupResult({
     vaultNames,
     host,
   )
-  const hasSource = (key: SiteBehaviorKey) =>
-    !!sources[key] || (key === "generator" && !!limits)
+  const builtIn = (key: SiteBehaviorKey) =>
+    (key === "generator" && !!limits) ||
+    (key === "autoSubmit" && !sources[key] && appendsCode(host))
+  const hasSource = (key: SiteBehaviorKey) => !!sources[key] || builtIn(key)
   // Only the domains the settings join; Apple's list of shared sites is not set here.
   const ownList = new Set(equivalentDomainsOf(host, []))
   const equivalent = equivalentDomainsOf(
@@ -363,7 +366,7 @@ function LookupResult({
       host={host}
       name={itemName(key)}
       value={effectiveValueName(key, effective, vaultNames)}
-      builtIn={key === "generator" && !!limits}
+      builtIn={builtIn(key)}
       source={sources[key] ?? null}
       alternatives={
         sources[key]
@@ -422,6 +425,7 @@ function LookupResult({
             </span>
           </div>
         )}
+        <FieldFixSwitch host={host} className={ROW} />
         {SITE_BEHAVIOR_KEYS.filter(hasSource).map(row)}
         {general.length > 0 && (
           <div className="border-t first:border-t-0">

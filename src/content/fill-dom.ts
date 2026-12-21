@@ -7,10 +7,8 @@ import {
   deepInputs,
   type FormControlElement,
   formOf,
-  scopeOf,
 } from "./deep-dom"
-import { codeBoxes, isFillable, isVisible } from "./field-finder"
-import { userRole } from "./field-roles"
+import { codeBoxes, FieldIndex, isFillable, isVisible } from "./field-finder"
 import { buttonGroupOf } from "./form-kind"
 
 /** Input types that take neither typed text nor a check/radio choice. */
@@ -326,12 +324,15 @@ export function fillCustomFields(
   skip: readonly HTMLInputElement[],
 ): void {
   if (!fields.length) return
-  const allCandidates = deepFormControls(scopeOf(anchor)).filter(
+  const index = new FieldIndex(anchor.ownerDocument)
+  const scope = index.scope(anchor)
+  const allCandidates = deepFormControls(scope).filter(
     (control) =>
+      index.scope(control) === scope &&
       isFillableControl(control) &&
       !(
         control instanceof HTMLInputElement &&
-        (skip.includes(control) || userRole(control) === "unknown")
+        (skip.includes(control) || index.role(control) === "unknown")
       ),
   )
   const remaining = [...allCandidates]

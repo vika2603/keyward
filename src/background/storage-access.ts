@@ -8,6 +8,7 @@ export function protectLocalStorage(): void {
     if (
       changes.settings ||
       changes.fieldRoles ||
+      changes.disabledFieldFixes ||
       changes[ACCOUNTS_KEY] ||
       changes[VAULTS_CHANGED_KEY]
     )

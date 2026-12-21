@@ -10,9 +10,13 @@ description = "Update the data from Apple's password-manager-resources in src/li
 run = """
 set -eu
 dir=src/lib/site-data
-base=https://raw.githubusercontent.com/apple/password-manager-resources/main
+revision=$(git ls-remote https://github.com/apple/password-manager-resources.git refs/heads/main | cut -f1)
+test -n "$revision"
+base=https://raw.githubusercontent.com/apple/password-manager-resources/$revision
 curl -fsSL "$base/quirks/password-rules.json" -o "$dir/apple-password-rules.json"
 curl -fsSL "$base/quirks/shared-credentials.json" -o "$dir/apple-shared-credentials.json"
+curl -fsSL "$base/quirks/change-password-URLs.json" -o "$dir/apple-change-password-urls.json"
+curl -fsSL "$base/quirks/websites-that-append-2fa-to-password.json" -o "$dir/apple-2fa.json"
 curl -fsSL "$base/LICENSE.md" -o "$dir/LICENSE.apple.md"
 pnpm biome format --write "$dir"
 """

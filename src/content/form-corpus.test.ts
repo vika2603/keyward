@@ -45,7 +45,7 @@ interface Score {
 /** Scores where higher is better, with their floors. */
 const FLOORS = {
   /** Username and email fields on sign-in pages that offer logins. */
-  signInUsernames: 287,
+  signInUsernames: 288,
   /** Sign-in passwords whose login fill reaches the annotated username of the same form. */
   pairedUsernames: 265,
   /** Unlabelled password fields on sign-up pages that read as new. */
