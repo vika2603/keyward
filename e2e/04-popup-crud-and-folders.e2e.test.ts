@@ -104,6 +104,26 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     }
     const path = popup.getByText("Work/Infra", { exact: true })
     const back = popup.getByRole("button", { name: "Back", exact: true })
+    await popup.getByText("Incident Runbook").waitFor()
+    const mainMenu = popup.getByRole("button", { name: "Keyward menu" })
+    const buttons = await mainMenu
+      .locator("..")
+      .getByRole("button")
+      .evaluateAll((elements) =>
+        elements.map((button) => ({
+          label: button.getAttribute("aria-label"),
+          x: button.getBoundingClientRect().x,
+        })),
+      )
+    expect(buttons.map(({ label }) => label)).toEqual([
+      "Sync vaults",
+      "Lock all",
+      "Keyward menu",
+    ])
+    const [sync, lock, menu] = buttons
+    if (!sync || !lock || !menu) throw new Error("Missing header action")
+    expect(lock.x - sync.x).toBe(menu.x - lock.x)
+    await shot("home")
     await popup.getByText("Incident Runbook").click()
     await path.waitFor()
     await shot("note")
@@ -126,8 +146,11 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     await popup.getByText("Café Portal").waitFor({ state: "hidden" })
     await popup.getByText("Incident Runbook").waitFor()
     await shot("main")
+    await mainMenu.click()
+    await popup.getByRole("menuitem", { name: "Settings" }).waitFor()
+    await shot("main-menu")
     const opened = extension.context.waitForEvent("page", { timeout: 6000 })
-    await popup.getByRole("button", { name: "Open in a window" }).click()
+    await popup.getByRole("menuitem", { name: "Open in a window" }).click()
     const windowPage = await opened
     await windowPage.getByText("Incident Runbook").waitFor({ timeout: 6000 })
     expect(await windowPage.getByPlaceholder("Search").inputValue()).toBe(
@@ -136,12 +159,21 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     expect(
       await windowPage.getByRole("button", { name: "Work/Infra" }).count(),
     ).toBe(1)
+    await windowPage.getByRole("button", { name: "Keyward menu" }).click()
+    const settings = windowPage.getByRole("menuitem", { name: "Settings" })
+    await settings.waitFor()
     expect(
       await windowPage
-        .getByRole("button", { name: "Open in a window" })
+        .getByRole("menuitem", { name: "Open in a window" })
         .count(),
     ).toBe(0)
     expect(windowPage.url()).not.toContain("Runbook")
+    const options = extension.context.waitForEvent("page", { timeout: 6000 })
+    await settings.click()
+    const optionsPage = await options
+    await optionsPage.waitForURL("**/options.html*", { timeout: 6000 })
+    expect(windowPage.isClosed()).toBe(false)
+    await optionsPage.close()
     await windowPage.close()
     if (!popup.isClosed()) await popup.close()
   })

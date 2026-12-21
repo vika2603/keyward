@@ -1,4 +1,4 @@
-import { AppWindowIcon, ChevronLeftIcon, SettingsIcon } from "lucide-react"
+import { AppWindowIcon, ChevronLeftIcon } from "lucide-react"
 import {
   createContext,
   type ReactNode,
@@ -79,43 +79,25 @@ export function BackHeader({
         <div className="flex-1" />
       )}
       {children}
-      <PopOutButton size="icon-sm" />
+      <PopOutButton />
     </div>
   )
 }
 
-export function PopOutButton({ size = "icon" }: { size?: "icon" | "icon-sm" }) {
+function PopOutButton() {
   const popOut = usePopOut()
   if (!popOut) return null
   const label = t("popup.popOut")
   return (
     <Button
       variant="ghost"
-      size={size}
+      size="icon-sm"
       className="text-muted-foreground hover:text-foreground"
       aria-label={label}
       title={label}
       onClick={popOut}
     >
       <AppWindowIcon />
-    </Button>
-  )
-}
-
-export function SettingsButton() {
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      className="text-muted-foreground hover:text-foreground"
-      aria-label={t("popup.settings")}
-      title={t("popup.settings")}
-      onClick={() => {
-        void browser.runtime.openOptionsPage()
-        closeIfPopup()
-      }}
-    >
-      <SettingsIcon />
     </Button>
   )
 }

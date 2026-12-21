@@ -328,11 +328,29 @@ it("offers Passwords actions on this site and search results, preserving the cho
     expect(
       await popup.locator("[data-row]:focus").getAttribute("data-row"),
     ).toBe("apple:a.example.test")
-    await popup.getByRole("button", { name: "More actions" }).click()
+    const mainMenu = popup.getByRole("button", { name: "Keyward menu" })
+    if (process.env.KEYWARD_UI_SHOTS_DIR)
+      await popup
+        .getByText("Copied", { exact: true })
+        .waitFor({ state: "hidden", timeout: 8000 })
+    await mainMenu.click()
     await menu
       .getByRole("menuitem", { name: "Site rules for example.test" })
       .waitFor()
     await menu.getByRole("menuitem", { name: "Lock Passwords" }).waitFor()
+    if (process.env.KEYWARD_UI_SHOTS_DIR)
+      await popup.screenshot({
+        path: `${process.env.KEYWARD_UI_SHOTS_DIR}/main-menu.png`,
+        animations: "disabled",
+      })
+    await popup.keyboard.press("Escape")
+    await menu.waitFor({ state: "hidden" })
+    await expect
+      .poll(() =>
+        mainMenu.evaluate((button) => button === document.activeElement),
+      )
+      .toBe(true)
+    await popup.keyboard.press("Enter")
     await menu.getByRole("menuitem", { name: "Open Passwords App" }).click()
     await expect
       .poll(() =>

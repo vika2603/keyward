@@ -1,10 +1,12 @@
 import {
+  AppWindowIcon,
   CheckIcon,
   EllipsisIcon,
   ExternalLinkIcon,
   GlobeIcon,
   LockIcon,
   RefreshCwIcon,
+  SettingsIcon,
 } from "lucide-react"
 import { useContext } from "react"
 import keywardMark from "@/assets/mark.svg"
@@ -20,7 +22,8 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
-import { openOptions, PopOutButton, SettingsButton } from "../header"
+import { openOptions } from "../header"
+import { closeIfPopup, usePopOut } from "../pop-out"
 import { OpenPasswordsContext } from "./list-menu"
 import { LockVaultButton } from "./lock-vault"
 
@@ -30,13 +33,12 @@ type ListActions = {
   onLocked: () => void
 }
 
-/** Keep site and vault actions reachable even with one result or an empty list. */
-function MoreActions({ host, vaults, onLocked }: ListActions) {
+function MainMenu({ host, vaults, onLocked }: ListActions) {
+  const popOut = usePopOut()
   const openPasswords = useContext(OpenPasswordsContext)
   const ready = vaults.filter((vault) => vault.status === "ready")
   const apple = ready.some((vault) => vault.kind === "apple")
-  if (!host && !apple && ready.length < 2) return null
-  const label = t("popup.detail.more")
+  const label = t("popup.main.menu")
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -56,6 +58,22 @@ function MoreActions({ host, vaults, onLocked }: ListActions) {
         align="end"
         className="w-auto min-w-44 max-w-[min(20rem,var(--available-width))]"
       >
+        <DropdownMenuItem
+          onClick={() => {
+            void browser.runtime.openOptionsPage()
+            closeIfPopup()
+          }}
+        >
+          <SettingsIcon />
+          {t("popup.settings")}
+        </DropdownMenuItem>
+        {popOut && (
+          <DropdownMenuItem onClick={popOut}>
+            <AppWindowIcon />
+            {t("popup.popOut")}
+          </DropdownMenuItem>
+        )}
+        {(host || apple) && <DropdownMenuSeparator />}
         {host && (
           <DropdownMenuItem
             onClick={() =>
@@ -78,7 +96,7 @@ function MoreActions({ host, vaults, onLocked }: ListActions) {
         )}
         {ready.length > 1 && (
           <>
-            {(host || apple) && <DropdownMenuSeparator />}
+            <DropdownMenuSeparator />
             {ready.map((vault) => (
               <LockVaultButton
                 menu
@@ -158,11 +176,7 @@ export function MainHeader({
           <LockIcon />
         </Button>
       )}
-      <div className="ml-2 flex items-center gap-1">
-        <SettingsButton />
-        <PopOutButton />
-        <MoreActions {...actions} />
-      </div>
+      <MainMenu {...actions} />
     </div>
   )
 }
