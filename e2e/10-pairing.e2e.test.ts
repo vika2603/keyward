@@ -246,6 +246,21 @@ it("offers Passwords actions on this site and search results, preserving the cho
               vaults,
             },
           }
+        if (type === "popup.details")
+          return {
+            ok: false,
+            code: "apple.passwordMismatch",
+            error: "Several logins match this account",
+          }
+        if (
+          [
+            "popup.revealPassword",
+            "popup.oneTimeCode",
+            "popup.transferTargets",
+            "popup.pageLink",
+          ].includes(type)
+        )
+          sessionStorage.setItem("unexpectedDetailRequest", type)
         if (type === "popup.search") return { ok: true, value: vaults }
         if (type === "popup.allItems") return { ok: true, value: [] }
         if (
@@ -382,6 +397,45 @@ it("offers Passwords actions on this site and search results, preserving the cho
         popup.evaluate(() => sessionStorage.getItem("apple.openPasswordsApp")),
       )
       .toBe("b.example.test")
+    await rightClick()
+    await menu.getByRole("menuitem", { name: "View details" }).click()
+    const openInApp = popup.getByRole("button", {
+      name: "Open in Passwords App",
+    })
+    await openInApp.waitFor()
+    await popup.getByText("alex", { exact: true }).waitFor()
+    await popup.getByRole("button", { name: "Copy website" }).waitFor()
+    expect(await popup.getByText(/Couldn't match the password/).count()).toBe(0)
+    expect(
+      await popup
+        .getByRole("button", {
+          name: /password$|verification code|^Edit$|More actions/i,
+        })
+        .count(),
+    ).toBe(0)
+    expect(
+      await popup.evaluate(() =>
+        sessionStorage.getItem("unexpectedDetailRequest"),
+      ),
+    ).toBeNull()
+    if (process.env.KEYWARD_UI_SHOTS_DIR)
+      await popup.screenshot({
+        path: `${process.env.KEYWARD_UI_SHOTS_DIR}/passwords-summary.png`,
+        animations: "disabled",
+      })
+    await popup.evaluate(() =>
+      sessionStorage.removeItem("apple.openPasswordsApp"),
+    )
+    await openInApp.click()
+    await expect
+      .poll(() =>
+        popup.evaluate(() => sessionStorage.getItem("apple.openPasswordsApp")),
+      )
+      .toBe("b.example.test")
+    // Opening Passwords returns the popup to the selected site's search.
+    expect(await popup.getByPlaceholder("Search by website").inputValue()).toBe(
+      "b.example.test",
+    )
     await rightClick()
     await menu.getByRole("menuitem", { name: "Edit", exact: true }).click()
     await popup.getByText("Edit login", { exact: true }).waitFor()

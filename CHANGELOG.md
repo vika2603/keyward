@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Login details** keeps the username, website and link to Passwords when several records match the same account. A confirmed empty password appears as **Not saved**.
+
 - **General** opens with appearance and language. Website defaults are together, and browser password prompts are under **Saving**.
 - Edit, remove or add domains the same way in site rules, shared rules and equivalent domains. Adding domains while editing a site creates independent entries with the same settings and shared rule links.
 - The Bitwarden tab shows locked accounts directly. Search and connection screens have fewer repeated messages.

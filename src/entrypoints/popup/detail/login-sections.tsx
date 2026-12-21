@@ -30,6 +30,28 @@ function webUrl(uri: string): string | null {
   return url.href
 }
 
+export function UsernameRow({ username }: { username: string }) {
+  return (
+    <DetailRow
+      label={t("popup.detail.username")}
+      actions={
+        username && (
+          <CopyButton
+            label={t("popup.copyUsername")}
+            copy={() => copyText(username, false)}
+          />
+        )
+      }
+    >
+      {username ? (
+        <BreakAfterDots text={username} />
+      ) : (
+        <span className="text-muted-foreground">{t("common.noUsername")}</span>
+      )}
+    </DetailRow>
+  )
+}
+
 /**
  * A login's username, password and one-time code. An item that asks for the master password again
  * shows a form for it in place of the password and code.
@@ -49,25 +71,7 @@ export function CredentialsSection({
   const [passwordPending, setPasswordPending] = useState(false)
   return (
     <Section title={t("popup.detail.credentials")} hideTitle>
-      <DetailRow
-        label={t("popup.detail.username")}
-        actions={
-          details.username && (
-            <CopyButton
-              label={t("popup.copyUsername")}
-              copy={() => copyText(details.username, false)}
-            />
-          )
-        }
-      >
-        {details.username ? (
-          <BreakAfterDots text={details.username} />
-        ) : (
-          <span className="text-muted-foreground">
-            {t("common.noUsername")}
-          </span>
-        )}
-      </DetailRow>
+      <UsernameRow username={details.username} />
       {details.secretsWithheld ? (
         <div className="border-t first:border-t-0">
           <RepromptForm
@@ -137,8 +141,8 @@ export function WebsitesSection({
   onLinkToPage,
 }: {
   uris: readonly string[]
-  pageHost: string | undefined
-  onLinkToPage: (host: string) => void
+  pageHost?: string
+  onLinkToPage?: (host: string) => void
 }) {
   if (uris.length === 0) return null
   return (
@@ -147,7 +151,7 @@ export function WebsitesSection({
         // biome-ignore lint/suspicious/noArrayIndexKey: addresses may repeat; their position is their identity.
         <WebsiteRow key={index} uri={uri} />
       ))}
-      {pageHost && (
+      {pageHost && onLinkToPage && (
         <button
           type="button"
           onClick={() => onLinkToPage(pageHost)}

@@ -40,7 +40,7 @@ export function PasswordField({
   const reads = useReplaceableRequest()
 
   const readPassword = useCallback(async (): Promise<string | null> => {
-    if (password !== null) return password
+    if (password !== null) return password || null
     const read = reads.begin()
     if (read === null) return null
     setPending(true)
@@ -51,12 +51,8 @@ export function PasswordField({
     if (!reads.end(read)) return null
     setPending(false)
     onPendingChange(false)
-    if (result && !result.password) {
-      notify(t("error.noPassword"), "error")
-      return null
-    }
     if (result) setPassword(result.password)
-    return result?.password ?? null
+    return result?.password || null
   }, [password, ids, onPendingChange, reads])
 
   const checkBreach = async () => {
@@ -96,6 +92,17 @@ export function PasswordField({
     valueRef,
     useCallback(() => void copyPassword(), [copyPassword]),
   )
+
+  // A successful read can confirm the login has no password. A failed read
+  // leaves the controls available for a retry and reports its actual error.
+  if (password === "")
+    return (
+      <DetailRow label={t("popup.detail.password")}>
+        <span role="status" className="text-muted-foreground">
+          {t("popup.detail.passwordNotSaved")}
+        </span>
+      </DetailRow>
+    )
 
   const waits = pending && !confirmsWithSystem
 

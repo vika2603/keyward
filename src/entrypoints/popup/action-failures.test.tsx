@@ -104,7 +104,30 @@ describe("popup action failures", () => {
       />,
     )
     fireEvent.click(screen.getByRole("button", { name: "Copy password" }))
-    expect(await toastWith("This login has no saved password.")).not.toBeNull()
+    expect(await screen.findByText("Not saved")).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Copy password" })).toBeNull()
+    expect(document.querySelector('[data-slot="toast"]')).toBeNull()
+    expect(requested("popup.copyText")).toEqual([])
+  })
+
+  it("still reports an ambiguous password read without copying anything", async () => {
+    background.answer = () => {
+      throw new RequestError("Ambiguous password", "apple.passwordMismatch")
+    }
+    renderInPopup(
+      <PasswordField
+        ids={{ vaultId: "apple", loginId: "login" }}
+        confirmsWithSystem
+        onPendingChange={() => {}}
+      />,
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Copy password" }))
+    expect(
+      await toastWith(
+        "Couldn't match the password to this login. Check it in the Passwords app.",
+      ),
+    ).not.toBeNull()
+    expect(screen.queryByText("Not saved")).toBeNull()
     expect(requested("popup.copyText")).toEqual([])
   })
 

@@ -34,6 +34,7 @@ import {
   CredentialsSection,
   LoginInfoSection,
   NotesSection,
+  UsernameRow,
   WebsitesSection,
 } from "./login-sections"
 
@@ -195,6 +196,10 @@ export function DetailView({
     [vault.id, login.id],
   )
   const systemConfirms = confirmsWithSystem(vault)
+  // Passwords may list several records under the same host and username.
+  // Only the list summary is safe to show when the helper cannot distinguish them.
+  const ambiguousListing = (error: unknown) =>
+    vault.kind === "apple" && errorCodeOf(error) === "apple.passwordMismatch"
   const {
     data: details,
     error: loadError,
@@ -203,6 +208,7 @@ export function DetailView({
   } = useBackgroundQuery("popup.details", ids, {
     // An older background does not read trashed items; the view still offers to restore or delete.
     onError: (error) => {
+      if (ambiguousListing(error)) return
       if (!(trashed || archived) || errorCodeOf(error) !== "notFound")
         notifyError(error)
     },
@@ -238,6 +244,7 @@ export function DetailView({
       onBack()
     })
 
+  const summaryOnly = !details && ambiguousListing(loadError)
   const name = details?.name || login.title
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -304,15 +311,6 @@ export function DetailView({
               archived={archived}
               onPasswordHistory={onPasswordHistory}
             />
-            {onOpenPasswords && (
-              <Button
-                variant="outline"
-                onClick={() => void requestOrNotify(onOpenPasswords)}
-              >
-                <ExternalLinkIcon data-icon="inline-start" />
-                {t("popup.detail.openInPasswordsApp")}
-              </Button>
-            )}
             <ItemLifecycleActions
               vaultId={vault.id}
               itemId={login.id}
@@ -322,6 +320,21 @@ export function DetailView({
               onDone={onBack}
             />
           </div>
+        )}
+        {summaryOnly && (
+          <div className="flex flex-col gap-3">
+            <UsernameRow username={login.username} />
+            {login.host && <WebsitesSection uris={[login.host]} />}
+          </div>
+        )}
+        {(details || summaryOnly) && onOpenPasswords && (
+          <Button
+            variant="outline"
+            onClick={() => void requestOrNotify(onOpenPasswords)}
+          >
+            <ExternalLinkIcon data-icon="inline-start" />
+            {t("popup.detail.openInPasswordsApp")}
+          </Button>
         )}
         {!details && Boolean(loadError) && trashed && (
           <TrashedFallbackSection
