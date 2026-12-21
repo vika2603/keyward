@@ -8,11 +8,7 @@ import {
 } from "@/lib/generator"
 import { passwordLimitsFor } from "@/lib/password-rules"
 
-/** The lookup and editor preview the same settings as a page without field-specific limits. */
-export function useSitePassword(
-  host: string | undefined,
-  configured: GeneratorOptions | null,
-) {
+export function useDefaultPassword() {
   const [defaults, setDefaults] = useState<GeneratorOptions | null>(null)
   useEffect(() => {
     let current = true
@@ -29,6 +25,15 @@ export function useSitePassword(
       stop()
     }
   }, [])
+  return defaults
+}
+
+/** The lookup and editor preview the same settings as a page without field-specific limits. */
+export function useSitePassword(
+  host: string | undefined,
+  defaults: GeneratorOptions | null,
+  configured: GeneratorOptions | null,
+) {
   const options = configured ?? defaults
   const limits = useMemo(
     () => (host && !configured ? passwordLimitsFor(host, null) : null),

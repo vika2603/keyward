@@ -21,6 +21,7 @@ import {
   promptHeading,
   savePromptClosed,
 } from "./harness"
+import { documentLayoutFaults } from "./layout-faults"
 import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
 import { startTestSite, type TestSiteServer } from "./test-site"
 import { seedTwoVaults, type TwoVaults } from "./two-vaults"
@@ -205,6 +206,95 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
     await bitwarden?.close()
     await secondBitwarden?.close()
     await site?.close()
+  })
+
+  it("edits the default rule without creating a wildcard or replacing explicit site and shared settings", async () => {
+    await extension.clearStorage({
+      language: "zh-CN",
+      appleEnabled: true,
+      sites: [
+        {
+          site: "github.com",
+          rules: [SHORT_PASSWORDS_RULE.id],
+          behavior: { autoSubmit: false },
+        },
+      ],
+      rules: [SHORT_PASSWORDS_RULE],
+    })
+    const page = await extension.openExtensionPage("options.html#sites")
+    page.setDefaultTimeout(4500)
+    await page.setViewportSize({ width: 1120, height: 800 })
+    const shot = async (name: string) => {
+      expect(await page.evaluate(documentLayoutFaults)).toEqual([])
+      if (process.env.KEYWARD_UI_SHOTS_DIR)
+        await page.screenshot({
+          path: `${process.env.KEYWARD_UI_SHOTS_DIR}/${name}.png`,
+          animations: "disabled",
+        })
+    }
+    const dialog = page.getByRole("dialog", { name: "默认规则" })
+    const length = dialog.getByRole("spinbutton", { name: "长度" })
+    const lookup = page.getByRole("textbox", { name: "网址", exact: true })
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true })
+    try {
+      const defaults = page.getByRole("button", { name: /默认规则.*20 位/ })
+      await defaults.waitFor()
+      await shot("sites")
+      await defaults.click()
+      await length.fill("32")
+      await shot("password")
+      const position = await dialog.boundingBox()
+      await dialog.getByRole("tab", { name: "填充与保存" }).click()
+      await dialog.getByRole("switch", { name: "填充后自动提交" }).click()
+      expect(await dialog.boundingBox()).toEqual(position)
+      await dialog.getByRole("combobox", { name: "新登录默认保存到" }).click()
+      await page.getByRole("option", { name: "Passwords" }).click()
+      expect(
+        await dialog
+          .getByRole("tabpanel")
+          .evaluate((panel) => panel.scrollHeight <= panel.clientHeight),
+      ).toBe(true)
+      await shot("fill")
+      await button("保存").click()
+      await dialog.waitFor({ state: "hidden" })
+      await page.reload()
+      await page.getByRole("button", { name: /默认规则.*32 位/ }).waitFor()
+      expect(
+        await page.getByRole("listitem", { name: "*", exact: true }).count(),
+      ).toBe(0)
+      await lookup.fill("example.com")
+      await page.getByRole("button", { name: /项继承默认规则/ }).click()
+      await page.getByText("32 位", { exact: true }).waitFor()
+      const submit = page
+        .getByText("填充后自动提交", { exact: true })
+        .locator("..")
+      expect(await submit.textContent()).toContain("开")
+      await page.getByText("Passwords", { exact: true }).first().waitFor()
+      await shot("lookup")
+      await button("编辑默认规则").click()
+      await button("恢复密码生成初始设置").click()
+      expect(await length.inputValue()).toBe("20")
+      await button("取消").click()
+      await dialog.waitFor({ state: "hidden" })
+      await page.getByText("32 位", { exact: true }).waitFor()
+      await lookup.fill("github.com")
+      await page.getByText("14 位 · 无符号", { exact: true }).waitFor()
+      expect(await submit.textContent()).toContain("关")
+      await shot("overrides")
+      await page.setViewportSize({ width: 560, height: 460 })
+      await page.emulateMedia({ colorScheme: "dark" })
+      await button("编辑默认规则").click()
+      await button("恢复密码生成初始设置").click()
+      await shot("reset")
+      await button("保存").click()
+      await dialog.waitFor({ state: "hidden" })
+      await lookup.fill("example.com")
+      await page.getByText("20 位", { exact: true }).waitFor()
+      expect(await submit.textContent()).toContain("开")
+    } finally {
+      await page.close()
+    }
   })
 
   it("shows the effective generator, resets just that override, and respects rule priority and pause", async () => {

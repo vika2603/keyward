@@ -37,7 +37,7 @@ import {
   type VaultNames,
   vaultListName,
 } from "./site-rule-names"
-import { useSitePassword } from "./use-site-password"
+import { useDefaultPassword, useSitePassword } from "./use-site-password"
 import { isVaultChecked, toggledVaults, vaultChoices } from "./vault-choices"
 
 /** The items set by picking one value; the others take several vaults or a set of options. */
@@ -354,7 +354,12 @@ export function BehaviorEditor(editor: EditorProps) {
     ...inherited?.behavior,
     ...behavior,
   })
-  const { password, limits } = useSitePassword(host, effective.generator)
+  const defaults = useDefaultPassword()
+  const { password, limits } = useSitePassword(
+    host,
+    defaults,
+    effective.generator,
+  )
   function row(key: SiteBehaviorKey) {
     const own = behavior[key] !== undefined
     if (
