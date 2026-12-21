@@ -18,6 +18,7 @@ import {
   type GeneratorOptions,
   generatePassword,
   keptPasswordOptions,
+  needsSymbols,
   type PasswordLimits,
   passwordLength,
 } from "@/lib/generator"
@@ -204,7 +205,7 @@ function PasswordFields({
   const [revision, setRevision] = useState(0)
   // biome-ignore lint/correctness/useExhaustiveDependencies: regenerate on request even without edits.
   const sample = useMemo(
-    () => generatePassword(options, limits),
+    () => (needsSymbols(options) ? null : generatePassword(options, limits)),
     [options, limits, revision],
   )
   return (
@@ -218,6 +219,7 @@ function PasswordFields({
           variant="ghost"
           size="icon-sm"
           aria-label={t("options.sites.generator.another")}
+          disabled={!sample}
           onClick={() => setRevision((value) => value + 1)}
         >
           <RefreshCwIcon />
@@ -420,6 +422,7 @@ export function BehaviorEditor(editor: EditorProps) {
                   className={triggerStyle}
                   aria-label={`${itemName(key)}: ${label}`}
                   aria-expanded={expanded}
+                  disabled={needsSymbols(behavior.generator)}
                   title={label}
                   onClick={() => setExpanded(!expanded)}
                 >

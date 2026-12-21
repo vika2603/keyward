@@ -16,6 +16,7 @@ import {
   defaultGeneratorOptions,
   type GeneratorOptions,
   generatorOptionsItem,
+  needsSymbols,
   passwordLength,
   samePasswordOptions,
 } from "@/lib/generator"
@@ -155,7 +156,10 @@ export function DefaultRuleDialog({
           <Button variant="outline" disabled={busy} onClick={onClose}>
             {t("options.sites.dialog.cancel")}
           </Button>
-          <Button disabled={busy || !dirty} onClick={() => void save()}>
+          <Button
+            disabled={busy || !dirty || needsSymbols(password)}
+            onClick={() => void save()}
+          >
             {t("options.sites.dialog.save")}
           </Button>
         </DialogFooter>

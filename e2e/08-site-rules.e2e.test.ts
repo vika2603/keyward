@@ -302,6 +302,12 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       await dialog
         .getByRole("link", { name: /新登录默认保存到.*Passwords/ })
         .waitFor()
+      const symbols = dialog.getByLabel("符号集", { exact: true })
+      const previousSymbols = await symbols.inputValue()
+      await symbols.fill("   ")
+      expect(await button("保存").isDisabled()).toBe(true)
+      expect(await symbols.getAttribute("aria-invalid")).toBe("true")
+      await symbols.fill(previousSymbols)
       await length.fill("32")
       await shot("password")
       await button("保存").click()
@@ -340,6 +346,123 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       await lookup.fill("example.com")
       await page.getByText("20 位", { exact: true }).waitFor()
       expect(await submit.textContent()).toContain("开")
+    } finally {
+      await page.close()
+    }
+  })
+
+  it("removes the current site override from the generator and returns to its shared rule", async () => {
+    const host = "login.example.localhost"
+    await seedVault([], {
+      rules: [SHORT_PASSWORDS_RULE],
+      sites: [
+        {
+          site: host,
+          rules: [SHORT_PASSWORDS_RULE.id],
+          behavior: {
+            askSave: false,
+            generator: {
+              ...SHORT_PASSWORDS_RULE.behavior.generator,
+              length: 25,
+            },
+          },
+        },
+      ],
+    })
+    const popup = await extension.openExtensionPage("popup.html")
+    popup.setDefaultTimeout(5000)
+    const page = await openPage("/login", host)
+    try {
+      await popup.setViewportSize({ width: 380, height: 600 })
+      await page.bringToFront()
+      await popup
+        .getByRole("button", { name: "Generator", exact: true })
+        .click()
+      const length = popup.getByRole("spinbutton", { name: "Length" })
+      await expect.poll(() => length.inputValue()).toBe("25")
+      const menu = popup.getByRole("button", {
+        name: `Password rules for ${host}`,
+      })
+      await menu.click()
+      const inherit = popup.getByRole("menuitem", {
+        name: "Remove site override",
+      })
+      await inherit.waitFor()
+      if (process.env.KEYWARD_UI_SHOTS_DIR)
+        await popup.screenshot({
+          path: `${process.env.KEYWARD_UI_SHOTS_DIR}/inherit.png`,
+          animations: "disabled",
+        })
+      await inherit.click()
+      await expect.poll(() => length.inputValue()).toBe("14")
+      await popup
+        .locator('[data-slot="dropdown-menu-content"]')
+        .waitFor({ state: "detached" })
+      await menu.click()
+      const reopened = popup.getByRole("menu")
+      await reopened
+        .getByRole("menuitem", { name: "Save for this site" })
+        .waitFor()
+      await expect.poll(() => menu.getAttribute("aria-expanded")).toBe("true")
+      if (process.env.KEYWARD_UI_SHOTS_DIR)
+        await popup.screenshot({
+          path: `${process.env.KEYWARD_UI_SHOTS_DIR}/inherited.png`,
+          animations: "disabled",
+        })
+      expect(await reopened.textContent()).toContain(SHORT_PASSWORDS_RULE.name)
+      expect(await inherit.count()).toBe(0)
+    } finally {
+      await popup.close()
+      await page.close()
+    }
+  })
+
+  it("resolves an equal wildcard conflict only on confirmation and keeps the order after reload", async () => {
+    await extension.clearStorage({
+      language: "zh-CN",
+      sites: ["a*.example.com", "*b.example.com"].map((pattern, index) => ({
+        site: pattern,
+        rules: [],
+        behavior: {
+          generator: {
+            ...SHORT_PASSWORDS_RULE.behavior.generator,
+            length: index ? 24 : 16,
+          },
+        },
+      })),
+    })
+    const page = await extension.openExtensionPage(
+      "options.html#sites?host=ab.example.com",
+    )
+    page.setDefaultTimeout(4500)
+    try {
+      const expand = page.getByRole("button", { name: "生成密码的规则优先级" })
+      const prefer = page
+        .getByRole("group", { name: "已被覆盖" })
+        .getByRole("button", { name: "优先使用" })
+      await expand.click()
+      expect(await page.evaluate(documentLayoutFaults)).toEqual([])
+      if (process.env.KEYWARD_UI_SHOTS_DIR)
+        await page.screenshot({
+          path: `${process.env.KEYWARD_UI_SHOTS_DIR}/tie.png`,
+          animations: "disabled",
+        })
+      await prefer.click()
+      const confirmation = page.getByRole("alertdialog")
+      await confirmation.waitFor()
+      await page.keyboard.press("Escape")
+      await confirmation.waitFor({ state: "hidden" })
+      expect(await expand.locator("..").textContent()).toContain("16 位")
+      await prefer.click()
+      await confirmation
+        .getByRole("button", { name: "优先使用", exact: true })
+        .press("Enter")
+      await expect
+        .poll(() => expand.locator("..").textContent())
+        .toContain("24 位")
+      await page.reload()
+      await expand.waitFor()
+      expect(await expand.locator("..").textContent()).toContain("24 位")
     } finally {
       await page.close()
     }
@@ -438,6 +561,22 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       await siteRow.click()
       const dialog = page.getByRole("dialog")
       await dialog.getByText("Overrides Short").waitFor()
+      const checkSymbols = async () => {
+        await dialog
+          .getByRole("button", { name: /^Generated passwords:/ })
+          .click()
+        await dialog
+          .getByRole("checkbox", { name: "Symbols", exact: true })
+          .click()
+        const input = dialog.getByLabel("Symbol set", { exact: true })
+        await input.fill("  ")
+        const save = dialog.getByRole("button", { name: "Save", exact: true })
+        expect(await save.isDisabled()).toBe(true)
+        expect(await input.getAttribute("aria-invalid")).toBe("true")
+        await input.fill("!@")
+        expect(await save.isEnabled()).toBe(true)
+      }
+      await checkSymbols()
       await dialog.getByRole("button", { name: /^Use inherited value/ }).click()
       await dialog
         .getByRole("button", { name: /^Generated passwords: 10 characters/ })
@@ -450,6 +589,13 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       await change("Move up", 30)
       await change("Pause", 10)
       await change("Resume", 30)
+      await tab("Shared rules")
+      await page
+        .getByRole("button", { name: "Edit rule Long", exact: true })
+        .click()
+      await checkSymbols()
+      await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
+      await dialog.waitFor({ state: "hidden" })
       await tab("Domain matching")
       await page.getByLabel("Saved URI").fill("https://example.com")
       await page.getByLabel("Page URL").fill("https://login.example.com")

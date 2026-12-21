@@ -1,3 +1,4 @@
+import type { Page } from "playwright-core"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { type ExtensionHarness, launchExtension } from "./harness"
 import { documentLayoutFaults } from "./layout-faults"
@@ -11,6 +12,14 @@ const TEST_TOTP_SECRET = "JBSWY3DPEHPK3PXP"
 /** The toast for the mock server's 500 answer. */
 const SERVER_ERROR_TOAST =
   "The server returned an error: An error has occurred."
+
+async function checkGeneratedLength(popup: Page, length: number) {
+  const input = popup.getByLabel("Password", { exact: true })
+  await popup
+    .getByRole("button", { name: "Generate password", exact: true })
+    .click()
+  await expect.poll(async () => (await input.inputValue()).length).toBe(length)
+}
 
 describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Archive, Trash & View Cache", () => {
   let extension: ExtensionHarness
@@ -405,8 +414,27 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
       .poll(() => bitwarden.state.ciphers[0]?.Favorite, { timeout: 5000 })
       .toBe(true)
 
-    // Edit login password -> moves previous password into Password History.
+    // Before saving, generation must follow the draft website, not the original login.
     await popup.getByRole("button", { name: "Edit" }).click()
+    const addresses = popup.getByRole("textbox", {
+      name: "Websites",
+      exact: true,
+    })
+    const website = addresses.first()
+    const original = await website.inputValue()
+    await website.fill("https://passport.baidu.com")
+    await checkGeneratedLength(popup, 14)
+    await website.fill("")
+    await checkGeneratedLength(popup, 20)
+    await popup
+      .getByRole("button", { name: "Add website", exact: true })
+      .click()
+    await addresses.last().fill("https://passport.baidu.com")
+    await checkGeneratedLength(popup, 14)
+    await addresses.last().fill("")
+    await website.fill(original)
+
+    // Edit login password -> moves previous password into Password History.
     await popup
       .getByLabel("Password", { exact: true })
       .fill("Updated!Pass#2026")
@@ -429,6 +457,8 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
 
     // Add Login.
     await popup.getByRole("button", { name: "Add item" }).click()
+    await popup.getByLabel("Website").fill("passport.baidu.com")
+    await checkGeneratedLength(popup, 14)
     await popup.getByLabel("Website").fill("newapp.example.com")
     await popup.getByLabel("Username").fill("creator@example.test")
     await popup

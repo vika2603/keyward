@@ -8,20 +8,24 @@ import {
 } from "lucide-react"
 import { Fragment, type ReactNode, useId, useRef, useState } from "react"
 import { BreakAfterDots } from "@/components/keyward/break-after-dots"
+import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
+import { notifyError } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import type { GeneratorOptions } from "@/lib/generator"
 import { t } from "@/lib/i18n"
 import { equivalentDomainsOf } from "@/lib/matching"
-import { type Settings, siteSettingsOf } from "@/lib/settings"
+import { type Settings, siteSettingsOf, updateSettings } from "@/lib/settings"
 import { normalizeSiteInput } from "@/lib/site"
 import {
   type BehaviorSource,
   explainHost,
+  preferPattern,
   SITE_BEHAVIOR_KEYS,
   type SiteBehaviorKey,
   type SiteEntry,
   type SiteRule,
+  tiedPatterns,
 } from "@/lib/site-rules"
 import { cn } from "@/lib/utils"
 import { DefaultRuleDialog } from "./default-rule-dialog"
@@ -36,6 +40,44 @@ import { useDefaultPassword, useSitePassword } from "./use-site-password"
 
 const ROW =
   "grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 border-t px-4 py-2 text-sm first:border-t-0"
+
+function PreferPattern({
+  host,
+  pattern,
+  before,
+}: {
+  host: string
+  pattern: string
+  before: string
+}) {
+  const [open, setOpen] = useState(false)
+  const label = t("options.sites.lookup.prefer")
+  return (
+    <>
+      <Button
+        variant="ghost"
+        size="xs"
+        className="text-brand-ink"
+        onClick={() => setOpen(true)}
+      >
+        {label}
+      </Button>
+      <ConfirmDialog
+        open={open}
+        title={t("options.sites.lookup.preferTitle", { pattern })}
+        description={t("options.sites.lookup.preferDescription")}
+        confirmLabel={label}
+        confirmVariant="default"
+        onClose={() => setOpen(false)}
+        onConfirm={() =>
+          void updateSettings(({ sites }) => ({
+            sites: preferPattern(sites, host, pattern, before),
+          })).catch(notifyError)
+        }
+      />
+    </>
+  )
+}
 
 /** One line of the lookup: an item, its value on the site, and where it is set. */
 function LookupRow({
@@ -115,7 +157,7 @@ function LookupRow({
         >
           <span>{t("options.sites.lookup.overridden")}</span>
           <div className="col-span-2 grid grid-cols-subgrid items-center gap-y-2">
-            {alternatives.map((other) => (
+            {alternatives.map((other, index) => (
               <Fragment
                 key={JSON.stringify([
                   other.source.site.site,
@@ -123,7 +165,23 @@ function LookupRow({
                 ])}
               >
                 <span className="break-words">{other.value}</span>
-                {sourceLink(other.source)}
+                <div className="flex min-w-0 flex-wrap items-center gap-x-1">
+                  {sourceLink(other.source)}
+                  {source &&
+                    alternatives[index - 1]?.source.site !==
+                      other.source.site &&
+                    tiedPatterns(
+                      host,
+                      source.site.site,
+                      other.source.site.site,
+                    ) && (
+                      <PreferPattern
+                        host={host}
+                        pattern={other.source.site.site}
+                        before={source.site.site}
+                      />
+                    )}
+                </div>
               </Fragment>
             ))}
           </div>

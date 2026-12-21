@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/dialog"
 import { Field, FieldError } from "@/components/ui/field"
 import { Label } from "@/components/ui/label"
+import { needsSymbols } from "@/lib/generator"
 import { t } from "@/lib/i18n"
 import type { VaultInfo } from "@/lib/providers/types"
 import type { Settings } from "@/lib/settings"
@@ -162,8 +163,9 @@ export function SiteDialog({
     return [editedSite]
   }
 
+  const invalid = needsSymbols(behavior.generator)
   const submit = () => {
-    if (saving) return
+    if (saving || invalid) return
     const sites = finalSites()
     if (!sites) return
     const kept = keptBehavior(behavior, vaults)
@@ -304,6 +306,7 @@ export function SiteDialog({
               type="submit"
               disabled={
                 saving ||
+                invalid ||
                 (!saved &&
                   newSites.sites.length === 0 &&
                   !newSites.draft.trim())

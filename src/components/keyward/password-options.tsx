@@ -6,6 +6,7 @@ import {
   LENGTH_MAX,
   LENGTH_MIN,
   MINIMUM_COUNT_MAX,
+  needsSymbols,
 } from "@/lib/generator"
 import { t } from "@/lib/i18n"
 import { CheckboxOption, NumberInput, OptionRow } from "./generator-option-row"
@@ -29,6 +30,7 @@ export function PasswordOptionsForm({
 }) {
   // The popup's generator and a site rule's options each show the form, so IDs are per instance.
   const ids = useId()
+  const invalid = needsSymbols(options)
   const toggleClass = (characterClass: CharacterClass) => {
     const enabled = CLASSES.filter(([key]) => options[key]).length
     // At least one character class stays on.
@@ -78,10 +80,23 @@ export function PasswordOptionsForm({
         <OptionRow
           label={t("popup.generator.symbolSet")}
           htmlFor={`${ids}-symbols`}
+          hint={
+            invalid && (
+              <span
+                id={`${ids}-error`}
+                role="alert"
+                className="text-destructive"
+              >
+                {t("popup.generator.needSymbols")}
+              </span>
+            )
+          }
         >
           <Input
             id={`${ids}-symbols`}
             className="min-w-0 flex-1 font-mono"
+            aria-invalid={invalid}
+            aria-describedby={invalid ? `${ids}-error` : undefined}
             value={options.symbolSet}
             spellCheck={false}
             onChange={(event) => onChange({ symbolSet: event.target.value })}

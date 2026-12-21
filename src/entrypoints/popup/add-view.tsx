@@ -24,14 +24,13 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import { useAction } from "@/hooks/use-action"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
-import { generatePassword } from "@/lib/generator"
 import { t } from "@/lib/i18n"
+import { generateForHost } from "@/lib/password-profile"
 import type {
   CustomField,
   NewLoginDetails,
   VaultInfo,
 } from "@/lib/providers/types"
-import { passwordOptionsFor } from "@/lib/settings"
 import {
   hostOfSavedUri,
   isLoopbackHost,
@@ -347,9 +346,7 @@ function AddLoginForm({
   }, [site, chooseTarget])
 
   const generate = async () => {
-    const generated = generatePassword(
-      await passwordOptionsFor(hostOfSavedUri(site)),
-    )
+    const generated = await generateForHost(hostOfSavedUri(site))
     setPassword(generated)
     setRevealed(true)
     await callBackground("generator.record", {

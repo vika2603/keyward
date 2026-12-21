@@ -22,15 +22,16 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Textarea } from "@/components/ui/textarea"
 import { useAction } from "@/hooks/use-action"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
-import { generatePassword } from "@/lib/generator"
 import { t } from "@/lib/i18n"
+import { generateForHost } from "@/lib/password-profile"
 import type {
   EditableLogin,
   LoginSummary,
   VaultInfo,
   Website,
 } from "@/lib/providers/types"
-import { MatchType, passwordOptionsFor } from "@/lib/settings"
+import { MatchType } from "@/lib/settings"
+import { hostOfSavedUri } from "@/lib/site"
 import { cn } from "@/lib/utils"
 import { CodeKeyInput } from "./code-key-input"
 import { CustomFieldsEditor } from "./custom-fields-editor"
@@ -182,14 +183,19 @@ export function EditView({
     })
 
   const generate = async () => {
-    const generated = generatePassword(
-      await passwordOptionsFor(login.host ?? null),
-    )
+    if (!form) return
+    const host =
+      form.uris
+        .map(({ uri, match }) =>
+          match === MatchType.RegularExpression ? null : hostOfSavedUri(uri),
+        )
+        .find(Boolean) ?? null
+    const generated = await generateForHost(host)
     update({ password: generated })
     setRevealed(true)
     await callBackground("generator.record", {
       password: generated,
-      site: login.host ?? "",
+      site: host ?? "",
     }).catch(() => {})
   }
 

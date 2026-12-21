@@ -15,7 +15,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { defaultGeneratorOptions } from "@/lib/generator"
+import { defaultGeneratorOptions, needsSymbols } from "@/lib/generator"
 import { t } from "@/lib/i18n"
 import { openOptions } from "../header"
 import type { usePasswordProfile } from "./use-password-profile"
@@ -34,6 +34,7 @@ export function PasswordRuleMenu({ profile }: { profile: Profile }) {
   if (!host && !dirty && !profile.canTryOriginal) return null
   const scope = host ?? t("popup.generator.global")
   const label = host ? t("popup.generator.siteMenu", { host }) : scope
+  const invalid = needsSymbols(profile.options)
   const direct = source?.site === host && !source.rule
   return (
     <DropdownMenu>
@@ -70,15 +71,27 @@ export function PasswordRuleMenu({ profile }: { profile: Profile }) {
             </>
           )}
           {host && (!direct || dirty) && (
-            <DropdownMenuItem onClick={() => void profile.save("site")}>
+            <DropdownMenuItem
+              disabled={invalid}
+              onClick={() => void profile.save("site")}
+            >
               <GlobeIcon />
               {t("popup.generator.saveSite")}
             </DropdownMenuItem>
           )}
           {dirty && !source && profile.canUseDefaults && (
-            <DropdownMenuItem onClick={() => void profile.save("default")}>
+            <DropdownMenuItem
+              disabled={invalid}
+              onClick={() => void profile.save("default")}
+            >
               <SlidersHorizontalIcon />
               {t("popup.generator.saveDefault")}
+            </DropdownMenuItem>
+          )}
+          {!dirty && direct && (
+            <DropdownMenuItem onClick={() => void profile.save("inherit")}>
+              <RotateCcwIcon />
+              {t("popup.generator.inherit")}
             </DropdownMenuItem>
           )}
           {!dirty && source && profile.canUseDefaults && (

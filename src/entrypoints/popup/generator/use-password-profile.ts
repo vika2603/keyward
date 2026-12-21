@@ -14,6 +14,7 @@ import {
   type GeneratorOptions,
   generatorOptionsItem,
   keptPasswordOptions,
+  needsSymbols,
   passwordLength,
   samePasswordOptions,
 } from "@/lib/generator"
@@ -23,7 +24,11 @@ import {
   passwordProfileFor,
 } from "@/lib/password-profile"
 import { updateSettings } from "@/lib/settings"
-import { siteEntryKind, withSiteEntries } from "@/lib/site-rules"
+import {
+  inheritGenerator,
+  siteEntryKind,
+  withSiteEntries,
+} from "@/lib/site-rules"
 import { isPoppedOut } from "../pop-out"
 
 /** Only the options, never a generated secret. Keep a preview across history and window changes. */
@@ -117,9 +122,15 @@ export function usePasswordProfile() {
     })
   }
 
-  const save = (target: "site" | "default") =>
+  const save = (target: "site" | "default" | "inherit") =>
     run(async () => {
-      if (target === "site") {
+      if (needsSymbols(options)) return
+      if (target === "inherit") {
+        if (!host || source?.site !== host || source.rule) return
+        await updateSettings(({ sites }) => ({
+          sites: inheritGenerator(sites, host),
+        }))
+      } else if (target === "site") {
         if (!host) return
         const generator = keptPasswordOptions(options)
         // Merge into the exact host. Never edit a shared rule or its other sites.
@@ -135,9 +146,13 @@ export function usePasswordProfile() {
       setState((current) =>
         current?.saved.host === host ? { saved: next } : current,
       )
+      const message =
+        target === "inherit"
+          ? "popup.generator.inherited"
+          : "popup.generator.savedSite"
       notify(
-        target === "site" && host
-          ? t("popup.generator.savedSite", { host })
+        host && target !== "default"
+          ? t(message, { host })
           : t("popup.generator.savedDefault"),
         "success",
       )

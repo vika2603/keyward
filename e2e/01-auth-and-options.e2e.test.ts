@@ -57,9 +57,22 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
     await extension.clearStorage({ theme: "light" })
     const settings = await extension.openExtensionPage("options.html#keys")
     settings.setDefaultTimeout(5000)
+    const changeDefault = async (length: string) => {
+      await settings.goto(extension.extensionUrl("options.html#sites"))
+      await settings
+        .getByRole("button", { name: /Default rule.*characters/ })
+        .click()
+      const defaults = settings.getByRole("dialog", { name: "Default rule" })
+      await defaults.getByRole("spinbutton", { name: "Length" }).fill(length)
+      await defaults.getByRole("button", { name: "Save", exact: true }).click()
+      await defaults.waitFor({ state: "hidden" })
+      await settings.goto(extension.extensionUrl("options.html#keys"))
+    }
+    await changeDefault("31")
     const download = settings.waitForEvent("download")
     await settings.getByRole("button", { name: "Export", exact: true }).click()
     const file = await download
+    await changeDefault("25")
     const input = settings.locator("input[type=file]")
     await input.setInputFiles(await file.path())
     const dialog = settings.getByRole("alertdialog")
@@ -71,6 +84,9 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
       .press("Enter")
     await settings.getByText("Imported.", { exact: true }).waitFor()
     await settings.goto(extension.extensionUrl("options.html#sites"))
+    await settings
+      .getByRole("button", { name: /Default rule.*31 characters/ })
+      .waitFor()
     await settings.getByRole("tab", { name: "Domain matching" }).click()
     await settings.locator('[name="saved"]').fill("https://example.com")
     const page = settings.locator('[name="page"]')

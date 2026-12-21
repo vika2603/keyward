@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { defaultGeneratorOptions } from "./generator"
+import { generateForHost } from "./password-profile"
 import {
   defaultSettings,
   getSettings,
   importedSettings,
   importedSitePreferences,
   MatchType,
-  passwordOptionsFor,
   type Settings,
   settingsFile,
   sitePreferencesFile,
@@ -30,7 +30,9 @@ it("shares only sites and rules, preserving paused rules and rejecting partial r
   const settings = await updateSettings({ ...data, theme: "dark" })
   const file = sitePreferencesFile(settings)
   expect(importedSitePreferences(file)).toEqual(data)
-  expect(importedSitePreferences(settingsFile(settings))).toEqual(data)
+  expect(
+    importedSitePreferences(settingsFile(settings, defaultGeneratorOptions)),
+  ).toEqual(data)
   expect(importedSettings(file)).toEqual(data)
   expect(
     importedSitePreferences({
@@ -251,7 +253,10 @@ describe("a settings file", () => {
     importedSettings(JSON.parse(JSON.stringify(file)))
 
   it("brings back every setting the export wrote", () => {
-    const file = settingsFile(changed)
+    const file = settingsFile(changed, {
+      ...defaultGeneratorOptions,
+      length: 31,
+    })
     expect(read(file)).toEqual(file.settings)
     expect(file.settings).toMatchObject({
       takeOverSaving: false,
@@ -260,8 +265,44 @@ describe("a settings file", () => {
     })
   })
 
+  it("exports only generation preferences and ignores absent or invalid defaults", () => {
+    const options = {
+      ...defaultGeneratorOptions,
+      length: 37,
+      symbolSet: "!".repeat(110),
+      history: ["omitted"],
+    }
+    const file = settingsFile(changed, options)
+    expect(file.settings.generatorOptions).not.toHaveProperty("history")
+    expect(read(file)?.generatorOptions).toEqual({
+      ...defaultGeneratorOptions,
+      length: 37,
+      symbolSet: options.symbolSet,
+    })
+    expect(read(sitePreferencesFile(changed))).not.toHaveProperty(
+      "generatorOptions",
+    )
+    for (const bad of [
+      undefined,
+      null,
+      { length: 36 },
+      { ...options, symbolSet: "  " },
+      { ...options, length: 129 },
+    ]) {
+      expect(
+        read({
+          ...file,
+          settings: { ...file.settings, generatorOptions: bad },
+        }),
+      ).not.toHaveProperty("generatorOptions")
+    }
+  })
+
   it("leaves out values the settings could not hold", () => {
-    const file = settingsFile(changed)
+    const file = settingsFile(changed, {
+      ...defaultGeneratorOptions,
+      length: 31,
+    })
     const imported = read({
       ...file,
       settings: {
@@ -342,7 +383,20 @@ describe("a settings file", () => {
   })
 })
 
-describe("passwordOptionsFor", () => {
+describe("generateForHost", () => {
+  it("applies built-in limits unless an explicit generator takes precedence", async () => {
+    expect(await generateForHost("passport.baidu.com")).toHaveLength(14)
+    await updateSettings({
+      sites: [
+        {
+          site: "baidu.com",
+          rules: [],
+          behavior: { generator: { ...defaultGeneratorOptions, length: 22 } },
+        },
+      ],
+    })
+    expect(await generateForHost("passport.baidu.com")).toHaveLength(22)
+  })
   it("takes a site's password options over the generator's own", async () => {
     const short = { ...defaultGeneratorOptions, length: 12, symbols: false }
     await updateSettings({
@@ -350,10 +404,10 @@ describe("passwordOptionsFor", () => {
         { site: "example.com", rules: [], behavior: { generator: short } },
       ],
     })
-    expect(await passwordOptionsFor("accounts.example.com")).toEqual(short)
-    expect(await passwordOptionsFor("other.example.org")).toEqual(
-      defaultGeneratorOptions,
+    expect(await generateForHost("accounts.example.com")).toMatch(
+      /^[A-Za-z0-9]{12}$/,
     )
-    expect(await passwordOptionsFor(null)).toEqual(defaultGeneratorOptions)
+    expect(await generateForHost("other.example.org")).toHaveLength(20)
+    expect(await generateForHost(null)).toHaveLength(20)
   })
 })

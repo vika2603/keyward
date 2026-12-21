@@ -139,6 +139,10 @@ export const en = {
   "options.sites.lookup.general": "Default rule",
   "options.sites.lookup.priority": "Rule priority for {name}",
   "options.sites.lookup.overridden": "Overridden",
+  "options.sites.lookup.prefer": "Prioritize",
+  "options.sites.lookup.preferTitle": "Prioritize {pattern}?",
+  "options.sites.lookup.preferDescription":
+    "This changes the order for all settings and may affect other sites with equally specific matches.",
   "options.sites.lookup.showGeneral": "{count} settings use the default rule",
   "options.sites.lookup.hideGeneral": "Hide inherited settings",
   "options.sites.defaults.edit": "Edit default rule",
@@ -349,11 +353,11 @@ export const en = {
   "options.keys.file.title": "Settings file",
   "options.keys.export.name": "Export settings",
   "options.keys.export.description":
-    "Export site rules and fill options as a JSON file, without any passwords.",
+    "Export site rules, password generation defaults and fill options as a JSON file, without any passwords.",
   "options.keys.export.button": "Export",
   "options.keys.import.name": "Import settings",
   "options.keys.import.description":
-    "Importing replaces the current site rules and fill options.",
+    "Importing replaces only the settings in the file, including any password generation defaults.",
   "options.keys.import.button": "Choose file",
   "options.keys.import.done": "Imported.",
   "options.keys.import.confirmTitle": "Import settings from {file}?",
@@ -589,6 +593,10 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.sites.lookup.general": "默认规则",
   "options.sites.lookup.priority": "{name}的规则优先级",
   "options.sites.lookup.overridden": "已被覆盖",
+  "options.sites.lookup.prefer": "优先使用",
+  "options.sites.lookup.preferTitle": "优先使用 {pattern}？",
+  "options.sites.lookup.preferDescription":
+    "新顺序对所有设置生效，可能影响其他同时匹配多条同级规则的网站。",
   "options.sites.lookup.showGeneral": "{count} 项继承默认规则",
   "options.sites.lookup.hideGeneral": "收起继承项",
   "options.sites.defaults.edit": "编辑默认规则",
@@ -792,10 +800,11 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.keys.file.title": "配置文件",
   "options.keys.export.name": "导出配置",
   "options.keys.export.description":
-    "把站点规则和填充选项导出为 JSON 文件，不含任何密码。",
+    "把站点规则、密码生成偏好和填充选项导出为 JSON 文件，不含任何密码。",
   "options.keys.export.button": "导出",
   "options.keys.import.name": "导入配置",
-  "options.keys.import.description": "导入会覆盖当前的站点规则和填充选项。",
+  "options.keys.import.description":
+    "仅覆盖文件中包含的设置，包括站点规则、密码生成偏好和填充选项。",
   "options.keys.import.button": "选择文件",
   "options.keys.import.done": "已导入。",
   "options.keys.import.confirmTitle": "从 {file} 导入设置？",

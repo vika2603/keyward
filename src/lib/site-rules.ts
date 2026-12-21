@@ -2,6 +2,7 @@ import {
   type GeneratorOptions,
   isPasswordOptions,
   keptPasswordOptions,
+  usableSymbols,
 } from "./generator"
 import { isRecord } from "./guards"
 import {
@@ -182,6 +183,37 @@ function specificity(entry: string, host: string) {
     suffix: labels.length - lastWildcard - 1,
     literals: glob.replace(/[.*?]/g, "").length,
   }
+}
+
+/** Reordering only resolves ties. It cannot promote a parent over a more specific match. */
+export function tiedPatterns(host: string, a: string, b: string) {
+  if (a === b) return false
+  const name = host.toLowerCase().replace(/\.$/, "")
+  const left = specificity(a, name)
+  const right = specificity(b, name)
+  return (
+    !!left &&
+    !!right &&
+    left.suffix === right.suffix &&
+    left.literals === right.literals
+  )
+}
+
+export function preferPattern(
+  sites: SiteEntry[],
+  host: string,
+  preferred: string,
+  before: string,
+) {
+  const from = sites.findIndex((item) => item.site === preferred)
+  const to = sites.findIndex((item) => item.site === before)
+  const entry = sites[from]
+  if (!entry || to < 0 || from <= to || !tiedPatterns(host, preferred, before))
+    return sites
+  const next = sites.slice()
+  next.splice(from, 1)
+  next.splice(to, 0, entry)
+  return next
 }
 
 /** Stable sorting keeps the site's list order for equally specific patterns. */
@@ -370,6 +402,16 @@ export function withSiteEntries(
   return result
 }
 
+/** Remove just the direct generator override. Preserve rule links and unrelated preferences. */
+export function inheritGenerator(sites: SiteEntry[], host: string) {
+  return sites.flatMap((entry) => {
+    if (entry.site !== host || !entry.behavior.generator) return [entry]
+    const { generator: _generator, ...behavior } = entry.behavior
+    const next = { ...entry, behavior }
+    return setsNothing(next) ? [] : [next]
+  })
+}
+
 /** Whether a site entry takes on no rule and sets nothing itself, so that it changes nothing. */
 export function setsNothing(entry: SiteEntry): boolean {
   return entry.rules.length === 0 && Object.keys(entry.behavior).length === 0
@@ -424,7 +466,7 @@ function behaviorFrom(value: Record<string, unknown>): SiteBehavior {
   for (const key of SITE_BEHAVIOR_KEYS) takeValidItem(behavior, value, key)
   // A file may give password options more fields than the options have.
   if (behavior.generator)
-    behavior.generator = keptPasswordOptions(behavior.generator)
+    behavior.generator = usableSymbols(keptPasswordOptions(behavior.generator))
   return behavior
 }
 

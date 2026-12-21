@@ -7,6 +7,7 @@ import {
   type LegacyGeneralSettings,
   listBehaviors,
   parseSiteEntry,
+  preferPattern,
   type SiteEntry,
   type SiteRule,
   siteEntriesFrom,
@@ -30,6 +31,33 @@ const rule = (id: string, behavior: SiteRule["behavior"]): SiteRule => ({
 })
 
 describe("behaviorForHost", () => {
+  it("only reorders ties, preserving more specific settings and unrelated entries", () => {
+    const host = "ab.example.com"
+    const exact = site(host, { askSave: false })
+    const a = site("a*.example.com", { autoSubmit: true })
+    const b = site("*b.example.com", { autoSubmit: false })
+    const all = [a, exact, b]
+    expect(behaviorForHost(all, [], host).behavior.autoSubmit).toBe(true)
+    const reordered = preferPattern(all, host, b.site, a.site)
+    expect(reordered).toEqual([b, a, exact])
+    expect(behaviorForHost(reordered, [], host).behavior).toEqual({
+      askSave: false,
+      autoSubmit: false,
+    })
+    expect(preferPattern(all, host, b.site, host)).toBe(all)
+    expect(preferPattern(all, "ac.example.com", b.site, a.site)).toBe(all)
+  })
+
+  it("keeps the order of tied regexes across edits without letting them overtake a wildcard", () => {
+    const host = "ab.example.com"
+    const a = site("/^a/", { askSave: true })
+    const b = site("/^ab/", { askSave: false })
+    const glob = site("*.example.com", { askUpdate: false })
+    const reordered = preferPattern([a, glob, b], host, b.site, a.site)
+    expect(sitesForHost(reordered, host)).toEqual([glob, b, a])
+    expect(preferPattern(reordered, host, a.site, glob.site)).toBe(reordered)
+  })
+
   it("compares nested wildcards with inherited domains independently of insertion order", () => {
     const hosts = [
       "login.dev.example.com",

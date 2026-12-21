@@ -80,12 +80,45 @@ describe("generator state", () => {
     view.unmount()
     const reopened = renderHook(() => useGeneratorState())
     await waitFor(() => expect(reopened.result.current?.value).toBe(preview))
+    await act(async () => {
+      await reopened.result.current?.profile.save("inherit")
+    })
+    await waitFor(() => expect(reopened.result.current?.value).toHaveLength(10))
+    expect((await getSettings()).sites[1]?.behavior).toEqual({ askSave: false })
+    expect(reopened.result.current?.profile.source?.rule).toBe("Password rule")
     reopened.unmount()
     background.host = "github.com"
     const parent = renderHook(() => useGeneratorState())
     await waitFor(() =>
       expect(parent.result.current?.value).toMatch(/^[A-Za-z0-9]{10}$/),
     )
+  })
+
+  it("blocks empty symbol sets until corrected and restores built-in limits after removing the only override", async () => {
+    background.host = "passport.baidu.com"
+    const view = renderHook(() => useGeneratorState())
+    await waitFor(() => expect(view.result.current?.value).toHaveLength(14))
+    act(() =>
+      view.result.current?.updatePasswordOptions({
+        symbolSet: "  ",
+        length: 22,
+      }),
+    )
+    expect(view.result.current?.value).toBeNull()
+    await act(async () => {
+      await view.result.current?.profile.save("site")
+    })
+    expect((await getSettings()).sites).toEqual([])
+    act(() => view.result.current?.updatePasswordOptions({ symbolSet: "!" }))
+    await act(async () => {
+      await view.result.current?.profile.save("site")
+    })
+    expect(view.result.current?.value).toHaveLength(22)
+    await act(async () => {
+      await view.result.current?.profile.save("inherit")
+    })
+    expect(view.result.current?.value).toHaveLength(14)
+    expect((await getSettings()).sites).toEqual([])
   })
 
   it("shows the built-in length and starts site edits at that length", async () => {

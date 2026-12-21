@@ -12,6 +12,7 @@ import {
 import { Field, FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { needsSymbols } from "@/lib/generator"
 import { t } from "@/lib/i18n"
 import type { VaultInfo } from "@/lib/providers/types"
 import type { Settings } from "@/lib/settings"
@@ -96,8 +97,9 @@ export function RuleDialog({
     return trimmed
   }
 
+  const invalid = needsSymbols(behavior.generator)
   const submit = () => {
-    if (saving) return
+    if (saving || invalid) return
     const trimmedName = finalName()
     const ruleSites = sites.commit()
     if (!trimmedName || !ruleSites) return
@@ -228,7 +230,7 @@ export function RuleDialog({
             >
               {t("options.sites.dialog.cancel")}
             </Button>
-            <Button type="submit" disabled={saving}>
+            <Button type="submit" disabled={saving || invalid}>
               {saved
                 ? t("options.sites.dialog.save")
                 : t("options.sites.dialog.add")}

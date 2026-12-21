@@ -1,5 +1,12 @@
 # Keyward changelog
 
+## Unreleased
+
+- New and edited logins follow the same built-in website limits as the generator. Editing a login uses its current website fields.
+- Remove a site’s password override from the generator to return to inherited settings. For equally specific patterns, expand the setting in site lookup to choose which pattern takes priority.
+- Enabling symbols requires a nonempty symbol set. Older settings with an empty set use the default symbols.
+- Settings exports now include password generation preferences. Sharing just sites and rules leaves global preferences out.
+
 ## [1.9.5](https://github.com/vika2603/keyward/releases/tag/v1.9.5) · 2026-12-18
 
 Changes since [1.9.0](https://github.com/vika2603/keyward/releases/tag/v1.9.0), including the 1.9.1 through 1.9.4 builds.

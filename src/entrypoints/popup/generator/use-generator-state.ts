@@ -20,6 +20,7 @@ import {
   generateUsername,
   generatorChoicesItem,
   loadWords,
+  needsSymbols,
   type PassphraseOptions,
   type ShownValues,
   samePasswordOptions,
@@ -128,7 +129,8 @@ export function useGeneratorState() {
       options: GeneratorOptions,
       current: GeneratorChoices,
     ): string | null => {
-      if (which === "password") return generatePassword(options, limits)
+      if (which === "password")
+        return needsSymbols(options) ? null : generatePassword(options, limits)
       if (!words) return null
       return which === "passphrase"
         ? generatePassphrase(current.passphrase, words)

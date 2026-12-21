@@ -154,6 +154,18 @@ describe("E2E 05 — Generator, Strength Meter, History, Forwarded Aliases & Sec
     }
     await button("Generator").click()
     await checkLength(20)
+    const symbols = popup.getByLabel("Symbol set", { exact: true })
+    const previousSymbols = await symbols.inputValue()
+    await symbols.fill(" ")
+    expect(await button("Copy").isDisabled()).toBe(true)
+    expect(await button("Regenerate").isDisabled()).toBe(true)
+    if (process.env.KEYWARD_UI_SHOTS_DIR)
+      await popup.screenshot({
+        path: `${process.env.KEYWARD_UI_SHOTS_DIR}/empty-symbols.png`,
+        animations: "disabled",
+      })
+    await symbols.fill(previousSymbols)
+    await checkLength(20)
     await length.fill("128")
     await checkLength(128)
     await button("Generator history").click()

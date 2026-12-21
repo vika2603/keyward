@@ -1,4 +1,4 @@
-import { getGeneratorOptions } from "./generator"
+import { generatePassword, getGeneratorOptions } from "./generator"
 import { type FieldRules, passwordLimitsFor } from "./password-rules"
 import { getSettings } from "./settings"
 import { behaviorForHost } from "./site-rules"
@@ -26,6 +26,12 @@ export async function passwordProfileFor(
       : null,
     limits: host ? passwordLimitsFor(host, field, !!source) : null,
   }
+}
+
+/** Login editors share the page generator's site policy, without field-specific limits. */
+export async function generateForHost(host: string | null) {
+  const { options, limits } = await passwordProfileFor(host)
+  return generatePassword(options, limits)
 }
 
 export type PasswordProfile = Awaited<ReturnType<typeof passwordProfileFor>>

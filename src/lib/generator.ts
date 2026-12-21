@@ -59,7 +59,10 @@ function isWholeNumberIn(
  * Whether a value from storage or a file is a complete set of password options, each within the
  * range the generator offers, with at least one character type on.
  */
-export function isPasswordOptions(value: unknown): value is GeneratorOptions {
+export function isPasswordOptions(
+  value: unknown,
+  maxSymbols = MAX_SYMBOL_SET_LENGTH,
+): value is GeneratorOptions {
   if (typeof value !== "object" || value === null || Array.isArray(value))
     return false
   const options: Record<string, unknown> = Object.fromEntries(
@@ -82,7 +85,7 @@ export function isPasswordOptions(value: unknown): value is GeneratorOptions {
     hasCharacterType &&
     isWholeNumberIn(options.length, LENGTH_MIN, LENGTH_MAX) &&
     typeof options.symbolSet === "string" &&
-    options.symbolSet.length <= MAX_SYMBOL_SET_LENGTH &&
+    options.symbolSet.length <= maxSymbols &&
     isWholeNumberIn(options.minimumDigits, 0, MINIMUM_COUNT_MAX) &&
     isWholeNumberIn(options.minimumSymbols, 0, MINIMUM_COUNT_MAX)
   )
@@ -96,26 +99,34 @@ export function isPasswordOptions(value: unknown): value is GeneratorOptions {
 export function keptPasswordOptions(
   options: GeneratorOptions,
 ): GeneratorOptions {
-  const kept: GeneratorOptions = {
+  const kept = passwordPreferences(options, MAX_SYMBOL_SET_LENGTH)
+  return isPasswordOptions(kept) ? kept : defaultGeneratorOptions
+}
+
+/** Only export the known preferences, never arbitrary fields from local storage. */
+export function passwordPreferences(
+  options: GeneratorOptions,
+  maxSymbols?: number,
+): GeneratorOptions {
+  return {
     length: options.length,
     upper: options.upper,
     lower: options.lower,
     digits: options.digits,
     symbols: options.symbols,
-    symbolSet: options.symbolSet.slice(0, MAX_SYMBOL_SET_LENGTH),
+    symbolSet: options.symbolSet.slice(0, maxSymbols),
     minimumDigits: options.minimumDigits,
     minimumSymbols: options.minimumSymbols,
     avoidAmbiguousCharacters: options.avoidAmbiguousCharacters,
   }
-  return isPasswordOptions(kept) ? kept : defaultGeneratorOptions
 }
 
 /** The saved password options, with the default for each option the saved value lacks. */
 export async function getGeneratorOptions(): Promise<GeneratorOptions> {
-  return {
+  return usableSymbols({
     ...defaultGeneratorOptions,
     ...(await generatorOptionsItem.getValue()),
-  }
+  })
 }
 
 /** Storage may return the same fields in a different order. */
@@ -255,8 +266,21 @@ function clampedInteger(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, Math.round(value)))
 }
 
+export function needsSymbols(options?: GeneratorOptions): boolean {
+  return !!options?.symbols && !options.symbolSet.trim()
+}
+
+/** Repair legacy preferences at read time without changing an in-progress edit. */
+export function usableSymbols(options: GeneratorOptions): GeneratorOptions {
+  return needsSymbols(options)
+    ? { ...options, symbolSet: defaultGeneratorOptions.symbolSet }
+    : options
+}
+
 function symbolChars(symbolSet: string): string[] {
-  return [...new Set([...symbolSet.replace(/\s/g, "")])]
+  // Old profiles could save an empty set. Honor the enabled class even for those profiles.
+  const symbols = symbolSet.trim() || defaultGeneratorOptions.symbolSet
+  return [...new Set(symbols.replace(/\s/g, ""))]
 }
 
 interface CharacterClass {

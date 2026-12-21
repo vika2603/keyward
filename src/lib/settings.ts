@@ -1,5 +1,11 @@
 import { storage } from "wxt/utils/storage"
-import { type GeneratorOptions, getGeneratorOptions } from "./generator"
+import {
+  type GeneratorOptions,
+  generatorOptionsItem,
+  isPasswordOptions,
+  needsSymbols,
+  passwordPreferences,
+} from "./generator"
 import { isRecord } from "./guards"
 import { serialQueue } from "./serial-queue"
 import {
@@ -275,12 +281,21 @@ export type SettingsChange =
   | ((current: Settings) => Partial<Settings>)
 
 /** Serialize the whole read/merge/write across settings tabs, the popup and the worker. */
-export function updateSettings(change: SettingsChange): Promise<Settings> {
+export function updateSettings(
+  change: SettingsChange,
+  generatorOptions?: GeneratorOptions,
+): Promise<Settings> {
   const save = async () => {
     const current = await getSettings()
     const patch = typeof change === "function" ? change(current) : change
     const next = { ...current, ...patch }
-    await settingsItem.setValue(next)
+    if (generatorOptions) {
+      // Import both local keys together so listeners see a consistent profile.
+      await storage.setItems([
+        { item: settingsItem, value: next },
+        { item: generatorOptionsItem, value: generatorOptions },
+      ])
+    } else await settingsItem.setValue(next)
     return next
   }
   if (!globalThis.navigator?.locks) return localWrites(save)
@@ -312,17 +327,6 @@ export function siteSettingsFor(
 ): SiteSettings {
   const { behavior } = behaviorForHost(settings.sites, settings.rules, host)
   return siteSettingsOf(settings, behavior)
-}
-
-/** The options of passwords generated for a host: those its site rules set, else the generator's own. */
-export async function passwordOptionsFor(
-  host: string | null,
-): Promise<GeneratorOptions> {
-  if (host) {
-    const { generator } = siteSettingsFor(await getSettings(), host)
-    if (generator) return generator
-  }
-  return getGeneratorOptions()
 }
 
 /** The settings that apply where `behavior` is what the sites and rules set. */
@@ -366,7 +370,9 @@ export const exportableKeys = [
 
 type ExportableKey = (typeof exportableKeys)[number]
 
-export type ExportedSettings = Pick<Settings, ExportableKey>
+export type ExportedSettings = Pick<Settings, ExportableKey> & {
+  generatorOptions?: GeneratorOptions
+}
 
 const SETTINGS_FILE_FORMAT = "keyward-settings"
 
@@ -411,15 +417,21 @@ function sameValues(input: unknown, parsed: unknown): boolean {
 }
 
 /** The contents of a settings file for the given settings. */
-export function settingsFile(settings: Settings): {
+export function settingsFile(
+  settings: Settings,
+  generatorOptions: GeneratorOptions,
+): {
   format: string
   settings: ExportedSettings
 } {
   return {
     format: SETTINGS_FILE_FORMAT,
-    settings: Object.fromEntries(
-      exportableKeys.map((key) => [key, settings[key]]),
-    ) as ExportedSettings,
+    settings: {
+      ...(Object.fromEntries(
+        exportableKeys.map((key) => [key, settings[key]]),
+      ) as Pick<Settings, ExportableKey>),
+      generatorOptions: passwordPreferences(generatorOptions),
+    },
   }
 }
 
@@ -483,5 +495,10 @@ export function importedSettings(
   if (!isRecord(importedData)) return null
   const result: Partial<ExportedSettings> = {}
   for (const key of exportableKeys) importSetting(key, importedData, result)
+  if (
+    isPasswordOptions(importedData.generatorOptions, Infinity) &&
+    !needsSymbols(importedData.generatorOptions)
+  )
+    result.generatorOptions = passwordPreferences(importedData.generatorOptions)
   return result
 }

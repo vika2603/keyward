@@ -2,7 +2,7 @@ import { HistoryIcon } from "lucide-react"
 import { PasswordOptionsForm } from "@/components/keyward/password-options"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import type { GeneratorKind } from "@/lib/generator"
+import { type GeneratorKind, needsSymbols } from "@/lib/generator"
 import { type MessageKey, t } from "@/lib/i18n"
 import { BackHeader } from "../header"
 import { GeneratedValueCard } from "./generated-value-card"
@@ -35,7 +35,9 @@ export function GeneratorView({
   const { kind, choices } = generator
   const usernameType = choices.username.type
   let missingInputHint: string | null = null
-  if (kind === "username" && usernameType === "plusEmail")
+  if (kind === "password" && needsSymbols(generator.passwordOptions))
+    missingInputHint = "—"
+  else if (kind === "username" && usernameType === "plusEmail")
     missingInputHint = t("popup.generator.needEmail")
   else if (kind === "username" && usernameType === "catchAll")
     missingInputHint = t("popup.generator.needDomain")

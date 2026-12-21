@@ -125,7 +125,7 @@ describe("generatePassword", () => {
     }
   })
 
-  it("falls back to lowercase when no class is usable", () => {
+  it("uses the default symbols for an empty legacy symbol set", () => {
     const options = {
       ...defaultGeneratorOptions,
       upper: false,
@@ -133,7 +133,7 @@ describe("generatePassword", () => {
       digits: false,
       symbolSet: " ",
     }
-    expect(generatePassword(options)).toMatch(/^[a-z]+$/)
+    expect(generatePassword(options)).toMatch(/^[!@#$%^*_=+?-]+$/)
   })
 })
 
@@ -142,6 +142,17 @@ describe("getGeneratorOptions", () => {
 
   it("is the defaults when nothing is saved", async () => {
     expect(await getGeneratorOptions()).toEqual(defaultGeneratorOptions)
+  })
+
+  it("repairs a saved empty symbol set without resetting other preferences", async () => {
+    await fakeBrowser.storage.local.set({
+      generatorOptions: { length: 31, symbolSet: "  ", minimumSymbols: 3 },
+    })
+    expect(await getGeneratorOptions()).toEqual({
+      ...defaultGeneratorOptions,
+      length: 31,
+      minimumSymbols: 3,
+    })
   })
 
   it("fills the options that older saved options lack with their defaults", async () => {

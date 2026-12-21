@@ -5,6 +5,7 @@ import { notify, notifyError } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import { useSettings } from "@/hooks/use-settings"
+import { getGeneratorOptions } from "@/lib/generator"
 import { t } from "@/lib/i18n"
 import {
   type ExportedSettings,
@@ -69,7 +70,7 @@ export function KeysPage() {
   if (!settings) return null
 
   const exportSettings = async () => {
-    const data = settingsFile(await getSettings())
+    const data = settingsFile(await getSettings(), await getGeneratorOptions())
     const url = URL.createObjectURL(
       new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
     )
@@ -102,7 +103,8 @@ export function KeysPage() {
   const importSettings = async () => {
     if (!pendingImport) return
     try {
-      await updateSettings(pendingImport.settings)
+      const { generatorOptions, ...preferences } = pendingImport.settings
+      await updateSettings(preferences, generatorOptions)
       notify(t("options.keys.import.done"), "success")
     } catch (error) {
       notifyError(error)

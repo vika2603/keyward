@@ -22,7 +22,7 @@ export function OptionRow({
   htmlFor?: string
   /** The name's ID, for controls that point at it themselves. */
   labelId?: string
-  hint?: string
+  hint?: ReactNode
   children: ReactNode
 }) {
   const generatedId = useId()

@@ -10,6 +10,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { Toaster } from "@/components/ui/toast"
+import { defaultGeneratorOptions, getGeneratorOptions } from "@/lib/generator"
 import { getSettings, settingsFile } from "@/lib/settings"
 import { KeysPage } from "./keys-page"
 
@@ -40,7 +41,10 @@ it("refreshes assigned shortcuts on returning from the browser shortcut editor",
 
 describe("importing settings", () => {
   it("replaces the settings only once the dialog is confirmed", async () => {
-    const exported = settingsFile(await getSettings())
+    const exported = settingsFile(await getSettings(), {
+      ...defaultGeneratorOptions,
+      length: 31,
+    })
     const file = new File(
       [
         JSON.stringify({
@@ -67,12 +71,14 @@ describe("importing settings", () => {
       name: "Import settings from keyward-settings.json?",
     })
     expect((await getSettings()).autoSubmit).toBe(false)
+    expect(await getGeneratorOptions()).toEqual(defaultGeneratorOptions)
 
     fireEvent.click(within(question).getByRole("button", { name: "Import" }))
 
     await waitFor(async () =>
       expect((await getSettings()).autoSubmit).toBe(true),
     )
+    expect((await getGeneratorOptions()).length).toBe(31)
     expect(await screen.findByText("Imported.")).toBeTruthy()
   })
 })
