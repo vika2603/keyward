@@ -75,7 +75,7 @@ export function CheckboxOption({
   label: string
 }) {
   return (
-    <label className="flex min-h-8 cursor-pointer items-center gap-1.5 text-sm whitespace-nowrap hover:text-brand-ink">
+    <label className="flex min-h-8 w-fit cursor-pointer items-center gap-1.5 text-sm whitespace-nowrap hover:text-brand-ink">
       <Checkbox
         className="after:inset-x-0"
         checked={checked}

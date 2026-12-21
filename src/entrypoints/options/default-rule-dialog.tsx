@@ -2,7 +2,7 @@ import { ChevronRightIcon, RotateCcwIcon } from "lucide-react"
 import { useState } from "react"
 import { matchNames } from "@/components/keyward/match-names"
 import { PasswordOptionsForm } from "@/components/keyward/password-options"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
@@ -23,6 +23,44 @@ import { t } from "@/lib/i18n"
 import type { Settings } from "@/lib/settings"
 import { nameOf, useDialogOpening } from "./parts"
 import { itemName, type VaultNames, valueChip } from "./site-rule-names"
+
+function DefaultShortcut({
+  label,
+  value,
+  ...action
+}: { label: string; value: string } & (
+  | { href: string }
+  | { onClick: () => void }
+)) {
+  const control = {
+    className: buttonVariants({
+      variant: "ghost",
+      className: "max-w-[60%] px-2 text-muted-foreground",
+    }),
+    "aria-label": `${label} ${value}`,
+    title: value,
+  }
+  const content = (
+    <>
+      <span className="truncate">{value}</span>
+      <ChevronRightIcon />
+    </>
+  )
+  return (
+    <div className="flex min-h-10 items-center justify-between gap-3 py-1 text-sm">
+      <span>{label}</span>
+      {"href" in action ? (
+        <a {...control} href={action.href}>
+          {content}
+        </a>
+      ) : (
+        <button {...control} type="button" onClick={action.onClick}>
+          {content}
+        </button>
+      )}
+    </div>
+  )
+}
 
 /** The other defaults link to their existing editors. Only password generation is edited here. */
 export function DefaultRuleDialog({
@@ -48,8 +86,6 @@ export function DefaultRuleDialog({
       await generatorOptionsItem.setValue(password)
       onClose()
     })
-  const link =
-    "flex w-full items-center gap-2 py-2.5 text-left text-sm hover:text-brand-ink focus-visible:rounded-md"
   const target =
     settings.defaultSaveTarget && vaultNames.get(settings.defaultSaveTarget)
   return (
@@ -93,38 +129,26 @@ export function DefaultRuleDialog({
             inert={dirty || busy}
             className="divide-y border-t pb-1 inert:opacity-50"
           >
-            <a className={link} href="#fill">
-              {t("options.fill.title")}
-              <span className="ml-auto text-muted-foreground">
-                {valueChip(settings, "menuTrigger", vaultNames)}
-              </span>
-              <ChevronRightIcon className="size-4 text-muted-foreground" />
-            </a>
+            <DefaultShortcut
+              label={t("options.fill.title")}
+              value={valueChip(settings, "menuTrigger", vaultNames) ?? ""}
+              href="#fill"
+            />
             {vaultNames.size > 0 && (
-              <a className={link} href="#vaults?section=save">
-                <span className="shrink-0">
-                  {t("options.vaults.saveTarget.name")}
-                </span>
-                <span className="ml-auto truncate text-muted-foreground">
-                  {target || t("options.sites.value.generalDefault")}
-                </span>
-                <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
-              </a>
+              <DefaultShortcut
+                label={t("options.vaults.saveTarget.name")}
+                value={target || t("options.sites.value.generalDefault")}
+                href="#vaults?section=save"
+              />
             )}
-            <button
-              type="button"
-              className={link}
+            <DefaultShortcut
+              label={t("options.sites.defaultMatch.name")}
+              value={nameOf(matchNames(), settings.defaultMatch)}
               onClick={() => {
                 onClose()
                 onMatching()
               }}
-            >
-              {t("options.sites.defaultMatch.name")}
-              <span className="ml-auto text-muted-foreground">
-                {nameOf(matchNames(), settings.defaultMatch)}
-              </span>
-              <ChevronRightIcon className="size-4 text-muted-foreground" />
-            </button>
+            />
           </div>
         </div>
         <DialogFooter className="m-0 shrink-0 flex-row justify-end bg-popover px-5 py-3">
