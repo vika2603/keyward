@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The browser’s right-click menu distinguishes accounts by item name and saved subdomain. Open details, edit eligible logins, unlock a vault or search directly. More includes the generator and settings for the current site.
 - **General** replaces **Fill and save** in Settings. Change filling, saving, vault selection and Bitwarden matching in one place. Switches apply immediately. Preview password changes and choose **Save** to keep them.
 - Rapid vault selections now keep each checked source. A delayed read of password preferences can no longer replace a newer value in Settings.
 - Switch between **Site rules** and **General** without losing the domain you’re checking or its expanded list of inherited settings.

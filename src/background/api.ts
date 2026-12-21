@@ -135,7 +135,7 @@ export interface HttpAuthView {
 }
 
 export type PopupView =
-  | { name: "main" }
+  | { name: "main"; fresh?: boolean }
   | { name: "generator" }
   /** `back` names the view to return to once connected; the main view otherwise. */
   | {
@@ -154,6 +154,15 @@ export type PopupView =
   | { name: "codeSetup" }
   /** A new login for the active page, asked for from the in-page menu. */
   | { name: "add" }
+
+/** Resolved from a right-click request only after checking the live site and vault. */
+export type PopupLoginView = (
+  | { name: "detail" }
+  | { name: "edit" | "editCredentials" }
+) & {
+  vault: VaultInfo
+  login: LoginSummary
+}
 
 /** What a field takes: a login, or a one-time code from an authenticator. */
 export type FieldKind = "login" | "code"
@@ -240,7 +249,7 @@ export type BackgroundApi = {
     payload: null | { statusOnly: true }
     result: { page: PageInfo | null; vaults: VaultView[] }
   }
-  "popup.takeView": { payload: null; result: PopupView }
+  "popup.takeView": { payload: null; result: PopupView | PopupLoginView }
   /** The site waiting for a login through the browser's sign-in dialog; null once it stopped. */
   "popup.httpAuth": { payload: null; result: HttpAuthView | null }
   /** Signs in to the waiting site with a login of its own. */

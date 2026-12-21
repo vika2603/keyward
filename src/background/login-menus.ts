@@ -3,24 +3,33 @@ import { generatePassword } from "@/lib/generator"
 import { isStringArray } from "@/lib/guards"
 import { type Language, resolveLanguage } from "@/lib/i18n/language"
 import { passwordProfileFor } from "@/lib/password-profile"
-import type { FrameRef, ProviderKind } from "@/lib/providers/types"
+import type { FrameRef } from "@/lib/providers/types"
 import { serialQueue } from "@/lib/serial-queue"
 import { getSettings } from "@/lib/settings"
+import { siteDomainOf } from "@/lib/site"
 import type { VaultView } from "./api"
 import { fillLogin, fillNewPassword, passwordForFrame } from "./autofill"
 import { copyText } from "./clipboard"
 import { addHistory } from "./history"
+import {
+  loginMenuGroups,
+  type MenuEntry,
+  type MenuGroups,
+} from "./login-menu-items"
 import { sendToFrame, webPage } from "./page"
+import { openPopup } from "./popup-window"
 import type { Providers } from "./providers"
+import { recallSignIn } from "./recent-usernames"
 
-type Action = "fill" | "copyUsername" | "copyPassword" | "copyCode"
-
-const ACTIONS: readonly Action[] = [
+const ACTIONS = [
   "fill",
   "copyUsername",
   "copyPassword",
   "copyCode",
-]
+  "detail",
+  "edit",
+] as const
+type Action = (typeof ACTIONS)[number]
 const GENERATE_ID = "loginMenus.generate"
 const GENERATE_FILL_ID = "loginMenus.generateFill"
 const COPY_IDENTIFIER_ID = "loginMenus.copyIdentifier"
@@ -59,10 +68,32 @@ const CONTEXTS: Browser.contextMenus.CreateProperties["contexts"] = [
 /** The menus' texts; kept here so the background does not carry the whole catalog. */
 const TITLES: Record<
   Language,
-  Record<Action | "generate" | "generateFill" | "copyIdentifier", string>
+  Record<
+    | Action
+    | "generate"
+    | "generateFill"
+    | "copyIdentifier"
+    | "search"
+    | "add"
+    | "generator"
+    | "site"
+    | "unlock"
+    | "more"
+    | "all",
+    string
+  >
 > = {
   "zh-CN": {
     fill: "填充登录",
+    detail: "查看详情",
+    edit: "编辑条目…",
+    add: "添加登录项…",
+    search: "搜索登录项…",
+    all: "查看全部登录项…",
+    unlock: "解锁",
+    generator: "打开生成器…",
+    more: "更多",
+    site: "此网站的设置…",
     copyUsername: "复制用户名",
     copyPassword: "复制密码",
     copyCode: "复制验证码",
@@ -72,6 +103,15 @@ const TITLES: Record<
   },
   en: {
     fill: "Fill Login",
+    detail: "View Details",
+    edit: "Edit Item…",
+    add: "Add Login…",
+    search: "Search Logins…",
+    all: "View All Logins…",
+    unlock: "Unlock",
+    generator: "Open Generator…",
+    more: "More",
+    site: "Settings for This Site…",
     copyUsername: "Copy Username",
     copyPassword: "Copy Password",
     copyCode: "Copy Verification Code",
@@ -81,30 +121,13 @@ const TITLES: Record<
   },
 }
 
-/** The menu lists at most this many logins; a site rarely has more. */
-const MAX_LOGINS = 20
-
-interface Entry {
-  vaultId: string
-  loginId: string
-  username: string
-  /** The login's line in the menu: its username, or its name without one. */
-  name: string
-  hasCode: boolean
-}
-
-/** A vault's heading over its logins, named as the interface names it. */
-const VAULT_TITLES: Record<ProviderKind, (vault: VaultView) => string> = {
-  apple: () => "Passwords",
-  bitwarden: (vault) => `Bitwarden · ${vault.label}`,
-}
-
 /** What a login's submenu offers: copying a username or a code only when it has one. */
-function actionsOf(entry: Entry): Action[] {
+function actionsOf(entry: MenuEntry): Action[] {
   return ACTIONS.filter(
     (action) =>
       (action !== "copyUsername" || entry.username) &&
-      (action !== "copyCode" || entry.hasCode),
+      (action !== "copyCode" || entry.hasCode) &&
+      (action !== "edit" || entry.editable),
   )
 }
 
@@ -117,7 +140,8 @@ interface Listing {
   tabId: number
   /** The origin of the page the logins were listed for. */
   origin: string
-  entries: Entry[]
+  entries: MenuEntry[]
+  locked: MenuGroups["locked"]
 }
 
 /** The tab the logins are listed for; only what identifies its page. */
@@ -175,8 +199,24 @@ export class LoginMenus {
     frameId: number,
     tabUrl: string | undefined,
   ): Promise<void> {
+    if (!menuItemId.startsWith("loginMenus.")) return
+    const page = webPage(tabUrl)
+    if (menuItemId === "loginMenus.search")
+      return openPopup({ name: "main", fresh: true })
+    if (menuItemId === "loginMenus.add") return openPopup({ name: "add" })
+    if (menuItemId === "loginMenus.generator")
+      return openPopup({ name: "generator" })
+    if (menuItemId === "loginMenus.site") {
+      if (page)
+        await browser.tabs.create({
+          url: browser.runtime.getURL(
+            `/options.html#sites?host=${encodeURIComponent(page.hostname)}`,
+          ),
+        })
+      return
+    }
     if (menuItemId === GENERATE_ID) {
-      const host = webPage(tabUrl)?.hostname ?? null
+      const host = page?.hostname ?? null
       const { options, limits } = await passwordProfileFor(host)
       await copyGenerated(generatePassword(options, limits), tabUrl)
       return
@@ -198,24 +238,53 @@ export class LoginMenus {
       if (identifier) await copyText(identifier, false)
       return
     }
-    const page = webPage(tabUrl)
-    const chosen = await listedChoice(menuItemId, tabId, page)
-    if (chosen)
-      await this.runLoginAction(chosen.action, chosen.entry, page, {
-        tabId,
-        frameId,
-      })
+    const match = ITEM_ID.exec(menuItemId)
+    if (!match || !page) return
+    // Browser menus are shared across windows and may have outlived their page.
+    const listing = await listingItem.getValue()
+    if (
+      !listing ||
+      listing.renderId !== match[2] ||
+      listing.tabId !== tabId ||
+      page.origin !== listing.origin
+    )
+      return
+    const index = Number(match[3])
+    const action = match[1]
+    if (action === "unlock") {
+      const vault = listing.locked[index]
+      if (vault)
+        await openPopup({
+          name: "connect",
+          kind: vault.kind,
+          vaultId: vault.vaultId,
+        })
+      return
+    }
+    const entry = listing.entries[index]
+    if (entry && isAction(action) && actionsOf(entry).includes(action))
+      await this.runLoginAction(action, entry, page, { tabId, frameId })
   }
 
   private async runLoginAction(
     action: Action,
-    entry: Entry,
-    page: URL | null,
+    entry: MenuEntry,
+    page: URL,
     tab: FrameRef,
   ): Promise<void> {
     const { vaultId, loginId } = entry
     const provider = this.providers.providerOf(vaultId)
     switch (action) {
+      case "detail":
+      case "edit":
+        return openPopup({
+          name: "menuLogin",
+          vaultId,
+          loginId,
+          tabId: tab.tabId,
+          origin: page.origin,
+          edit: action === "edit",
+        })
       case "fill":
         // The fill checks that the right-clicked frame's page is one the login is for.
         await fillLogin(
@@ -244,43 +313,6 @@ export class LoginMenus {
   }
 }
 
-/** The login and action of a clicked submenu item, when its listing is for the tab's page. */
-async function listedChoice(
-  menuItemId: string,
-  tabId: number,
-  page: URL | null,
-): Promise<{ action: Action; entry: Entry } | null> {
-  const match = ITEM_ID.exec(menuItemId)
-  const action = match?.[1]
-  if (!match || !isAction(action)) return null
-  const listing = await listingItem.getValue()
-  // The menus are shared by every tab and window; they only act on the page they were listed for.
-  if (
-    !listing ||
-    listing.renderId !== match[2] ||
-    listing.tabId !== tabId ||
-    page?.origin !== listing.origin
-  )
-    return null
-  const entry = listing.entries[Number(match[3])]
-  return entry ? { action, entry } : null
-}
-
-/** The first logins of the ready vaults, as the submenus list them. */
-function entriesOf(readyVaults: VaultView[]): Entry[] {
-  return readyVaults
-    .flatMap((vault) =>
-      vault.logins.map((login) => ({
-        vaultId: vault.id,
-        loginId: login.id,
-        username: login.username,
-        name: login.username || login.title,
-        hasCode: login.hasCode === true,
-      })),
-    )
-    .slice(0, MAX_LOGINS)
-}
-
 async function render(
   vaults: VaultView[],
   tab: ListedTab | undefined,
@@ -290,28 +322,22 @@ async function render(
   const page = webPage(tab?.url)
   const tabId = tab?.id
   const listing = settings.contextMenu && page !== null && tabId !== undefined
-  const ready = vaults.filter(
-    (vault) => vault.status === "ready" && !vault.error && vault.logins.length,
+  const recent =
+    listing && vaults.some((vault) => vault.logins.length)
+      ? await recallSignIn(tabId, siteDomainOf(page.hostname))
+      : null
+  const menu = loginMenuGroups(
+    listing ? vaults : [],
+    page?.hostname ?? "",
+    recent,
   )
-  const entries = listing ? entriesOf(ready) : []
-  const listed = ready.filter((vault) =>
-    entries.some((entry) => entry.vaultId === vault.id),
-  )
-  // Without logins the menus are the same for every page.
+  const entries = menu.groups.flatMap((group) => group.entries)
+  const hasListing = entries.length > 0 || menu.locked.length > 0
   const rendering = JSON.stringify({
     contextMenu: settings.contextMenu,
     language,
-    listing: entries.length
-      ? {
-          tabId,
-          origin: page?.origin,
-          headings: listed.map((vault) => [
-            vault.id,
-            VAULT_TITLES[vault.kind](vault),
-          ]),
-          entries,
-        }
-      : null,
+    menu,
+    listing: hasListing ? { tabId, origin: page?.origin } : null,
   })
   if ((await renderedItem.getValue()) === rendering) return
   // A rendering that stops halfway leaves no record, so the next one starts over.
@@ -319,18 +345,19 @@ async function render(
   const renderId = crypto.randomUUID().slice(0, 8)
 
   const removed = await removeOwn()
-  if (listing && entries.length) {
+  if (listing && hasListing) {
     await listingItem.setValue({
       renderId,
       tabId,
       origin: page.origin,
       entries,
+      locked: menu.locked,
     })
   } else {
     await listingItem.removeValue()
   }
   const made = settings.contextMenu
-    ? await createMenus(listed, entries, renderId, TITLES[language])
+    ? await createMenus(menu, renderId, TITLES[language])
     : []
   const madeOthers =
     made.length !== removed.length ||
@@ -344,54 +371,92 @@ async function render(
  * the IDs of the top-level menus it made.
  */
 async function createMenus(
-  listed: VaultView[],
-  entries: Entry[],
+  menu: MenuGroups,
   renderId: string,
   titles: (typeof TITLES)[Language],
 ): Promise<string[]> {
   const made: string[] = []
-  const add = async (
+  const pending: Promise<void>[] = []
+  // Chrome registers these in call order. Do not wait a round trip per menu item.
+  const add = (
     properties: Browser.contextMenus.CreateProperties & { id: string },
   ) => {
-    await create({ contexts: CONTEXTS, ...properties })
+    pending.push(create({ contexts: CONTEXTS, ...properties }))
     if (properties.parentId === undefined) made.push(properties.id)
   }
-  for (const [vaultIndex, vault] of listed.entries()) {
-    if (vaultIndex > 0)
-      await add({
-        id: `loginMenus.${renderId}.separator.${vaultIndex}`,
-        type: "separator",
-      })
-    await add({
+  const separator = (key: string, parentId?: string) =>
+    add({
+      id: `loginMenus.${renderId}.separator.${key}`,
+      type: "separator",
+      parentId,
+    })
+  let index = 0
+  for (const [vaultIndex, group] of menu.groups.entries()) {
+    if (vaultIndex > 0) separator(String(vaultIndex))
+    add({
       id: `loginMenus.${renderId}.vault.${vaultIndex}`,
-      title: VAULT_TITLES[vault.kind](vault),
+      title: group.title,
       enabled: false,
     })
-    for (const [index, entry] of entries.entries()) {
-      if (entry.vaultId !== vault.id) continue
-      const loginMenuId = `loginMenus.${renderId}.login.${index}`
-      await add({ id: loginMenuId, title: entry.name })
-      for (const action of actionsOf(entry))
-        await add({
+    for (const entry of group.entries) {
+      const parentId = `loginMenus.${renderId}.login.${index}`
+      add({ id: parentId, title: entry.name })
+      for (const action of actionsOf(entry)) {
+        if (action === "detail") separator(`details.${index}`, parentId)
+        add({
           id: itemId(action, renderId, index),
-          parentId: loginMenuId,
+          parentId,
           title: titles[action],
         })
+        if (action === "fill") separator(`copy.${index}`, parentId)
+      }
+      index++
     }
   }
-  if (listed.length)
-    await add({ id: `loginMenus.${renderId}.separator.end`, type: "separator" })
-  await add({
+  if (menu.groups.length) separator("end")
+  for (const [i, vault] of menu.locked.entries()) {
+    add({
+      id: `loginMenus.unlock.${renderId}.${i}`,
+      title: `${titles.unlock} ${vault.title}…`,
+    })
+  }
+  if (menu.canAdd)
+    add({
+      id: "loginMenus.search",
+      title: menu.overflow ? titles.all : titles.search,
+    })
+  if (menu.canAdd && !menu.groups.length)
+    add({ id: "loginMenus.add", title: titles.add })
+  if (menu.canAdd || menu.locked.length)
+    add({ id: "loginMenus.tools", type: "separator" })
+  add({
     id: GENERATE_FILL_ID,
     title: titles.generateFill,
     contexts: ["editable"],
   })
-  await add({ id: GENERATE_ID, title: titles.generate })
-  await add({
+  add({ id: GENERATE_ID, title: titles.generate })
+  const more = "loginMenus.more"
+  add({ id: more, title: titles.more })
+  if (menu.groups.length)
+    add({ id: "loginMenus.add", parentId: more, title: titles.add })
+  add({
+    id: "loginMenus.generator",
+    parentId: more,
+    title: titles.generator,
+  })
+  add({
+    id: "loginMenus.site",
+    parentId: more,
+    title: titles.site,
+    documentUrlPatterns: ["http://*/*", "https://*/*"],
+  })
+  add({
     id: COPY_IDENTIFIER_ID,
+    parentId: more,
     title: titles.copyIdentifier,
     contexts: ["editable"],
   })
+  await Promise.all(pending)
   return made
 }
 

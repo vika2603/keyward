@@ -19,6 +19,7 @@ import {
   MAX_PASSWORD_LENGTH,
   MAX_SEARCH_LENGTH,
 } from "../limits"
+import { canEditLogin } from "../login-menu-items"
 import type { PasskeyPrompt } from "../passkey-prompt"
 import { takeRequestedView } from "../popup-window"
 import type { Providers } from "../providers"
@@ -108,6 +109,33 @@ export function popupItemHandlers(
       allow: popupOnly,
       handle: async () => {
         const requested = await takeRequestedView()
+        if (requested?.name === "menuLogin") {
+          const { tabId, page } = await activePage()
+          const fallback = { name: "main", fresh: true } as const
+          if (
+            !page ||
+            tabId !== requested.tabId ||
+            page.origin !== requested.origin
+          )
+            return fallback
+          // Only consult the selected vault. An unrelated helper may be locked or slow.
+          const vaults = await providers.vaultsForPage(page)
+          const vault = vaults.find((item) => item.id === requested.vaultId)
+          if (vault?.status !== "ready" || vault.error) return fallback
+          const logins = await providers
+            .providerOf(vault.id)
+            .logins(vault.id, page, { passive: true })
+            .catch(() => [])
+          const login = logins.find((item) => item.id === requested.loginId)
+          if (!login) return fallback
+          if (!requested.edit || !canEditLogin(vault, login))
+            return { name: "detail", vault, login }
+          return {
+            name: vault.kind === "apple" ? "editCredentials" : "edit",
+            vault,
+            login,
+          }
+        }
         if (requested) return requested
         if (prompts?.passkeyPrompt?.active) return { name: "passkey" }
         if (prompts?.httpAuth?.active) return { name: "httpAuth" }

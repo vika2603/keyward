@@ -13,6 +13,7 @@ import { HttpAuth } from "../http-auth"
 import { MAX_PASSWORD_LENGTH } from "../limits"
 import { menuSessions, promptSessions } from "../overlays"
 import { PasskeyPrompt } from "../passkey-prompt"
+import { openPopup as requestPopup } from "../popup-window"
 import { Providers } from "../providers"
 import { rememberGenerated } from "../recent-generated"
 import {
@@ -1009,5 +1010,86 @@ describe("using a login found by search on the active page", () => {
       ),
     ).rejects.toMatchObject({ code: "linkIneffective" })
     expect((await getSettings()).equivalentDomains).toEqual(before)
+  })
+})
+
+describe("opening a right-clicked login", () => {
+  const open = async (vaultId: string) => {
+    vi.spyOn(fakeBrowser.action, "openPopup").mockResolvedValue()
+    await requestPopup({
+      name: "menuLogin",
+      tabId: TAB,
+      origin: "https://example.com",
+      vaultId,
+      loginId: "chosen",
+      edit: true,
+    })
+  }
+  it.each([appleVault, accountVault])(
+    "resolves the current $kind login and respects a change in permissions",
+    async (info) => {
+      const { providers } = fakeProviders([{ info }])
+      pageModule.activeTab.mockResolvedValue({
+        id: TAB,
+        url: "https://example.com/login",
+      })
+      const login = {
+        id: "chosen",
+        title: "Updated",
+        username: "alice",
+        canUpdatePassword: true,
+      }
+      const list = vi
+        .spyOn(providers.providerOf(info.id), "logins")
+        .mockResolvedValue([login])
+      await open(info.id)
+      expect(await request("popup.takeView", {}, popup, providers)).toEqual({
+        name: info.kind === "apple" ? "editCredentials" : "edit",
+        vault: info,
+        login,
+      })
+      list.mockResolvedValue([
+        {
+          ...login,
+          canUpdatePassword: false,
+          grouping: {
+            organizationId: "o",
+            folderId: null,
+            collectionReadOnly: true,
+            collectionIds: ["c"],
+          },
+        },
+      ])
+      await open(info.id)
+      expect(
+        await request("popup.takeView", {}, popup, providers),
+      ).toMatchObject({ name: "detail" })
+    },
+  )
+  it("does not revive a stale menu on another page or after a lock", async () => {
+    const { providers } = fakeProviders([{ info: accountVault }])
+    const list = vi.spyOn(providers.providerOf(accountVault.id), "logins")
+    pageModule.activeTab.mockResolvedValue({
+      id: TAB,
+      url: "https://other.example.com/",
+    })
+    await open(accountVault.id)
+    expect(await request("popup.takeView", {}, popup, providers)).toEqual({
+      name: "main",
+      fresh: true,
+    })
+    pageModule.activeTab.mockResolvedValue({
+      id: TAB,
+      url: "https://example.com/",
+    })
+    vi.spyOn(providers, "vaultsForPage").mockResolvedValue([
+      { ...accountVault, status: "locked" },
+    ])
+    await open(accountVault.id)
+    expect(await request("popup.takeView", {}, popup, providers)).toEqual({
+      name: "main",
+      fresh: true,
+    })
+    expect(list).not.toHaveBeenCalled()
   })
 })

@@ -5,6 +5,8 @@ import type { VaultView } from "./api"
 import { fillLogin, fillNewPassword, passwordForFrame } from "./autofill"
 import { copyText } from "./clipboard"
 import { LoginMenus } from "./login-menus"
+import { takeRequestedView } from "./popup-window"
+import { rememberUsername } from "./recent-usernames"
 import {
   accountVault,
   fakeContextMenus,
@@ -28,7 +30,7 @@ const credential = { username: "someone", password: "{{SECRET_kctwy60h}}" }
 const someone = {
   id: "item-1",
   username: "someone",
-  title: "Example",
+  title: "example.com",
   hasCode: true,
 }
 const shared = { id: "item-2", username: "", title: "Shared account" }
@@ -85,26 +87,41 @@ describe("LoginMenus", () => {
       .filter((item) => item.parentId === undefined)
       .map((item) => (item.type === "separator" ? "---" : item.title))
     expect(topLevel).toEqual([
-      "Bitwarden · someone@example.com",
+      "Bitwarden",
       "someone",
       "Shared account",
       "---",
-      expect.any(String),
-      expect.any(String),
-      expect.any(String),
+      "Search Logins…",
+      "---",
+      "Generate Password and Fill",
+      "Generate Password and Copy",
+      "More",
     ])
     expect(contextMenus.created[0]?.enabled).toBe(false)
     const actions = (title: string) =>
       contextMenus.created
         .filter((item) => item.parentId === loginMenu(title)?.id)
-        .map((item) => item.id.split(".")[1])
+        .map((item) =>
+          item.type === "separator" ? "---" : item.id.split(".")[1],
+        )
     expect(actions("someone")).toEqual([
       "fill",
+      "---",
       "copyUsername",
       "copyPassword",
       "copyCode",
+      "---",
+      "detail",
+      "edit",
     ])
-    expect(actions("Shared account")).toEqual(["fill", "copyPassword"])
+    expect(actions("Shared account")).toEqual([
+      "fill",
+      "---",
+      "copyPassword",
+      "---",
+      "detail",
+      "edit",
+    ])
     expect(contextMenus.created.at(-1)?.id).toBe("loginMenus.copyIdentifier")
   })
 
@@ -114,7 +131,7 @@ describe("LoginMenus", () => {
       kind: "apple",
       label: "Apple Passwords",
       status: "ready",
-      logins: [{ id: "a-1", username: "someone", title: "Example" }],
+      logins: [{ id: "a-1", username: "someone", title: "example.com" }],
     }
     const { menus, vaults } = setUp()
     await menus.show(vaults, tab)
@@ -128,13 +145,7 @@ describe("LoginMenus", () => {
         .filter((item) => item.parentId === undefined)
         .map((item) => (item.type === "separator" ? "---" : item.title))
         .slice(0, 5),
-    ).toEqual([
-      "Passwords",
-      "someone",
-      "---",
-      "Bitwarden · someone@example.com",
-      "someone",
-    ])
+    ).toEqual(["Passwords", "someone", "---", "Bitwarden", "someone"])
     const removed = vi
       .mocked(fakeBrowser.contextMenus.remove)
       .mock.calls.map(([menuId]) => menuId)
@@ -174,11 +185,11 @@ describe("LoginMenus", () => {
     const { menus, vaults } = setUp()
     await menus.show(vaults, tab)
     const renamed: VaultView[] = [
-      { ...accountVault, label: "work@example.com", logins: [someone, shared] },
+      { ...accountVault, label: "Work", logins: [someone, shared] },
     ]
     contextMenus.created.length = 0
     await menus.show(renamed, tab)
-    expect(contextMenus.created[0]?.title).toBe("Bitwarden · work@example.com")
+    expect(contextMenus.created[0]?.title).toBe("Bitwarden · Work")
 
     contextMenus.created.length = 0
     await updateSettings({ language: "zh-CN" })
@@ -190,7 +201,7 @@ describe("LoginMenus", () => {
 
     contextMenus.created.length = 0
     await menus.show(renamed, { id: TAB, url: "https://login.example.com/" })
-    expect(loginMenu("someone")).toBeDefined()
+    expect(loginMenu("example.com · someone")).toBeDefined()
   })
 
   it("stores the top-level menus only when it made others", async () => {
@@ -354,12 +365,15 @@ describe("LoginMenus", () => {
     )
   })
 
-  it("shows only the generator and element identifier without logins, and nothing when turned off", async () => {
+  it("keeps tools without vaults, and nothing when turned off", async () => {
     const { menus } = setUp()
     await menus.show([], tab)
     expect(contextMenus.created.map((item) => item.id)).toEqual([
       "loginMenus.generateFill",
       "loginMenus.generate",
+      "loginMenus.more",
+      "loginMenus.generator",
+      "loginMenus.site",
       "loginMenus.copyIdentifier",
     ])
     contextMenus.created.length = 0
@@ -383,4 +397,196 @@ describe("LoginMenus", () => {
       type: "elementIdentifier",
     })
   })
+})
+
+describe("right-click shortcuts", () => {
+  it("keeps aliases, uses server names for matching emails, and shows saved subdomains", async () => {
+    const { menus } = setUp()
+    const account = (host: string) => ({
+      ...accountVault,
+      id: host,
+      label: `alice@example.com · ${host}`,
+      labelLines: ["alice@example.com", host],
+      logins: [
+        {
+          ...someone,
+          username: "admin",
+          host: "nas.example.com",
+          title: "nas.example.com",
+        },
+        {
+          ...someone,
+          id: "git",
+          title: "GitLab",
+          username: "admin",
+          host: "git.example.com",
+        },
+      ],
+    })
+    await menus.show(
+      [account("bitwarden.com"), account("vault.example.com")],
+      tab,
+    )
+    expect(
+      contextMenus.created
+        .filter((item) => item.enabled === false)
+        .map((item) => item.title),
+    ).toEqual(["Bitwarden · bitwarden.com", "Bitwarden · vault.example.com"])
+    expect(loginMenu("admin · nas.example.com")).toBeDefined()
+    expect(loginMenu("GitLab · admin · git.example.com")).toBeDefined()
+  })
+
+  it("offers a locked account without listing its old items and targets the correct vault", async () => {
+    const { menus } = setUp()
+    const open = vi.spyOn(fakeBrowser.action, "openPopup").mockResolvedValue()
+    await menus.show(
+      [{ ...accountVault, status: "locked", logins: [someone] }],
+      tab,
+    )
+    expect(loginMenu("someone")).toBeUndefined()
+    const unlock = loginMenu("Unlock Bitwarden…")
+    expect(unlock).toBeDefined()
+    contextMenus.click({ menuItemId: unlock?.id ?? "" }, tab)
+    await vi.waitFor(() => expect(open).toHaveBeenCalled())
+    expect(await takeRequestedView()).toEqual({
+      name: "connect",
+      kind: "bitwarden",
+      vaultId: accountVault.id,
+    })
+  })
+
+  it("leaves room for another vault and links to all matches when the first exceeds the limit", async () => {
+    const { menus } = setUp()
+    const logins = Array.from({ length: 25 }, (_, i) => ({
+      ...someone,
+      id: String(i),
+      username: `user${i}`,
+    }))
+    await menus.show(
+      [
+        { ...accountVault, logins },
+        { ...accountVault, id: "bitwarden:b", label: "Work", logins: [shared] },
+      ],
+      tab,
+    )
+    expect(
+      contextMenus.created.filter((item) => item.id.includes(".login.")),
+    ).toHaveLength(20)
+    expect(loginMenu("Shared account")).toBeDefined()
+    expect(loginMenu("View All Logins…")).toBeDefined()
+  })
+
+  it("does not offer edit for a read-only collection or a non-editable Passwords item", async () => {
+    const { menus } = setUp()
+    const grouping = {
+      organizationId: "org",
+      folderId: null,
+      collectionReadOnly: true,
+      collectionIds: ["c"],
+    }
+    await menus.show(
+      [
+        { ...accountVault, logins: [{ ...someone, grouping }] },
+        {
+          id: "apple",
+          label: "Passwords",
+          kind: "apple",
+          status: "ready",
+          logins: [shared],
+        },
+      ],
+      tab,
+    )
+    expect(id("detail", "someone")).toBeTruthy()
+    expect(id("edit", "someone")).toBe("")
+    expect(id("edit", "Shared account")).toBe("")
+  })
+
+  it.each(["detail", "edit"])(
+    "requests %s by identity only, without opening a different tab's item",
+    async (action) => {
+      const { menus, vaults, calls } = setUp()
+      const open = vi.spyOn(fakeBrowser.action, "openPopup").mockResolvedValue()
+      await menus.show(vaults, tab)
+      const menuItemId = id(action, "someone")
+      contextMenus.click({ menuItemId }, { ...tab, id: TAB + 1 })
+      contextMenus.click({ menuItemId }, tab)
+      await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1))
+      expect(await takeRequestedView()).toEqual({
+        name: "menuLogin",
+        vaultId: accountVault.id,
+        loginId: someone.id,
+        tabId: TAB,
+        origin: "https://example.com",
+        edit: action === "edit",
+      })
+      expect(calls.credential).not.toHaveBeenCalled()
+    },
+  )
+
+  it.each([
+    ["search", { name: "main", fresh: true }],
+    ["generator", { name: "generator" }],
+    ["add", { name: "add" }],
+  ] as const)("opens %s directly", async (action, view) => {
+    const { menus, vaults } = setUp()
+    const open = vi.spyOn(fakeBrowser.action, "openPopup").mockResolvedValue()
+    await menus.show(vaults, tab)
+    contextMenus.click({ menuItemId: `loginMenus.${action}` }, tab)
+    await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1))
+    expect(await takeRequestedView()).toEqual(view)
+  })
+  it("opens site settings with only the actual host", async () => {
+    const { menus, vaults } = setUp()
+    const create = vi.spyOn(fakeBrowser.tabs, "create")
+    await menus.show(vaults, tab)
+    contextMenus.click(
+      { menuItemId: "loginMenus.site" },
+      { ...tab, url: "https://auth.example.com/private?query=value" },
+    )
+    expect(create).toHaveBeenCalledWith({
+      url: expect.stringMatching(
+        /options\.html#sites\?host=auth\.example\.com$/,
+      ),
+    })
+  })
+})
+
+it("sorts recent, exact host, favorite and other logins within their vault", async () => {
+  const { menus } = setUp()
+  await rememberUsername(TAB, "example.com", "last", {
+    vaultId: accountVault.id,
+    loginId: "last",
+  })
+  const logins = ["other", "star", "exact", "last"].map((name) => ({
+    id: name,
+    username: name,
+    title: name,
+    favorite: name === "star",
+    host: name === "exact" ? "example.com" : "sub.example.com",
+  }))
+  await menus.show([{ ...accountVault, logins }], tab)
+  expect(
+    contextMenus.created
+      .filter((item) => item.id.includes(".login."))
+      .map((item) => item.title),
+  ).toEqual([
+    "last · sub.example.com",
+    "exact",
+    "star · sub.example.com",
+    "other · sub.example.com",
+  ])
+})
+
+it("labels both namesakes with their saved hosts, including the current site", async () => {
+  const { menus } = setUp()
+  const logins = ["example.com", "docs.example.com"].map((host) => ({
+    id: host,
+    username: "alex",
+    title: host,
+    host,
+  }))
+  await menus.show([{ ...accountVault, logins }], tab)
+  expect(loginMenu("alex · example.com")).toBeDefined()
+  expect(loginMenu("alex · docs.example.com")).toBeDefined()
 })

@@ -395,7 +395,7 @@ export function App() {
     void initialView.then(async (resolved) => {
       const start = resolved ?? { view: { name: "main" as const } }
       const cached =
-        !isPoppedOut && start.view.name === "main"
+        !isPoppedOut && start.view.name === "main" && !start.view.fresh
           ? await loadReopenableCache()
           : null
       const state = cached ?? start
