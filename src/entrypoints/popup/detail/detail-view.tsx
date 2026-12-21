@@ -257,6 +257,7 @@ export function DetailView({
       />
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4">
         <ItemTitle
+          vault={vault}
           icon={
             <SiteIcon
               host={login.host}
@@ -298,7 +299,6 @@ export function DetailView({
               }
             />
             <LoginInfoSection
-              vault={vault}
               details={details}
               trashed={trashed}
               archived={archived}

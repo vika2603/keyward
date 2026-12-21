@@ -1,5 +1,11 @@
 import { ChevronRightIcon, PencilIcon } from "lucide-react"
-import { createContext, type ReactNode, useContext, useState } from "react"
+import {
+  Children,
+  createContext,
+  type ReactNode,
+  useContext,
+  useState,
+} from "react"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
 import { formatDate } from "@/components/keyward/format"
 import { t } from "@/lib/i18n"
@@ -8,6 +14,7 @@ import type {
   ItemLocation,
   VaultInfo,
 } from "@/lib/providers/types"
+import { cn } from "@/lib/utils"
 import { BackHeader } from "../header"
 import type { GroupFilter } from "../main/group-filter"
 import type { ArchiveInfo, TrashInfo } from "../views"
@@ -81,17 +88,27 @@ export function ItemDetailHeader({
   )
 }
 
-/**
- * The item's icon and name, over its details. The name wraps to be read in full; as tall as the
- * size-10 icon at least, so one line sits beside the icon's middle and more start at its top.
- */
-export function ItemTitle({ icon, name }: { icon: ReactNode; name: string }) {
+/** Show the source alongside the item immediately, including while details load. */
+export function ItemTitle({
+  icon,
+  name,
+  vault,
+}: {
+  icon: ReactNode
+  name: string
+  vault: VaultInfo
+}) {
   return (
     <div className="flex items-start gap-3">
       {icon}
-      <span className="flex min-h-8 min-w-0 items-center text-lg font-semibold [overflow-wrap:anywhere]">
-        {name}
-      </span>
+      <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+        <h2 className="text-lg leading-6 font-semibold">{name}</h2>
+        <div className="mt-1 flex items-start gap-1.5 text-xs text-muted-foreground">
+          <span className="sr-only">{t("popup.detail.vault")}</span>
+          <BrandIcon kind={vault.kind} className="mt-px size-3.5" />
+          <span className="min-w-0 text-balance">{vaultLabel(vault)}</span>
+        </div>
+      </div>
     </div>
   )
 }
@@ -144,37 +161,34 @@ function LocationLink({
   )
 }
 
-/** The vault and dates, with rows of the item's kind before and after them. */
+/** Location and dates, with rows of the item's kind before and after them. */
 export function ItemInfoSection({
-  vault,
   location,
   modified,
   created,
   leading,
   children,
 }: {
-  vault: VaultInfo
   location?: ItemLocation
   modified?: number
   created?: number
   leading?: ReactNode
   children?: ReactNode
 }) {
+  const hasLocation = Boolean(
+    location?.folder || location?.organization || location?.collections.length,
+  )
+  const hasDates = modified !== undefined || created !== undefined
+  if (
+    !leading &&
+    !hasLocation &&
+    !hasDates &&
+    !Children.toArray(children).length
+  )
+    return null
   return (
     <Section title={t("popup.detail.info")} hideTitle>
       {leading}
-      <InfoRow label={t("popup.detail.vault")}>
-        {/* Anchor the icon to the first inline fragment, even when the email itself wraps. */}
-        <span className="min-w-0 pl-5 text-balance">
-          <span className="relative">
-            <BrandIcon
-              kind={vault.kind}
-              className="absolute top-[0.125em] -left-5 size-3.5"
-            />
-            {vaultLabel(vault)}
-          </span>
-        </span>
-      </InfoRow>
       {location?.folder && (
         <InfoRow label={t("popup.add.folder")}>
           <LocationLink
@@ -214,8 +228,14 @@ export function ItemInfoSection({
           </span>
         </InfoRow>
       )}
-      {(modified !== undefined || created !== undefined) && (
-        <div className="mt-2 border-t border-border/70 pt-2 text-muted-foreground">
+      {hasDates && (
+        <div
+          className={cn(
+            "text-muted-foreground",
+            (hasLocation || Boolean(leading)) &&
+              "mt-2 border-t border-border/70 pt-2",
+          )}
+        >
           {modified !== undefined && (
             <InfoRow label={t("popup.detail.modified")}>
               {formatDate(modified)}
@@ -290,7 +310,7 @@ export function TrashedFallbackSection({
 }) {
   return (
     <div className="flex flex-col gap-3">
-      <ItemInfoSection vault={vault}>
+      <ItemInfoSection>
         {trashed.deletedAt !== undefined && (
           <InfoRow label={t("popup.detail.deleted")}>
             {formatDate(trashed.deletedAt)}

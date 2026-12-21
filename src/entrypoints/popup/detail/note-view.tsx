@@ -102,7 +102,7 @@ export function NoteView({
         onTransfer={canTransfer ? onTransfer : undefined}
       />
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4">
-        <ItemTitle icon={<NoteIcon />} name={name} />
+        <ItemTitle icon={<NoteIcon />} name={name} vault={vault} />
         {!details && !loadError && (
           <div role="status" className="flex flex-col gap-1.5">
             <span className="sr-only">{t("common.loading")}</span>
@@ -140,7 +140,6 @@ export function NoteView({
             )}
             <CustomFieldsSection fields={details.customFields ?? []} />
             <ItemInfoSection
-              vault={vault}
               location={details.location}
               modified={details.modified}
               created={details.created}

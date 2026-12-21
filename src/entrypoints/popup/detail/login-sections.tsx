@@ -3,7 +3,7 @@ import { useState } from "react"
 import { BreakAfterDots } from "@/components/keyward/break-after-dots"
 import { formatDate } from "@/components/keyward/format"
 import { t } from "@/lib/i18n"
-import type { LoginDetails, VaultInfo } from "@/lib/providers/types"
+import type { LoginDetails } from "@/lib/providers/types"
 import { isLoopbackHost, isWebUrl, parseUrl, withScheme } from "@/lib/site"
 import { closeIfPopup } from "../pop-out"
 import type { ArchiveInfo, TrashInfo } from "../views"
@@ -183,17 +183,15 @@ export function NotesSection({ notes }: { notes: string | undefined }) {
 }
 
 /**
- * A login's vault and dates, whether it keeps a passkey the list above does not show, and the
+ * A login's location and dates, whether it keeps a passkey the list above does not show, and the
  * entry to its earlier passwords.
  */
 export function LoginInfoSection({
-  vault,
   details,
   trashed,
   archived,
   onPasswordHistory,
 }: {
-  vault: VaultInfo
   details: LoginDetails
   trashed?: TrashInfo
   archived?: ArchiveInfo
@@ -203,7 +201,6 @@ export function LoginInfoSection({
   const unlistedPasskey = details.hasPasskey && !details.passkeys?.length
   return (
     <ItemInfoSection
-      vault={vault}
       location={details.location}
       modified={details.modified}
       created={details.created}

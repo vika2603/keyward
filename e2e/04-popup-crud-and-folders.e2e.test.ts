@@ -169,14 +169,19 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
 
   it.each([
     ["short", "alex@example.test · bitwarden.com", 380],
-    ["long", "alex@example.test · vault.qilin-mamba.example.test", 380],
+    ["fits", "alex@example.test · vault.internal.example", 380],
+    [
+      "long",
+      "alex@example.test · vault.qilin-mamba.internal.example.test",
+      380,
+    ],
     [
       "unbroken",
       "averylongaccountwithnospacesandmorecharacters@example.test",
       320,
     ],
   ])(
-    "keeps the vault icon next to the first line (%s label)",
+    "puts the vault account below the item title with the icon on the first line (%s label)",
     async (size, account, width) => {
       await seedBaseVault({ name: account })
       const popup = await extension.openExtensionPage(
@@ -186,9 +191,16 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
         await popup.setViewportSize({ width, height: 600 })
         await popup.getByText("Café Portal", { exact: true }).click()
         const label = popup.getByText(account, { exact: true })
-        const info = popup.locator("section").filter({ has: label })
-        await info.scrollIntoViewIfNeeded()
+        const title = popup.getByRole("heading", {
+          name: "Café Portal",
+          exact: true,
+        })
+        await label.waitFor()
+        await popup.getByText("Work/Infra", { exact: true }).waitFor()
         await popup.evaluate(() => document.fonts.ready.then(() => undefined))
+        const heading = await title.boundingBox()
+        if (!heading) throw new Error("Missing item title")
+        expect(await label.count()).toBe(1)
         const metrics = await label.evaluate((element) => {
           const row = element.parentElement
           const icon = row?.querySelector("img")?.getBoundingClientRect()
@@ -202,6 +214,8 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
           const first = lines[0]
           if (!first) throw new Error("Missing account text")
           return {
+            left: icon.left,
+            top: icon.top,
             lines: lines.length,
             gap: first.left - icon.right,
             offset: Math.abs(
@@ -210,11 +224,13 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
           }
         })
         if (process.env.KEYWARD_UI_SHOTS_DIR)
-          await info.screenshot({
+          await popup.screenshot({
             path: `${process.env.KEYWARD_UI_SHOTS_DIR}/vault-${size}.png`,
             animations: "disabled",
           })
-        expect(metrics.lines > 1).toBe(size !== "short")
+        expect(metrics.left).toBeCloseTo(heading.x, 0)
+        expect(metrics.top).toBeGreaterThan(heading.y + heading.height)
+        expect(metrics.lines > 1).toBe(size === "long" || size === "unbroken")
         expect(metrics.offset).toBeLessThanOrEqual(2)
         expect(metrics.gap).toBeCloseTo(6, 0)
         expect(await popup.evaluate(documentLayoutFaults)).toEqual([])
