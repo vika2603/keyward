@@ -400,7 +400,10 @@ it("distinguishes locked vaults with the same email and keeps the menu focused o
         globalThis as unknown as {
           chrome: {
             runtime: {
-              sendMessage: (message: { type: string }) => Promise<unknown>
+              sendMessage: (message: {
+                type: string
+                payload?: { vaultId?: string }
+              }) => Promise<unknown>
             }
           }
         }
@@ -432,6 +435,11 @@ it("distinguishes locked vaults with the same email and keeps the menu focused o
         })),
       ]
       runtime.sendMessage = async (message) => {
+        if (message.type === "popup.lock") {
+          const item = vaults.find((v) => v.id === message.payload?.vaultId)
+          if (item) item.status = "locked"
+          return { ok: true, value: null }
+        }
         if (message.type === "popup.lockAll") {
           for (const vault of vaults) {
             vault.status = "locked"
@@ -474,6 +482,21 @@ it("distinguishes locked vaults with the same email and keeps the menu focused o
       await shot("ready-menu")
       await popup.keyboard.press("Escape")
       await popup.getByRole("menu").waitFor({ state: "hidden" })
+      for (const server of ["bitwarden.com", "vault.studio.example"]) {
+        await lockAll.click({ button: "right" })
+        await popup.getByRole("menuitem").filter({ hasText: server }).click()
+        await popup.getByRole("menu").waitFor({ state: "hidden" })
+      }
+      await popup.getByRole("tab", { name: "Bitwarden" }).click()
+      await popup
+        .getByRole("button", {
+          name: "解锁 Bitwarden bitwarden.com alex@example.com",
+        })
+        .waitFor()
+      expect(await popup.getByText("没有已解锁的密码库。").count()).toBe(0)
+      expect(await popup.getByText("全部账号").count()).toBe(0)
+      await popup.mouse.move(0, 0)
+      await shot("locked-bitwarden")
       await lockAll.click()
       await popup.getByRole("heading", { name: "解锁密码库" }).waitFor()
       for (const server of ["bitwarden.com", "vault.studio.example"]) {

@@ -110,14 +110,79 @@ export function GeneralPage() {
   return (
     <>
       <PageHeader title={t("options.general.title")} />
-      <Card className="[&>div]:py-3">
-        <SwitchOption
-          name={t("options.fill.enabled")}
-          checked={settings.defaultEnabled}
-          onCheckedChange={(defaultEnabled) => update({ defaultEnabled })}
-        />
-        <DefaultPassword />
-      </Card>
+      <Section title={t("options.keys.appearance.title")}>
+        <Card className="[&>div]:py-3">
+          <Option name={t("options.keys.theme.name")}>
+            <Segmented
+              label={t("options.keys.theme.name")}
+              value={settings.theme}
+              options={[
+                ["system", t("options.keys.theme.system")],
+                ["light", t("options.keys.theme.light")],
+                ["dark", t("options.keys.theme.dark")],
+              ]}
+              onChange={(theme) => update({ theme })}
+            />
+          </Option>
+          <Option name={t("options.keys.density.name")}>
+            <Segmented
+              label={t("options.keys.density.name")}
+              value={settings.density}
+              options={[
+                ["standard", t("options.keys.density.standard")],
+                ["compact", t("options.keys.density.compact")],
+              ]}
+              onChange={(density) => update({ density })}
+            />
+          </Option>
+          <Option name={t("options.keys.language.name")}>
+            <Segmented
+              label={t("options.keys.language.name")}
+              value={settings.language}
+              options={[
+                ["system", t("options.keys.language.system")],
+                ["zh-CN", t("options.keys.language.zhCN")],
+                ["en", t("options.keys.language.en")],
+              ]}
+              onChange={(language) => update({ language })}
+            />
+          </Option>
+          <SwitchOption
+            name={t("options.keys.loginCountBadge.name")}
+            checked={settings.loginCountBadge}
+            onCheckedChange={(checked) => update({ loginCountBadge: checked })}
+          />
+        </Card>
+      </Section>
+      <Section title={t("options.general.websites")}>
+        <Card className="[&>div]:py-3">
+          <SwitchOption
+            name={t("options.fill.enabled")}
+            checked={settings.defaultEnabled}
+            onCheckedChange={(defaultEnabled) => update({ defaultEnabled })}
+          />
+          <DefaultPassword />
+          {(vaults.length > 0 || sources) && (
+            <DefaultVaultSources
+              vaults={vaults}
+              vaultNames={vaultNames}
+              sources={sources}
+              update={update}
+            />
+          )}
+          <Option
+            name={t("options.sites.defaultMatch.name")}
+            description={t("options.sites.defaultMatch.description")}
+          >
+            <ChoiceSelect
+              names={matchNames()}
+              value={settings.defaultMatch}
+              onChange={(defaultMatch) => update({ defaultMatch })}
+              label={t("options.sites.defaultMatch.name")}
+            />
+          </Option>
+        </Card>
+      </Section>
       <Section title={t("options.fill.autofill.title")}>
         <Card className="[&>div]:py-3">
           <Option name={t("options.fill.menuTrigger.name")}>
@@ -186,39 +251,6 @@ export function GeneralPage() {
               </div>
             </Option>
           )}
-        </Card>
-      </Section>
-      <Section title={t("options.sites.group.logins")}>
-        <Card className="[&>div]:py-3">
-          {(vaults.length > 0 || sources) && (
-            <DefaultVaultSources
-              vaults={vaults}
-              vaultNames={vaultNames}
-              sources={sources}
-              update={update}
-            />
-          )}
-          <Option
-            name={t("options.sites.defaultMatch.name")}
-            description={t("options.sites.defaultMatch.description")}
-          >
-            <ChoiceSelect
-              names={matchNames()}
-              value={settings.defaultMatch}
-              onChange={(defaultMatch) => update({ defaultMatch })}
-              label={t("options.sites.defaultMatch.name")}
-            />
-          </Option>
-        </Card>
-      </Section>
-      <Section title={t("options.fill.browser")}>
-        <Card className="[&>div]:py-3">
-          <RecentPreference />
-          <SwitchOption
-            name={t("options.fill.contextMenu.name")}
-            checked={settings.contextMenu}
-            onCheckedChange={(checked) => update({ contextMenu: checked })}
-          />
           <SwitchOption
             name={t("options.fill.takeOverSaving.name")}
             description={
@@ -234,6 +266,16 @@ export function GeneralPage() {
             checked={settings.takeOverSaving}
             onCheckedChange={(checked) => update({ takeOverSaving: checked })}
           />
+        </Card>
+      </Section>
+      <Section title={t("options.fill.browser")}>
+        <Card className="[&>div]:py-3">
+          <RecentPreference />
+          <SwitchOption
+            name={t("options.fill.contextMenu.name")}
+            checked={settings.contextMenu}
+            onCheckedChange={(checked) => update({ contextMenu: checked })}
+          />
           <Option
             name={t("options.fill.clipboardClear.name")}
             description={t("options.fill.clipboardClear.description")}
@@ -247,50 +289,6 @@ export function GeneralPage() {
                 })
               }
               label={t("options.fill.clipboardClear.label")}
-            />
-          </Option>
-        </Card>
-      </Section>
-      <Section title={t("options.keys.appearance.title")}>
-        <Card className="[&>div]:py-3">
-          <Option name={t("options.keys.theme.name")}>
-            <Segmented
-              label={t("options.keys.theme.name")}
-              value={settings.theme}
-              options={[
-                ["system", t("options.keys.theme.system")],
-                ["light", t("options.keys.theme.light")],
-                ["dark", t("options.keys.theme.dark")],
-              ]}
-              onChange={(theme) => update({ theme })}
-            />
-          </Option>
-          <Option name={t("options.keys.density.name")}>
-            <Segmented
-              label={t("options.keys.density.name")}
-              value={settings.density}
-              options={[
-                ["standard", t("options.keys.density.standard")],
-                ["compact", t("options.keys.density.compact")],
-              ]}
-              onChange={(density) => update({ density })}
-            />
-          </Option>
-          <SwitchOption
-            name={t("options.keys.loginCountBadge.name")}
-            checked={settings.loginCountBadge}
-            onCheckedChange={(checked) => update({ loginCountBadge: checked })}
-          />
-          <Option name={t("options.keys.language.name")}>
-            <Segmented
-              label={t("options.keys.language.name")}
-              value={settings.language}
-              options={[
-                ["system", t("options.keys.language.system")],
-                ["zh-CN", t("options.keys.language.zhCN")],
-                ["en", t("options.keys.language.en")],
-              ]}
-              onChange={(language) => update({ language })}
             />
           </Option>
         </Card>

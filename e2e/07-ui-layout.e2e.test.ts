@@ -503,9 +503,7 @@ describe("E2E 07 — UI layout in each language and theme", () => {
       .click()
 
     await search.fill("zzzz-no-match")
-    await popup
-      .getByText(text("popup.main.noResults", { query: "zzzz-no-match" }))
-      .waitFor()
+    await popup.getByText(text("popup.main.noMatches")).waitFor()
     await check(popup, "popup-search-empty")
     await search.fill("")
 

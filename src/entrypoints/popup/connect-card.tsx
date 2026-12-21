@@ -1,4 +1,4 @@
-import { ChevronRightIcon } from "lucide-react"
+import { ChevronRightIcon, LockKeyholeIcon } from "lucide-react"
 import { useId } from "react"
 import { BrandIcon, providerName } from "@/components/keyward/brand-icon"
 import { connectTexts } from "@/components/keyward/connect-texts"
@@ -61,7 +61,17 @@ export function ConnectCard({
           ))}
         </span>
       </span>
-      <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
+      {action ? (
+        <LockKeyholeIcon
+          aria-hidden="true"
+          className="size-4 shrink-0 text-muted-foreground"
+        />
+      ) : (
+        <ChevronRightIcon
+          aria-hidden="true"
+          className="size-4 shrink-0 text-muted-foreground"
+        />
+      )}
     </button>
   )
 }
@@ -79,7 +89,7 @@ export function LockedVaultCard({
   onClick: () => void
 }) {
   const { title, details } = connectTexts(vault)
-  if (choosing && vault.kind === "bitwarden") {
+  if (vault.kind === "bitwarden" && (choosing || details.length > 1)) {
     const [account, server] = details
     return (
       <ConnectCard

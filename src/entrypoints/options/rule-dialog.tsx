@@ -1,3 +1,4 @@
+import { ChevronRightIcon } from "lucide-react"
 import { useId, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -135,16 +136,8 @@ export function RuleDialog({
                 ? t("options.sites.ruleDialog.editTitle")
                 : t("options.sites.rules.add")}
             </DialogTitle>
-            <DialogDescription
-              className={
-                sites.sites.length || sites.draft.trim() ? "sr-only" : ""
-              }
-            >
-              {t(
-                sites.sites.length || sites.draft.trim()
-                  ? "options.sites.ruleDialog.description"
-                  : "options.sites.ruleDialog.noSites",
-              )}
+            <DialogDescription className="sr-only">
+              {t("options.sites.ruleDialog.description")}
             </DialogDescription>
           </DialogHeader>
           <div className="flex min-h-0 flex-col gap-5 overflow-y-auto px-5 py-4">
@@ -192,8 +185,12 @@ export function RuleDialog({
               }}
             />
             {settings.sites.length > 0 && (
-              <details className="-mt-3 text-sm">
-                <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+              <details className="group/sites -mt-3 text-sm">
+                <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-md -ml-1 px-1 py-1 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+                  <ChevronRightIcon
+                    aria-hidden="true"
+                    className="size-4 transition-transform group-open/sites:rotate-90 motion-reduce:transition-none"
+                  />
                   {t("options.sites.selectSites")}
                 </summary>
                 <div className="mt-2 max-h-36 overflow-y-auto">

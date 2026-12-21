@@ -173,7 +173,7 @@ function DestinationPicker({
           ))}
           {!options.length && (
             <p className="px-2 text-muted-foreground [overflow-wrap:anywhere]">
-              {t("popup.main.noResults", { query: search })}
+              {t("popup.main.noMatches")}
             </p>
           )}
         </div>

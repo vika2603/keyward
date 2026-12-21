@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **General** opens with appearance and language. Website defaults are together, and browser password prompts are under **Saving**.
+- Edit, remove or add domains the same way in site rules, shared rules and equivalent domains. Adding domains while editing a site creates independent entries with the same settings and shared rule links.
+- The Bitwarden tab shows locked accounts directly. Search and connection screens have fewer repeated messages.
+
 - The popup menu now follows the vault state. Right-click the lock to choose a vault, or click it to lock all. The unlock screen shows the server first for accounts sharing an email.
 - Manage **Recently used** in **General**, even while your vaults are locked. Turning it off clears the session list.
 - **General** now includes appearance, keyboard shortcuts and settings backups. Existing shortcut bookmarks open the expanded shortcut list.

@@ -9,25 +9,22 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import { Field, FieldError } from "@/components/ui/field"
+import { Field } from "@/components/ui/field"
 import { Label } from "@/components/ui/label"
 import { needsSymbols } from "@/lib/generator"
 import { t } from "@/lib/i18n"
 import type { VaultInfo } from "@/lib/providers/types"
 import type { Settings } from "@/lib/settings"
-import { parseRegexDomainEntry } from "@/lib/site"
 import {
   behaviorForEntry,
   behaviorForHost,
   type HostBehavior,
-  parseSiteEntry,
   type SiteBehavior,
   type SiteEntry,
   siteEntryKind,
 } from "@/lib/site-rules"
 import { BehaviorEditor, keptBehavior } from "./behavior-editor"
 import { useDialogOpening, useEditorFocus } from "./parts"
-import { PatternInput } from "./pattern-input"
 import { behaviorChips, type VaultNames } from "./site-rule-names"
 import { SitesEditor, useSitesEditor } from "./sites-editor"
 
@@ -67,32 +64,7 @@ function behaviorWithout(
   return behaviorForHost([...others, draft], settings.rules, only)
 }
 
-/** The text a saved site shows in the field: a regular expression without its slashes. */
-function draftOf(site: string): { text: string; isRegex: boolean } {
-  const pattern = parseRegexDomainEntry(site)
-  return pattern === null
-    ? { text: site, isRegex: false }
-    : { text: pattern, isRegex: true }
-}
-
-/**
- * The site the field names for a saved one. Left as it was, it stays the saved site even where
- * typed anew it would not pass, such as a single-label host kept from an earlier version.
- */
-function editedSiteOf(
-  saved: SiteEntry,
-  text: string,
-  isRegex: boolean,
-): string | null {
-  const shown = draftOf(saved.site)
-  const isUnchanged = text.trim() === shown.text && isRegex === shown.isRegex
-  return isUnchanged ? saved.site : parseSiteEntry(text, isRegex)
-}
-
-/**
- * Adds sites, or changes the one in `editing`: the rules it takes on and the items it sets
- * itself. A site added that is listed already takes the dialog's rules and items as well.
- */
+/** Each chip saves a separate site with the same overrides and shared rule links. */
 export function SiteDialog({
   editing,
   settings,
@@ -111,19 +83,12 @@ export function SiteDialog({
   /** Saves `entries` in place of the site `replaced`, or as added sites when it is null. */
   onSave: (replaced: string | null, entries: SiteEntry[]) => void
 }) {
-  const newSites = useSitesEditor([])
-  const [siteText, setSiteText] = useState("")
-  const [siteIsRegex, setSiteIsRegex] = useState(false)
-  const [siteError, setSiteError] = useState<string | null>(null)
+  const editor = useSitesEditor([])
   const [ruleIds, setRuleIds] = useState<string[]>([])
   const [behavior, setBehavior] = useState<SiteBehavior>({})
   const opened = useDialogOpening(editing, (opening) => {
     const entry = opening.entry
-    newSites.reset(entry ? [] : opening.sites)
-    const draft = draftOf(entry?.site ?? "")
-    setSiteText(draft.text)
-    setSiteIsRegex(draft.isRegex)
-    setSiteError(null)
+    editor.reset(entry ? [entry.site] : opening.sites)
     setRuleIds(entry?.rules ?? [])
     setBehavior(entry?.behavior ?? {})
   })
@@ -131,8 +96,7 @@ export function SiteDialog({
   const ids = useId()
   const { focusForm, finalFocus } = useEditorFocus()
 
-  const editedSite = saved ? editedSiteOf(saved, siteText, siteIsRegex) : null
-  const shownSites = saved ? [editedSite ?? saved.site] : newSites.sites
+  const shownSites = editor.chips.preview
   const inherited = behaviorWithout(settings, saved, shownSites, ruleIds)
   const host =
     shownSites.length === 1 &&
@@ -143,34 +107,16 @@ export function SiteDialog({
   const isListed = (site: string) =>
     settings.sites.some((entry) => entry.site === site)
 
-  /** The sites to save, or null with the error shown. */
-  const finalSites = (): string[] | null => {
-    if (!saved) {
-      const sites = newSites.commit()
-      return sites?.length ? sites : null
-    }
-    if (editedSite === null) {
-      setSiteError(
-        siteIsRegex
-          ? t("options.sites.ruleDialog.invalidRegex")
-          : t("options.sites.ruleDialog.invalidSite"),
-      )
-      return null
-    }
-    if (editedSite !== saved.site && isListed(editedSite)) {
-      setSiteError(t("options.sites.siteDialog.listed", { site: editedSite }))
-      return null
-    }
-    return [editedSite]
-  }
-
-  const fallback =
-    !saved && !newSites.draftIsRegex && newSites.draft.trim() === "*"
-  const invalid = fallback || needsSymbols(behavior.generator)
+  const conflict =
+    saved && shownSites.find((site) => site !== saved.site && isListed(site))
+  const fallback = !editor.draftIsRegex && editor.draft.trim() === "*"
+  const invalid = fallback || !!conflict || needsSymbols(behavior.generator)
   const submit = () => {
     if (saving || invalid) return
-    const sites = finalSites()
-    if (!sites) return
+    const sites = editor.commit()
+    if (!sites?.length) return
+    if (saved && sites.some((site) => site !== saved.site && isListed(site)))
+      return
     const kept = keptBehavior(behavior, vaults)
     const rules = settings.rules
       .map((rule) => rule.id)
@@ -213,43 +159,20 @@ export function SiteDialog({
             </DialogDescription>
           </DialogHeader>
           <div className="flex min-h-0 flex-col gap-5 overflow-y-auto px-5 py-4">
-            {saved ? (
-              <Field>
-                <Label htmlFor={`${ids}-site`}>
-                  {t("options.sites.siteDialog.site")}
-                </Label>
-                <PatternInput
-                  id={`${ids}-site`}
-                  value={siteText}
-                  isRegex={siteIsRegex}
-                  onRegexChange={(next) => {
-                    setSiteIsRegex(next)
-                    setSiteError(null)
-                  }}
-                  onChange={(event) => {
-                    setSiteText(event.target.value)
-                    setSiteError(null)
-                  }}
-                  placeholder={
-                    siteIsRegex
-                      ? t("options.sites.ruleDialog.regexPlaceholder")
-                      : t("options.sites.ruleDialog.sitePlaceholder")
-                  }
-                  aria-invalid={siteError !== null || undefined}
-                />
-                <FieldError className="text-xs">{siteError}</FieldError>
-              </Field>
-            ) : (
-              <SitesEditor
-                id={`${ids}-sites`}
-                label={t("options.sites.siteDialog.sites")}
-                state={newSites}
-                noteOf={(site) =>
-                  isListed(site)
-                    ? t("options.sites.siteDialog.listedNote")
-                    : null
-                }
-              />
+            <SitesEditor
+              id={`${ids}-sites`}
+              label={t("options.sites.siteDialog.sites")}
+              state={editor}
+              noteOf={(site) =>
+                !saved && isListed(site)
+                  ? t("options.sites.siteDialog.listedNote")
+                  : null
+              }
+            />
+            {conflict && (
+              <p role="alert" className="-mt-3 text-xs text-destructive">
+                {t("options.sites.siteDialog.listed", { site: conflict })}
+              </p>
             )}
             {settings.rules.length > 0 && (
               <Field>
@@ -314,9 +237,7 @@ export function SiteDialog({
               disabled={
                 saving ||
                 invalid ||
-                (!saved &&
-                  newSites.sites.length === 0 &&
-                  !newSites.draft.trim())
+                (!editor.sites.length && !editor.draft.trim())
               }
             >
               {saved

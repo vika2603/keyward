@@ -1,10 +1,4 @@
-import {
-  CheckIcon,
-  PencilIcon,
-  PlusIcon,
-  Trash2Icon,
-  XIcon,
-} from "lucide-react"
+import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { t } from "@/lib/i18n"
@@ -16,6 +10,7 @@ import {
   parseRegexDomainEntry,
   siteDomainOf,
 } from "@/lib/site"
+import { DomainChips, useDomainChips } from "./domain-chips"
 import { Card, moveFocusOffRow } from "./parts"
 import { DomainChipContent, PatternInput } from "./pattern-input"
 
@@ -134,69 +129,15 @@ function InlineGroupEditor({
   onCancel: () => void
 }) {
   const [domains, setDomains] = useState<string[]>(initialDomains)
-  const [chipIndex, setChipIndex] = useState<number | null>(initialChipIndex)
-  const [chipDraft, setChipDraft] = useState(() => {
-    if (initialChipIndex === null) return ""
-    const entry = initialDomains[initialChipIndex]
-    return entry ? displayLabelOf(entry) : ""
-  })
-  const [chipRegex, setChipRegex] = useState(() => {
-    if (initialChipIndex === null) return false
-    const entry = initialDomains[initialChipIndex]
-    return entry ? parseRegexDomainEntry(entry) !== null : false
-  })
+  const chips = useDomainChips(
+    domains,
+    setDomains,
+    parseDomainEntry,
+    initialChipIndex === null ? undefined : initialDomains[initialChipIndex],
+  )
   const [addDraft, setAddDraft] = useState("")
   const [addRegex, setAddRegex] = useState(false)
   const [feedback, setFeedback] = useState<string | null>(null)
-
-  const startChipEdit = (index: number) => {
-    const entry = domains[index]
-    if (!entry) return
-    setChipIndex(index)
-    setChipDraft(displayLabelOf(entry))
-    setChipRegex(parseRegexDomainEntry(entry) !== null)
-    setFeedback(null)
-  }
-
-  const cancelChipEdit = () => {
-    setChipIndex(null)
-    setChipDraft("")
-    setChipRegex(false)
-    setFeedback(null)
-  }
-
-  const commitChipEdit = (currentDomains = domains): string[] | null => {
-    if (chipIndex === null) return currentDomains
-    const parsed = parseDomainEntry(chipDraft, chipRegex)
-    if (!parsed) {
-      setFeedback(
-        chipRegex
-          ? t("options.sites.ruleDialog.invalidRegex")
-          : t("options.sites.domainDialog.invalid"),
-      )
-      return null
-    }
-    const duplicateAt = currentDomains.findIndex(
-      (item, index) => index !== chipIndex && item === parsed,
-    )
-    if (duplicateAt >= 0) {
-      setFeedback(
-        t("options.sites.domainDialog.duplicate", {
-          domain: displayLabelOf(parsed),
-        }),
-      )
-      return null
-    }
-    const next = currentDomains.map((item, index) =>
-      index === chipIndex ? parsed : item,
-    )
-    setDomains(next)
-    setChipIndex(null)
-    setChipDraft("")
-    setChipRegex(false)
-    setFeedback(null)
-    return next
-  }
 
   const commitAddDraft = (raw: string, currentDomains = domains): string[] => {
     const trimmed = raw.trim()
@@ -210,14 +151,6 @@ function InlineGroupEditor({
     return addition.domains
   }
 
-  const removeChip = (index: number) => {
-    setDomains((current) => current.filter((_, position) => position !== index))
-    if (chipIndex === index) cancelChipEdit()
-    else if (chipIndex !== null && chipIndex > index)
-      setChipIndex(chipIndex - 1)
-    setFeedback(null)
-  }
-
   const pendingAdd = (() => {
     const trimmed = addDraft.trim()
     if (!trimmed) return []
@@ -227,19 +160,11 @@ function InlineGroupEditor({
     }
     return parseDomainTokens(trimmed).domains
   })()
-  const previewDomains = (() => {
-    let list = domains
-    if (chipIndex !== null) {
-      const edited = parseDomainEntry(chipDraft, chipRegex)
-      if (edited)
-        list = list.map((item, index) => (index === chipIndex ? edited : item))
-    }
-    return [...new Set([...list, ...pendingAdd])]
-  })()
+  const previewDomains = [...new Set([...chips.preview, ...pendingAdd])]
   const savable = canSaveDomainGroup(previewDomains)
 
   const handleSave = () => {
-    const afterChip = commitChipEdit(domains)
+    const afterChip = chips.commit()
     if (afterChip === null) return
     const finalDomains = commitAddDraft(addDraft, afterChip)
     if (!canSaveDomainGroup(finalDomains)) {
@@ -251,90 +176,10 @@ function InlineGroupEditor({
 
   return (
     <div className="flex flex-col gap-3 border-t bg-muted/20 px-4 py-3 first:border-t-0">
-      {domains.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {domains.map((domain, index) => {
-            if (chipIndex === index) {
-              return (
-                <div
-                  key={domain}
-                  className="flex w-64 max-w-full items-center gap-1"
-                >
-                  <PatternInput
-                    value={chipDraft}
-                    isRegex={chipRegex}
-                    onRegexChange={(next) => {
-                      setChipRegex(next)
-                      setFeedback(null)
-                    }}
-                    onChange={(event) => {
-                      setChipDraft(event.target.value)
-                      if (feedback) setFeedback(null)
-                    }}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") {
-                        event.preventDefault()
-                        commitChipEdit()
-                      } else if (event.key === "Escape") {
-                        event.preventDefault()
-                        cancelChipEdit()
-                      }
-                    }}
-                    className="h-7 text-xs"
-                    autoFocus
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={t("options.sites.dialog.save")}
-                    onClick={() => commitChipEdit()}
-                  >
-                    <CheckIcon />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={t("options.sites.dialog.cancel")}
-                    onClick={cancelChipEdit}
-                  >
-                    <XIcon />
-                  </Button>
-                </div>
-              )
-            }
-            return (
-              <span
-                key={domain}
-                className="inline-flex items-center gap-1 rounded-md border border-border/80 bg-background py-0.5 pr-1 pl-2 text-xs font-medium shadow-2xs"
-              >
-                <button
-                  type="button"
-                  title={t("options.sites.domains.editChip")}
-                  onClick={() => startChipEdit(index)}
-                  className="inline-flex items-center gap-1.5 rounded-xs text-left transition-opacity hover:opacity-75"
-                >
-                  <DomainChipContent entry={domain} />
-                </button>
-                <button
-                  type="button"
-                  aria-label={t("options.sites.domainDialog.removeDomain", {
-                    domain: displayLabelOf(domain),
-                  })}
-                  onClick={() => removeChip(index)}
-                  className="rounded-xs p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                >
-                  <XIcon className="size-3" />
-                </button>
-              </span>
-            )
-          })}
-        </div>
-      )}
-
+      <DomainChips chips={chips} />
       <div className="flex gap-2">
         <PatternInput
+          ref={chips.input}
           value={addDraft}
           isRegex={addRegex}
           onRegexChange={(next) => {
@@ -351,6 +196,7 @@ function InlineGroupEditor({
             if (feedback) setFeedback(null)
           }}
           onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return
             if (event.key === "Enter" && addDraft.trim()) {
               event.preventDefault()
               commitAddDraft(addDraft)

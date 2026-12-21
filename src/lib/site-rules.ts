@@ -5,6 +5,7 @@ import {
   usableSymbols,
 } from "./generator"
 import { isRecord } from "./guards"
+import { VaultError } from "./providers/types"
 import {
   isMatchType,
   isMenuTrigger,
@@ -381,10 +382,22 @@ export function withSiteEntries(
   replaced: string | null,
   entries: readonly SiteEntry[],
 ): SiteEntry[] {
-  if (replaced !== null)
-    return sites.flatMap((entry) =>
-      entry.site === replaced ? entries : [entry],
-    )
+  if (replaced !== null) {
+    // Recheck against the latest settings in case another tab just added a site.
+    const index = sites.findIndex((entry) => entry.site === replaced)
+    const existing = new Set(sites.map((entry) => entry.site))
+    existing.delete(replaced)
+    if (index < 0 || entries.some(({ site }) => existing.has(site)))
+      throw new VaultError("The site list has changed", "invalidInput")
+
+    // Keep the edited pattern's priority. Additional patterns join at the end.
+    const next = [...sites]
+    const original =
+      entries.find((entry) => entry.site === replaced) ?? entries[0]
+    if (original) next[index] = original
+    else next.splice(index, 1)
+    return next.concat(entries.filter((entry) => entry !== original))
+  }
   const result = [...sites]
   for (const added of entries) {
     const index = result.findIndex((entry) => entry.site === added.site)

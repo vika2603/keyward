@@ -35,7 +35,7 @@ function EmptyState({
   icon,
   children,
 }: {
-  text: string
+  text?: string
   icon?: "brand" | "locked"
   children?: ReactNode
 }) {
@@ -56,7 +56,9 @@ function EmptyState({
           className="size-8 self-center text-brand-ink"
         />
       )}
-      <p className="text-sm font-medium [overflow-wrap:anywhere]">{text}</p>
+      {text && (
+        <p className="text-sm font-medium [overflow-wrap:anywhere]">{text}</p>
+      )}
       {children}
     </div>
   )
@@ -69,12 +71,11 @@ function EmptyState({
  */
 function NoVault({ onNavigate }: { onNavigate: (view: View) => void }) {
   const passwords = usePasswordsAvailability()
-  if (!passwords)
-    return <EmptyState icon="brand" text={t("popup.main.noVault")} />
+  if (!passwords) return <EmptyState icon="brand" />
   const appleShown = passwords === "needsSetup" || passwords === "ready"
   // The first card takes the focus, as the view offers nothing else to do.
   return (
-    <EmptyState icon="brand" text={t("popup.main.noVault")}>
+    <EmptyState icon="brand">
       {passwords === "needsSetup" && (
         <ConnectCard
           kind="apple"
@@ -120,13 +121,8 @@ function useListedResults(lists: MainListsState) {
   useResultAnnouncement(lists.search, listedCount, unsearched)
 }
 
-function emptyListMessage({
-  search,
-  shownReady,
-  page,
-}: MainListsState): string {
-  if (search) return t("popup.main.noResults", { query: search })
-  if (!shownReady) return t("popup.main.connectHint")
+function emptyListMessage({ search, page }: MainListsState): string {
+  if (search) return t("popup.main.noMatches")
   if (page) return t("popup.main.noLogins", { host: page.host })
   return t("popup.main.notWebPage")
 }
@@ -165,14 +161,16 @@ export function ListArea({
     },
     [scrollElement, onGroupFiltersChange],
   )
-  const accountPicker = lists.accounts.length > 1 && lists.anyVaultReady && (
-    <AccountPicker
-      accounts={lists.accounts}
-      account={lists.account}
-      onLocked={lists.load}
-      onSelect={(id) => changeScope(scopedFilters(id))}
-    />
-  )
+  const accountPicker = lists.accounts.length > 1 &&
+    (lists.account ||
+      lists.accounts.some((vault) => vault.status === "ready")) && (
+      <AccountPicker
+        accounts={lists.accounts}
+        account={lists.account}
+        onLocked={lists.load}
+        onSelect={(id) => changeScope(scopedFilters(id))}
+      />
+    )
   const groupFilterContext = useMemo(
     () => ({
       filters: activeFilters,
@@ -199,7 +197,7 @@ export function ListArea({
   const lockEach =
     lists.vaults.filter((vault) => vault.status === "ready").length > 1
   // With nothing unlocked there is no search box, and the first card takes the focus instead.
-  const choosing = !lists.anyVaultReady && lists.locked.length > 1
+  const choosing = lists.locked.length > 1
   const lockedCards = lists.locked.map((vault, index) => (
     <LockedVaultCard
       key={vault.id}
@@ -241,7 +239,7 @@ export function ListArea({
       onOpenNote={(note) => onNavigate({ name: "note", vault, note })}
     />
   )
-  if (choosing && !lists.listed.length)
+  if (choosing && !lists.anyVaultReady && !lists.listed.length)
     return (
       <section className="flex min-h-full flex-col justify-center gap-5 px-4 py-6">
         <h2 className="flex flex-col items-center gap-3 text-base font-semibold">
@@ -254,10 +252,17 @@ export function ListArea({
         <div className="flex flex-col gap-1">{lockedCards}</div>
       </section>
     )
-  if (lists.account && lists.locked.length)
+  if (
+    lists.anyVaultReady &&
+    !lists.listed.length &&
+    !lists.shownReady &&
+    lists.locked.length
+  )
     return (
       <div className="flex flex-col gap-2 px-3 py-2">
-        <div className="flex justify-end">{accountPicker}</div>
+        {accountPicker && (
+          <div className="flex justify-end">{accountPicker}</div>
+        )}
         {lockedCards}
       </div>
     )
@@ -351,7 +356,7 @@ function SiteResults({
     return (
       <EmptyState
         icon={lists.anyVaultReady ? undefined : "locked"}
-        text={emptyListMessage(lists)}
+        text={lists.shownReady ? emptyListMessage(lists) : undefined}
       >
         {lockedCards}
         {lists.appleSearchHint && (

@@ -248,6 +248,19 @@ describe("withRuleSites", () => {
 })
 
 describe("withSiteEntries", () => {
+  it("keeps the original pattern's position and appends additional sites after existing patterns", () => {
+    const original = site("*.example.org", {})
+    const other = site("*.example.net", {})
+    const added = site("*-test.example.net", { autoSubmit: false })
+    const edited = site(original.site, { autoSubmit: false })
+    expect(
+      withSiteEntries([original, other], original.site, [added, edited]),
+    ).toEqual([edited, other, added])
+    expect(() =>
+      withSiteEntries([original, other, added], original.site, [edited, added]),
+    ).toThrow()
+  })
+
   it("adds a site already there into its entry, keeping what the new one does not set", () => {
     const sites = [
       site("github.com", { menuTrigger: "click", autoSubmit: true }, ["work"]),

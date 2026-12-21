@@ -719,9 +719,7 @@ export function ItemBrowser({
       <div className="flex flex-col items-center gap-3 px-6 py-16 text-center text-sm text-muted-foreground">
         <SearchXIcon aria-hidden="true" className="size-6" />
         <p className="[overflow-wrap:anywhere]">
-          {search
-            ? t("popup.main.noResults", { query: search })
-            : t("popup.main.noItems")}
+          {search ? t("popup.main.noMatches") : t("popup.main.noItems")}
         </p>
         {recovery && (
           <Button size="sm" variant="outline" onClick={recovery.run}>

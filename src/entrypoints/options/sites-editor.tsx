@@ -1,11 +1,12 @@
-import { PlusIcon, XIcon } from "lucide-react"
+import { PlusIcon } from "lucide-react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Field, FieldError } from "@/components/ui/field"
 import { Label } from "@/components/ui/label"
 import { t } from "@/lib/i18n"
 import { parseSiteEntry } from "@/lib/site-rules"
-import { DomainChipContent, PatternInput } from "./pattern-input"
+import { DomainChips, useDomainChips } from "./domain-chips"
+import { PatternInput } from "./pattern-input"
 
 /**
  * The sites typed in the field: one regular expression, or one or more addresses and wildcard
@@ -33,11 +34,13 @@ function typedSites(
  */
 export function useSitesEditor(initial: readonly string[]) {
   const [sites, setSites] = useState<string[]>([...initial])
+  const chips = useDomainChips(sites, setSites, parseSiteEntry)
   const [draft, setDraft] = useState("")
   const [draftIsRegex, setDraftIsRegex] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const reset = (next: readonly string[]) => {
+    chips.cancel()
     setSites([...next])
     setDraft("")
     setDraftIsRegex(false)
@@ -45,11 +48,12 @@ export function useSitesEditor(initial: readonly string[]) {
   }
 
   const commit = (): string[] | null => {
-    if (!draft.trim()) return sites
+    const current = chips.commit()
+    if (!current || !draft.trim()) return current
     const typed = typedSites(draft, draftIsRegex)
     const next = [
-      ...sites,
-      ...typed.sites.filter((site) => !sites.includes(site)),
+      ...current,
+      ...typed.sites.filter((site) => !current.includes(site)),
     ]
     setSites(next)
     setDraft(typed.rejected.join(" "))
@@ -67,7 +71,12 @@ export function useSitesEditor(initial: readonly string[]) {
 
   return {
     sites,
-    setSites,
+    chips,
+    setSites(next: string[]) {
+      if (chips.edit && !next.includes(chips.edit.entry)) chips.cancel()
+      setError(null)
+      setSites(next)
+    },
     draft,
     setDraft: (next: string) => {
       setDraft(next)
@@ -79,7 +88,6 @@ export function useSitesEditor(initial: readonly string[]) {
       setError(null)
     },
     error,
-    setError,
     reset,
     commit,
   }
@@ -103,40 +111,15 @@ export function SitesEditor({
   /** A short note shown in a site's chip, such as that the site is listed already. */
   noteOf?: (site: string) => string | null
 }) {
-  const { sites, setSites, draft, draftIsRegex, error } = state
+  const { chips, draft, draftIsRegex, error } = state
   const wildcard = !draftIsRegex && draft.trim() === "*"
   return (
     <Field>
       <Label htmlFor={id}>{label}</Label>
-      {sites.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {sites.map((site) => (
-            <span
-              key={site}
-              className="inline-flex max-w-full items-center gap-1 rounded-md border border-border/80 bg-background py-0.5 pr-1 pl-2 text-xs font-medium shadow-2xs"
-            >
-              <span className="inline-flex min-w-0 items-center gap-1.5 [overflow-wrap:anywhere]">
-                <DomainChipContent entry={site} />
-                {noteOf?.(site) && (
-                  <span className="text-xs font-normal text-muted-foreground">
-                    {noteOf(site)}
-                  </span>
-                )}
-              </span>
-              <button
-                type="button"
-                aria-label={t("options.sites.ruleDialog.removeSite", { site })}
-                onClick={() => setSites(sites.filter((kept) => kept !== site))}
-                className="rounded-xs p-0.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-              >
-                <XIcon className="size-3" />
-              </button>
-            </span>
-          ))}
-        </div>
-      )}
+      <DomainChips chips={chips} noteOf={noteOf} />
       <div className="flex gap-2">
         <PatternInput
+          ref={chips.input}
           id={id}
           value={draft}
           isRegex={draftIsRegex}
@@ -162,7 +145,9 @@ export function SitesEditor({
           type="button"
           variant="outline"
           disabled={!draft.trim() || wildcard}
-          onClick={() => state.commit()}
+          onClick={() => {
+            if (state.commit()) chips.input.current?.focus()
+          }}
         >
           <PlusIcon />
           {t("options.sites.ruleDialog.addSite")}

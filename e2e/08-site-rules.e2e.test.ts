@@ -286,6 +286,103 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
     }
   })
 
+  it("edits site chips, adds independent sites and never replaces another listed host", async () => {
+    const linked = (host: string) =>
+      siteEntry(host, { autoSubmit: true }, ["work"])
+    const untouched = siteEntry("other.example", { askSave: false })
+    await extension.clearStorage({
+      language: "zh-CN",
+      theme: "dark",
+      sites: [linked("github.com"), untouched],
+      rules: [{ id: "work", name: "工作账号", behavior: { askUpdate: false } }],
+    })
+    const page = await extension.openExtensionPage("options.html#sites")
+    page.setDefaultTimeout(4500)
+    const dialog = page.getByRole("dialog")
+    const button = (name: string) =>
+      dialog.getByRole("button", { name, exact: true })
+    const input = dialog.getByRole("textbox", { name: "网站", exact: true })
+    const snapshot = async (name: string) => {
+      expect(await page.evaluate(documentLayoutFaults)).toEqual([])
+      if (process.env.KEYWARD_UI_SHOTS_DIR)
+        await dialog.screenshot({
+          path: `${process.env.KEYWARD_UI_SHOTS_DIR}/${name}.png`,
+          animations: "disabled",
+        })
+    }
+    try {
+      await page.setViewportSize({ width: 1080, height: 900 })
+      await page
+        .getByRole("button", { name: "编辑 github.com", exact: true })
+        .click()
+      await button("移除 github.com").waitFor()
+      expect(await input.inputValue()).toBe("")
+      await input.fill("other.example")
+      await button("保存").click()
+      await dialog
+        .getByRole("alert")
+        .filter({ hasText: /other.example/ })
+        .waitFor()
+      expect(await button("保存").isDisabled()).toBe(true)
+      await button("移除 other.example").click()
+      await input.fill("https://docs.github.com/a, github.com *.example.net")
+      await input.press("Enter")
+      await button("移除 docs.github.com").waitFor()
+      await snapshot("sites-edit-multiple")
+      await button("编辑 docs.github.com").click()
+      const edit = dialog.getByRole("textbox", { name: "编辑 docs.github.com" })
+      await edit.fill("wrong.example")
+      await edit.press("Escape")
+      await button("编辑 docs.github.com").click()
+      await edit.fill("api.github.com")
+      await edit.press("Enter")
+      await button("移除 *.example.net").click()
+      await input.fill("login.example.org")
+      await button("保存").click()
+      await dialog.waitFor({ state: "hidden" })
+      await page.reload()
+      await page.getByRole("button", { name: "编辑 api.github.com" }).waitFor()
+      const saved = await extension.serviceWorker.evaluate(async () => {
+        const { storage } = (
+          globalThis as unknown as { chrome: typeof browser }
+        ).chrome
+        const { settings } = (await storage.local.get("settings")) as {
+          settings: Settings
+        }
+        return settings.sites
+      })
+      expect(saved).toHaveLength(4)
+      expect(saved).toEqual(
+        expect.arrayContaining([
+          linked("github.com"),
+          linked("api.github.com"),
+          linked("login.example.org"),
+          untouched,
+        ]),
+      )
+      await page.getByRole("button", { name: "编辑 github.com" }).click()
+      await button("移除 github.com").click()
+      expect(await button("保存").isDisabled()).toBe(true)
+      await button("取消").click()
+      await dialog.waitFor({ state: "detached" })
+      await page.getByRole("tab", { name: "共享规则", exact: true }).click()
+      await page.getByRole("button", { name: /^编辑规则\s*工作账号$/ }).click()
+      const picker = dialog.getByText("选择已有网站")
+      await picker.waitFor()
+      await page.mouse.move(0, 0)
+      await snapshot("sites-rule-picker")
+      await picker.press("Enter")
+      await dialog.getByRole("checkbox", { name: "other.example" }).waitFor()
+      await snapshot("sites-rule-expanded")
+      await picker.press("Space")
+      await dialog
+        .getByRole("checkbox", { name: "other.example" })
+        .waitFor({ state: "hidden" })
+    } finally {
+      await page.close()
+    }
+  })
+
   it("edits general settings without creating a wildcard or replacing explicit site and shared settings", async () => {
     await extension.clearStorage({
       language: "zh-CN",
@@ -343,6 +440,12 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       await generator.waitFor()
       await target.waitFor()
       await page.mouse.move(0, 0)
+      expect(
+        await page
+          .getByRole("main")
+          .getByRole("heading", { level: 2 })
+          .allTextContents(),
+      ).toEqual(["外观", "网站默认设置", "自动填充", "保存", "浏览器与剪贴板"])
       await shot("defaults")
       await page.emulateMedia({ colorScheme: "dark" })
       await shot("defaults-dark")
