@@ -259,8 +259,12 @@ export type BackgroundApi = {
     payload: { host: string; vaultId: string; loginId: string; pinned: boolean }
     result: null
   }
+  "options.rememberRecent": {
+    payload: { enabled: boolean }
+    result: null
+  }
   "popup.recent": {
-    payload: { action: "list" | "enable" | "disable" | "clear" }
+    payload: { action: "list" | "clear" }
     result: { enabled: boolean; entries: (RecentFill & { vault: VaultInfo })[] }
   }
   "popup.takeView": { payload: null; result: PopupView | PopupLoginView }

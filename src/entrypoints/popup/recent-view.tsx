@@ -4,12 +4,11 @@ import { LoginLabel } from "@/components/keyward/login-label"
 import { notifyError } from "@/components/keyward/notify"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { Button } from "@/components/ui/button"
-import { Switch } from "@/components/ui/switch"
 import { useAction } from "@/hooks/use-action"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { t } from "@/lib/i18n"
 import { onVaultLock } from "@/lib/popup-session"
-import { BackHeader } from "./header"
+import { BackHeader, openOptions } from "./header"
 import { RetryLoad } from "./retry-load"
 import type { View } from "./views"
 
@@ -49,10 +48,6 @@ export function RecentView({
     return () => browser.storage.onChanged.removeListener(refresh)
   }, [reload])
 
-  function change(action: "clear" | "enable" | "disable") {
-    void run(() => callBackground("popup.recent", { action }))
-  }
-  const label = t("popup.recent.remember")
   return (
     <>
       <BackHeader focusTitle title={t("popup.recent.title")} onBack={onBack}>
@@ -61,7 +56,11 @@ export function RecentView({
             variant="ghost"
             size="sm"
             disabled={busy}
-            onClick={() => change("clear")}
+            onClick={() =>
+              void run(() =>
+                callBackground("popup.recent", { action: "clear" }),
+              )
+            }
           >
             {t("popup.history.clearAll")}
           </Button>
@@ -71,17 +70,17 @@ export function RecentView({
         {error && !data ? <RetryLoad onRetry={reload} /> : null}
         {data && (
           <>
-            <div className="mx-2 flex items-center justify-between gap-3 border-b py-4 text-sm">
-              {label}
-              <Switch
-                aria-label={label}
-                checked={data.enabled}
-                disabled={busy}
-                onCheckedChange={(checked) =>
-                  change(checked ? "enable" : "disable")
-                }
-              />
-            </div>
+            {!data.enabled && (
+              <div className="flex flex-col items-center gap-3 py-8 text-sm text-muted-foreground">
+                {t("popup.recent.off")}
+                <Button
+                  size="sm"
+                  onClick={() => openOptions("general?section=recent")}
+                >
+                  {t("popup.recent.configure")}
+                </Button>
+              </div>
+            )}
             {data.enabled && !data.entries.length && (
               <p className="py-8 text-center text-sm text-muted-foreground">
                 {t("popup.recent.empty")}

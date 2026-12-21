@@ -1,7 +1,8 @@
 import { ChevronRightIcon } from "lucide-react"
 import { useId } from "react"
-import { BrandIcon } from "@/components/keyward/brand-icon"
+import { BrandIcon, providerName } from "@/components/keyward/brand-icon"
 import { connectTexts } from "@/components/keyward/connect-texts"
+import { t } from "@/lib/i18n"
 import type { ProviderKind, VaultInfo } from "@/lib/providers/types"
 
 /** A large button leading to pairing, unlocking or signing in. */
@@ -10,6 +11,7 @@ export function ConnectCard({
   title,
   details = [],
   detailsIdentify = false,
+  action,
   autoFocus = false,
   onClick,
 }: {
@@ -22,6 +24,7 @@ export function ConnectCard({
    * they are read as part of its name; otherwise they describe it.
    */
   detailsIdentify?: boolean
+  action?: string
   autoFocus?: boolean
   onClick: () => void
 }) {
@@ -33,6 +36,7 @@ export function ConnectCard({
       type="button"
       // biome-ignore lint/a11y/noAutofocus: the first card is the view's only way on when nothing is unlocked.
       autoFocus={autoFocus}
+      aria-label={action ? [action, title, ...details].join(" ") : undefined}
       aria-labelledby={describedByDetails ? titleId : undefined}
       aria-describedby={describedByDetails ? detailsId : undefined}
       onClick={onClick}
@@ -40,7 +44,10 @@ export function ConnectCard({
     >
       <BrandIcon kind={kind} className="size-6 shrink-0" />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span id={titleId} className="text-sm font-medium">
+        <span
+          id={titleId}
+          className="text-sm font-medium [overflow-wrap:anywhere]"
+        >
           {title}
         </span>
         <span id={detailsId} className="contents">
@@ -62,14 +69,40 @@ export function ConnectCard({
 /** The card that pairs or sets up Passwords, or unlocks a locked Bitwarden account. */
 export function LockedVaultCard({
   vault,
+  choosing = false,
   autoFocus = false,
   onClick,
 }: {
   vault: VaultInfo
+  choosing?: boolean
   autoFocus?: boolean
   onClick: () => void
 }) {
   const { title, details } = connectTexts(vault)
+  if (choosing && vault.kind === "bitwarden") {
+    const [account, server] = details
+    return (
+      <ConnectCard
+        kind={vault.kind}
+        action={title}
+        title={server || account || vault.label}
+        details={[server && account ? account : providerName(vault.kind)]}
+        detailsIdentify
+        autoFocus={autoFocus}
+        onClick={onClick}
+      />
+    )
+  }
+  if (choosing && vault.kind === "apple" && !vault.needsSetup)
+    return (
+      <ConnectCard
+        kind="apple"
+        title={providerName(vault.kind)}
+        details={[t("popup.main.pairMac")]}
+        autoFocus={autoFocus}
+        onClick={onClick}
+      />
+    )
   return (
     <ConnectCard
       kind={vault.kind}

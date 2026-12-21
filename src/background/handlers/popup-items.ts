@@ -149,15 +149,19 @@ export function popupItemHandlers(
         return null
       },
     },
+    "options.rememberRecent": {
+      allow: ["options"],
+      handle: async ({ enabled }) => {
+        await recentFills(
+          requireBoolean(enabled, "enabled") ? "enable" : "disable",
+        )
+        return null
+      },
+    },
     "popup.recent": {
       allow: popupOnly,
       handle: async ({ action }) => {
-        if (
-          action !== "list" &&
-          action !== "enable" &&
-          action !== "clear" &&
-          action !== "disable"
-        )
+        if (action !== "list" && action !== "clear")
           throw new VaultError("Invalid recent action", "invalidInput")
         const history = await recentFills(action)
         if (!history.entries.length)

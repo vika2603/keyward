@@ -1,5 +1,6 @@
 import { storage } from "wxt/utils/storage"
 import { serialQueue } from "@/lib/serial-queue"
+import { rememberRecentFills } from "@/lib/settings"
 import type { LoginRef } from "./recent-usernames"
 
 export type RecentFill = LoginRef & {
@@ -7,9 +8,6 @@ export type RecentFill = LoginRef & {
   host: string
 }
 
-const enabled = storage.defineItem<boolean>("local:rememberRecentFills", {
-  fallback: false,
-})
 const history = storage.defineItem<RecentFill[]>("session:recentFills", {
   fallback: [],
 })
@@ -17,7 +15,7 @@ const write = serialQueue()
 
 export function recordFill(entry: RecentFill) {
   return write(async () => {
-    if (!(await enabled.getValue())) return
+    if (!(await rememberRecentFills.getValue())) return
     const others = (await history.getValue()).filter(
       (item) =>
         item.vaultId !== entry.vaultId || item.loginId !== entry.loginId,
@@ -36,8 +34,8 @@ export function recentFills(action: "list" | "enable" | "disable" | "clear") {
   return write(async () => {
     if (action === "disable" || action === "clear") await history.removeValue()
     if (action === "enable" || action === "disable")
-      await enabled.setValue(action === "enable")
-    const active = await enabled.getValue()
+      await rememberRecentFills.setValue(action === "enable")
+    const active = await rememberRecentFills.getValue()
     return { enabled: active, entries: active ? await history.getValue() : [] }
   })
 }

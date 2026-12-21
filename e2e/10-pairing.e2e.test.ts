@@ -333,11 +333,22 @@ it("offers Passwords actions on this site and search results, preserving the cho
       await popup
         .getByText("Copied", { exact: true })
         .waitFor({ state: "hidden", timeout: 8000 })
-    await mainMenu.click()
-    await menu
-      .getByRole("menuitem", { name: "Site rules for example.test" })
-      .waitFor()
+    await popup
+      .getByRole("button", { name: "Lock all" })
+      .click({ button: "right" })
     await menu.getByRole("menuitem", { name: "Lock Passwords" }).waitFor()
+    await menu.getByRole("menuitem", { name: "Lock Team" }).waitFor()
+    await popup.keyboard.press("Escape")
+    await menu.waitFor({ state: "hidden" })
+    await mainMenu.click()
+    await menu.getByRole("menuitem", { name: "Rules for this site" }).waitFor()
+    expect(await menu.getByRole("menuitem").allTextContents()).toEqual([
+      "Recently used",
+      "Rules for this site",
+      "Open in a window",
+      "Open Passwords App",
+      "Settings",
+    ])
     if (process.env.KEYWARD_UI_SHOTS_DIR)
       await popup.screenshot({
         path: `${process.env.KEYWARD_UI_SHOTS_DIR}/main-menu.png`,
@@ -375,6 +386,122 @@ it("offers Passwords actions on this site and search results, preserving the cho
     await menu.getByRole("menuitem", { name: "Edit", exact: true }).click()
     await popup.getByText("Edit login", { exact: true }).waitFor()
     await popup.close()
+  } finally {
+    await extension.close()
+  }
+})
+
+it("distinguishes locked vaults with the same email and keeps the menu focused on available actions", async () => {
+  const extension = await launchExtension()
+  try {
+    await extension.context.addInitScript(() => {
+      if (location.pathname !== "/popup.html") return
+      const { runtime } = (
+        globalThis as unknown as {
+          chrome: {
+            runtime: {
+              sendMessage: (message: { type: string }) => Promise<unknown>
+            }
+          }
+        }
+      ).chrome
+      const send = runtime.sendMessage.bind(runtime)
+      const email = "alex@example.com"
+      const vaults = [
+        {
+          kind: "apple",
+          id: "apple",
+          status: "ready",
+          label: "Passwords",
+          logins: [
+            {
+              id: "work",
+              username: "alex@example.com",
+              title: "example.com",
+              host: "example.com",
+            },
+          ],
+        },
+        ...["bitwarden.com", "vault.studio.example"].map((server) => ({
+          kind: "bitwarden",
+          id: server,
+          status: "ready",
+          label: [email, server].join(" · "),
+          labelLines: [email, server],
+          logins: [],
+        })),
+      ]
+      runtime.sendMessage = async (message) => {
+        if (message.type === "popup.lockAll") {
+          for (const vault of vaults) {
+            vault.status = "locked"
+            vault.logins = []
+          }
+          return { ok: true, value: null }
+        }
+        if (message.type === "popup.state")
+          return {
+            ok: true,
+            value: {
+              page: { host: "example.com", url: "https://example.com" },
+              vaults,
+            },
+          }
+        return send(message)
+      }
+    })
+    for (const theme of ["dark", "light"]) {
+      await extension.clearStorage({
+        language: "zh-CN",
+        theme,
+        appleEnabled: true,
+      })
+      const popup = await extension.openExtensionPage("popup.html")
+      popup.setDefaultTimeout(4000)
+      await popup.setViewportSize({ width: 380, height: 600 })
+      const shot = async (name: string) => {
+        if (process.env.KEYWARD_UI_SHOTS_DIR)
+          await popup.screenshot({
+            path: `${process.env.KEYWARD_UI_SHOTS_DIR}/${name}-${theme}.png`,
+            animations: "disabled",
+          })
+      }
+      const trigger = popup.getByRole("button", { name: "Keyward 菜单" })
+      const lockAll = popup.getByRole("button", { name: "全部锁定" })
+      await lockAll.waitFor()
+      await trigger.click()
+      await popup.getByRole("menuitem", { name: "当前网站规则" }).hover()
+      await shot("ready-menu")
+      await popup.keyboard.press("Escape")
+      await popup.getByRole("menu").waitFor({ state: "hidden" })
+      await lockAll.click()
+      await popup.getByRole("heading", { name: "解锁密码库" }).waitFor()
+      for (const server of ["bitwarden.com", "vault.studio.example"]) {
+        await popup
+          .getByRole("button", {
+            name: `解锁 Bitwarden ${server} alex@example.com`,
+          })
+          .waitFor()
+      }
+      expect(
+        await popup.getByRole("button", { name: "全部锁定" }).count(),
+      ).toBe(0)
+      expect(
+        await popup.getByRole("button", { name: "添加条目" }).count(),
+      ).toBe(0)
+      await trigger.click()
+      await popup.getByRole("menuitem", { name: "设置" }).hover()
+      expect(await popup.getByRole("menuitem").allTextContents()).toEqual([
+        "在独立窗口打开",
+        "设置",
+      ])
+      await shot("locked-menu")
+      await popup.keyboard.press("Escape")
+      await popup.getByRole("menu").waitFor({ state: "hidden" })
+      await popup.mouse.move(0, 0)
+      await shot("choose-vault")
+      await popup.close()
+    }
   } finally {
     await extension.close()
   }

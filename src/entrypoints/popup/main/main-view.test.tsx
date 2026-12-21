@@ -248,9 +248,8 @@ describe("popup main view", () => {
 
     const firstCard = await screen.findByRole("button", { name: /Work/ })
     expect(document.activeElement).toBe(firstCard)
-    expect(
-      screen.getByRole("button", { name: "Add item" }).hasAttribute("disabled"),
-    ).toBe(true)
+    expect(screen.queryByRole("button", { name: "Add item" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Lock all" })).toBeNull()
   })
 
   it("gives each unlocked vault a lock named after it only while several are unlocked", async () => {

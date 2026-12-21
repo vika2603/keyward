@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react"
+import { useMemo } from "react"
 import { notifyError } from "@/components/keyward/notify"
 import { Switch } from "@/components/ui/switch"
+import { useSavedValue } from "@/hooks/use-saved-value"
 import { FIELD_ROLES, fieldLabels, typeAcceptsRole } from "@/lib/field-roles"
 import { currentLanguage, t } from "@/lib/i18n"
 import {
@@ -14,28 +15,6 @@ import {
 import { parseUrl } from "@/lib/site"
 import { hasFieldFix, matchingFixes } from "@/lib/site-fixes"
 import { ChoiceSelect } from "./parts"
-
-function useSavedList<T>(item: {
-  getValue(): Promise<T[]>
-  watch(callback: (value: T[]) => void): () => void
-}) {
-  const [rules, setRules] = useState<T[] | null>(null)
-  useEffect(() => {
-    let pending = true
-    const stop = item.watch((value) => {
-      pending = false
-      setRules(value)
-    })
-    void item.getValue().then((value) => {
-      if (pending) setRules(value)
-    }, notifyError)
-    return () => {
-      pending = false
-      stop()
-    }
-  }, [item])
-  return rules
-}
 
 export function FieldFixSwitch({
   host,
@@ -70,7 +49,7 @@ export function FieldFixSwitch({
 }
 
 function FieldFixControl({ host }: { host: string }) {
-  const disabled = useSavedList(disabledFieldFixes)
+  const disabled = useSavedValue(disabledFieldFixes)
   const label = t("options.sites.fieldFixes")
   return (
     <Switch
@@ -85,7 +64,7 @@ function FieldFixControl({ host }: { host: string }) {
 }
 
 export function useFieldGroups() {
-  const rules = useSavedList(fieldRules)
+  const rules = useSavedValue(fieldRules)
   return useMemo(() => {
     const groups = new Map<string, SavedField[]>()
     for (const rule of rules ?? []) {

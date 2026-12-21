@@ -553,3 +553,11 @@ export function importedSettings(
     result.generatorOptions = passwordPreferences(importedData.generatorOptions)
   return result
 }
+
+// Kept local to the device, outside settings imports. Writes also clear history on opt-out.
+export const rememberRecentFills = storage.defineItem<boolean>(
+  "local:rememberRecentFills",
+  {
+    fallback: false,
+  },
+)

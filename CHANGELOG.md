@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The popup menu now follows the vault state. Right-click the lock to choose a vault, or click it to lock all. The unlock screen shows the server first for accounts sharing an email.
+- Manage **Recently used** in **General**, even while your vaults are locked. Turning it off clears the session list.
 - **General** now includes appearance, keyboard shortcuts and settings backups. Existing shortcut bookmarks open the expanded shortcut list.
 
 ## [1.10.0](https://github.com/vika2603/keyward/releases/tag/v1.10.0) · 2026-12-21

@@ -1,3 +1,4 @@
+import { ContextMenu } from "@base-ui/react/context-menu"
 import {
   AppWindowIcon,
   CheckIcon,
@@ -28,17 +29,18 @@ import { closeIfPopup, usePopOut } from "../pop-out"
 import { OpenPasswordsContext } from "./list-menu"
 import { LockVaultButton } from "./lock-vault"
 
-type ListActions = {
+type MenuActions = {
   onRecent: () => void
   host?: string
-  vaults: readonly VaultView[]
-  onLocked: () => void
 }
 
-function MainMenu({ host, vaults, onLocked, onRecent }: ListActions) {
+function MainMenu({
+  host,
+  ready,
+  onRecent,
+}: MenuActions & { ready: readonly VaultView[] }) {
   const popOut = usePopOut()
   const openPasswords = useContext(OpenPasswordsContext)
-  const ready = vaults.filter((vault) => vault.status === "ready")
   const apple = ready.some((vault) => vault.kind === "apple")
   const label = t("popup.main.menu")
   return (
@@ -58,38 +60,32 @@ function MainMenu({ host, vaults, onLocked, onRecent }: ListActions) {
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="end"
-        className="w-auto min-w-44 max-w-[min(20rem,var(--available-width))]"
+        className="w-auto min-w-40 max-w-[min(20rem,var(--available-width))] [&_[role=menuitem]]:min-h-8 [&_[role=menuitem]]:gap-2 [&_[role=menuitem]]:px-2 [&_svg]:text-muted-foreground"
       >
-        <DropdownMenuItem onClick={onRecent}>
-          <HistoryIcon />
-          {t("popup.recent.title")}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={() => {
-            void browser.runtime.openOptionsPage()
-            closeIfPopup()
-          }}
-        >
-          <SettingsIcon />
-          {t("popup.settings")}
-        </DropdownMenuItem>
+        {ready.length > 0 && (
+          <>
+            <DropdownMenuItem onClick={onRecent}>
+              <HistoryIcon />
+              {t("popup.recent.title")}
+            </DropdownMenuItem>
+            {host && (
+              <DropdownMenuItem
+                title={t("options.sites.forHost", { host })}
+                onClick={() =>
+                  openOptions(`sites?host=${encodeURIComponent(host)}`)
+                }
+              >
+                <GlobeIcon />
+                {t("popup.main.siteRules")}
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuSeparator className="mx-2" />
+          </>
+        )}
         {popOut && (
           <DropdownMenuItem onClick={popOut}>
             <AppWindowIcon />
             {t("popup.popOut")}
-          </DropdownMenuItem>
-        )}
-        {(host || apple) && <DropdownMenuSeparator />}
-        {host && (
-          <DropdownMenuItem
-            onClick={() =>
-              openOptions(`sites?host=${encodeURIComponent(host)}`)
-            }
-          >
-            <GlobeIcon />
-            <span className="min-w-0 [overflow-wrap:anywhere]">
-              {t("options.sites.forHost", { host })}
-            </span>
           </DropdownMenuItem>
         )}
         {apple && (
@@ -100,21 +96,58 @@ function MainMenu({ host, vaults, onLocked, onRecent }: ListActions) {
             {t("popup.main.openPasswordsApp")}
           </DropdownMenuItem>
         )}
-        {ready.length > 1 && (
-          <>
-            <DropdownMenuSeparator />
-            {ready.map((vault) => (
-              <LockVaultButton
-                menu
-                key={vault.id}
-                vault={vault}
-                onLocked={onLocked}
-              />
-            ))}
-          </>
-        )}
+        <DropdownMenuItem
+          onClick={() => {
+            void browser.runtime.openOptionsPage()
+            closeIfPopup()
+          }}
+        >
+          <SettingsIcon />
+          {t("popup.settings")}
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  )
+}
+
+function LockAction({
+  ready,
+  onLockAll,
+  onLocked,
+}: {
+  ready: readonly VaultView[]
+  onLockAll: () => void
+  onLocked: () => void
+}) {
+  if (!ready.length) return null
+  const button = (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="text-muted-foreground hover:text-foreground"
+      aria-label={t("popup.main.lockAll")}
+      title={t(ready.length > 1 ? "popup.main.lockHint" : "popup.main.lockAll")}
+      onClick={onLockAll}
+    >
+      <LockIcon />
+    </Button>
+  )
+  if (ready.length === 1) return button
+  // A vault without matches has no group header on This site.
+  return (
+    <ContextMenu.Root>
+      <ContextMenu.Trigger render={button} />
+      <DropdownMenuContent className="w-auto min-w-44 max-w-80">
+        {ready.map((vault) => (
+          <LockVaultButton
+            menu
+            key={vault.id}
+            vault={vault}
+            onLocked={onLocked}
+          />
+        ))}
+      </DropdownMenuContent>
+    </ContextMenu.Root>
   )
 }
 
@@ -123,20 +156,21 @@ export function MainHeader({
   syncShown,
   syncing,
   synced,
-  lockShown,
-  lockEnabled,
+  vaults,
+  onLocked,
   onSync,
   onLockAll,
   ...actions
-}: ListActions & {
+}: MenuActions & {
   syncShown: boolean
   syncing: boolean
   synced: boolean
-  lockShown: boolean
-  lockEnabled: boolean
+  vaults: readonly VaultView[]
+  onLocked: () => void
   onSync: () => void
   onLockAll: () => void
 }) {
+  const ready = vaults.filter((vault) => vault.status === "ready")
   return (
     <div className="flex h-14 shrink-0 items-center gap-1 pr-3 pl-4">
       <div className="flex min-w-0 flex-1 items-center gap-2">
@@ -168,21 +202,8 @@ export function MainHeader({
           )}
         </Button>
       )}
-      {/* Disabled rather than hidden once all is locked, so the buttons beside it stay put. */}
-      {lockShown && (
-        <Button
-          variant="ghost"
-          size="icon"
-          className="text-muted-foreground hover:text-foreground"
-          aria-label={t("popup.main.lockAll")}
-          title={t("popup.main.lockAll")}
-          disabled={!lockEnabled}
-          onClick={onLockAll}
-        >
-          <LockIcon />
-        </Button>
-      )}
-      <MainMenu {...actions} />
+      <LockAction ready={ready} onLockAll={onLockAll} onLocked={onLocked} />
+      <MainMenu ready={ready} {...actions} />
     </div>
   )
 }

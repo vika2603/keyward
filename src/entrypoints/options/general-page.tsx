@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react"
+import { callBackground } from "@/background/api"
 import { matchNames } from "@/components/keyward/match-names"
+import { notifyError } from "@/components/keyward/notify"
 import { VaultSelect } from "@/components/keyward/vault-select"
+import { useSavedValue } from "@/hooks/use-saved-value"
 import { useSettings } from "@/hooks/use-settings"
 import {
   type BrowserSavingControl,
@@ -10,6 +13,7 @@ import { t } from "@/lib/i18n"
 import {
   CLIPBOARD_CLEAR_SECONDS,
   type ClipboardClearSeconds,
+  rememberRecentFills,
 } from "@/lib/settings"
 import { DefaultPassword } from "./default-password"
 import {
@@ -72,6 +76,27 @@ function clearTimes(): (readonly [ClipboardClearSeconds | "never", string])[] {
 function focusLegacySaveLocation(element: HTMLDivElement | null) {
   if (location.hash === "#vaults?section=save")
     element?.querySelector("button")?.focus()
+}
+
+function focusRecentPreference(element: HTMLElement | null) {
+  if (location.hash === "#general?section=recent") element?.focus()
+}
+
+function RecentPreference() {
+  const enabled = useSavedValue(rememberRecentFills)
+  if (enabled === null) return null
+  return (
+    <SwitchOption
+      name={t("popup.recent.remember")}
+      switchRef={focusRecentPreference}
+      checked={enabled}
+      onCheckedChange={(next) =>
+        void callBackground("options.rememberRecent", { enabled: next }).catch(
+          notifyError,
+        )
+      }
+    />
+  )
 }
 
 export function GeneralPage() {
@@ -188,6 +213,7 @@ export function GeneralPage() {
       </Section>
       <Section title={t("options.fill.browser")}>
         <Card className="[&>div]:py-3">
+          <RecentPreference />
           <SwitchOption
             name={t("options.fill.contextMenu.name")}
             checked={settings.contextMenu}

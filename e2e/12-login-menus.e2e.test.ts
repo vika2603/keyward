@@ -139,7 +139,16 @@ it("registers native menu children and resolves the requested login in the popup
       .locator('[aria-label="Pinned on this site"]')
       .waitFor({ state: "detached" })
     await recent()
-    const remember = popup.getByRole("switch", { name: /Remember the last 10/ })
+    await popup.getByRole("button", { name: "Open General settings" }).waitFor()
+    const options = await extension.openExtensionPage(
+      "options.html#general?section=recent",
+    )
+    const remember = options.getByRole("switch", {
+      name: /Remember the last 10/,
+    })
+    await expect
+      .poll(() => remember.evaluate((el) => el === document.activeElement))
+      .toBe(true)
     expect(await remember.getAttribute("aria-checked")).toBe("false")
     await remember.click()
     await popup.getByText("No recent fills").waitFor()
@@ -166,6 +175,8 @@ it("registers native menu children and resolves the requested login in the popup
     await popup.getByText("No recent fills").waitFor()
     await remember.click()
     await expect.poll(() => remember.getAttribute("aria-checked")).toBe("false")
+    await popup.getByText("Recently used is off").waitFor()
+    await options.close()
     await back()
     await page.bringToFront()
     const activeId = await extension.serviceWorker.evaluate(async () => {

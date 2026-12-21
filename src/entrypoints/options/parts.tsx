@@ -117,6 +117,7 @@ export function Option({
 
 /** The label toggles the switch. Its explanatory text stays selectable without changing a setting. */
 export function SwitchOption({
+  switchRef,
   name,
   description,
   checked,
@@ -125,6 +126,7 @@ export function SwitchOption({
   name: string
   description?: ReactNode
   checked: boolean
+  switchRef?: (element: HTMLElement | null) => void
   onCheckedChange: (checked: boolean) => void
 }) {
   const id = useId()
@@ -139,6 +141,7 @@ export function SwitchOption({
       description={description && <span id={descriptionId}>{description}</span>}
     >
       <Switch
+        ref={switchRef}
         id={id}
         aria-label={name}
         aria-describedby={description ? descriptionId : undefined}

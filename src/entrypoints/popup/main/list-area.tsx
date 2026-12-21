@@ -199,10 +199,12 @@ export function ListArea({
   const lockEach =
     lists.vaults.filter((vault) => vault.status === "ready").length > 1
   // With nothing unlocked there is no search box, and the first card takes the focus instead.
+  const choosing = !lists.anyVaultReady && lists.locked.length > 1
   const lockedCards = lists.locked.map((vault, index) => (
     <LockedVaultCard
       key={vault.id}
       vault={vault}
+      choosing={choosing}
       autoFocus={index === 0 && !lists.anyVaultReady}
       onClick={() =>
         vault.needsSetup
@@ -239,6 +241,19 @@ export function ListArea({
       onOpenNote={(note) => onNavigate({ name: "note", vault, note })}
     />
   )
+  if (choosing && !lists.listed.length)
+    return (
+      <section className="flex min-h-full flex-col justify-center gap-5 px-4 py-6">
+        <h2 className="flex flex-col items-center gap-3 text-base font-semibold">
+          <LockKeyholeIcon
+            className="size-8 text-brand-ink"
+            aria-hidden="true"
+          />
+          {t("popup.main.unlockTitle")}
+        </h2>
+        <div className="flex flex-col gap-1">{lockedCards}</div>
+      </section>
+    )
   if (lists.account && lists.locked.length)
     return (
       <div className="flex flex-col gap-2 px-3 py-2">

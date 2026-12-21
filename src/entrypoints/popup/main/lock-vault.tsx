@@ -29,7 +29,7 @@ export function LockVaultButton({
     return (
       <DropdownMenuItem onClick={() => void lock()} title={label}>
         <LockIcon />
-        <span className="truncate">{label}</span>
+        <span className="min-w-0 [overflow-wrap:anywhere]">{label}</span>
       </DropdownMenuItem>
     )
   return (

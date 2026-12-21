@@ -312,8 +312,6 @@ export function MainView({
         syncShown={hasReadyBitwarden}
         syncing={syncing}
         synced={Boolean(syncConfirmed) && !syncing}
-        lockShown={loading || lists.vaults.length > 0}
-        lockEnabled={anyVaultReady}
         onSync={() => void syncAll()}
         onLockAll={() => void lockAll()}
       />
@@ -434,7 +432,7 @@ export function MainView({
       <footer className="relative flex shrink-0 flex-wrap items-center gap-1 border-t bg-background px-3 py-3 max-[370px]:gap-0 max-[370px]:px-2 max-[370px]:[&>button]:px-2">
         <Button
           variant="ghost"
-          className="px-2 text-[13px] text-foreground/85 hover:text-foreground"
+          className="px-2 text-[13px] text-foreground/85 hover:text-foreground last-of-type:grow"
           onClick={() => onNavigate({ name: "generator" })}
         >
           <WandSparklesIcon className="max-[370px]:hidden" />
@@ -450,17 +448,18 @@ export function MainView({
             {t("popup.security.title")}
           </Button>
         )}
-        <Button
-          className="ml-auto text-[13px]"
-          disabled={
-            !anyVaultReady ||
-            Boolean(lists.account && lists.account.status !== "ready")
-          }
-          onClick={addItem}
-        >
-          <PlusIcon />
-          {t("popup.main.add")}
-        </Button>
+        {anyVaultReady && (
+          <Button
+            className="ml-auto text-[13px]"
+            disabled={Boolean(
+              lists.account && lists.account.status !== "ready",
+            )}
+            onClick={addItem}
+          >
+            <PlusIcon />
+            {t("popup.main.add")}
+          </Button>
+        )}
         <div
           ref={folderView.dropArea}
           className="absolute inset-0 flex bg-background px-3 py-2 empty:hidden"
