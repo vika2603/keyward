@@ -32,6 +32,7 @@ describe("settings validation messages", () => {
   it("describes a field with the message that shows while it is typed in", () => {
     render(
       <SiteLookup
+        onMatching={() => {}}
         settings={defaultSettings}
         vaultNames={new Map()}
         onOpenSite={() => {}}

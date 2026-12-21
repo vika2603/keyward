@@ -6,7 +6,7 @@ import {
   SearchIcon,
   XIcon,
 } from "lucide-react"
-import { type ReactNode, useId, useRef, useState } from "react"
+import { Fragment, type ReactNode, useId, useRef, useState } from "react"
 import { BreakAfterDots } from "@/components/keyward/break-after-dots"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -17,14 +17,14 @@ import { type Settings, siteSettingsOf } from "@/lib/settings"
 import { normalizeSiteInput } from "@/lib/site"
 import {
   type BehaviorSource,
-  behaviorForHost,
+  explainHost,
   SITE_BEHAVIOR_KEYS,
   type SiteBehaviorKey,
   type SiteEntry,
   type SiteRule,
 } from "@/lib/site-rules"
 import { cn } from "@/lib/utils"
-import { type DefaultRule, DefaultRuleDialog } from "./default-rule-dialog"
+import { DefaultRuleDialog } from "./default-rule-dialog"
 import {
   effectiveValueName,
   generatorSummary,
@@ -39,40 +39,97 @@ const ROW =
 
 /** One line of the lookup: an item, its value on the site, and where it is set. */
 function LookupRow({
+  host,
   name,
   value,
   source,
   builtIn,
   onOpenSource,
+  alternatives,
 }: {
+  host: string
   name: string
   value: string
   builtIn: boolean
   source: BehaviorSource | null
   onOpenSource: (source: BehaviorSource) => void
+  alternatives?: { source: BehaviorSource; value: string }[]
 }) {
+  const [expanded, setExpanded] = useState(false)
+  const canExpand = !!alternatives?.length
+  const sourceLink = (origin: BehaviorSource) => (
+    <button
+      type="button"
+      onClick={() => onOpenSource(origin)}
+      aria-label={sourceName(origin)}
+      className="min-w-0 text-left text-muted-foreground underline-offset-4 [overflow-wrap:anywhere] hover:text-foreground hover:underline"
+      title={sourceName(origin)}
+    >
+      <BreakAfterDots
+        text={
+          origin.rule && origin.site.site === host
+            ? origin.rule.name
+            : sourceName(origin)
+        }
+      />
+    </button>
+  )
   return (
-    <div className={ROW}>
-      <span className="text-muted-foreground">{name}</span>
-      <span className={cn("break-words", !source && !builtIn && "col-span-2")}>
-        {value}
-      </span>
-      {source && (
-        <button
-          type="button"
-          onClick={() => onOpenSource(source)}
-          className="truncate text-left text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-          title={sourceName(source)}
+    <>
+      <div className={ROW}>
+        {canExpand ? (
+          <button
+            type="button"
+            className="flex items-center gap-1 text-left font-medium hover:text-brand-ink"
+            aria-expanded={expanded}
+            aria-label={t("options.sites.lookup.priority", { name })}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {name}
+            <ChevronDownIcon
+              className={cn(
+                "size-3.5 shrink-0 text-muted-foreground",
+                expanded && "rotate-180",
+              )}
+            />
+          </button>
+        ) : (
+          <span className="text-muted-foreground">{name}</span>
+        )}
+        <span
+          className={cn("break-words", !source && !builtIn && "col-span-2")}
         >
-          {sourceName(source)}
-        </button>
-      )}
-      {builtIn && (
-        <span className="text-muted-foreground">
-          {t("popup.generator.builtIn")}
+          {value}
         </span>
+        {source && sourceLink(source)}
+        {builtIn && (
+          <span className="text-muted-foreground">
+            {t("popup.generator.builtIn")}
+          </span>
+        )}
+      </div>
+      {expanded && canExpand && (
+        <fieldset
+          aria-label={t("options.sites.lookup.overridden")}
+          className={cn(ROW, "items-start bg-muted/40 text-muted-foreground")}
+        >
+          <span>{t("options.sites.lookup.overridden")}</span>
+          <div className="col-span-2 grid grid-cols-subgrid items-center gap-y-2">
+            {alternatives.map((other) => (
+              <Fragment
+                key={JSON.stringify([
+                  other.source.site.site,
+                  other.source.rule?.id,
+                ])}
+              >
+                <span className="break-words">{other.value}</span>
+                {sourceLink(other.source)}
+              </Fragment>
+            ))}
+          </div>
+        </fieldset>
       )}
-    </div>
+    </>
   )
 }
 
@@ -84,6 +141,7 @@ export function SiteLookup({
   action,
   children,
   onOpenRule,
+  onMatching,
   onAddSite,
 }: {
   settings: Settings
@@ -92,6 +150,7 @@ export function SiteLookup({
   action?: ReactNode
   children?: (entries: SiteEntry[]) => ReactNode
   onOpenRule: (rule: SiteRule) => void
+  onMatching: () => void
   onAddSite: (host: string) => void
 }) {
   const [input, setInput] = useState(
@@ -119,9 +178,9 @@ export function SiteLookup({
     typed !== "" && host === null && !matches.length && /[%\s:/]/.test(typed)
   const invalidId = `${id}-invalid`
   const password = useDefaultPassword()
-  const [editing, setEditing] = useState<DefaultRule | null>(null)
+  const [editing, setEditing] = useState<GeneratorOptions | null>(null)
   const editDefaults = () => {
-    if (password) setEditing({ settings, password })
+    if (password) setEditing(password)
   }
 
   return (
@@ -211,6 +270,8 @@ export function SiteLookup({
       )}
       <DefaultRuleDialog
         editing={editing}
+        settings={settings}
+        onMatching={onMatching}
         vaultNames={vaultNames}
         onClose={() => setEditing(null)}
       />
@@ -237,7 +298,7 @@ function LookupResult({
   onOpenSite: (entry: SiteEntry) => void
   onAddSite: (host: string) => void
 }) {
-  const { behavior, sources } = behaviorForHost(
+  const { behavior, sources, overridden } = explainHost(
     settings.sites,
     settings.rules,
     host,
@@ -267,11 +328,24 @@ function LookupResult({
   }
   const row = (key: SiteBehaviorKey) => (
     <LookupRow
-      key={key}
+      key={host + key}
+      host={host}
       name={itemName(key)}
       value={effectiveValueName(key, displayed, vaultNames)}
       builtIn={key === "generator" && !!limits}
       source={sources[key] ?? null}
+      alternatives={
+        sources[key]
+          ? overridden(key).map((layer) => ({
+              source: layer.source,
+              value: effectiveValueName(
+                key,
+                siteSettingsOf(settings, layer.behavior),
+                vaultNames,
+              ),
+            }))
+          : undefined
+      }
       onOpenSource={onOpenSource}
     />
   )

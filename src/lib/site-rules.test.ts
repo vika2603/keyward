@@ -3,12 +3,14 @@ import { defaultGeneratorOptions } from "./generator"
 import { MatchType } from "./setting-values"
 import {
   behaviorForHost,
+  explainHost,
   type LegacyGeneralSettings,
   listBehaviors,
   parseSiteEntry,
   type SiteEntry,
   type SiteRule,
   siteEntriesFrom,
+  sitesForHost,
   upgradeLegacyRules,
   withoutSavePrompt,
   withRuleSites,
@@ -28,6 +30,59 @@ const rule = (id: string, behavior: SiteRule["behavior"]): SiteRule => ({
 })
 
 describe("behaviorForHost", () => {
+  it("compares nested wildcards with inherited domains independently of insertion order", () => {
+    const hosts = [
+      "login.dev.example.com",
+      "log*.dev.example.com",
+      "*.dev.example.com",
+      "dev.example.com",
+      "*.example.com",
+      "example.com",
+      "/^login/",
+    ]
+    const entries = hosts.map((name) => site(name, { askSave: false }))
+    for (const order of [entries, [...entries].reverse()]) {
+      expect(
+        sitesForHost(order, "LOGIN.dev.example.com.").map(
+          (entry) => entry.site,
+        ),
+      ).toEqual(hosts)
+      expect(
+        sitesForHost(order, "dev.example.com").map((entry) => entry.site),
+      ).toEqual(["dev.example.com", "*.example.com", "example.com"])
+      expect(
+        sitesForHost(order, "example.com").map((entry) => entry.site),
+      ).toEqual(["example.com"])
+    }
+  })
+
+  it("keeps ties stable and explains each field using the same order as the runtime", () => {
+    const rules = [
+      rule("first", { autoSubmit: false }),
+      { ...rule("paused", { autoSubmit: true }), paused: true },
+      rule("last", { autoSubmit: true }),
+    ]
+    const sites = [
+      site("dev.example.com", { askSave: false, autoSubmit: true }),
+      site("lo*.dev.example.com", { autoSubmit: false }, [
+        "last",
+        "paused",
+        "first",
+      ]),
+      site("*in.dev.example.com", { autoSubmit: true }),
+    ]
+    const host = "login.dev.example.com"
+    const result = explainHost(sites, rules, host)
+    expect(result.behavior).toEqual({ autoSubmit: false, askSave: false })
+    expect(result.sources).toEqual(behaviorForHost(sites, rules, host).sources)
+    expect(result.overridden("askSave")).toEqual([])
+    expect(
+      result
+        .overridden("autoSubmit")
+        .map(({ source }) => source.rule?.id ?? source.site.site),
+    ).toEqual(["first", "last", "*in.dev.example.com", "dev.example.com"])
+  })
+
   it("keeps the list in sync with lookup across parents, patterns and paused rules", () => {
     const rules = [
       { ...rule("first", { autoSubmit: true }), paused: true },

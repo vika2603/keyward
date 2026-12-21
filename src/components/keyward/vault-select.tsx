@@ -16,6 +16,7 @@ export function VaultSelect({
   value,
   onChange,
   label,
+  automaticLabel,
   alignItemWithTrigger,
   onOpenChange,
 }: {
@@ -23,6 +24,8 @@ export function VaultSelect({
   value: string | null
   onChange: (id: string) => void
   label: string
+  /** An empty selection lets the settings page follow the first available vault. */
+  automaticLabel?: string
   alignItemWithTrigger?: boolean
   onOpenChange?: (open: boolean) => void
 }) {
@@ -33,15 +36,19 @@ export function VaultSelect({
       onValueChange={(next) => {
         if (typeof next === "string") onChange(next)
       }}
-      items={vaults.map((vault) => ({
-        value: vault.id,
-        label: vaultLabel(vault),
-      }))}
+      items={[
+        ...(automaticLabel ? [{ value: "", label: automaticLabel }] : []),
+        ...vaults.map((vault) => ({
+          value: vault.id,
+          label: vaultLabel(vault),
+        })),
+      ]}
       disabled={!vaults.length}
     >
       <SelectTrigger className="w-full" aria-label={label}>
         <SelectValue placeholder={t("common.noSaveTarget")}>
           {(id: string | null) => {
+            if (automaticLabel && id === "") return automaticLabel
             const vault = vaults.find((candidate) => candidate.id === id)
             return vault ? (
               <span className="flex min-w-0 items-center gap-2">
@@ -56,6 +63,7 @@ export function VaultSelect({
       </SelectTrigger>
       <SelectContent alignItemWithTrigger={alignItemWithTrigger}>
         <SelectGroup>
+          {automaticLabel && <SelectItem value="">{automaticLabel}</SelectItem>}
           {vaults.map((vault) => (
             <SelectItem key={vault.id} value={vault.id}>
               <BrandIcon kind={vault.kind} />

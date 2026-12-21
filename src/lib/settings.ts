@@ -1,9 +1,5 @@
 import { storage } from "wxt/utils/storage"
-import {
-  type GeneratorOptions,
-  generatorOptionsItem,
-  getGeneratorOptions,
-} from "./generator"
+import { type GeneratorOptions, getGeneratorOptions } from "./generator"
 import { isRecord } from "./guards"
 import { serialQueue } from "./serial-queue"
 import {
@@ -279,21 +275,12 @@ export type SettingsChange =
   | ((current: Settings) => Partial<Settings>)
 
 /** Serialize the whole read/merge/write across settings tabs, the popup and the worker. */
-export function updateSettings(
-  change: SettingsChange,
-  generator?: GeneratorOptions,
-): Promise<Settings> {
+export function updateSettings(change: SettingsChange): Promise<Settings> {
   const save = async () => {
     const current = await getSettings()
     const patch = typeof change === "function" ? change(current) : change
     const next = { ...current, ...patch }
-    // The default rule edits two existing local items. Commit both in one write.
-    if (generator) {
-      await storage.setItems([
-        { item: settingsItem, value: next },
-        { item: generatorOptionsItem, value: generator },
-      ])
-    } else await settingsItem.setValue(next)
+    await settingsItem.setValue(next)
     return next
   }
   if (!globalThis.navigator?.locks) return localWrites(save)

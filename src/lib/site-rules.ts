@@ -161,34 +161,43 @@ function regexOf(pattern: string): RegExp | null {
 }
 
 /**
- * How closely a site names `host`, higher for closer; null when it does not take the host in. A
- * host is closer than a wildcard, which is closer than a regular expression, and a longer host, a
- * deeper subdomain, is closer than a shorter one.
+ * Compare complete fixed labels from the right. At the same domain a glob
+ * narrows the inherited parent to matching subdomains. A fully specified
+ * child still outranks both. Regexes have no comparable domain suffix.
  */
-function closeness(entry: string, host: string): number | null {
+function specificity(entry: string, host: string) {
   const pattern = parseRegexDomainEntry(entry)
-  if (pattern !== null) return regexOf(pattern)?.test(host) ? 1 : null
-  const wildcard = normalizeGlobHost(entry)
-  if (wildcard !== null) return compileGlobHost(wildcard).test(host) ? 2 : null
-  return isHostOrSubdomain(host, entry) ? 3 + entry.length : null
+  if (pattern !== null)
+    return regexOf(pattern)?.test(host) ? { suffix: -1, literals: 0 } : null
+
+  const glob = normalizeGlobHost(entry)
+  if (!glob) {
+    if (!isHostOrSubdomain(host, entry)) return null
+    return { suffix: entry.replace(/\.$/, "").split(".").length, literals: 0 }
+  }
+  if (!compileGlobHost(glob).test(host)) return null
+  const labels = glob.split(".")
+  const lastWildcard = labels.findLastIndex((label) => /[*?]/.test(label))
+  return {
+    suffix: labels.length - lastWildcard - 1,
+    literals: glob.replace(/[.*?]/g, "").length,
+  }
 }
 
-/** The sites that take in `host`, closest first, and the one listed first among equally close ones. */
+/** Stable sorting keeps the site's list order for equally specific patterns. */
 export function sitesForHost(
   sites: readonly SiteEntry[],
   host: string,
 ): SiteEntry[] {
   const name = host.toLowerCase().replace(/\.$/, "")
-  const applying: { entry: SiteEntry; index: number; closest: number }[] = []
-  sites.forEach((entry, index) => {
-    const closest = closeness(entry.site, name)
-    if (closest !== null) applying.push({ entry, index, closest })
-  })
-  applying.sort(
-    (first, second) =>
-      second.closest - first.closest || first.index - second.index,
-  )
-  return applying.map(({ entry }) => entry)
+  const matches: { entry: SiteEntry; suffix: number; literals: number }[] = []
+  for (const entry of sites) {
+    const rank = specificity(entry.site, name)
+    if (rank) matches.push({ entry, ...rank })
+  }
+  return matches
+    .sort((a, b) => b.suffix - a.suffix || b.literals - a.literals)
+    .map(({ entry }) => entry)
 }
 
 /** Where an item that applies on a host is set: by a site itself, or by a rule the site takes on. */
@@ -248,9 +257,29 @@ export function behaviorForHost(
   rules: readonly SiteRule[],
   host: string,
 ): HostBehavior {
-  return mergedLayers(
-    sitesForHost(sites, host).flatMap((site) => layersOf(site, rules)),
-  )
+  return mergedLayers(layersForHost(sites, rules, host))
+}
+
+function layersForHost(
+  sites: readonly SiteEntry[],
+  rules: readonly SiteRule[],
+  host: string,
+) {
+  return sitesForHost(sites, host).flatMap((site) => layersOf(site, rules))
+}
+
+/** Only the settings lookup needs to keep the alternatives behind each winner. */
+export function explainHost(
+  sites: readonly SiteEntry[],
+  rules: readonly SiteRule[],
+  host: string,
+) {
+  const layers = layersForHost(sites, rules, host)
+  return {
+    ...mergedLayers(layers),
+    overridden: (key: SiteBehaviorKey) =>
+      layers.filter((layer) => layer.behavior[key] !== undefined).slice(1),
+  }
 }
 
 /** Resolve a list without scanning every other hostname for each row. Keep patterns

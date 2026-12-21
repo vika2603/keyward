@@ -242,20 +242,40 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       await defaults.waitFor()
       await shot("sites")
       await defaults.click()
+      await length.waitFor()
+      expect(await dialog.getByRole("combobox").count()).toBe(0)
+      expect(await dialog.getByRole("switch").count()).toBe(0)
+      await shot("defaults")
+      await dialog.getByRole("button", { name: /默认匹配方式/ }).click()
+      const match = page.getByRole("combobox", { name: "默认匹配方式" })
+      await match.click()
+      await page.getByRole("option", { name: "主机名", exact: true }).click()
+      await page.getByRole("tab", { name: "网站", exact: true }).click()
+      await defaults.click()
+      await dialog
+        .getByRole("button", { name: /默认匹配方式.*主机名/ })
+        .waitFor()
+      await dialog.getByRole("link", { name: /填充与保存/ }).click()
+      await page.getByRole("switch", { name: "填充后自动提交" }).click()
+      await page.goBack()
+      await defaults.click()
+      await dialog.getByRole("link", { name: /新登录默认保存到/ }).click()
+      const destination = page.getByRole("combobox", {
+        name: "新登录默认保存到",
+      })
+      await destination.waitFor()
+      await expect
+        .poll(() => destination.evaluate((el) => el === document.activeElement))
+        .toBe(true)
+      await destination.click()
+      await page.getByRole("option", { name: "Passwords" }).click()
+      await page.goBack()
+      await defaults.click()
+      await dialog
+        .getByRole("link", { name: /新登录默认保存到.*Passwords/ })
+        .waitFor()
       await length.fill("32")
       await shot("password")
-      const position = await dialog.boundingBox()
-      await dialog.getByRole("tab", { name: "填充与保存" }).click()
-      await dialog.getByRole("switch", { name: "填充后自动提交" }).click()
-      expect(await dialog.boundingBox()).toEqual(position)
-      await dialog.getByRole("combobox", { name: "新登录默认保存到" }).click()
-      await page.getByRole("option", { name: "Passwords" }).click()
-      expect(
-        await dialog
-          .getByRole("tabpanel")
-          .evaluate((panel) => panel.scrollHeight <= panel.clientHeight),
-      ).toBe(true)
-      await shot("fill")
       await button("保存").click()
       await dialog.waitFor({ state: "hidden" })
       await page.reload()
@@ -292,6 +312,64 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       await lookup.fill("example.com")
       await page.getByText("20 位", { exact: true }).waitFor()
       expect(await submit.textContent()).toContain("开")
+    } finally {
+      await page.close()
+    }
+  })
+
+  it("shows the effective setting and the overridden values in matching order", async () => {
+    const entry = (host: string, length: number) => ({
+      site: host,
+      rules: [],
+      behavior: {
+        generator: { ...SHORT_PASSWORDS_RULE.behavior.generator, length },
+      },
+    })
+    await extension.clearStorage({
+      language: "zh-CN",
+      sites: [
+        entry("example.com", 32),
+        entry("*.example.com", 24),
+        entry("dev.example.com", 18),
+        entry("*.dev.example.com", 16),
+        {
+          site: "login.dev.example.com",
+          behavior: {},
+          rules: [SHORT_PASSWORDS_RULE.id],
+        },
+      ],
+      rules: [SHORT_PASSWORDS_RULE],
+    })
+    const page = await extension.openExtensionPage(
+      "options.html#sites?host=login.dev.example.com",
+    )
+    page.setDefaultTimeout(4500)
+    try {
+      await page.setViewportSize({ width: 1120, height: 800 })
+      const toggle = page.getByRole("button", { name: "生成密码的规则优先级" })
+      await page.getByText("14 位 · 无符号", { exact: true }).waitFor()
+      const other = page.getByRole("group", { name: "已被覆盖" })
+      expect(await other.count()).toBe(0)
+      await toggle.click()
+      expect(await other.getByRole("button").allTextContents()).toEqual([
+        "*.dev.example.com",
+        "dev.example.com",
+        "*.example.com",
+        "example.com",
+      ])
+      expect(await page.evaluate(documentLayoutFaults)).toEqual([])
+      if (process.env.KEYWARD_UI_SHOTS_DIR)
+        await page.screenshot({
+          path: `${process.env.KEYWARD_UI_SHOTS_DIR}/priority.png`,
+          animations: "disabled",
+        })
+      await page
+        .getByRole("button", { name: "*.dev.example.com", exact: true })
+        .click()
+      await page.getByRole("dialog").getByText(/16 位/).first().waitFor()
+      await page.keyboard.press("Escape")
+      await toggle.click()
+      expect(await other.count()).toBe(0)
     } finally {
       await page.close()
     }

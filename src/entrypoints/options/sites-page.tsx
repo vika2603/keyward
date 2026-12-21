@@ -94,6 +94,7 @@ async function restoreRule(
 
 export function SitesPage() {
   const [settings, update] = useSettings()
+  const [tab, setTab] = useState("websites")
   const [saving, setSaving] = useState(false)
   const [accounts, setAccounts] = useState<AccountSummary[]>([])
   const [siteEditing, setSiteEditing] = useState<SiteEditing | null>(null)
@@ -204,7 +205,7 @@ export function SitesPage() {
         <PageHeader title={t("options.sites.title")} />
         <SiteFiles settings={settings} />
       </div>
-      <Tabs defaultValue="websites" className="gap-5">
+      <Tabs value={tab} onValueChange={setTab} className="gap-5">
         <TabsList aria-label={t("options.sites.title")} className="h-9 w-full">
           <TabsTrigger value="websites">
             {t("options.sites.sites.title")}
@@ -218,6 +219,7 @@ export function SitesPage() {
         </TabsList>
         <TabsContent value="websites" keepMounted>
           <SiteLookup
+            onMatching={() => setTab("matching")}
             settings={settings}
             vaultNames={vaultNames}
             onOpenSite={(entry) => setSiteEditing({ entry })}

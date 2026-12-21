@@ -136,6 +136,11 @@ function PasswordsCard({
   )
 }
 
+function focusSaveLocation(element: HTMLDivElement | null) {
+  if (location.hash === "#vaults?section=save")
+    element?.querySelector("button")?.focus()
+}
+
 export function VaultsPage() {
   const [settings, update] = useSettings()
   const { data, reload: load } = useBackgroundQuery(
@@ -189,9 +194,7 @@ export function VaultsPage() {
 
   const targets = configuredVaults(settings, accounts)
   const defaultTarget =
-    targets.find((target) => target.id === settings.defaultSaveTarget)?.id ??
-    targets[0]?.id ??
-    null
+    targets.find((target) => target.id === settings.defaultSaveTarget)?.id ?? ""
 
   return (
     <>
@@ -322,11 +325,12 @@ export function VaultsPage() {
         <Section title={t("options.vaults.saveTarget.title")}>
           <Card>
             <Option name={t("options.vaults.saveTarget.name")}>
-              <div className="w-64 max-w-full">
+              <div ref={focusSaveLocation} className="w-64 max-w-full">
                 <VaultSelect
                   vaults={targets}
                   value={defaultTarget}
-                  onChange={(id) => update({ defaultSaveTarget: id })}
+                  automaticLabel={t("options.sites.value.generalDefault")}
+                  onChange={(id) => update({ defaultSaveTarget: id || null })}
                   label={t("options.vaults.saveTarget.name")}
                 />
               </div>
