@@ -1,9 +1,8 @@
 import { CheckIcon, PencilIcon, PlusIcon, RefreshCwIcon } from "lucide-react"
-import { useEffect, useState } from "react"
-import { callBackground, VAULTS_CHANGED_KEY } from "@/background/api"
+import { useState } from "react"
+import { callBackground } from "@/background/api"
 import { announce } from "@/components/keyward/announcer"
 import { BrandIcon, providerName } from "@/components/keyward/brand-icon"
-import { configuredVaults } from "@/components/keyward/configured-vaults"
 import { openConnectPasswords } from "@/components/keyward/connect-passwords"
 import { notifyError } from "@/components/keyward/notify"
 import {
@@ -12,7 +11,6 @@ import {
   usePasswordsAvailability,
   usePasswordsSupported,
 } from "@/components/keyward/passwords-setup"
-import { VaultSelect } from "@/components/keyward/vault-select"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -34,7 +32,6 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
-import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { useSettings } from "@/hooks/use-settings"
 import {
   COPIED_FEEDBACK_MS,
@@ -51,10 +48,10 @@ import {
   ChoiceSelect,
   Option,
   PageHeader,
-  Section,
   SwitchOption,
   useDialogOpening,
 } from "./parts"
+import { useVaultAccounts } from "./use-vault-accounts"
 import { VaultToolsSection } from "./vault-tools"
 
 function lockTimes(): (readonly [AutoLockMinutes | "never", string])[] {
@@ -136,33 +133,15 @@ function PasswordsCard({
   )
 }
 
-function focusSaveLocation(element: HTMLDivElement | null) {
-  if (location.hash === "#vaults?section=save")
-    element?.querySelector("button")?.focus()
-}
-
 export function VaultsPage() {
   const [settings, update] = useSettings()
-  const { data, reload: load } = useBackgroundQuery(
-    "bitwarden.accounts",
-    null,
-    { onError: notifyError },
-  )
-  const accounts = data ?? []
+  const { accounts, load } = useVaultAccounts()
   const [renaming, setRenaming] = useState<AccountSummary | null>(null)
   /** The account whose sign-out waits for confirmation. */
   const [signingOut, setSigningOut] = useState<AccountSummary | null>(null)
   /** The account being synced now. */
   const [syncing, setSyncing] = useState<string | null>(null)
   const [syncedId, showSynced] = useTransientValue<string>(COPIED_FEEDBACK_MS)
-
-  useEffect(() => {
-    const refresh = (changes: Record<string, unknown>, area: string) => {
-      if (area === "local" && VAULTS_CHANGED_KEY in changes) load()
-    }
-    browser.storage.onChanged.addListener(refresh)
-    return () => browser.storage.onChanged.removeListener(refresh)
-  }, [load])
 
   const passwordsSupported = usePasswordsSupported()
   const passwords = usePasswordsAvailability()
@@ -191,10 +170,6 @@ export function VaultsPage() {
       load()
     }
   }
-
-  const targets = configuredVaults(settings, accounts)
-  const defaultTarget =
-    targets.find((target) => target.id === settings.defaultSaveTarget)?.id ?? ""
 
   return (
     <>
@@ -321,23 +296,6 @@ export function VaultsPage() {
           />
         )}
       </Card>
-      {targets.length > 0 && (
-        <Section title={t("options.vaults.saveTarget.title")}>
-          <Card>
-            <Option name={t("options.vaults.saveTarget.name")}>
-              <div ref={focusSaveLocation} className="w-64 max-w-full">
-                <VaultSelect
-                  vaults={targets}
-                  value={defaultTarget}
-                  automaticLabel={t("options.sites.value.generalDefault")}
-                  onChange={(id) => update({ defaultSaveTarget: id || null })}
-                  label={t("options.vaults.saveTarget.name")}
-                />
-              </div>
-            </Option>
-          </Card>
-        </Section>
-      )}
       {/* Never silently switch the destination of an open export or migration after a lock. */}
       <VaultToolsSection
         key={JSON.stringify(

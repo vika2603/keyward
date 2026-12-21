@@ -18,6 +18,7 @@ export function VaultSelect({
   label,
   automaticLabel,
   alignItemWithTrigger,
+  wrapLabels,
   onOpenChange,
 }: {
   vaults: VaultInfo[]
@@ -27,6 +28,7 @@ export function VaultSelect({
   /** An empty selection lets the settings page follow the first available vault. */
   automaticLabel?: string
   alignItemWithTrigger?: boolean
+  wrapLabels?: boolean
   onOpenChange?: (open: boolean) => void
 }) {
   return (
@@ -61,13 +63,27 @@ export function VaultSelect({
           }}
         </SelectValue>
       </SelectTrigger>
-      <SelectContent alignItemWithTrigger={alignItemWithTrigger}>
+      <SelectContent
+        alignItemWithTrigger={alignItemWithTrigger}
+        align={wrapLabels ? "end" : "center"}
+        className={
+          wrapLabels ? "w-max max-w-[min(22rem,calc(100vw-2rem))]" : undefined
+        }
+      >
         <SelectGroup>
           {automaticLabel && <SelectItem value="">{automaticLabel}</SelectItem>}
           {vaults.map((vault) => (
             <SelectItem key={vault.id} value={vault.id}>
               <BrandIcon kind={vault.kind} />
-              <span className="truncate">{vaultLabel(vault)}</span>
+              <span
+                className={
+                  wrapLabels
+                    ? "min-w-0 whitespace-normal [overflow-wrap:anywhere]"
+                    : "truncate"
+                }
+              >
+                {vaultLabel(vault)}
+              </span>
             </SelectItem>
           ))}
         </SelectGroup>

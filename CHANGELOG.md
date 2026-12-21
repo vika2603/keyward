@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- **Default rule** now covers filling, saving, vault selection and domain matching alongside password generation. Set defaults once and override individual settings for a website or shared rule.
-
+- **General** replaces **Fill and save** in Settings. Change filling, saving, vault selection and Bitwarden matching in one place. Switches apply immediately. Preview password changes and choose **Save** to keep them.
+- Switch between **Site rules** and **General** without losing the domain you’re checking or its expanded list of inherited settings.
 - New and edited logins follow the same built-in website limits as the generator. Editing a login uses its current website fields.
 - Remove a site’s password override from the generator to return to inherited settings. For equally specific patterns, expand the setting in site lookup to choose which pattern takes priority.
 - Enabling symbols requires a nonempty symbol set. Older settings with an empty set use the default symbols.

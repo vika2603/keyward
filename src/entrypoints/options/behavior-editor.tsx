@@ -15,14 +15,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
-  defaultGeneratorOptions,
   type GeneratorOptions,
   generatePassword,
   keptPasswordOptions,
   needsSymbols,
   type PasswordLimits,
   passwordLength,
-  samePasswordOptions,
 } from "@/lib/generator"
 import { type MessageKey, t } from "@/lib/i18n"
 import type { VaultInfo } from "@/lib/providers/types"
@@ -193,10 +191,9 @@ type EditorProps = {
   vaultNames: VaultNames
   inherited?: HostBehavior
   host?: string
-  defaults?: boolean
 }
 
-function PasswordFields({
+export function PasswordFields({
   defaults,
   options,
   limits,
@@ -245,6 +242,61 @@ function PasswordFields({
 const triggerStyle =
   "inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-right text-sm hover:bg-muted aria-expanded:bg-accent aria-expanded:text-accent-foreground"
 
+export function VaultMenuItems({
+  setting,
+  vaults,
+  vaultNames,
+  ids,
+  onChange,
+}: {
+  setting: "vaults" | "saveTargets"
+  vaults: readonly VaultInfo[]
+  vaultNames: VaultNames
+  ids: readonly string[]
+  onChange: (ids: string[]) => void
+}) {
+  const accounts = vaults
+    .filter((vault) => vault.kind === "bitwarden")
+    .map((vault) => vault.id)
+  const choices = setting === "vaults" ? vaultChoices(vaults) : vaults
+  const gone = ids.filter((id) => !choices.some((choice) => choice.id === id))
+  const toggle = (id: string, checked: boolean) => {
+    let next = ids.filter((saved) => saved !== id)
+    if (setting === "vaults") next = toggledVaults(ids, accounts, id, checked)
+    else if (checked) next.push(id)
+    onChange(next)
+  }
+  return (
+    <>
+      {choices.map((choice) => (
+        <DropdownMenuCheckboxItem
+          key={choice.id}
+          checked={
+            setting === "vaults"
+              ? isVaultChecked(ids, accounts, choice.id)
+              : ids.includes(choice.id)
+          }
+          onCheckedChange={(checked) => toggle(choice.id, checked)}
+        >
+          <BrandIcon kind={choice.kind} className="size-4" />
+          <span className="min-w-0 max-w-64 [overflow-wrap:anywhere]">
+            {choice.label}
+          </span>
+        </DropdownMenuCheckboxItem>
+      ))}
+      {gone.map((id) => (
+        <DropdownMenuCheckboxItem
+          key={id}
+          checked
+          onCheckedChange={() => toggle(id, false)}
+        >
+          {vaultListName([id], vaultNames)}
+        </DropdownMenuCheckboxItem>
+      ))}
+    </>
+  )
+}
+
 function ValueMenu({
   setting,
   label,
@@ -281,76 +333,20 @@ function ValueMenu({
         </DropdownMenuRadioGroup>
       )
     }
-    if (editor.defaults && setting === "saveTargets") {
-      return (
-        <DropdownMenuRadioGroup
-          value={behavior.saveTargets?.[0] ?? ""}
-          onValueChange={(id) =>
-            onChange(
-              id
-                ? { ...behavior, saveTargets: [id] }
-                : without(behavior, "saveTargets"),
-            )
-          }
-        >
-          <DropdownMenuRadioItem value="" closeOnClick>
-            {t("options.sites.value.generalDefault")}
-          </DropdownMenuRadioItem>
-          {vaults.map((vault) => (
-            <DropdownMenuRadioItem key={vault.id} value={vault.id} closeOnClick>
-              <BrandIcon kind={vault.kind} className="size-4" />
-              <span className="min-w-0 max-w-64 [overflow-wrap:anywhere]">
-                {vault.label}
-              </span>
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      )
-    }
-    const ids = behavior[setting] ?? []
-    const accounts = vaults
-      .filter((vault) => vault.kind === "bitwarden")
-      .map((vault) => vault.id)
-    const choices = setting === "vaults" ? vaultChoices(vaults) : vaults
-    const gone = ids.filter((id) => !choices.some((choice) => choice.id === id))
-    const toggle = (id: string, checked: boolean) => {
-      let next = ids.filter((saved) => saved !== id)
-      if (setting === "vaults") next = toggledVaults(ids, accounts, id, checked)
-      else if (checked) next.push(id)
-      onChange(
-        next.length
-          ? { ...behavior, [setting]: next }
-          : without(behavior, setting),
-      )
-    }
     return (
-      <>
-        {choices.map((choice) => (
-          <DropdownMenuCheckboxItem
-            key={choice.id}
-            checked={
-              setting === "vaults"
-                ? isVaultChecked(ids, accounts, choice.id)
-                : ids.includes(choice.id)
-            }
-            onCheckedChange={(checked) => toggle(choice.id, checked)}
-          >
-            <BrandIcon kind={choice.kind} className="size-4" />
-            <span className="min-w-0 max-w-64 [overflow-wrap:anywhere]">
-              {choice.label}
-            </span>
-          </DropdownMenuCheckboxItem>
-        ))}
-        {gone.map((id) => (
-          <DropdownMenuCheckboxItem
-            key={id}
-            checked
-            onCheckedChange={() => toggle(id, false)}
-          >
-            {vaultListName([id], vaultNames)}
-          </DropdownMenuCheckboxItem>
-        ))}
-      </>
+      <VaultMenuItems
+        setting={setting}
+        vaults={vaults}
+        vaultNames={vaultNames}
+        ids={behavior[setting] ?? []}
+        onChange={(ids) =>
+          onChange(
+            ids.length
+              ? { ...behavior, [setting]: ids }
+              : without(behavior, setting),
+          )
+        }
+      />
     )
   }
   return (
@@ -365,22 +361,17 @@ function ValueMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto min-w-44">
         {items()}
-        {behavior[setting] !== undefined &&
-          (!editor.defaults || setting === "vaults") && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onClick={() => onChange(without(behavior, setting))}
-              >
-                <RotateCcwIcon />
-                {editor.defaults
-                  ? t("options.sites.value.allVaults")
-                  : t(
-                      inherited ? "options.sites.reset" : "options.sites.unset",
-                    )}
-              </DropdownMenuItem>
-            </>
-          )}
+        {behavior[setting] !== undefined && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={() => onChange(without(behavior, setting))}
+            >
+              <RotateCcwIcon />
+              {t(inherited ? "options.sites.reset" : "options.sites.unset")}
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -395,15 +386,13 @@ export function BehaviorEditor(editor: EditorProps) {
     ...inherited?.behavior,
     ...behavior,
   })
-  if (editor.defaults) effective.vaults = behavior.vaults ?? null
   if (
-    !editor.defaults &&
     !effective.saveTargets.length &&
     settings.defaultSaveTarget &&
     vaultNames.has(settings.defaultSaveTarget)
   )
     effective.saveTargets = [settings.defaultSaveTarget]
-  const defaults = useDefaultPassword(!editor.defaults)
+  const defaults = useDefaultPassword()
   const { password, limits } = useSitePassword(
     host,
     defaults,
@@ -413,8 +402,7 @@ export function BehaviorEditor(editor: EditorProps) {
     const own = behavior[key] !== undefined
     if (
       key === "saveTargets" &&
-      ((!editor.defaults && !savesNewLogins(behavior)) ||
-        (!vaults.length && !own))
+      (!savesNewLogins(behavior) || (!vaults.length && !own))
     )
       return null
     if (key === "vaults" && !vaults.length && !own) return null
@@ -422,13 +410,11 @@ export function BehaviorEditor(editor: EditorProps) {
     const builtIn = key === "generator" && !!limits
     let origin = source?.rule?.name ?? source?.site.site
     if (builtIn) origin = t("popup.generator.builtIn")
-    const unset = !editor.defaults && !inherited && !own
+    const unset = !inherited && !own
     let label = effectiveValueName(key, effective, vaultNames)
     if (key === "generator" && password) label = generatorSummary(password)
     if (unset) label = t("options.sites.unset")
-    const reset = editor.defaults
-      ? t("options.sites.defaults.resetPassword")
-      : t(inherited ? "options.sites.reset" : "options.sites.unset")
+    const reset = t(inherited ? "options.sites.reset" : "options.sites.unset")
     const editable = key === "generator" && expanded && password
     return (
       <div
@@ -447,43 +433,26 @@ export function BehaviorEditor(editor: EditorProps) {
           <div
             className={cn(
               "flex max-w-[59%] min-w-0 items-center gap-0.5",
-              own || editor.defaults
-                ? "font-medium text-foreground"
-                : "text-muted-foreground",
+              own ? "font-medium text-foreground" : "text-muted-foreground",
             )}
           >
             {key === "generator" ? (
               <>
-                {own &&
-                  (!editor.defaults ||
-                    (behavior.generator &&
-                      !samePasswordOptions(
-                        behavior.generator,
-                        defaultGeneratorOptions,
-                      ))) && (
-                    <Button
-                      type="button"
-                      size="icon-xs"
-                      variant="ghost"
-                      title={reset}
-                      aria-label={
-                        editor.defaults ? reset : `${reset} · ${itemName(key)}`
-                      }
-                      onClick={() => {
-                        if (editor.defaults) {
-                          onChange({
-                            ...behavior,
-                            generator: defaultGeneratorOptions,
-                          })
-                          return
-                        }
-                        setExpanded(false)
-                        onChange(without(behavior, key))
-                      }}
-                    >
-                      <RotateCcwIcon />
-                    </Button>
-                  )}
+                {own && (
+                  <Button
+                    type="button"
+                    size="icon-xs"
+                    variant="ghost"
+                    title={reset}
+                    aria-label={`${reset} · ${itemName(key)}`}
+                    onClick={() => {
+                      setExpanded(false)
+                      onChange(without(behavior, key))
+                    }}
+                  >
+                    <RotateCcwIcon />
+                  </Button>
+                )}
                 <button
                   type="button"
                   className={triggerStyle}
@@ -509,7 +478,6 @@ export function BehaviorEditor(editor: EditorProps) {
         </div>
         {editable && (
           <PasswordFields
-            defaults={editor.defaults}
             options={editable}
             limits={limits}
             onChange={(generator) => onChange({ ...behavior, generator })}

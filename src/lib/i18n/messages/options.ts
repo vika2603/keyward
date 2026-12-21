@@ -49,11 +49,12 @@ export const en = {
     "Lock Bitwarden accounts when the computer's screen locks, while Passwords stays paired.",
   "options.vaults.lockOnSystemLock.descriptionWithoutPasswords":
     "Lock Bitwarden accounts when the computer's screen locks.",
-  "options.vaults.saveTarget.title": "Save location",
   "options.vaults.saveTarget.name": "Save new logins to",
 
-  "options.fill.title": "Fill and save",
-  "options.fill.menu.title": "In-page menu",
+  "options.general.title": "General",
+  "options.fill.enabled": "Enable Keyward by default",
+  "options.fill.browser": "Browser and clipboard",
+  "options.fill.sources": "Show items from",
   "options.fill.menuTrigger.name": "When to show the menu",
   "options.fill.menuTrigger.click": "On icon click",
   "options.fill.menuTrigger.focus": "On field focus",
@@ -79,7 +80,6 @@ export const en = {
     "iCloud Passwords or another extension controls this setting.",
   "options.fill.takeOverSaving.policy":
     "This browser does not let extensions change this setting.",
-  "options.fill.clipboard.title": "Clipboard",
   "options.fill.clipboardClear.name": "Clear clipboard automatically",
   "options.fill.clipboardClear.description":
     "System and clipboard app histories are unaffected.",
@@ -135,21 +135,16 @@ export const en = {
   "options.sites.lookup.label": "Web address",
   "options.sites.lookup.placeholder": "Search sites or paste a URL",
   "options.sites.lookup.invalid": "Enter a web address.",
-  "options.sites.lookup.none": "{host} uses the default rule.",
-  "options.sites.lookup.general": "Default rule",
   "options.sites.lookup.priority": "Rule priority for {name}",
   "options.sites.lookup.overridden": "Overridden",
   "options.sites.lookup.prefer": "Prioritize",
   "options.sites.lookup.preferTitle": "Prioritize {pattern}?",
   "options.sites.lookup.preferDescription":
     "This changes the order for all settings and may affect other sites with equally specific matches.",
-  "options.sites.lookup.showGeneral": "{count} settings use the default rule",
+  "options.sites.lookup.showGeneral": "{count} inherited from General",
   "options.sites.lookup.hideGeneral": "Hide inherited settings",
-  "options.sites.defaults.edit": "Edit default rule",
   "options.sites.defaults.star":
-    "Use the default rule in Websites for settings that apply everywhere.",
-  "options.sites.defaults.description":
-    "Applies to settings left unspecified by websites and shared rules.",
+    "To change defaults for all sites, open General in Settings.",
   "options.sites.defaults.resetPassword": "Restore original password settings",
   "options.sites.lookup.addSite": "Add {host}",
   "options.sites.lookup.fromRule": "{rule} · {site}",
@@ -511,11 +506,12 @@ export const zhCN: Record<keyof typeof en, string> = {
     "电脑锁屏时锁定 Bitwarden 账号，Passwords 保持配对。",
   "options.vaults.lockOnSystemLock.descriptionWithoutPasswords":
     "电脑锁屏时锁定 Bitwarden 账号。",
-  "options.vaults.saveTarget.title": "保存位置",
   "options.vaults.saveTarget.name": "新登录默认保存到",
 
-  "options.fill.title": "填充与保存",
-  "options.fill.menu.title": "页面内菜单",
+  "options.general.title": "通用设置",
+  "options.fill.enabled": "默认启用 Keyward",
+  "options.fill.browser": "浏览器与剪贴板",
+  "options.fill.sources": "条目来源",
   "options.fill.menuTrigger.name": "何时显示候选菜单",
   "options.fill.menuTrigger.click": "点击图标时",
   "options.fill.menuTrigger.focus": "输入框获得焦点时",
@@ -535,7 +531,6 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.fill.takeOverSaving.otherExtension":
     "iCloud Passwords 或其他插件正在控制这项设置。",
   "options.fill.takeOverSaving.policy": "这个浏览器不允许插件修改这项设置。",
-  "options.fill.clipboard.title": "剪贴板",
   "options.fill.clipboardClear.name": "自动清空剪贴板",
   "options.fill.clipboardClear.description":
     "系统和剪贴板工具的历史记录仍会保留。",
@@ -591,21 +586,16 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.sites.lookup.label": "网址",
   "options.sites.lookup.placeholder": "搜索网站或粘贴网址",
   "options.sites.lookup.invalid": "请输入网址。",
-  "options.sites.lookup.none": "{host} 使用默认规则。",
-  "options.sites.lookup.general": "默认规则",
   "options.sites.lookup.priority": "{name}的规则优先级",
   "options.sites.lookup.overridden": "已被覆盖",
   "options.sites.lookup.prefer": "优先使用",
   "options.sites.lookup.preferTitle": "优先使用 {pattern}？",
   "options.sites.lookup.preferDescription":
     "新顺序对所有设置生效，可能影响其他同时匹配多条同级规则的网站。",
-  "options.sites.lookup.showGeneral": "{count} 项继承默认规则",
+  "options.sites.lookup.showGeneral": "{count} 项沿用通用设置",
   "options.sites.lookup.hideGeneral": "收起继承项",
-  "options.sites.defaults.edit": "编辑默认规则",
   "options.sites.defaults.star":
-    "如需设置所有网站的默认值，请在「网站」中编辑默认规则。",
-  "options.sites.defaults.description":
-    "网站和共享规则没有指定的设置，都沿用这里的值。",
+    "如需修改所有网站的默认值，请前往「通用设置」。",
   "options.sites.defaults.resetPassword": "恢复密码生成初始设置",
   "options.sites.lookup.addSite": "添加 {host}",
   "options.sites.lookup.fromRule": "{rule} · {site}",

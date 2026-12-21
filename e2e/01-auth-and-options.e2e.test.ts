@@ -58,12 +58,11 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
     const settings = await extension.openExtensionPage("options.html#keys")
     settings.setDefaultTimeout(5000)
     const changeDefault = async (length: string) => {
-      await settings.goto(extension.extensionUrl("options.html#sites"))
+      await settings.getByRole("link", { name: "General", exact: true }).click()
+      const defaults = settings.getByRole("dialog", {
+        name: "Generated passwords",
+      })
       await settings
-        .getByRole("button", { name: /Default rule.*characters/ })
-        .click()
-      const defaults = settings.getByRole("dialog", { name: "Default rule" })
-      await defaults
         .getByRole("button", { name: /^Generated passwords:/ })
         .click()
       await defaults.getByRole("spinbutton", { name: "Length" }).fill(length)
@@ -86,10 +85,11 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
       .getByRole("button", { name: "Import", exact: true })
       .press("Enter")
     await settings.getByText("Imported.", { exact: true }).waitFor()
-    await settings.goto(extension.extensionUrl("options.html#sites"))
+    await settings.getByRole("link", { name: "General", exact: true }).click()
     await settings
-      .getByRole("button", { name: /Default rule.*31 characters/ })
+      .getByRole("button", { name: "Generated passwords: 31 characters" })
       .waitFor()
+    await settings.getByRole("link", { name: "Site rules" }).click()
     await settings.getByRole("tab", { name: "Domain matching" }).click()
     await settings.locator('[name="saved"]').fill("https://example.com")
     const page = settings.locator('[name="page"]')
@@ -136,7 +136,7 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
       await options
         .getByRole("heading", { name: "Shortcuts and appearance" })
         .waitFor()
-      await options.getByRole("link", { name: "Fill and save" }).click()
+      await options.getByRole("link", { name: "General", exact: true }).click()
       await options.reload({ waitUntil: "networkidle" })
       expect(await save.isChecked()).toBe(false)
       expect(await update.isChecked()).toBe(false)

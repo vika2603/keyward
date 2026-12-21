@@ -8,10 +8,9 @@ import {
 } from "@/lib/generator"
 import { passwordLimitsFor } from "@/lib/password-rules"
 
-export function useDefaultPassword(enabled = true) {
+export function useDefaultPassword() {
   const [defaults, setDefaults] = useState<GeneratorOptions | null>(null)
   useEffect(() => {
-    if (!enabled) return
     let current = true
     const refresh = () =>
       void getGeneratorOptions()
@@ -25,7 +24,7 @@ export function useDefaultPassword(enabled = true) {
       current = false
       stop()
     }
-  }, [enabled])
+  }, [])
   return defaults
 }
 

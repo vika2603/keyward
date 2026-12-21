@@ -692,7 +692,7 @@ describe("E2E 07 — UI layout in each language and theme", () => {
     settings.setDefaultTimeout(10_000)
     const titles = {
       vaults: "options.vaults.title",
-      fill: "options.fill.title",
+      general: "options.general.title",
       sites: "options.sites.title",
       keys: "options.keys.title",
     } as const
@@ -708,7 +708,7 @@ describe("E2E 07 — UI layout in each language and theme", () => {
     }
     for (const width of narrow ? [400, 820] : [1100, 700]) {
       await settings.setViewportSize({ width, height: 900 })
-      for (const hash of ["vaults", "fill", "sites", "keys"] as const) {
+      for (const hash of ["vaults", "general", "sites", "keys"] as const) {
         await open(hash)
         await check(settings, `options-${hash}-${width}`)
       }

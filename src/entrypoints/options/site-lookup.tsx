@@ -1,18 +1,18 @@
+import { ChevronDownIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react"
 import {
-  ChevronDownIcon,
-  ChevronRightIcon,
-  GlobeIcon,
-  PlusIcon,
-  SearchIcon,
-  XIcon,
-} from "lucide-react"
-import { Fragment, type ReactNode, useId, useRef, useState } from "react"
+  Fragment,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react"
 import { BreakAfterDots } from "@/components/keyward/break-after-dots"
 import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
 import { notifyError } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import type { GeneratorOptions } from "@/lib/generator"
 import { t } from "@/lib/i18n"
 import { equivalentDomainsOf } from "@/lib/matching"
 import { type Settings, siteSettingsOf, updateSettings } from "@/lib/settings"
@@ -30,13 +30,11 @@ import {
 import { cn } from "@/lib/utils"
 import {
   effectiveValueName,
-  generatorSummary,
   itemName,
   sourceName,
   type VaultNames,
-  valueChip,
 } from "./site-rule-names"
-import { useSitePassword } from "./use-site-password"
+import { useDefaultPassword, useSitePassword } from "./use-site-password"
 
 const ROW =
   "grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 border-t px-4 py-2 text-sm first:border-t-0"
@@ -191,6 +189,9 @@ function LookupRow({
   )
 }
 
+/** Kept in memory only while Settings is open. Never retain a pasted URL's path or query. */
+export type LookupMemory = { host: string; expanded: boolean }
+
 /** Shows what applies on a web address the user types: each item's value and where it is set. */
 export function SiteLookup({
   settings,
@@ -199,8 +200,7 @@ export function SiteLookup({
   action,
   children,
   onOpenRule,
-  password,
-  onEditDefaults,
+  memory,
   onAddSite,
 }: {
   settings: Settings
@@ -209,12 +209,17 @@ export function SiteLookup({
   action?: ReactNode
   children?: (entries: SiteEntry[]) => ReactNode
   onOpenRule: (rule: SiteRule) => void
-  password: GeneratorOptions | null
-  onEditDefaults?: () => void
+  memory?: RefObject<LookupMemory>
   onAddSite: (host: string) => void
 }) {
   const [input, setInput] = useState(
-    () => new URLSearchParams(location.hash.split("?")[1]).get("host") ?? "",
+    () =>
+      new URLSearchParams(location.hash.split("?")[1]).get("host") ??
+      memory?.current.host ??
+      "",
+  )
+  const [showGeneral, setShowGeneral] = useState(
+    () => memory?.current.expanded ?? false,
   )
   const field = useRef<HTMLInputElement>(null)
   const clear = () => {
@@ -234,6 +239,10 @@ export function SiteLookup({
     !exact &&
     matches.some((entry) => entry.site.startsWith(typed.toLowerCase()))
   const lookup = partial ? null : host
+  useEffect(() => {
+    if (memory)
+      memory.current = { host: lookup ?? "", expanded: !!lookup && showGeneral }
+  }, [memory, lookup, showGeneral])
   const invalid =
     typed !== "" && host === null && !matches.length && /[%\s:/]/.test(typed)
   const invalidId = `${id}-invalid`
@@ -287,36 +296,6 @@ export function SiteLookup({
         </div>
         {!lookup && action}
       </div>
-      {!typed && (
-        <button
-          type="button"
-          className="flex min-h-12 items-center gap-2 rounded-xl border bg-card px-4 py-3 text-left text-sm hover:bg-muted/50"
-          disabled={!password}
-          onClick={onEditDefaults}
-        >
-          <GlobeIcon className="size-4 shrink-0 text-muted-foreground" />
-          <span className="shrink-0 font-medium">
-            {t("options.sites.lookup.general")}
-          </span>
-          <span className="ml-auto truncate text-muted-foreground">
-            {password &&
-              [
-                settings.defaultEnabled
-                  ? valueChip(settings, "menuTrigger", vaultNames)
-                  : t("options.sites.chip.disabled"),
-                valueChip(
-                  { match: settings.defaultMatch },
-                  "match",
-                  vaultNames,
-                ),
-                t("options.sites.chip.generator", {
-                  summary: generatorSummary(password),
-                }),
-              ].join(" · ")}
-          </span>
-          <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
-        </button>
-      )}
       {!lookup && !invalid && children?.(matches)}
       {lookup && (
         <LookupResult
@@ -328,8 +307,8 @@ export function SiteLookup({
             rule ? onOpenRule(rule) : onOpenSite(site)
           }
           onAddSite={onAddSite}
-          defaults={password}
-          onEditDefaults={onEditDefaults}
+          showGeneral={showGeneral}
+          onToggleGeneral={() => setShowGeneral((shown) => !shown)}
         />
       )}
     </div>
@@ -338,8 +317,8 @@ export function SiteLookup({
 
 function LookupResult({
   host,
-  defaults,
-  onEditDefaults,
+  showGeneral,
+  onToggleGeneral,
   settings,
   vaultNames,
   onOpenSource,
@@ -347,8 +326,8 @@ function LookupResult({
   onAddSite,
 }: {
   host: string
-  defaults: GeneratorOptions | null
-  onEditDefaults?: () => void
+  showGeneral: boolean
+  onToggleGeneral: () => void
   settings: Settings
   vaultNames: VaultNames
   onOpenSource: (source: BehaviorSource) => void
@@ -360,6 +339,7 @@ function LookupResult({
     settings.rules,
     host,
   )
+  const defaults = useDefaultPassword()
   const site = siteSettingsOf(settings, behavior)
   const { password, limits } = useSitePassword(host, defaults, site.generator)
   const hasSource = (key: SiteBehaviorKey) =>
@@ -370,9 +350,7 @@ function LookupResult({
     host,
     settings.equivalentDomains,
   ).filter((domain) => !ownList.has(domain))
-  const covered = SITE_BEHAVIOR_KEYS.some(hasSource) || equivalent.length > 0
   const listed = settings.sites.find((entry) => entry.site === host)
-  const [showGeneral, setShowGeneral] = useState(false)
   const general = SITE_BEHAVIOR_KEYS.filter((key) => !hasSource(key))
   const target = settings.defaultSaveTarget
   const displayed = {
@@ -410,16 +388,8 @@ function LookupResult({
   return (
     <div className="overflow-hidden rounded-lg border">
       <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 bg-muted/30 px-4 py-2">
-        <span className="text-sm">
-          {covered ? (
-            <span className="font-medium">
-              <BreakAfterDots text={host} />
-            </span>
-          ) : (
-            <span className="text-muted-foreground">
-              <BreakAfterDots text={t("options.sites.lookup.none", { host })} />
-            </span>
-          )}
+        <span className="text-sm font-medium">
+          <BreakAfterDots text={host} />
         </span>
         {listed ? (
           <Button
@@ -458,12 +428,12 @@ function LookupResult({
         )}
         {SITE_BEHAVIOR_KEYS.filter(hasSource).map(row)}
         {general.length > 0 && (
-          <div className="flex flex-wrap items-center border-t pr-3 first:border-t-0">
+          <div className="border-t first:border-t-0">
             <button
               type="button"
               aria-expanded={showGeneral}
-              onClick={() => setShowGeneral((shown) => !shown)}
-              className="flex flex-1 items-center gap-1.5 px-4 py-3 text-left text-sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:bg-muted/50 focus-visible:text-foreground"
+              onClick={onToggleGeneral}
+              className="flex items-center gap-1.5 px-4 py-3 text-left text-sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:bg-muted/50 focus-visible:text-foreground"
             >
               <ChevronDownIcon
                 className={cn(
@@ -477,14 +447,6 @@ function LookupResult({
                     count: general.length,
                   })}
             </button>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={!onEditDefaults}
-              onClick={onEditDefaults}
-            >
-              {t("options.sites.defaults.edit")}
-            </Button>
           </div>
         )}
         {showGeneral && general.map(row)}

@@ -1,10 +1,10 @@
 import {
   GlobeIcon,
   KeyboardIcon,
-  RectangleEllipsisIcon,
+  SlidersHorizontalIcon,
   VaultIcon,
 } from "lucide-react"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import keywardIcon from "@/assets/icon.svg"
 import { Announcer } from "@/components/keyward/announcer"
 import { useAppearance } from "@/components/keyward/appearance"
@@ -12,7 +12,7 @@ import { useLanguage } from "@/components/keyward/language"
 import { Toaster } from "@/components/ui/toast"
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
-import { FillPage } from "./fill-page"
+import { GeneralPage } from "./general-page"
 import { KeysPage } from "./keys-page"
 import { currentHash } from "./navigation"
 import { OnboardPage } from "./onboard-page"
@@ -27,10 +27,10 @@ const PAGES = [
     Page: VaultsPage,
   },
   {
-    hash: "fill",
-    titleKey: "options.fill.title",
-    Icon: RectangleEllipsisIcon,
-    Page: FillPage,
+    hash: "general",
+    titleKey: "options.general.title",
+    Icon: SlidersHorizontalIcon,
+    Page: GeneralPage,
   },
   {
     hash: "sites",
@@ -71,6 +71,7 @@ export function App() {
 }
 
 function Settings({ hash }: { hash: string }) {
+  const lookupMemory = useRef({ host: "", expanded: false })
   const page = PAGES.find((candidate) => candidate.hash === hash) ?? PAGES[0]
   const { version } = browser.runtime.getManifest()
   return (
@@ -125,7 +126,11 @@ function Settings({ hash }: { hash: string }) {
       </nav>
       <main className="min-w-0 flex-1 px-[clamp(16px,4vw,48px)] pt-8 pb-16">
         <div className="mx-auto flex max-w-[720px] flex-col gap-6">
-          <page.Page />
+          {page.hash === "sites" ? (
+            <page.Page lookupMemory={lookupMemory} />
+          ) : (
+            <page.Page />
+          )}
         </div>
       </main>
     </div>

@@ -92,7 +92,6 @@ export type SitesEditorState = ReturnType<typeof useSitesEditor>
  * spaces. Enter adds what is typed, and with nothing typed submits the form around it.
  */
 export function SitesEditor({
-  onEditDefaults,
   id,
   label,
   state,
@@ -100,12 +99,12 @@ export function SitesEditor({
 }: {
   id: string
   label: string
-  onEditDefaults?: () => void
   state: SitesEditorState
   /** A short note shown in a site's chip, such as that the site is listed already. */
   noteOf?: (site: string) => string | null
 }) {
   const { sites, setSites, draft, draftIsRegex, error } = state
+  const wildcard = !draftIsRegex && draft.trim() === "*"
   return (
     <Field>
       <Label htmlFor={id}>{label}</Label>
@@ -150,32 +149,27 @@ export function SitesEditor({
               draft.trim() !== ""
             if (!addsTyped) return
             event.preventDefault()
-            if (onEditDefaults) onEditDefaults()
-            else state.commit()
+            if (!wildcard) state.commit()
           }}
           placeholder={
             draftIsRegex
               ? t("options.sites.ruleDialog.regexPlaceholder")
               : t("options.sites.ruleDialog.sitePlaceholder")
           }
-          aria-invalid={error !== null || undefined}
+          aria-invalid={wildcard || error !== null || undefined}
         />
         <Button
           type="button"
           variant="outline"
-          disabled={!draft.trim()}
-          onClick={() => (onEditDefaults ? onEditDefaults() : state.commit())}
+          disabled={!draft.trim() || wildcard}
+          onClick={() => state.commit()}
         >
-          {!onEditDefaults && <PlusIcon />}
-          {onEditDefaults
-            ? t("options.sites.defaults.edit")
-            : t("options.sites.ruleDialog.addSite")}
+          <PlusIcon />
+          {t("options.sites.ruleDialog.addSite")}
         </Button>
       </div>
       <FieldError className="text-xs">
-        {!draftIsRegex && draft.trim() === "*" && !onEditDefaults
-          ? t("options.sites.defaults.star")
-          : error}
+        {wildcard ? t("options.sites.defaults.star") : error}
       </FieldError>
     </Field>
   )

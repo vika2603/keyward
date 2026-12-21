@@ -1,14 +1,11 @@
 import { PlusIcon } from "lucide-react"
-import { useEffect, useState } from "react"
-import { callBackground } from "@/background/api"
+import { type RefObject, useState } from "react"
 import { configuredVaults } from "@/components/keyward/configured-vaults"
-import { matchNames } from "@/components/keyward/match-names"
 import { notifyError, notifyWithUndo } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useSettings } from "@/hooks/use-settings"
 import { t } from "@/lib/i18n"
-import type { AccountSummary } from "@/lib/providers/bitwarden/bitwarden-provider"
 import { type SettingsChange, updateSettings } from "@/lib/settings"
 import {
   type SiteEntry,
@@ -17,21 +14,20 @@ import {
   withRuleSites,
   withSiteEntries,
 } from "@/lib/site-rules"
-import { DefaultRuleDialog, defaultBehavior } from "./default-rule-dialog"
 import {
   EquivalentDomainsCard,
   type EquivalentDomainsEditing,
   groupKey,
 } from "./equivalent-domains-card"
 import { MatchTest } from "./match-test"
-import { Card, ChoiceSelect, Option, PageHeader, Section } from "./parts"
+import { PageHeader, Section } from "./parts"
 import { RuleDialog, type RuleEditing } from "./rule-dialog"
 import { SiteDialog, type SiteEditing } from "./site-dialog"
 import { SiteFiles } from "./site-files"
-import { SiteLookup } from "./site-lookup"
+import { type LookupMemory, SiteLookup } from "./site-lookup"
 import { RuleRows, SiteRows } from "./site-rows"
 import type { VaultNames } from "./site-rule-names"
-import { useDefaultPassword } from "./use-site-password"
+import { useVaultAccounts } from "./use-vault-accounts"
 
 /** Puts a deleted group of equivalent domains back where it was, unless a group took its domains since. */
 async function restoreDomainGroup(
@@ -94,31 +90,22 @@ async function restoreRule(
   }).catch(notifyError)
 }
 
-export function SitesPage() {
+export function SitesPage({
+  lookupMemory,
+}: {
+  lookupMemory?: RefObject<LookupMemory>
+}) {
   const [settings, update] = useSettings()
-  const password = useDefaultPassword()
-  const [defaultEditing, setDefaultEditing] = useState<ReturnType<
-    typeof defaultBehavior
-  > | null>(null)
   const [tab, setTab] = useState("websites")
   const [saving, setSaving] = useState(false)
-  const [accounts, setAccounts] = useState<AccountSummary[]>([])
+  const { accounts } = useVaultAccounts()
   const [siteEditing, setSiteEditing] = useState<SiteEditing | null>(null)
   const [ruleEditing, setRuleEditing] = useState<RuleEditing | null>(null)
   const [domainEditing, setDomainEditing] =
     useState<EquivalentDomainsEditing | null>(null)
 
-  useEffect(() => {
-    callBackground("bitwarden.accounts", null)
-      .then(setAccounts)
-      .catch(() => {})
-  }, [])
-
   if (!settings) return null
 
-  const editDefaults = password
-    ? () => setDefaultEditing(defaultBehavior(settings, password))
-    : undefined
   const saveVaults = configuredVaults(settings, accounts)
   const vaultNames: VaultNames = new Map(
     saveVaults.map((vault) => [vault.id, vault.label]),
@@ -228,8 +215,7 @@ export function SitesPage() {
         </TabsList>
         <TabsContent value="websites" keepMounted>
           <SiteLookup
-            password={password}
-            onEditDefaults={editDefaults}
+            memory={lookupMemory}
             settings={settings}
             vaultNames={vaultNames}
             onOpenSite={(entry) => setSiteEditing({ entry })}
@@ -282,19 +268,6 @@ export function SitesPage() {
           />
         </TabsContent>
         <TabsContent value="matching" className="space-y-6">
-          <Card>
-            <Option
-              name={t("options.sites.defaultMatch.name")}
-              description={t("options.sites.defaultMatch.description")}
-            >
-              <ChoiceSelect
-                names={matchNames()}
-                value={settings.defaultMatch}
-                onChange={(defaultMatch) => update({ defaultMatch })}
-                label={t("options.sites.defaultMatch.name")}
-              />
-            </Option>
-          </Card>
           <Section
             title={t("options.sites.domains.title")}
             action={
@@ -329,21 +302,7 @@ export function SitesPage() {
           <MatchTest settings={settings} />
         </TabsContent>
       </Tabs>
-      <DefaultRuleDialog
-        editing={defaultEditing}
-        settings={settings}
-        vaults={saveVaults}
-        vaultNames={vaultNames}
-        onClose={() => setDefaultEditing(null)}
-      />
       <SiteDialog
-        onEditDefaults={
-          editDefaults &&
-          (() => {
-            setSiteEditing(null)
-            editDefaults()
-          })
-        }
         editing={siteEditing}
         settings={settings}
         vaults={saveVaults}

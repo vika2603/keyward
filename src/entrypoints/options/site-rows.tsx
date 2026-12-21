@@ -178,7 +178,7 @@ export function SiteRows({
               title={<DomainChipContent entry={entry.site} />}
               description={
                 behaviorChips(behavior, vaultNames).join(" · ") ||
-                t("options.sites.lookup.general")
+                t("options.general.title")
               }
               detail={[...names].join(t("options.sites.value.separator"))}
               editLabel={t("options.sites.sites.edit", { site: entry.site })}

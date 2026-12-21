@@ -208,7 +208,7 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
     await site?.close()
   })
 
-  it("edits the default rule without creating a wildcard or replacing explicit site and shared settings", async () => {
+  it("edits general settings without creating a wildcard or replacing explicit site and shared settings", async () => {
     await extension.clearStorage({
       language: "zh-CN",
       appleEnabled: true,
@@ -229,57 +229,75 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       if (process.env.KEYWARD_UI_SHOTS_DIR)
         await page.screenshot({
           path: `${process.env.KEYWARD_UI_SHOTS_DIR}/${name}.png`,
+          fullPage: name.startsWith("defaults"),
           animations: "disabled",
         })
     }
-    const dialog = page.getByRole("dialog", { name: "默认规则" })
+    const dialog = page.getByRole("dialog", { name: "生成密码" })
     const length = dialog.getByRole("spinbutton", { name: "长度" })
     const lookup = page.getByRole("textbox", { name: "网址", exact: true })
     const button = (name: string) =>
       page.getByRole("button", { name, exact: true })
     try {
-      const defaults = page.getByRole("button", { name: /默认规则.*20 位/ })
-      await defaults.waitFor()
+      const general = page.getByRole("link", { name: "通用设置" })
+      const sites = page.getByRole("link", { name: "站点规则" })
+      await lookup.waitFor()
+      expect(
+        await page
+          .getByRole("main")
+          .getByText(/默认规则|通用设置/)
+          .count(),
+      ).toBe(0)
       await shot("sites")
       await button("添加网站").click()
       const addSite = page.getByRole("dialog", { name: "添加网站" })
       await addSite.getByRole("textbox").fill("*")
-      await addSite.getByRole("button", { name: "编辑默认规则" }).click()
-      const setting = (name: string) =>
-        dialog.getByRole("button", { name: new RegExp(`^${name}:`) })
-      await setting("生成密码").waitFor()
+      await addSite.getByText(/请前往「通用设置」/).waitFor()
+      await addSite.getByRole("textbox").press("Enter")
+      expect(await addSite.getByRole("textbox").inputValue()).toBe("*")
+      await addSite.getByRole("button", { name: "取消" }).click()
+      await general.click()
+      const generator = page.getByRole("button", { name: /^生成密码:/ })
+      const submitSwitch = page.getByRole("switch", { name: "填充后自动提交" })
+      const enabled = page.getByRole("switch", { name: "默认启用 Keyward" })
+      const match = page.getByRole("combobox", { name: "默认匹配方式" })
+      const target = page.getByRole("combobox", { name: "新登录默认保存到" })
+      await generator.waitFor()
+      await target.waitFor()
       await page.mouse.move(0, 0)
       await shot("defaults")
       await page.emulateMedia({ colorScheme: "dark" })
       await shot("defaults-dark")
       await page.emulateMedia({ colorScheme: "light" })
-      for (const name of ["填充后自动提交", "默认保存到", "匹配方式"]) {
-        const label = dialog.getByText(name, { exact: true })
-        await label.click()
-        await label.locator("../..").click()
-        expect(await page.getByRole("menu").count()).toBe(0)
+      for (const control of [submitSwitch, match, target]) {
+        const row = control.locator(
+          "xpath=ancestor::div[contains(@class,'justify-between')][1]",
+        )
+        await row.click({ position: { x: 315, y: 12 } })
+        expect(await page.getByRole("listbox").count()).toBe(0)
       }
-      const choose = async (name: string, choice: string) => {
-        await setting(name).click()
+      expect(await submitSwitch.isChecked()).toBe(false)
+      await enabled.click()
+      await expect.poll(() => enabled.isChecked()).toBe(false)
+      await page.reload()
+      await expect.poll(() => enabled.isChecked()).toBe(false)
+      await enabled.press("Space")
+      await expect.poll(() => enabled.isChecked()).toBe(true)
+      await match.click()
+      await page.getByRole("option", { name: "主机名", exact: true }).click()
+      await submitSwitch.click()
+      await target.click()
+      await shot("vault-picker")
+      await page.getByRole("option", { name: "Passwords", exact: true }).click()
+      await button("条目来源: 全部").click()
+      expect(
         await page
-          .getByRole("menuitemradio", { name: choice, exact: true })
-          .click()
-        await page.getByRole("menu").waitFor({ state: "hidden" })
-      }
-      await choose("Keyward", "停用 Keyward")
-      await button("取消").click()
-      await dialog.waitFor({ state: "hidden" })
-      await defaults.click()
-      await dialog
-        .getByRole("button", { name: "Keyward: 开", exact: true })
-        .waitFor()
-      await choose("匹配方式", "匹配：主机名")
-      await choose("填充后自动提交", "填充后自动提交")
-      await choose("默认保存到", "Passwords")
-      await setting("密码库").click()
+          .getByRole("menuitemcheckbox", { name: "全部", exact: true })
+          .isChecked(),
+      ).toBe(true)
       await page.getByRole("menuitemcheckbox", { name: "Passwords" }).click()
       await page.keyboard.press("Escape")
-      await setting("生成密码").click()
+      await generator.click()
       await length.waitFor()
       const avoid = dialog.getByRole("checkbox", { name: "避免易混淆的字符" })
       const avoidLabel = dialog.getByText("避免易混淆的字符", { exact: true })
@@ -299,48 +317,55 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       await button("保存").click()
       await dialog.waitFor({ state: "hidden" })
       await page.reload()
-      await page.getByRole("button", { name: /默认规则.*32 位/ }).waitFor()
+      await button("生成密码: 32 位").waitFor()
+      await button("条目来源: Passwords").waitFor()
+      expect(await match.textContent()).toContain("主机名")
+      expect(await target.textContent()).toContain("Passwords")
+      expect(await submitSwitch.isChecked()).toBe(true)
+      await sites.click()
+      await lookup.waitFor()
       expect(
         await page.getByRole("listitem", { name: "*", exact: true }).count(),
       ).toBe(0)
-      await page.getByRole("button", { name: /默认规则.*32 位/ }).click()
-      for (const name of [
-        "密码库: Passwords",
-        "默认保存到: Passwords",
-        "匹配方式: 主机名",
-        "填充后自动提交: 开",
-      ]) {
-        await dialog.getByRole("button", { name, exact: true }).waitFor()
-      }
-      await button("取消").click()
-      await dialog.waitFor({ state: "hidden" })
-      await lookup.fill("example.com")
-      await page.getByRole("button", { name: /项继承默认规则/ }).click()
+      await lookup.fill("https://example.com/login?redirect=local")
+      await page.getByRole("button", { name: /项沿用通用设置/ }).click()
       await page.getByText("32 位", { exact: true }).waitFor()
       const submit = page
         .getByText("填充后自动提交", { exact: true })
         .locator("..")
       expect(await submit.textContent()).toContain("开")
       await page.getByText("Passwords", { exact: true }).first().waitFor()
+      expect(
+        await page
+          .getByRole("button", { name: /编辑默认规则|编辑通用设置/ })
+          .count(),
+      ).toBe(0)
       await shot("lookup")
-      await button("编辑默认规则").click()
-      await setting("生成密码").click()
+      await general.click()
+      await generator.click()
       await button("恢复密码生成初始设置").click()
       expect(await length.inputValue()).toBe("20")
       await button("取消").click()
       await dialog.waitFor({ state: "hidden" })
+      await button("生成密码: 32 位").waitFor()
+      await sites.click()
       await page.getByText("32 位", { exact: true }).waitFor()
+      expect(await lookup.inputValue()).toBe("example.com")
       await lookup.fill("github.com")
       await page.getByText("14 位 · 无符号", { exact: true }).waitFor()
       expect(await submit.textContent()).toContain("关")
       await shot("overrides")
       await page.setViewportSize({ width: 560, height: 460 })
       await page.emulateMedia({ colorScheme: "dark" })
-      await button("编辑默认规则").click()
+      await general.click()
+      await generator.click()
       await button("恢复密码生成初始设置").click()
       await shot("reset")
       await button("保存").click()
       await dialog.waitFor({ state: "hidden" })
+      await sites.click()
+      await lookup.waitFor()
+      expect(await lookup.inputValue()).toBe("github.com")
       await lookup.fill("example.com")
       await page.getByText("20 位", { exact: true }).waitFor()
       expect(await submit.textContent()).toContain("开")
@@ -831,6 +856,52 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
     await page.waitForTimeout(ABSENCE_WAIT_MS)
     expect(await page.locator(SAVE_PROMPT_FRAME).count()).toBe(0)
   }
+
+  it("distinguishes long vault names and keeps the default save destination separate from the source filter", async () => {
+    const account =
+      "designer@studio.example · vault.department.long-hostname.example"
+    const first = `${account}.one`
+    const second = `${account}.two`
+    await seedTwoVaults(
+      extension,
+      { server: bitwarden, name: first },
+      { server: secondBitwarden, name: second },
+    )
+    const page = await extension.openExtensionPage(
+      "options.html#vaults?section=save",
+    )
+    page.setDefaultTimeout(5000)
+    try {
+      await page.setViewportSize({ width: 400, height: 720 })
+      const target = page.getByRole("combobox", { name: "Save new logins to" })
+      await target.click()
+      const option = page.getByRole("option", { name: second })
+      await option.waitFor()
+      expect(await page.evaluate(documentLayoutFaults)).toEqual([])
+      if (process.env.KEYWARD_UI_SHOTS_DIR)
+        await page.screenshot({
+          path: `${process.env.KEYWARD_UI_SHOTS_DIR}/long-vaults.png`,
+          animations: "disabled",
+        })
+      await option.click()
+      const sources = page.getByRole("button", { name: /^Show items from:/ })
+      await sources.click()
+      await page.getByRole("menuitemcheckbox", { name: first }).click()
+      await page.keyboard.press("Escape")
+      await expect.poll(() => sources.textContent()).toContain(first)
+      await page.reload()
+      await expect.poll(() => sources.textContent()).toContain(first)
+      expect(await target.textContent()).toContain(second)
+      await sources.click()
+      await page
+        .getByRole("menuitemcheckbox", { name: "All", exact: true })
+        .click()
+      await expect.poll(() => sources.textContent()).toBe("All")
+      expect(await target.textContent()).toContain(second)
+    } finally {
+      await page.close()
+    }
+  })
 
   it("uses the fallback vault filter and honors explicit exceptions when Keyward is off by default", async () => {
     await seedSiteVaults((vaults) => ({ defaultVaults: [vaults.second] }))
