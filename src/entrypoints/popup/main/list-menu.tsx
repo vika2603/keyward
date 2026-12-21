@@ -32,9 +32,9 @@ import {
 } from "react"
 import { callBackground } from "@/background/api"
 import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
-import { errorCodeOf } from "@/components/keyward/errors"
+import { errorCodeOf, isUnsupportedRequest } from "@/components/keyward/errors"
 import { nestedFolderChoices } from "@/components/keyward/folder-tree"
-import { notify } from "@/components/keyward/notify"
+import { notify, notifyError } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -49,7 +49,9 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { useAction } from "@/hooks/use-action"
+import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { t } from "@/lib/i18n"
+import type { VaultGroups } from "@/lib/providers/types"
 import { useTrashActions } from "../detail/trash-actions"
 import type { View } from "../views"
 import type { ListRow } from "./all-items"
@@ -75,8 +77,11 @@ type Picker = {
 }
 type Actions = Pick<ReturnType<typeof useFolderDrag>, "move" | "askCollection">
 
-function destinations(row: EntryRow, folders: Actions): Picker[] {
-  const { groups } = row.vault
+function destinations(
+  row: EntryRow,
+  folders: Actions,
+  groups: VaultGroups | null,
+): Picker[] {
   if (!groups) return []
   const entry = entryOf(row)
   const { grouping } = entry
@@ -303,7 +308,20 @@ function EntryActions({
   const openPasswords = useContext(OpenPasswordsContext)
   const apple = vault.kind === "apple" && row.type === "login"
   const editable = !apple && !grouping?.collectionReadOnly
-  const choices = apple ? [] : destinations(row, folders)
+  // Site matches have no library data. Fetch only this account's destinations on right-click.
+  const { data: groups } = useBackgroundQuery(
+    "popup.groups",
+    { vaultId },
+    {
+      enabled: !apple && !vault.groups,
+      onError: (error) => {
+        if (!isUnsupportedRequest(error)) notifyError(error)
+      },
+    },
+  )
+  const choices = apple
+    ? []
+    : destinations(row, folders, vault.groups ?? groups)
   const detail = () =>
     onNavigate?.(
       row.type === "login"

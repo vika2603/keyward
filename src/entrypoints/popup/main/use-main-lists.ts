@@ -30,8 +30,7 @@ const NATIVE_SEARCH_DELAY_MS = 80
 const NO_VAULTS: VaultView[] = []
 
 /**
- * Loads the page's vaults and every item of the vaults that list themselves whole, searches as the
- * query changes, and works out what the main list shows.
+ * Load page matches first. Only a visit to the library needs all the vault's items.
  */
 export function useMainLists({
   query,
@@ -49,8 +48,27 @@ export function useMainLists({
     onError: notifyError,
   })
   const popupState = stateQuery.data
-  /** Every item of the vaults that can list themselves whole, to browse instead of the site's logins. */
-  const allItemsQuery = useBackgroundQuery("popup.allItems", null)
+  // A combined popup can stay on This site or Passwords for its entire lifetime.
+  // Once opened, keep the library ready for repeat visits until the vaults lock.
+  const pageVaults = popupState?.vaults ?? NO_VAULTS
+  const hasReadyBitwarden = pageVaults.some(
+    (vault) => vault.kind === "bitwarden" && vault.status === "ready",
+  )
+  const [libraryRequested, setLibraryRequested] = useState(false)
+  const prepareLibrary = () => {
+    if (hasReadyBitwarden) setLibraryRequested(true)
+  }
+  const libraryEnabled =
+    hasReadyBitwarden &&
+    (libraryRequested ||
+      tab === "bitwarden" ||
+      pageVaults.every((vault) => vault.kind === "bitwarden"))
+  useEffect(() => {
+    setLibraryRequested(libraryEnabled)
+  }, [libraryEnabled])
+  const allItemsQuery = useBackgroundQuery("popup.allItems", null, {
+    enabled: libraryEnabled,
+  })
   /** Why the vaults could not be listed whole; shown only where the list would be. */
   const allItemsError = allItemsQuery.error
   const allItems = allItemsError ? NO_VAULTS : allItemsQuery.data
@@ -122,7 +140,7 @@ export function useMainLists({
   const lists = useMemo(
     () =>
       mainLists({
-        vaults: popupState?.vaults ?? [],
+        vaults: popupState?.vaults ?? NO_VAULTS,
         results,
         allItems,
         query,
@@ -185,6 +203,7 @@ export function useMainLists({
       ? NO_ACCOUNT_FILTERS
       : groupFilters
   const browsed = useMemo(() => {
+    if (!browsing) return NO_VAULTS
     const byId =
       search && results
         ? new Map(results.map((vault) => [vault.id, vault]))
@@ -211,10 +230,9 @@ export function useMainLists({
         : vault
       return narrowed(searched, activeFilters.choices[vault.id])
     })
-  }, [filterable, activeFilters, results, search])
+  }, [browsing, filterable, activeFilters, results, search])
 
-  // The whole vault is asked for on every opening; its failure matters only where it would show. A
-  // background without the request leaves the site's logins, which need no message.
+  // Older backgrounds can still list site matches without supporting the full library.
   useEffect(() => {
     if (browsing && allItemsError && !isUnsupportedRequest(allItemsError))
       notifyError(allItemsError)
@@ -234,17 +252,25 @@ export function useMainLists({
   )
   const loading = popupState === null
   const waitingForItems = browsing && allItems === null
+  const libraryFailed =
+    browsing &&
+    !search &&
+    allItemsError !== null &&
+    !isUnsupportedRequest(allItemsError)
   return {
     ...lists,
     browserHost,
     filters,
     filter,
     activeFilters,
+    libraryFailed,
     loading,
     /** A request failed and its toast shows; the list stops waiting for it. */
     failed: stateQuery.error !== null || searchFailed,
     page: popupState?.page ?? null,
-    vaults: popupState?.vaults ?? [],
+    vaults: pageVaults,
+    hasReadyBitwarden,
+    prepareLibrary,
     browsed,
     browsable: browsing && browsed.length > 0,
     listReady: !(loading || (search && results === null) || waitingForItems),

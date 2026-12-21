@@ -2,7 +2,6 @@ import { type RefObject, useEffect, useId, useRef, useState } from "react"
 import { AnnounceOnce } from "@/components/keyward/announcer"
 import { useAppearance } from "@/components/keyward/appearance"
 import { errorCodeOf, errorMessage } from "@/components/keyward/errors"
-import { useLanguage } from "@/components/keyward/language"
 import {
   callOverlay,
   type OverlayVisibility,
@@ -15,6 +14,7 @@ import {
   useOverlayNotice,
 } from "@/components/keyward/overlay-notice"
 import { useReplaceableRequest } from "@/components/keyward/replaceable-request"
+import { useDelayedNotice } from "@/hooks/use-delayed-notice"
 import { t } from "@/lib/i18n"
 import { AnnounceFilterResult } from "./filter-announcement"
 import { MenuCard } from "./menu-card"
@@ -41,8 +41,7 @@ const PASSKEY_ID = "\npasskey"
  * everything from the background, which only answers the frame that belongs to the open menu.
  */
 export function App() {
-  const density = useAppearance()
-  const language = useLanguage()
+  const { language, density } = useAppearance()
   const card = useRef<HTMLDivElement>(null)
   const [filter, setFilter] = useState("")
   const fieldQuery = useFieldQuery().trim()
@@ -58,16 +57,12 @@ export function App() {
   const { state, setState, connect } = useMenuSession(showNotice)
   const ids = useId()
 
-  // Size the frame for its real contents. Most lookups finish before the first paint.
   const slow = useDelayedNotice(state === null, 350)
-  useReportHeight(
+  const { guardClick, visibility } = useMenuInteraction(
     card,
-    language !== null && (state !== null || slow),
-    (height) => void callOverlay("menu.resize", { height }).catch(() => {}),
+    state !== null && language !== null,
+    slow && language !== null,
   )
-
-  const ready = state !== null && language !== null
-  const { guardClick, visibility } = useMenuInteraction(card, ready)
 
   /** Runs a fill after a click the page could not have faked; `id` marks the row as busy. */
   const run = (id: string, task: () => Promise<unknown>) =>
@@ -281,30 +276,23 @@ export function App() {
 function useMenuInteraction(
   card: RefObject<HTMLDivElement | null>,
   ready: boolean,
+  slow: boolean,
 ) {
   const [visibility, setVisibility] = useState<OverlayVisibility>("hidden")
-  // Let the iframe paint at its requested height first. Observing a still-hidden
-  // frame costs a full extra visibility sample (100 ms) before the guard starts.
-  const [painted, setPainted] = useState(false)
-  useEffect(() => {
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => setPainted(true))
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [])
-  const guardClick = useClickGuard(card, ready && painted, setVisibility)
+  // Give the host a paint after its resize acknowledgement. Observing before
+  // the resize reaches the screen costs an extra visibility sample (100 ms).
+  const [sized, setSized] = useState(false)
+  useReportHeight(card, ready || slow, (height) => {
+    void callOverlay("menu.resize", { height }).then(
+      () => {
+        if (height > 0 && !sized) requestAnimationFrame(() => setSized(true))
+      },
+      () => {},
+    )
+  })
+  const guardClick = useClickGuard(card, ready && sized, setVisibility)
   useMenuKeyboard(card, ready && visibility !== "hidden")
   return { guardClick, visibility }
-}
-
-function useDelayedNotice(waiting: boolean, delay: number) {
-  const [delayed, setDelayed] = useState(false)
-  useEffect(() => {
-    if (!waiting) return
-    const timer = setTimeout(() => setDelayed(true), delay)
-    return () => clearTimeout(timer)
-  }, [waiting, delay])
-  return waiting && delayed
 }
 
 /** The transparent click shield stays mounted even when the rows are readable. */

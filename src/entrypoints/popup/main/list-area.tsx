@@ -11,6 +11,8 @@ import type { VaultView } from "@/background/api"
 import { vaultLabel } from "@/components/keyward/brand-icon"
 import { LoginListSkeleton } from "@/components/keyward/loading"
 import { usePasswordsAvailability } from "@/components/keyward/passwords-setup"
+import { Button } from "@/components/ui/button"
+import { useDelayedNotice } from "@/hooks/use-delayed-notice"
 import { t } from "@/lib/i18n"
 import type { Settings } from "@/lib/settings"
 import { ConnectCard, LockedVaultCard } from "../connect-card"
@@ -181,14 +183,11 @@ export function ListArea({
     [activeFilters, filterable, changeScope, lists.load],
   )
   useListedResults(lists)
-  if (!lists.listReady)
-    return lists.failed ? (
-      <RetryLoad onRetry={lists.load} />
-    ) : (
-      <div className="animate-in fade-in-0 fill-mode-backwards [animation-delay:120ms] duration-75 motion-reduce:animate-none">
-        <LoginListSkeleton compact={density === "compact"} />
-      </div>
-    )
+  const slow = useDelayedNotice(!lists.listReady, 120)
+  if (!lists.listReady) {
+    if (lists.failed) return <RetryLoad onRetry={lists.load} />
+    return slow ? <LoginListSkeleton compact={density === "compact"} /> : null
+  }
 
   if (!lists.vaults.length) return <NoVault onNavigate={onNavigate} />
 
@@ -266,9 +265,27 @@ export function ListArea({
         {lockedCards}
       </div>
     )
+  // A failed account must not silently disappear from All accounts or look empty.
+  const failures = lists.failedAccounts
+  const retry = (lists.libraryFailed || failures.length > 0) && (
+    <div className="flex items-center gap-2 px-4 py-2 text-sm">
+      <div className="min-w-0 flex-1">
+        {failures.map((vault) => (
+          <p key={vault.id} className="truncate" title={vaultLabel(vault)}>
+            {vaultLabel(vault)}
+          </p>
+        ))}
+        <p className="text-muted-foreground">{t("vault.failed")}</p>
+      </div>
+      <Button size="sm" variant="outline" onClick={lists.load}>
+        {t("common.retry")}
+      </Button>
+    </div>
+  )
   if (lists.browsable) {
     return (
       <div>
+        {retry}
         {lockedCards.length > 0 && (
           <div className="flex flex-col gap-2 px-3 pt-3">{lockedCards}</div>
         )}
@@ -334,11 +351,16 @@ export function ListArea({
       {accountPicker && (
         <div className="flex justify-end px-4 py-2">{accountPicker}</div>
       )}
-      <SiteResults
-        lists={lists}
-        lockedCards={lockedCards}
-        vaultGroup={vaultGroup}
-      />
+      {retry}
+      {!retry || (lists.activeTab === "all" && lists.siteItemCount > 0) ? (
+        <SiteResults
+          lists={lists}
+          lockedCards={lockedCards}
+          vaultGroup={vaultGroup}
+        />
+      ) : (
+        lockedCards
+      )}
     </>
   )
 }

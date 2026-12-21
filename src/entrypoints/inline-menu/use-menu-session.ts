@@ -1,8 +1,7 @@
 import {
   type Dispatch,
   type SetStateAction,
-  useEffect,
-  useEffectEvent,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react"
@@ -16,10 +15,9 @@ import type { MenuState } from "./menu-view"
 /** Keeps the menu and its filter in place while the popup pairs or unlocks a vault. */
 export function useMenuSession(showNotice: (message: string | null) => void) {
   const [state, setState] = useState<MenuState | null>(null)
-  const hasSuggestion = useEffectEvent(() => !!state?.suggestion)
   const connecting = useRef<string | null>(null)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const loader = menuLoader(setState, showNotice, () => {
       connecting.current = null
       void callOverlay("menu.focusField", {}).catch(() => {})
@@ -29,11 +27,8 @@ export function useMenuSession(showNotice: (message: string | null) => void) {
       if (area !== "local") return
       if (connecting.current && VAULTS_CHANGED_KEY in changes)
         void loader.load(connecting.current)
-      else if (
-        ("settings" in changes || "generatorOptions" in changes) &&
-        hasSuggestion()
-      )
-        void loader.refreshSuggestion()
+      else if ("settings" in changes || "generatorOptions" in changes)
+        loader.settingsChanged()
     }
     browser.storage.onChanged.addListener(refresh)
     const stop = onVaultLock(() => {
@@ -71,16 +66,18 @@ function menuLoader(
 ) {
   let generation = 0
   let closed = false
-  let suggestionGeneration = 0
+  let revision = 0
+  let hasSuggestion = false
   const cancel = () => {
     closed = true
   }
   async function load(vaultId?: string) {
     if (closed) return
     const request = ++generation
+    let applied = revision
     const current = () => request === generation && !closed
     try {
-      const next = await callOverlay(
+      let next = await callOverlay(
         "menu.state",
         vaultId ? {} : { part: "initial" },
       )
@@ -92,6 +89,15 @@ function menuLoader(
         )
       )
         return
+      // A rule may have changed while the initial reply was in flight. Never
+      // publish that old preview, or wait for an unrelated vault to fix it.
+      while (next.suggestion && applied !== revision) {
+        applied = revision
+        const fresh = await callOverlay("menu.state", { part: "suggestion" })
+        if (!current() || fresh.host !== next.host) return
+        next = { ...next, ...suggestionOf(fresh) }
+      }
+      hasSuggestion = !!next.suggestion
       setState(next)
       if (vaultId) afterConnected()
       if (!next.pendingAccounts) return
@@ -111,21 +117,34 @@ function menuLoader(
       showNotice(errorMessage(error))
     }
   }
+  function settingsChanged() {
+    revision++
+    if (hasSuggestion) void refreshSuggestion()
+  }
   async function refreshSuggestion() {
-    const request = ++suggestionGeneration
+    const request = revision
+    const source = generation
+    const current = () =>
+      !closed && request === revision && source === generation && hasSuggestion
     try {
-      const { host, suggestion, sitePassword, unfilledPreview } =
-        await callOverlay("menu.state", { part: "suggestion" })
-      if (closed || request !== suggestionGeneration || !suggestion) return
+      const fresh = await callOverlay("menu.state", { part: "suggestion" })
+      if (!current() || !fresh.suggestion) return
       setState((shown) =>
-        shown?.host === host
-          ? { ...shown, suggestion, sitePassword, unfilledPreview }
+        shown?.host === fresh.host
+          ? { ...shown, ...suggestionOf(fresh) }
           : shown,
       )
     } catch (error) {
-      if (!closed && request === suggestionGeneration)
-        showNotice(errorMessage(error))
+      if (current()) showNotice(errorMessage(error))
     }
   }
-  return { cancel, load, refreshSuggestion }
+  return { cancel, load, settingsChanged }
+}
+
+function suggestionOf({
+  suggestion,
+  sitePassword,
+  unfilledPreview,
+}: MenuState) {
+  return { suggestion, sitePassword, unfilledPreview }
 }

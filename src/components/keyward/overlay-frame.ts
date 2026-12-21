@@ -2,6 +2,7 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useSyncExternalStore,
 } from "react"
@@ -116,7 +117,7 @@ export function useReportHeight(
   report: (height: number) => void,
   minHeight = 0,
 ): void {
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `report` may change identity on every render.
+  const reportHeight = useEffectEvent(report)
   useEffect(() => {
     const element = ref.current
     if (!shown || !element) return
@@ -128,7 +129,7 @@ export function useReportHeight(
       )
       if (next !== last) {
         last = next
-        report(next)
+        reportHeight(next)
       }
     }
     // Chrome skips rendering updates, ResizeObserver included, while the host holds the frame

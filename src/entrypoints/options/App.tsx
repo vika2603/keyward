@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from "react"
 import keywardIcon from "@/assets/icon.svg"
 import { Announcer } from "@/components/keyward/announcer"
 import { useAppearance } from "@/components/keyward/appearance"
-import { useLanguage } from "@/components/keyward/language"
 import { Toaster } from "@/components/ui/toast"
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
@@ -35,8 +34,7 @@ const PAGES = [
 ] as const
 
 export function App() {
-  const language = useLanguage()
-  useAppearance()
+  const { language } = useAppearance()
   const [hash, setHash] = useState(currentHash)
 
   useEffect(() => {

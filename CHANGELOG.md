@@ -1,16 +1,21 @@
 # Keyward changelog
 
-## Unreleased
+## 1.10.1 (Unreleased)
 
-- **Login details** keeps the username, website and link to Passwords when several records match the same account. A confirmed empty password appears as **Not saved**.
+### Popup and filling
 
-- **General** opens with appearance and language. Website defaults are together, and browser password prompts are under **Saving**.
-- Edit, remove or add domains the same way in site rules, shared rules and equivalent domains. Adding domains while editing a site creates independent entries with the same settings and shared rule links.
-- The Bitwarden tab shows locked accounts directly. Search and connection screens have fewer repeated messages.
+- When both providers are configured, **This site** and **Passwords** open without loading the full Bitwarden library. Right-click a Bitwarden result to move it to a folder or manage its collections.
+- If a Bitwarden account fails to load, retry it without losing access to the other accounts. Pressing ↓ as a tab opens takes you to its first result when it arrives.
+- The popup saves your scroll position when scrolling stops. Quick searches skip the loading animation and its screen reader announcement.
+- A password rule saved while the field menu opens now applies to the first suggestion.
+- Login details keep the username, website and link to Passwords when several records match the same account. A confirmed empty password appears as **Not saved**.
+- Right-click the lock to choose a vault or click it to lock all. The unlock screen shows the server first for accounts sharing an email.
 
-- The popup menu now follows the vault state. Right-click the lock to choose a vault, or click it to lock all. The unlock screen shows the server first for accounts sharing an email.
-- Manage **Recently used** in **General**, even while your vaults are locked. Turning it off clears the session list.
-- **General** now includes appearance, keyboard shortcuts and settings backups. Existing shortcut bookmarks open the expanded shortcut list.
+### Settings
+
+- **General** opens with appearance and language and includes keyboard shortcuts and settings backups. Existing shortcut bookmarks still open the shortcut list.
+- Manage **Recently used** in **General** even while your vaults are locked. Turning it off clears the session list.
+- Add, edit and remove domains the same way in site rules, shared rules and equivalent domains. Domains added while editing a site get independent entries with the same settings and shared rule links.
 
 ## [1.10.0](https://github.com/vika2603/keyward/releases/tag/v1.10.0) · 2026-12-21
 

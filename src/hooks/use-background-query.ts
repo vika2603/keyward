@@ -45,7 +45,11 @@ export function useBackgroundQuery<Type extends Request>(
   const fail = useEffectEvent((error: unknown) => onError?.(error))
   // biome-ignore lint/correctness/useExhaustiveDependencies: `key`, `enabled`, and `loadCount` ask again.
   useEffect(() => {
-    if (!enabled) return
+    if (!enabled) {
+      // Never reuse an old reply when a disabled query (e.g. a locked vault) resumes.
+      setReply(null)
+      return
+    }
     let current = true
     ask().then(
       (data) => {

@@ -27,6 +27,8 @@ export interface MainLists {
   listed: VaultView[]
   /** Every ready vault of the tab, as listed whole: what the group filter picks from. */
   filterable: VaultView[]
+  /** Accounts in scope that failed to list their items. */
+  failedAccounts: VaultView[]
   /** Keep the chosen kind available when another account has no items of that kind. */
   kindVaults: VaultView[]
   /** The site's items in ready vaults. */
@@ -97,13 +99,17 @@ export function mainLists({
   const readyIds = new Set(
     vaults.filter((vault) => vault.status === "ready").map((vault) => vault.id),
   )
-  const kindVaults = (allItems ?? []).filter(
+  const libraries = (allItems ?? []).filter(
     (vault) =>
       (activeTab === "all" || vault.kind === activeTab) &&
       readyIds.has(vault.id) &&
-      vault.status === "ready" &&
-      !vault.error,
+      vault.status === "ready",
   )
+  const kindVaults = libraries.filter((vault) => !vault.error)
+  const failedAccounts =
+    browsing && !search
+      ? libraries.filter((vault) => vault.error && inTab(vault))
+      : []
   const filterable = account ? kindVaults.filter(inTab) : kindVaults
   const siteItemCount = listed.reduce(
     (count, vault) =>
@@ -130,6 +136,7 @@ export function mainLists({
     locked,
     listed,
     filterable,
+    failedAccounts,
     kindVaults,
     siteItemCount,
     appleSearchHint,

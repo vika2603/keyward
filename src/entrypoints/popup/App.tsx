@@ -7,7 +7,6 @@ import {
 } from "@/background/api"
 import { Announcer } from "@/components/keyward/announcer"
 import { useAppearance } from "@/components/keyward/appearance"
-import { useLanguage } from "@/components/keyward/language"
 import { notifyError } from "@/components/keyward/notify"
 import { Toaster } from "@/components/ui/toast"
 import { t } from "@/lib/i18n"
@@ -369,8 +368,7 @@ function CurrentView({
 }
 
 export function App() {
-  const density = useAppearance()
-  const language = useLanguage()
+  const { language, density } = useAppearance()
   const [view, setView] = useState<View | null>(null)
   /** The main view's search, kept while a found login's details are open. */
   const [query, setQuery] = useState("")

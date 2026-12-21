@@ -6,7 +6,6 @@ import {
   errorMessage,
   failureMessage,
 } from "@/components/keyward/errors"
-import { useLanguage } from "@/components/keyward/language"
 import {
   callOverlay,
   onOverlayFocus,
@@ -59,8 +58,7 @@ function submitLabelOf(selection: PromptSelection): string {
 
 /** Asks to save or update a login after the user signed in; shown at the top right of the page. */
 export function App() {
-  useAppearance()
-  const language = useLanguage()
+  const { language } = useAppearance()
   const card = useRef<HTMLFormElement>(null)
   const titleId = useId()
   const prompt = usePromptState()

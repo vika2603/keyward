@@ -107,6 +107,21 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+function renderPendingLibrary() {
+  const work = vault("bw", "Work", "ready", "Second")
+  answerWith([
+    { ...vault("apple", "Passwords", "ready", "First"), kind: "apple" },
+    work,
+  ])
+  const answer = background.answer
+  const pending = Promise.withResolvers<VaultView[]>()
+  const library = vi.fn(() => pending.promise)
+  background.answer = (type, payload) =>
+    type === "popup.allItems" ? library() : answer(type, payload)
+  render(<Popup place={newListPlace()} />)
+  return { library, resolve: () => act(async () => pending.resolve([work])) }
+}
+
 describe("popup main view", () => {
   it("offers a retry after a failed search without clearing the query", async () => {
     const personal = vault("bw", "Personal", "ready", "Router")
@@ -151,6 +166,50 @@ describe("popup main view", () => {
     expect(screen.getByRole("tab", { selected: true })).toBe(bitwarden)
   })
 
+  it("loads the library on first use and honors ArrowDown while it is still opening", async () => {
+    const { library, resolve } = renderPendingLibrary()
+    const passwords = await screen.findByRole("tab", { name: "Passwords" })
+    fireEvent.click(passwords)
+    expect(library).not.toHaveBeenCalled()
+    const bw = screen.getByRole("tab", { name: "Bitwarden" })
+    fireEvent.click(bw)
+    bw.focus()
+    fireEvent.keyDown(bw, { key: "ArrowDown" })
+    await resolve()
+    await waitFor(() => expect(focusedRowKey()).toBe("bw:login-0"))
+    fireEvent.click(passwords)
+    fireEvent.click(bw)
+    expect(screen.getByText("Second")).toBeTruthy()
+    expect(library).toHaveBeenCalledTimes(1)
+  })
+
+  it("starts loading on a primary press and cancels a pending focus when the user moves away", async () => {
+    const { library, resolve } = renderPendingLibrary()
+    const bw = await screen.findByRole("tab", { name: "Bitwarden" })
+    fireEvent.pointerDown(bw, { button: 2 })
+    expect(library).not.toHaveBeenCalled()
+    fireEvent.pointerDown(bw, { button: 0 })
+    expect(library).toHaveBeenCalledTimes(1)
+    fireEvent.click(bw)
+    bw.focus()
+    fireEvent.keyDown(bw, { key: "ArrowDown" })
+    const search = screen.getByRole("searchbox")
+    search.focus()
+    await resolve()
+    await screen.findByText("Second")
+    expect(document.activeElement).toBe(search)
+    expect(library).toHaveBeenCalledTimes(1)
+  })
+
+  it("does not ask locked accounts for their library", async () => {
+    answerWith([vault("bw", "Work", "locked")])
+    const answer = vi.fn(background.answer)
+    background.answer = answer
+    render(<Popup place={newListPlace()} />)
+    await screen.findByText("Unlock Bitwarden")
+    expect(answer).not.toHaveBeenCalledWith("popup.allItems", null)
+  })
+
   it("shows Passwords immediately while the Bitwarden library is pending", async () => {
     const apple = {
       ...vault("apple", "Passwords", "ready", "First"),
@@ -162,6 +221,7 @@ describe("popup main view", () => {
       type === "popup.allItems" ? new Promise(() => {}) : answer(type, payload)
     render(<Popup place={newListPlace()} />)
     const passwords = await screen.findByRole("tab", { name: "Passwords" })
+    fireEvent.click(screen.getByRole("tab", { name: "Bitwarden" }))
     fireEvent.click(passwords)
     expect(await screen.findByText("example.com · First")).toBeTruthy()
     expect(screen.queryByText("This site · example.com")).toBeNull()
@@ -187,6 +247,7 @@ describe("popup main view", () => {
     expect(scroller.scrollTop).toBe(0)
     scroller.scrollTop = 45
     fireEvent.click(screen.getByRole("tab", { name: "Bitwarden" }))
+    await screen.findByText("Second")
     expect(scroller.scrollTop).toBe(0)
     scroller.scrollTop = 500
     fireEvent.click(screen.getByRole("tab", { name: "This site" }))
@@ -286,6 +347,37 @@ describe("popup main view", () => {
     expect(screen.queryAllByRole("button", { name: "Show or hide" })).toEqual(
       [],
     )
+  })
+
+  it("keeps healthy accounts visible and retries a failed library without losing the tab", async () => {
+    const home = vault("bw-home", "Home", "ready", "Router")
+    const work = vault("bw-work", "Work", "ready", "Intranet")
+    answerWith([
+      { ...vault("apple", "Passwords", "ready"), kind: "apple" },
+      work,
+      home,
+    ])
+    const answer = background.answer
+    let failed = true
+    background.answer = (type, payload) => {
+      if (type !== "popup.allItems") return answer(type, payload)
+      return [
+        failed ? { ...work, logins: [], error: "Connection lost" } : work,
+        home,
+      ]
+    }
+    render(<Popup place={newListPlace()} />)
+    fireEvent.click(await screen.findByRole("tab", { name: "Bitwarden" }))
+    const retry = await screen.findByRole("button", { name: "Try again" })
+    expect(screen.getByText("Router")).toBeTruthy()
+    expect(screen.queryByText("Intranet")).toBeNull()
+    failed = false
+    fireEvent.click(retry)
+    await screen.findByText("Intranet")
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull()
+    expect(
+      screen.getByRole("tab", { name: "Bitwarden", selected: true }),
+    ).toBeTruthy()
   })
 
   it("uses one account picker instead of duplicating filters on each heading", async () => {

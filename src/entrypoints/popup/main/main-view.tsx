@@ -91,7 +91,7 @@ export function MainView({
   )
   const folderView = useFolderView(place)
   const lists = useMainLists({ query, tab, groupFilters, itemFilter })
-  const { loading, anyVaultReady, listReady } = lists
+  const { loading, anyVaultReady, hasReadyBitwarden, listReady } = lists
 
   const addItem = () => {
     const browsing = lists.browsable && lists.filter !== "site"
@@ -139,9 +139,6 @@ export function MainView({
   const { busy: syncing, run: runSync } = useAction()
   const [syncConfirmed, showSyncResult] =
     useTransientValue<boolean>(COPIED_FEEDBACK_MS)
-  const hasReadyBitwarden = lists.vaults.some(
-    (vault) => vault.kind === "bitwarden" && vault.status === "ready",
-  )
 
   // The lists load again after a failed sync too, as some accounts may have synced.
   const syncAll = async () => {
@@ -179,6 +176,7 @@ export function MainView({
   })
 
   function rememberPosition() {
+    if (!listReady) return
     place.tabScroll ??= {}
     place.tabScroll[tab] = {
       itemFilter,
@@ -198,18 +196,22 @@ export function MainView({
   }
 
   // A fast Enter or Down can arrive before the search reply or the virtual rows.
-  const pendingRow = useRef<"focus" | "click" | null>(null)
+  const pendingRow = useRef<{
+    action: "focus" | "click"
+    source: Element | null
+  } | null>(null)
   const cancelPendingRow = () => {
     pendingRow.current = null
   }
   const firstRow = (action: "focus" | "click") => {
     if (listReady) {
       activateRow(firstVisibleRow(), action)
-    } else if (!lists.failed) pendingRow.current = action
+    } else if (!lists.failed)
+      pendingRow.current = { action, source: document.activeElement }
   }
 
   // On return, restore focus to the opened item. A shortcut typed while waiting
-  // for results takes precedence, but only while the search box still has focus.
+  // for results takes precedence only while the initiating control still has focus.
   // biome-ignore lint/correctness/useExhaustiveDependencies: rowButtons reads the list as drawn.
   useEffect(() => {
     if (lists.failed || !anyVaultReady) pendingRow.current = null
@@ -217,8 +219,9 @@ export function MainView({
     let frames = 0
     let request = 0
     const reachRow = () => {
-      const action = pendingRow.current
-      if (action && document.activeElement !== searchRef.current) {
+      const pending = pendingRow.current
+      const action = pending?.action ?? null
+      if (pending && document.activeElement !== pending.source) {
         pendingRow.current = null
         return
       }
@@ -355,16 +358,9 @@ export function MainView({
             value={tab}
             onValueChange={(value) => switchTab(value as ProviderTab)}
             onKeyDown={(event) => {
-              if (
-                event.key === "ArrowDown" &&
-                listReady &&
-                !event.defaultPrevented
-              ) {
-                const row = firstVisibleRow()
-                if (row) {
-                  event.preventDefault()
-                  row.focus()
-                }
+              if (event.key === "ArrowDown" && !event.defaultPrevented) {
+                event.preventDefault()
+                firstRow("focus")
               }
             }}
           >
@@ -376,6 +372,10 @@ export function MainView({
                 <TabsTrigger
                   key={kind}
                   value={kind}
+                  onPointerDown={(event) => {
+                    if (kind === "bitwarden" && event.button === 0)
+                      lists.prepareLibrary()
+                  }}
                   title={
                     kind === "apple" &&
                     lists.activeTab === kind &&
@@ -398,8 +398,11 @@ export function MainView({
         ref={listRef}
         className="min-h-0 flex-1 overflow-y-auto pb-2"
         onScroll={(event) => {
-          place.scrollTop = event.currentTarget.scrollTop
-          if (!isPoppedOut)
+          if (listReady) place.scrollTop = event.currentTarget.scrollTop
+        }}
+        onScrollEnd={() => {
+          // App also saves on pagehide and navigation, including mid-scroll.
+          if (listReady && !isPoppedOut)
             void saveNavigationState({ name: "main" }, query, place)
         }}
         onKeyDown={(event) => {

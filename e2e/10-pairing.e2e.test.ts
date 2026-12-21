@@ -193,7 +193,7 @@ it("uses an exact Passwords choice for Bitwarden sign-in, clearing it on a serve
   }
 })
 
-it("offers Passwords actions on this site and search results, preserving the chosen subdomain", async () => {
+it("offers vault-specific actions on this site and search results, preserving the chosen subdomain", async () => {
   const extension = await launchExtension()
   try {
     await extension.clearStorage({ appleEnabled: true })
@@ -205,7 +205,7 @@ it("offers Passwords actions on this site and search results, preserving the cho
             runtime: {
               sendMessage: (message: {
                 type: string
-                payload: { site?: string; loginId?: string }
+                payload: { site?: string; loginId?: string; vaultId?: string }
               }) => Promise<unknown>
             }
           }
@@ -233,7 +233,15 @@ it("offers Passwords actions on this site and search results, preserving the cho
           id: "bw",
           status: "ready",
           label: "Team",
-          logins: [],
+          logins: [
+            {
+              id: "office",
+              host: "example.test",
+              username: "office",
+              title: "Portal",
+              grouping: { organizationId: "team", collectionIds: [] },
+            },
+          ],
         },
       ]
       runtime.sendMessage = async (message) => {
@@ -262,7 +270,26 @@ it("offers Passwords actions on this site and search results, preserving the cho
         )
           sessionStorage.setItem("unexpectedDetailRequest", type)
         if (type === "popup.search") return { ok: true, value: vaults }
-        if (type === "popup.allItems") return { ok: true, value: [] }
+        if (type === "popup.allItems") {
+          const retry = sessionStorage.getItem("libraryRequested")
+          sessionStorage.setItem("libraryRequested", "true")
+          const work = vaults.find((v) => v.id === "bw")
+          return {
+            ok: true,
+            value: [retry ? work : { ...work, logins: [], error: "Offline" }],
+          }
+        }
+        if (type === "popup.groups" && payload.vaultId === "bw")
+          return {
+            ok: true,
+            value: {
+              organizations: [{ id: "team", name: "Team" }],
+              collections: [
+                { id: "shared", organizationId: "team", name: "Shared" },
+              ],
+              folders: [{ id: "work", name: "Work" }],
+            },
+          }
         if (
           type === "apple.openPasswordsApp" ||
           type === "popup.copyPassword"
@@ -288,6 +315,24 @@ it("offers Passwords actions on this site and search results, preserving the cho
     const opacity = () =>
       actions.evaluate((element) => getComputedStyle(element).opacity)
     await appleRow.waitFor()
+    // A right-click on This site still offers locations without loading the library.
+    await popup.locator('[data-row="bw:office"]').click({ button: "right" })
+    await menu.getByRole("menuitem", { name: "Add to collection" }).waitFor()
+    if (process.env.KEYWARD_UI_SHOTS_DIR)
+      await popup.screenshot({
+        path: `${process.env.KEYWARD_UI_SHOTS_DIR}/site-folders.png`,
+        animations: "disabled",
+      })
+    await menu.getByRole("menuitem", { name: "Move to folder" }).click()
+    await popup
+      .getByRole("dialog")
+      .getByRole("button", { name: "Work", exact: true })
+      .waitFor()
+    await popup.keyboard.press("Escape")
+    await popup.getByRole("dialog").waitFor({ state: "hidden" })
+    expect(
+      await popup.evaluate(() => sessionStorage.getItem("libraryRequested")),
+    ).toBeNull()
     expect(await opacity()).toBe("0")
     await appleRow.hover()
     await expect.poll(opacity).toBe("1")
@@ -335,6 +380,10 @@ it("offers Passwords actions on this site and search results, preserving the cho
     await menu.waitFor()
     await popup.mouse.click(6, 350)
     await checkDismissed()
+    await popup.getByRole("tab", { name: "Bitwarden" }).click()
+    await popup.getByText("Couldn't load").waitFor()
+    await popup.getByRole("button", { name: "Try again" }).click()
+    await popup.locator('[data-row="bw:office"]').waitFor()
     const passwords = popup.getByRole("tab", { name: "Passwords" })
     await passwords.click()
     await appleRow.waitFor()

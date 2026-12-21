@@ -15,6 +15,7 @@ import {
   type VaultView,
 } from "@/background/api"
 import { Announcer } from "@/components/keyward/announcer"
+import { isRecord } from "@/lib/guards"
 import { RequestError } from "@/lib/messaging"
 import type { LoginSummary } from "@/lib/providers/types"
 import { App } from "./App"
@@ -88,6 +89,34 @@ afterEach(() => {
 })
 
 describe("inline menu", () => {
+  it("applies a rule saved during the initial lookup before showing a suggestion", async () => {
+    const pending = Promise.withResolvers<MenuState>()
+    const common: MenuState = {
+      host: "example.com",
+      kind: "login",
+      vaults: [],
+      sitePassword: true,
+    }
+    overlay.answer = (type, payload) => {
+      if (type !== "menu.state") return null
+      if (isRecord(payload) && payload.part === "initial")
+        return pending.promise
+      return { ...common, suggestion: "NewSample123" }
+    }
+    render(<App />)
+    await act(async () => {
+      await fakeBrowser.storage.local.set({ generatorOptions: { length: 12 } })
+    })
+    await act(async () =>
+      pending.resolve({ ...common, suggestion: "Sample1234" }),
+    )
+    await screen.findByRole("menuitem", { name: /Use a 12-character password/ })
+    expect(requested("menu.state")).toEqual([
+      { part: "initial" },
+      { part: "suggestion" },
+    ])
+  })
+
   it("shows the suggestion before a slow vault and keeps a newly regenerated value", async () => {
     const accounts = Promise.withResolvers<MenuState>()
     const host = "github.com"

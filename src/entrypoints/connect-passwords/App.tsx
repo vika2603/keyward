@@ -3,7 +3,6 @@ import { useEffect } from "react"
 import keywardIcon from "@/assets/icon.svg"
 import { useAppearance } from "@/components/keyward/appearance"
 import { BrandIcon } from "@/components/keyward/brand-icon"
-import { useLanguage } from "@/components/keyward/language"
 import { FADE_IN } from "@/components/keyward/loading"
 import { RemovalDetails } from "@/components/keyward/passwords-setup"
 import { t } from "@/lib/i18n"
@@ -24,8 +23,7 @@ function linkOf(status: SetupStatus): Link {
 const DOT_DELAYS = ["0ms", "200ms", "400ms"]
 
 export function App() {
-  const language = useLanguage()
-  useAppearance()
+  const { language } = useAppearance()
   useEffect(() => {
     if (language) document.title = t("options.passwordsSetup.title")
   }, [language])

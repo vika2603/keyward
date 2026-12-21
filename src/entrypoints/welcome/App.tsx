@@ -5,7 +5,6 @@ import { callBackground } from "@/background/api"
 import { useAppearance } from "@/components/keyward/appearance"
 import { BrandIcon, providerName } from "@/components/keyward/brand-icon"
 import { openConnectPasswords } from "@/components/keyward/connect-passwords"
-import { useLanguage } from "@/components/keyward/language"
 import {
   usePasswordsAvailability,
   usePasswordsSupported,
@@ -18,8 +17,7 @@ import { t } from "@/lib/i18n"
 import type { AccountSummary } from "@/lib/providers/bitwarden/bitwarden-provider"
 
 export function App() {
-  const language = useLanguage()
-  useAppearance()
+  const { language } = useAppearance()
   useEffect(() => {
     if (language) document.title = t("welcome.title")
   }, [language])

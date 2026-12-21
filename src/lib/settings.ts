@@ -263,7 +263,8 @@ function keepStored<Key extends GeneralKey>(
  * The general settings as stored, each with a value it can hold; a value this version cannot read,
  * as one a later version wrote, gives way to the default.
  */
-function generalSettingsFrom(stored: Record<string, unknown>): GeneralSettings {
+export function generalSettingsFrom(value: unknown): GeneralSettings {
+  const stored = isRecord(value) ? value : {}
   const {
     rules: _rules,
     sites: _sites,
