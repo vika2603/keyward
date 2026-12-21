@@ -164,8 +164,16 @@ export function ItemInfoSection({
     <Section title={t("popup.detail.info")} hideTitle>
       {leading}
       <InfoRow label={t("popup.detail.vault")}>
-        <BrandIcon kind={vault.kind} className="size-3.5 shrink-0" />
-        <span className="min-w-0">{vaultLabel(vault)}</span>
+        {/* Anchor the icon to the first inline fragment, even when the email itself wraps. */}
+        <span className="min-w-0 pl-5 text-balance">
+          <span className="relative">
+            <BrandIcon
+              kind={vault.kind}
+              className="absolute top-[0.125em] -left-5 size-3.5"
+            />
+            {vaultLabel(vault)}
+          </span>
+        </span>
       </InfoRow>
       {location?.folder && (
         <InfoRow label={t("popup.add.folder")}>

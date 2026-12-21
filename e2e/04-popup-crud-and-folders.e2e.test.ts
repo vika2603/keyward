@@ -27,9 +27,11 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
   })
 
   async function seedBaseVault({
+    name,
     favorite = false,
     noteFolder = "folder-work",
   }: {
+    name?: string
     favorite?: boolean
     noteFolder?: string | null
   } = {}) {
@@ -84,7 +86,7 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
         },
       ],
     })
-    await extension.seedBitwarden({ server: bitwarden })
+    await extension.seedBitwarden({ server: bitwarden, name })
   }
 
   it("shows folder paths on both kinds of details and carries a search into a separate window", async () => {
@@ -164,6 +166,63 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
       .toBe("Operations")
     await popup.close()
   })
+
+  it.each([
+    ["short", "alex@example.test · bitwarden.com", 380],
+    ["long", "alex@example.test · vault.qilin-mamba.example.test", 380],
+    [
+      "unbroken",
+      "averylongaccountwithnospacesandmorecharacters@example.test",
+      320,
+    ],
+  ])(
+    "keeps the vault icon next to the first line (%s label)",
+    async (size, account, width) => {
+      await seedBaseVault({ name: account })
+      const popup = await extension.openExtensionPage(
+        width === 380 ? "popup.html" : "popup.html?window=1",
+      )
+      try {
+        await popup.setViewportSize({ width, height: 600 })
+        await popup.getByText("Café Portal", { exact: true }).click()
+        const label = popup.getByText(account, { exact: true })
+        const info = popup.locator("section").filter({ has: label })
+        await info.scrollIntoViewIfNeeded()
+        await popup.evaluate(() => document.fonts.ready.then(() => undefined))
+        const metrics = await label.evaluate((element) => {
+          const row = element.parentElement
+          const icon = row?.querySelector("img")?.getBoundingClientRect()
+          const text = document
+            .createTreeWalker(element, NodeFilter.SHOW_TEXT)
+            .nextNode()
+          if (!icon || !text) throw new Error("Missing vault icon or account")
+          const range = document.createRange()
+          range.selectNodeContents(text)
+          const lines = range.getClientRects()
+          const first = lines[0]
+          if (!first) throw new Error("Missing account text")
+          return {
+            lines: lines.length,
+            gap: first.left - icon.right,
+            offset: Math.abs(
+              first.top + first.height / 2 - icon.top - icon.height / 2,
+            ),
+          }
+        })
+        if (process.env.KEYWARD_UI_SHOTS_DIR)
+          await info.screenshot({
+            path: `${process.env.KEYWARD_UI_SHOTS_DIR}/vault-${size}.png`,
+            animations: "disabled",
+          })
+        expect(metrics.lines > 1).toBe(size !== "short")
+        expect(metrics.offset).toBeLessThanOrEqual(2)
+        expect(metrics.gap).toBeCloseTo(6, 0)
+        expect(await popup.evaluate(documentLayoutFaults)).toEqual([])
+      } finally {
+        await popup.close()
+      }
+    },
+  )
 
   it("shows the account, full folder, organization and every collection without clipping", async () => {
     const { privateKey, organization, encrypt } = mockOrganization(
