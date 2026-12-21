@@ -21,6 +21,7 @@ import {
 } from "./site"
 import {
   behaviorForHost,
+  isVaultIds,
   type LegacyGeneralSettings,
   type SiteBehavior,
   type SiteEntry,
@@ -41,6 +42,8 @@ export const AUTO_LOCK_MINUTES = [1, 5, 15, 30, 60, 240] as const
 export type AutoLockMinutes = (typeof AUTO_LOCK_MINUTES)[number]
 
 export interface Settings {
+  defaultEnabled: boolean
+  defaultVaults: string[] | null
   appleEnabled: boolean
   menuTrigger: MenuTrigger
   /**
@@ -89,6 +92,8 @@ export interface Settings {
 }
 
 export const defaultSettings: Settings = {
+  defaultEnabled: true,
+  defaultVaults: null,
   appleEnabled: false,
   menuTrigger: "focus",
   crossSiteFrames: true,
@@ -213,6 +218,8 @@ function orNull<T>(check: (value: unknown) => value is T) {
 const generalChecks: {
   [Key in GeneralKey]: (value: unknown) => value is Settings[Key]
 } = {
+  defaultEnabled: isBoolean,
+  defaultVaults: orNull(isVaultIds),
   appleEnabled: isBoolean,
   menuTrigger: isMenuTrigger,
   crossSiteFrames: isBoolean,
@@ -335,7 +342,7 @@ export function siteSettingsOf(
   behavior: SiteBehavior,
 ): SiteSettings {
   return {
-    enabled: behavior.enabled ?? true,
+    enabled: behavior.enabled ?? settings.defaultEnabled,
     menuTrigger: behavior.menuTrigger ?? settings.menuTrigger,
     autoSubmit: behavior.autoSubmit ?? settings.autoSubmit,
     crossSiteFrames: behavior.crossSiteFrames ?? settings.crossSiteFrames,
@@ -345,13 +352,16 @@ export function siteSettingsOf(
     askUpdate: behavior.askUpdate ?? settings.askUpdate,
     saveTargets: behavior.saveTargets ?? [],
     generator: behavior.generator ?? null,
-    vaults: behavior.vaults ?? null,
+    vaults: behavior.vaults ?? settings.defaultVaults,
     defaultMatch: behavior.match ?? settings.defaultMatch,
   }
 }
 
 /** The parts of the settings that a configuration export carries. */
 export const exportableKeys = [
+  "defaultEnabled",
+  "defaultVaults",
+  "defaultSaveTarget",
   "menuTrigger",
   "crossSiteFrames",
   "autoSubmit",
@@ -451,6 +461,11 @@ const importers: {
     file: Record<string, unknown>,
   ) => ExportedSettings[K] | undefined
 } = {
+  defaultEnabled: importBoolean,
+  defaultSaveTarget: (value) =>
+    generalChecks.defaultSaveTarget(value) ? value : undefined,
+  defaultVaults: (value) =>
+    generalChecks.defaultVaults(value) ? value : undefined,
   menuTrigger: (value) => (isMenuTrigger(value) ? value : undefined),
   crossSiteFrames: importBoolean,
   autoSubmit: importBoolean,

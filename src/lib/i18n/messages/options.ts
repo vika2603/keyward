@@ -146,6 +146,8 @@ export const en = {
   "options.sites.lookup.showGeneral": "{count} settings use the default rule",
   "options.sites.lookup.hideGeneral": "Hide inherited settings",
   "options.sites.defaults.edit": "Edit default rule",
+  "options.sites.defaults.star":
+    "Use the default rule in Websites for settings that apply everywhere.",
   "options.sites.defaults.description":
     "Applies to settings left unspecified by websites and shared rules.",
   "options.sites.defaults.resetPassword": "Restore original password settings",
@@ -600,6 +602,8 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.sites.lookup.showGeneral": "{count} 项继承默认规则",
   "options.sites.lookup.hideGeneral": "收起继承项",
   "options.sites.defaults.edit": "编辑默认规则",
+  "options.sites.defaults.star":
+    "如需设置所有网站的默认值，请在「网站」中编辑默认规则。",
   "options.sites.defaults.description":
     "网站和共享规则没有指定的设置，都沿用这里的值。",
   "options.sites.defaults.resetPassword": "恢复密码生成初始设置",

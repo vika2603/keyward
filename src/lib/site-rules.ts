@@ -451,7 +451,7 @@ function isBoolean(value: unknown): value is boolean {
   return typeof value === "boolean"
 }
 
-function isVaultIds(value: unknown): value is string[] {
+export function isVaultIds(value: unknown): value is string[] {
   return (
     Array.isArray(value) &&
     value.length > 0 &&

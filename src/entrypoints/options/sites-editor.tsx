@@ -92,6 +92,7 @@ export type SitesEditorState = ReturnType<typeof useSitesEditor>
  * spaces. Enter adds what is typed, and with nothing typed submits the form around it.
  */
 export function SitesEditor({
+  onEditDefaults,
   id,
   label,
   state,
@@ -99,6 +100,7 @@ export function SitesEditor({
 }: {
   id: string
   label: string
+  onEditDefaults?: () => void
   state: SitesEditorState
   /** A short note shown in a site's chip, such as that the site is listed already. */
   noteOf?: (site: string) => string | null
@@ -148,7 +150,8 @@ export function SitesEditor({
               draft.trim() !== ""
             if (!addsTyped) return
             event.preventDefault()
-            state.commit()
+            if (onEditDefaults) onEditDefaults()
+            else state.commit()
           }}
           placeholder={
             draftIsRegex
@@ -161,13 +164,19 @@ export function SitesEditor({
           type="button"
           variant="outline"
           disabled={!draft.trim()}
-          onClick={() => state.commit()}
+          onClick={() => (onEditDefaults ? onEditDefaults() : state.commit())}
         >
-          <PlusIcon />
-          {t("options.sites.ruleDialog.addSite")}
+          {!onEditDefaults && <PlusIcon />}
+          {onEditDefaults
+            ? t("options.sites.defaults.edit")
+            : t("options.sites.ruleDialog.addSite")}
         </Button>
       </div>
-      <FieldError className="text-xs">{error}</FieldError>
+      <FieldError className="text-xs">
+        {!draftIsRegex && draft.trim() === "*" && !onEditDefaults
+          ? t("options.sites.defaults.star")
+          : error}
+      </FieldError>
     </Field>
   )
 }

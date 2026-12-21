@@ -245,6 +245,7 @@ describe("a settings file", () => {
     contextMenu: false,
     clipboardClearSeconds: 120,
     defaultMatch: MatchType.Host,
+    defaultSaveTarget: "apple",
     rules: [rule],
     sites,
     equivalentDomains: [["example.com", "example.org"]],
@@ -296,6 +297,31 @@ describe("a settings file", () => {
         }),
       ).not.toHaveProperty("generatorOptions")
     }
+  })
+
+  it("applies global enablement and vault filters only to inherited fields", async () => {
+    const settings = await updateSettings({
+      defaultEnabled: false,
+      defaultVaults: ["apple"],
+      sites: [
+        {
+          site: "github.com",
+          rules: [],
+          behavior: { enabled: true, vaults: ["bitwarden"] },
+        },
+      ],
+    })
+    expect(siteSettingsFor(await getSettings(), "example.com")).toMatchObject({
+      enabled: false,
+      vaults: ["apple"],
+    })
+    expect(siteSettingsFor(settings, "github.com")).toMatchObject({
+      enabled: true,
+      vaults: ["bitwarden"],
+    })
+    expect(read(settingsFile(settings, defaultGeneratorOptions))).toMatchObject(
+      { defaultEnabled: false, defaultVaults: ["apple"] },
+    )
   })
 
   it("leaves out values the settings could not hold", () => {

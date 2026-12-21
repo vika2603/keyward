@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Default rule** now covers filling, saving, vault selection and domain matching alongside password generation. Set defaults once and override individual settings for a website or shared rule.
+
 - New and edited logins follow the same built-in website limits as the generator. Editing a login uses its current website fields.
 - Remove a site’s password override from the generator to return to inherited settings. For equally specific patterns, expand the setting in site lookup to choose which pattern takes priority.
 - Enabling symbols requires a nonempty symbol set. Older settings with an empty set use the default symbols.

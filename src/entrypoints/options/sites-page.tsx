@@ -17,6 +17,7 @@ import {
   withRuleSites,
   withSiteEntries,
 } from "@/lib/site-rules"
+import { DefaultRuleDialog, defaultBehavior } from "./default-rule-dialog"
 import {
   EquivalentDomainsCard,
   type EquivalentDomainsEditing,
@@ -30,6 +31,7 @@ import { SiteFiles } from "./site-files"
 import { SiteLookup } from "./site-lookup"
 import { RuleRows, SiteRows } from "./site-rows"
 import type { VaultNames } from "./site-rule-names"
+import { useDefaultPassword } from "./use-site-password"
 
 /** Puts a deleted group of equivalent domains back where it was, unless a group took its domains since. */
 async function restoreDomainGroup(
@@ -94,6 +96,10 @@ async function restoreRule(
 
 export function SitesPage() {
   const [settings, update] = useSettings()
+  const password = useDefaultPassword()
+  const [defaultEditing, setDefaultEditing] = useState<ReturnType<
+    typeof defaultBehavior
+  > | null>(null)
   const [tab, setTab] = useState("websites")
   const [saving, setSaving] = useState(false)
   const [accounts, setAccounts] = useState<AccountSummary[]>([])
@@ -110,6 +116,9 @@ export function SitesPage() {
 
   if (!settings) return null
 
+  const editDefaults = password
+    ? () => setDefaultEditing(defaultBehavior(settings, password))
+    : undefined
   const saveVaults = configuredVaults(settings, accounts)
   const vaultNames: VaultNames = new Map(
     saveVaults.map((vault) => [vault.id, vault.label]),
@@ -219,7 +228,8 @@ export function SitesPage() {
         </TabsList>
         <TabsContent value="websites" keepMounted>
           <SiteLookup
-            onMatching={() => setTab("matching")}
+            password={password}
+            onEditDefaults={editDefaults}
             settings={settings}
             vaultNames={vaultNames}
             onOpenSite={(entry) => setSiteEditing({ entry })}
@@ -319,7 +329,21 @@ export function SitesPage() {
           <MatchTest settings={settings} />
         </TabsContent>
       </Tabs>
+      <DefaultRuleDialog
+        editing={defaultEditing}
+        settings={settings}
+        vaults={saveVaults}
+        vaultNames={vaultNames}
+        onClose={() => setDefaultEditing(null)}
+      />
       <SiteDialog
+        onEditDefaults={
+          editDefaults &&
+          (() => {
+            setSiteEditing(null)
+            editDefaults()
+          })
+        }
         editing={siteEditing}
         settings={settings}
         vaults={saveVaults}

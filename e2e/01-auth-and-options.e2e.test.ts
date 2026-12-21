@@ -63,6 +63,9 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
         .getByRole("button", { name: /Default rule.*characters/ })
         .click()
       const defaults = settings.getByRole("dialog", { name: "Default rule" })
+      await defaults
+        .getByRole("button", { name: /^Generated passwords:/ })
+        .click()
       await defaults.getByRole("spinbutton", { name: "Length" }).fill(length)
       await defaults.getByRole("button", { name: "Save", exact: true }).click()
       await defaults.waitFor({ state: "hidden" })

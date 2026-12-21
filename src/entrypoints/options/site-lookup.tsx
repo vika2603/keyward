@@ -28,15 +28,15 @@ import {
   tiedPatterns,
 } from "@/lib/site-rules"
 import { cn } from "@/lib/utils"
-import { DefaultRuleDialog } from "./default-rule-dialog"
 import {
   effectiveValueName,
   generatorSummary,
   itemName,
   sourceName,
   type VaultNames,
+  valueChip,
 } from "./site-rule-names"
-import { useDefaultPassword, useSitePassword } from "./use-site-password"
+import { useSitePassword } from "./use-site-password"
 
 const ROW =
   "grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 border-t px-4 py-2 text-sm first:border-t-0"
@@ -199,7 +199,8 @@ export function SiteLookup({
   action,
   children,
   onOpenRule,
-  onMatching,
+  password,
+  onEditDefaults,
   onAddSite,
 }: {
   settings: Settings
@@ -208,7 +209,8 @@ export function SiteLookup({
   action?: ReactNode
   children?: (entries: SiteEntry[]) => ReactNode
   onOpenRule: (rule: SiteRule) => void
-  onMatching: () => void
+  password: GeneratorOptions | null
+  onEditDefaults?: () => void
   onAddSite: (host: string) => void
 }) {
   const [input, setInput] = useState(
@@ -235,12 +237,6 @@ export function SiteLookup({
   const invalid =
     typed !== "" && host === null && !matches.length && /[%\s:/]/.test(typed)
   const invalidId = `${id}-invalid`
-  const password = useDefaultPassword()
-  const [editing, setEditing] = useState<GeneratorOptions | null>(null)
-  const editDefaults = () => {
-    if (password) setEditing(password)
-  }
-
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-start gap-3">
@@ -296,7 +292,7 @@ export function SiteLookup({
           type="button"
           className="flex min-h-12 items-center gap-2 rounded-xl border bg-card px-4 py-3 text-left text-sm hover:bg-muted/50"
           disabled={!password}
-          onClick={editDefaults}
+          onClick={onEditDefaults}
         >
           <GlobeIcon className="size-4 shrink-0 text-muted-foreground" />
           <span className="shrink-0 font-medium">
@@ -304,9 +300,19 @@ export function SiteLookup({
           </span>
           <span className="ml-auto truncate text-muted-foreground">
             {password &&
-              t("options.sites.chip.generator", {
-                summary: generatorSummary(password),
-              })}
+              [
+                settings.defaultEnabled
+                  ? valueChip(settings, "menuTrigger", vaultNames)
+                  : t("options.sites.chip.disabled"),
+                valueChip(
+                  { match: settings.defaultMatch },
+                  "match",
+                  vaultNames,
+                ),
+                t("options.sites.chip.generator", {
+                  summary: generatorSummary(password),
+                }),
+              ].join(" · ")}
           </span>
           <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
         </button>
@@ -323,16 +329,9 @@ export function SiteLookup({
           }
           onAddSite={onAddSite}
           defaults={password}
-          onEditDefaults={password ? editDefaults : undefined}
+          onEditDefaults={onEditDefaults}
         />
       )}
-      <DefaultRuleDialog
-        editing={editing}
-        settings={settings}
-        onMatching={onMatching}
-        vaultNames={vaultNames}
-        onClose={() => setEditing(null)}
-      />
     </div>
   )
 }

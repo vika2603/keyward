@@ -94,6 +94,7 @@ function editedSiteOf(
  * itself. A site added that is listed already takes the dialog's rules and items as well.
  */
 export function SiteDialog({
+  onEditDefaults,
   editing,
   settings,
   vaults,
@@ -102,6 +103,7 @@ export function SiteDialog({
   saving,
   onSave,
 }: {
+  onEditDefaults?: () => void
   editing: SiteEditing | null
   settings: Settings
   vaults: VaultInfo[]
@@ -163,7 +165,14 @@ export function SiteDialog({
     return [editedSite]
   }
 
-  const invalid = needsSymbols(behavior.generator)
+  const fallback =
+    !saved && !newSites.draftIsRegex && newSites.draft.trim() === "*"
+  const canRedirect =
+    fallback &&
+    !newSites.sites.length &&
+    !ruleIds.length &&
+    !Object.keys(behavior).length
+  const invalid = fallback || needsSymbols(behavior.generator)
   const submit = () => {
     if (saving || invalid) return
     const sites = finalSites()
@@ -237,6 +246,7 @@ export function SiteDialog({
                 id={`${ids}-sites`}
                 label={t("options.sites.siteDialog.sites")}
                 state={newSites}
+                onEditDefaults={canRedirect ? onEditDefaults : undefined}
                 noteOf={(site) =>
                   isListed(site)
                     ? t("options.sites.siteDialog.listedNote")
