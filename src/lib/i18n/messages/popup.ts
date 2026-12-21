@@ -209,6 +209,8 @@ export const en = {
   "popup.generator.saveDefault": "Set as global default",
   "popup.generator.restore": "Discard changes",
   "popup.generator.useDefault": "Try global defaults",
+  "popup.generator.tryOriginal":
+    "Preview original settings ({length} characters)",
   "popup.generator.savedSite": "Password rules saved for {host}",
   "popup.generator.savedDefault": "Global password defaults saved",
   "popup.generator.builtIn": "Built-in rules",
@@ -618,6 +620,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "popup.generator.saveDefault": "设为全局默认",
   "popup.generator.restore": "放弃更改",
   "popup.generator.useDefault": "试用全局默认",
+  "popup.generator.tryOriginal": "预览初始设置（{length} 位）",
   "popup.generator.savedSite": "已保存 {host} 的密码规则",
   "popup.generator.savedDefault": "已保存全局默认密码设置",
   "popup.generator.builtIn": "内置规则",

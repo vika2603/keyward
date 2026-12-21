@@ -50,11 +50,8 @@ export function GeneratorView({
         title={t("popup.generator.title")}
         onBack={onBack}
       >
-        {kind === "password" && generator.profile.host && (
-          <PasswordRuleMenu
-            host={generator.profile.host}
-            profile={generator.profile}
-          />
+        {kind === "password" && (
+          <PasswordRuleMenu profile={generator.profile} />
         )}
         <Button
           variant="ghost"

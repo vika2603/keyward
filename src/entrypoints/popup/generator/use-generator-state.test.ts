@@ -31,6 +31,23 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe("generator state", () => {
+  it("does not turn a standalone preview into the default on GitHub", async () => {
+    const standalone = renderHook(() => useGeneratorState())
+    await waitFor(() =>
+      expect(standalone.result.current?.value).toHaveLength(20),
+    )
+    act(() => standalone.result.current?.updatePasswordOptions({ length: 128 }))
+    expect(standalone.result.current?.value).toHaveLength(128)
+    standalone.unmount()
+
+    background.host = "github.com"
+    const github = renderHook(() => useGeneratorState())
+    await waitFor(() => expect(github.result.current?.value).toBeTruthy())
+    expect(github.result.current?.passwordOptions.length).toBe(20)
+    expect(github.result.current?.value).toHaveLength(20)
+    expect(await getGeneratorOptions()).toEqual(defaultGeneratorOptions)
+  })
+
   it("opens with the inherited rule and saves only this host without changing its other settings", async () => {
     background.host = "id.github.com"
     const generator = { ...defaultGeneratorOptions, length: 10, symbols: false }

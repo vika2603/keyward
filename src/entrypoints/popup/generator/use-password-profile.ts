@@ -10,6 +10,7 @@ import { callBackground } from "@/background/api"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { useAction } from "@/hooks/use-action"
 import {
+  defaultGeneratorOptions,
   type GeneratorOptions,
   generatorOptionsItem,
   keptPasswordOptions,
@@ -27,7 +28,7 @@ import { isPoppedOut } from "../pop-out"
 
 /** Only the options, never a generated secret. Keep a preview across history and window changes. */
 export interface GeneratorPreview {
-  host: string
+  host: string | null
   base: GeneratorOptions
   draft: GeneratorOptions
 }
@@ -54,7 +55,7 @@ async function activeProfile() {
   return popupProfile(host && siteEntryKind(host) === "host" ? host : null)
 }
 
-/** Web pages get an explicit save choice. A standalone generator still remembers edits immediately. */
+/** Edits are previews even when the active tab has no usable host. */
 export function usePasswordProfile() {
   const [state, setState] = useState<ProfileState | null>(null)
   const { busy, run } = useAction()
@@ -62,10 +63,9 @@ export function usePasswordProfile() {
   useLayoutEffect(() => {
     if (!preview || !state) return
     const { saved, draft } = state
-    preview.current =
-      saved.host && draft
-        ? { host: saved.host, base: saved.options, draft }
-        : null
+    preview.current = draft
+      ? { host: saved.host, base: saved.options, draft }
+      : null
   }, [preview, state])
 
   useEffect(() => {
@@ -110,12 +110,7 @@ export function usePasswordProfile() {
   const change = (patch: Partial<GeneratorOptions>) => {
     const changed = { ...options, ...patch }
     const next = { ...changed, length: passwordLength(changed) }
-    if (!host) {
-      setState({ saved: { ...saved, defaults: next, options: next } })
-      void generatorOptionsItem.setValue(next).catch(notifyError)
-      return
-    }
-    const kept = keptPasswordOptions(next)
+    const kept = host ? keptPasswordOptions(next) : next
     setState({
       saved,
       draft: samePasswordOptions(kept, saved.options) ? undefined : kept,
@@ -124,9 +119,9 @@ export function usePasswordProfile() {
 
   const save = (target: "site" | "default") =>
     run(async () => {
-      if (!host) return
-      const generator = keptPasswordOptions(options)
       if (target === "site") {
+        if (!host) return
+        const generator = keptPasswordOptions(options)
         // Merge into the exact host. Never edit a shared rule or its other sites.
         await updateSettings(({ sites }) => ({
           sites: withSiteEntries(sites, null, [
@@ -134,19 +129,16 @@ export function usePasswordProfile() {
           ]),
         }))
       } else {
-        await generatorOptionsItem.setValue(generator)
+        await generatorOptionsItem.setValue(options)
       }
       const next = await popupProfile(host)
       setState((current) =>
         current?.saved.host === host ? { saved: next } : current,
       )
       notify(
-        t(
-          target === "site"
-            ? "popup.generator.savedSite"
-            : "popup.generator.savedDefault",
-          { host },
-        ),
+        target === "site" && host
+          ? t("popup.generator.savedSite", { host })
+          : t("popup.generator.savedDefault"),
         "success",
       )
     })
@@ -163,6 +155,11 @@ export function usePasswordProfile() {
     builtIn: !!saved.limits,
     canUseDefaults: !samePasswordOptions(options, defaults),
     useDefaults: () => change(defaults),
+    canTryOriginal:
+      !source &&
+      !samePasswordOptions(defaults, defaultGeneratorOptions) &&
+      !samePasswordOptions(options, defaultGeneratorOptions),
+    tryOriginal: () => change(defaultGeneratorOptions),
     reset: () => setState({ saved }),
   }
 }

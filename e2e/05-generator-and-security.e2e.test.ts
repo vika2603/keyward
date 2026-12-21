@@ -128,6 +128,63 @@ describe("E2E 05 — Generator, Strength Meter, History, Forwarded Aliases & Sec
     await popup.close()
   })
 
+  it("only persists standalone password changes on explicit save and can recover the original defaults", async () => {
+    bitwarden.reset({ ciphers: [] })
+    await extension.seedBitwarden({ server: bitwarden })
+    const popup = await extension.openExtensionPage("popup.html")
+    popup.setDefaultTimeout(5000)
+    await popup.setViewportSize({ width: 380, height: 600 })
+    const button = (name: string) =>
+      popup.getByRole("button", { name, exact: true })
+    const item = (name: string) =>
+      popup.getByRole("menuitem", { name, exact: true })
+    const length = popup.getByRole("spinbutton", { name: "Length" })
+    const checkLength = async (expected: number) => {
+      await expect.poll(() => length.inputValue()).toBe(String(expected))
+      await expect
+        .poll(
+          async () =>
+            (await popup.getByTestId("generated-value").textContent())?.length,
+        )
+        .toBe(expected)
+    }
+    const reopen = async () => {
+      await button("Back").click()
+      await button("Generator").click()
+    }
+    await button("Generator").click()
+    await checkLength(20)
+    await length.fill("128")
+    await checkLength(128)
+    await button("Generator history").click()
+    await button("Back").click()
+    await checkLength(128)
+    await reopen()
+    await checkLength(20)
+
+    await length.fill("128")
+    await button("Save rules").click()
+    expect(await item("Save for this site").count()).toBe(0)
+    await item("Set as global default").click()
+    await button("Global defaults").waitFor()
+    await reopen()
+    await checkLength(128)
+    await button("Global defaults").click()
+    await item("Preview original settings (20 characters)").click()
+    await checkLength(20)
+    await button("Save rules").click()
+    await item("Discard changes").click()
+    await checkLength(128)
+    await button("Global defaults").click()
+    await item("Preview original settings (20 characters)").click()
+    await button("Save rules").click()
+    await item("Set as global default").click()
+    await button("Save rules").waitFor({ state: "hidden" })
+    await reopen()
+    await checkLength(20)
+    await popup.close()
+  })
+
   it("keeps a forwarding API key encrypted in the Bitwarden account and asks to unlock it", async () => {
     const API_KEY = "sl-e2e-api-key"
     const keysReceived: string[] = []

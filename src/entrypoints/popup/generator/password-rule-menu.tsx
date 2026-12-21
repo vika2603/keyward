@@ -15,6 +15,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { defaultGeneratorOptions } from "@/lib/generator"
 import { t } from "@/lib/i18n"
 import { openOptions } from "../header"
 import type { usePasswordProfile } from "./use-password-profile"
@@ -28,15 +29,11 @@ function sourceName(host: string, { source, builtIn }: Profile) {
   return source.site === host ? t("popup.generator.direct") : source.site
 }
 
-export function PasswordRuleMenu({
-  host,
-  profile,
-}: {
-  host: string
-  profile: Profile
-}) {
-  const { source, dirty } = profile
-  const label = t("popup.generator.siteMenu", { host })
+export function PasswordRuleMenu({ profile }: { profile: Profile }) {
+  const { host, source, dirty } = profile
+  if (!host && !dirty && !profile.canTryOriginal) return null
+  const scope = host ?? t("popup.generator.global")
+  const label = host ? t("popup.generator.siteMenu", { host }) : scope
   const direct = source?.site === host && !source.rule
   return (
     <DropdownMenu>
@@ -57,18 +54,22 @@ export function PasswordRuleMenu({
         title={label}
       >
         <span className="truncate">
-          {dirty ? t("popup.generator.saveRules") : host}
+          {dirty ? t("popup.generator.saveRules") : scope}
         </span>
         <ChevronDownIcon className="size-3.5" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto min-w-56 max-w-72">
         <DropdownMenuGroup>
-          <DropdownMenuLabel className="[overflow-wrap:anywhere]">
-            <div className="text-sm text-foreground">{host}</div>
-            {sourceName(host, profile)}
-          </DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          {(!direct || dirty) && (
+          {host && (
+            <>
+              <DropdownMenuLabel className="[overflow-wrap:anywhere]">
+                <div className="text-sm text-foreground">{host}</div>
+                {sourceName(host, profile)}
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+            </>
+          )}
+          {host && (!direct || dirty) && (
             <DropdownMenuItem onClick={() => void profile.save("site")}>
               <GlobeIcon />
               {t("popup.generator.saveSite")}
@@ -86,20 +87,30 @@ export function PasswordRuleMenu({
               {t("popup.generator.useDefault")}
             </DropdownMenuItem>
           )}
+          {!dirty && profile.canTryOriginal && (
+            <DropdownMenuItem onClick={profile.tryOriginal}>
+              <RotateCcwIcon />
+              {t("popup.generator.tryOriginal", {
+                length: defaultGeneratorOptions.length,
+              })}
+            </DropdownMenuItem>
+          )}
           {dirty && (
             <DropdownMenuItem onClick={profile.reset}>
               <RotateCcwIcon />
               {t("popup.generator.restore")}
             </DropdownMenuItem>
           )}
-          <DropdownMenuItem
-            onClick={() =>
-              openOptions(`sites?host=${encodeURIComponent(host)}`)
-            }
-          >
-            <SettingsIcon />
-            {t("popup.generator.manage")}
-          </DropdownMenuItem>
+          {host && (
+            <DropdownMenuItem
+              onClick={() =>
+                openOptions(`sites?host=${encodeURIComponent(host)}`)
+              }
+            >
+              <SettingsIcon />
+              {t("popup.generator.manage")}
+            </DropdownMenuItem>
+          )}
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
