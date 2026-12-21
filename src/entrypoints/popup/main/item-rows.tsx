@@ -45,7 +45,7 @@ function RowShell({
   return (
     <div
       className={cn(
-        "group/row flex items-center gap-1.5 rounded-lg px-2 transition-colors hover:bg-accent has-[:focus-visible]:bg-accent has-[[data-row]:focus-visible]:bg-accent-pressed has-[[data-row]:focus-visible]:ring-1 has-[[data-row]:focus-visible]:ring-inset has-[[data-row]:focus-visible]:ring-brand-ink/25",
+        "group/row relative flex items-center gap-1.5 rounded-lg px-2 transition-colors hover:bg-accent has-[:focus-visible]:bg-accent has-[[data-row]:focus-visible]:bg-accent-pressed has-[[data-row]:focus-visible]:ring-1 has-[[data-row]:focus-visible]:ring-inset has-[[data-row]:focus-visible]:ring-brand-ink/25",
         compact ? "min-h-9 py-1" : "min-h-13 py-2",
       )}
     >
@@ -85,7 +85,7 @@ function OpenItemButton({
   )
 }
 
-/** Reserve the hit area to keep the label steady. Touch users always get direct actions. */
+/** Let long labels use the full row until its actions appear. Touch users always get direct actions. */
 function RowActions({
   children,
   quickCopy = false,
@@ -98,7 +98,7 @@ function RowActions({
       className={cn(
         "flex shrink-0 items-center gap-0.5 text-muted-foreground",
         quickCopy &&
-          "[@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-has-[:focus-visible]/row:pointer-events-auto group-has-[:focus-visible]/row:opacity-100 in-[[data-dragging]]:opacity-0!",
+          "[@media(hover:hover)]:absolute right-2 group-hover/row:static group-has-[:focus-visible]/row:static [@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-has-[:focus-visible]/row:pointer-events-auto group-has-[:focus-visible]/row:opacity-100 in-[[data-dragging]]:opacity-0!",
       )}
     >
       {children}
@@ -461,13 +461,11 @@ export function LoginRow({
         itemKey={listedItemKey(vault.id, login.id)}
         onOpen={onOpen}
       >
-        {nameFirst && (
-          <SiteIcon
-            host={login.host}
-            text={login.title}
-            className={rowIconClass(compact)}
-          />
-        )}
+        <SiteIcon
+          host={login.host}
+          text={login.title || login.host || login.username}
+          className={rowIconClass(compact)}
+        />
         <LoginLabel
           primary={nameFirst ? login.title : login.username}
           detail={confirming ? t("popup.main.confirmTouchId") : secondLine}

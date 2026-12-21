@@ -151,6 +151,59 @@ describe("popup main view", () => {
     expect(screen.getByRole("tab", { selected: true })).toBe(bitwarden)
   })
 
+  it("shows Passwords immediately while the Bitwarden library is pending", async () => {
+    const apple = {
+      ...vault("apple", "Passwords", "ready", "First"),
+      kind: "apple" as const,
+    }
+    answerWith([apple, vault("bw", "Work", "ready", "Second")])
+    const answer = background.answer
+    background.answer = (type, payload) =>
+      type === "popup.allItems" ? new Promise(() => {}) : answer(type, payload)
+    render(<Popup place={newListPlace()} />)
+    const passwords = await screen.findByRole("tab", { name: "Passwords" })
+    fireEvent.click(passwords)
+    expect(await screen.findByText("example.com · First")).toBeTruthy()
+    expect(screen.queryByText("This site · example.com")).toBeNull()
+    expect(screen.queryByTitle("Show or hide")).toBeNull()
+    expect(passwords.title).toBe("Passwords (1)")
+    fireEvent.keyDown(passwords, { key: "ArrowDown" })
+    expect(focusedRowKey()).toBe("apple:login-0")
+  })
+
+  it("remembers a separate scroll position for each provider and the site", async () => {
+    const apple = {
+      ...vault("apple", "Passwords", "ready", "First"),
+      kind: "apple" as const,
+    }
+    answerWith([apple, vault("bw", "Work", "ready", "Second")])
+    const place = newListPlace()
+    render(<Popup place={place} />)
+    const tabs = await screen.findByRole("tablist")
+    const scroller = tabs.parentElement?.parentElement?.nextElementSibling
+    if (!(scroller instanceof HTMLElement)) throw new Error("Missing list")
+    scroller.scrollTop = 123
+    fireEvent.click(screen.getByRole("tab", { name: "Passwords" }))
+    expect(scroller.scrollTop).toBe(0)
+    scroller.scrollTop = 45
+    fireEvent.click(screen.getByRole("tab", { name: "Bitwarden" }))
+    expect(scroller.scrollTop).toBe(0)
+    scroller.scrollTop = 500
+    fireEvent.click(screen.getByRole("tab", { name: "This site" }))
+    expect(scroller.scrollTop).toBe(123)
+    fireEvent.click(screen.getByRole("tab", { name: "Passwords" }))
+    expect(scroller.scrollTop).toBe(45)
+    fireEvent.click(screen.getByRole("tab", { name: "Bitwarden" }))
+    expect(scroller.scrollTop).toBe(500)
+    const search = screen.getByRole("searchbox")
+    fireEvent.change(search, { target: { value: "example.com" } })
+    fireEvent.click(screen.getByRole("tab", { name: "Passwords" }))
+    fireEvent.keyDown(search, { key: "Escape" })
+    expect(scroller.scrollTop).toBe(45)
+    fireEvent.click(screen.getByRole("tab", { name: "Bitwarden" }))
+    expect(scroller.scrollTop).toBe(500)
+  })
+
   it("opens the whole Bitwarden library from its tab even when this site has matches", async () => {
     const apple = {
       ...vault("apple", "Passwords", "ready", "First"),

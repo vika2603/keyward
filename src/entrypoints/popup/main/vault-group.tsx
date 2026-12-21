@@ -30,8 +30,7 @@ import { LockVaultButton } from "./lock-vault"
 /** One vault's logins for the site or the search, under the vault's name and buttons. */
 export function VaultGroup({
   vault,
-  heading,
-  title,
+  grouped,
   nameFirst = false,
   density,
   scrollElement,
@@ -44,13 +43,8 @@ export function VaultGroup({
   onOpenNote,
 }: {
   vault: VaultView
-  /**
-   * "vault" names the vault over its rows and folds them. "tab" is for a tab that names the vault
-   * already, as the Passwords tab does: it says what the rows are instead, and keeps the buttons.
-   */
-  heading: "vault" | "tab"
-  /** For the "tab" heading, what the rows are, such as the site's logins; none for search results. */
-  title?: string
+  /** A single source has no heading or fold state. */
+  grouped: boolean
   /** Shows each login's name above its username, as for search results across sites. */
   nameFirst?: boolean
   density: Settings["density"]
@@ -105,6 +99,9 @@ export function VaultGroup({
       onOpenNote={(_, note) => onOpenNote(note)}
     />
   )
+
+  if (!grouped) return rowList
+
   const actions = (
     <>
       {vault.kind === "apple" && (
@@ -124,25 +121,6 @@ export function VaultGroup({
       {lockShown && <LockVaultButton vault={vault} onLocked={onLocked} />}
     </>
   )
-
-  // Laid out as the list header of a tab that lists whole vaults. With nothing to fold, the rows show
-  // whatever was folded before.
-  if (heading === "tab") {
-    return (
-      <section>
-        <div className="flex min-h-9 items-center gap-0.5 px-3 pt-2 pb-1.5">
-          {title && (
-            <h2 className="min-w-0 truncate text-xs font-semibold">{title}</h2>
-          )}
-          <span className="ml-auto shrink-0 pr-1.5 text-xs text-muted-foreground tabular-nums">
-            {rows.length}
-          </span>
-          <span className="flex shrink-0 items-center gap-0.5">{actions}</span>
-        </div>
-        {rowList}
-      </section>
-    )
-  }
 
   const groupHeading = (
     <h2 className="flex min-h-8 items-center gap-0.5 pr-3">

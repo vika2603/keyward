@@ -72,6 +72,27 @@ afterEach(() => {
 })
 
 describe("popup list rows", () => {
+  it("shows a site avatar in the site-ordered row layout", () => {
+    render(
+      <LoginRow
+        vault={{ ...PERSONAL, kind: "apple", id: "apple" }}
+        login={{
+          id: "login",
+          username: "alice",
+          title: "Example",
+          host: "example.com",
+        }}
+        density="standard"
+        onOpen={() => {}}
+      />,
+    )
+
+    const row = screen.getByRole("button", {
+      name: "alice example.com · Example",
+    })
+    expect(within(row).getByText("E").getAttribute("aria-hidden")).toBe("true")
+  })
+
   it("tells a screen reader that a row's copy went through", async () => {
     render(
       <>

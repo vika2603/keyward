@@ -380,7 +380,7 @@ export function App() {
     place.scrollTop = 0
     place.openedItem = null
     delete place.openedBranch
-    delete place.beforeSearch
+    if (place.tabScroll) delete place.tabScroll.bitwarden
     setQuery("")
     setView({ name: "main" })
   }

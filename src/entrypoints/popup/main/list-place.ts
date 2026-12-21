@@ -17,10 +17,12 @@ export interface ListPlace {
   foldedFolders?: ReadonlySet<string>
   groupFilters: AccountFilters
   scrollTop: number
-  /** In-memory return point when a temporary search is cleared in the same list. */
-  beforeSearch?: Pick<
-    ListPlace,
-    "tab" | "itemFilter" | "groupFilters" | "scrollTop"
+  /** Unsearched positions in other tabs, for this popup only. */
+  tabScroll?: Partial<
+    Record<
+      ProviderTab,
+      Pick<ListPlace, "itemFilter" | "groupFilters" | "scrollTop">
+    >
   >
   /** Disambiguates multiple appearances of an item in shared collections. */
   openedBranch?: string

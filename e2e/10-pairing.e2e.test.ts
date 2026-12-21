@@ -320,7 +320,25 @@ it("offers Passwords actions on this site and search results, preserving the cho
     await menu.waitFor()
     await popup.mouse.click(6, 350)
     await checkDismissed()
-    await popup.getByRole("tab", { name: "Passwords" }).click()
+    const passwords = popup.getByRole("tab", { name: "Passwords" })
+    await passwords.click()
+    await appleRow.waitFor()
+    expect(await popup.getByText(/This site ·/).count()).toBe(0)
+    await passwords.press("ArrowDown")
+    expect(
+      await popup.locator("[data-row]:focus").getAttribute("data-row"),
+    ).toBe("apple:a.example.test")
+    await popup.getByRole("button", { name: "More actions" }).click()
+    await menu
+      .getByRole("menuitem", { name: "Site rules for example.test" })
+      .waitFor()
+    await menu.getByRole("menuitem", { name: "Lock Passwords" }).waitFor()
+    await menu.getByRole("menuitem", { name: "Open Passwords App" }).click()
+    await expect
+      .poll(() =>
+        popup.evaluate(() => sessionStorage.getItem("apple.openPasswordsApp")),
+      )
+      .toBe("")
     await popup
       .getByText("a.example.test", { exact: true })
       .click({ button: "right" })

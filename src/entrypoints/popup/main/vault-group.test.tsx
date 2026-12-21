@@ -19,7 +19,7 @@ function renderGroup(vault: VaultView) {
   render(
     <VaultGroup
       vault={vault}
-      heading="vault"
+      grouped
       density="standard"
       scrollElement={createRef()}
       open

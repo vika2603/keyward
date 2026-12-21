@@ -1,9 +1,98 @@
-import { CheckIcon, LockIcon, RefreshCwIcon } from "lucide-react"
+import {
+  CheckIcon,
+  EllipsisIcon,
+  ExternalLinkIcon,
+  GlobeIcon,
+  LockIcon,
+  RefreshCwIcon,
+} from "lucide-react"
+import { useContext } from "react"
 import keywardMark from "@/assets/mark.svg"
+import type { VaultView } from "@/background/api"
+import { notifyError } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
-import { PopOutButton, SettingsButton } from "../header"
+import { openOptions, PopOutButton, SettingsButton } from "../header"
+import { OpenPasswordsContext } from "./list-menu"
+import { LockVaultButton } from "./lock-vault"
+
+type ListActions = {
+  host?: string
+  vaults: readonly VaultView[]
+  onLocked: () => void
+}
+
+/** Keep site and vault actions reachable even with one result or an empty list. */
+function MoreActions({ host, vaults, onLocked }: ListActions) {
+  const openPasswords = useContext(OpenPasswordsContext)
+  const ready = vaults.filter((vault) => vault.status === "ready")
+  const apple = ready.some((vault) => vault.kind === "apple")
+  if (!host && !apple && ready.length < 2) return null
+  const label = t("popup.detail.more")
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={label}
+        title={label}
+        render={
+          <Button
+            variant="ghost"
+            size="icon"
+            className="text-muted-foreground hover:text-foreground"
+          />
+        }
+      >
+        <EllipsisIcon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        className="w-auto min-w-44 max-w-[min(20rem,var(--available-width))]"
+      >
+        {host && (
+          <DropdownMenuItem
+            onClick={() =>
+              openOptions(`sites?host=${encodeURIComponent(host)}`)
+            }
+          >
+            <GlobeIcon />
+            <span className="min-w-0 [overflow-wrap:anywhere]">
+              {t("options.sites.forHost", { host })}
+            </span>
+          </DropdownMenuItem>
+        )}
+        {apple && (
+          <DropdownMenuItem
+            onClick={() => void openPasswords().catch(notifyError)}
+          >
+            <ExternalLinkIcon />
+            {t("popup.main.openPasswordsApp")}
+          </DropdownMenuItem>
+        )}
+        {ready.length > 1 && (
+          <>
+            {(host || apple) && <DropdownMenuSeparator />}
+            {ready.map((vault) => (
+              <LockVaultButton
+                menu
+                key={vault.id}
+                vault={vault}
+                onLocked={onLocked}
+              />
+            ))}
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
 
 /** Vault controls stay in the header while the item list scrolls. */
 export function MainHeader({
@@ -14,7 +103,8 @@ export function MainHeader({
   lockEnabled,
   onSync,
   onLockAll,
-}: {
+  ...actions
+}: ListActions & {
   syncShown: boolean
   syncing: boolean
   synced: boolean
@@ -71,6 +161,7 @@ export function MainHeader({
       <div className="ml-2 flex items-center gap-1">
         <SettingsButton />
         <PopOutButton />
+        <MoreActions {...actions} />
       </div>
     </div>
   )

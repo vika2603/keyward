@@ -11,7 +11,6 @@ import type { VaultView } from "@/background/api"
 import { vaultLabel } from "@/components/keyward/brand-icon"
 import { LoginListSkeleton } from "@/components/keyward/loading"
 import { usePasswordsAvailability } from "@/components/keyward/passwords-setup"
-import { SiteIcon } from "@/components/keyward/site-icon"
 import { t } from "@/lib/i18n"
 import type { Settings } from "@/lib/settings"
 import { ConnectCard, LockedVaultCard } from "../connect-card"
@@ -195,7 +194,7 @@ export function ListArea({
 
   if (!lists.vaults.length) return <NoVault onNavigate={onNavigate} />
 
-  const { search, page } = lists
+  const { search } = lists
   // With one vault unlocked, the header's Lock all locks it.
   const lockEach =
     lists.vaults.filter((vault) => vault.status === "ready").length > 1
@@ -212,7 +211,7 @@ export function ListArea({
       }
     />
   ))
-  const vaultGroup = (vault: VaultView, heading: "vault" | "tab") => (
+  const vaultGroup = (vault: VaultView) => (
     <VaultGroup
       key={vault.id}
       vault={{
@@ -221,13 +220,8 @@ export function ListArea({
           filterable.find((entry) => entry.id === vault.id)?.groups ??
           vault.groups,
       }}
-      heading={heading}
-      title={
-        heading === "tab" && !search && page
-          ? t("popup.main.currentSite", { host: page.host })
-          : undefined
-      }
-      nameFirst={Boolean(search)}
+      grouped={lists.listed.length > 1}
+      nameFirst={Boolean(search) && vault.kind !== "apple"}
       density={density}
       scrollElement={scrollElement}
       open={!(search ? searchFolds : foldedSiteVaults).has(vault.id)}
@@ -272,7 +266,7 @@ export function ListArea({
             onChanged={lists.load}
             site={
               lists.listed.length ? (
-                lists.listed.map((vault) => vaultGroup(vault, "vault"))
+                lists.listed.map(vaultGroup)
               ) : (
                 <p className="px-3 py-1.5 text-xs text-muted-foreground">
                   {t("popup.main.noLoginsHere")}
@@ -336,9 +330,8 @@ function SiteResults({
 }: {
   lists: MainListsState
   lockedCards: ReactNode[]
-  vaultGroup: (vault: VaultView, heading: "vault" | "tab") => ReactNode
+  vaultGroup: (vault: VaultView) => ReactNode
 }) {
-  const { search, page } = lists
   if (!lists.listed.length) {
     return (
       <EmptyState
@@ -357,25 +350,7 @@ function SiteResults({
 
   return (
     <div>
-      {!search && page && lists.activeTab !== "apple" && (
-        <h2 className="flex items-center gap-2 px-4 py-2 text-base font-semibold tracking-tight">
-          <SiteIcon host={page.host} className="size-6 rounded-md" />
-          <button
-            type="button"
-            title={t("options.sites.forHost", { host: page.host })}
-            aria-label={t("options.sites.forHost", { host: page.host })}
-            onClick={() =>
-              openOptions(`sites?host=${encodeURIComponent(page.host)}`)
-            }
-            className="truncate rounded-sm hover:text-accent-foreground"
-          >
-            {page.host}
-          </button>
-        </h2>
-      )}
-      {lists.listed.map((vault) =>
-        vaultGroup(vault, lists.activeTab === "apple" ? "tab" : "vault"),
-      )}
+      {lists.listed.map(vaultGroup)}
       {lists.appleSearchHint && (
         <p className="px-3 pt-2 pb-1 text-xs text-muted-foreground">
           {t("popup.main.appleSearchHint")}

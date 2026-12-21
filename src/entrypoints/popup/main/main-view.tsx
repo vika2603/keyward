@@ -38,7 +38,7 @@ function targetRow(
   item: string | null,
   branch?: string,
 ) {
-  if (item === null) return rows[0]
+  if (item === null) return
   const matches = rows.filter((button) => button.dataset.row === item)
   return matches.find((button) => branchOf(button) === branch) ?? matches[0]
 }
@@ -119,6 +119,17 @@ export function MainView({
       []),
   ]
 
+  // The virtual list also mounts rows above the viewport. Do not open one out of sight.
+  function firstVisibleRow() {
+    const viewport = listRef.current?.getBoundingClientRect()
+    const rows = rowButtons()
+    if (!viewport?.height) return rows[0]
+    return rows.find((button) => {
+      const rect = button.getBoundingClientRect()
+      return rect.bottom > viewport.top && rect.top < viewport.bottom
+    })
+  }
+
   const foldSiteVault = (vaultId: string, open: boolean) => {
     const next = new Set(foldedSiteVaults)
     if (open) next.delete(vaultId)
@@ -159,23 +170,32 @@ export function MainView({
     if (!loading && !anyVaultReady && query) onQuery("")
   }, [loading, anyVaultReady, query, onQuery])
 
-  // Restore only after the full list replaces the (often much shorter) search results.
-  const scrollRestored = useRef(false)
+  // Restore only once the destination has mounted its rows and has a scrollable height.
+  const restoreScroll = useRef(true)
   useLayoutEffect(() => {
-    if (!listReady) return
-    const before = !query.trim() && place.beforeSearch
-    if (before) {
-      delete place.beforeSearch
-      if (
-        before.tab === tab &&
-        before.itemFilter === itemFilter &&
-        before.groupFilters === groupFilters
-      )
-        place.scrollTop = before.scrollTop
-    } else if (scrollRestored.current) return
-    scrollRestored.current = true
-    if (listRef.current) listRef.current.scrollTop = place.scrollTop
-  }, [listReady, place, query, tab, itemFilter, groupFilters])
+    if (!listReady || !restoreScroll.current || !listRef.current) return
+    restoreScroll.current = false
+    listRef.current.scrollTop = place.scrollTop
+  })
+
+  function rememberPosition() {
+    place.tabScroll ??= {}
+    place.tabScroll[tab] = {
+      itemFilter,
+      groupFilters,
+      scrollTop: listRef.current?.scrollTop ?? place.scrollTop,
+    }
+  }
+
+  function restorePosition(next: ProviderTab) {
+    const saved = place.tabScroll?.[next]
+    // Only the library's position depends on the selected account, folder and item kind.
+    const sameScope =
+      (lists.tabsShown && next !== "bitwarden") ||
+      (saved?.itemFilter === itemFilter && saved.groupFilters === groupFilters)
+    place.scrollTop = saved && sameScope ? saved.scrollTop : 0
+    restoreScroll.current = true
+  }
 
   // A fast Enter or Down can arrive before the search reply or the virtual rows.
   const pendingRow = useRef<"focus" | "click" | null>(null)
@@ -184,7 +204,7 @@ export function MainView({
   }
   const firstRow = (action: "focus" | "click") => {
     if (listReady) {
-      activateRow(rowButtons()[0], action)
+      activateRow(firstVisibleRow(), action)
     } else if (!lists.failed) pendingRow.current = action
   }
 
@@ -203,11 +223,9 @@ export function MainView({
         return
       }
       if (!action && !place.openedItem) return
-      const row = targetRow(
-        rowButtons(),
-        action ? null : place.openedItem,
-        place.openedBranch,
-      )
+      const row = action
+        ? firstVisibleRow()
+        : targetRow(rowButtons(), place.openedItem, place.openedBranch)
       frames += 1
       if (!row && frames < RETURN_FOCUS_FRAMES) {
         request = requestAnimationFrame(reachRow)
@@ -226,19 +244,28 @@ export function MainView({
     place.openedBranch = branchOf(document.activeElement)
     onNavigate(next)
   }
+
+  function switchTab(next: ProviderTab) {
+    if (tab === next) return
+    cancelPendingRow()
+    place.openedItem = null
+    if (!query.trim()) {
+      rememberPosition()
+      restorePosition(next)
+    } else {
+      place.scrollTop = 0
+      restoreScroll.current = true
+    }
+    changeTab(next)
+  }
+
   const changeQuery = (next: string) => {
     // A search typed meanwhile keeps the focus in the search box.
     cancelPendingRow()
     place.openedItem = null
-    if (!query.trim() && next.trim()) {
-      place.beforeSearch = {
-        tab,
-        itemFilter,
-        groupFilters,
-        scrollTop: listRef.current?.scrollTop ?? place.scrollTop,
-      }
-    }
-    if (query.trim() !== next.trim()) {
+    if (!query.trim() && next.trim()) rememberPosition()
+    if (query.trim() && !next.trim()) restorePosition(tab)
+    else if (query.trim() !== next.trim()) {
       place.scrollTop = 0
       if (listRef.current) listRef.current.scrollTop = 0
     }
@@ -278,6 +305,9 @@ export function MainView({
       }}
     >
       <MainHeader
+        host={lists.page?.host}
+        vaults={lists.vaults}
+        onLocked={lists.load}
         syncShown={hasReadyBitwarden}
         syncing={syncing}
         synced={Boolean(syncConfirmed) && !syncing}
@@ -305,14 +335,38 @@ export function MainView({
         <div className="px-4 pb-1.5">
           <Tabs
             value={tab}
-            onValueChange={(value) => changeTab(value as ProviderTab)}
+            onValueChange={(value) => switchTab(value as ProviderTab)}
+            onKeyDown={(event) => {
+              if (
+                event.key === "ArrowDown" &&
+                listReady &&
+                !event.defaultPrevented
+              ) {
+                const row = firstVisibleRow()
+                if (row) {
+                  event.preventDefault()
+                  row.focus()
+                }
+              }
+            }}
           >
             <TabsList className="w-full">
               <TabsTrigger value="all">
                 {t(lists.search ? "popup.main.all" : "popup.main.thisSite")}
               </TabsTrigger>
               {PROVIDER_KINDS.map((kind) => (
-                <TabsTrigger key={kind} value={kind}>
+                <TabsTrigger
+                  key={kind}
+                  value={kind}
+                  title={
+                    kind === "apple" &&
+                    lists.activeTab === kind &&
+                    listReady &&
+                    lists.shownReady
+                      ? `${providerName(kind)} (${lists.siteItemCount})`
+                      : undefined
+                  }
+                >
                   <BrandIcon kind={kind} />
                   {providerName(kind)}
                 </TabsTrigger>
@@ -348,7 +402,11 @@ export function MainView({
           scrollElement={listRef}
           foldedSiteVaults={foldedSiteVaults}
           onFoldSiteVault={foldSiteVault}
-          onChooseItemFilter={chooseItemFilter}
+          onChooseItemFilter={(filter) => {
+            if (listRef.current) listRef.current.scrollTop = 0
+            place.scrollTop = 0
+            chooseItemFilter(filter)
+          }}
           onGroupFiltersChange={changeGroupFilters}
           onNavigate={openFromList}
         />
