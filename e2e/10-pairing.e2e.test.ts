@@ -537,6 +537,10 @@ it("distinguishes locked vaults with the same email and keeps the menu focused o
           logins: [],
         })),
       ]
+      // Hold the initial reply so the first paint cannot race the layout assertion.
+      const initialState = new Promise<void>((resolve) => {
+        window.addEventListener("showVaults", () => resolve(), { once: true })
+      })
       runtime.sendMessage = async (message) => {
         if (message.type === "popup.lock") {
           const item = vaults.find((v) => v.id === message.payload?.vaultId)
@@ -550,7 +554,8 @@ it("distinguishes locked vaults with the same email and keeps the menu focused o
           }
           return { ok: true, value: null }
         }
-        if (message.type === "popup.state")
+        if (message.type === "popup.state") {
+          await initialState
           return {
             ok: true,
             value: {
@@ -558,6 +563,7 @@ it("distinguishes locked vaults with the same email and keeps the menu focused o
               vaults,
             },
           }
+        }
         return send(message)
       }
     })
@@ -579,7 +585,18 @@ it("distinguishes locked vaults with the same email and keeps the menu focused o
       }
       const trigger = popup.getByRole("button", { name: "Keyward 菜单" })
       const lockAll = popup.getByRole("button", { name: "全部锁定" })
+      const generator = popup.locator("footer > button").first()
+      await generator.waitFor({ state: "attached" })
+      expect(await generator.isVisible()).toBe(false)
+      await popup.evaluate(() => window.dispatchEvent(new Event("showVaults")))
       await lockAll.waitFor()
+      const generatorCenter = () =>
+        generator.evaluate((button) => {
+          const bounds = button.getBoundingClientRect()
+          return bounds.left + bounds.width / 2
+        })
+      await generator.waitFor()
+      expect(await generatorCenter()).toBeLessThan(100)
       await trigger.click()
       await popup.getByRole("menuitem", { name: "当前网站规则" }).hover()
       await shot("ready-menu")
@@ -602,6 +619,7 @@ it("distinguishes locked vaults with the same email and keeps the menu focused o
       await shot("locked-bitwarden")
       await lockAll.click()
       await popup.getByRole("heading", { name: "解锁密码库" }).waitFor()
+      expect(await generatorCenter()).toBeCloseTo(190, 0)
       for (const server of ["bitwarden.com", "vault.studio.example"]) {
         await popup
           .getByRole("button", {

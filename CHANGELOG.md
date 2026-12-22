@@ -4,6 +4,7 @@
 
 ### Popup and filling
 
+- Generator stays centered when it is the only footer action and opens on the left when other actions are available, without sliding across the popup.
 - On pages with both registration and sign-in, the form’s submit button takes priority over conflicting page headings. Icon-only actions with accessible labels count too.
 - New password fields keep saved logins behind **View saved logins**. Choose an account to see its details without filling the form. **Fill same password** reuses a previously filled suggestion without showing it again.
 - The Bitwarden account picker only switches accounts. Accounts sharing an email show the server first. Lock a selected account from the Keyward menu when multiple vaults are unlocked.

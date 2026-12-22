@@ -14,6 +14,7 @@ import {
 import { t } from "@/lib/i18n"
 import { PROVIDER_KINDS } from "@/lib/providers/types"
 import type { Settings } from "@/lib/settings"
+import { cn } from "@/lib/utils"
 import { hasOpenPopupLayer } from "../open-layer"
 import { isPoppedOut } from "../pop-out"
 import { clearViewCache, saveNavigationState } from "../view-cache"
@@ -436,7 +437,11 @@ export function MainView({
       <footer className="relative flex shrink-0 flex-wrap items-center gap-1 border-t bg-background px-3 py-3 max-[370px]:gap-0 max-[370px]:px-2 max-[370px]:[&>button]:px-2">
         <Button
           variant="ghost"
-          className="px-2 text-[13px] text-foreground/85 hover:text-foreground last-of-type:grow"
+          className={cn(
+            "px-2 text-[13px] text-foreground/85 transition-colors hover:text-foreground last-of-type:grow",
+            // Reserve the footer height until we know whether Generator stands alone.
+            loading && !lists.failed && "invisible",
+          )}
           onClick={() => onNavigate({ name: "generator" })}
         >
           <WandSparklesIcon className="max-[370px]:hidden" />
