@@ -8,6 +8,10 @@
 - Keep only the selected login when restoring its details in the popup. Searching a single vault skips unrelated vaults.
 - Close the hidden clipboard page after each copy or clear, including when the write fails.
 
+### Mac pairing
+
+- Show the full focus outline around each digit of the six-digit pairing code in light and dark themes.
+
 ## [1.11.0](https://github.com/vika2603/keyward/releases/tag/v1.11.0) · 2026-12-22
 
 ### Login suggestions and registration
