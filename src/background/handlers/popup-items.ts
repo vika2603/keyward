@@ -21,6 +21,7 @@ import {
 } from "../limits"
 import { canEditLogin } from "../login-menu-items"
 import type { PasskeyPrompt } from "../passkey-prompt"
+import { beginChange } from "../password-change"
 import { takeRequestedView } from "../popup-window"
 import type { Providers } from "../providers"
 import { recentFills } from "../recent-fills"
@@ -233,6 +234,70 @@ export function popupItemHandlers(
           requireText(query, "query", MAX_SEARCH_LENGTH),
           optionalText(scope, "scope"),
         ),
+    },
+    "popup.changePassword": {
+      allow: popupOnly,
+      handle: async ({ vaultId, loginId, host }) => {
+        const vault = namedVault(providers, vaultId)
+        const id = requireText(loginId, "loginId")
+        const details = await vault.provider.details(vault.vaultId, id, null)
+        const matched = details.uris.some((uri) => hostOfSavedUri(uri) === host)
+        if (!matched) throw new VaultError("The login changed", "pageChanged")
+        await beginChange(vault.vaultId, id, requireText(host, "host"))
+        return null
+      },
+    },
+    "popup.compareSite": {
+      allow: popupOnly,
+      handle: async ({ host, username, entries }) => {
+        const { page } = await activePage()
+        const changed = () => new VaultError("Account changed", "pageChanged")
+        if (
+          !page ||
+          page.hostname !== host ||
+          !username ||
+          !Array.isArray(entries) ||
+          entries.length < 2 ||
+          entries.length > 20
+        )
+          throw changed()
+        const views = await providers.loginsForPage(page)
+        const vaults = new Set<string>()
+        for (const entry of entries) {
+          const vault = views.find(
+            (view) => view.id === entry.vaultId && view.status === "ready",
+          )
+          if (
+            !vault ||
+            vaults.has(vault.id) ||
+            !vault.logins.some(
+              (login) =>
+                login.id === entry.loginId && login.username === username,
+            )
+          )
+            throw changed()
+          vaults.add(vault.id)
+        }
+        let previous: string | undefined
+        for (const { vaultId, loginId } of entries) {
+          const credential = await providers
+            .providerOf(vaultId)
+            .credential(vaultId, loginId, page)
+          if (credential.username !== username) throw changed()
+          if (!credential.password) return "missing" as const
+          if (previous !== undefined && credential.password !== previous)
+            return "different" as const
+          previous = credential.password
+        }
+        return "same" as const
+      },
+    },
+    "popup.clearClipboard": {
+      allow: popupOnly,
+      handle: async () => {
+        await copyText("", false)
+        return null
+      },
     },
     "popup.copyPassword": {
       allow: popupOnly,

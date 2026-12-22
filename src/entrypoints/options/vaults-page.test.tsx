@@ -10,10 +10,16 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { Announcer } from "@/components/keyward/announcer"
+import { usePasswordsAvailability } from "@/components/keyward/passwords-setup"
 import { t } from "@/lib/i18n"
 import type { AccountSummary } from "@/lib/providers/bitwarden/bitwarden-provider"
 import { updateSettings } from "@/lib/settings"
-import { VaultsPage } from "./vaults-page"
+import { VaultsPage as Page } from "./vaults-page"
+
+function VaultsPage() {
+  const passwords = usePasswordsAvailability()
+  return <Page passwords={passwords} />
+}
 
 /** The accounts the page's request for Bitwarden accounts answers with, and how a sync ends. */
 const background = vi.hoisted(() => ({

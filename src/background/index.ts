@@ -27,6 +27,7 @@ import { watchOmnibox } from "./omnibox"
 import { menuSessions, promptSessions } from "./overlays"
 import { activeTab, sendToFrame } from "./page"
 import { PasskeyPrompt } from "./passkey-prompt"
+import { endChange } from "./password-change"
 import type { PopupPromptLifecycle } from "./popup-prompt"
 import { watchPopupSession } from "./popup-session"
 import { openPopup } from "./popup-window"
@@ -34,6 +35,7 @@ import { Providers } from "./providers"
 import { forgetRecentVault } from "./recent-fills"
 import { forgetGenerated } from "./recent-generated"
 import { forgetUsername } from "./recent-usernames"
+import { expireRegistration, forgetRegistration } from "./registration-draft"
 import { onSubmitted } from "./save-prompt"
 import { watchPauses } from "./site-pause"
 import { pins } from "./site-pins"
@@ -61,6 +63,8 @@ async function runCommand(
         await openPopup({ name: "main" })
       return
     }
+    case "search-vaults":
+      return openPopup({ name: "main", fresh: true, focusSearch: true })
     case "open-generator":
       await openPopup({ name: "generator" })
       return
@@ -224,6 +228,7 @@ export function startBackground(): void {
 
   void watchAutoLock(bitwarden)
   browser.alarms.onAlarm.addListener((alarm) => {
+    void expireRegistration(alarm.name)?.catch(() => {})
     if (alarm.name === CLEAR_CLIPBOARD_ALARM)
       void clearClipboard(alarm.scheduledTime).catch(() => {})
   })
@@ -241,6 +246,8 @@ export function startBackground(): void {
     forgetFill(tabId)
     void forgetUsername(tabId)
     void forgetGenerated(tabId)
+    void forgetRegistration(tabId)
+    void endChange(tabId)
     void promptSessions.remove(tabId)
     void menuSessions.remove(tabId)
   })

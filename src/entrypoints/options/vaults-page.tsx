@@ -8,7 +8,6 @@ import { notifyError } from "@/components/keyward/notify"
 import {
   type PasswordsAvailability,
   RemovalDetails,
-  usePasswordsAvailability,
   usePasswordsSupported,
 } from "@/components/keyward/passwords-setup"
 import {
@@ -124,8 +123,13 @@ function PasswordsCard({
         )}
       </Option>
       {/* Folded under the switch, as it is needed about once per Mac. */}
-      {availability === "ready" && (
-        <div className="-mt-1 px-4 pb-3">
+      {supported && !appleNeedsSetup && (
+        <div
+          className={cn(
+            "-mt-1 px-4 pb-3",
+            availability === null && "invisible",
+          )}
+        >
           <RemovalDetails />
         </div>
       )}
@@ -133,7 +137,11 @@ function PasswordsCard({
   )
 }
 
-export function VaultsPage() {
+export function VaultsPage({
+  passwords,
+}: {
+  passwords: PasswordsAvailability | null
+}) {
   const [settings, update] = useSettings()
   const { accounts, load } = useVaultAccounts()
   const [renaming, setRenaming] = useState<AccountSummary | null>(null)
@@ -144,7 +152,6 @@ export function VaultsPage() {
   const [syncedId, showSynced] = useTransientValue<string>(COPIED_FEEDBACK_MS)
 
   const passwordsSupported = usePasswordsSupported()
-  const passwords = usePasswordsAvailability()
 
   if (!settings || passwordsSupported === null) return null
 

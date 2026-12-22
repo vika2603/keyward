@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { useForwardingServices } from "@/hooks/use-forwarding-services"
 import { useSavedValue } from "@/hooks/use-saved-value"
-import { aliasChoices, aliasName } from "@/lib/alias-methods"
+import { aliasChoices, aliasHistory, aliasName } from "@/lib/alias-methods"
 import {
   type AliasMethod,
   FORWARDING_SERVICES,
@@ -140,6 +140,20 @@ export function EmailPage() {
               ["word", t("options.email.word")],
             ]}
             onChange={prefer}
+          />
+        </div>
+      )}
+      {(enabled.length > 1 || choices.rememberSiteAlias) && (
+        <div className="flex items-center justify-between gap-3 text-sm">
+          {t("assist.rememberAlias")}
+          <Switch
+            aria-label={t("assist.rememberAlias")}
+            checked={!!choices.rememberSiteAlias}
+            onCheckedChange={(rememberSiteAlias) => {
+              save({ rememberSiteAlias })
+              if (!rememberSiteAlias)
+                void aliasHistory.removeValue().catch(notifyError)
+            }}
           />
         </div>
       )}

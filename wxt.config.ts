@@ -71,6 +71,10 @@ export default defineConfig({
         suggested_key: { default: "Ctrl+Shift+G", mac: "MacCtrl+Shift+G" },
         description: "__MSG_commandOpenGenerator__",
       },
+      "search-vaults": {
+        suggested_key: { default: "Ctrl+Shift+Y", mac: "MacCtrl+Shift+Y" },
+        description: "__MSG_commandSearchVaults__",
+      },
       "lock-all": {
         description: "__MSG_commandLockAll__",
       },

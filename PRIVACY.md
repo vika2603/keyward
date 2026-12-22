@@ -21,6 +21,9 @@ Keyward keeps the following in the browser's extension storage on your device:
 
 - Your settings, including any per-site rules you add.
 - Field corrections you choose, stored with the page origin, input type and the IDs and names of the input and form. The field value is excluded. Edit or reset corrections in Site rules. A full settings export includes corrections. When exporting only site rules, you can choose whether to include corrections. Turning off built-in field fixes stores just the hostname locally until you turn them back on. A pin stores a local fingerprint of the site hostname, vault ID and item ID. Unpin the login to remove it.
+- A temporary draft of generated registration values you fill, including the password, in browser session storage. Recovery is limited to the same tab, origin and page path for ten minutes. Keyward clears the draft when you discard it, save the login or close the tab. Generator history is separate. For a password change, the tab, site, vault and login identifiers guide suggestions for up to ten minutes and are cleared on save or tab close.
+- Optional local login nicknames, colors and shortcut URLs stored unencrypted with Bitwarden account and item IDs or a fingerprint of the Passwords login identifier. Clear the values in login details to remove them. Explicit password comparisons run locally and do not save the compared passwords.
+- If you choose to remember alias methods, up to 200 hostnames and their last used methods are kept locally. Turning this option off clears the list.
 - Temporary pauses, stored for the browser session with the hostname and either an expiry time or a tab ID.
 - Optional per-site login ranking keeps up to 256 fingerprints of hostname, vault and item identifiers with a weighted fill count and last fill time on this device. Entries unused for 90 days are ignored and pruned on the next fill. Turning ranking off clears this data.
 - If you enable Recently used, Keyward remembers that choice on this device. The last ten distinct accounts filled are kept in session storage with the hostname, username, vault ID and item ID. This list excludes passwords and verification codes. Locking a vault removes its entries. Clearing the list, turning the feature off or ending the browser session removes all entries.
@@ -40,7 +43,7 @@ Keyward never contacts third-party services in the background. It sends a reques
 
 ## Browser settings and the clipboard
 
-While Keyward offers to save passwords, it turns off the browser's own offer, so that a submitted form brings up one prompt rather than two; you can give the setting back to the browser in Keyward's settings. When you copy a password, code or other secret, Keyward overwrites the clipboard after the time set in its settings, 30 seconds by default.
+While Keyward offers to save passwords, it turns off the browser's own offer, so that a submitted form brings up one prompt rather than two; you can give the setting back to the browser in Keyward's settings. When you copy a password, code or other secret, Keyward overwrites the clipboard after the time set in its settings, 30 seconds by default. **Clear clipboard now** overwrites the current clipboard without reading it, even if you copied something else since then.
 
 ## Removing your data
 

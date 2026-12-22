@@ -77,7 +77,7 @@ export async function withSitePins(
       .filter((entry) => now - entry.last < 90 * DAY)
       .map((entry) => [entry.key, weight(entry, now)]),
   )
-  return Promise.all(
+  const rankedViews = await Promise.all(
     views.map(async (vault) => {
       if (!vault.logins.length) return vault
       if (!keys.size && !scores.size)
@@ -100,5 +100,9 @@ export async function withSitePins(
       )
       return { ...vault, logins: ranked.map((entry) => entry.login) }
     }),
+  )
+  const hasPin = (view: VaultView) => view.logins.some((login) => login.pinned)
+  return rankedViews.sort(
+    (left, right) => Number(hasPin(right)) - Number(hasPin(left)),
   )
 }

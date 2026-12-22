@@ -159,6 +159,7 @@ function menuLoader(
 }
 
 function suggestionOf({
+  restore,
   alias,
   aliasMethods,
   emailAction,
@@ -169,6 +170,7 @@ function suggestionOf({
   unfilledPreview,
 }: MenuState) {
   return {
+    restore,
     alias,
     aliasMethods,
     emailAction,

@@ -6,6 +6,7 @@
   "commandFillFirst": {
     "message": "Fill a login for the current site; press again for the next"
   },
+  "commandSearchVaults": { "message": "Search all vaults" },
   "commandOpenGenerator": { "message": "Open the generator" },
   "commandLockAll": { "message": "Lock all vaults" },
   "commandFocusSavePrompt": { "message": "Move focus to the save prompt" }

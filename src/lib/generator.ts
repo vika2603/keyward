@@ -168,6 +168,7 @@ export const defaultPassphraseOptions: PassphraseOptions = {
 export type UsernameType = "word" | "plusEmail" | "catchAll" | "forwarded"
 
 export interface UsernameOptions {
+  pairWords?: boolean
   type: UsernameType
   capitalize: boolean
   /** Appends four digits to a random word. */
@@ -198,6 +199,7 @@ export interface GeneratorChoices {
   registrationType?: UsernameType
   registrationService?: ForwardingService
   hiddenAliases?: AliasMethod[]
+  rememberSiteAlias?: boolean
 }
 
 export const defaultGeneratorChoices: GeneratorChoices = {
@@ -553,7 +555,10 @@ export function generateUsername(
   switch (options.type) {
     case "word": {
       const word = randomItem(words)
-      const base = options.capitalize ? capitalized(word) : word
+      const first = options.capitalize ? capitalized(word) : word
+      const base = options.pairWords
+        ? first + capitalized(randomItem(words))
+        : first
       return options.includeNumber
         ? `${base}${String(randomIndex(10_000)).padStart(4, "0")}`
         : base

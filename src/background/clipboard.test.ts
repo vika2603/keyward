@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
+import { secretCopied } from "@/lib/clipboard-message"
 import { updateSettings } from "@/lib/settings"
 import { CLEAR_CLIPBOARD_ALARM, clearClipboard, copyText } from "./clipboard"
 
@@ -17,10 +18,13 @@ describe("copyText", () => {
       ok: true,
     } as never)
     await copyText("first", true)
+    expect(await secretCopied.getValue()).toBe(true)
     expect(await fakeBrowser.alarms.get(CLEAR_CLIPBOARD_ALARM)).toBeDefined()
     await updateSettings({ clipboardClearSeconds: null })
     await copyText("second", true)
     expect(await fakeBrowser.alarms.get(CLEAR_CLIPBOARD_ALARM)).toBeUndefined()
+    await copyText("", false)
+    expect(await secretCopied.getValue()).toBe(false)
   })
 
   it("does not clear a newer copy when an old alarm fires during its write", async () => {

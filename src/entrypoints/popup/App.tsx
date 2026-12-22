@@ -184,6 +184,7 @@ function CurrentView({
       return (
         <OpenPasswordsContext value={onOpenPasswords}>
           <MainView
+            focusSearch={view.focusSearch}
             density={density}
             query={query}
             onQuery={onQuery}

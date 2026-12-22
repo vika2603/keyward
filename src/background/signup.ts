@@ -1,4 +1,4 @@
-import { aliasChoices } from "@/lib/alias-methods"
+import { aliasChoices, aliasHistory } from "@/lib/alias-methods"
 import { type AliasMethod, isForwardingService } from "@/lib/email-forwarding"
 import { configuredServices } from "@/lib/forwarding-settings"
 import {
@@ -8,6 +8,7 @@ import {
   loadWords,
 } from "@/lib/generator"
 import { VaultError } from "@/lib/providers/types"
+import { serialQueue } from "@/lib/serial-queue"
 import { isLoopbackHost } from "@/lib/site"
 import type { MenuSession } from "./overlays"
 
@@ -36,7 +37,14 @@ export async function registrationPreview(
   ])
   const options = { ...defaultUsernameOptions, ...choices.username }
   if (session.signupField === "email") {
-    const { enabled, first } = aliasChoices(choices, services)
+    const { enabled, first: global } = aliasChoices(choices, services)
+    const last =
+      choices.rememberSiteAlias && global
+        ? (await aliasHistory.getValue()).find(
+            (entry) => entry.host === page.hostname,
+          )?.method
+        : undefined
+    const first = last && enabled.includes(last) ? last : global
     const aliasMethods = first
       ? [first, ...enabled.filter((method) => method !== first)]
       : []
@@ -58,4 +66,17 @@ export async function registrationPreview(
   if (!suggestion)
     throw new VaultError("Cannot generate a username", "invalidInput")
   return { suggestion }
+}
+
+const save = serialQueue()
+export function rememberAlias(host: string, method: AliasMethod) {
+  return save(async () => {
+    if (!(await generatorChoicesItem.getValue()).rememberSiteAlias) return
+    const others = (await aliasHistory.getValue()).filter(
+      (entry) => entry.host !== host,
+    )
+    await aliasHistory.setValue([{ host, method }, ...others.slice(0, 199)])
+    if (!(await generatorChoicesItem.getValue()).rememberSiteAlias)
+      await aliasHistory.removeValue()
+  })
 }

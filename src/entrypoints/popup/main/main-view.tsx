@@ -67,12 +67,14 @@ function openedItemOf(view: View): string | null {
 
 /** The page's logins, or the search results, under the search box and the provider tabs. */
 export function MainView({
+  focusSearch,
   density,
   query,
   onQuery,
   place,
   onNavigate,
 }: {
+  focusSearch?: boolean
   density: Settings["density"]
   /** Searches the whole vault while not empty; the page's logins show otherwise. */
   query: string
@@ -113,6 +115,9 @@ export function MainView({
   }
 
   const searchRef = useRef<HTMLInputElement>(null)
+  useLayoutEffect(() => {
+    if (focusSearch) searchRef.current?.focus()
+  }, [focusSearch])
   const listRef = useRef<HTMLDivElement>(null)
   /** The rows' buttons that open a login, in list order; arrow keys move between them. */
   const rowButtons = () => [

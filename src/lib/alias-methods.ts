@@ -1,3 +1,4 @@
+import { storage } from "wxt/utils/storage"
 import {
   type AliasMethod,
   type ForwardingService,
@@ -39,3 +40,7 @@ export function aliasChoices(
   if (choices.registrationType === "word") first = undefined
   return { configured, enabled, first }
 }
+
+export const aliasHistory = storage.defineItem<
+  { host: string; method: AliasMethod }[]
+>("local:aliasHistory", { fallback: [] })

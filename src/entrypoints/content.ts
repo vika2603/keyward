@@ -303,7 +303,11 @@ export default defineContentScript({
           void configuration.load()
           return
         case "fill":
-          return configuration.current.active && fills.fill(message)
+          return (
+            configuration.current.active &&
+            message.origin === location.origin &&
+            fieldActions.reportFill(fills.fill(message))
+          )
         case "fillsPassword":
           return fills.fillsPassword()
         case "fillCode":
@@ -314,7 +318,11 @@ export default defineContentScript({
             configuration.current.active && fills.fillRegistrationField(message)
           )
         case "fillNew":
-          return configuration.current.active && fills.fillNew(message)
+          return (
+            configuration.current.active &&
+            message.origin === location.origin &&
+            fieldActions.reportFill(fills.fillNew(message))
+          )
         case "newPasswordRules":
           return fills.newPasswordRules()
         case "inspectField":

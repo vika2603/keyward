@@ -1,8 +1,10 @@
 import {
   BookmarkPlusIcon,
   ChevronDownIcon,
+  HistoryIcon,
   RefreshCwIcon,
   UsersIcon,
+  XIcon,
 } from "lucide-react"
 import { type RefObject, useEffect, useId, useRef, useState } from "react"
 import { AnnounceOnce } from "@/components/keyward/announcer"
@@ -20,6 +22,7 @@ import {
   useOverlayNotice,
 } from "@/components/keyward/overlay-notice"
 import { useReplaceableRequest } from "@/components/keyward/replaceable-request"
+import { Button } from "@/components/ui/button"
 import { useDelayedNotice } from "@/hooks/use-delayed-notice"
 import type { AliasMethod } from "@/lib/email-forwarding"
 import { t } from "@/lib/i18n"
@@ -130,6 +133,17 @@ export function App() {
           : {},
       ),
     )
+  const registration = (action: "restore" | "discard") => {
+    const started = state?.restore?.started
+    if (started === undefined) return
+    run(action, async () => {
+      await callOverlay("menu.registration", { action, started })
+      if (action === "discard")
+        setState((current) =>
+          current ? { ...current, restore: undefined } : current,
+        )
+    })
+  }
   const emailSettings = () =>
     run("emailSettings", () => callOverlay("menu.emailSettings", {}))
   const regenerateSuggestion = (alias?: AliasMethod) =>
@@ -215,6 +229,40 @@ export function App() {
           listing && (
             <>
               <EmbeddedFrameNotice host={state.embeddedInHost} />
+              {state.restore && (
+                <div
+                  role="menu"
+                  className="mx-1.5 flex items-center gap-1 border-b py-1"
+                >
+                  <div className="min-w-0 flex-1">
+                    <MenuRow
+                      compact
+                      disabled={busy !== null}
+                      busy={busy === "restore"}
+                      onClick={() => registration("restore")}
+                    >
+                      <HistoryIcon className="size-4 shrink-0" />
+                      <span className="truncate">
+                        {state.restore.label
+                          ? t("assist.restore", { value: state.restore.label })
+                          : t("assist.restorePassword")}
+                      </span>
+                    </MenuRow>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    role="menuitem"
+                    tabIndex={-1}
+                    disabled={busy !== null}
+                    aria-label={t("assist.discard")}
+                    title={t("assist.discard")}
+                    onClick={() => registration("discard")}
+                  >
+                    <XIcon />
+                  </Button>
+                </div>
+              )}
               {state.signupField === "email" &&
                 (suggestion || state.emailAction) && (
                   <AliasMenu

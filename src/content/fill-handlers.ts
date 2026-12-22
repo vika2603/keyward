@@ -153,6 +153,7 @@ export class FillHandlers {
   }
 
   fillCode(message: Message<"fillCode">): void {
+    if (message.token && !this.menu.matches(message.token)) return
     if (isSandboxedFrame() || location.origin !== message.origin) return
     const index = new FieldIndex()
     const isCode = (field: HTMLInputElement) => {
@@ -210,6 +211,7 @@ export class FillHandlers {
    * Returns whether any field got it.
    */
   fillNew(message: Message<"fillNew">): boolean {
+    if (message.token && !this.menu.matches(message.token)) return false
     if (isSandboxedFrame() || location.origin !== message.origin) return false
     const candidates = this.targetsForNewPassword()
     this.menu.close()

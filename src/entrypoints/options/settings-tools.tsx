@@ -111,6 +111,7 @@ function commandNames(): [string, string][] {
   return [
     ["_execute_action", t("options.keys.command.openPopup")],
     ["fill-first", t("options.keys.command.fillFirst")],
+    ["search-vaults", t("assist.search")],
     ["open-generator", t("options.keys.command.openGenerator")],
     ["lock-all", t("options.keys.command.lockAll")],
     ["focus-save-prompt", t("options.keys.command.focusSavePrompt")],

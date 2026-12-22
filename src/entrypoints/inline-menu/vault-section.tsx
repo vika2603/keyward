@@ -25,6 +25,16 @@ function LoginChoice({
   compact: boolean
 }) {
   const { host, username, recent } = login
+  if (login.nickname || login.changing)
+    return (
+      <LoginLabel
+        primary={login.nickname || username}
+        detail={
+          login.changing ? t("assist.current", { name: username }) : username
+        }
+        compact={compact}
+      />
+    )
   const title = login.title.trim()
   const alias = host && title.toLowerCase() !== host.toLowerCase() ? title : ""
   const site = host || title
@@ -181,6 +191,12 @@ export function VaultSection({
             text={login.host || login.title}
             className={compact ? "size-5 text-xs" : "size-[26px] text-[13px]"}
           />
+          {login.color && (
+            <span
+              className="size-2 shrink-0 rounded-full"
+              style={{ backgroundColor: login.color }}
+            />
+          )}
           <LoginChoice login={login} compact={compact} />
           {viewOnly && (
             <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />

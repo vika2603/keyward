@@ -187,6 +187,39 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     if (!popup.isClosed()) await popup.close()
   })
 
+  it("keeps local shortcuts and a label separate from login matching", async () => {
+    await seedBaseVault()
+    const popup = await extension.openExtensionPage("popup.html")
+    popup.setDefaultTimeout(5000)
+    try {
+      await popup.setViewportSize({ width: 380, height: 600 })
+      await popup.getByText("Café Portal").click()
+      await popup.getByRole("button", { name: "Label & shortcuts" }).click()
+      await popup.getByLabel("Local nickname").fill("Work admin")
+      await popup.getByRole("button", { name: "Label color 2" }).click()
+      const link = popup.getByLabel("Shortcut 1")
+      await link.fill("javascript:void(0)")
+      const save = popup.getByRole("button", { name: "Save", exact: true })
+      expect(await save.isDisabled()).toBe(true)
+      await link.fill("https://cafe.example.com/admin")
+      await save.click()
+      await popup
+        .getByRole("button", { name: "https://cafe.example.com/admin" })
+        .waitFor()
+      expect(await popup.evaluate(documentLayoutFaults)).toEqual([])
+      await popup.getByRole("button", { name: "Back", exact: true }).click()
+      await popup.getByText("Work admin").waitFor()
+      await popup.getByText("Work admin").click()
+      await popup.getByRole("button", { name: "Work admin" }).click()
+      await popup.getByLabel("Local nickname").fill("")
+      await popup.getByRole("button", { name: "Label color 2" }).click()
+      await link.fill("")
+      await save.click()
+      await popup.getByRole("button", { name: "Label & shortcuts" }).waitFor()
+    } finally {
+      await popup.close()
+    }
+  })
   it("keeps the website on switching add tabs and rejects blank names", async () => {
     await seedBaseVault()
     const popup = await extension.openExtensionPage("popup.html")

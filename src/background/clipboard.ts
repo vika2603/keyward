@@ -1,4 +1,4 @@
-import { clipboardWrite } from "@/lib/clipboard-message"
+import { clipboardWrite, secretCopied } from "@/lib/clipboard-message"
 import { VaultError } from "@/lib/providers/types"
 import { serialQueue } from "@/lib/serial-queue"
 import { getSettings } from "@/lib/settings"
@@ -40,6 +40,7 @@ export function copyText(text: string, secret: boolean): Promise<void> {
     const seconds = secret ? (await getSettings()).clipboardClearSeconds : null
     await write(text)
     lastCopyAt = Date.now()
+    await secretCopied.setValue(secret)
     if (seconds === null) {
       await browser.alarms.clear(CLEAR_CLIPBOARD_ALARM)
       return
@@ -53,6 +54,9 @@ export function copyText(text: string, secret: boolean): Promise<void> {
 /** A timer that fired during a later copy belongs to the previous clipboard contents. */
 export function clearClipboard(scheduledTime: number): Promise<void> {
   return clipboardTurn(async () => {
-    if (scheduledTime > lastCopyAt) await write("")
+    if (scheduledTime > lastCopyAt) {
+      await write("")
+      await secretCopied.removeValue()
+    }
   })
 }

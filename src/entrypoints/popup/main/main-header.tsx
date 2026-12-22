@@ -2,6 +2,7 @@ import { ContextMenu } from "@base-ui/react/context-menu"
 import {
   AppWindowIcon,
   CheckIcon,
+  ClipboardXIcon,
   EllipsisIcon,
   ExternalLinkIcon,
   GlobeIcon,
@@ -12,8 +13,8 @@ import {
 } from "lucide-react"
 import { useContext } from "react"
 import keywardMark from "@/assets/mark.svg"
-import type { VaultView } from "@/background/api"
-import { notifyError } from "@/components/keyward/notify"
+import { callBackground, type VaultView } from "@/background/api"
+import { notify, notifyError } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -22,6 +23,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import { useSavedValue } from "@/hooks/use-saved-value"
+import { secretCopied } from "@/lib/clipboard-message"
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { openOptions } from "../header"
@@ -43,6 +46,7 @@ function MainMenu({
   ready,
   onRecent,
 }: MenuActions & { ready: readonly VaultView[] }) {
+  const copied = useSavedValue(secretCopied)
   const popOut = usePopOut()
   const openPasswords = useContext(OpenPasswordsContext)
   const apple = ready.some((vault) => vault.kind === "apple")
@@ -88,6 +92,19 @@ function MainMenu({
             )}
             <DropdownMenuSeparator className="mx-2" />
           </>
+        )}
+        {copied && (
+          <DropdownMenuItem
+            onClick={() =>
+              void callBackground("popup.clearClipboard", null).then(
+                () => notify(t("assist.cleared"), "success"),
+                notifyError,
+              )
+            }
+          >
+            <ClipboardXIcon />
+            {t("assist.clear")}
+          </DropdownMenuItem>
         )}
         {popOut && (
           <DropdownMenuItem onClick={popOut}>

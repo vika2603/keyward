@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react"
 import keywardIcon from "@/assets/icon.svg"
 import { Announcer } from "@/components/keyward/announcer"
 import { useAppearance } from "@/components/keyward/appearance"
+import { usePasswordsAvailability } from "@/components/keyward/passwords-setup"
 import { Toaster } from "@/components/ui/toast"
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
@@ -74,6 +75,13 @@ function Settings({ hash }: { hash: string }) {
   const activeHash = hash === "keys" ? "general" : hash
   const page =
     PAGES.find((candidate) => candidate.hash === activeHash) ?? PAGES[0]
+  // Keep the last setup result across settings tabs while checking again on return.
+  const passwords = usePasswordsAvailability(page.hash === "vaults")
+  let content: React.ReactNode
+  if (page.hash === "vaults") content = <page.Page passwords={passwords} />
+  else if (page.hash === "sites")
+    content = <page.Page lookupMemory={lookupMemory} />
+  else content = <page.Page key={hash} />
   const { version } = browser.runtime.getManifest()
   return (
     <div className="flex min-h-screen flex-col bg-canvas md:flex-row">
@@ -127,11 +135,7 @@ function Settings({ hash }: { hash: string }) {
       </nav>
       <main className="min-w-0 flex-1 px-[clamp(16px,4vw,48px)] pt-8 pb-16">
         <div className="mx-auto flex max-w-[720px] flex-col gap-6">
-          {page.hash === "sites" ? (
-            <page.Page lookupMemory={lookupMemory} />
-          ) : (
-            <page.Page key={hash} />
-          )}
+          {content}
         </div>
       </main>
     </div>

@@ -61,6 +61,77 @@ beforeEach(() => {
   fakeBrowser.reset()
 })
 
+describe("compare current site", () => {
+  it.each([
+    ["first", "same"],
+    ["other", "different"],
+    ["", "missing"],
+  ])(
+    "compares only the selected matching entries (%s)",
+    async (password, expected) => {
+      const host = "login.example.com"
+      pageModule.activeTab.mockResolvedValueOnce({
+        id: TAB,
+        url: `https://${host}`,
+      })
+      const login = { id: "a", username: "alice", title: host }
+      const { providers, calls } = fakeProviders([
+        {
+          info: accountVault,
+          logins: [login],
+          credential: { username: "alice", password: "first" },
+        },
+        {
+          info: appleVault,
+          logins: [login],
+          credential: { username: "alice", password },
+        },
+      ])
+      const entries = [accountVault, appleVault].map((vault) => ({
+        vaultId: vault.id,
+        loginId: "a",
+      }))
+      expect(
+        await request(
+          "popup.compareSite",
+          { host, username: "alice", entries },
+          popup,
+          providers,
+        ),
+      ).toBe(expected)
+      expect(calls.credential).toHaveBeenCalledTimes(2)
+    },
+  )
+  it("rejects a stale item before any credential lookup", async () => {
+    pageModule.activeTab.mockResolvedValueOnce({
+      id: TAB,
+      url: "https://example.com",
+    })
+    const { providers, calls } = fakeProviders([
+      {
+        info: accountVault,
+        logins: [{ username: "alice", title: "A", id: "a" }],
+      },
+      { info: appleVault },
+    ])
+    await expect(
+      request(
+        "popup.compareSite",
+        {
+          host: "example.com",
+          username: "alice",
+          entries: [accountVault, appleVault].map((vault) => ({
+            vaultId: vault.id,
+            loginId: "a",
+          })),
+        },
+        popup,
+        providers,
+      ),
+    ).rejects.toMatchObject({ code: "pageChanged" })
+    expect(calls.credential).not.toHaveBeenCalled()
+  })
+})
 describe("rapid registration field changes", () => {
   const content = {
     kind: "contentScript",

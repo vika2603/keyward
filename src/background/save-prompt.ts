@@ -14,6 +14,7 @@ import { appendedToFill, isFilledPassword } from "./filled-logins"
 import { MAX_PASSWORD_LENGTH, MAX_TEXT_LENGTH } from "./limits"
 import { type PromptSession, promptSessions } from "./overlays"
 import { frameUrl, sendToFrame } from "./page"
+import { endChange } from "./password-change"
 import type { Providers } from "./providers"
 import { forgetGenerated, pageKeyOf, recallGenerated } from "./recent-generated"
 import {
@@ -21,6 +22,7 @@ import {
   recallSignIn,
   rememberUsername,
 } from "./recent-usernames"
+import { forgetRegistration } from "./registration-draft"
 import {
   evaluateReadySubmission,
   type StoredLogin,
@@ -590,6 +592,8 @@ export async function confirmPrompt(
       await saveFromPrompt(providers, session, login, targetId, choices)
     }
     await forgetGenerated(session.tabId)
+    await forgetRegistration(session.tabId)
+    await endChange(session.tabId)
     await closePrompt(session.tabId)
   })
 }

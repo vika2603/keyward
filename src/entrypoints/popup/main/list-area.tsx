@@ -27,6 +27,7 @@ import {
   GroupFilterContext,
   scopedFilters,
 } from "./group-filter"
+import { SiteAccounts } from "./site-accounts"
 import type { MainListsState } from "./use-main-lists"
 import { useResultAnnouncement } from "./use-result-announcement"
 import { VaultGroup } from "./vault-group"
@@ -302,7 +303,11 @@ export function ListArea({
             onChanged={lists.load}
             site={
               lists.listed.length ? (
-                lists.listed.map(vaultGroup)
+                <SiteAccounts
+                  views={lists.listed}
+                  host={search ? undefined : lists.page?.host}
+                  render={vaultGroup}
+                />
               ) : (
                 <p className="px-3 py-1.5 text-xs text-muted-foreground">
                   {t("popup.main.noLoginsHere")}
@@ -391,7 +396,11 @@ function SiteResults({
 
   return (
     <div>
-      {lists.listed.map(vaultGroup)}
+      <SiteAccounts
+        views={lists.listed}
+        host={lists.search ? undefined : lists.page?.host}
+        render={vaultGroup}
+      />
       {lists.appleSearchHint && (
         <p className="px-3 pt-2 pb-1 text-xs text-muted-foreground">
           {t("popup.main.appleSearchHint")}

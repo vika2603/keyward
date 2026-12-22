@@ -467,9 +467,19 @@ export function LoginRow({
           text={login.title || login.host || login.username}
           className={rowIconClass(compact)}
         />
+        {login.color && (
+          <span
+            className="size-2 shrink-0 rounded-full"
+            style={{ backgroundColor: login.color }}
+          />
+        )}
         <LoginLabel
-          primary={nameFirst ? login.title : login.username}
-          detail={confirming ? t("popup.main.confirmTouchId") : secondLine}
+          primary={login.nickname || (nameFirst ? login.title : login.username)}
+          detail={
+            confirming
+              ? t("popup.main.confirmTouchId")
+              : (login.nickname && login.username) || secondLine
+          }
           compact={compact}
         />
         {login.pinned && (

@@ -1,5 +1,8 @@
 // @vitest-environment happy-dom
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { defaultGeneratorOptions, generatePassword } from "@/lib/generator"
+import { fieldRulesFrom, passwordLimitsFor } from "@/lib/password-rules"
 import {
   codeBoxes,
   fillTargets,
@@ -8,6 +11,7 @@ import {
   registrationRules,
 } from "./field-finder"
 import { fillCodeField, fillCustomFields } from "./fill-dom"
+import { passwordHints } from "./password-hints"
 import { credentialsAround } from "./submitted-login"
 import { stubLayout } from "./test-support"
 
@@ -929,3 +933,22 @@ describe("registration suggestions", () => {
     expect(scan().registration).toEqual([])
   })
 })
+
+it.each(["Password cannot contain #$%", "密码不能包含：#$%"])(
+  "avoids an explicit list of prohibited symbols in %s",
+  (title) => {
+    const input = document.createElement("input")
+    input.title = title
+    const restrictions = fieldRulesFrom({ hints: passwordHints(input) })
+    expect(restrictions?.hints?.excluded).toBe("#$%")
+    const limits = passwordLimitsFor("example.test", restrictions)
+    for (let i = 0; i < 20; i++) {
+      const generated = generatePassword(
+        { ...defaultGeneratorOptions, symbolSet: "#$%!", minimumSymbols: 2 },
+        limits,
+      )
+      expect(generated).not.toMatch(/[#$%]/)
+      expect(generated).toContain("!")
+    }
+  },
+)

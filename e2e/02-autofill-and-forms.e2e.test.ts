@@ -1238,6 +1238,65 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await page.close()
   })
 
+  it("restores one field after reload, hides the used password, then discards all three fields", async () => {
+    await seedAutofillVault()
+    await setSignupAlias()
+    const page = await extension.context.newPage()
+    page.setDefaultTimeout(5000)
+    try {
+      const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
+      const pick = async (name: RegExp) =>
+        clickOverlay(menu, menu.getByRole("menuitem", { name }))
+      const email = page.locator("#signup-user")
+      const password = page.locator("#new-pass")
+      const user = page.locator("#handle")
+      const insert = async () =>
+        password.evaluate((field) =>
+          field.insertAdjacentHTML(
+            "beforebegin",
+            '<input id="handle" name="username" autocomplete="username">',
+          ),
+        )
+      await page.goto(`${site.origin}/signup`, { waitUntil: "networkidle" })
+      await insert()
+      await email.click()
+      await pick(/Email alias/)
+      const address = await email.inputValue()
+      expect(address).toContain("@example.test")
+      await user.click()
+      await pick(/Random username/)
+      const username = await user.inputValue()
+      expect(username).toBeTruthy()
+      await password.click()
+      await pick(/Use a strong password/)
+      const original = await password.inputValue()
+      expect(original).toBeTruthy()
+      await page.reload({ waitUntil: "networkidle" })
+      await insert()
+      await email.click()
+      await pick(/^Reuse /)
+      expect(await email.inputValue()).toBe(address)
+      expect(await password.inputValue()).toBe("")
+      await user.click()
+      await pick(/^Reuse /)
+      expect(await user.inputValue()).toBe(username)
+      await password.click()
+      await menu.getByText("Recover previous password").waitFor()
+      expect(await menu.locator("body").textContent()).not.toContain(original)
+      await pick(/Recover previous password/)
+      expect(await password.inputValue()).toBe(original)
+      expect(await page.locator("#confirm-pass").inputValue()).toBe(original)
+      await page.reload({ waitUntil: "networkidle" })
+      await email.click()
+      await pick(/Discard registration draft/)
+      await menu.getByText(/^Reuse /).waitFor({ state: "hidden" })
+      await password.click()
+      await menu.getByText("Use a strong password").waitFor()
+      expect(await menu.getByText("Recover previous password").count()).toBe(0)
+    } finally {
+      await page.close()
+    }
+  })
   it("keeps the password menu focused on passwords after a password-only fill", async () => {
     await seedAutofillVault()
     await setSignupAlias()

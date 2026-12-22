@@ -9,6 +9,7 @@ import {
   fillLogin,
   fillNewPassword,
   fillOneField,
+  freshCode,
   hasCodes,
 } from "./autofill"
 import { isFilledPassword } from "./filled-logins"
@@ -47,9 +48,37 @@ beforeEach(() => {
   setFrame(TAB, 0, "https://accounts.example.com/login")
 })
 
+describe("freshCode", () => {
+  it("waits for rollover, reading once more only when expiry is known", async () => {
+    vi.useFakeTimers()
+    try {
+      const now = Date.now()
+      const read = vi
+        .fn()
+        .mockResolvedValueOnce({ code: "old", expiresAt: now + 1200 })
+        .mockResolvedValueOnce({ code: "new", expiresAt: now + 31200 })
+      const pending = freshCode(read)
+      await vi.advanceTimersByTimeAsync(1100)
+      expect(read).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(200)
+      expect((await pending).code).toBe("new")
+      expect(read).toHaveBeenCalledTimes(2)
+      const native = vi.fn(async () => ({ code: "native" }))
+      await freshCode(native)
+      expect(native).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it("does not send a stale replacement", async () => {
+    await expect(
+      freshCode(async () => ({ code: "expired", expiresAt: Date.now() - 1 })),
+    ).rejects.toMatchObject({ code: "invalidInput" })
+  })
+})
 describe("fillOneField", () => {
   it("requests only the code and leaves the account history alone", async () => {
-    const code = { code: "123456", period: 30, expiresAt: 60000 }
+    const code = { code: "123456", period: 30, expiresAt: Date.now() + 60_000 }
     const { providers, calls } = fakeProviders([{ info: accountVault, code }])
     await recentFills("enable")
     pageModule.sendToDocument
@@ -693,7 +722,7 @@ describe("fillFirst", () => {
 })
 
 describe("fillCode", () => {
-  const code = { code: "123456", period: 30, expiresAt: 60_000 }
+  const code = { code: "123456", period: 30, expiresAt: Date.now() + 60_000 }
   const codeLogin = { id: "item-1", username: "someone", title: "Example" }
 
   it("sends the current code to the frame with the origin it was checked for", async () => {

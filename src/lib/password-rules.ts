@@ -8,6 +8,7 @@ import { isRecord } from "./guards"
 import appleRules from "./site-data/apple-password-rules.json"
 
 export interface PasswordHints {
+  excluded?: string
   min?: number
   max?: number
   alphanumeric: boolean
@@ -59,6 +60,10 @@ export function fieldRulesFrom(value: unknown): FieldRules | null {
     ...(isRecord(hints)
       ? {
           hints: {
+            ...(typeof hints.excluded === "string" &&
+            /^[!-/:-@[-`{-~]{1,32}$/.test(hints.excluded)
+              ? { excluded: hints.excluded }
+              : {}),
             min: length(hints.min) ?? undefined,
             max: length(hints.max) ?? undefined,
             alphanumeric: hints.alphanumeric === true,
@@ -240,11 +245,26 @@ export function passwordLimitsFor(
     (hasSiteRule ? null : parsePasswordRules(siteRulesFor(host) ?? ""))
   const minLength = largest(rules?.minLength, field?.minLength)
   const maxLength = smallest(rules?.maxLength, field?.maxLength)
-  if (!rules && minLength === null && maxLength === null) return null
+  let allowed = rules?.allowed ?? null
+  const excluded = field?.hints?.excluded
+  if (excluded) {
+    const remaining = [...(allowed ?? PRINTABLE)]
+      .filter((character) => !excluded.includes(character))
+      .join("")
+    if (
+      remaining &&
+      rules?.required.every((group) =>
+        [...group].some((character) => remaining.includes(character)),
+      ) !== false
+    )
+      allowed = remaining
+  }
+  if (!rules && !allowed && minLength === null && maxLength === null)
+    return null
   return {
     maxConsecutive: rules?.maxConsecutive ?? null,
     required: rules?.required ?? [],
-    allowed: rules?.allowed ?? null,
+    allowed,
     minLength,
     maxLength,
   }

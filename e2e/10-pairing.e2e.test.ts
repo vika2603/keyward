@@ -650,3 +650,131 @@ it("distinguishes locked vaults with the same email and keeps the menu focused o
     await extension.close()
   }
 })
+
+it("starts a fresh all-vault search and only folds matching passwords on request", async () => {
+  const extension = await launchExtension()
+  try {
+    await extension.clearStorage({ appleEnabled: true })
+    await extension.context.addInitScript(() => {
+      if (location.pathname !== "/popup.html") return
+      const runtime = (
+        globalThis as unknown as {
+          chrome: {
+            runtime: {
+              sendMessage: (message: { type: string }) => Promise<unknown>
+            }
+          }
+        }
+      ).chrome.runtime
+      const send = runtime.sendMessage.bind(runtime)
+      let comparisons = 0
+      runtime.sendMessage = async (message) => {
+        if (message.type === "popup.takeView")
+          return {
+            ok: true,
+            value: { name: "main", fresh: true, focusSearch: true },
+          }
+        if (message.type === "popup.compareSite")
+          return { ok: true, value: ++comparisons === 1 ? "different" : "same" }
+        if (message.type === "popup.state")
+          return {
+            ok: true,
+            value: {
+              page: { url: "https://example.test", host: "example.test" },
+              vaults: ["apple", "bitwarden"].map((kind) => ({
+                kind,
+                id: kind,
+                status: "ready",
+                label: kind,
+                logins: [
+                  {
+                    id: kind,
+                    username: "alex",
+                    title: "example.test",
+                    host: "example.test",
+                  },
+                ],
+              })),
+            },
+          }
+        return send(message)
+      }
+    })
+    const popup = await extension.openExtensionPage("popup.html")
+    popup.setDefaultTimeout(4000)
+    await popup.setViewportSize({ width: 380, height: 600 })
+    const rows = popup.locator("[data-row]")
+    await expect.poll(() => rows.count()).toBe(2)
+    expect(
+      await popup
+        .locator("input[type=search]")
+        .evaluate((input) => input === document.activeElement),
+    ).toBe(true)
+    await popup.getByRole("button", { name: "Compare passwords" }).click()
+    await popup.getByText("Different passwords · Recheck").waitFor()
+    expect(await rows.count()).toBe(2)
+    await popup.getByText("Different passwords · Recheck").click()
+    await expect.poll(() => rows.count()).toBe(1)
+    if (process.env.KEYWARD_UI_SHOTS_DIR)
+      await popup.screenshot({
+        path: `${process.env.KEYWARD_UI_SHOTS_DIR}/same-account.png`,
+      })
+    await popup.getByText("Identical · Show all").click()
+    await expect.poll(() => rows.count()).toBe(2)
+  } finally {
+    await extension.close()
+  }
+})
+
+it("keeps the Passwords removal row and Bitwarden position while rechecking setup on return", async () => {
+  const extension = await launchExtension()
+  try {
+    await extension.clearStorage({ appleEnabled: true })
+    await extension.context.addInitScript(() => {
+      if (location.pathname !== "/options.html") return
+      const runtime = (
+        globalThis as unknown as {
+          chrome: {
+            runtime: {
+              sendMessage: (message: { type: string }) => Promise<unknown>
+              getPlatformInfo: () => Promise<{ os: string }>
+            }
+          }
+        }
+      ).chrome.runtime
+      runtime.getPlatformInfo = async () => ({ os: "mac" })
+      const send = runtime.sendMessage.bind(runtime)
+      let checks = 0
+      runtime.sendMessage = async (message) => {
+        if (message.type !== "apple.checkSetup") return send(message)
+        checks++
+        if (checks > 1) {
+          document.documentElement.dataset.rechecking = "true"
+          await new Promise((resolve) =>
+            window.addEventListener("finishCheck", resolve, { once: true }),
+          )
+        }
+        return { ok: true, value: { reached: true } }
+      }
+    })
+    const page = await extension.openExtensionPage("options.html#vaults")
+    const removal = page.getByRole("button", { name: "Remove the setup" })
+    const bitwarden = page.getByText("Bitwarden", { exact: true }).first()
+    await removal.waitFor()
+    const top = () =>
+      bitwarden.evaluate((node) => node.getBoundingClientRect().top)
+    const y = await top()
+    await page.locator('a[href="#general"]').click()
+    await removal.waitFor({ state: "detached" })
+    await page.locator('a[href="#vaults"]').click()
+    await page.waitForSelector("html[data-rechecking]")
+    await bitwarden.waitFor()
+    expect(await removal.isVisible()).toBe(true)
+    expect(await top()).toBe(y)
+    await page.evaluate(() => window.dispatchEvent(new Event("finishCheck")))
+    await removal.click()
+    expect(await top()).toBeGreaterThan(y)
+  } finally {
+    await extension.close()
+  }
+})

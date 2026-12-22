@@ -37,6 +37,7 @@ import {
   UsernameRow,
   WebsitesSection,
 } from "./login-sections"
+import { LoginShortcuts } from "./login-shortcuts"
 
 /**
  * The login's passkeys, each removed once the user confirms it in a dialog. Once a passkey is gone,
@@ -288,6 +289,14 @@ export function DetailView({
               pageHost={pageLink?.pageHost}
               onLinkToPage={(host) => void linkToPage(host)}
             />
+            {!trashed && !archived && (
+              <LoginShortcuts
+                key={JSON.stringify(ids)}
+                {...ids}
+                host={login.host}
+                passkey={!!(details.hasPasskey || details.passkeys?.length)}
+              />
+            )}
             <NotesSection notes={details.notes} />
             <CustomFieldsSection fields={details.customFields ?? []} />
             <PasskeysSection

@@ -127,8 +127,13 @@ function FindingRow({
             <DropdownMenuItem
               onClick={() => {
                 if (!finding.changePasswordUrl) return
-                void browser.tabs.create({ url: finding.changePasswordUrl })
-                closeIfPopup()
+                const host = finding.login.host
+                if (host)
+                  void callBackground("popup.changePassword", {
+                    host,
+                    vaultId: finding.vault.id,
+                    loginId: finding.login.id,
+                  }).then(() => closeIfPopup(), notifyError)
               }}
             >
               <ExternalLinkIcon />

@@ -11,6 +11,7 @@ import { siteDomainOf } from "@/lib/site"
 import type { BackgroundApi } from "./api"
 import { type MenuSession, menuSessions } from "./overlays"
 import { frameUrl } from "./page"
+import { changeFirst } from "./password-change"
 import { type Providers, siteVaults } from "./providers"
 import {
   pageKeyOf,
@@ -18,6 +19,7 @@ import {
   rememberGenerated,
 } from "./recent-generated"
 import { markRecent, recallSignIn } from "./recent-usernames"
+import { registrationDraft } from "./registration-draft"
 import { canSavePasswordRule, registrationPreview } from "./signup"
 
 type MenuState = BackgroundApi["menu.state"]["result"]
@@ -36,7 +38,12 @@ export async function menuSuggestion(
   ])
   const { options, limits, source } = profile
   const preview = cached?.preview
-  const fieldRules = session.fieldRules?.rules ?? null
+  const fieldRules = session.fieldRules?.hints?.excluded
+    ? JSON.stringify([
+        session.fieldRules.rules,
+        session.fieldRules.hints.excluded,
+      ])
+    : (session.fieldRules?.rules ?? null)
   const sameRule =
     preview &&
     preview.fieldRules === fieldRules &&
@@ -127,6 +134,17 @@ export async function menuState(
   requestedAlias?: AliasMethod,
 ): Promise<MenuState> {
   const kind = session.kind ?? "login"
+  const recover =
+    session.frameId === 0 &&
+    part !== "accounts" &&
+    (session.signupField ||
+      (session.newPassword && session.fieldRules?.passwordState === "empty"))
+  const draft = recover ? await registrationDraft(session.tabId, page) : null
+  const value = draft?.values[session.signupField ?? "password"]
+  const restore =
+    draft && value
+      ? { started: draft.started, label: session.signupField ? value : "" }
+      : undefined
   if (session.signupField) {
     const preview = await registrationPreview(session, page, requestedAlias)
     await menuSessions.update(session, {
@@ -140,6 +158,7 @@ export async function menuState(
       vaults: [],
       signupField: session.signupField,
       ...preview,
+      ...(restore && preview.emailAction !== "setup" ? { restore } : {}),
       unfilledPreview: !!preview.suggestion,
     }
   }
@@ -164,8 +183,12 @@ export async function menuState(
     host: page.hostname,
     kind,
     ...(embeddedInHost ? { embeddedInHost } : {}),
-    vaults: markRecent(vaults, recent),
+    vaults:
+      kind === "login" && !localOnly && session.frameId === 0
+        ? await changeFirst(markRecent(vaults, recent), session.tabId, page)
+        : markRecent(vaults, recent),
     ...suggestion,
+    ...(restore ? { restore } : {}),
     ...(localOnly && part === "initial" ? { pendingAccounts: true } : {}),
     ...(!localOnly && session.passkey ? { passkey: true } : {}),
     ...(passkeys.length ? { passkeys } : {}),

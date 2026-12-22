@@ -4,6 +4,7 @@ import { siteDomainOf } from "@/lib/site"
 import type { VaultView } from "./api"
 import { filledLoginMatching, isFilledPassword } from "./filled-logins"
 import type { PromptSession } from "./overlays"
+import { activeChange } from "./password-change"
 import type { Providers } from "./providers"
 import { promptTargets } from "./save-targets"
 
@@ -246,6 +247,16 @@ export async function evaluateReadySubmission(
   let updates: StoredLogin[] = []
   if (holding.kind === "changed") updates = holding.logins
   else if (effectiveNewPassword && account.matched) updates = [account.matched]
+  if (effectiveNewPassword && updates.length) {
+    const change = await activeChange(tabId, page)
+    if (change) {
+      const selected = updates.find(
+        (entry) =>
+          entry.vaultId === change.vaultId && entry.loginId === change.loginId,
+      )
+      if (selected) updates = [selected]
+    }
+  }
   const update = updates[0] ?? null
   const siteSettings = siteSettingsFor(settings, page.hostname)
   const userWantsPrompt = update ? siteSettings.askUpdate : siteSettings.askSave

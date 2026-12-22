@@ -4,6 +4,9 @@
 
 ### Login suggestions and registration
 
+- Recover a generated username, email alias or password after a reload in the same tab. Reuse one field at a time or discard the draft. Recovery expires after ten minutes.
+- Optionally remember the last alias method used per website. Try **Two words** in the username generator. Password suggestions also recognize common lists of forbidden symbols.
+
 - Turn on **Prioritize frequently used logins on each site** in General to rank successful fills by frequency and recency within each vault. Each hostname learns separately. Pins stay first, and turning the switch off clears the ranking data.
 - Password suggestions recognize common English and Chinese length and character requirements beside the field. Save a suggested rule for this site without changing your global generator or overwriting a shared rule.
 - Clearing the password fields starts a fresh suggestion. Previewing a replacement keeps the original password available for confirmation.
@@ -12,6 +15,12 @@
 - Use several alias methods together. Pick a favorite for sign-ups, hide individual methods, or switch in the email field without changing your preference. An open generator window follows service changes and keeps an existing alias available to copy if its key is cleared. Sending the website domain is optional and off by default. Keyward now distinguishes rejected keys, rate limits and timeouts.
 
 ### Popup and filling
+
+- Compare passwords for matching usernames across vaults in **This site**. Collapse identical entries without modifying either vault.
+- Start a password change from login details. Keyward prioritizes that account in the change tab and asks before updating the saved login.
+- Add local nicknames, colors and shortcuts to logins. Open passkey settings for GitHub and Google from login details.
+- Search vaults with Ctrl+Shift+Y. Clear the clipboard from the popup after copying a secret.
+- Wait for a fresh verification code when a known code is about to expire. A failed fill now points to field correction in the context menu.
 
 - Prevent late password suggestions and close requests from replacing the email menu when switching fields quickly.
 
@@ -27,6 +36,8 @@
 - Right-click the lock to choose a vault or click it to lock all. The unlock screen shows the server first for accounts sharing an email.
 
 ### Settings
+
+- Keep the Passwords card steady when returning to Vaults while the Mac setup check runs.
 
 - **General** opens with appearance and language and includes keyboard shortcuts and settings backups. Existing shortcut bookmarks still open the shortcut list.
 - Manage **Recently used** in **General** even while your vaults are locked. Turning it off clears the session list.

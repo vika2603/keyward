@@ -95,6 +95,9 @@ export interface VaultGroups {
 
 /** A login without its password, as lists and menus show it. */
 export interface LoginSummary {
+  nickname?: string
+  color?: string
+  changing?: boolean
   /** Unique within its vault. */
   id: string
   username: string

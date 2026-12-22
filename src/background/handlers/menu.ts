@@ -22,7 +22,12 @@ import { menuSessions } from "../overlays"
 import { frameUrl, sendToFrame } from "../page"
 import { openPopup } from "../popup-window"
 import { type Providers, siteVaults } from "../providers"
-import { pageKeyOf, recallGenerated } from "../recent-generated"
+import {
+  forgetGenerated,
+  pageKeyOf,
+  recallGenerated,
+} from "../recent-generated"
+import { forgetRegistration, registrationDraft } from "../registration-draft"
 import { canSavePasswordRule } from "../signup"
 import { namedVault } from "./capabilities"
 import { closeMenu } from "./request-context"
@@ -92,6 +97,7 @@ export function menuHandlers(
             session.frameId,
             requireText(vaultId, "vaultId"),
             requireText(loginId, "loginId"),
+            session.token,
           )
         } else {
           await fillLogin(
@@ -143,6 +149,47 @@ export function menuHandlers(
         return null
       },
     },
+    "menu.registration": {
+      allow: ["menu"],
+      handle: async ({ token, action, started }, sender) => {
+        const session = await menuSessions.claim(sender, token)
+        const { tabId, frameId, signupField, newPassword } = session
+        const page = await frameUrl(tabId, frameId)
+        const invalid = () =>
+          new VaultError("Registration changed", "pageChanged")
+        if (
+          !page ||
+          frameId !== 0 ||
+          (!signupField && !newPassword) ||
+          session.suggestionPage !== pageKeyOf(page)
+        )
+          throw invalid()
+        const draft = await registrationDraft(tabId, page)
+        const value = draft?.values[signupField ?? "password"]
+        if (!value || draft?.started !== started) throw invalid()
+        if (action === "discard") {
+          await forgetRegistration(tabId)
+          await forgetGenerated(tabId)
+          return null
+        }
+        if (action !== "restore") throw invalid()
+        if (signupField)
+          await fillRegistrationField(session, undefined, undefined, value)
+        else if (
+          session.fieldRules?.passwordState !== "empty" ||
+          !(await fillNewPassword(
+            tabId,
+            frameId,
+            value,
+            session.suggestionPage,
+            session.token,
+          ))
+        )
+          throw invalid()
+        await closeMenu(session)
+        return null
+      },
+    },
     "menu.emailSettings": {
       allow: ["menu"],
       handle: async ({ token }, sender) => {
@@ -170,6 +217,8 @@ export function menuHandlers(
           session.tabId,
           session.frameId,
           session.suggestion,
+          session.suggestionPage,
+          session.token,
         )
         await closeMenu(session)
         return null

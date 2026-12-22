@@ -1,3 +1,4 @@
+import { loginTools, toolKey } from "@/lib/login-tools"
 import {
   type FrameRef,
   type ListOptions,
@@ -156,22 +157,24 @@ export class Providers {
       const listAll = provider.allItems?.bind(provider)
       return listAll ? [{ vault, listAll }] : []
     })
-    return Promise.all(
-      listed.map(async ({ vault, listAll }): Promise<VaultView> => {
-        try {
-          const items = await listAll(vault.id)
-          return {
-            ...vault,
-            logins: items.logins,
-            notes: items.notes,
-            groups: items.groups,
-            trashed: items.trashed,
-            archived: items.archived,
+    return withLabels(
+      await Promise.all(
+        listed.map(async ({ vault, listAll }): Promise<VaultView> => {
+          try {
+            const items = await listAll(vault.id)
+            return {
+              ...vault,
+              logins: items.logins,
+              notes: items.notes,
+              groups: items.groups,
+              trashed: items.trashed,
+              archived: items.archived,
+            }
+          } catch (error) {
+            return failedView(vault, error)
           }
-        } catch (error) {
-          return failedView(vault, error)
-        }
-      }),
+        }),
+      ),
     )
   }
 
@@ -196,22 +199,24 @@ export class Providers {
     )
   }
 
-  private listEach(
+  private async listEach(
     vaults: VaultInfo[],
     list: (provider: VaultProvider, vaultId: string) => Promise<LoginSummary[]>,
   ): Promise<VaultView[]> {
-    return Promise.all(
-      vaults.map(async (vault) => {
-        if (vault.status !== "ready") return { ...vault, logins: [] }
-        try {
-          return {
-            ...vault,
-            logins: await list(this.providerOf(vault.id), vault.id),
+    return withLabels(
+      await Promise.all(
+        vaults.map(async (vault) => {
+          if (vault.status !== "ready") return { ...vault, logins: [] }
+          try {
+            return {
+              ...vault,
+              logins: await list(this.providerOf(vault.id), vault.id),
+            }
+          } catch (error) {
+            return failedView(vault, error)
           }
-        } catch (error) {
-          return failedView(vault, error)
-        }
-      }),
+        }),
+      ),
     )
   }
 
@@ -223,4 +228,23 @@ export class Providers {
   async lockAll(): Promise<void> {
     await Promise.all(this.all.map((provider) => provider.lockAll()))
   }
+}
+
+async function withLabels(views: VaultView[]) {
+  const saved = await loginTools.getValue()
+  if (!Object.keys(saved).length) return views
+  return Promise.all(
+    views.map(async (view) => {
+      if (!view.logins.length) return view
+      const logins = await Promise.all(
+        view.logins.map(async (login) => {
+          const label = saved[await toolKey(view.id, login.id)]
+          return label
+            ? { ...login, nickname: label.nickname, color: label.color }
+            : login
+        }),
+      )
+      return { ...view, logins }
+    }),
+  )
 }

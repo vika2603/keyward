@@ -4,6 +4,7 @@ import { generatePassword } from "@/lib/generator"
 import { resolveLanguage } from "@/lib/i18n/language"
 import { passwordProfileFor } from "@/lib/password-profile"
 import { fieldRulesFrom } from "@/lib/password-rules"
+import type { OneTimeCode } from "@/lib/providers/types"
 import { type Credential, VaultError } from "@/lib/providers/types"
 import { disabledFieldFixes, rolesFor } from "@/lib/saved-fields"
 import { serialQueue } from "@/lib/serial-queue"
@@ -23,11 +24,13 @@ import {
   sendToDocument,
   sendToFrame,
 } from "./page"
+import { activeChange, changeFirst } from "./password-change"
 import { type Providers, vaultsAllowed } from "./providers"
 import { recordFill } from "./recent-fills"
 import { pageKeyOf, rememberGenerated } from "./recent-generated"
 import { markRecent, recallSignIn, rememberUsername } from "./recent-usernames"
-import { registrationPreview } from "./signup"
+import { rememberRegistration } from "./registration-draft"
+import { registrationPreview, rememberAlias } from "./signup"
 import { isPaused } from "./site-pause"
 import { recordSiteUse } from "./site-pins"
 
@@ -251,7 +254,9 @@ export async function fillLogin(
   checkTransport(page, credential, options?.allowInsecureHttp)
   const sent = await send(
     credential,
-    !options?.cycling && siteSettingsFor(settings, page.hostname).autoSubmit,
+    !options?.cycling &&
+      siteSettingsFor(settings, page.hostname).autoSubmit &&
+      !(await activeChange(tabId, page)),
   )
   if (sent === false) return false
   if (credential.username || credential.password)
@@ -296,6 +301,20 @@ function checkTransport(
   }
 }
 
+/** Wait only for a known, imminent rollover. Re-read through the provider so locks still apply. */
+export async function freshCode(read: () => Promise<OneTimeCode>) {
+  const current = await read()
+  if (current.expiresAt === undefined) return current
+  const remaining = current.expiresAt - Date.now()
+  if (remaining > 3000) return current
+  if (remaining > 0)
+    await new Promise((resolve) => setTimeout(resolve, remaining + 60))
+  const next = await read()
+  if (next.expiresAt !== undefined && next.expiresAt <= Date.now())
+    throw new VaultError("Expired code", "invalidInput")
+  return next
+}
+
 /** A native single-field action never fills siblings or submits a form. */
 export async function fillOneField(
   providers: Providers,
@@ -317,7 +336,9 @@ export async function fillOneField(
   let username = ""
   if (kind === "code") {
     value = (
-      await provider.oneTimeCode(vaultId, loginId, page, { tabId, frameId })
+      await freshCode(() =>
+        provider.oneTimeCode(vaultId, loginId, page, { tabId, frameId }),
+      )
     ).code
   } else if (kind === "username") {
     const match = (
@@ -354,13 +375,18 @@ export async function fillCode(
   frameId: number,
   vaultId: string,
   loginId: string,
+  token?: string,
 ): Promise<void> {
   const { target } = await fillableDocument(providers, tabId, frameId, vaultId)
-  const { code } = await providers
-    .providerOf(vaultId)
-    .oneTimeCode(vaultId, loginId, target.page, { tabId, frameId })
+  const { code } = await freshCode(() =>
+    providers
+      .providerOf(vaultId)
+      .oneTimeCode(vaultId, loginId, target.page, { tabId, frameId }),
+  )
+  if (await isPaused(tabId, target.page.hostname, frameId)) return
   await sendToChecked(tabId, frameId, target, {
     type: "fillCode",
+    ...(token ? { token } : {}),
     origin: target.page.origin,
     code,
   })
@@ -370,6 +396,7 @@ export async function fillRegistrationField(
   session: MenuSession,
   preview: unknown,
   service: unknown,
+  restored?: string,
 ) {
   const { tabId, frameId, token, signupField: field, alias: selected } = session
   const changed = () => new VaultError("Registration changed", "pageChanged")
@@ -388,6 +415,10 @@ export async function fillRegistrationField(
       field,
       value: candidate,
     })
+  if (restored) {
+    if (!(await send(restored))) throw changed()
+    return
+  }
   let value = session.usernamePreview
   if (isForwardingService(selected)) {
     if (field !== "email" || service !== selected || !(await send()))
@@ -397,6 +428,9 @@ export async function fillRegistrationField(
   } else if (!value || preview !== value || service !== undefined)
     throw changed()
   if (!value || !(await send(value))) throw changed()
+  await rememberRegistration(tabId, target.page, field, value)
+  if (field === "email" && selected)
+    await rememberAlias(target.page.hostname, selected)
   if (!isForwardingService(selected))
     await addHistory(value, target.page.hostname, "username")
 }
@@ -410,19 +444,26 @@ export async function fillNewPassword(
   tabId: number,
   frameId: number,
   password: string,
+  expectedPage?: string,
+  token?: string,
 ): Promise<boolean> {
   const target = await requireFillableDocument(
     tabId,
     frameId,
     await getSettings(),
   )
+  if (expectedPage && pageKeyOf(target.page) !== expectedPage)
+    throw new VaultError("Page changed", "pageChanged")
   await addHistory(password, target.page.hostname)
   const filled = await sendToChecked<boolean | null>(tabId, frameId, target, {
     type: "fillNew",
+    ...(token ? { token } : {}),
     origin: target.page.origin,
     password,
   })
   if (filled === true) {
+    if (frameId === 0)
+      await rememberRegistration(tabId, target.page, "password", password)
     await rememberGenerated(
       tabId,
       siteDomainOf(target.page.hostname),
@@ -576,9 +617,13 @@ export async function fillFirst(
   if (!document) return "noField"
   const { page, documentId } = document
   // On the password step of a two-step login, the account typed on the first step is the one.
-  const views = markRecent(
-    await providers.loginsForPage(page),
-    await recallSignIn(tabId, siteDomainOf(page.hostname)),
+  const views = await changeFirst(
+    markRecent(
+      await providers.loginsForPage(page),
+      await recallSignIn(tabId, siteDomainOf(page.hostname)),
+    ),
+    tabId,
+    page,
   )
   const available = views.flatMap((view) =>
     view.logins.map((login) => cycleKeyOf(view.id, login.id)),

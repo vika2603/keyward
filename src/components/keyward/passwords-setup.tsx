@@ -45,32 +45,39 @@ export type PasswordsAvailability = "unsupported" | "needsSetup" | "ready"
  * Where Passwords stands on this computer, null until the check answers. It checks again when the
  * page comes back to the front, as the setup is done or removed in another tab and in Terminal.
  */
-export function usePasswordsAvailability(): PasswordsAvailability | null {
+export function usePasswordsAvailability(
+  active = true,
+): PasswordsAvailability | null {
   const [availability, setAvailability] =
     useState<PasswordsAvailability | null>(null)
   useEffect(() => {
+    if (!active) return
+    let generation = 0
     const check = async () => {
-      if (!(await runsOnMac())) return setAvailability("unsupported")
+      const request = ++generation
+      const mac = await runsOnMac()
+      if (request !== generation) return
+      if (!mac) return setAvailability("unsupported")
+      let next: PasswordsAvailability = "ready"
       try {
         const answer = await callBackground("apple.checkSetup", null)
-        setAvailability(
-          !answer.reached && isSetupProblem(answer.problem)
-            ? "needsSetup"
-            : "ready",
-        )
+        if (!answer.reached && isSetupProblem(answer.problem))
+          next = "needsSetup"
       } catch {
         // Pairing finds out about the setup by itself.
-        setAvailability("ready")
       }
+      if (request === generation) setAvailability(next)
     }
     const checkWhenShown = () => {
       if (document.visibilityState === "visible") void check()
     }
     void check()
     document.addEventListener("visibilitychange", checkWhenShown)
-    return () =>
+    return () => {
+      generation++
       document.removeEventListener("visibilitychange", checkWhenShown)
-  }, [])
+    }
+  }, [active])
   return availability
 }
 

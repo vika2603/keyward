@@ -1,3 +1,8 @@
+import { storage } from "wxt/utils/storage"
+export const secretCopied = storage.defineItem<boolean>(
+  "session:clipboard.secret",
+  { fallback: false },
+)
 /**
  * The background's request to its offscreen document to put text on the clipboard. It is marked
  * apart from the background's own requests, which the offscreen document leaves alone.

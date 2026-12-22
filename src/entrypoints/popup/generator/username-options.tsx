@@ -81,6 +81,11 @@ export function UsernameOptionsForm({
         >
           <div className="flex flex-wrap gap-x-4 gap-y-1">
             <CheckboxOption
+              checked={!!options.pairWords}
+              onChange={(pairWords) => onChange({ pairWords })}
+              label={t("assist.pair")}
+            />
+            <CheckboxOption
               checked={options.capitalize}
               onChange={(capitalize) => onChange({ capitalize })}
               label={t("popup.generator.capitalize")}

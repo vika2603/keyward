@@ -28,7 +28,9 @@ export async function passwordProfileFor(
   const limits = host ? passwordLimitsFor(host, field, !!source) : null
   const base = match?.behavior.generator ?? defaults
   const options =
-    source || limits?.allowed || field?.rules ? base : adaptToHints(base, field)
+    source || (limits?.allowed && !field?.hints?.excluded) || field?.rules
+      ? base
+      : adaptToHints(base, field)
   return {
     host,
     defaults,

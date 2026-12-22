@@ -50,7 +50,7 @@ export class FieldActions {
         : null
   }
 
-  private hint(zh: string, en: string) {
+  private hint(zh: string, en: string, duration = 1900) {
     this.notice?.remove()
     const toast = document.createElement("keyward-hint")
     toast.setAttribute("role", "status")
@@ -60,9 +60,18 @@ export class FieldActions {
     markOwnHost(toast)
     document.documentElement.append(toast)
     this.notice = toast
-    setTimeout(() => toast.remove(), 1900)
+    setTimeout(() => toast.remove(), duration)
   }
 
+  reportFill(filled: boolean) {
+    if (!filled && !isSandboxedFrame())
+      this.hint(
+        "填充失败。请右键输入框，在 Keyward 中指定字段用途",
+        "Couldn’t fill. Right-click the field → Keyward → Set Field Type",
+        4500,
+      )
+    return filled
+  }
   handle(message: Action) {
     if (message.origin !== location.origin || isSandboxedFrame()) return false
     if (message.type === "fieldRoleSaved") {

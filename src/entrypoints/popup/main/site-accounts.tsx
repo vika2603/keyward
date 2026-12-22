@@ -1,0 +1,108 @@
+import { type ReactNode, useState } from "react"
+import { callBackground, type VaultView } from "@/background/api"
+import { notifyError } from "@/components/keyward/notify"
+import { Button } from "@/components/ui/button"
+import { t } from "@/lib/i18n"
+
+export function siteAccounts(views: readonly VaultView[]) {
+  const groups = new Map<string, { vaultId: string; loginId: string }[]>()
+  for (const vault of views)
+    for (const login of vault.logins) {
+      if (!login.username) continue
+      const entries = groups.get(login.username) ?? []
+      entries.push({ vaultId: vault.id, loginId: login.id })
+      groups.set(login.username, entries)
+    }
+  return [...groups].filter(
+    ([, entries]) =>
+      entries.length >= 2 &&
+      entries.length <= 20 &&
+      new Set(entries.map((entry) => entry.vaultId)).size === entries.length,
+  )
+}
+
+type CompareState = "same" | "different" | "missing" | "open" | "busy"
+export function SiteAccounts({
+  views,
+  host,
+  render,
+}: {
+  views: readonly VaultView[]
+  host?: string
+  render: (view: VaultView) => ReactNode
+}) {
+  const [results, update] = useState<{
+    source: readonly VaultView[]
+    values: Map<string, CompareState>
+  }>()
+  const matches = host && views.length > 1 ? siteAccounts(views) : []
+  if (!matches.length || !host) return views.map(render)
+  const values =
+    results?.source === views ? results.values : new Map<string, CompareState>()
+  const hidden = new Set<string>()
+  const busy = [...values.values()].includes("busy")
+  const controls = matches.map(([username, entries]) => {
+    const result = values.get(username)
+    const set = (next: CompareState | null) => {
+      update((current) => {
+        const updated = new Map(current?.source === views ? current.values : [])
+        if (next) updated.set(username, next)
+        else updated.delete(username)
+        return { source: views, values: updated }
+      })
+    }
+    if (result === "same")
+      for (const entry of entries.slice(1))
+        hidden.add(JSON.stringify([entry.vaultId, entry.loginId]))
+    const check = () => {
+      if (result === "same") return set("open")
+      if (result === "open") return set("same")
+      set("busy")
+      void callBackground("popup.compareSite", {
+        host,
+        username,
+        entries,
+      }).then(set, (error) => {
+        set(null)
+        notifyError(error)
+      })
+    }
+    const titles = {
+      same: t("assist.same"),
+      open: t("assist.fold"),
+      different: t("assist.different"),
+      missing: t("assist.missing"),
+      busy: t("assist.wait"),
+    }
+    const label = result ? titles[result] : t("assist.compare")
+    return (
+      <div key={username} className="flex items-center gap-2 px-3 py-1">
+        <span className="min-w-0 flex-1 truncate text-sm" title={username}>
+          {username} · {entries.length}
+        </span>
+        <Button
+          size="sm"
+          variant="ghost"
+          className="text-brand-ink"
+          disabled={busy}
+          onClick={check}
+        >
+          {label}
+        </Button>
+      </div>
+    )
+  })
+  return (
+    <>
+      {controls}
+      {views.map((view) => {
+        const logins = view.logins.filter(
+          (login) => !hidden.has(JSON.stringify([view.id, login.id])),
+        )
+        return logins.length || view.notes?.length
+          ? render({ ...view, logins })
+          : null
+      })}
+    </>
+  )
+}

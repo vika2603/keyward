@@ -44,6 +44,11 @@ export function passwordHints(
   )
   const min = Number(pattern?.[2] ?? range?.[1] ?? minimum?.[1]) || undefined
   const max = Number(pattern?.[3] ?? range?.[2] ?? maximum?.[1]) || undefined
+  const excluded = text
+    .match(
+      /(?:must not contain|cannot (?:contain|include)|forbidden (?:symbols|characters)|不允许包含|不能包含|禁止使用|不得含有|不可包含)\s*[:：]?\s*([!-/:-@[-`{-~]{1,32})(?=\s|$|。)/,
+    )?.[1]
+    ?.replace(/[.,;]+$/, "")
   const optionalSymbols =
     /no (?:symbols?|special characters?) (?:are )?(?:needed|required)|无需(?:包含|使用)?(?:特殊字符|符号)/.test(
       text,
@@ -67,11 +72,21 @@ export function passwordHints(
     /\bsymbols?\b|special character|特殊字符|符号/.test(required) &&
     !alphanumeric &&
     !optionalSymbols
-  if (!min && !max && !alphanumeric && !upper && !lower && !digits && !symbols)
+  if (
+    !excluded &&
+    !min &&
+    !max &&
+    !alphanumeric &&
+    !upper &&
+    !lower &&
+    !digits &&
+    !symbols
+  )
     return
   return {
     min,
     max,
+    ...(excluded ? { excluded } : {}),
     alphanumeric: !!alphanumeric,
     upper,
     lower,

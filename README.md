@@ -39,6 +39,16 @@ In **Settings → Email aliases**, configure multiple forwarding services, plus 
 
 Keyward reads common English and Chinese password requirements near the field. Use **Save rule** to keep the suggested settings for that hostname. Review or remove them in **Settings → Site rules**.
 
+After a reload, focus the same field in the same tab to reuse a generated username, email alias or password for up to ten minutes. The × beside a recovery suggestion discards the whole draft. To remember which email method you last used on each website, enable that option in **Settings → Email aliases**. For a two-word random username, choose **Two words** in **Generator → Username**.
+
+## Working with logins
+
+- Press **Ctrl+Shift+Y** (Control on Mac) to search across vaults. Search Passwords by website.
+- In **This site**, when the same username appears once in each of several vaults, choose **Compare passwords**. Matching copies collapse until you expand them. Different passwords stay visible. Right-click a login to pin it.
+- Open login details to add a local nickname, color or up to three shortcut URLs. Shortcuts leave matching unchanged. Google and GitHub logins can also link to passkey setup.
+- Choose **Change password** in login details. In the tab that opens, select the current login, generate a password in the new-password field and submit the form. Confirm the update in Keyward after the site accepts it.
+- After copying a secret, open the popup menu and choose **Clear clipboard now** to overwrite the current clipboard.
+
 ## Website compatibility
 
 Right-click a field to correct its type or ignore it. In **Settings → Site rules**, change the field under its website or choose **Detect Automatically** to remove the correction. The same hostname can have separate corrections for different protocols and ports.

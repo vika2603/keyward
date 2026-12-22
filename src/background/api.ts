@@ -112,7 +112,7 @@ export interface HttpAuthView {
 }
 
 export type PopupView =
-  | { name: "main"; fresh?: boolean }
+  | { name: "main"; fresh?: boolean; focusSearch?: boolean }
   | { name: "generator" }
   /** `back` names the view to return to once connected; the main view otherwise. */
   | {
@@ -285,6 +285,19 @@ export type BackgroundApi = {
    * The popup's reads below take any login of the vault, as a search finds them; what they return
    * stays in the popup or goes to the clipboard, never into a page.
    */
+  "popup.compareSite": {
+    payload: {
+      host: string
+      username: string
+      entries: { vaultId: string; loginId: string }[]
+    }
+    result: "same" | "different" | "missing"
+  }
+  "popup.changePassword": {
+    payload: { vaultId: string; loginId: string; host: string }
+    result: null
+  }
+  "popup.clearClipboard": { payload: null; result: null }
   "popup.copyPassword": {
     payload: { vaultId: string; loginId: string }
     result: null
@@ -740,6 +753,8 @@ export type BackgroundApi = {
       signupField?: "email" | "username"
       emailAction?: "setup" | ForwardingService
       aliasMethods?: AliasMethod[]
+      restore?: { label: string; started: number }
+
       alias?: AliasMethod
       suggestion?: string
       sitePassword?: boolean
@@ -777,6 +792,10 @@ export type BackgroundApi = {
   /** Fills the generated username or password shown in this menu. */
   "menu.fillSuggestion": {
     payload: { token: string; preview?: string; service?: ForwardingService }
+    result: null
+  }
+  "menu.registration": {
+    payload: { token: string; action: "restore" | "discard"; started: number }
     result: null
   }
   "menu.emailSettings": { payload: { token: string }; result: null }
@@ -940,7 +959,7 @@ export type ContentMessage =
    * form of the first step of a two-step sign-in has none, and no password is read for it.
    */
   | { type: "fillsPassword" }
-  | { type: "fillCode"; origin: string; code: string }
+  | { type: "fillCode"; origin: string; code: string; token?: string }
   /** With no value, only check that the original field can still receive an alias. */
   | {
       type: "fillRegistrationField"
@@ -949,7 +968,7 @@ export type ContentMessage =
       field: "username" | "email"
       value?: string
     }
-  | { type: "fillNew"; origin: string; password: string }
+  | { type: "fillNew"; origin: string; password: string; token?: string }
   /** What the fields `fillNew` would fill set for a password, answered with `FieldRules` or null. */
   | { type: "newPasswordRules" }
   /** Identifier (`id`, `name`, label, etc.) of the right-clicked or focused editable control. */
