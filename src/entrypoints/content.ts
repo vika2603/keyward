@@ -402,6 +402,17 @@ export default defineContentScript({
       if (fills.filling || !isContextAlive(ctx)) return
       const target = eventOrigin(event)
       if (!(target instanceof HTMLInputElement)) return
+      // Clearing a filled password with its menu open invalidates the previous actions.
+      if (
+        event.isTrusted &&
+        !target.value &&
+        menu.openFor === target &&
+        fields.isNewPassword(target)
+      ) {
+        menu.close()
+        void openMenu(target)
+        return
+      }
       const effect = inputEffect({
         trusted: event.isTrusted,
         filtersByTyping: filtersByTyping(target),

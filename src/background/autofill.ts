@@ -399,14 +399,14 @@ export async function fillNewPassword(
       throw new VaultError("Registration changed", "pageChanged")
     signup = await signupRequest.prepare(target.page, fields)
   }
-  await addHistory(password, target.page.hostname)
+  if (!signup?.identityOnly) await addHistory(password, target.page.hostname)
   const filled = await sendToChecked<boolean | null>(tabId, frameId, target, {
     type: "fillNew",
     ...(signup ? { signup } : {}),
     origin: target.page.origin,
-    password,
+    password: signup?.identityOnly ? "" : password,
   })
-  if (filled === true) {
+  if (filled === true && !signup?.identityOnly) {
     await rememberGenerated(
       tabId,
       siteDomainOf(target.page.hostname),

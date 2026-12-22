@@ -1,6 +1,7 @@
 import {
   BookmarkPlusIcon,
   ChevronDownIcon,
+  RefreshCwIcon,
   UserPlusIcon,
   UsersIcon,
 } from "lucide-react"
@@ -190,18 +191,20 @@ export function App() {
               {/* Keep the suggestion above the filter when more logins arrive. */}
               {suggestion && (
                 <div role="menu" className="mx-1.5 py-1.5">
-                  <PasswordSuggestionRow
-                    suggestion={suggestion}
-                    sitePassword={!!state.sitePassword}
-                    reuse={state.unfilledPreview === false}
-                    reveal={reveal}
-                    compact={compact}
-                    disabled={busy !== null}
-                    busy={busy === SUGGESTION_ID}
-                    onFill={() => void fillSuggestion()}
-                    onRegenerate={() => void regenerateSuggestion()}
-                  />
-                  {state.unfilledPreview && state.signup && (
+                  {!state.regenerateOnly && (
+                    <PasswordSuggestionRow
+                      suggestion={suggestion}
+                      sitePassword={!!state.sitePassword}
+                      reuse={state.unfilledPreview === false}
+                      reveal={reveal}
+                      compact={compact}
+                      disabled={busy !== null}
+                      busy={busy === SUGGESTION_ID}
+                      onFill={() => void fillSuggestion()}
+                      onRegenerate={() => void regenerateSuggestion()}
+                    />
+                  )}
+                  {state.signup && (
                     <MenuRow
                       compact
                       disabled={busy !== null}
@@ -217,6 +220,19 @@ export function App() {
                       <UserPlusIcon className="size-4 shrink-0" />
                       <span className="text-sm">
                         {signupLabel(state.signup)}
+                      </span>
+                    </MenuRow>
+                  )}
+                  {state.regenerateOnly && (
+                    <MenuRow
+                      compact
+                      disabled={busy !== null}
+                      busy={busy === SUGGESTION_ID}
+                      onClick={() => void regenerateSuggestion()}
+                    >
+                      <RefreshCwIcon className="size-4 shrink-0" />
+                      <span className="text-sm">
+                        {t("overlay.menu.newPassword")}
                       </span>
                     </MenuRow>
                   )}
@@ -455,6 +471,13 @@ function MenuSearch({
 
 function signupLabel(offer: SignupOffer) {
   const service = SERVICE_NAMES.find(([key]) => key === offer.email)?.[1]
+  if (offer.identityOnly) {
+    if (service) return t("overlay.menu.createMissingAlias", { service })
+    if (!offer.email) return t("overlay.menu.onlyName")
+    return t(
+      offer.username ? "overlay.menu.onlyIdentity" : "overlay.menu.onlyAlias",
+    )
+  }
   if (service) return t("overlay.menu.createAlias", { service })
   if (!offer.email) return t("overlay.menu.signupName")
   return t(

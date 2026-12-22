@@ -958,6 +958,30 @@ describe("filling a generated password", () => {
     expect(filled()).toEqual({ email: "mine@example.test" })
   })
 
+  it("never adds or replaces passwords when completing a registration", async () => {
+    document.body.innerHTML = SIGN_UP
+    const page = await startContentScript()
+    ctx = page.ctx
+    const password = input("[name=password]")
+    await openMenuOn(password)
+    const signup = { token: "menu-token", email: "mail@example.test" }
+    password.value = "typed password"
+    expect(await page.send({ ...generated(), signup })).toBe(false)
+    const complete = {
+      ...generated(),
+      signup: { ...signup, identityOnly: true as const },
+    }
+    password.value = ""
+    expect(await page.send(complete)).toBe(false)
+    expect(filled()).toEqual({})
+    password.value = "edited password"
+    expect(await page.send(complete)).toBe(true)
+    expect(filled()).toEqual({
+      password: "edited password",
+      email: "mail@example.test",
+    })
+  })
+
   it("fills the menu's field and its confirmation", async () => {
     document.body.innerHTML = SIGN_UP
     const page = await startContentScript()

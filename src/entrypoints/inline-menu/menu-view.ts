@@ -172,6 +172,7 @@ export function menuView({
           noFilterMatches,
           suggested: !!suggestion,
           reuse: state.unfilledPreview === false,
+          regenerateOnly: !!state.regenerateOnly,
           asksToConnect: shownVaults.some(waitsForUser),
         })
       : "",
@@ -192,6 +193,7 @@ function statusOf({
   noFilterMatches,
   suggested,
   reuse,
+  regenerateOnly,
   asksToConnect,
 }: {
   kind: FieldKind
@@ -201,13 +203,16 @@ function statusOf({
   noFilterMatches: boolean
   suggested: boolean
   reuse: boolean
+  regenerateOnly: boolean
   /** Whether a vault to pair, unlock or set up shows. */
   asksToConnect: boolean
 }): string {
   const forCodes = kind === "code"
-  const suggestion = suggested
-    ? t(reuse ? "overlay.menu.reuse" : "overlay.menu.suggested")
-    : ""
+  let suggestion = ""
+  if (suggested) {
+    if (regenerateOnly) suggestion = t("overlay.menu.newPassword")
+    else suggestion = t(reuse ? "overlay.menu.reuse" : "overlay.menu.suggested")
+  }
   if (listedLogins === 1)
     return joinSentences([
       t(forCodes ? "overlay.menu.oneCode" : "overlay.menu.oneLogin", { host }),

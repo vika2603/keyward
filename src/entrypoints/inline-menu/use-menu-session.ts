@@ -146,11 +146,19 @@ function menuLoader(
 }
 
 function suggestionOf({
+  regenerateOnly,
   signup,
   rememberRule,
   suggestion,
   sitePassword,
   unfilledPreview,
 }: MenuState) {
-  return { signup, rememberRule, suggestion, sitePassword, unfilledPreview }
+  return {
+    regenerateOnly,
+    signup,
+    rememberRule,
+    suggestion,
+    sitePassword,
+    unfilledPreview,
+  }
 }

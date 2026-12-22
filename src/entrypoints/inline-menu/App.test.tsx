@@ -302,6 +302,24 @@ describe("inline menu", () => {
       ).toBeTruthy()
   })
 
+  it("offers missing signup fields before a replacement preview on a filled form", async () => {
+    showMenu({
+      vaults: [],
+      suggestion: "Previous",
+      unfilledPreview: false,
+      regenerateOnly: true,
+      signup: { email: "plusEmail", username: true, identityOnly: true },
+    })
+    const identity = await screen.findByRole("menuitem", {
+      name: "Fill username and email alias",
+    })
+    expect(screen.getAllByRole("menuitem")[0]).toBe(identity)
+    expect(
+      screen.getByRole("menuitem", { name: "Generate a new password" }),
+    ).toBeTruthy()
+    expect(document.body.textContent).not.toContain("Fill same password")
+    expect(document.body.textContent).not.toContain("Previous")
+  })
   it("offers the already filled password without exposing it again", async () => {
     showMenu({
       vaults: [],

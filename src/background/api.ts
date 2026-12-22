@@ -248,10 +248,12 @@ export interface PromptState {
 }
 
 export interface SignupOffer {
+  identityOnly?: true
   username: boolean
   email?: "plusEmail" | "catchAll" | ForwardingService
 }
 export interface SignupValues {
+  identityOnly?: true
   username?: string
   email?: string
   token: string
@@ -783,6 +785,7 @@ export type BackgroundApi = {
       rememberRule?: { length: number; symbols: boolean }
       /** An unfilled local preview may be read as soon as the frame is visible. */
       unfilledPreview?: boolean
+      regenerateOnly?: boolean
       pendingAccounts?: boolean
       /** Whether the page waits for a passkey sign-in, which the menu offers. */
       passkey?: boolean
@@ -823,6 +826,7 @@ export type BackgroundApi = {
       suggestion: string
       sitePassword: boolean
       unfilledPreview: boolean
+      regenerateOnly: boolean
     }
   }
   /** Has the page sign in with a passkey, through the browser's passkey dialog. */

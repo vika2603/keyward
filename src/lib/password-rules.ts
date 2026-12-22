@@ -28,6 +28,8 @@ export interface FieldRules {
   rules: string | null
   hints?: PasswordHints
   signup?: SignupFields
+  /** State of the first new-password field and its peers. Absent for confirmation fields. */
+  passwordState?: "empty" | "partial" | "filled"
   minLength: number | null
   maxLength: number | null
 }
@@ -41,7 +43,7 @@ const MAX_RULES_LENGTH = 1024
  */
 export function fieldRulesFrom(value: unknown): FieldRules | null {
   if (!isRecord(value)) return null
-  const { rules, minLength, maxLength, hints, signup } = value
+  const { rules, minLength, maxLength, hints, signup, passwordState } = value
   const length = (candidate: unknown) =>
     typeof candidate === "number" &&
     Number.isInteger(candidate) &&
@@ -53,6 +55,11 @@ export function fieldRulesFrom(value: unknown): FieldRules | null {
       typeof rules === "string" && rules.length <= MAX_RULES_LENGTH
         ? rules
         : null,
+    ...(passwordState === "empty" ||
+    passwordState === "partial" ||
+    passwordState === "filled"
+      ? { passwordState }
+      : {}),
     minLength: length(minLength),
     maxLength: length(maxLength),
     ...(isRecord(hints)

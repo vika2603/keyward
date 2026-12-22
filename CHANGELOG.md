@@ -6,6 +6,7 @@
 
 - Turn on **Prioritize frequently used logins on each site** in General to rank successful fills by frequency and recency within each vault. Each hostname learns separately. Pins stay first, and turning the switch off clears the ranking data.
 - Password suggestions recognize common English and Chinese length and character requirements beside the field. Save a suggested rule for this site without changing your global generator or overwriting a shared rule.
+- Clearing the password fields starts a fresh suggestion. If you filled the password first, you can add a missing username or alias separately. Previewing a replacement keeps the original password available for confirmation.
 - On supported registration forms, fill an empty username, an email alias and both password fields together. Pick an alias method in Generator → Username. Forwarded aliases are created only on request. Submit the form yourself and review the usual save prompt.
 
 ### Popup and filling

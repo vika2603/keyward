@@ -31,6 +31,8 @@ function offerFor(
   const fields = session.fieldRules?.signup
   if (!fields) return
   const offer: SignupOffer = { username: fields.username }
+  const state = session.fieldRules?.passwordState
+  if (state === "partial" || state === "filled") offer.identityOnly = true
   if (fields.email) {
     if (
       options.type === "forwarded" &&
@@ -72,11 +74,13 @@ export async function prepareSignup(
     session.suggestionPage !== pageKeyOf(page) ||
     !current ||
     !isRecord(offer) ||
+    current.identityOnly !== offer.identityOnly ||
     current.username !== offer.username ||
     current.email !== offer.email
   )
     throw new VaultError("Registration changed", "pageChanged")
   const values: SignupValues = { token: session.token }
+  if (current.identityOnly) values.identityOnly = true
   if (current.username) {
     const word = generateUsername(
       { ...options, type: "word" },

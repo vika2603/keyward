@@ -185,6 +185,9 @@ export class FillHandlers {
       if (!anchor || !this.menu.matches(message.signup.token)) return false
       const targets = signupTargets(anchor, candidates)
       if (!targets) return false
+      // Never turn an alias-only click into a password fill if the form changed in flight.
+      const started = candidates.some((field) => field.value)
+      if (started !== !!message.signup.identityOnly) return false
       const entries: [HTMLInputElement, string][] = []
       for (const key of ["username", "email"] as const) {
         const value = message.signup[key]
@@ -195,7 +198,8 @@ export class FillHandlers {
         entries.push([field, value])
       }
       if (!entries.length) return false
-      for (const input of candidates) entries.push([input, message.password])
+      if (!started)
+        for (const input of candidates) entries.push([input, message.password])
       if (entries.some(([field]) => field.value || !this.canFillField(field)))
         return false
       this.menu.close()
@@ -231,7 +235,7 @@ export class FillHandlers {
       if (!fields || targets.some((field) => !this.canFillField(field)))
         return null
       return {
-        ...fieldRulesOf(targets),
+        ...fieldRulesOf(targets, anchor),
         signup: {
           username: !!fields.username && this.canFillField(fields.username),
           email: !!fields.email && this.canFillField(fields.email),

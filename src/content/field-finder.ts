@@ -646,7 +646,10 @@ export function fillTargets(anchor: HTMLInputElement): {
  * What new-password fields set for a password: the first `passwordrules` attribute among them
  * and the strictest length limits, which apply as the same password goes into each.
  */
-export function fieldRulesOf(fields: readonly HTMLInputElement[]): FieldRules {
+export function fieldRulesOf(
+  fields: readonly HTMLInputElement[],
+  anchor?: HTMLInputElement,
+): FieldRules {
   const minimums = fields
     .map((field) => field.minLength)
     .filter((length) => length > 0)
@@ -654,7 +657,15 @@ export function fieldRulesOf(fields: readonly HTMLInputElement[]): FieldRules {
     .map((field) => field.maxLength)
     .filter((length) => length > 0)
   const hints = fields[0] && passwordHints(fields[0])
+  const primary = anchor && fields[0] === anchor && !namesConfirmation(anchor)
+  let passwordState: FieldRules["passwordState"]
+  if (primary) {
+    const count = fields.filter((field) => field.value).length
+    if (count === 0) passwordState = "empty"
+    else passwordState = count === fields.length ? "filled" : "partial"
+  }
   return {
+    ...(passwordState ? { passwordState } : {}),
     ...(hints ? { hints } : {}),
     rules:
       fields
@@ -688,7 +699,7 @@ export function signupTargets(
     passwords[0] !== anchor ||
     passwords.length > 2 ||
     namesConfirmation(anchor) ||
-    passwords.some((input) => input.value || input.form !== form)
+    passwords.some((input) => input.form !== form)
   )
     return null
   const index = new FieldIndex(anchor.ownerDocument)
@@ -733,7 +744,7 @@ export function registrationRules(
 ): FieldRules {
   const passwords = newPasswordTargets(anchor, fields)
   const targets = signupTargets(anchor, passwords)
-  const rules = fieldRulesOf(passwords)
+  const rules = fieldRulesOf(passwords, anchor)
   if (targets)
     rules.signup = { username: !!targets.username, email: !!targets.email }
   return rules

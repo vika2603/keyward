@@ -31,7 +31,7 @@ export async function menuSuggestion(
   const site = siteDomainOf(page.hostname)
   const [profile, cached, signup] = await Promise.all([
     passwordProfileFor(page.hostname, session.fieldRules),
-    regenerate ? null : recallGenerated(session.tabId, site),
+    recallGenerated(session.tabId, site),
     signupOffer(session, page),
   ])
   const { options, limits, source } = profile
@@ -50,17 +50,31 @@ export async function menuSuggestion(
   const fitsField =
     length >= (limits?.minLength ?? 0) &&
     length <= (limits?.maxLength ?? Infinity)
-  const reuse = samePage && (cached.filled || (sameRule && fitsField))
+  // A cleared or reloaded form starts over even on the same tab and URL.
+  // Keep unfilled previews stable across focus changes and never reveal a used password.
+  const reuse =
+    !regenerate &&
+    samePage &&
+    (cached.filled
+      ? session.fieldRules?.passwordState !== "empty"
+      : sameRule && fitsField)
   const suggestion = reuse ? cached.password : generatePassword(options, limits)
   const unfilledPreview = !(reuse && cached.filled)
   const field = session.fieldRules
+  const complete = field?.passwordState === "filled"
+  // A replacement only becomes the confirmation password when the user actually fills it.
+  const temporaryReplacement =
+    regenerate && samePage && cached.filled && field?.passwordState !== "empty"
   const hasRequirements =
     field && (field.hints || field.minLength || field.maxLength || field.rules)
   const offeredRule =
-    unfilledPreview && hasRequirements && canOfferSignup(session, page)
+    unfilledPreview &&
+    !temporaryReplacement &&
+    hasRequirements &&
+    canOfferSignup(session, page)
       ? suggestedSiteOptions(profile)
       : null
-  if (!reuse)
+  if (!reuse && !temporaryReplacement)
     await rememberGenerated(session.tabId, site, page, suggestion, false, {
       options,
       hasSiteRule: !!source,
@@ -78,7 +92,8 @@ export async function menuSuggestion(
     suggestion,
     sitePassword: !!source,
     unfilledPreview,
-    signup: unfilledPreview ? signup : undefined,
+    regenerateOnly: complete && !unfilledPreview,
+    signup: unfilledPreview || signup?.identityOnly ? signup : undefined,
     rememberRule: offeredRule
       ? { length: offeredRule.length, symbols: offeredRule.symbols }
       : undefined,

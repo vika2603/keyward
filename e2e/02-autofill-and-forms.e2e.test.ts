@@ -920,8 +920,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     }
   })
 
-  it("adapts the first preview, remembers a rule on request and fills a registration without submitting", async () => {
-    await seedAutofillVault()
+  async function setSignupAlias() {
     await extension.serviceWorker.evaluate(
       async (generatorChoices) => {
         await (
@@ -936,6 +935,101 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
         },
       },
     )
+  }
+
+  it("offers registration again after a reset or reload but reuses the password on confirmation", async () => {
+    await seedAutofillVault()
+    await setSignupAlias()
+    const page = await extension.context.newPage()
+    page.setDefaultTimeout(5000)
+    await page.goto(`${site.origin}/signup`, { waitUntil: "networkidle" })
+    const password = page.locator("#new-pass")
+    const confirmation = page.locator("#confirm-pass")
+    const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
+    const signup = menu.getByRole("menuitem", {
+      name: "Fill email alias and password",
+    })
+    const reuse = menu.getByRole("menuitem", { name: "Fill same password" })
+    await password.click()
+    await clickOverlay(menu, signup)
+    const old = await password.inputValue()
+    expect(old).not.toBe("")
+    await confirmation.fill("")
+    await reuse.waitFor()
+    expect(await signup.count()).toBe(0)
+    await clickOverlay(menu, reuse)
+    await expect.poll(() => confirmation.inputValue()).toBe(old)
+    await page.locator("form").evaluate((form) => {
+      if (form instanceof HTMLFormElement) form.reset()
+    })
+    await password.click()
+    await signup.waitFor()
+    expect(await reuse.count()).toBe(0)
+    await clickOverlay(menu, signup)
+    const next = await password.inputValue()
+    expect(next).not.toBe(old)
+    expect(next).not.toBe("")
+    await page.reload({ waitUntil: "networkidle" })
+    await password.click()
+    await signup.waitFor()
+    expect(await reuse.count()).toBe(0)
+    await page.close()
+  })
+
+  it("can fill just the missing alias after choosing the password first", async () => {
+    await seedAutofillVault()
+    await setSignupAlias()
+    const page = await extension.context.newPage()
+    page.setDefaultTimeout(5000)
+    await page.goto(`${site.origin}/signup`, { waitUntil: "networkidle" })
+    const password = page.locator("#new-pass")
+    const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
+    await password.click()
+    await clickOverlay(
+      menu,
+      menu.getByRole("menuitem", { name: /Use a strong password/ }),
+    )
+    const old = await password.inputValue()
+    expect(old).not.toBe("")
+    await password.press("ArrowDown")
+    const alias = menu.getByRole("menuitem", {
+      name: "Fill email alias",
+      exact: true,
+    })
+    await alias.waitFor()
+    expect(
+      await menu.getByRole("menuitem", { name: "Fill same password" }).count(),
+    ).toBe(0)
+    expect(await menu.getByText(old).count()).toBe(0)
+    await clickOverlay(menu, alias)
+    await expect
+      .poll(() => page.locator("#signup-user").inputValue())
+      .toMatch(/^signup\+.*@example\.test$/)
+    expect(await password.inputValue()).toBe(old)
+    const confirmation = page.locator("#confirm-pass")
+    expect(await confirmation.inputValue()).toBe(old)
+    await password.press("ArrowDown")
+    await clickOverlay(
+      menu,
+      menu.getByRole("menuitem", { name: "Generate a new password" }),
+    )
+    await menu
+      .getByRole("menuitem", { name: /Use a strong password/ })
+      .waitFor()
+    expect(await password.inputValue()).toBe(old)
+    await page.keyboard.press("Escape")
+    await confirmation.fill("")
+    await clickOverlay(
+      menu,
+      menu.getByRole("menuitem", { name: "Fill same password" }),
+    )
+    await expect.poll(() => confirmation.inputValue()).toBe(old)
+    await page.close()
+  })
+
+  it("adapts the first preview, remembers a rule on request and fills a registration without submitting", async () => {
+    await seedAutofillVault()
+    await setSignupAlias()
     const page = await extension.context.newPage()
     await page.goto(`${site.origin}/signup`, { waitUntil: "networkidle" })
     await page.locator("#new-pass").evaluate((field) => {
