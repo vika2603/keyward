@@ -1,5 +1,13 @@
 # Keyward changelog
 
+## [1.11.1](https://github.com/vika2603/keyward/releases/tag/v1.11.1) · 2026-12-22
+
+### Memory and responsiveness
+
+- Load less code on websites and release field icons and listeners when forms disappear.
+- Keep only the selected login when restoring its details in the popup. Searching a single vault skips unrelated vaults.
+- Close the hidden clipboard page after each copy or clear, including when the write fails.
+
 ## [1.11.0](https://github.com/vika2603/keyward/releases/tag/v1.11.0) · 2026-12-22
 
 ### Login suggestions and registration
