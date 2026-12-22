@@ -1,4 +1,5 @@
 import { SettingsIcon } from "lucide-react"
+import { useEffect } from "react"
 import { BusyButton } from "@/components/keyward/busy-button"
 import {
   CheckboxOption,
@@ -17,9 +18,14 @@ import {
 } from "@/components/ui/select"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { type ForwardingService, SERVICE_NAMES } from "@/lib/email-forwarding"
-import type { UsernameOptions, UsernameType } from "@/lib/generator"
+import {
+  defaultUsernameOptions,
+  type UsernameOptions,
+  type UsernameType,
+} from "@/lib/generator"
 import { type MessageKey, t } from "@/lib/i18n"
 import { openOptions } from "../header"
+import { isPoppedOut } from "../pop-out"
 
 const USERNAME_TYPES: [UsernameType, MessageKey][] = [
   ["word", "popup.generator.usernameType.word"],
@@ -32,12 +38,14 @@ const USERNAME_TYPES: [UsernameType, MessageKey][] = [
 export function UsernameOptionsForm({
   options,
   generatingAlias,
+  forwardingReady,
   onChange,
   onGenerateAlias,
   awaitingAlias,
 }: {
   options: UsernameOptions
   generatingAlias: boolean
+  forwardingReady: boolean
   onChange: (patch: Partial<UsernameOptions>) => void
   onGenerateAlias: () => void
   awaitingAlias: boolean
@@ -124,6 +132,7 @@ export function UsernameOptionsForm({
       )}
       {options.type === "forwarded" && (
         <ForwardingAction
+          ready={forwardingReady}
           service={options.forwardingService}
           awaitingAlias={awaitingAlias}
           generating={generatingAlias}
@@ -134,22 +143,36 @@ export function UsernameOptionsForm({
   )
 }
 
+export function useForwardingReady(service: ForwardingService | undefined) {
+  const { data: ready, reload } = useBackgroundQuery(
+    "generator.forwardingStatus",
+    { service: service ?? defaultUsernameOptions.forwardingService },
+    { enabled: !!service, onError: notifyError },
+  )
+  useEffect(() => {
+    if (!isPoppedOut || !service) return
+    const refresh = (changes: Record<string, unknown>, area: string) => {
+      if (area === "local" && `emailAlias.${service}` in changes) reload()
+    }
+    browser.storage.onChanged.addListener(refresh)
+    return () => browser.storage.onChanged.removeListener(refresh)
+  }, [reload, service])
+  return !!ready
+}
+
 function ForwardingAction({
+  ready,
   service,
   awaitingAlias,
   generating,
   onGenerate,
 }: {
+  ready: boolean
   service: ForwardingService
   awaitingAlias: boolean
   generating: boolean
   onGenerate: () => void
 }) {
-  const { data: ready } = useBackgroundQuery(
-    "generator.forwardingStatus",
-    { service },
-    { onError: notifyError },
-  )
   const name = SERVICE_NAMES.find(([id]) => id === service)?.[1]
   return (
     <>

@@ -15,6 +15,25 @@ describe("device-local alias settings", () => {
     })
     expect(await fakeBrowser.storage.session.get(null)).toEqual({})
   })
+  it("checks the domain and self-hosted URL before offering an alias", async () => {
+    const item = forwardingItem("addyio")
+    const settings = {
+      apiKey: "example",
+      baseUrl: "",
+      domain: "user@example.com",
+    }
+    await item.setValue(settings)
+    expect(await forwardingReady("addyio")).toBe(false)
+    for (const baseUrl of [
+      "http://example.org",
+      "https://a:b@example.org",
+      "https://example.org?query=1",
+      "invalid",
+    ]) {
+      await item.setValue({ ...settings, domain: "example.com", baseUrl })
+      expect(await forwardingReady("addyio")).toBe(false)
+    }
+  })
   it("requires a domain where needed and stops offering a cleared key", async () => {
     const item = forwardingItem("addyio")
     const settings = { apiKey: "key", domain: "", baseUrl: "" }

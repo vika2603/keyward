@@ -11,6 +11,12 @@ export const en = {
 
   "error.forbidden": "This action is not allowed.",
   "error.locked": "The vault is locked.",
+  "error.alias.auth":
+    "Check your API key and its permissions in Email aliases.",
+  "error.alias.rate": "Too many alias requests. Try again later.",
+  "error.alias.timeout":
+    "Request timed out. Check the service before creating another alias.",
+  "error.alias.response": "The service did not return a valid email address.",
   "error.network": "Can't reach the server.",
   "error.interrupted": "The action was interrupted.",
   "error.invalidInput": "The input is not valid.",
@@ -106,6 +112,10 @@ export const zhCN: Record<keyof typeof en, string> = {
 
   "error.forbidden": "不允许执行这个操作。",
   "error.locked": "密码库已锁定。",
+  "error.alias.auth": "请在「邮箱别名」中检查 API 密钥和权限。",
+  "error.alias.rate": "创建别名过于频繁，请稍后再试。",
+  "error.alias.timeout": "请求超时，请先到服务商处确认别名是否已创建。",
+  "error.alias.response": "服务商没有返回有效的邮箱地址。",
   "error.network": "无法连接服务器。",
   "error.interrupted": "操作已中断。",
   "error.invalidInput": "输入的内容无效。",

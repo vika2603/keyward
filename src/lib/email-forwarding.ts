@@ -26,6 +26,8 @@ export interface ForwardingSettings {
   domain: string
   /** A self-hosted SimpleLogin or Addy.io server; empty for the service's own. */
   baseUrl: string
+  /** Only send the current hostname when explicitly enabled for this service. */
+  includeWebsite?: boolean
 }
 
 export function needsForwardingDomain(service: ForwardingService) {
@@ -70,9 +72,50 @@ function normalizedBaseUrl(service: ForwardingService, raw?: string): string {
   const secure =
     parsed.protocol === "https:" ||
     (parsed.protocol === "http:" && isLoopbackHost(parsed.hostname))
-  if (!secure)
+  if (
+    !secure ||
+    parsed.username ||
+    parsed.password ||
+    parsed.search ||
+    parsed.hash
+  )
     throw new VaultError("Invalid forwarding service URL", "invalidSite")
   return `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, "")
+}
+
+export function isAliasDomain(domain: string): boolean {
+  return (
+    domain.includes(".") &&
+    domain.length <= 253 &&
+    domain
+      .split(".")
+      .every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))
+  )
+}
+
+export function isAliasAddress(address: string): boolean {
+  const [local, domain, ...extra] = address.split("@")
+  return (
+    !!local &&
+    !!domain &&
+    extra.length === 0 &&
+    address.length <= 254 &&
+    local.length <= 64 &&
+    !/[\s<>,;:"]/.test(local) &&
+    !local.startsWith(".") &&
+    !local.endsWith(".") &&
+    !local.includes("..") &&
+    isAliasDomain(domain)
+  )
+}
+
+export function validForwardingUrl(service: ForwardingService, url: string) {
+  try {
+    normalizedBaseUrl(service, url)
+    return true
+  } catch {
+    return false
+  }
 }
 
 function aliasNote(website?: string): string {
@@ -81,14 +124,14 @@ function aliasNote(website?: string): string {
 
 function requireDomain(config: ForwardingConfig, provider: string): string {
   const domain = config.domain?.trim()
-  if (!domain)
+  if (!domain || !isAliasDomain(domain))
     throw new VaultError(`${provider} requires a domain`, "invalidInput")
   return domain
 }
 
 function requireAlias(value: unknown, provider: string): string {
   if (typeof value !== "string" || !value)
-    throw new VaultError(`${provider} returned no alias`, "network")
+    throw new VaultError(`${provider} returned no alias`, "alias.response")
   return value
 }
 
@@ -103,33 +146,40 @@ async function requestJson(
   url: string,
   init: RequestInit,
 ): Promise<Record<string, unknown>> {
+  // A timed-out creation may already have succeeded. Never retry automatically.
+  const signal = AbortSignal.timeout(15000)
   let response: Response
+  let text: string
   try {
     response = await fetch(url, {
       ...init,
       cache: "no-store",
       credentials: "omit",
+      redirect: "error",
+      signal,
     })
+    text = await response.text()
   } catch (error) {
-    throw new VaultError("Could not reach the forwarding service", "network", {
-      cause: error,
-    })
+    throw new VaultError(
+      "Alias request failed",
+      signal.aborted ? "alias.timeout" : "network",
+      { cause: error },
+    )
   }
-  const text = await response.text()
-  let parsed: Record<string, unknown> | null = null
+  if (response.status === 401 || response.status === 403)
+    throw new VaultError("Alias credentials rejected", "alias.auth")
+  if (response.status === 429)
+    throw new VaultError("Alias request rate limited", "alias.rate")
+  if (!response.ok)
+    throw new VaultError("Alias request rejected", "alias.response")
+  let parsed: unknown
   try {
-    const json: unknown = text ? JSON.parse(text) : null
-    if (isRecord(json)) parsed = json
+    parsed = JSON.parse(text)
   } catch {
-    parsed = null
+    throw new VaultError("Malformed alias response", "alias.response")
   }
-  if (!response.ok || !parsed) {
-    const detail =
-      (typeof parsed?.error === "string" && parsed.error) ||
-      (typeof parsed?.message === "string" && parsed.message) ||
-      `Service responded with status ${response.status}`
-    throw new VaultError(detail, "network")
-  }
+  if (!isRecord(parsed))
+    throw new VaultError("Invalid alias response", "alias.response")
   return parsed
 }
 
@@ -186,10 +236,14 @@ async function createFastmail(config: ForwardingConfig): Promise<string> {
   })
   const apiUrl = session.apiUrl
   const accountId = recordAt(session, "primaryAccounts")?.[capability]
-  if (typeof apiUrl !== "string" || typeof accountId !== "string") {
+  if (
+    typeof apiUrl !== "string" ||
+    !apiUrl.startsWith("https://") ||
+    typeof accountId !== "string"
+  ) {
     throw new VaultError(
       "Fastmail session lacked Masked Email access",
-      "network",
+      "alias.auth",
     )
   }
   const jmap = await postJson(
@@ -252,8 +306,7 @@ async function createForwardEmail(config: ForwardingConfig): Promise<string> {
     { Authorization: `Basic ${btoa(`${config.apiKey}:`)}` },
     { name: localPart, description: aliasNote(config.website) },
   )
-  const name =
-    typeof body.name === "string" && body.name ? body.name : localPart
+  const name = requireAlias(body.name, "ForwardEmail")
   return name.includes("@") ? name : `${name}@${domain}`
 }
 
@@ -275,7 +328,12 @@ export async function createForwardedAlias(
 ): Promise<string> {
   const apiKey = config.apiKey.trim()
   if (!apiKey) throw new VaultError("An API key is required", "invalidInput")
-  return FORWARDING_HANDLERS[config.service]({ ...config, apiKey })
+  const alias = (
+    await FORWARDING_HANDLERS[config.service]({ ...config, apiKey })
+  ).trim()
+  if (!isAliasAddress(alias))
+    throw new VaultError("Invalid forwarded address", "alias.response")
+  return alias
 }
 
 export const SERVICE_NAMES: [ForwardingService, string][] = [

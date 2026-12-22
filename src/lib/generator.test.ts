@@ -221,6 +221,19 @@ describe("generateUsername", () => {
     ).toBeNull()
   })
 
+  it.each([
+    "a@example.com/path",
+    "a@foo..test",
+    `${"x".repeat(56)}@example.com`,
+  ])("rejects invalid or oversized tagged addresses for %s", (email) => {
+    expect(
+      generateUsername(
+        { ...defaultUsernameOptions, type: "plusEmail", email },
+        WORDS,
+      ),
+    ).toBeNull()
+  })
+
   it("makes a random address at a catch-all domain", () => {
     const options = { ...defaultUsernameOptions, type: "catchAll" as const }
     expect(

@@ -37,7 +37,11 @@ describe("forwarded alias options", () => {
     const input = await screen.findByLabelText("API key")
     expect(input).toHaveProperty("type", "password")
     expect(input).toHaveProperty("value", "")
-    fireEvent.change(input, { target: { value: "second" } })
+    expect(screen.queryByRole("switch")).toBeNull()
+    fireEvent.paste(input, {
+      clipboardData: { getData: () => "Authorization: Bearer second " },
+    })
+    expect(input).toHaveProperty("value", "second")
     rerender(options("simplelogin"))
     expect(await screen.findByDisplayValue("first")).toHaveProperty(
       "type",

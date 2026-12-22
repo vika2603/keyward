@@ -15,7 +15,7 @@ export async function forwardedEmail(
     apiKey: settings.apiKey,
     domain: settings.domain || undefined,
     baseUrl: settings.baseUrl || undefined,
-    website: host ?? undefined,
+    website: settings.includeWebsite ? (host ?? undefined) : undefined,
   })
   await addShownNow(alias, "username", async () => host)
   return alias

@@ -9,7 +9,7 @@ import { GeneratedValueCard } from "./generated-value-card"
 import { PassphraseOptionsForm } from "./passphrase-options"
 import { PasswordRuleMenu } from "./password-rule-menu"
 import { useGeneratorState } from "./use-generator-state"
-import { UsernameOptionsForm } from "./username-options"
+import { UsernameOptionsForm, useForwardingReady } from "./username-options"
 
 const KINDS: [GeneratorKind, MessageKey][] = [
   ["password", "popup.generator.kind.password"],
@@ -26,6 +26,12 @@ export function GeneratorView({
   onHistory: () => void
 }) {
   const generator = useGeneratorState()
+  const forwarding =
+    generator?.kind === "username" &&
+    generator.choices.username.type === "forwarded"
+  const ready = useForwardingReady(
+    forwarding ? generator.choices.username.forwardingService : undefined,
+  )
   // The saved options load from storage at once; the view waits for them rather than show defaults.
   if (!generator) return null
 
@@ -38,8 +44,7 @@ export function GeneratorView({
     missingInputHint = t("popup.generator.needEmail")
   else if (kind === "username" && usernameType === "catchAll")
     missingInputHint = t("popup.generator.needDomain")
-  const awaitingAlias =
-    kind === "username" && usernameType === "forwarded" && !generator.value
+  const awaitingAlias = forwarding && !generator.value
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -84,7 +89,10 @@ export function GeneratorView({
             kind={kind}
             value={generator.value}
             missingInputHint={missingInputHint}
-            onRegenerate={generator.regenerate}
+            onRegenerate={
+              forwarding && !ready ? undefined : generator.regenerate
+            }
+            busy={forwarding && generator.generatingAlias}
           />
         )}
         <div className="shrink-0 border-t">
@@ -107,6 +115,7 @@ export function GeneratorView({
               options={choices.username}
               awaitingAlias={awaitingAlias}
               generatingAlias={generator.generatingAlias}
+              forwardingReady={ready}
               onChange={generator.updateUsername}
               onGenerateAlias={() => void generator.generateForwardedAlias()}
             />

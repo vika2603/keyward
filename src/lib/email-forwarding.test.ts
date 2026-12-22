@@ -6,6 +6,60 @@ afterEach(() => {
 })
 
 describe("email forwarding aliases", () => {
+  it.each([
+    [401, "alias.auth"],
+    [403, "alias.auth"],
+    [429, "alias.rate"],
+    [500, "alias.response"],
+  ] as const)(
+    "distinguishes provider status %i without retrying",
+    async (status, code) => {
+      const request = vi.fn(
+        async () => new Response("provider detail", { status }),
+      )
+      vi.stubGlobal("fetch", request)
+      await expect(
+        createForwardedAlias({ service: "duckduckgo", apiKey: "test-key" }),
+      ).rejects.toMatchObject({ code })
+      expect(request).toHaveBeenCalledOnce()
+    },
+  )
+  it("does not return malformed aliases or follow redirects", async () => {
+    const request = vi.fn(async () =>
+      Response.json({ address: "two@@example.test" }),
+    )
+    vi.stubGlobal("fetch", request)
+    await expect(
+      createForwardedAlias({ service: "duckduckgo", apiKey: "test-key" }),
+    ).rejects.toMatchObject({ code: "alias.response" })
+    expect(request).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        redirect: "error",
+        signal: expect.any(AbortSignal),
+      }),
+    )
+  })
+  it("does not retry after a timeout", async () => {
+    const controller = new AbortController()
+    const timeout = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockReturnValueOnce(controller.signal)
+    const request = vi.fn(async () => {
+      controller.abort()
+      throw new Error("aborted")
+    })
+    vi.stubGlobal("fetch", request)
+    try {
+      await expect(
+        createForwardedAlias({ service: "duckduckgo", apiKey: "test-key" }),
+      ).rejects.toMatchObject({ code: "alias.timeout" })
+      expect(request).toHaveBeenCalledOnce()
+    } finally {
+      timeout.mockRestore()
+    }
+  })
+
   it("creates aliases via SimpleLogin (including custom baseUrl)", async () => {
     const fetchMock = vi.fn(async () =>
       Response.json({ email: "shop.abc@simplelogin.co" }),
@@ -111,6 +165,20 @@ describe("email forwarding aliases", () => {
         domain: "my.example",
       }),
     ).toBe("fe-alias@my.example")
+  })
+
+  it("does not invent an address if ForwardEmail did not confirm creation", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => Response.json({})),
+    )
+    await expect(
+      createForwardedAlias({
+        service: "forwardEmail",
+        domain: "my.example",
+        apiKey: "test",
+      }),
+    ).rejects.toMatchObject({ code: "alias.response" })
   })
 
   it("sends the API key to a self-hosted server only over HTTPS, or HTTP on this computer", async () => {

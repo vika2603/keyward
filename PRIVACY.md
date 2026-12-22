@@ -35,7 +35,7 @@ Unlocked keys, access tokens, the Passwords session and popup view cache are kep
 
 Keyward never contacts third-party services in the background. It sends a request outside your configured password vault only when you explicitly click to use one of these optional features:
 
-- **Forwarded email aliases.** When you configure an API key and click to generate a forwarded email alias, Keyward sends an alias-creation request directly to the service you selected (SimpleLogin, Addy.io, Fastmail Masked Email, Firefox Relay, DuckDuckGo Email Protection, or ForwardEmail), which may include the active site's hostname as a note.
+- **Forwarded email aliases.** When you configure an API key and click to generate a forwarded email alias, Keyward sends an alias-creation request directly to the service you selected (SimpleLogin, Addy.io, Fastmail Masked Email, Firefox Relay, DuckDuckGo Email Protection, or ForwardEmail), with the active site's hostname only if you enable that option for the service.
 - **On-demand password breach check.** When you click to check a password for known breaches, Keyward hashes the password locally with SHA-1 and sends only the first 5 hexadecimal characters of the hash to `api.pwnedpasswords.com` (with `Add-Padding: true`) using k-anonymity. Your password and full hash never leave your device. Password strength scoring (`zxcvbn`) runs entirely locally.
 
 ## Browser settings and the clipboard

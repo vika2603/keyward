@@ -9,8 +9,11 @@ export const en = {
   "options.email.word": "No alias",
   "options.email.preview": "Example",
   "options.email.invalid": "Check the address or domain.",
-  "options.email.privacy":
-    "Creating an alias may send the site’s hostname to the selected service.",
+  "options.email.privacy": "Include the site’s domain when creating an alias",
+  "options.email.configured": "Configured",
+  "options.email.invalidDomain": "Enter a domain such as example.com.",
+  "options.email.invalidUrl":
+    "Use an HTTPS server URL. HTTP is allowed only on localhost.",
   "options.nav.heading": "Settings",
   "options.nav.version": "Version {version}",
 
@@ -481,7 +484,10 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.email.word": "不生成别名",
   "options.email.preview": "示例",
   "options.email.invalid": "请检查邮箱地址或域名。",
-  "options.email.privacy": "创建别名时，可能会将当前网站的域名发送给服务商。",
+  "options.email.privacy": "创建别名时附带网站域名",
+  "options.email.configured": "已配置",
+  "options.email.invalidDomain": "请输入域名，例如 example.com。",
+  "options.email.invalidUrl": "请输入 HTTPS 地址，只有本机服务可以使用 HTTP。",
   "options.nav.heading": "设置",
   "options.nav.version": "版本 {version}",
 

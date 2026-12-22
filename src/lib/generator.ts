@@ -1,6 +1,5 @@
 import { storage } from "wxt/utils/storage"
-import type { ForwardingService } from "./email-forwarding"
-import { isHostName } from "./site"
+import { type ForwardingService, isAliasAddress } from "./email-forwarding"
 
 export interface GeneratorOptions {
   length: number
@@ -491,6 +490,7 @@ function capitalized(word: string): string {
   return word.charAt(0).toUpperCase() + word.slice(1)
 }
 
+const ALIAS_TAG_LENGTH = 8
 /** Lowercase letters and digits, for the random part of an email username. */
 const ADDRESS_CHARS = [..."abcdefghijklmnopqrstuvwxyz0123456789"]
 
@@ -519,18 +519,24 @@ export function generatePassphrase(
 
 /** Validate the selected local address without generating a disposable tag on every focus. */
 export function localAliasParts(options: UsernameOptions) {
+  let domain: string
+  let prefix = ""
   if (options.type === "plusEmail") {
-    const match = options.email
-      .trim()
-      .match(/^([^@\s+]+)(?:\+[^@\s]*)?@([^@\s]+\.[^@\s]+)$/)
-    return match ? { prefix: `${match[1]}+`, domain: match[2] } : null
-  }
-  if (options.type === "catchAll") {
-    const domain = options.domain.trim().replace(/^@/, "")
-    if (isHostName(domain) && domain.includes("."))
-      return { prefix: "", domain }
-  }
-  return null
+    const address = options.email.trim()
+    if (!isAliasAddress(address)) return null
+    const at = address.indexOf("@")
+    const base = address.slice(0, at).split("+")[0]
+    if (!base) return null
+    prefix = `${base}+`
+    domain = address.slice(at + 1)
+  } else if (options.type === "catchAll") {
+    domain = options.domain.trim().replace(/^@/, "")
+  } else return null
+
+  // Check the final length including the tag before offering an address.
+  return isAliasAddress(`${prefix}${"a".repeat(ALIAS_TAG_LENGTH)}@${domain}`)
+    ? { prefix, domain }
+    : null
 }
 
 /** A username, or null when the chosen type needs an email address or a domain that is missing or invalid. */
@@ -550,7 +556,7 @@ export function generateUsername(
     case "catchAll": {
       const alias = localAliasParts(options)
       return alias
-        ? `${alias.prefix}${randomAddressPart(8)}@${alias.domain}`
+        ? `${alias.prefix}${randomAddressPart(ALIAS_TAG_LENGTH)}@${alias.domain}`
         : null
     }
     case "forwarded":

@@ -75,9 +75,6 @@ export function EmailPage() {
               {options.type === type && type === "forwarded" && (
                 <div className="px-3 pb-4 sm:pl-10">
                   <ForwardingOptions options={options} onChange={change} />
-                  <p className="px-2 pt-2 text-xs text-muted-foreground">
-                    {t("options.email.privacy")}
-                  </p>
                 </div>
               )}
               {options.type === type &&

@@ -116,6 +116,16 @@ describe("E2E 05 — Generator, Strength Meter, History, Forwarded Aliases & Sec
     expect(
       await settings.getByText("This action is not allowed.").count(),
     ).toBe(0)
+    await settings.setViewportSize({ width: 390, height: 700 })
+    await settings.getByRole("combobox", { name: "Service" }).click()
+    const configured = settings.getByRole("option", {
+      name: /DuckDuckGo.*Configured/,
+    })
+    await configured.waitFor()
+    expect(
+      await configured.evaluate((row) => row.scrollWidth <= row.clientWidth),
+    ).toBe(true)
+    await settings.keyboard.press("Escape")
     await settings.close()
     // Opening Settings closes the toolbar popup. It reopens on the generator.
     popup = await extension.openExtensionPage("popup.html")
@@ -261,14 +271,46 @@ describe("E2E 05 — Generator, Strength Meter, History, Forwarded Aliases & Sec
       await settings.reload({ waitUntil: "networkidle" })
       expect(await settings.getByLabel("API key").inputValue()).toBe(API_KEY)
       expect(keysReceived).toEqual([])
-      const popup = await extension.openExtensionPage("popup.html")
+      const popup = await extension.openExtensionPage("popup.html?window=1")
       popup.setDefaultTimeout(5000)
       await popup.getByRole("button", { name: "Generator" }).click()
       await popup.getByRole("tab", { name: "Username" }).click()
-      await popup.getByRole("button", { name: "Generate alias" }).click()
+      const generate = popup.getByRole("button", { name: "Generate alias" })
+      await generate.waitFor()
+      await settings.bringToFront()
+      await settings.getByLabel("API key").fill("")
+      await expect.poll(() => storedText("local")).not.toContain(API_KEY)
+      await popup.bringToFront()
+      await generate.waitFor({ state: "hidden" })
+      await settings.bringToFront()
+      await settings.getByLabel("API key").fill(API_KEY)
+      await expect.poll(() => storedText("local")).toContain(API_KEY)
+      await popup.bringToFront()
+      await generate.click()
       await popup.getByText("alias-1@sl.test").waitFor()
       expect(keysReceived).toEqual([API_KEY])
       expect(await popup.getByLabel("API key").count()).toBe(0)
+      await settings.bringToFront()
+      await settings.getByLabel("API key").fill("")
+      await expect
+        .poll(() =>
+          popup.getByRole("button", { name: "Regenerate" }).isDisabled(),
+        )
+        .toBe(true)
+      expect(
+        await popup
+          .getByRole("button", { name: "Copy", exact: true })
+          .isEnabled(),
+      ).toBe(true)
+      await settings.getByRole("combobox", { name: "Service" }).click()
+      await settings.getByRole("option", { name: /DuckDuckGo/ }).click()
+      await settings
+        .getByLabel("Self-hosted URL (optional)")
+        .waitFor({ state: "hidden" })
+      await popup.bringToFront()
+      await popup.getByText("DuckDuckGo Email Protection").waitFor()
+      expect(await popup.getByText("alias-1@sl.test").count()).toBe(0)
+      expect(keysReceived).toEqual([API_KEY])
       await popup.close()
       await settings.close()
       await extension.clearStorage()

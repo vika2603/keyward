@@ -35,7 +35,7 @@ Turn on **Prioritize frequently used logins on each site** in **Settings → Gen
 
 On supported HTTPS registration forms, focus the username field to preview a random name. Refresh to try another, then choose one to fill only that field. Generating a password also fills its confirmation.
 
-In **Settings → Email aliases**, choose plus addressing, a catch-all domain, or a forwarding service. The registration email field offers a local alias preview or an explicit action to create a forwarded address. Creating an alias may send the site’s hostname to the selected service. Enter the API key in Settings. Keyward keeps it in plain text in this browser profile, independently of your vaults. **Generator → Username** uses the configured service.
+In **Settings → Email aliases**, choose plus addressing, a catch-all domain, or a forwarding service. The registration email field offers a local alias preview or an explicit action to create a forwarded address. You can opt in to including the site’s domain when the service supports it. Enter the API key in Settings. Keyward keeps it in plain text in this browser profile, independently of your vaults. **Generator → Username** uses the configured service.
 
 Keyward reads common English and Chinese password requirements near the field. Use **Save rule** to keep the suggested settings for that hostname. Review or remove them in **Settings → Site rules**.
 

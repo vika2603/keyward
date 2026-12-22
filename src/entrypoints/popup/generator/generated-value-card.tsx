@@ -1,6 +1,7 @@
 import { CheckIcon, CopyIcon, RefreshCwIcon } from "lucide-react"
 import { Fragment, useCallback, useRef } from "react"
 import { callBackground } from "@/background/api"
+import { BusyButton } from "@/components/keyward/busy-button"
 import { useCopyThrough } from "@/components/keyward/copy-through"
 import { notifyError } from "@/components/keyward/notify"
 import { PasswordStrengthMeter } from "@/components/keyward/password-strength-meter"
@@ -29,13 +30,15 @@ export function GeneratedValueCard({
   value,
   missingInputHint,
   onRegenerate,
+  busy,
 }: {
   kind: GeneratorKind
   /** Null while it cannot be generated yet. */
   value: string | null
   /** What the kind needs before it can be generated, if anything. */
   missingInputHint: string | null
-  onRegenerate: () => void
+  onRegenerate: (() => void) | undefined
+  busy: boolean
 }) {
   const [copiedValue, showCopied] = useCopiedFeedback<string>()
   const copied = value !== null && copiedValue === value
@@ -94,15 +97,16 @@ export function GeneratedValueCard({
         )}
       </div>
       <div className="grid grid-cols-2 gap-2">
-        <Button
+        <BusyButton
           variant="outline"
           size="lg"
-          disabled={value === null}
+          busy={busy}
+          icon={<RefreshCwIcon />}
+          disabled={value === null || !onRegenerate}
           onClick={onRegenerate}
         >
-          <RefreshCwIcon />
           {t("popup.generator.regenerate")}
-        </Button>
+        </BusyButton>
         <Button
           size="lg"
           aria-label={copyLabel}

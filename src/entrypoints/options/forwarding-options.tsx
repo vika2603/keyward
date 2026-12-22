@@ -11,16 +11,22 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { Switch } from "@/components/ui/switch"
 import { useSavedValue } from "@/hooks/use-saved-value"
 import {
   DEFAULT_BASE_URLS,
   type ForwardingService,
   type ForwardingSettings,
+  isAliasDomain,
   isForwardingService,
   needsForwardingDomain,
   SERVICE_NAMES,
+  validForwardingUrl,
 } from "@/lib/email-forwarding"
-import { forwardingItem } from "@/lib/forwarding-settings"
+import {
+  forwardingItem,
+  isForwardingConfigured,
+} from "@/lib/forwarding-settings"
 import type { UsernameOptions } from "@/lib/generator"
 import { t } from "@/lib/i18n"
 
@@ -48,12 +54,14 @@ export function ForwardingOptions({
           >
             <SelectValue />
           </SelectTrigger>
-          <SelectContent>
+          <SelectContent
+            align="end"
+            alignItemWithTrigger={false}
+            className="min-w-[min(20rem,calc(100vw-2rem))]"
+          >
             <SelectGroup>
               {SERVICE_NAMES.map(([value, label]) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
+                <ServiceOption key={value} service={value} label={label} />
               ))}
             </SelectGroup>
           </SelectContent>
@@ -64,12 +72,42 @@ export function ForwardingOptions({
   )
 }
 
+function ServiceOption({
+  service,
+  label,
+}: {
+  service: ForwardingService
+  label: string
+}) {
+  const item = useMemo(() => forwardingItem(service), [service])
+  const settings = useSavedValue(item)
+  return (
+    <SelectItem
+      value={service}
+      label={label}
+      className="min-h-9 [&>:first-child]:min-w-0 [&>:first-child]:items-center [&>:first-child]:whitespace-normal"
+    >
+      <span className="min-w-0 flex-1">{label}</span>
+      {settings && isForwardingConfigured(service, settings) && (
+        <span className="shrink-0 text-xs text-muted-foreground">
+          {t("options.email.configured")}
+        </span>
+      )}
+    </SelectItem>
+  )
+}
+
 function ServiceSettings({ service }: { service: ForwardingService }) {
   const item = useMemo(() => forwardingItem(service), [service])
   const saved = useSavedValue(item)
   const [pending, setPending] = useState<ForwardingSettings | null>(null)
   const settings = pending ?? saved
   if (!settings) return null
+  const invalidDomain =
+    !!settings.domain.trim() && !isAliasDomain(settings.domain.trim())
+  const invalidUrl =
+    !!DEFAULT_BASE_URLS[service] &&
+    !validForwardingUrl(service, settings.baseUrl)
   const update = (patch: Partial<ForwardingSettings>) => {
     const next = { ...settings, ...patch }
     setPending(next)
@@ -89,10 +127,19 @@ function ServiceSettings({ service }: { service: ForwardingService }) {
       >
         <div className="min-w-0 flex-1">
           <SecretInput
-            key={service}
             id="gen-forward-key"
             value={settings.apiKey}
-            onChange={(event) => update({ apiKey: event.target.value })}
+            onChange={(event) => update({ apiKey: event.target.value.trim() })}
+            onPaste={(event) => {
+              if (service !== "duckduckgo") return
+              const token = event.clipboardData
+                .getData("text")
+                .trim()
+                .match(/^(?:Authorization:\s*)?Bearer\s+(\S+)$/i)
+              if (!token) return
+              event.preventDefault()
+              update({ apiKey: token[1] })
+            }}
           />
         </div>
       </OptionRow>
@@ -100,6 +147,13 @@ function ServiceSettings({ service }: { service: ForwardingService }) {
         <OptionRow
           label={t("popup.generator.forwardingDomain")}
           htmlFor="gen-forward-domain"
+          hint={
+            invalidDomain && (
+              <span id="domain-error" className="text-destructive">
+                {t("options.email.invalidDomain")}
+              </span>
+            )
+          }
         >
           <Input
             id="gen-forward-domain"
@@ -108,7 +162,11 @@ function ServiceSettings({ service }: { service: ForwardingService }) {
             autoComplete="off"
             placeholder="example.com"
             value={settings.domain}
-            onChange={(event) => update({ domain: event.target.value })}
+            aria-invalid={invalidDomain}
+            aria-describedby={invalidDomain ? "domain-error" : undefined}
+            onChange={(event) =>
+              update({ domain: event.target.value.trim().replace(/^@/, "") })
+            }
           />
         </OptionRow>
       )}
@@ -116,6 +174,13 @@ function ServiceSettings({ service }: { service: ForwardingService }) {
         <OptionRow
           label={t("popup.generator.forwardingBaseUrl")}
           htmlFor="gen-forward-url"
+          hint={
+            invalidUrl && (
+              <span id="url-error" className="text-destructive">
+                {t("options.email.invalidUrl")}
+              </span>
+            )
+          }
         >
           <Input
             id="gen-forward-url"
@@ -124,9 +189,21 @@ function ServiceSettings({ service }: { service: ForwardingService }) {
             autoComplete="off"
             placeholder={DEFAULT_BASE_URLS[service]}
             value={settings.baseUrl}
-            onChange={(event) => update({ baseUrl: event.target.value })}
+            aria-invalid={invalidUrl}
+            aria-describedby={invalidUrl ? "url-error" : undefined}
+            onChange={(event) => update({ baseUrl: event.target.value.trim() })}
           />
         </OptionRow>
+      )}
+      {service !== "duckduckgo" && (
+        <div className="flex items-center justify-between gap-4 px-2 py-3 text-sm">
+          <span id="include-site-label">{t("options.email.privacy")}</span>
+          <Switch
+            aria-labelledby="include-site-label"
+            checked={settings.includeWebsite ?? false}
+            onCheckedChange={(includeWebsite) => update({ includeWebsite })}
+          />
+        </div>
       )}
     </>
   )

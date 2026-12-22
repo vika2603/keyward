@@ -33,6 +33,10 @@ export function useMenuSession(showNotice: (message: string | null) => void) {
         "generatorChoices" in changes
       )
         loader.settingsChanged()
+      else if (
+        Object.keys(changes).some((key) => key.startsWith("emailAlias."))
+      )
+        loader.emailChanged()
     }
     browser.storage.onChanged.addListener(refresh)
     const stop = onVaultLock(() => {
@@ -72,6 +76,7 @@ function menuLoader(
   let closed = false
   let revision = 0
   let hasSuggestion = false
+  let emailField = false
   const cancel = () => {
     closed = true
   }
@@ -101,6 +106,7 @@ function menuLoader(
         if (!current() || fresh.host !== next.host) return
         next = { ...next, ...suggestionOf(fresh) }
       }
+      emailField = next.signupField === "email"
       hasSuggestion = !!(next.suggestion || next.signupField)
       setState(next)
       if (vaultId) afterConnected()
@@ -142,7 +148,14 @@ function menuLoader(
       if (current()) showNotice(errorMessage(error))
     }
   }
-  return { cancel, load, settingsChanged }
+  return {
+    cancel,
+    load,
+    settingsChanged,
+    emailChanged: () => {
+      if (emailField) settingsChanged()
+    },
+  }
 }
 
 function suggestionOf({

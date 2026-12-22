@@ -941,8 +941,15 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
   it("configures forwarding in settings and creates one alias on explicit selection only", async () => {
     await seedAutofillVault()
     const requests: string[] = []
+    const urls: string[] = []
     const server = http.createServer((request, response) => {
       requests.push(String(request.headers.authentication))
+      urls.push(request.url ?? "")
+      if (request.headers.authentication === "invalid-key") {
+        response.writeHead(401)
+        response.end()
+        return
+      }
       response.setHeader("content-type", "application/json")
       response.end(JSON.stringify({ email: "signup@alias.test" }))
     })
@@ -959,11 +966,15 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       await options
         .getByLabel("Self-hosted URL (optional)")
         .fill(`http://127.0.0.1:${address.port}`)
-      await options.getByLabel("API key").fill("test-forward")
+      const includeWebsite = options.getByRole("switch", {
+        name: /Include the site/,
+      })
+      expect(await includeWebsite.isChecked()).toBe(false)
+      await options.getByLabel("API key").fill("invalid-key")
       await options.reload({ waitUntil: "networkidle" })
       await expect
         .poll(() => options.getByLabel("API key").inputValue())
-        .toBe("test-forward")
+        .toBe("invalid-key")
       await page.goto(`${site.origin}/signup`, { waitUntil: "networkidle" })
       await page.locator("#signup-user").click()
       const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
@@ -973,10 +984,26 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       await action.waitFor()
       expect(requests).toEqual([])
       await clickOverlay(menu, action)
+      await menu.getByText(/Check your API key/).waitFor()
+      expect(urls).toEqual(["/api/alias/random/new"])
+      expect(await page.locator("#signup-user").inputValue()).toBe("")
+      await page.keyboard.press("Escape")
+      await options.bringToFront()
+      await options.getByLabel("API key").fill("test-forward")
+      await includeWebsite.click()
+      await options.reload({ waitUntil: "networkidle" })
+      expect(await includeWebsite.isChecked()).toBe(true)
+      await page.bringToFront()
+      await page.locator("#new-pass").click()
+      await page.locator("#signup-user").click()
+      await clickOverlay(menu, action)
       await expect
         .poll(() => page.locator("#signup-user").inputValue())
         .toBe("signup@alias.test")
-      expect(requests).toEqual(["test-forward"])
+      expect(requests).toEqual(["invalid-key", "test-forward"])
+      expect(urls[1]).toBe(
+        `/api/alias/random/new?hostname=${new URL(site.origin).hostname}`,
+      )
       expect(await page.locator("#new-pass").inputValue()).toBe("")
       expect(await page.locator("#confirm-pass").inputValue()).toBe("")
     } finally {

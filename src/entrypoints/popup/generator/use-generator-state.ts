@@ -26,6 +26,7 @@ import {
   samePasswordOptions,
   type UsernameOptions,
 } from "@/lib/generator"
+import { isPoppedOut } from "../pop-out"
 import { usePasswordProfile } from "./use-password-profile"
 
 /**
@@ -94,6 +95,29 @@ export function useGeneratorState() {
       aliasRequest.current += 1
     }
   }, [])
+
+  // Settings can change while the standalone generator stays open. Keep
+  // its active tab and password, but never reuse another service's alias.
+  useEffect(() => {
+    if (!isPoppedOut || !choices) return
+    return generatorChoicesItem.watch((saved) => {
+      const { username, registrationType } = withDefaults(saved)
+      const previous = choices.username
+      if (
+        registrationType === choices.registrationType &&
+        username.type === previous.type &&
+        username.forwardingService === previous.forwardingService &&
+        username.email === previous.email &&
+        username.domain === previous.domain
+      )
+        return
+      aliasRequest.current++
+      const { username: _oldAlias, ...rest } = latestValues.current
+      latestValues.current = rest
+      setValues(rest)
+      setChoices({ ...choices, username, registrationType })
+    })
+  }, [choices])
 
   const kind = choices?.kind ?? "password"
   const needsWords = kind !== "password"

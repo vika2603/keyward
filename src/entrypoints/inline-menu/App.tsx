@@ -1,6 +1,7 @@
 import {
   BookmarkPlusIcon,
   ChevronDownIcon,
+  LoaderCircleIcon,
   MailIcon,
   RefreshCwIcon,
   SettingsIcon,
@@ -69,6 +70,10 @@ export function App() {
   const { state, setState, connect } = useMenuSession(showNotice)
   const ids = useId()
 
+  const creatingAlias = useDelayedNotice(
+    busy === SUGGESTION_ID && !!state?.emailAction,
+    250,
+  )
   const slow = useDelayedNotice(state === null, 350)
   const { guardClick, visibility } = useMenuInteraction(
     card,
@@ -219,13 +224,19 @@ export function App() {
                       busy={busy === SUGGESTION_ID}
                       onClick={fillSuggestion}
                     >
-                      <MailIcon className="size-4 shrink-0" />
+                      {creatingAlias ? (
+                        <LoaderCircleIcon className="size-4 shrink-0 motion-safe:animate-spin" />
+                      ) : (
+                        <MailIcon className="size-4 shrink-0" />
+                      )}
                       <span className="min-w-0 text-sm">
                         {t("overlay.menu.forwardAlias", {
                           service:
-                            SERVICE_NAMES.find(
-                              ([key]) => key === state.emailAction,
-                            )?.[1] ?? state.emailAction,
+                            state.emailAction === "duckduckgo"
+                              ? "DuckDuckGo"
+                              : (SERVICE_NAMES.find(
+                                  ([key]) => key === state.emailAction,
+                                )?.[1] ?? state.emailAction),
                         })}
                       </span>
                     </MenuRow>
