@@ -106,14 +106,6 @@ export async function recallSignIn(
   }
 }
 
-/** The username of `recallSignIn`, under the same conditions. */
-export async function recallUsername(
-  tabId: number,
-  site: string,
-): Promise<string | null> {
-  return (await recallSignIn(tabId, site))?.username ?? null
-}
-
 export function forgetUsername(tabId: number): Promise<void> {
   return changeUsernames(({ [tabId]: _forgotten, ...rest }) => rest)
 }

@@ -1,14 +1,17 @@
-/** Normalizes text for accent-insensitive search by stripping Unicode NFD combining diacritics. */
-export function foldSearchText(text: string): string {
+/** Fold case and accents the same way for the query and the text being searched. */
+function foldSearchText(text: string): string {
   return text
     .normalize("NFD")
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase()
 }
 
-/** Whether a text contains every word of the query, ignoring case and diacritics. */
-export function textMatchesQuery(text: string, query: string): boolean {
+/** Split a query once per search. Every word must match, and an empty query matches nothing. */
+export function searchMatcher(query: string): (text: string) => boolean {
   const words = foldSearchText(query).split(/\s+/).filter(Boolean)
-  const foldedText = foldSearchText(text)
-  return words.length > 0 && words.every((word) => foldedText.includes(word))
+  if (!words.length) return () => false
+  return (text) => {
+    const folded = foldSearchText(text)
+    return words.every((word) => folded.includes(word))
+  }
 }

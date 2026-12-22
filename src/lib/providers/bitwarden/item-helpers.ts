@@ -161,7 +161,20 @@ export function editableNoteOf(
   }
 }
 
-export function checkedCollections(
+/** Validate the destination before creating an item or recording a save attempt. */
+export function newItemTarget(
+  groups: VaultGroups,
+  details: Partial<ItemGrouping> = {},
+): ItemGrouping {
+  const folderId = requireFolder(groups, details.folderId ?? null)
+  const organizationId = details.organizationId ?? null
+  const collectionIds = organizationId
+    ? checkedCollections(groups, organizationId, details.collectionIds ?? [])
+    : []
+  return { folderId, organizationId, collectionIds }
+}
+
+function checkedCollections(
   groups: VaultGroups,
   organizationId: string,
   collectionIds: readonly string[],

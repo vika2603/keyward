@@ -27,8 +27,9 @@ import { t } from "@/lib/i18n"
 import type { LoginSummary, NoteSummary } from "@/lib/providers/types"
 import type { Settings } from "@/lib/settings"
 import type { View } from "../views"
-import { rowsOfVault, VirtualRows } from "./all-items"
+import { VirtualRows } from "./all-items"
 import { FoldToggle } from "./fold-toggle"
+import { rowsOfVault } from "./item-list"
 import { LockVaultButton } from "./lock-vault"
 
 /** One vault's logins for the site or the search, under the vault's name and buttons. */

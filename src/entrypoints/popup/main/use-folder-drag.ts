@@ -12,7 +12,8 @@ import {
   notifyWithUndo,
 } from "@/components/keyward/notify"
 import { t } from "@/lib/i18n"
-import type { FolderRow, FolderView } from "./folder-view"
+import type { FolderRow } from "./folder-rows"
+import type { FolderView } from "./folder-view"
 import type { Entry } from "./use-row-selection"
 
 type Move = BackgroundApi["popup.moveToFolder"]["payload"]

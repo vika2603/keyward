@@ -16,9 +16,9 @@ import {
   decryptTotp,
   type LoginItem,
   loginCiphers,
-  matchesQuery,
   noteCiphers,
 } from "./decrypt"
+import { searchItems } from "./item-search"
 import { VaultKeys } from "./keys"
 import { itemUpdateRequest, newNoteRequest } from "./requests"
 import { sdk, testVaultCrypto } from "./test-sdk"
@@ -314,19 +314,22 @@ describe("search", () => {
     reprompt: false,
   }
 
+  const matches = (query: string) =>
+    searchItems([item], [], query).includes(item)
+
   it("finds an item by any word of its name, username or addresses, ignoring case", () => {
-    expect(matchesQuery(item, "work")).toBe(true)
-    expect(matchesQuery(item, "SOMEONE@")).toBe(true)
-    expect(matchesQuery(item, "mail.example.org")).toBe(true)
+    expect(matches("work")).toBe(true)
+    expect(matches("SOMEONE@")).toBe(true)
+    expect(matches("mail.example.org")).toBe(true)
   })
 
   it("needs every word of the query", () => {
-    expect(matchesQuery(item, "mail someone")).toBe(true)
-    expect(matchesQuery(item, "mail github")).toBe(false)
+    expect(matches("mail someone")).toBe(true)
+    expect(matches("mail github")).toBe(false)
   })
 
   it("finds nothing for an empty query", () => {
-    expect(matchesQuery(item, "   ")).toBe(false)
+    expect(matches("   ")).toBe(false)
   })
 })
 

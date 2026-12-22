@@ -32,6 +32,7 @@ import {
   updateSettings,
 } from "@/lib/settings"
 import { cn } from "@/lib/utils"
+import { downloadJson } from "./download-json"
 import { currentHash } from "./navigation"
 import { Card, Option } from "./parts"
 
@@ -199,14 +200,7 @@ function SettingsFile() {
       await getGeneratorOptions(),
       await fieldRules.getValue(),
     )
-    const url = URL.createObjectURL(
-      new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
-    )
-    const link = document.createElement("a")
-    link.href = url
-    link.download = "keyward-settings.json"
-    link.click()
-    URL.revokeObjectURL(url)
+    downloadJson("keyward-settings.json", data)
   }
 
   /** Reads a picked settings file and asks before it replaces the current settings. */

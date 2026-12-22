@@ -1,4 +1,5 @@
 import http from "node:http"
+import { listenOnLoopback } from "./local-server"
 
 export interface TestSiteServer {
   origin: string
@@ -326,15 +327,9 @@ export async function startTestSite(): Promise<TestSiteServer> {
     response.end("Not Found")
   })
 
-  await new Promise<void>((resolve) => {
-    server.listen(0, "127.0.0.1", () => resolve())
-  })
-  const address = server.address()
-  if (!address || typeof address === "string")
-    throw new Error("Could not bind test HTTP server")
-
+  const port = await listenOnLoopback(server)
   return {
-    origin: `http://localhost:${address.port}`,
+    origin: `http://localhost:${port}`,
     close: () =>
       new Promise<void>((resolve) => {
         server.close(() => resolve())

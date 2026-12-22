@@ -6,7 +6,6 @@ import {
   forgetUsername,
   markRecent,
   recallSignIn,
-  recallUsername,
   rememberUsername,
 } from "./recent-usernames"
 
@@ -87,8 +86,12 @@ describe("recent usernames", () => {
       rememberUsername(1, "example.com", "first"),
       rememberUsername(2, "example.com", "second"),
     ])
-    expect(await recallUsername(1, "example.com")).toBe("first")
-    expect(await recallUsername(2, "example.com")).toBe("second")
+    expect(await recallSignIn(1, "example.com")).toMatchObject({
+      username: "first",
+    })
+    expect(await recallSignIn(2, "example.com")).toMatchObject({
+      username: "second",
+    })
   })
 
   it("recalls the login Keyward filled along with its username", async () => {
@@ -100,7 +103,6 @@ describe("recent usernames", () => {
       login,
     })
     expect(await recallSignIn(2, "example.com")).toEqual({ username: "typed" })
-    expect(await recallUsername(1, "example.com")).toBe("cuiko")
   })
 
   it("keeps the exact selection when the site formats the phone number on submit", async () => {
@@ -167,7 +169,9 @@ describe("recent usernames", () => {
     await rememberUsername(1, "example.com", "first")
     await rememberUsername(2, "example.com", "second")
     await forgetUsername(1)
-    expect(await recallUsername(1, "example.com")).toBeNull()
-    expect(await recallUsername(2, "example.com")).toBe("second")
+    expect(await recallSignIn(1, "example.com")).toBeNull()
+    expect(await recallSignIn(2, "example.com")).toMatchObject({
+      username: "second",
+    })
   })
 })

@@ -8,6 +8,7 @@ import {
   type ExtensionHarness,
   launchExtension,
 } from "./harness"
+import { listenOnLoopback } from "./local-server"
 import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
 import { startTestSite, type TestSiteServer } from "./test-site"
 
@@ -953,19 +954,16 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       response.setHeader("content-type", "application/json")
       response.end(JSON.stringify({ email: "signup@alias.test" }))
     })
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+    const port = await listenOnLoopback(server)
     const options = await extension.openExtensionPage("options.html#email")
     options.setDefaultTimeout(5000)
     const page = await extension.context.newPage()
     page.setDefaultTimeout(5000)
     try {
-      const address = server.address()
-      if (!address || typeof address === "string")
-        throw new Error("No mock service")
       await options.getByRole("button", { name: "SimpleLogin" }).click()
       await options
         .getByLabel("Self-hosted URL (optional)")
-        .fill(`http://127.0.0.1:${address.port}`)
+        .fill(`http://127.0.0.1:${port}`)
       const includeWebsite = options.getByRole("switch", {
         name: /Include the site/,
       })

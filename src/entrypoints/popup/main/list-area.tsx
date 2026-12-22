@@ -19,7 +19,7 @@ import { ConnectCard, LockedVaultCard } from "../connect-card"
 import { openConnectPage, openOptions } from "../header"
 import { RetryLoad } from "../retry-load"
 import { storedItemView, type View } from "../views"
-import { ItemBrowser, type ItemFilter } from "./all-items"
+import { ItemBrowser } from "./all-items"
 import type { FolderView } from "./folder-view"
 import {
   type AccountFilters,
@@ -27,6 +27,7 @@ import {
   GroupFilterContext,
   scopedFilters,
 } from "./group-filter"
+import type { ItemFilter } from "./item-list"
 import { SiteAccounts } from "./site-accounts"
 import type { MainListsState } from "./use-main-lists"
 import { useResultAnnouncement } from "./use-result-announcement"

@@ -3,12 +3,12 @@ import type { StoredPasskey } from "@/lib/passkeys/types"
 import type {
   ArchivedItem,
   CustomField,
+  InactiveItem,
   ItemGrouping,
   PastPassword,
   TrashedItem,
   VaultGroups,
 } from "@/lib/providers/types"
-import { textMatchesQuery } from "@/lib/search-text"
 import { MatchType } from "@/lib/settings"
 import { hostOfSavedUri } from "@/lib/site"
 import { listOf, objectAt, valueAt } from "./api"
@@ -238,23 +238,7 @@ export function firstHostOf(login: LoginItem): string | undefined {
 function decryptInactiveBase(
   cipher: Record<string, unknown>,
   keys: VaultKeys,
-):
-  | {
-      id: string
-      editable: boolean
-      grouping: ItemGrouping
-      kind: "note"
-      name: string
-    }
-  | {
-      id: string
-      editable: boolean
-      grouping: ItemGrouping
-      kind: "login"
-      name: string
-      username: string
-      host?: string
-    } {
+): InactiveItem {
   const common = {
     id: String(valueAt(cipher, "Id")),
     editable: valueAt(cipher, "Edit") !== false,
@@ -357,22 +341,6 @@ export function decryptEquivalentDomains(sync: unknown): string[][] {
     pushGroup(valueAt(global, "Domains"))
   }
   return groups
-}
-
-/** Whether the item's name, username, addresses, folder, notes or custom fields match every word. */
-export function matchesQuery(
-  item: LoginItem,
-  query: string,
-  folderName = "",
-): boolean {
-  const text = [
-    item.name,
-    item.username,
-    ...item.uris.map(({ uri }) => uri),
-    folderName,
-    item.searchableText ?? "",
-  ]
-  return textMatchesQuery(text.join("\n"), query)
 }
 
 /** A saved custom field, or null for one of a kind this code does not read. */

@@ -4,6 +4,7 @@ import {
   folderSubtreeIds,
   nestedFolderChoices,
 } from "@/components/keyward/folder-tree"
+import { recordAt } from "@/lib/guards"
 import { accountIdOf } from "./account-store"
 import { BitwardenProvider } from "./bitwarden-provider"
 import { sdk, seedUnlockedAccount, testVaultCrypto } from "./test-sdk"
@@ -339,6 +340,29 @@ describe("nested folders, folder CRUD, organizations, reprompt, clone, and archi
     ).rejects.toMatchObject({ code: "invalidInput" })
   })
 
+  it("preserves the folder and sends each valid collection once when saving an organization note", async () => {
+    const provider = new BitwardenProvider(async () => testVaultCrypto)
+    await provider.saveNote(VAULT, {
+      name: "Deployment",
+      text: "Steps",
+      customFields: [],
+      folderId: "f-child",
+      organizationId: "org-1",
+      collectionIds: ["col-eng", "missing", "col-eng"],
+    })
+    const creates = requests.filter((request) => request.method === "POST")
+    expect(creates).toHaveLength(1)
+    expect(creates[0]?.url).toMatch(/\/ciphers\/create$/)
+    const body = creates[0]?.body
+    expect(body).toMatchObject({
+      collectionIds: ["col-eng"],
+      cipher: { type: 2, folderId: "f-child", organizationId: "org-1" },
+    })
+    const cipher = recordAt(body, "cipher")
+    expect(decOrg(cipher?.name)).toBe("Deployment")
+    expect(decOrg(cipher?.notes)).toBe("Steps")
+  })
+
   it("edits login and note folderId and reprompt", async () => {
     const provider = new BitwardenProvider(async () => testVaultCrypto)
     await provider.edit(VAULT, "login-1", {
@@ -375,6 +399,20 @@ describe("nested folders, folder CRUD, organizations, reprompt, clone, and archi
     expect(
       (body.login as Record<string, unknown>).fido2Credentials,
     ).toBeUndefined()
+  })
+
+  it("opens archived logins in the popup but never as a page match or a note", async () => {
+    const provider = new BitwardenProvider(async () => testVaultCrypto)
+    const page = new URL("https://legacy.example/")
+    expect((await provider.details(VAULT, "archived-1", null)).name).toBe(
+      "Legacy App",
+    )
+    await expect(
+      provider.credential(VAULT, "archived-1", page),
+    ).rejects.toMatchObject({ code: "notFound" })
+    await expect(provider.note(VAULT, "archived-1")).rejects.toMatchObject({
+      code: "notFound",
+    })
   })
 
   it("lists archived items and supports archive and unarchive", async () => {

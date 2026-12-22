@@ -18,6 +18,7 @@ import {
   sitePreferencesFile,
   updateSettings,
 } from "@/lib/settings"
+import { downloadJson } from "./download-json"
 
 export function SiteFiles({ settings }: { settings: Settings }) {
   const input = useRef<HTMLInputElement>(null)
@@ -31,14 +32,7 @@ export function SiteFiles({ settings }: { settings: Settings }) {
       settings,
       includeFields ? await fieldRules.getValue() : undefined,
     )
-    const url = URL.createObjectURL(
-      new Blob([JSON.stringify(file, null, 2)], { type: "application/json" }),
-    )
-    const link = document.createElement("a")
-    link.href = url
-    link.download = "keyward-site-rules.json"
-    link.click()
-    URL.revokeObjectURL(url)
+    downloadJson("keyward-site-rules.json", file)
   }
 
   async function choose(file: File) {

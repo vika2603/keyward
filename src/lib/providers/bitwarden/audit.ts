@@ -3,9 +3,9 @@ import type { StrengthScore } from "@/lib/password-strength"
 import { changePasswordUrlFor, isInsecureHttpUri } from "@/lib/security-check"
 import { siteDomainOf } from "@/lib/site"
 import type { LoginSummary, VaultInfo } from "../types"
-import { valueAt } from "./api"
 import { decryptDetails, decryptPassword, type LoginItem } from "./decrypt"
 import { isEditable } from "./item-helpers"
+import { ciphersById } from "./item-lookup"
 import type { Vault } from "./vault-cache"
 
 export interface SecurityAuditFinding {
@@ -270,13 +270,4 @@ export async function runSecurityAudit(
     conflicts: crossVaultConflicts(tally.byAccountKey),
     totalChecked: tally.totalChecked,
   }
-}
-
-/** Indexes raw Bitwarden ciphers by their string `Id` for O(1) lookups. */
-export function ciphersById(
-  ciphers: readonly Record<string, unknown>[],
-): Map<string, Record<string, unknown>> {
-  return new Map(
-    ciphers.map((cipher) => [String(valueAt(cipher, "Id")), cipher]),
-  )
 }

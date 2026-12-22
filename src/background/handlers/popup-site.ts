@@ -1,0 +1,207 @@
+import type { Handlers } from "@/lib/messaging"
+import { VaultError } from "@/lib/providers/types"
+import { updateSettings } from "@/lib/settings"
+import {
+  hostOfSavedUri,
+  isHostName,
+  isWebAddress,
+  siteDomainOf,
+} from "@/lib/site"
+import type { BackgroundApi } from "../api"
+import type { Providers } from "../providers"
+import { isPaused, pauseSite } from "../site-pause"
+import { setPinned, setSiteRanking } from "../site-pins"
+import { namedVault } from "./capabilities"
+import { activePage, popupOnly } from "./request-context"
+import { requireBoolean, requireText } from "./validation"
+
+/** Current page, its matching logins, and the site rules that affect them. */
+export function popupSiteHandlers(providers: Providers) {
+  /** Whether the page's listing offers the login. */
+  const offeredOn = async (page: URL, vaultId: string, loginId: string) =>
+    (await providers.loginsForPage(page)).some(
+      (view) =>
+        view.id === vaultId &&
+        view.logins.some((login) => login.id === loginId),
+    )
+
+  /**
+   * The active page and the login's own host, when the page does not offer the login yet and the
+   * two are different sites, which an equivalent domain group can join. The page's site rules
+   * must let it use the login's vault, as no group makes it offer a login of another.
+   */
+  const pageLinkOf = async (
+    vaultId: unknown,
+    loginId: unknown,
+  ): Promise<{ page: URL; loginHost: string } | null> => {
+    const { page } = await activePage()
+    if (!page) return null
+    const vault = namedVault(providers, vaultId)
+    const id = requireText(loginId, "loginId")
+    const usable = await providers.vaultsForPage(page)
+    if (!usable.some((candidate) => candidate.id === vault.vaultId)) return null
+    if (await offeredOn(page, vault.vaultId, id)) return null
+    const details = await vault.provider.details(vault.vaultId, id, null)
+    const loginHost = details.uris
+      .filter(isWebAddress)
+      .map(hostOfSavedUri)
+      .find((host) => host !== null && isHostName(host))
+    if (!loginHost) return null
+    if (siteDomainOf(loginHost) === siteDomainOf(page.hostname)) return null
+    return { page, loginHost }
+  }
+
+  return {
+    "popup.state": {
+      allow: popupOnly,
+      handle: async (request) => {
+        if (request?.statusOnly)
+          return { page: null, vaults: await providers.loginsForPage(null) }
+        const { page, tabId } = await activePage()
+        const [vaults, paused] = await Promise.all([
+          providers.loginsForPage(page),
+          page && tabId !== undefined && isPaused(tabId, page.hostname),
+        ])
+        return {
+          page: page
+            ? {
+                url: page.href,
+                host: page.hostname,
+                ...(paused ? { paused: true } : {}),
+              }
+            : null,
+          vaults,
+        }
+      },
+    },
+    "popup.resume": {
+      allow: popupOnly,
+      handle: async ({ host }) => {
+        const { page, tabId } = await activePage()
+        if (!page || tabId === undefined || page.hostname !== host)
+          throw new VaultError("The page changed", "pageChanged")
+        await pauseSite(tabId, page.hostname, "resume")
+        return null
+      },
+    },
+    "popup.pin": {
+      allow: popupOnly,
+      handle: async ({ host, vaultId: vault, loginId: login, pinned }) => {
+        const vaultId = requireText(vault, "vaultId")
+        const loginId = requireText(login, "loginId")
+        const { page } = await activePage()
+        if (
+          !page ||
+          page.hostname !== host ||
+          !(await offeredOn(page, vaultId, loginId))
+        )
+          throw new VaultError("The page changed", "pageChanged")
+        await setPinned(
+          host,
+          vaultId,
+          loginId,
+          requireBoolean(pinned, "pinned"),
+        )
+        return null
+      },
+    },
+    "options.rankLogins": {
+      allow: ["options"],
+      handle: async ({ enabled }) => {
+        await setSiteRanking(requireBoolean(enabled, "enabled"))
+        return null
+      },
+    },
+    "popup.compareSite": {
+      allow: popupOnly,
+      handle: async ({ host, username, entries }) => {
+        const { page } = await activePage()
+        const changed = () => new VaultError("Account changed", "pageChanged")
+        if (
+          !page ||
+          page.hostname !== host ||
+          !username ||
+          !Array.isArray(entries) ||
+          entries.length < 2 ||
+          entries.length > 20
+        )
+          throw changed()
+        const views = await providers.loginsForPage(page)
+        const vaults = new Set<string>()
+        for (const entry of entries) {
+          const vault = views.find(
+            (view) => view.id === entry.vaultId && view.status === "ready",
+          )
+          if (
+            !vault ||
+            vaults.has(vault.id) ||
+            !vault.logins.some(
+              (login) =>
+                login.id === entry.loginId && login.username === username,
+            )
+          )
+            throw changed()
+          vaults.add(vault.id)
+        }
+        let previous: string | undefined
+        for (const { vaultId, loginId } of entries) {
+          const credential = await providers
+            .providerOf(vaultId)
+            .credential(vaultId, loginId, page)
+          if (credential.username !== username) throw changed()
+          if (!credential.password) return "missing" as const
+          if (previous !== undefined && credential.password !== previous)
+            return "different" as const
+          previous = credential.password
+        }
+        return "same" as const
+      },
+    },
+    "popup.pageLink": {
+      allow: popupOnly,
+      handle: async ({ vaultId, loginId }) => {
+        const link = await pageLinkOf(vaultId, loginId)
+        return link
+          ? { pageHost: link.page.hostname, loginHost: link.loginHost }
+          : null
+      },
+    },
+    "popup.linkToPage": {
+      allow: popupOnly,
+      handle: async ({ vaultId, loginId }) => {
+        const link = await pageLinkOf(vaultId, loginId)
+        if (!link) return null
+        const pair = [
+          siteDomainOf(link.page.hostname),
+          siteDomainOf(link.loginHost),
+        ]
+        const samePair = (group: string[]) =>
+          group.length === pair.length &&
+          group.every((host, index) => host === pair[index])
+        const ineffective = new VaultError(
+          "The login does not match the page however the sites share logins",
+          "linkIneffective",
+        )
+        await updateSettings(({ equivalentDomains }) => {
+          if (equivalentDomains.some(samePair)) throw ineffective
+          return { equivalentDomains: [...equivalentDomains, pair] }
+        })
+        // A full-address match may still exclude the login. Roll back just this
+        // pair on any failure, preserving edits made while the vault was queried.
+        try {
+          const checkedId = requireText(loginId, "loginId")
+          const vault = namedVault(providers, vaultId)
+          if (await offeredOn(link.page, vault.vaultId, checkedId)) return null
+          throw ineffective
+        } catch (error) {
+          await updateSettings(({ equivalentDomains }) => ({
+            equivalentDomains: equivalentDomains.filter(
+              (group) => !samePair(group),
+            ),
+          }))
+          throw error
+        }
+      },
+    },
+  } satisfies Partial<Handlers<BackgroundApi>>
+}

@@ -15,12 +15,7 @@ import {
 import { isFilledPassword } from "./filled-logins"
 import { listHistory } from "./history"
 import { recentFills } from "./recent-fills"
-import {
-  markRecent,
-  recallSignIn,
-  recallUsername,
-  rememberUsername,
-} from "./recent-usernames"
+import { markRecent, recallSignIn, rememberUsername } from "./recent-usernames"
 import { onSubmitted } from "./save-prompt"
 import { pauseSite } from "./site-pause"
 import {
@@ -189,7 +184,9 @@ describe("fillLogin", () => {
   it("remembers who signed in, so a code step that follows offers that login first", async () => {
     const { providers } = fakeProviders([{ info: accountVault, credential }])
     await fillLogin(providers, TAB, 0, accountVault.id, "item-1")
-    expect(await recallUsername(TAB, "example.com")).toBe("someone")
+    expect(await recallSignIn(TAB, "example.com")).toMatchObject({
+      username: "someone",
+    })
   })
 
   it("replaces a previous username with the chosen password-only entry", async () => {
@@ -311,7 +308,9 @@ describe("fillLogin", () => {
         usernameFill,
       )
       // The password step that follows offers this login first.
-      expect(await recallUsername(TAB, "example.com")).toBe("someone")
+      expect(await recallSignIn(TAB, "example.com")).toMatchObject({
+        username: "someone",
+      })
     })
 
     it("keeps the chosen Passwords entry through a formatted username step without reading a password", async () => {
@@ -371,7 +370,9 @@ describe("fillLogin", () => {
       void fillLogin(providers, TAB, 0, appleVault.id, "item-1")
       await vi.waitFor(() => expect(calls.credential).toHaveBeenCalled())
       expect(sent()).toEqual([{ type: "fillsPassword" }, usernameFill])
-      expect(await recallUsername(TAB, "example.com")).toBe("someone")
+      expect(await recallSignIn(TAB, "example.com")).toMatchObject({
+        username: "someone",
+      })
     })
 
     it("asks for nothing when the login does not match the page", async () => {

@@ -1551,7 +1551,7 @@ describe("closing the menu when its field loses the focus", () => {
     expect(menuIsOpen()).toBe(true)
   })
 
-  it("mounts the inline menu inside an open dialog or ARIA modal", async () => {
+  it("mounts the inline menu inside an ARIA modal", async () => {
     document.body.innerHTML = `
       <div id="modal" role="dialog" aria-modal="true">
         <form>
@@ -1568,6 +1568,22 @@ describe("closing the menu when its field loses the focus", () => {
     const iframe = document.querySelector("iframe")
     expect(iframe).not.toBeNull()
     expect(modal?.contains(iframe)).toBe(true)
+  })
+
+  it("keeps icons in the native dialog and the menu in the nested ARIA modal", async () => {
+    document.body.innerHTML = `
+      <dialog open>
+        <div role="alertdialog" aria-modal="true">${SIGN_IN}</div>
+      </dialog>`
+    const page = await startContentScript()
+    ctx = page.ctx
+    const username = input("[name=username]")
+    username.focus()
+    await openMenuOn(username)
+    expect(
+      document.querySelector("dialog > keyward-field-icons"),
+    ).not.toBeNull()
+    expect(document.querySelector('[role="alertdialog"] iframe')).not.toBeNull()
   })
 
   it("aborts cleanly without throwing when extension context invalidates before reinjection", async () => {

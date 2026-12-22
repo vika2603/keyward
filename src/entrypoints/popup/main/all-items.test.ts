@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import type { VaultView } from "@/background/api"
-import { offeredFilters, rowsOf } from "./all-items"
 import { MY_VAULT, narrowed, validFilter } from "./group-filter"
+import { offeredFilters, rowsOf, rowsOfVault, shownFilter } from "./item-list"
 
 function vault(id: string, items: Partial<VaultView> = {}): VaultView {
   return {
@@ -245,6 +245,17 @@ describe("rowsOf", () => {
     expect(described(notes.rows)).toEqual(["[work 1]", "Door code"])
     expect(notes.itemCount).toBe(1)
   })
+})
+
+it("keeps the background order for a single vault's site matches", () => {
+  expect(described(rowsOfVault(WORK))).toEqual(["Zebra", "alice", "Door code"])
+})
+
+it("keeps available filters and falls back when a kind disappears", () => {
+  const offered = offeredFilters([HOME], true)
+  expect(shownFilter("all", offered, true)).toBe("all")
+  expect(shownFilter("notes", offered, true)).toBe("site")
+  expect(shownFilter("notes", offered, false)).toBe("all")
 })
 
 describe("offeredFilters", () => {

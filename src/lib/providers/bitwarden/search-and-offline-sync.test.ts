@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
-import { textMatchesQuery } from "@/lib/search-text"
 import {
   accountIdOf,
   loadSync,
@@ -128,12 +127,6 @@ afterEach(() => {
 })
 
 describe("search, equivalent domains, revision-date sync, and offline storage", () => {
-  it("folds diacritics with NFD normalization in textMatchesQuery", () => {
-    expect(textMatchesQuery("Café Résumé Über", "cafe resume uber")).toBe(true)
-    expect(textMatchesQuery("Montréal", "montreal")).toBe(true)
-    expect(textMatchesQuery("Plain text", "missing")).toBe(false)
-  })
-
   it("extracts server custom and non-excluded global equivalent domains", () => {
     expect(decryptEquivalentDomains(syncData)).toEqual([
       ["corp.example", "corp-sso.example"],

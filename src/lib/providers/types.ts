@@ -271,34 +271,27 @@ export interface NewLoginDetails {
   fido2Credentials?: StoredPasskey[]
 }
 
-/** A login or note in the provider's archive. */
-export interface ArchivedItem {
+/** The fields shared by entries in the archive and trash. */
+export interface InactiveItem {
   id: string
   kind: "login" | "note"
   name: string
   username?: string
   /** The host of a login's site, for its icon. */
   host?: string
-  /** Milliseconds since the epoch. */
-  archivedAt?: number
-  /** Whether Keyward may unarchive or delete it. */
+  /** Whether Keyward may restore or delete it. Read-only organization items stay as they are. */
   editable: boolean
   grouping?: ItemGrouping
 }
 
-/** A login or note in the provider's trash. */
-export interface TrashedItem {
-  id: string
-  kind: "login" | "note"
-  name: string
-  username?: string
-  /** The host of a login's site, for its icon. */
-  host?: string
+export interface ArchivedItem extends InactiveItem {
+  /** Milliseconds since the epoch. */
+  archivedAt?: number
+}
+
+export interface TrashedItem extends InactiveItem {
   /** Milliseconds since the epoch. */
   deletedAt?: number
-  /** Whether Keyward may restore or delete it; read-only items of an organization stay as they are. */
-  editable: boolean
-  grouping?: ItemGrouping
 }
 
 /** A folder an item can be filed in. */

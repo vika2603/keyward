@@ -4,9 +4,9 @@ import type {
   StoredPasskey,
 } from "@/lib/passkeys/types"
 import { credentialIdBase64Url } from "@/lib/passkeys/webauthn"
-import type { VaultInfo } from "../types"
-import { ciphersById } from "./audit"
-import { decryptFido2Credentials } from "./decrypt"
+import type { PasskeySummary, VaultInfo } from "../types"
+import { decryptFido2Credentials, type LoginItem } from "./decrypt"
+import { ciphersById } from "./item-lookup"
 import type { Vault } from "./vault-cache"
 
 /** Whether a passkey is for the relying party and, given an allow list, on it. */
@@ -19,6 +19,21 @@ function isOffered(
   return (
     !allowSet || allowSet.has(credentialIdBase64Url(credential.credentialId))
   )
+}
+
+/** Public metadata shared by login details and the passkey chooser. */
+export function passkeySummary(
+  credential: StoredPasskey,
+  item: LoginItem,
+): PasskeySummary {
+  return {
+    credentialId: credential.credentialId,
+    rpId: credential.rpId,
+    userName: credential.userName || item.username,
+    userDisplayName:
+      credential.userDisplayName || credential.userName || item.name,
+    creationDate: credential.creationDate,
+  }
 }
 
 /** Collects matching non-reprompt passkeys for `rpId` from one unlocked Bitwarden vault. */
@@ -43,12 +58,7 @@ export function collectVaultPasskeys(
         vaultName: vaultInfo.label,
         loginId: item.id,
         itemName: item.name,
-        credentialId: credential.credentialId,
-        rpId: credential.rpId,
-        userName: credential.userName || item.username,
-        userDisplayName:
-          credential.userDisplayName || credential.userName || item.name,
-        creationDate: credential.creationDate,
+        ...passkeySummary(credential, item),
       })
     }
   }

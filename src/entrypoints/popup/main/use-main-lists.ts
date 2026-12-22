@@ -13,14 +13,15 @@ import {
 import { isUnsupportedRequest } from "@/components/keyward/errors"
 import { notifyError } from "@/components/keyward/notify"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
-import { textMatchesQuery } from "@/lib/search-text"
+import type { InactiveItem } from "@/lib/providers/types"
+import { searchMatcher } from "@/lib/search-text"
 import { isPoppedOut } from "../pop-out"
-import { type ItemFilter, offeredFilters, shownFilter } from "./all-items"
 import {
   type AccountFilters,
   NO_ACCOUNT_FILTERS,
   narrowed,
 } from "./group-filter"
+import { type ItemFilter, offeredFilters, shownFilter } from "./item-list"
 import { mainLists, type ProviderTab } from "./lists"
 
 // Coalesce fast edits locally. A domain lookup can also ask the native Passwords helper.
@@ -204,30 +205,24 @@ export function useMainLists({
       : groupFilters
   const browsed = useMemo(() => {
     if (!browsing) return NO_VAULTS
-    const byId =
-      search && results
-        ? new Map(results.map((vault) => [vault.id, vault]))
-        : null
+    if (!search || !results)
+      return filterable.map((vault) =>
+        narrowed(vault, activeFilters.choices[vault.id]),
+      )
+
+    const byId = new Map(results.map((vault) => [vault.id, vault]))
+    const matches = searchMatcher(search)
+    const matchesInactive = (item: InactiveItem) =>
+      matches([item.name, item.username, item.host].join("\n"))
     return filterable.map((vault) => {
-      const searched = byId
-        ? {
-            ...vault,
-            logins: byId.get(vault.id)?.logins ?? [],
-            notes: byId.get(vault.id)?.notes ?? [],
-            trashed: vault.trashed?.filter((item) =>
-              textMatchesQuery(
-                [item.name, item.username ?? "", item.host ?? ""].join("\n"),
-                search,
-              ),
-            ),
-            archived: vault.archived?.filter((item) =>
-              textMatchesQuery(
-                [item.name, item.username ?? "", item.host ?? ""].join("\n"),
-                search,
-              ),
-            ),
-          }
-        : vault
+      const found = byId.get(vault.id)
+      const searched = {
+        ...vault,
+        logins: found?.logins ?? [],
+        notes: found?.notes ?? [],
+        trashed: vault.trashed?.filter(matchesInactive),
+        archived: vault.archived?.filter(matchesInactive),
+      }
       return narrowed(searched, activeFilters.choices[vault.id])
     })
   }, [browsing, filterable, activeFilters, results, search])

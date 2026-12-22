@@ -10,7 +10,7 @@ import { getSettings, updateSettings } from "@/lib/settings"
 import type { BackgroundApi } from "../api"
 import { listHistory } from "../history"
 import { HttpAuth } from "../http-auth"
-import { MAX_PASSWORD_LENGTH } from "../limits"
+import { MAX_PASSWORD_LENGTH, MAX_URL_LENGTH } from "../limits"
 import { menuSuggestion } from "../menu-state"
 import { menuSessions, promptSessions } from "../overlays"
 import { PasskeyPrompt } from "../passkey-prompt"
@@ -589,6 +589,48 @@ describe("request checks", () => {
     ).toEqual(["new", "old", "old"])
   })
 
+  it("requires a web address for password edits but allows syncing to a login without one", async () => {
+    const { providers, calls } = fakeProviders([
+      {
+        info: accountVault,
+        credential: { username: "alice", password: "newest" },
+        details: {
+          username: "alice",
+          uris: ["ssh://bastion"],
+          hasCode: false,
+          secretsWithheld: false,
+          editable: true,
+        },
+      },
+    ])
+    await expect(
+      request(
+        "popup.updatePassword",
+        { vaultId: accountVault.id, loginId: "target", password: "newest" },
+        popup,
+        providers,
+      ),
+    ).rejects.toMatchObject({ code: "invalidSite" })
+    expect(calls.update).not.toHaveBeenCalled()
+
+    await request(
+      "popup.syncConflict",
+      {
+        sourceVaultId: accountVault.id,
+        sourceLoginId: "source",
+        targetVaultId: accountVault.id,
+        targetLoginId: "target",
+      },
+      popup,
+      providers,
+    )
+    expect(calls.update).toHaveBeenCalledWith(accountVault.id, "target", {
+      username: "alice",
+      password: "newest",
+      url: new URL("https://localhost/"),
+    })
+  })
+
   describe("setting up a login's code", () => {
     function setUpCode(uris: string[], key: string) {
       const { providers, calls } = fakeProviders([
@@ -618,6 +660,15 @@ describe("request checks", () => {
       expect(calls.setUpCode).not.toHaveBeenCalled()
     })
 
+    it("validates addresses after the first web address", async () => {
+      const { result, calls } = setUpCode(
+        ["https://example.com", "x".repeat(MAX_URL_LENGTH + 1)],
+        "JBSWY3DPEHPK3PXP",
+      )
+      await expect(result).rejects.toMatchObject({ code: "invalidInput" })
+      expect(calls.setUpCode).not.toHaveBeenCalled()
+    })
+
     it("refuses a key it cannot read", async () => {
       const { result, calls } = setUpCode(
         ["https://example.com/login"],
@@ -629,7 +680,11 @@ describe("request checks", () => {
 
     it("hands the vault the key as an otpauth address named after the site and the user", async () => {
       const { result, calls } = setUpCode(
-        ["ssh://bastion", "https://accounts.example.com/login"],
+        [
+          "ssh://bastion",
+          "https://accounts.example.com/login",
+          "https://example.com",
+        ],
         "JBSWY3DPEHPK3PXP",
       )
       await expect(result).resolves.toBeNull()

@@ -9,6 +9,7 @@ import {
   pureCryptoAdapter,
   stretchKey,
 } from "@/lib/providers/bitwarden/crypto"
+import { listenOnLoopback } from "./local-server"
 
 const sdk = createRequire(import.meta.url)(
   "@bitwarden/sdk-internal/node/bitwarden_wasm_internal.js",
@@ -736,15 +737,9 @@ export async function startMockBitwarden(options?: {
     response.end("Not Found")
   })
 
-  await new Promise<void>((resolve) => {
-    server.listen(0, "127.0.0.1", () => resolve())
-  })
-  const address = server.address()
-  if (!address || typeof address === "string")
-    throw new Error("Could not bind mock Bitwarden server")
-
+  const port = await listenOnLoopback(server)
   return {
-    url: `http://127.0.0.1:${address.port}`,
+    url: `http://127.0.0.1:${port}`,
     email,
     masterPassword,
     userId,

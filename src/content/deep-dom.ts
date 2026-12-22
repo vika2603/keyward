@@ -219,19 +219,26 @@ export function formOf(element: Element): HTMLFormElement | null {
   return form
 }
 
-/**
- * The nearest open native `<dialog>` ancestor holding `element`, or null when none.
- * Native modal `<dialog>` elements mark everything outside their subtree `inert`.
- */
-export function openDialogOf(element: Element): HTMLDialogElement | null {
+/** Walk out through shadow hosts, stopping before the default overlay mount point. */
+function* overlayAncestors(element: Element): Iterable<Element> {
   const documentElement = element.ownerDocument.documentElement
   for (
     let ancestor = composedParent(element);
     ancestor && ancestor !== documentElement;
     ancestor = composedParent(ancestor)
   ) {
-    if (ancestor instanceof HTMLDialogElement && ancestor.open) return ancestor
+    yield ancestor
   }
+}
+
+function isOpenDialog(element: Element): element is HTMLDialogElement {
+  return element instanceof HTMLDialogElement && element.open
+}
+
+/** Icons must stay inside an open native dialog because it can make the rest of the page inert. */
+export function openDialogOf(element: Element): HTMLDialogElement | null {
+  for (const ancestor of overlayAncestors(element))
+    if (isOpenDialog(ancestor)) return ancestor
   return null
 }
 
@@ -241,21 +248,15 @@ export function openDialogOf(element: Element): HTMLDialogElement | null {
  * modal subtree keeps them interactive under `<dialog>.showModal()` inertness and modal focus traps.
  */
 export function modalContainerOf(element: Element): HTMLElement | null {
-  const documentElement = element.ownerDocument.documentElement
-  for (
-    let ancestor = composedParent(element);
-    ancestor && ancestor !== documentElement;
-    ancestor = composedParent(ancestor)
-  ) {
-    if (ancestor instanceof HTMLDialogElement && ancestor.open) return ancestor
-    if (ancestor instanceof HTMLElement) {
-      const role = ancestor.getAttribute("role")
-      if (
-        (role === "dialog" || role === "alertdialog") &&
-        ancestor.getAttribute("aria-modal") === "true"
-      )
-        return ancestor
-    }
+  for (const ancestor of overlayAncestors(element)) {
+    if (isOpenDialog(ancestor)) return ancestor
+    if (!(ancestor instanceof HTMLElement)) continue
+    const role = ancestor.getAttribute("role")
+    if (
+      (role === "dialog" || role === "alertdialog") &&
+      ancestor.getAttribute("aria-modal") === "true"
+    )
+      return ancestor
   }
   return null
 }

@@ -1,6 +1,7 @@
 import http from "node:http"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { type ExtensionHarness, launchExtension } from "./harness"
+import { listenOnLoopback } from "./local-server"
 import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
 
 describe("E2E 05 — Generator, Strength Meter, History, Forwarded Aliases & Security Checkup", () => {
@@ -239,11 +240,8 @@ describe("E2E 05 — Generator, Strength Meter, History, Forwarded Aliases & Sec
       response.setHeader("content-type", "application/json")
       response.end(JSON.stringify({ email: "alias-1@sl.test" }))
     })
-    await new Promise<void>((resolve) =>
-      simpleLogin.listen(0, "127.0.0.1", resolve),
-    )
-    const address = simpleLogin.address()
-    const serverUrl = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`
+    const port = await listenOnLoopback(simpleLogin)
+    const serverUrl = `http://127.0.0.1:${port}`
     const storedText = (area: "local" | "session") =>
       extension.serviceWorker.evaluate(async (name) => {
         const { storage } = (

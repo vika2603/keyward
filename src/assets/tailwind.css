@@ -224,8 +224,7 @@
   [data-slot="alert-dialog-content"],
   [data-slot="select-content"],
   [data-slot="dropdown-menu-content"],
-  [data-slot="dropdown-menu-sub-content"],
-  [data-slot="popover-content"] {
+  [data-slot="dropdown-menu-sub-content"] {
     animation-duration: 1ms;
     transition-duration: 1ms;
   }

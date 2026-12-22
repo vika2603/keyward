@@ -1,4 +1,4 @@
-import type { VaultInfo } from "@/lib/providers/types"
+import type { PasskeySummary, VaultInfo } from "@/lib/providers/types"
 
 /**
  * A FIDO2 passkey stored inside a Bitwarden login cipher's `Login.Fido2Credentials` array.
@@ -25,16 +25,17 @@ export interface StoredPasskey {
 }
 
 /** Non-secret passkey metadata shown in Keyward's inline menu and passkey chooser popup. */
-export interface PasskeyOption {
+export interface PasskeyOption extends PasskeySummary {
   vaultId: string
   vaultName: string
   loginId: string
   itemName: string
-  credentialId: string
-  rpId: string
-  userName: string
-  userDisplayName: string
-  creationDate: string
+}
+
+/** An unlocked vault and the editable logins that can receive a new passkey. */
+export interface PasskeySaveTarget {
+  vault: VaultInfo
+  existingLogins: { id: string; title: string; username: string }[]
 }
 
 export interface PasskeyDescriptor {
@@ -129,10 +130,7 @@ export interface PasskeyPromptView {
   userName?: string
   userDisplayName?: string
   /** For `create`: unlocked Bitwarden vaults & existing matching logins to optionally attach to. */
-  saveTargets: {
-    vault: VaultInfo
-    existingLogins: { id: string; title: string; username: string }[]
-  }[]
+  saveTargets: PasskeySaveTarget[]
   /** Locked Bitwarden vaults the user can unlock right from the passkey view. */
   lockedVaults: VaultInfo[]
   /**

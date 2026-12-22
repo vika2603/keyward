@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react"
-import type { ItemFilter } from "./all-items"
 import { type AccountFilters, NO_ACCOUNT_FILTERS } from "./group-filter"
+import type { ItemFilter } from "./item-list"
 import type { ProviderTab } from "./lists"
 
 /**

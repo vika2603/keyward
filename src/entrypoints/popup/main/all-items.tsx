@@ -24,7 +24,6 @@ import {
   vaultLabel,
 } from "@/components/keyward/brand-icon"
 import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
-import { compareNames } from "@/components/keyward/format"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { Button } from "@/components/ui/button"
 import {
@@ -45,13 +44,7 @@ import type {
 import type { Settings } from "@/lib/settings"
 import type { View } from "../views"
 import { FoldToggle } from "./fold-toggle"
-import {
-  FolderHeading,
-  type FolderRow,
-  type FolderView,
-  folderRows,
-  ViewSwitch,
-} from "./folder-view"
+import { FolderHeading, type FolderView, ViewSwitch } from "./folder-view"
 import {
   GroupFilterBar,
   GroupFilterButton,
@@ -60,6 +53,14 @@ import {
   scopedFilters,
   validFilter,
 } from "./group-filter"
+import {
+  type ItemFilter,
+  type ItemKind,
+  type ListRow,
+  relatedRow,
+  rowKey,
+  rowsOf,
+} from "./item-list"
 import { ArchivedRow, LoginRow, NoteRow, TrashedRow } from "./item-rows"
 import { ListMenu } from "./list-menu"
 import { LockVaultButton } from "./lock-vault"
@@ -67,10 +68,6 @@ import { useDragScroll } from "./use-drag-scroll"
 import { useFolderDrag } from "./use-folder-drag"
 import { useResultAnnouncement } from "./use-result-announcement"
 import { useRowSelection } from "./use-row-selection"
-
-type ItemKind = "all" | "favorites" | "logins" | "notes" | "archive" | "trash"
-/** What the list shows: the site's items, or every item of a kind. */
-export type ItemFilter = "site" | ItemKind
 
 const KIND_LABELS: Record<ItemKind, MessageKey> = {
   all: "popup.main.itemKind.all",
@@ -81,21 +78,6 @@ const KIND_LABELS: Record<ItemKind, MessageKey> = {
   trash: "popup.main.itemKind.trash",
 }
 
-type ItemRow =
-  | { type: "login"; vault: VaultView; login: LoginSummary; name: string }
-  | { type: "note"; vault: VaultView; note: NoteSummary; name: string }
-  | { type: "trashed"; vault: VaultView; item: TrashedItem; name: string }
-  | { type: "archived"; vault: VaultView; item: ArchivedItem; name: string }
-
-export type ListRow =
-  | (ItemRow & {
-      depth?: number
-      branchKey?: string
-      dragKind?: "folder" | "collection"
-    })
-  | FolderRow
-  /** An account's heading when several are listed; its items follow it while it is open. */
-  | { type: "vault"; vault: VaultView; count: number; open: boolean }
 /**
  * The vaults whose part of the list of every item was last left folded, as a JSON list of vault
  * IDs. A view preference of the popup, kept in its own page storage so it is known before the
@@ -118,140 +100,6 @@ function savedFoldedVaults(): ReadonlySet<string> {
 /** Estimated heights in pixels; each row is measured once it is drawn. */
 const VAULT_ROW_HEIGHT = 28
 const ITEM_ROW_HEIGHT = { standard: 54, compact: 38 }
-
-function loginRows(vault: VaultView): ItemRow[] {
-  return vault.logins.map((login) => ({
-    type: "login",
-    vault,
-    login,
-    name: login.title || login.username,
-  }))
-}
-
-function noteRows(vault: VaultView): ItemRow[] {
-  return (vault.notes ?? []).map((note) => ({
-    type: "note",
-    vault,
-    note,
-    name: note.name,
-  }))
-}
-
-function isFavorite(item: ItemRow): boolean {
-  if (item.type === "login") return Boolean(item.login.favorite)
-  return item.type === "note" && Boolean(item.note.favorite)
-}
-
-/** A vault's items of one kind: the trash and the archive newest first, the others by name. */
-function itemRowsOf(vault: VaultView, kind: ItemKind): ItemRow[] {
-  if (kind === "trash") {
-    // The trash lists what was deleted last first.
-    return (vault.trashed ?? [])
-      .toSorted(
-        (first, second) => (second.deletedAt ?? 0) - (first.deletedAt ?? 0),
-      )
-      .map((item) => ({ type: "trashed", vault, item, name: item.name }))
-  }
-  if (kind === "archive") {
-    return (vault.archived ?? [])
-      .toSorted(
-        (first, second) => (second.archivedAt ?? 0) - (first.archivedAt ?? 0),
-      )
-      .map((item) => ({ type: "archived", vault, item, name: item.name }))
-  }
-  const logins = kind === "notes" ? [] : loginRows(vault)
-  const notes = kind === "logins" ? [] : noteRows(vault)
-  return [...logins, ...notes]
-    .filter((item) => kind !== "favorites" || isFavorite(item))
-    .sort((first, second) => compareNames(first.name, second.name))
-}
-
-/**
- * Each vault's items of the chosen kind, sorted by name, under the vault's name when there are
- * several; a folded vault shows only its name. The count is of every item, folded or not.
- */
-export function rowsOf(
-  vaults: readonly VaultView[],
-  kind: ItemKind,
-  foldedVaults: ReadonlySet<string>,
-  foldedFolders?: ReadonlySet<string>,
-  collections = false,
-  headings = vaults.length > 1,
-): { rows: ListRow[]; itemCount: number } {
-  const rows: ListRow[] = []
-  let itemCount = 0
-  for (const vault of vaults) {
-    const items = itemRowsOf(vault, kind)
-    itemCount += items.length
-    if (kind !== "all" && !items.length) continue
-    const open = !headings || !foldedVaults.has(vault.id)
-    if (headings) {
-      rows.push({ type: "vault", vault, count: items.length, open })
-    }
-    if (!open) continue
-    if (foldedFolders && vault.kind === "bitwarden") {
-      rows.push(
-        ...folderRows(
-          vault.id,
-          vault.groups,
-          items,
-          itemGrouping,
-          foldedFolders,
-          collections,
-          kind !== "archive" && kind !== "trash",
-        ),
-      )
-    } else rows.push(...items)
-  }
-  return { rows, itemCount }
-}
-
-function itemGrouping(row: ItemRow) {
-  if (row.type === "login") return row.login.grouping
-  if (row.type === "note") return row.note.grouping
-  return row.item.grouping
-}
-
-/** A vault's logins, then its notes, in the order the background listed them. */
-export function rowsOfVault(vault: VaultView): ListRow[] {
-  return [...loginRows(vault), ...noteRows(vault)]
-}
-
-function keyOf(row: ListRow): string {
-  const suffix = "branchKey" in row ? `:${row.branchKey}` : ""
-  switch (row.type) {
-    case "folder":
-      return `folder:${row.key}`
-    case "vault":
-      return `vault:${row.vault.id}`
-    case "login":
-      return `login:${row.vault.id}:${row.login.id}${suffix}`
-    case "note":
-      return `note:${row.vault.id}:${row.note.id}${suffix}`
-    case "trashed":
-      return `trashed:${row.vault.id}:${row.item.id}${suffix}`
-    case "archived":
-      return `archived:${row.vault.id}:${row.item.id}${suffix}`
-  }
-}
-
-/** After a heading handles expand/collapse, the other arrow follows the tree. */
-function relatedRow(rows: readonly ListRow[], index: number, right: boolean) {
-  const row = rows[index]
-  if (!row || row.type === "vault") return
-  if (right) {
-    if (row.type === "folder" && row.open && !row.empty) return index + 1
-    return
-  }
-  if (!row.depth) return
-  for (let parent = index - 1; parent >= 0; parent--) {
-    const candidate = rows[parent]
-    if (candidate?.type === "vault") return
-    if (candidate?.type === "folder" && candidate.depth < row.depth)
-      return parent
-  }
-  return undefined
-}
 
 function rowButton(list: HTMLElement | null, index: number) {
   return list?.querySelector<HTMLButtonElement>(
@@ -303,7 +151,7 @@ export function VirtualRows({
   const folders = useFolderDrag(onChanged, folderView, selection.clear)
   const draggedIndex = useMemo(() => {
     if (!folders.sourceKey) return -1
-    return rows.findIndex((row) => keyOf(row) === folders.sourceKey)
+    return rows.findIndex((row) => rowKey(row) === folders.sourceKey)
   }, [rows, folders.sourceKey])
   useDragScroll(scrollElement, draggedIndex >= 0, (element) => {
     if (folders.unfile && element?.closest("[data-unfile]"))
@@ -367,7 +215,7 @@ export function VirtualRows({
     },
     getItemKey: (index) => {
       const row = rows[index]
-      return row ? keyOf(row) : index
+      return row ? rowKey(row) : index
     },
     // Keep the native drag source mounted when scrolling through a long tree.
     rangeExtractor: (range) => {
@@ -480,7 +328,7 @@ export function VirtualRows({
           const drag =
             choice && "dragKind" in row && row.dragKind
               ? {
-                  ...folders.drag(keyOf(row), row.dragKind, choice.items),
+                  ...folders.drag(rowKey(row), row.dragKind, choice.items),
                   onClickCapture: choice.select,
                   "aria-pressed": choice.checked,
                 }
@@ -913,37 +761,4 @@ function ItemFilterHeader({
       </span>
     </div>
   )
-}
-
-/** The filters offered: the site's items when `offersSite`, every item, and each kind the vaults have. */
-export function offeredFilters(
-  vaults: readonly VaultView[],
-  offersSite: boolean,
-): ItemFilter[] {
-  const hasNotes = vaults.some((vault) => vault.notes?.length)
-  const hasArchived = vaults.some((vault) => vault.archived?.length)
-  const hasTrash = vaults.some((vault) => vault.trashed?.length)
-  const hasFavorites = vaults.some(
-    (vault) =>
-      vault.logins.some((login) => login.favorite) ||
-      vault.notes?.some((note) => note.favorite),
-  )
-  return [
-    ...(offersSite ? (["site"] as const) : []),
-    "all",
-    ...(hasFavorites ? (["favorites"] as const) : []),
-    ...(hasNotes ? (["logins", "notes"] as const) : []),
-    ...(hasArchived ? (["archive"] as const) : []),
-    ...(hasTrash ? (["trash"] as const) : []),
-  ]
-}
-
-/** The filter shown: the chosen one while it is offered, else the site's items when it has some, else all. */
-export function shownFilter(
-  chosen: ItemFilter | null,
-  offered: ItemFilter[],
-  siteHasItems: boolean,
-): ItemFilter {
-  if (chosen && offered.includes(chosen)) return chosen
-  return siteHasItems ? "site" : "all"
 }
