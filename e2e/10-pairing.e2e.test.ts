@@ -79,8 +79,20 @@ it("returns to the original password field after pairing without filling it", as
       frame.getByRole("menuitem", { name: /Pair Passwords/ }),
     )
     const popup = await extension.openRequestedPopup("connect")
+    const code = popup.locator('[data-slot="input-otp"]')
+    await code.fill("123", { timeout: 5000 })
+    const fourth = popup.locator('[data-slot="input-otp-slot"]').nth(3)
+    // A shared divider must still outline the active slot on its left.
+    await expect
+      .poll(() =>
+        fourth.evaluate((slot) => ({
+          active: slot.dataset.active,
+          border: getComputedStyle(slot).borderWidth,
+        })),
+      )
+      .toEqual({ active: "true", border: "1px" })
     const closed = popup.waitForEvent("close", { timeout: 8000 })
-    await popup.locator("input").fill("123456", { timeout: 5000 })
+    await code.fill("123456", { timeout: 5000 })
     await closed
     // The account must actually be selectable, not just present behind the loading rows.
     await frame
