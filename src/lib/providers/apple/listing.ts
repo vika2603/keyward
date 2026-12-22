@@ -43,7 +43,7 @@ export function parseLoginId(id: string): { username: string; site: string } {
   return { username: parsed[0], site: parsed[1] }
 }
 
-export function textOf(value: unknown): string {
+function textOf(value: unknown): string {
   return typeof value === "string" ? value : ""
 }
 

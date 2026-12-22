@@ -11,7 +11,7 @@ import type {
  * used by the MAIN-world passkeys content script.
  */
 
-export function bufferToBase64Url(source: BufferSource): string {
+function bufferToBase64Url(source: BufferSource): string {
   const bytes =
     source instanceof ArrayBuffer
       ? new Uint8Array(source)
@@ -24,7 +24,7 @@ export function bufferToBase64Url(source: BufferSource): string {
     .replace(/=+$/g, "")
 }
 
-export function base64UrlToBuffer(encoded: string): ArrayBuffer {
+function base64UrlToBuffer(encoded: string): ArrayBuffer {
   const normalized = encoded.replace(/-/g, "+").replace(/_/g, "/")
   const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4)
   const binary = atob(padded)

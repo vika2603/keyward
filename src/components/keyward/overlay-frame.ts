@@ -168,7 +168,7 @@ type CancelWait = (refused: boolean) => void
  * Runs `action` for the click being handled when it counts, and calls `onRefused` when the frame
  * turns it away.
  */
-export type ClickGuard = (action: () => void, onRefused: () => void) => void
+type ClickGuard = (action: () => void, onRefused: () => void) => void
 
 /**
  * Returns a guard for actions taken on clicks in the element. A page can fade or cover the frame

@@ -1,4 +1,4 @@
-import { ExternalLinkIcon, WandSparklesIcon } from "lucide-react"
+import { ExternalLinkIcon } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { callBackground, type SaveTarget } from "@/background/api"
 import { BusyButton } from "@/components/keyward/busy-button"
@@ -9,13 +9,12 @@ import {
   notifyError,
   requestOrNotify,
 } from "@/components/keyward/notify"
-import { PasswordStrengthMeter } from "@/components/keyward/password-strength-meter"
-import { SecretInput } from "@/components/keyward/secret-input"
 import { VaultSelect } from "@/components/keyward/vault-select"
 import {
   confirmsWithSystem,
   keepsLoginDetails,
   needsPassword,
+  needsUsernameAndSite,
 } from "@/components/keyward/vault-traits"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -25,12 +24,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { useAction } from "@/hooks/use-action"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { t } from "@/lib/i18n"
-import { generateForHost } from "@/lib/password-profile"
-import type {
-  CustomField,
-  NewLoginDetails,
-  VaultInfo,
-} from "@/lib/providers/types"
+import type { CustomField, NewLoginDetails } from "@/lib/providers/types"
 import {
   hostOfSavedUri,
   isLoopbackHost,
@@ -39,6 +33,7 @@ import {
 } from "@/lib/site"
 import { CodeKeyInput } from "./code-key-input"
 import { CustomFieldsEditor } from "./custom-fields-editor"
+import { EditablePasswordField } from "./editable-password-field"
 import { BackHeader } from "./header"
 import {
   FolderSelectField,
@@ -47,10 +42,8 @@ import {
 } from "./item-organization-fields"
 import { NoteForm } from "./note-form"
 import { useDraftLock } from "./use-draft-lock"
+import { useSaveTargets } from "./use-save-targets"
 import { loadAddDraft, saveAddDraft } from "./view-cache"
-
-/** The places that can store a login are asked for once typing in the site pauses this long. */
-const SITE_TYPING_DELAY_MS = 200
 
 /**
  * The page's address as the website field starts: its host, or its origin on plain http, as a bare
@@ -160,8 +153,8 @@ function loginRequirements(
   username: string,
   password: string,
 ) {
-  const apple = targetVault?.kind === "apple"
-  const host = apple ? hostOfSavedUri(site) : null
+  const asksUsername = targetVault && needsUsernameAndSite(targetVault)
+  const host = asksUsername ? hostOfSavedUri(site) : null
   const reservedSite =
     host && (isLoopbackHost(host) || /\.(?:test|local|invalid)$/i.test(host))
   const keepsDetails = targetVault ? keepsLoginDetails(targetVault) : false
@@ -172,7 +165,7 @@ function loginRequirements(
     passwordRequired && !password && Boolean(username.trim())
 
   return {
-    apple,
+    asksUsername,
     host,
     reservedSite,
     keepsDetails,
@@ -197,8 +190,6 @@ function AddLoginForm({
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [revealed, setRevealed] = useState(false)
-  const [targets, setTargets] = useState<SaveTarget[] | null>(null)
-  const [unsupported, setUnsupported] = useState<VaultInfo[]>([])
   const [destination, setDestination] = useState<Destination>({
     vaultId: initialVault ?? null,
     folderId: initialFolder ?? null,
@@ -230,7 +221,6 @@ function AddLoginForm({
   const siteRef = useRef<HTMLInputElement>(null)
   const usernameRef = useRef<HTMLInputElement>(null)
   const initialFocusDone = useRef(false)
-  const request = useRef(0)
   const { busy, run } = useAction()
   const [saveAttempt, setSaveAttempt] = useState<string>(() =>
     crypto.randomUUID(),
@@ -314,46 +304,7 @@ function AddLoginForm({
     )
   }, [])
 
-  // Which places can store the login depends on the site, so the choice follows it as it is typed.
-  useEffect(() => {
-    const id = ++request.current
-    const timer = setTimeout(
-      () =>
-        callBackground("popup.saveTargets", { site }).then(
-          (result) => {
-            if (id !== request.current) return
-            setTargets(result.targets)
-            setUnsupported(result.unsupported)
-            chooseTarget((current) =>
-              result.targets.some((candidate) => candidate.id === current)
-                ? current
-                : result.defaultTarget,
-            )
-          },
-          (error) => {
-            if (id !== request.current) return
-            // The places found for the previous site may not take this one; this site's are unknown.
-            setTargets(null)
-            setUnsupported([])
-            chooseTarget(() => null)
-            notifyError(error)
-          },
-        ),
-      // The first request runs at once; later ones wait for typing to pause.
-      id === 1 ? 0 : SITE_TYPING_DELAY_MS,
-    )
-    return () => clearTimeout(timer)
-  }, [site, chooseTarget])
-
-  const generate = async () => {
-    const generated = await generateForHost(hostOfSavedUri(site))
-    setPassword(generated)
-    setRevealed(true)
-    await callBackground("generator.record", {
-      password: generated,
-      site,
-    }).catch(() => {})
-  }
+  const { targets, unsupported } = useSaveTargets(site, chooseTarget)
 
   const save = async () => {
     if (!target || !canSave) return
@@ -379,7 +330,7 @@ function AddLoginForm({
 
   const targetVault = targets?.find((candidate) => candidate.id === target)
   const {
-    apple,
+    asksUsername,
     host,
     reservedSite,
     keepsDetails,
@@ -433,46 +384,30 @@ function AddLoginForm({
             onChange={(event) => setUsername(event.target.value)}
             autoComplete="off"
           />
-          {apple && password && !username.trim() && (
+          {asksUsername && password && !username.trim() && (
             <p className="text-xs text-muted-foreground">
               {t("popup.add.appleAsksUsername")}
             </p>
           )}
         </FormField>
-        <FormField label={t("popup.add.password")} htmlFor="add-password">
-          <SecretInput
-            id="add-password"
-            showLabel={t("popup.detail.showPassword")}
-            hideLabel={t("popup.detail.hidePassword")}
-            shown={revealed}
-            onShownChange={setRevealed}
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            required={passwordRequired}
-            action={
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                className="text-muted-foreground hover:text-foreground"
-                aria-label={t("popup.add.generate")}
-                title={t("popup.add.generate")}
-                onClick={() => void generate()}
-              >
-                <WandSparklesIcon />
-              </Button>
-            }
-          />
+        <EditablePasswordField
+          id="add-password"
+          label={t("popup.add.password")}
+          value={password}
+          onChange={setPassword}
+          shown={revealed}
+          onShownChange={setRevealed}
+          getHost={() => hostOfSavedUri(site)}
+          historySite={site}
+          userInputs={[site, username, details.name]}
+          required={passwordRequired}
+        >
           {missingPassword && (
             <p className="text-xs text-muted-foreground">
               {t("popup.add.appleNeedsPassword")}
             </p>
           )}
-          <PasswordStrengthMeter
-            password={password}
-            userInputs={[site, username, details.name]}
-          />
-        </FormField>
+        </EditablePasswordField>
         <FormField label={t("popup.add.saveTo")}>
           <VaultSelect
             vaults={targets ?? []}
@@ -481,7 +416,7 @@ function AddLoginForm({
             label={t("popup.add.saveTo")}
           />
           {/* In a block of its own, so the field does not stretch the button across. */}
-          {apple && (
+          {targetVault?.kind === "apple" && (
             <div>
               <Button
                 type="button"

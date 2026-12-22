@@ -1,7 +1,6 @@
-import { storage } from "wxt/utils/storage"
 import type { LoginSummary } from "@/lib/providers/types"
-import { serialQueue } from "@/lib/serial-queue"
 import type { VaultView } from "./api"
+import { sessionMap } from "./session-map"
 
 /** A username typed on the first page of a two-step login is used for a password within this time. */
 const USERNAME_TTL_MS = 5 * 60_000
@@ -21,33 +20,16 @@ export interface RecentSignIn {
   login?: LoginRef
 }
 
-/** The account each tab last signed in with, by tab ID, and the site it was for. */
-type RememberedUsernames = Record<
-  string,
-  { site: string; username: string; login?: LoginRef; at: number }
->
-
-const usernamesItem = storage.defineItem<RememberedUsernames>(
-  "session:save.usernames",
-  { fallback: {} },
-)
-/** Tabs change the stored map one at a time, so none overwrites another's username. */
-const usernamesChange = serialQueue()
-
-function changeUsernames(
-  change: (usernames: RememberedUsernames) => RememberedUsernames,
-): Promise<void> {
-  return usernamesChange(async () =>
-    usernamesItem.setValue(change(await usernamesItem.getValue())),
-  )
+interface RememberedUsername {
+  site: string
+  username: string
+  login?: LoginRef
+  at: number
 }
 
-function recentEntry(
-  usernames: RememberedUsernames,
-  tabId: number,
-  site: string,
-) {
-  const entry = usernames[tabId]
+const usernames = sessionMap<RememberedUsername>("session:save.usernames")
+
+function recentEntry(entry: RememberedUsername | undefined, site: string) {
   if (!entry || entry.site !== site || Date.now() - entry.at > USERNAME_TTL_MS)
     return null
   return entry
@@ -72,19 +54,21 @@ export function rememberUsername(
   username: string,
   login?: LoginRef,
 ): Promise<void> {
-  return changeUsernames((usernames) => {
+  return usernames.update(tabId, (entry) => {
     // A username-only submission can confirm a fill. Keep its exact vault and login ID
     // and the original expiry, even when several saved logins share that username.
-    const previous = recentEntry(usernames, tabId, site)
+    const previous = recentEntry(entry, site)
     if (
       !login &&
       previous?.login &&
       confirmsSelection(previous.username, username)
     )
-      return usernames
+      return previous
     return {
-      ...usernames,
-      [tabId]: { site, username, ...(login ? { login } : {}), at: Date.now() },
+      site,
+      username,
+      ...(login ? { login } : {}),
+      at: Date.now(),
     }
   })
 }
@@ -98,7 +82,7 @@ export async function recallSignIn(
   tabId: number,
   site: string,
 ): Promise<RecentSignIn | null> {
-  const entry = recentEntry(await usernamesItem.getValue(), tabId, site)
+  const entry = recentEntry(await usernames.get(tabId), site)
   if (!entry) return null
   return {
     username: entry.username,
@@ -107,7 +91,7 @@ export async function recallSignIn(
 }
 
 export function forgetUsername(tabId: number): Promise<void> {
-  return changeUsernames(({ [tabId]: _forgotten, ...rest }) => rest)
+  return usernames.remove(tabId)
 }
 
 /** Where a login goes in the menu after a sign-in: the login used, its namesakes, then the rest. */

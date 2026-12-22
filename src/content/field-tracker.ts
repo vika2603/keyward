@@ -1,13 +1,9 @@
 import type { ContentScriptContext } from "wxt/utils/content-script-context"
-import { isLoopbackHost } from "@/lib/site"
-import { composedParent, hasPendingShadowHosts } from "./deep-dom"
+import { isLoopbackHost } from "@/lib/loopback"
+import { composedParent, pendingShadowCheck } from "./deep-dom"
 import { isContextAlive } from "./extension-messages"
-import {
-  type FoundFields,
-  findFields,
-  isVisible,
-  MIN_VISIBLE_SIZE,
-} from "./field-finder"
+import { allFoundFields, type FoundFields, scanFields } from "./field-finder"
+import { isVisible, MIN_VISIBLE_SIZE } from "./field-visibility"
 import { buttonGroupOf } from "./form-kind"
 
 /** How long a scan waits after a change to the page, so that a burst of changes scans once. */
@@ -287,11 +283,11 @@ export class FieldTracker {
   }
 
   start(): void {
-    if (!isContextAlive(this.ctx)) return
+    if (this.running || !isContextAlive(this.ctx)) return
     this.running = true
     this.observedRoots = new WeakSet<Node>()
     this.observer = new MutationObserver((records) => {
-      if (!isContextAlive(this.ctx)) return
+      if (!isContextAlive(this.ctx) || this.scanTimer) return
       if (records.some(this.mayChangeFields)) this.requestScan()
       else if (records.some(this.mayShowOrHideInputs))
         this.requestVisibilityCheck()
@@ -339,7 +335,7 @@ export class FieldTracker {
   scan(): void {
     if (!isContextAlive(this.ctx)) return
     const shadowRoots = new Set<ShadowRoot>()
-    const found = findFields(document, (root) => {
+    const { fields: found, visible } = scanFields(document, (root) => {
       shadowRoots.add(root)
       this.observeRoot(root)
     })
@@ -348,16 +344,12 @@ export class FieldTracker {
       (location.protocol !== "https:" && !isLoopbackHost(location.hostname))
     )
       found.registration = []
-    const foundFields = [
-      ...found.login,
-      ...found.registration,
-      ...found.newPassword,
-      ...found.code,
-    ]
+    const foundFields = allFoundFields(found)
     // Before the scan's listeners change the page, while its layout is still current.
     const hiddenInputs = this.watchHiddenInputs(
       [document, ...shadowRoots],
       foundFields,
+      visible,
     )
     this.watchVisibility(foundFields, hiddenInputs)
     this.inputHosts = inputHostsOf(shadowRoots)
@@ -402,18 +394,20 @@ export class FieldTracker {
   private watchHiddenInputs(
     roots: readonly ParentNode[],
     fields: readonly HTMLInputElement[],
+    visible: typeof isVisible,
   ): HTMLInputElement[] {
     const watcher = this.hiddenWatcher
     if (!watcher) return []
     watcher.disconnect()
     const hidden: HTMLInputElement[] = []
+    const shown = new Set(fields)
     let watched = 0
     for (const input of typedInputs(roots)) {
       const collectedAll =
         hidden.length === MAX_WATCHED_HIDDEN && watched === MAX_WATCHED_HIDDEN
       if (collectedAll) return hidden
       // The field finder's own check, as a page can also hide a form by scaling or clipping it.
-      if (fields.includes(input) || isVisible(input)) continue
+      if (shown.has(input) || visible(input)) continue
       if (hidden.length < MAX_WATCHED_HIDDEN) hidden.push(input)
       const startsLogin = input.matches(CANDIDATE_SELECTOR)
       if (watched === MAX_WATCHED_HIDDEN || !startsLogin || !hasNoBox(input))
@@ -473,7 +467,8 @@ export class FieldTracker {
   private scheduleHydrationCheck(): void {
     clearTimeout(this.hydrationTimer)
     this.hydrationTimer = 0
-    if (!this.running || !hasPendingShadowHosts()) {
+    const needsScan = this.running && pendingShadowCheck()
+    if (!needsScan) {
       this.hydrationDelayMs = HYDRATION_INITIAL_MS
       return
     }
@@ -481,7 +476,9 @@ export class FieldTracker {
     this.hydrationDelayMs = Math.min(delay * 2, HYDRATION_MAX_MS)
     this.hydrationTimer = window.setTimeout(() => {
       this.hydrationTimer = 0
-      if (this.running) this.scan()
+      if (!this.running || this.scanTimer) return
+      if (needsScan()) this.scan()
+      else this.scheduleHydrationCheck()
     }, delay)
   }
 

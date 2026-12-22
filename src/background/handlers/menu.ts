@@ -7,7 +7,6 @@ import {
   saveSuggestedOptions,
   suggestedSiteOptions,
 } from "@/lib/password-profile"
-import type { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
 import { VaultError } from "@/lib/providers/types"
 import { siteDomainOf } from "@/lib/site"
 import type { BackgroundApi } from "../api"
@@ -21,7 +20,7 @@ import { menuState, menuSuggestion } from "../menu-state"
 import { menuSessions } from "../overlays"
 import { frameUrl, sendToFrame } from "../page"
 import { openPopup } from "../popup-window"
-import { type Providers, siteVaults } from "../providers"
+import type { Providers } from "../providers"
 import {
   forgetGenerated,
   pageKeyOf,
@@ -33,10 +32,7 @@ import { namedVault } from "./capabilities"
 import { closeMenu } from "./request-context"
 import { requireFiniteNumber, requireText } from "./validation"
 
-export function menuHandlers(
-  providers: Providers,
-  bitwarden: BitwardenProvider | undefined,
-) {
+export function menuHandlers(providers: Providers) {
   return {
     "menu.state": {
       allow: ["menu"],
@@ -61,7 +57,7 @@ export function menuHandlers(
               !isForwardingService(alias)))
         )
           throw new VaultError("Unknown alias choice", "invalidInput")
-        return menuState(providers, bitwarden, session, page, part, alias)
+        return menuState(providers, session, page, part, alias)
       },
     },
     "menu.viewLogin": {
@@ -253,7 +249,7 @@ export function menuHandlers(
       allow: ["menu"],
       handle: async ({ token, vaultId, loginId, credentialId }, sender) => {
         const session = await menuSessions.claim(sender, token)
-        if (!session.passkey || !session.passkeyRequest || !bitwarden)
+        if (!session.passkey || !session.passkeyRequest)
           throw new VaultError("No passkey sign-in is offered", "invalidInput")
         const page = await frameUrl(session.tabId, session.frameId)
         if (!page)
@@ -269,12 +265,12 @@ export function menuHandlers(
           origin: page.origin,
           crossOrigin: top !== null && top.origin !== page.origin,
         }
-        const credential = await bitwarden.signPasskey(
+        const credential = await providers.signPasskey(
+          page,
           requireText(vaultId, "vaultId"),
           requireText(loginId, "loginId"),
           requireText(credentialId, "credentialId"),
           verifiedRequest,
-          await siteVaults(await bitwarden.vaults(), page),
         )
         await sendToFrame(session.tabId, session.frameId, {
           type: "resolvePasskey",

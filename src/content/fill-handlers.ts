@@ -5,12 +5,11 @@ import {
   FieldIndex,
   fieldRulesOf,
   fillTargets,
-  isFillable,
-  isOccluded,
   newPasswordTargets,
   registrationKind,
 } from "./field-finder"
 import type { FieldTracker } from "./field-tracker"
+import { isFillable, isOccluded } from "./field-visibility"
 import {
   fillCodeField,
   fillCustomFields,
@@ -32,7 +31,7 @@ type Candidate = readonly [
 ]
 
 /** The first candidate, in order of preference, that is set and passes its check. */
-export function resolveAnchor(
+function resolveAnchor(
   candidates: readonly Candidate[],
 ): HTMLInputElement | null {
   for (const [field, accepts] of candidates)

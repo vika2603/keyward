@@ -52,7 +52,7 @@ export interface NoteItem {
   searchableText?: string
 }
 
-export interface ItemDetails {
+interface ItemDetails {
   notes: string
   customFields: CustomField[]
   pastPasswordCount: number

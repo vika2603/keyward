@@ -24,11 +24,15 @@ export function fieldKey(input: HTMLInputElement) {
 
 // Check all saved keys in one walk per scan. Never reuse the snapshot for a later fill.
 const scans = new WeakMap<Document, Map<string, HTMLInputElement | null>>()
-export function withRoleScan<T>(doc: Document, run: () => T): T {
+export function withRoleScan<T>(
+  doc: Document,
+  inputs: () => readonly HTMLInputElement[],
+  run: () => T,
+): T {
   const rules = saved.get(doc)
   if (!rules || scans.has(doc)) return run()
   const matches = new Map<string, HTMLInputElement | null>()
-  for (const input of deepInputs(doc)) {
+  for (const input of inputs()) {
     const key = fieldKey(input)
     if (key && rules.has(key)) matches.set(key, matches.has(key) ? null : input)
   }

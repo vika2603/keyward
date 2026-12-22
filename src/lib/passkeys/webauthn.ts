@@ -47,7 +47,7 @@ export function fromBase64Url(input: string): Uint8Array<ArrayBuffer> {
 }
 
 /** Converts a Bitwarden stored credentialId (UUID string or base64url) to raw WebAuthn credential ID bytes. */
-export function credentialIdToBytes(credentialId: string): Uint8Array {
+function credentialIdToBytes(credentialId: string): Uint8Array {
   if (UUID_PATTERN.test(credentialId)) {
     const hex = credentialId.replace(/-/g, "")
     const bytes = new Uint8Array(16)

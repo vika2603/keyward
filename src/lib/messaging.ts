@@ -7,7 +7,7 @@
 import type { ErrorCode } from "./error-codes"
 import { isRecord } from "./guards"
 
-export type SenderKind =
+type SenderKind =
   | "popup"
   | "options"
   /** The in-page menu, an extension page inside a web page. */
@@ -49,10 +49,7 @@ export class RequestError extends Error {
 }
 
 /** A map from request type to its payload and result, implemented by the background. */
-export type ApiShape = Record<
-  string,
-  { payload: object | null; result: unknown }
->
+type ApiShape = Record<string, { payload: object | null; result: unknown }>
 
 export type Sender = Browser.runtime.MessageSender & { kind: SenderKind }
 
@@ -60,7 +57,7 @@ export type Sender = Browser.runtime.MessageSender & { kind: SenderKind }
  * A payload as a handler receives it. A sender can put anything in a message, whatever the API
  * says, so every field is unknown until the handler checks it.
  */
-export type Untrusted<Payload> = { readonly [Key in keyof Payload]?: unknown }
+type Untrusted<Payload> = { readonly [Key in keyof Payload]?: unknown }
 
 export type Handlers<Api extends ApiShape> = {
   [K in keyof Api]: {

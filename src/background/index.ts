@@ -13,10 +13,10 @@ import {
   VAULTS_CHANGED_KEY,
 } from "./api"
 import { watchAutoLock } from "./auto-lock"
-import { fillFirst } from "./autofill"
 import { CLEAR_CLIPBOARD_ALARM, clearClipboard } from "./clipboard"
 import { watchCodeSetup } from "./code-setup"
 import { errorCode } from "./error-code"
+import { fillFirst } from "./fill-shortcut"
 import { forgetFill } from "./filled-logins"
 import { createHandlers } from "./handlers"
 import { HttpAuth } from "./http-auth"
@@ -46,10 +46,9 @@ import { watchToolbar } from "./toolbar"
 /** Changes that come in a burst, such as an unlock and the sync after it, are announced once. */
 const ANNOUNCE_DELAY_MS = 300
 
-async function lockWhenSystemLocks(
-  bitwarden: BitwardenProvider,
-): Promise<void> {
-  if ((await getSettings()).lockOnSystemLock) await bitwarden.lockAll()
+async function lockWhenSystemLocks(providers: Providers): Promise<void> {
+  if ((await getSettings()).lockOnSystemLock)
+    await Promise.all(providers.idleLocks.map((sessions) => sessions.lockAll()))
 }
 
 async function runCommand(
@@ -97,7 +96,7 @@ export function startBackground(): void {
     () => openPopup({ name: "httpAuth" }),
     (tabId, page, login) => onSubmitted(providers, tabId, 0, login, page),
   )
-  const passkeyPrompt = new PasskeyPrompt(bitwarden, () =>
+  const passkeyPrompt = new PasskeyPrompt(providers, () =>
     openPopup({ name: "passkey" }),
   )
   const submissionGate = new SubmissionGate((tabId, frameId, submitted, page) =>
@@ -222,11 +221,11 @@ export function startBackground(): void {
   })
 
   browser.idle.onStateChanged.addListener((state) => {
-    if (state === "locked") void lockWhenSystemLocks(bitwarden).catch(() => {})
+    if (state === "locked") void lockWhenSystemLocks(providers).catch(() => {})
   })
   watchOmnibox(providers)
 
-  void watchAutoLock(bitwarden)
+  void watchAutoLock(providers.idleLocks)
   browser.alarms.onAlarm.addListener((alarm) => {
     void expireRegistration(alarm.name)?.catch(() => {})
     if (alarm.name === CLEAR_CLIPBOARD_ALARM)

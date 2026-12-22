@@ -22,7 +22,7 @@ import {
 } from "@/components/keyward/passkey-unlock"
 import { PROMPT_WIDTH } from "@/content/overlay-size"
 import { t } from "@/lib/i18n"
-import type { PasskeyUnlockRequest } from "@/lib/providers/bitwarden/passkey-login"
+import type { PasskeyUnlockRequest } from "@/lib/providers/types"
 import {
   CredentialFields,
   FolderField,

@@ -30,6 +30,7 @@ describe("mainLists", () => {
       tab: "bitwarden",
     })
     expect(lists.tabsShown).toBe(true)
+    expect(lists.providerKinds).toEqual(["apple", "bitwarden"])
     expect(lists.shown.map((vault) => vault.kind)).toEqual(["bitwarden"])
   })
 

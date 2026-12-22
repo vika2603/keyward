@@ -1,11 +1,12 @@
 import { deepInputs } from "./deep-dom"
-import { FieldIndex, isFillable } from "./field-finder"
+import { FieldIndex } from "./field-finder"
 import {
   hasAutocomplete,
   hintWords,
   isDecoyField,
   looksLikeUsername,
 } from "./field-hints"
+import { isFillable } from "./field-visibility"
 import { buttonGroupOf } from "./form-kind"
 
 /** Words of a hidden field's names that hold the account a password step is for. */

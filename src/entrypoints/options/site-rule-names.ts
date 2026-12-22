@@ -14,7 +14,7 @@ import { nameOf } from "./parts"
 /** Names of the vaults a rule can name, by vault ID. */
 export type VaultNames = ReadonlyMap<string, string>
 
-export function menuTriggerNames(): [MenuTrigger, string][] {
+function menuTriggerNames(): [MenuTrigger, string][] {
   return [
     ["focus", t("options.fill.menuTrigger.focus")],
     ["click", t("options.fill.menuTrigger.click")],
@@ -144,7 +144,7 @@ function onOffChip(
 }
 
 /** The label of an item's value as a tag or chip shows it, such as "Keyward off". */
-export function valueChip(
+function valueChip(
   behavior: SiteBehavior,
   key: SiteBehaviorKey,
   vaults: VaultNames,

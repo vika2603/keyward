@@ -42,7 +42,7 @@ export const emptyForwardingSettings: ForwardingSettings = {
   baseUrl: "",
 }
 
-export interface ForwardingConfig {
+interface ForwardingConfig {
   service: ForwardingService
   apiKey: string
   /** Required for Addy.io and ForwardEmail; optional/unused for others. */

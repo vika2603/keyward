@@ -49,7 +49,7 @@ type MenuClick = (
 ) => unknown
 
 /** A context menu as the code under test created it. */
-export interface CreatedMenu {
+interface CreatedMenu {
   id: string
   parentId?: string
   title?: string
@@ -188,7 +188,7 @@ export function fakeProviders(vaults: FakeVault[]) {
     ownsVault: (vaultId) => vaultId === vault.info.id,
     vaults: async () => [vault.info],
     logins: async () => vault.logins ?? [],
-    search: async () => [],
+    search: async () => ({ logins: [] }),
     credential: async (...args) => {
       await calls.credential(...args)
       if (!vault.credential) throw new Error("no credential")

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useReducer, useRef, useState } from "react"
 import { flushSync } from "react-dom"
 import {
   callBackground,
@@ -10,31 +10,21 @@ import { useAppearance } from "@/components/keyward/appearance"
 import { notifyError } from "@/components/keyward/notify"
 import { Toaster } from "@/components/ui/toast"
 import { t } from "@/lib/i18n"
-import type { NoteSummary, VaultInfo } from "@/lib/providers/types"
 import type { Settings } from "@/lib/settings"
-import { AddView } from "./add-view"
-import { CodeSetupView } from "./code-setup-view"
 import { ConnectView } from "./connect-view"
-import { CredentialsEditView } from "./credentials-edit-view"
-import { DetailView } from "./detail/detail-view"
-import { BrowseLocationContext } from "./detail/item-detail"
-import { NoteView } from "./detail/note-view"
-import { PasswordHistoryView } from "./detail/password-history-view"
-import { EditView } from "./edit-view"
-import { GeneratorView } from "./generator/generator-view"
-import {
-  type GeneratorPreview,
-  PreviewContext,
-} from "./generator/use-password-profile"
-import { BackActionContext, BackHeader, openConnectPage } from "./header"
-import { HistoryView } from "./history-view"
+import { BackActionContext, openConnectPage } from "./header"
 import { HttpAuthView } from "./http-auth-view"
+import type { ItemAndToolProps } from "./item-and-tool-view"
 import { loadReopenableCache, showsLockedVault } from "./locked-vault"
+import { OpenPasswordsContext } from "./main/entry-actions"
 import { type GroupFilter, scopedFilters } from "./main/group-filter"
-import { OpenPasswordsContext } from "./main/list-menu"
 import { type ListPlace, newListPlace } from "./main/list-place"
 import { MainView } from "./main/main-view"
-import { NoteForm } from "./note-form"
+import {
+  BrowseLocationContext,
+  type GeneratorPreview,
+  PreviewContext,
+} from "./navigation-context"
 import { hasOpenPopupLayer } from "./open-layer"
 import { PasskeyView } from "./passkey-view"
 import {
@@ -46,17 +36,13 @@ import {
   popOut,
   takePoppedView,
 } from "./pop-out"
-import { RecentView } from "./recent-view"
-import { SecurityView } from "./security-view"
-import { TransferNoteView, TransferView } from "./transfer-view"
+import { RetryLoad } from "./retry-load"
 import {
   clearViewCache,
   deserializeListPlace,
-  itemDraftKey,
   saveNavigationState,
-  saveNoteDraft,
 } from "./view-cache"
-import type { View } from "./views"
+import { compactView, type View } from "./views"
 
 /**
  * Views that stay in the popup: their typed input is not handed to the new window, closing the
@@ -123,35 +109,40 @@ const initialView = isPoppedOut
       .catch((): PopupView => ({ name: "main" }))
       .then((view) => ({ view }))
 
-/** A secure note's form, to change it; going back returns to the note. */
-function EditNoteView({
-  vault,
-  note,
-  onBack,
-}: {
-  vault: VaultInfo
-  note: NoteSummary
-  onBack: () => void
-}) {
-  /** Leaves without saving: the change is dropped, so the form opens on the saved note again. */
-  const leave = async () => {
-    await saveNoteDraft(itemDraftKey(vault.id, note.id), null)
-    onBack()
-  }
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <BackHeader
-        focusTitle
-        title={t("popup.note.editTitle")}
-        onBack={() => void leave()}
-      />
-      <NoteForm
-        target={{ mode: "edit", vault, note }}
-        onDone={onBack}
-        onCancel={onBack}
-      />
-    </div>
-  )
+// Only load item and tool screens on demand. Render as soon as the local module is ready,
+// without delaying the first navigation for a Suspense fallback.
+type ItemScreens = typeof import("./item-and-tool-view")
+let screens: ItemScreens | undefined
+
+function ItemAndToolPage(props: ItemAndToolProps) {
+  const [loaded, setLoaded] = useState<ItemScreens | null | undefined>(screens)
+  useEffect(() => {
+    if (loaded !== undefined) return
+    let current = true
+    void import("./item-and-tool-view").then(
+      (module) => {
+        screens = module
+        if (current) setLoaded(module)
+      },
+      (error) => {
+        if (!current) return
+        notifyError(error)
+        setLoaded(null)
+      },
+    )
+    return () => {
+      current = false
+    }
+  }, [loaded])
+
+  if (loaded === null) return <RetryLoad onRetry={() => setLoaded(undefined)} />
+  if (!loaded)
+    return (
+      <span role="status" className="sr-only">
+        {t("common.loading")}
+      </span>
+    )
+  return <loaded.ItemAndToolView {...props} />
 }
 
 function CurrentView({
@@ -175,10 +166,6 @@ function CurrentView({
     const parent = parentViewOf(view)
     if (parent) onNavigate(parent)
   }
-  const openPasswords =
-    "login" in view && view.vault.kind === "apple"
-      ? () => onOpenPasswords(view.login.host)
-      : undefined
   switch (view.name) {
     case "main":
       return (
@@ -192,130 +179,6 @@ function CurrentView({
             onNavigate={onNavigate}
           />
         </OpenPasswordsContext>
-      )
-    case "add":
-      return <AddView onBack={back} {...view} />
-    case "detail":
-      return (
-        <DetailView
-          vault={view.vault}
-          login={view.login}
-          trashed={view.trashed}
-          archived={view.archived}
-          onBack={back}
-          onEdit={() => onNavigate({ ...view, name: "edit" })}
-          onTransfer={() =>
-            onNavigate({
-              ...view,
-              name: "transfer",
-            })
-          }
-          onPasswordHistory={() =>
-            onNavigate({ ...view, name: "passwordHistory" })
-          }
-          onEditCredentials={() =>
-            onNavigate({
-              ...view,
-              name: "editCredentials",
-            })
-          }
-          onOpenPasswords={openPasswords}
-        />
-      )
-    case "note":
-      return (
-        <NoteView
-          vault={view.vault}
-          note={view.note}
-          trashed={view.trashed}
-          archived={view.archived}
-          onBack={back}
-          onEdit={() =>
-            onNavigate({ name: "editNote", vault: view.vault, note: view.note })
-          }
-          onTransfer={() =>
-            onNavigate({
-              name: "transferNote",
-              vault: view.vault,
-              note: view.note,
-            })
-          }
-        />
-      )
-    case "editNote":
-      return <EditNoteView vault={view.vault} note={view.note} onBack={back} />
-    case "transferNote":
-      return (
-        <TransferNoteView
-          vault={view.vault}
-          note={view.note}
-          onBack={back}
-          onMoved={() => onNavigate({ name: "main" })}
-        />
-      )
-    case "passwordHistory":
-      return (
-        <PasswordHistoryView
-          vault={view.vault}
-          login={view.login}
-          onBack={back}
-        />
-      )
-    case "edit":
-      return <EditView vault={view.vault} login={view.login} onDone={back} />
-    case "editCredentials":
-      return (
-        <CredentialsEditView
-          vault={view.vault}
-          login={view.login}
-          onDone={(login) => onNavigate({ ...view, name: "detail", login })}
-          onCancel={back}
-          onOpenPasswords={openPasswords}
-        />
-      )
-    case "transfer":
-      return (
-        <TransferView
-          vault={view.vault}
-          login={view.login}
-          onBack={back}
-          onMoved={() => onNavigate({ name: "main" })}
-        />
-      )
-    case "generator":
-      return (
-        <GeneratorView
-          onBack={back}
-          onHistory={() => onNavigate({ name: "history" })}
-        />
-      )
-    case "recent":
-      return <RecentView onBack={back} onNavigate={onNavigate} />
-    case "history":
-      return <HistoryView onBack={back} />
-    case "security":
-      return (
-        <SecurityView
-          onBack={back}
-          position={view.position}
-          onOpenLogin={(vault, login, fromCheckup) =>
-            onNavigate({ name: "detail", vault, login, fromCheckup })
-          }
-        />
-      )
-    case "codeSetup":
-      return (
-        <CodeSetupView
-          onBack={back}
-          onConnect={(vault) =>
-            onNavigate({
-              name: "connect",
-              kind: vault.kind,
-              vaultId: vault.id,
-              back: "codeSetup",
-            })
-          }
-        />
       )
     case "connect":
       return (
@@ -353,16 +216,24 @@ function CurrentView({
           }
         />
       )
-    default: {
-      const unknown: never = view
-      return unknown
-    }
+    default:
+      return (
+        <ItemAndToolPage
+          view={view}
+          back={back}
+          onNavigate={onNavigate}
+          onOpenPasswords={onOpenPasswords}
+        />
+      )
   }
 }
 
 export function App() {
   const { language, density } = useAppearance()
-  const [view, setView] = useState<View | null>(null)
+  const [view, setView] = useReducer(
+    (_previous: View | null, next: View) => compactView(next),
+    null,
+  )
   /** The main view's search, kept while a found login's details are open. */
   const [query, setQuery] = useState("")
   /** Where the main list was left, kept the same way. */

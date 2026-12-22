@@ -375,7 +375,7 @@ export function siteSettingsOf(
 }
 
 /** The parts of the settings that a configuration export carries. */
-export const exportableKeys = [
+const exportableKeys = [
   "defaultEnabled",
   "defaultVaults",
   "defaultSaveTarget",

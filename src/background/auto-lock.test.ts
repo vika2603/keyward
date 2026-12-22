@@ -21,7 +21,7 @@ function startWorker(): {
 } {
   fakeBrowser.alarms.onAlarm.removeAllListeners()
   const provider = new BitwardenProvider(async () => testVaultCrypto)
-  return { provider, started: watchAutoLock(provider) }
+  return { provider, started: watchAutoLock([provider]) }
 }
 
 /**
@@ -80,6 +80,42 @@ describe("auto-lock alarm", () => {
     await startWorker().started
 
     expect(await scheduledTime()).toBe(START + 15 * 60_000)
+  })
+
+  it("schedules the earliest deadline and asks every participating provider to lock", async () => {
+    fakeBrowser.alarms.onAlarm.removeAllListeners()
+    const session = (deadline: number | null) => ({
+      onChange: vi.fn(),
+      lockAll: vi.fn(async () => {}),
+      nextIdleLockAt: vi.fn(async () => deadline),
+      lockIdle: vi.fn(async () => {}),
+    })
+    const sessions = [
+      session(START + 90000),
+      session(null),
+      session(START + 60000),
+    ]
+    await watchAutoLock(sessions)
+    expect(await scheduledTime()).toBe(START + 60000)
+    vi.advanceTimersByTime(60000)
+    await fireDueAlarms()
+    await vi.waitFor(() => {
+      for (const provider of sessions)
+        expect(provider.lockIdle).toHaveBeenCalledWith(15)
+    })
+  })
+
+  it("retries an unavailable provider without postponing an earlier deadline", async () => {
+    fakeBrowser.alarms.onAlarm.removeAllListeners()
+    const provider = new BitwardenProvider(async () => testVaultCrypto)
+    vi.spyOn(provider, "nextIdleLockAt").mockRejectedValue(
+      new Error("unavailable"),
+    )
+    await watchAutoLock([provider])
+    expect(await scheduledTime()).toBe(START + 60000)
+    await fakeBrowser.alarms.create(AUTO_LOCK_ALARM, { when: START + 30000 })
+    await watchAutoLock([provider])
+    expect(await scheduledTime()).toBe(START + 30000)
   })
 
   it("is not set while no account is unlocked", async () => {

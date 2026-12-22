@@ -1,34 +1,34 @@
-import { storage } from "wxt/utils/storage"
 import { isForwardingService } from "@/lib/email-forwarding"
 import { generatePassword } from "@/lib/generator"
 import { resolveLanguage } from "@/lib/i18n/language"
 import { passwordProfileFor } from "@/lib/password-profile"
 import { fieldRulesFrom } from "@/lib/password-rules"
-import type { OneTimeCode } from "@/lib/providers/types"
-import { type Credential, VaultError } from "@/lib/providers/types"
+import {
+  type Credential,
+  type OneTimeCode,
+  VaultError,
+} from "@/lib/providers/types"
 import { disabledFieldFixes, rolesFor } from "@/lib/saved-fields"
-import { serialQueue } from "@/lib/serial-queue"
 import { getSettings, type Settings, siteSettingsFor } from "@/lib/settings"
 import { siteDomainOf } from "@/lib/site"
 import { hasFieldFix, matchingFixes } from "@/lib/site-fixes"
-import type { ContentConfig, ContentMessage, FieldInfo } from "./api"
+import type { ContentConfig, ContentMessage } from "./api"
 import { rememberFill } from "./filled-logins"
 import { forwardedEmail } from "./forwarding"
 import { addHistory } from "./history"
 import type { MenuSession } from "./overlays"
 import {
-  activeTab,
   type FrameDocument,
   frameDocument,
   frameUrl,
   sendToDocument,
   sendToFrame,
 } from "./page"
-import { activeChange, changeFirst } from "./password-change"
+import { activeChange } from "./password-change"
 import { type Providers, vaultsAllowed } from "./providers"
 import { recordFill } from "./recent-fills"
 import { pageKeyOf, rememberGenerated } from "./recent-generated"
-import { markRecent, recallSignIn, rememberUsername } from "./recent-usernames"
+import { rememberUsername } from "./recent-usernames"
 import { rememberRegistration } from "./registration-draft"
 import { registrationPreview, rememberAlias } from "./signup"
 import { isPaused } from "./site-pause"
@@ -508,163 +508,4 @@ export async function hasCodes(
   const views = await providers.codeLoginsForPage(page, { tabId, frameId })
   if (!views.some((view) => view.status === "ready")) return views.length > 0
   return views.some((view) => view.logins.length > 0)
-}
-
-/** The fill shortcut's last press, so the next press on the same page fills the next login. */
-const fillCycleItem = storage.defineItem<FillCycle>("session:autofill.cycle")
-/**
- * Presses further apart than this start again from the first login, so coming back to a login
- * page later does not pick up where an earlier visit left off. Keyward's choice.
- */
-const FILL_CYCLE_MS = 30_000
-
-interface FillCycle {
-  tabId: number
-  /** A different document or a transition to the password step starts a fresh cycle. */
-  page: string
-  /** The logins in the order the first press found them, as keys from `cycleKeyOf`. */
-  order: string[]
-  /** The position in `order` of the login filled last. */
-  index: number
-  at: number
-}
-
-function cycleKeyOf(vaultId: string, loginId: string): string {
-  return JSON.stringify([vaultId, loginId])
-}
-
-/** Reserve in order, without making another tab wait for a system authentication dialog. */
-const cycleTurn = serialQueue()
-let latestTurn = 0
-
-/** Undo a failed reservation only if no newer shortcut press has taken its place. */
-function restoreCycle(turn: number, previous: FillCycle | null): Promise<void> {
-  return cycleTurn(async () => {
-    if (turn !== latestTurn) return
-    if (previous) await fillCycleItem.setValue(previous)
-    else await fillCycleItem.removeValue()
-  })
-}
-
-/** Keep the first press's order even as filling a login moves it to the front of later lists. */
-async function advanceCycle(
-  tabId: number,
-  pageKey: string,
-  available: string[],
-) {
-  const stored = await fillCycleItem.getValue()
-  const now = Date.now()
-  const continues =
-    stored !== null &&
-    stored.tabId === tabId &&
-    stored.page === pageKey &&
-    now - stored.at < FILL_CYCLE_MS
-  const order = continues
-    ? [
-        ...stored.order.filter((key) => available.includes(key)),
-        ...available.filter((key) => !stored.order.includes(key)),
-      ]
-    : available
-  const last = continues ? order.indexOf(stored.order[stored.index] ?? "") : -1
-  const index = order.length ? (last + 1) % order.length : 0
-  const next = order[index]
-  if (next === undefined) return null
-  await fillCycleItem.setValue({ tabId, page: pageKey, order, index, at: now })
-  const turn = ++latestTurn
-  return { next, index, undo: () => restoreCycle(turn, stored) }
-}
-
-/** The frame the fill shortcut fills: the one with a focused login field, else the top frame, else any with one. */
-async function targetFrame(tabId: number) {
-  const frames = (await browser.webNavigation.getAllFrames({ tabId })) ?? []
-  const infos = await Promise.all(
-    frames.map((frame) =>
-      sendToFrame<FieldInfo>(tabId, frame.frameId, { type: "fieldInfo" }).then(
-        (info) =>
-          info?.hasField
-            ? {
-                frameId: frame.frameId,
-                focused: info.focused,
-                fillsPassword: info.fillsPassword,
-              }
-            : null,
-        () => null,
-      ),
-    ),
-  )
-  const withField = infos.filter((info) => info !== null)
-  const target =
-    withField.find((frame) => frame.focused) ??
-    withField.find((frame) => frame.frameId === 0) ??
-    withField[0]
-  return target ?? null
-}
-
-/**
- * Fills a matching login into the frame with the focused login field, else the top frame: the
- * first one, and on each further press soon after, the next. "noLogin" means the page has a login
- * field but no ready vault has a login for it.
- */
-export async function fillFirst(
-  providers: Providers,
-): Promise<"filled" | "noField" | "noLogin"> {
-  const tab = await activeTab()
-  if (tab?.id === undefined) return "noField"
-  const tabId = tab.id
-  const target = await targetFrame(tabId)
-  if (target === null) return "noField"
-  const document = await frameDocument(tabId, target.frameId)
-  if (!document) return "noField"
-  const { page, documentId } = document
-  // On the password step of a two-step login, the account typed on the first step is the one.
-  const views = await changeFirst(
-    markRecent(
-      await providers.loginsForPage(page),
-      await recallSignIn(tabId, siteDomainOf(page.hostname)),
-    ),
-    tabId,
-    page,
-  )
-  const available = views.flatMap((view) =>
-    view.logins.map((login) => cycleKeyOf(view.id, login.id)),
-  )
-  const pageKey = JSON.stringify([
-    documentId,
-    page.origin,
-    page.pathname,
-    target.fillsPassword,
-  ])
-  const reservation = await cycleTurn(() =>
-    advanceCycle(tabId, pageKey, available),
-  )
-  if (!reservation) return "noLogin"
-  const [vaultId, loginId] = JSON.parse(reservation.next) as [string, string]
-  try {
-    const cycling = available.length > 1
-    const filled = await fillLogin(
-      providers,
-      tabId,
-      target.frameId,
-      vaultId,
-      loginId,
-      {
-        cycling,
-      },
-    )
-    if (!filled) {
-      await reservation.undo()
-      return "noField"
-    }
-    if (cycling)
-      await sendToDocument(tabId, documentId, {
-        type: "cycleHint",
-        origin: page.origin,
-        index: reservation.index + 1,
-        total: available.length,
-      }).catch(() => {})
-  } catch (error) {
-    await reservation.undo()
-    throw error
-  }
-  return "filled"
 }

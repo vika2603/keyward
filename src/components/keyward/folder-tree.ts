@@ -1,7 +1,7 @@
 import type { Folder } from "@/lib/providers/types"
 import { compareNames } from "./format"
 
-export interface NestedFolderChoice {
+interface NestedFolderChoice {
   id: string
   /** Full slash-delimited Bitwarden folder path, e.g. "Work/Infra/Prod". */
   name: string

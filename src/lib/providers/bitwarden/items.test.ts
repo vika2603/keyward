@@ -18,7 +18,7 @@ import {
   loginCiphers,
   noteCiphers,
 } from "./decrypt"
-import { searchItems } from "./item-search"
+import { itemSearch } from "./item-search"
 import { VaultKeys } from "./keys"
 import { itemUpdateRequest, newNoteRequest } from "./requests"
 import { sdk, testVaultCrypto } from "./test-sdk"
@@ -315,7 +315,7 @@ describe("search", () => {
   }
 
   const matches = (query: string) =>
-    searchItems([item], [], query).includes(item)
+    itemSearch([], query)([item]).includes(item)
 
   it("finds an item by any word of its name, username or addresses, ignoring case", () => {
     expect(matches("work")).toBe(true)

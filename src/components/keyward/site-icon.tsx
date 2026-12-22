@@ -1,8 +1,8 @@
 import { GlobeIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 import { type IconTone, iconToneOf, isGreyIcon } from "@/lib/icon-tone"
-import { iconHostsOf } from "@/lib/site"
 import { cn } from "@/lib/utils"
+import { cachedFavicon, lookupFavicon } from "./favicon"
 
 interface IconLook {
   tone: IconTone
@@ -29,75 +29,25 @@ function lookOf(image: HTMLImageElement): IconLook {
   }
 }
 
-function faviconUrl(host: string): string {
-  return `/_favicon/?pageUrl=${encodeURIComponent(`https://${host}/`)}&size=32`
-}
-
-/** A host no site has, whose icon is the browser's default globe. */
-const UNKNOWN_HOST = "keyward.invalid"
-
-async function faviconBytes(host: string): Promise<Uint8Array> {
-  const response = await fetch(faviconUrl(host))
-  return new Uint8Array(await response.arrayBuffer())
-}
-
-function sameBytes(first: Uint8Array, second: Uint8Array): boolean {
-  return (
-    first.length === second.length &&
-    first.every((byte, index) => byte === second[index])
-  )
-}
-
-let defaultIcon: Promise<Uint8Array> | undefined
-/** Each host's icon address once looked up, or null when the browser has none for it. */
-const foundIcons = new Map<string, string | null>()
-const lookups = new Map<string, Promise<string | null>>()
-
-/**
- * The address of the first icon the browser has for the host or the hosts that can stand for it.
- * The browser answers a host it has no icon for with its default globe rather than an error, so
- * each answer is compared with the globe it gives an unknown host.
- */
-function iconOf(host: string): Promise<string | null> {
-  let lookup = lookups.get(host)
-  if (!lookup) {
-    lookup = (async () => {
-      try {
-        defaultIcon ??= faviconBytes(UNKNOWN_HOST)
-        const fallback = await defaultIcon
-        for (const candidate of iconHostsOf(host))
-          if (!sameBytes(await faviconBytes(candidate), fallback))
-            return faviconUrl(candidate)
-      } catch {}
-      return null
-    })().then((found) => {
-      foundIcons.set(host, found)
-      return found
-    })
-    lookups.set(host, lookup)
-  }
-  return lookup
-}
-
 /** The host's icon address; null when there is none, undefined while it is being looked up. */
 function useFavicon(host: string | undefined): string | null | undefined {
   const [looked, setLooked] = useState<{
     host: string
     found: string | null
   } | null>(null)
+  const cached = host ? cachedFavicon(host) : null
   useEffect(() => {
-    if (!host || foundIcons.has(host)) return
+    if (!host || cached !== undefined) return
     let current = true
-    void iconOf(host).then((found) => {
+    void lookupFavicon(host).then((found) => {
       if (current) setLooked({ host, found })
     })
     return () => {
       current = false
     }
-  }, [host])
-  if (!host) return null
-  if (foundIcons.has(host)) return foundIcons.get(host)
-  return looked?.host === host ? looked.found : undefined
+  }, [host, cached])
+  if (cached !== undefined) return cached
+  return looked && looked.host === host ? looked.found : undefined
 }
 
 /**

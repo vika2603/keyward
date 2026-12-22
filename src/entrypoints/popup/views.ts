@@ -66,6 +66,30 @@ export type View =
   | { name: "editNote"; vault: VaultInfo; note: NoteSummary }
   | { name: "transferNote"; vault: VaultInfo; note: NoteSummary }
 
+/**
+ * A list row carries a VaultView, which also contains every other item. Keep only account
+ * metadata when leaving the list, including when restoring a view saved by an older popup.
+ */
+export function compactView(view: View): View {
+  if (!("vault" in view) || !("logins" in view.vault)) return view
+  const { vault } = view
+  return {
+    ...view,
+    vault: {
+      id: vault.id,
+      kind: vault.kind,
+      label: vault.label,
+      labelLines: vault.labelLines,
+      status: vault.status,
+      error: vault.error,
+      awaitingUser: vault.awaitingUser,
+      needsSetup: vault.needsSetup,
+      confirmsWithSystem: vault.confirmsWithSystem,
+      keepsFolders: vault.keepsFolders,
+    },
+  }
+}
+
 /** The note or login view of an item opened from the trash or the archive. */
 export function storedItemView(
   vault: VaultInfo,

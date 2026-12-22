@@ -23,7 +23,7 @@ import {
 import { decryptCustomField } from "./decrypt"
 import type { VaultKeys } from "./keys"
 
-export interface NewLoginFields {
+interface NewLoginFields {
   name: string
   username: string
   password: string

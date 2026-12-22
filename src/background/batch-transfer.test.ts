@@ -106,7 +106,7 @@ function makeBitwardenVault(options: {
     ownsVault: (vaultId) => vaultId === options.info.id,
     vaults: async () => [options.info],
     logins: async () => [],
-    search: async () => [],
+    search: async () => ({ logins: [] }),
     allItems: async () => ({
       logins: (options.logins ?? []).map((item) => item.summary),
       notes: (options.notes ?? []).map((item) => item.summary),

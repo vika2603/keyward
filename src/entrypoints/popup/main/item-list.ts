@@ -34,88 +34,109 @@ export type ListRow =
   /** An account's heading when several are listed; its items follow it while it is open. */
   | { type: "vault"; vault: VaultView; count: number; open: boolean }
 
-function loginRows(vault: VaultView): ItemRow[] {
-  return vault.logins.map((login) => ({
-    type: "login",
-    vault,
-    login,
-    name: login.title || login.username,
-  }))
-}
-
-function noteRows(vault: VaultView): ItemRow[] {
-  return (vault.notes ?? []).map((note) => ({
-    type: "note",
-    vault,
-    note,
-    name: note.name,
-  }))
-}
-
-function isFavorite(item: ItemRow): boolean {
-  if (item.type === "login") return Boolean(item.login.favorite)
-  return item.type === "note" && Boolean(item.note.favorite)
-}
-
-/** A vault's items of one kind: the trash and the archive newest first, the others by name. */
-function itemRowsOf(vault: VaultView, kind: ItemKind): ItemRow[] {
+/** Select before building rows. A folded vault only needs its count, never a sorted list. */
+function itemsOf(vault: VaultView, kind: ItemKind) {
   if (kind === "trash") {
-    return (vault.trashed ?? [])
-      .toSorted(
-        (first, second) => (second.deletedAt ?? 0) - (first.deletedAt ?? 0),
-      )
-      .map((item) => ({ type: "trashed", vault, item, name: item.name }))
+    const items = vault.trashed ?? []
+    return {
+      count: items.length,
+      rows: (): ItemRow[] =>
+        items
+          .toSorted(
+            (first, second) => (second.deletedAt ?? 0) - (first.deletedAt ?? 0),
+          )
+          .map((item) => ({ type: "trashed", vault, item, name: item.name })),
+    }
   }
   if (kind === "archive") {
-    return (vault.archived ?? [])
-      .toSorted(
-        (first, second) => (second.archivedAt ?? 0) - (first.archivedAt ?? 0),
-      )
-      .map((item) => ({ type: "archived", vault, item, name: item.name }))
+    const items = vault.archived ?? []
+    return {
+      count: items.length,
+      rows: (): ItemRow[] =>
+        items
+          .toSorted(
+            (first, second) =>
+              (second.archivedAt ?? 0) - (first.archivedAt ?? 0),
+          )
+          .map((item) => ({ type: "archived", vault, item, name: item.name })),
+    }
   }
-  const logins = kind === "notes" ? [] : loginRows(vault)
-  const notes = kind === "logins" ? [] : noteRows(vault)
-  return [...logins, ...notes]
-    .filter((item) => kind !== "favorites" || isFavorite(item))
-    .sort((first, second) => compareNames(first.name, second.name))
+  let logins = kind === "notes" ? [] : vault.logins
+  let notes = kind === "logins" ? [] : (vault.notes ?? [])
+  if (kind === "favorites") {
+    logins = logins.filter((login) => login.favorite)
+    notes = notes.filter((note) => note.favorite)
+  }
+  return {
+    count: logins.length + notes.length,
+    rows: () =>
+      liveRows(vault, logins, notes).sort((first, second) =>
+        compareNames(first.name, second.name),
+      ),
+  }
 }
 
-/**
- * Group items by vault when there are several. Folded vaults keep their headings
- * and still contribute to the total item count.
- */
+function liveRows(
+  vault: VaultView,
+  logins: readonly LoginSummary[],
+  notes: readonly NoteSummary[],
+): ItemRow[] {
+  const rows: ItemRow[] = []
+  for (const login of logins)
+    rows.push({
+      type: "login",
+      vault,
+      login,
+      name: login.title || login.username,
+    })
+  for (const note of notes)
+    rows.push({ type: "note", vault, note, name: note.name })
+  return rows
+}
+
+interface ListOptions {
+  kind: ItemKind
+  foldedVaults?: ReadonlySet<string>
+  /** Omit to show a flat list. An empty set expands every folder. */
+  foldedFolders?: ReadonlySet<string>
+  byCollection?: boolean
+  showHeadings?: boolean
+}
+
+/** Folded accounts still contribute to the total item count. */
 export function rowsOf(
   vaults: readonly VaultView[],
-  kind: ItemKind,
-  foldedVaults: ReadonlySet<string>,
-  foldedFolders?: ReadonlySet<string>,
-  collections = false,
-  headings = vaults.length > 1,
+  {
+    kind,
+    foldedVaults,
+    foldedFolders,
+    byCollection = false,
+    showHeadings = vaults.length > 1,
+  }: ListOptions,
 ): { rows: ListRow[]; itemCount: number } {
   const rows: ListRow[] = []
   let itemCount = 0
   for (const vault of vaults) {
-    const items = itemRowsOf(vault, kind)
-    itemCount += items.length
-    if (kind !== "all" && !items.length) continue
-    const open = !headings || !foldedVaults.has(vault.id)
-    if (headings) {
-      rows.push({ type: "vault", vault, count: items.length, open })
-    }
+    const section = itemsOf(vault, kind)
+    itemCount += section.count
+    if (kind !== "all" && !section.count) continue
+    const open = !showHeadings || !foldedVaults?.has(vault.id)
+    if (showHeadings)
+      rows.push({ type: "vault", vault, count: section.count, open })
     if (!open) continue
-    if (foldedFolders && vault.kind === "bitwarden") {
-      rows.push(
-        ...folderRows(
-          vault.id,
-          vault.groups,
-          items,
-          itemGrouping,
-          foldedFolders,
-          collections,
-          kind !== "archive" && kind !== "trash",
-        ),
-      )
-    } else rows.push(...items)
+    const items = section.rows()
+    const listed =
+      foldedFolders && vault.kind === "bitwarden"
+        ? folderRows(items, {
+            vaultId: vault.id,
+            groups: vault.groups,
+            groupingOf: itemGrouping,
+            folded: foldedFolders,
+            collections: byCollection,
+            allowMoves: kind !== "archive" && kind !== "trash",
+          })
+        : items
+    for (const row of listed) rows.push(row)
   }
   return { rows, itemCount }
 }
@@ -128,7 +149,7 @@ function itemGrouping(row: ItemRow) {
 
 /** A vault's logins, then its notes, in the order the background listed them. */
 export function rowsOfVault(vault: VaultView): ListRow[] {
-  return [...loginRows(vault), ...noteRows(vault)]
+  return liveRows(vault, vault.logins, vault.notes ?? [])
 }
 
 export function rowKey(row: ListRow): string {

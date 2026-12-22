@@ -5,13 +5,13 @@ import { updateSettings } from "@/lib/settings"
 import {
   contentConfig,
   fillCode,
-  fillFirst,
   fillLogin,
   fillNewPassword,
   fillOneField,
   freshCode,
   hasCodes,
 } from "./autofill"
+import { fillFirst } from "./fill-shortcut"
 import { isFilledPassword } from "./filled-logins"
 import { listHistory } from "./history"
 import { recentFills } from "./recent-fills"
@@ -535,6 +535,7 @@ describe("fillNewPassword", () => {
 
 describe("fillFirst", () => {
   const login = { id: "item-1", username: "someone", title: "Example" }
+  const second = { id: "item-2", username: "another", title: "Example" }
 
   beforeEach(() => {
     pageModule.activeTab.mockResolvedValue({ id: TAB })
@@ -592,9 +593,8 @@ describe("fillFirst", () => {
   })
 
   it("fills the account typed on the first step of a two-step login", async () => {
-    const other = { id: "item-2", username: "another", title: "Example" }
     const { providers, calls } = fakeProviders([
-      { info: accountVault, credential, logins: [login, other] },
+      { info: accountVault, credential, logins: [login, second] },
     ])
     await rememberUsername(TAB, "example.com", "another")
     await fillFirst(providers)
@@ -606,9 +606,8 @@ describe("fillFirst", () => {
   })
 
   it("continues the chosen account on a password step at the same URL, then cycles", async () => {
-    const other = { id: "item-2", username: "another", title: "Example" }
     const { providers, calls } = fakeProviders([
-      { info: accountVault, credential, logins: [login, other] },
+      { info: accountVault, credential, logins: [login, second] },
     ])
     const step = (fillsPassword: boolean) =>
       pageModule.sendToFrame.mockResolvedValue({
@@ -629,13 +628,12 @@ describe("fillFirst", () => {
   })
 
   it("does not skip the chosen account when retrying a failed shortcut fill", async () => {
-    const other = { id: "item-2", username: "another", title: "Example" }
     const { providers, calls } = fakeProviders([
       {
         info: appleVault,
         username: "someone",
         credential,
-        logins: [login, other],
+        logins: [login, second],
       },
     ])
     calls.credential.mockRejectedValueOnce(new Error("Canceled"))
@@ -650,7 +648,6 @@ describe("fillFirst", () => {
   it("fills the next login on each further press, and starts over after a while", async () => {
     vi.useFakeTimers({ toFake: ["Date"] })
     try {
-      const second = { id: "item-2", username: "another", title: "Example" }
       const third = { id: "item-3", username: "third", title: "Example" }
       const { providers, calls } = fakeProviders([
         { info: accountVault, credential, logins: [login, second, third] },
@@ -673,7 +670,6 @@ describe("fillFirst", () => {
   })
 
   it("fills a different login for each of two presses at once", async () => {
-    const second = { id: "item-2", username: "another", title: "Example" }
     const { providers, calls } = fakeProviders([
       { info: accountVault, credential, logins: [login, second] },
     ])
@@ -685,7 +681,6 @@ describe("fillFirst", () => {
   })
 
   it("starts over on another page of the tab", async () => {
-    const second = { id: "item-2", username: "another", title: "Example" }
     const { providers, calls } = fakeProviders([
       { info: accountVault, credential, logins: [login, second] },
     ])
@@ -695,6 +690,24 @@ describe("fillFirst", () => {
     expect(calls.credential.mock.calls.map((call) => call[1])).toEqual([
       "item-1",
       "item-1",
+    ])
+  })
+
+  it("keeps the first order when a login disappears and a new one is added", async () => {
+    const third = { ...login, id: "third" }
+    const added = { ...login, id: "new" }
+    const logins = [login, second, third]
+    const { providers, calls } = fakeProviders([
+      { info: accountVault, credential, logins },
+    ])
+    await fillFirst(providers)
+    logins.splice(0, logins.length, added, third, login)
+    await fillFirst(providers)
+    await fillFirst(providers)
+    expect(calls.credential.mock.calls.map((call) => call[1])).toEqual([
+      login.id,
+      third.id,
+      added.id,
     ])
   })
 

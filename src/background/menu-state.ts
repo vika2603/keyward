@@ -6,13 +6,12 @@ import {
   passwordProfileFor,
   suggestedSiteOptions,
 } from "@/lib/password-profile"
-import type { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
 import { siteDomainOf } from "@/lib/site"
 import type { BackgroundApi } from "./api"
 import { type MenuSession, menuSessions } from "./overlays"
 import { frameUrl } from "./page"
 import { changeFirst } from "./password-change"
-import { type Providers, siteVaults } from "./providers"
+import type { Providers } from "./providers"
 import {
   pageKeyOf,
   recallGenerated,
@@ -106,20 +105,20 @@ export async function menuSuggestion(
   }
 }
 
-/** The Bitwarden passkeys for the sign-in the page holds; none when it holds none or names another site. */
+/** The passkeys for the sign-in the page holds; none when it holds none or names another site. */
 async function menuPasskeys(
-  bitwarden: BitwardenProvider | undefined,
+  providers: Providers,
   session: MenuSession,
   page: URL,
 ): Promise<PasskeyOption[]> {
   const request = session.passkeyRequest
-  if (!session.passkey || !request || !bitwarden) return []
+  if (!session.passkey || !request) return []
   const rpId = (request.rpId || page.hostname).toLowerCase()
   if (!isValidRpId(rpId, page.origin)) return []
-  const found = await bitwarden.passkeysForRp(
+  const found = await providers.passkeysForPage(
+    page,
     rpId,
     request.allowCredentials,
-    await siteVaults(await bitwarden.vaults(), page),
   )
   return found.passkeys
 }
@@ -127,7 +126,6 @@ async function menuPasskeys(
 /** What the in-page menu lists for its field on `page`: logins or codes, and what it offers besides. */
 export async function menuState(
   providers: Providers,
-  bitwarden: BitwardenProvider | undefined,
   session: MenuSession,
   page: URL,
   part?: BackgroundApi["menu.state"]["payload"]["part"],
@@ -171,7 +169,7 @@ export async function menuState(
     suggest ? menuSuggestion(session, page) : undefined,
     localOnly ? null : recallSignIn(session.tabId, siteDomainOf(page.hostname)),
     localOnly ? [] : accounts(),
-    localOnly || kind !== "login" ? [] : menuPasskeys(bitwarden, session, page),
+    localOnly || kind !== "login" ? [] : menuPasskeys(providers, session, page),
   ])
   const embeddedInHost =
     top &&

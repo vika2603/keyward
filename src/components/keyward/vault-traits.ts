@@ -33,3 +33,12 @@ export function keepsLoginDetails(target: SaveTarget): boolean {
 export function needsPassword(target: SaveTarget): boolean {
   return target.needsPassword ?? target.kind === "apple"
 }
+
+/** Older backgrounds only exposed the provider kind for these fields. */
+export function needsUsernameAndSite(target: SaveTarget): boolean {
+  return target.needsUsernameAndSite ?? target.kind === "apple"
+}
+
+export function setsUpCodeInApp(vault: VaultInfo): boolean {
+  return vault.setsUpCodeInApp ?? vault.kind === "apple"
+}

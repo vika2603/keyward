@@ -65,7 +65,6 @@ export function bitwardenHandlers(
       handle: async ({ accountId, vaultId, loginId }) => {
         await unlockFromVault(
           providers,
-          bitwarden,
           await knownAccount(accountId),
           requireText(vaultId, "vaultId"),
           requireText(loginId, "loginId"),

@@ -66,7 +66,6 @@ export async function masterPasswordLogins(
  */
 export async function unlockFromVault(
   providers: Providers,
-  bitwarden: Pick<BitwardenProvider, "unlock">,
   account: AccountSummary,
   vaultId: string,
   loginId: string,
@@ -84,7 +83,9 @@ export async function unlockFromVault(
     .providerOf(vaultId)
     .credential(vaultId, loginId, webVaultOf(account))
   if (!password) throw new VaultError("The login has no password", "noPassword")
-  await bitwarden.unlock(account.id, password)
+  const target = providers.providerOf(account.vaultId)
+  if (!target.unlockVault) throw new VaultError("Unknown vault", "unknownVault")
+  await target.unlockVault(account.vaultId, { masterPassword: password })
 }
 
 /** A new account has no trusted server record yet. Only use the web vault's own

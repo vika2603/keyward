@@ -8,6 +8,7 @@ export interface SaveTarget extends VaultInfo {
   keepsLoginDetails?: boolean
   /** As `VaultTraits.needsPassword`; left out by a background older than the view. */
   needsPassword?: boolean
+  needsUsernameAndSite?: boolean
 }
 
 export function saveTargetOf(
@@ -19,6 +20,7 @@ export function saveTargetOf(
     ...vault,
     keepsLoginDetails: traits.keepsLoginDetails,
     needsPassword: traits.needsPassword,
+    needsUsernameAndSite: traits.needsUsernameAndSite,
   }
 }
 

@@ -6,13 +6,26 @@
  */
 
 import type { ErrorCode } from "@/lib/error-codes"
-import type { StoredPasskey } from "@/lib/passkeys/types"
+import type {
+  PasskeyCreateRequest,
+  PasskeyDescriptor,
+  PasskeyGetRequest,
+  PasskeyOption,
+  PasskeySaveTarget,
+  SerializedCreateResult,
+  SerializedGetResult,
+  StoredPasskey,
+} from "@/lib/passkeys/types"
 import type { MatchType } from "@/lib/settings"
+import type { SecurityAuditReport } from "./audit"
 
-/** Every provider, in the order views list them. */
-export const PROVIDER_KINDS = ["apple", "bitwarden"] as const
+/** Provider identities used by the UI. Active vaults determine which providers appear. */
+export const PROVIDER_NAME_KEYS = {
+  apple: "common.applePasswords",
+  bitwarden: "common.bitwarden",
+} as const
 
-export type ProviderKind = (typeof PROVIDER_KINDS)[number]
+export type ProviderKind = keyof typeof PROVIDER_NAME_KEYS
 
 export type VaultStatus =
   /** Logins can be listed and read. */
@@ -48,6 +61,8 @@ export interface VaultInfo {
    * background from the provider's methods; left out by a background older than the view.
    */
   keepsFolders?: boolean
+  /** The credentials editor can hand a verification key to the provider's own app. */
+  setsUpCodeInApp?: boolean
 }
 
 /**
@@ -337,6 +352,12 @@ export interface ExistingLogin {
   editable?: boolean
 }
 
+/** The matching items from one read of a vault. Passwords can only return logins. */
+export interface SearchResults {
+  logins: LoginSummary[]
+  notes?: NoteSummary[]
+}
+
 /** Everything a vault holds, for providers that can list a whole vault. */
 export interface VaultContents {
   logins: LoginSummary[]
@@ -360,7 +381,68 @@ export interface ListOptions {
   passive?: boolean
 }
 
+/** What a page needs to ask for a passkey that unlocks an account. */
+export interface PasskeyUnlockRequest {
+  rpId: string
+  /** Base64url credential IDs of the passkeys that unlock the account. */
+  credentialIds: string[]
+}
+
+/** Exactly one way to unlock the chosen vault, never a provider-specific account ID. */
+export type VaultUnlock =
+  | { masterPassword: string }
+  | {
+      passkey: {
+        credentialId: string
+        prfOutput: Uint8Array<ArrayBuffer> | null
+      }
+    }
+
+/** A provider that manages idle time for its own sessions. */
+export interface IdleLock {
+  onChange(listener: () => void): void
+  nextIdleLockAt(minutes: number): Promise<number | null>
+  lockIdle(minutes: number): Promise<void>
+  lockAll(): Promise<void>
+}
+
+/** WebAuthn operations restricted to this provider's site-allowed vaults. */
+export interface VaultPasskeys {
+  hasConfiguredAccounts(): Promise<boolean>
+  passkeysForRp(
+    rpId: string,
+    allowed: readonly PasskeyDescriptor[],
+    within: readonly VaultInfo[],
+  ): Promise<{ passkeys: PasskeyOption[]; lockedVaults: VaultInfo[] }>
+  passkeySaveTargets(
+    page: URL,
+    within: readonly VaultInfo[],
+  ): Promise<{
+    saveTargets: PasskeySaveTarget[]
+    lockedVaults: VaultInfo[]
+  }>
+  signPasskey(
+    vaultId: string,
+    loginId: string,
+    credentialId: string,
+    request: PasskeyGetRequest,
+    within: readonly VaultInfo[],
+  ): Promise<SerializedGetResult>
+  createPasskey(
+    vaultId: string,
+    loginId: string | null,
+    request: PasskeyCreateRequest,
+    within: readonly VaultInfo[],
+  ): Promise<SerializedCreateResult>
+}
+
 export interface VaultProvider {
+  readonly webAuthn?: VaultPasskeys
+  readonly idleLock?: IdleLock
+  syncAll?(): Promise<void>
+  securityAudit?(): Promise<SecurityAuditReport>
+  unlockVault?(vaultId: string, unlock: VaultUnlock): Promise<void>
+  vaultUnlockRequest?(vaultId: string): Promise<PasskeyUnlockRequest | null>
   readonly kind: ProviderKind
   readonly traits: VaultTraits
   /** Whether a vault ID names one of this provider's vaults. */
@@ -372,10 +454,10 @@ export interface VaultProvider {
     options?: ListOptions,
   ): Promise<LoginSummary[]>
   /**
-   * Logins whose name, username or address contain every word of the query, from the whole
-   * vault. A provider that can only look up a site answers a query that is a host name.
+   * Logins and notes matching every word of the query, from the same vault snapshot.
+   * A provider that can only look up a site answers a query that is a host name.
    */
-  search(vaultId: string, query: string): Promise<LoginSummary[]>
+  search(vaultId: string, query: string): Promise<SearchResults>
   /**
    * Whether a vault that is not open keeps logins for the page; only providers that can tell
    * without opening the vault have it.
@@ -425,8 +507,6 @@ export interface VaultProvider {
   allItems?(vaultId: string): Promise<VaultContents>
   /** Brings the vault's stored items up to date with the server; only providers that store them have it. */
   refresh?(vaultId: string): Promise<void>
-  /** Secure notes whose name contains every word of the query; only providers with notes have these. */
-  searchNotes?(vaultId: string, query: string): Promise<NoteSummary[]>
   note?(vaultId: string, noteId: string): Promise<NoteDetails>
   editableNote?(vaultId: string, noteId: string): Promise<EditableNote>
   /** Stores a new note; `attempt` names one attempt to store it, as for `save`. */

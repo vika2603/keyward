@@ -1,10 +1,9 @@
-import type { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
-import type { PasskeyUnlockRequest } from "@/lib/providers/bitwarden/passkey-login"
-import { accountIdOfVault } from "@/lib/providers/bitwarden/vault-id"
 import {
   type NewLogin,
+  type PasskeyUnlockRequest,
   VaultError,
   type VaultInfo,
+  type VaultUnlock,
 } from "@/lib/providers/types"
 import { getSettings } from "@/lib/settings"
 import { type PromptSession, promptSessions } from "./overlays"
@@ -126,24 +125,17 @@ async function offerReadySave(
   if (ready) await promptSessions.set(ready)
 }
 
-/** How a locked save prompt unlocks a Bitwarden vault itself. */
-interface BitwardenUnlock {
-  masterPassword?: string
-  passkey?: { credentialId: string; prfOutput: Uint8Array<ArrayBuffer> | null }
-}
-
-/**
- * Triggers unlocking from a locked save prompt. When a Bitwarden master password or unlock passkey
- * is given, unlocks inline and completes the save immediately; otherwise records the auto-save
- * intent and opens the popup's connect/unlock screen so the save runs as soon as the vault becomes
- * ready.
- */
+/** Unlock inline when the selected provider supports it, otherwise defer to its connect screen. */
 export async function unlockAndSavePrompt(
   providers: Providers,
-  bitwarden: BitwardenProvider,
   session: PromptSession,
-  options: BitwardenUnlock & {
+  options: {
     vaultId: string
+    masterPassword?: string
+    passkey?: {
+      credentialId: string
+      prfOutput: Uint8Array<ArrayBuffer> | null
+    }
     username?: string
     password?: string
     name?: string
@@ -164,12 +156,15 @@ export async function unlockAndSavePrompt(
   const name = options.name ?? ""
 
   const isReady = vault.status === "ready"
-  const unlocksHere =
-    vault.kind === "bitwarden" &&
-    Boolean(options.masterPassword || options.passkey)
-  if (isReady || unlocksHere) {
+  const provider = providers.providerOf(vault.id)
+  const unlock = provider.unlockVault?.bind(provider)
+  let answer: VaultUnlock | undefined
+  if (options.passkey) answer = { passkey: options.passkey }
+  else if (options.masterPassword)
+    answer = { masterPassword: options.masterPassword }
+  if (isReady || (unlock && answer)) {
     await saveOnce(session.tabId, async () => {
-      if (!isReady) await unlockBitwarden(bitwarden, vault.id, options)
+      if (!isReady && unlock && answer) await unlock(vault.id, answer)
       try {
         await completeDeferredSave(providers, updated, vault.id, name)
       } catch (error) {
@@ -192,34 +187,17 @@ export async function unlockAndSavePrompt(
   return { completed: false }
 }
 
-async function unlockBitwarden(
-  bitwarden: BitwardenProvider,
-  vaultId: string,
-  unlock: BitwardenUnlock,
-): Promise<void> {
-  const accountId = accountIdOfVault(vaultId)
-  if (!accountId) throw new VaultError("Unknown vault", "unknownVault")
-  if (unlock.passkey) {
-    const { credentialId, prfOutput } = unlock.passkey
-    await bitwarden.unlockWithPasskey(accountId, credentialId, prfOutput)
-    return
-  }
-  if (unlock.masterPassword)
-    await bitwarden.unlock(accountId, unlock.masterPassword)
-}
-
-/** What a locked save prompt needs to unlock one of its Bitwarden vaults with a passkey; null when it has none. */
+/** The passkey request for this site's selected vault, when supported. */
 export async function promptPasskeyUnlock(
   providers: Providers,
-  bitwarden: BitwardenProvider,
   session: PromptSession,
   vaultId: string,
 ): Promise<PasskeyUnlockRequest | null> {
   const vault = (await providers.vaultsForPage(new URL(session.url))).find(
     (candidate) => candidate.id === vaultId,
   )
-  const accountId = vault?.kind === "bitwarden" && accountIdOfVault(vault.id)
-  return accountId ? bitwarden.passkeyUnlock(accountId) : null
+  if (!vault) return null
+  return providers.providerOf(vault.id).vaultUnlockRequest?.(vault.id) ?? null
 }
 
 /**

@@ -31,7 +31,7 @@ const handlers = createHandlers(
     async () => {},
   ),
   undefined,
-  new PasskeyPrompt(named.bitwarden, async () => {}),
+  new PasskeyPrompt(providers, async () => {}),
 )
 const popup = { kind: "popup" } as Sender
 

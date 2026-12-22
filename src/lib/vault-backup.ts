@@ -22,7 +22,7 @@ export interface VaultBackupPayload {
   notes: EditableNote[]
 }
 
-export interface EncryptedVaultBackup {
+interface EncryptedVaultBackup {
   format: typeof BACKUP_FORMAT
   version: typeof BACKUP_VERSION
   exportedAt: string

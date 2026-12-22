@@ -33,7 +33,7 @@ import {
 import { BinaryCodec, SrpClient } from "./srp"
 
 /** How a query waits for its reply. */
-export type QueryOptions = Omit<RequestOptions, "tagged">
+type QueryOptions = Omit<RequestOptions, "tagged">
 
 export type ApplePhase =
   | "disabled"
@@ -59,7 +59,7 @@ export function needsSetup(state: AppleState): boolean {
 }
 
 /** The parts of the helper port a session uses. */
-export type HelperConnection = Pick<
+type HelperConnection = Pick<
   HelperPort,
   "connected" | "connect" | "disconnect" | "post" | "request"
 >

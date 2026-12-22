@@ -14,7 +14,11 @@ import {
   notifyBackground,
 } from "@/content/extension-messages"
 import { FieldActions } from "@/content/field-actions"
-import { registrationKind, registrationRules } from "@/content/field-finder"
+import {
+  allFoundFields,
+  registrationKind,
+  registrationRules,
+} from "@/content/field-finder"
 import { hasPasswordType } from "@/content/field-hints"
 import { loadFieldRoles } from "@/content/field-roles"
 import { FieldTracker } from "@/content/field-tracker"
@@ -55,14 +59,22 @@ export default defineContentScript({
       colorScheme,
       language,
       (token) => {
-        icons.setExpanded(null)
+        icons?.setExpanded(null)
         notifyBackground("content.closeMenu", { token })
       },
-      (target) => icons.owns(target),
+      (target) => icons?.owns(target) ?? false,
     )
-    const icons = new FieldIcons(ctx, events, (field) => void openMenu(field))
+    // Most frames have no login fields. Only create the icon host and its event listeners on demand.
+    let icons: FieldIcons | undefined
+    function updateIcons(inputs: HTMLInputElement[]) {
+      if (!icons && inputs.length) {
+        icons = new FieldIcons(ctx, events, (field) => void openMenu(field))
+        icons.setLanguage(language())
+      }
+      icons?.update(inputs)
+    }
     const isKeywardNode = (node: Node) =>
-      icons.owns(node) || menu.owns(node) || (savePrompt?.owns(node) ?? false)
+      icons?.owns(node) || menu.owns(node) || (savePrompt?.owns(node) ?? false)
     const fields = new FieldTracker(ctx, {
       isKeywardNode,
       askCodes: () =>
@@ -70,14 +82,9 @@ export default defineContentScript({
           callBackground("content.hasCodes", null).catch(() => false),
         ),
       onScan: (found) => {
-        const all = [
-          ...found.login,
-          ...found.registration,
-          ...found.newPassword,
-          ...found.code,
-        ]
-        for (const field of all) events.watchRootsOf(field)
-        icons.update(configuration.current.menuTrigger === "off" ? [] : all)
+        const all = allFoundFields(found)
+        events.watchFields(all)
+        updateIcons(configuration.current.menuTrigger === "off" ? [] : all)
         steerPasskeys()
         openForEarlyFocus()
       },
@@ -127,6 +134,17 @@ export default defineContentScript({
     let menuOpenings = 0
     let openingField: HTMLInputElement | null = null
 
+    /** Cancels pending openings before hiding the menu, so delayed replies cannot show it again. */
+    function cancelPendingMenu(): void {
+      ++menuOpenings
+      openingField = null
+      menu.close()
+    }
+
+    function isMenuOpenOrOpening(field: HTMLInputElement): boolean {
+      return menu.openFor === field || openingField === field
+    }
+
     function requestForField(field: HTMLInputElement) {
       if (fields.isRegistration(field))
         return {
@@ -154,13 +172,10 @@ export default defineContentScript({
       filterByValue = false,
     ): Promise<void> {
       if (!isContextAlive(ctx)) return
-      const opening = ++menuOpenings
-      if (menu.openFor === field) {
-        openingField = null
-        menu.close()
-        return
-      }
-      menu.close()
+      const wasOpen = menu.openFor === field
+      cancelPendingMenu()
+      if (wasOpen) return
+      const opening = menuOpenings
       lastMenuField = field
       openingField = field
       const request = requestForField(field)
@@ -182,7 +197,7 @@ export default defineContentScript({
       filterByValue: boolean,
       registrationValue: string,
     ) {
-      icons.setExpanded(field)
+      icons?.setExpanded(field)
       menu.show(
         field,
         token,
@@ -209,7 +224,7 @@ export default defineContentScript({
         menuTrigger,
         filling: fills.filling,
         tracked: fields.has(field),
-        menuOpen: menu.openFor === field || openingField === field,
+        menuOpen: isMenuOpenOrOpening(field),
       })
     }
 
@@ -238,7 +253,7 @@ export default defineContentScript({
         loadFieldRoles(document, config.fieldRoles)
         setFieldFixesDisabled(document, !!config.disableFieldFixes)
       }
-      icons.setLanguage(config.language)
+      icons?.setLanguage(config.language)
       if (config.menuTrigger === "off" || changed) menu.close()
       updateFields(config, previous)
       steerPasskeys()
@@ -415,7 +430,7 @@ export default defineContentScript({
         const { active, menuTrigger } = configuration.current
         const opens = opensMenuOnKey(event, {
           offersLogins: active && !fills.filling && fields.has(target),
-          menuOpen: menu.openFor === target || openingField === target,
+          menuOpen: isMenuOpenOrOpening(target),
           menuTrigger,
           ownSuggestions: runsOwnSuggestions(target),
         })
@@ -460,9 +475,7 @@ export default defineContentScript({
           void openMenu(target)
           return
         case "close":
-          ++menuOpenings
-          openingField = null
-          menu.close()
+          cancelPendingMenu()
           return
       }
     })
@@ -481,9 +494,7 @@ export default defineContentScript({
       events,
       () => configuration.current.active,
       (credentials) => {
-        ++menuOpenings
-        openingField = null
-        menu.close()
+        cancelPendingMenu()
         notifyBackground("content.submitted", credentials)
       },
     )

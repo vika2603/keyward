@@ -120,7 +120,7 @@ async function signedInWithPassword(
   }
 }
 
-export type LoginStep =
+type LoginStep =
   | { kind: "signedIn"; result: SignedIn }
   | { kind: "secondStep"; pending: PendingLogin }
 

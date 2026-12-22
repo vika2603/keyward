@@ -93,7 +93,7 @@ export function useSitesEditor(initial: readonly string[]) {
   }
 }
 
-export type SitesEditorState = ReturnType<typeof useSitesEditor>
+type SitesEditorState = ReturnType<typeof useSitesEditor>
 
 /**
  * Sites as chips, with a field that adds what is typed: one site, or several apart by commas or

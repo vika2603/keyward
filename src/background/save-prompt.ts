@@ -425,7 +425,7 @@ function systemConfirmedLast<Item extends { vaultId: string }>(
 }
 
 /** Runs the updates of vaults the system confirms for, as Passwords, after the others. */
-export function orderedUpdates(
+function orderedUpdates(
   providers: Providers,
   updates: readonly StoredLogin[],
 ): StoredLogin[] {

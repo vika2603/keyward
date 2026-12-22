@@ -11,6 +11,7 @@ import {
   type LoginSummary,
   type NewLogin,
   type OneTimeCode,
+  type SearchResults,
   VaultError,
   type VaultInfo,
   type VaultProvider,
@@ -84,6 +85,7 @@ export class AppleProvider implements VaultProvider {
         awaitingUser: phase === "awaitingCode",
         needsSetup: needsSetup(state),
         confirmsWithSystem: this.traits.confirmsWithSystem,
+        setsUpCodeInApp: this.setsUpCodeInApp,
       },
     ]
   }
@@ -117,10 +119,10 @@ export class AppleProvider implements VaultProvider {
   }
 
   /** The helper looks logins up by site only, so a search must be a site's address. */
-  async search(vaultId: string, query: string): Promise<LoginSummary[]> {
+  async search(vaultId: string, query: string): Promise<SearchResults> {
     const host = query.trim().toLowerCase()
-    if (!host.includes(".") || !isHostName(host)) return []
-    return this.logins(vaultId, new URL(`https://${host}`))
+    if (!host.includes(".") || !isHostName(host)) return { logins: [] }
+    return { logins: await this.logins(vaultId, new URL(`https://${host}`)) }
   }
 
   /**
@@ -476,10 +478,14 @@ export class AppleProvider implements VaultProvider {
    * The Passwords app asks on the Mac which login gets a key. Before pairing the vault is offered
    * for every site it stores logins for, since pairing comes first.
    */
+  private get setsUpCodeInApp(): boolean {
+    return (
+      !this.helper.paired || Boolean(this.helper.capabilities?.scanForOTPURI)
+    )
+  }
+
   codeSetup(_vaultId: string, page: URL): CodeSetup | null {
-    if (!this.canSave(page)) return null
-    if (!this.helper.paired) return "app"
-    return this.helper.capabilities?.scanForOTPURI ? "app" : null
+    return this.canSave(page) && this.setsUpCodeInApp ? "app" : null
   }
 
   /** Hands an `otpauth://` URI to the Passwords app, which asks which login of the site gets it. */

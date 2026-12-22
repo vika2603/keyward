@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest"
 import type { VaultView } from "@/background/api"
 import { MY_VAULT, narrowed, validFilter } from "./group-filter"
-import { offeredFilters, rowsOf, rowsOfVault, shownFilter } from "./item-list"
+import {
+  type ItemKind,
+  offeredFilters,
+  rowsOf,
+  rowsOfVault,
+  shownFilter,
+} from "./item-list"
 
 function vault(id: string, items: Partial<VaultView> = {}): VaultView {
   return {
@@ -42,6 +48,26 @@ function described(rows: ReturnType<typeof rowsOf>["rows"]): string[] {
 }
 
 describe("rowsOf", () => {
+  it("counts a folded vault without reading each title to build and sort invisible rows", () => {
+    const folded = vault("folded", {
+      logins: [
+        {
+          id: "login",
+          username: "alice",
+          get title(): string {
+            throw new Error("Read hidden row")
+          },
+        },
+      ],
+    })
+    const result = rowsOf([folded, HOME], {
+      kind: "all",
+      foldedVaults: new Set(["folded"]),
+    })
+    expect(result.itemCount).toBe(2)
+    expect(described(result.rows)).toEqual(["[folded 1]", "[home 1]", "Bank"])
+  })
+
   it("offers empty folders but never guesses an implicit or ambiguous drop target", () => {
     const groups = {
       folders: [
@@ -53,7 +79,7 @@ describe("rowsOf", () => {
       collections: [],
     }
     const items = [{ ...WORK, groups }]
-    const tree = rowsOf(items, "all", new Set(), new Set())
+    const tree = rowsOf(items, { kind: "all", foldedFolders: new Set() })
     expect(
       tree.rows
         .filter((row) => row.type === "folder")
@@ -66,7 +92,7 @@ describe("rowsOf", () => {
     expect(tree.itemCount).toBe(3)
     for (const kind of ["archive", "trash"] as const) {
       expect(
-        rowsOf(items, kind, new Set(), new Set()).rows.some(
+        rowsOf(items, { kind, foldedFolders: new Set() }).rows.some(
           (row) => row.type === "folder",
         ),
       ).toBe(false)
@@ -96,7 +122,7 @@ describe("rowsOf", () => {
       })
     const items = [make("a"), make("b")]
     const tree = (folded: string[]) =>
-      rowsOf(items, "all", new Set(), new Set(folded))
+      rowsOf(items, { kind: "all", foldedFolders: new Set(folded) })
     const first = tree([]).rows.find((row) => row.type === "folder")
     if (!first) throw new Error("Missing parent")
     expect(first.name).toBe("Work")
@@ -140,7 +166,11 @@ describe("rowsOf", () => {
         { id: "mine", name: "Personal" },
       ],
     })
-    const { rows } = rowsOf([bw], "all", new Set(), new Set(), true)
+    const { rows } = rowsOf([bw], {
+      kind: "all",
+      foldedFolders: new Set(),
+      byCollection: true,
+    })
     expect(
       rows.filter((row) => row.type === "folder" && row.collectionId),
     ).toMatchObject([
@@ -193,7 +223,11 @@ describe("rowsOf", () => {
       ],
     })
     const tree = (folded: string[]) =>
-      rowsOf([shared], "all", new Set(), new Set(folded), true)
+      rowsOf([shared], {
+        kind: "all",
+        foldedFolders: new Set(folded),
+        byCollection: true,
+      })
     const result = tree([])
     expect(result.itemCount).toBe(2)
     expect(described(result.rows)).toEqual([
@@ -225,8 +259,8 @@ describe("rowsOf", () => {
   })
 
   it("lists one vault's items of a kind: favorites and others by name, the trash and the archive newest first", () => {
-    const rowsOfKind = (kind: Parameters<typeof rowsOf>[1]) =>
-      described(rowsOf([WORK], kind, new Set()).rows)
+    const rowsOfKind = (kind: ItemKind) =>
+      described(rowsOf([WORK], { kind }).rows)
 
     expect(rowsOfKind("all")).toEqual(["alice", "Door code", "Zebra"])
     expect(rowsOfKind("favorites")).toEqual(["Door code", "Zebra"])
@@ -238,10 +272,13 @@ describe("rowsOf", () => {
 
   it("heads each of several vaults, folds one to its heading, and leaves out one with nothing of a narrower kind", () => {
     expect(
-      described(rowsOf([WORK, HOME], "all", new Set(["home"])).rows),
+      described(
+        rowsOf([WORK, HOME], { kind: "all", foldedVaults: new Set(["home"]) })
+          .rows,
+      ),
     ).toEqual(["[work 3]", "alice", "Door code", "Zebra", "[home 1]"])
 
-    const notes = rowsOf([WORK, HOME], "notes", new Set())
+    const notes = rowsOf([WORK, HOME], { kind: "notes" })
     expect(described(notes.rows)).toEqual(["[work 1]", "Door code"])
     expect(notes.itemCount).toBe(1)
   })

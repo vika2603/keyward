@@ -11,7 +11,7 @@ export function defaultSaveIdsOf(state: PromptState): string[] {
 }
 
 /** The vaults holding the login an update replaces. */
-export function updateVaultsOf(state: PromptState | null): VaultInfo[] {
+function updateVaultsOf(state: PromptState | null): VaultInfo[] {
   if (!state) return []
   if (state.updateVaults && state.updateVaults.length > 0)
     return state.updateVaults
@@ -28,7 +28,7 @@ export function initialTargetOf(state: PromptState): string | null {
  * Whether a vault keeps a new login's name and folder. A background older than the prompt does not
  * say; its Bitwarden vaults are then the ones that keep them.
  */
-export function keepsNameAndFolder(
+function keepsNameAndFolder(
   state: PromptState | null,
   vault: VaultInfo,
 ): boolean {

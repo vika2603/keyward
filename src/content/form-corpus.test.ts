@@ -7,12 +7,8 @@
 import fs from "node:fs"
 import path from "node:path"
 import { describe, expect, it, vi } from "vitest"
-import {
-  type FoundFields,
-  fillTargets,
-  findFields,
-  isFillable,
-} from "./field-finder"
+import { type FoundFields, fillTargets, findFields } from "./field-finder"
+import { isFillable } from "./field-visibility"
 import { submitControlOf } from "./submit"
 import { stubLayout } from "./test-support"
 

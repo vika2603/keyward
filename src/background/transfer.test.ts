@@ -65,7 +65,7 @@ function makeProviders(configs: MockVaultConfig[]) {
       ownsVault: (vaultId) => vaultId === config.info.id,
       vaults: async () => [config.info],
       logins: async () => [],
-      search: async () => [],
+      search: async () => ({ logins: [] }),
       credential: async () =>
         config.credential ?? { username: "alice", password: "secret" },
       details: async () =>

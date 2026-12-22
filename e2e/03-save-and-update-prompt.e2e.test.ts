@@ -1,3 +1,4 @@
+import type { Page } from "playwright-core"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import {
   ABSENCE_WAIT_MS,
@@ -10,6 +11,23 @@ import {
 import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
 import { startTestSite, type TestSiteServer } from "./test-site"
 import { seedTwoVaults } from "./two-vaults"
+
+/** Fill and submit the test site's successful login form. */
+async function submitLogin(page: Page, username: string, password: string) {
+  await page.locator("#username").fill(username)
+  await page.locator("#password").fill(password)
+  await page.locator("#submit-ok").click()
+}
+
+/** Wait for the save overlay to reach the heading the scenario expects. */
+async function waitForSavePrompt(page: Page, heading: string) {
+  const promptFrame = page.frameLocator(`iframe[src*="save-prompt.html"]`)
+  await promptHeading(promptFrame, heading).waitFor({
+    state: "visible",
+    timeout: 10_000,
+  })
+  return promptFrame
+}
 
 describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock-to-Save", () => {
   let extension: ExtensionHarness
@@ -73,11 +91,7 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
     )
 
     await page.locator("#submit-signup").click()
-    const promptFrame = page.frameLocator(`iframe[src*="save-prompt.html"]`)
-    await promptHeading(promptFrame, "Save this login?").waitFor({
-      state: "visible",
-      timeout: 10_000,
-    })
+    const promptFrame = await waitForSavePrompt(page, "Save this login?")
 
     // Edit the username inside the save prompt before clicking Save.
     const usernameInput = promptFrame.getByLabel("Username")
@@ -131,11 +145,10 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
     await page.locator("#cp-confirm").fill("BrandNewPass!2026")
     await page.locator("#submit-change-pw").click()
 
-    const promptFrame = page.frameLocator(`iframe[src*="save-prompt.html"]`)
-    await promptHeading(promptFrame, "Update the saved password?").waitFor({
-      state: "visible",
-      timeout: 10_000,
-    })
+    const promptFrame = await waitForSavePrompt(
+      page,
+      "Update the saved password?",
+    )
     await clickOverlay(
       promptFrame,
       promptFrame.getByRole("button", { name: "Update" }),
@@ -167,15 +180,12 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
 
     const page = await extension.context.newPage()
     await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
-    await page.locator("#username").fill("locked-user@example.test")
-    await page.locator("#password").fill("LockedSave!2026")
-    await page.locator("#submit-ok").click()
+    await submitLogin(page, "locked-user@example.test", "LockedSave!2026")
 
-    const promptFrame = page.frameLocator(`iframe[src*="save-prompt.html"]`)
-    await promptHeading(promptFrame, "Unlock to save this login?").waitFor({
-      state: "visible",
-      timeout: 10_000,
-    })
+    const promptFrame = await waitForSavePrompt(
+      page,
+      "Unlock to save this login?",
+    )
 
     await promptFrame
       .getByLabel("Master password")
@@ -216,15 +226,9 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
 
     const page = await extension.context.newPage()
     await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
-    await page.locator("#username").fill("both@example.test")
-    await page.locator("#password").fill("BothVaults!2026")
-    await page.locator("#submit-ok").click()
+    await submitLogin(page, "both@example.test", "BothVaults!2026")
 
-    const promptFrame = page.frameLocator(`iframe[src*="save-prompt.html"]`)
-    await promptHeading(promptFrame, "Save this login?").waitFor({
-      state: "visible",
-      timeout: 10_000,
-    })
+    const promptFrame = await waitForSavePrompt(page, "Save this login?")
     await promptFrame.getByRole("checkbox", { name: /Second Vault/ }).click()
     const save = promptFrame.getByRole("button", { name: "Save", exact: true })
     await clickOverlay(promptFrame, save)
@@ -266,16 +270,10 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
 
     const page = await extension.context.newPage()
     await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
-    await page.locator("#username").fill("reload@example.test")
-    await page.locator("#password").fill("{{SECRET_yzfrylb8}}")
-    await page.locator("#submit-ok").click()
+    await submitLogin(page, "reload@example.test", "{{SECRET_yzfrylb8}}")
 
-    const promptFrame = page.frameLocator(`iframe[src*="save-prompt.html"]`)
+    const promptFrame = await waitForSavePrompt(page, "Save this login?")
     const save = promptFrame.getByRole("button", { name: "Save", exact: true })
-    await promptHeading(promptFrame, "Save this login?").waitFor({
-      state: "visible",
-      timeout: 10_000,
-    })
     await clickOverlay(promptFrame, save)
     await expect.poll(() => save.isDisabled()).toBe(true)
     await page.reload({ waitUntil: "networkidle" })
@@ -302,15 +300,9 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
 
     const page = await extension.context.newPage()
     await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
-    await page.locator("#username").fill("never@example.test")
-    await page.locator("#password").fill("NeverSave!2026")
-    await page.locator("#submit-ok").click()
+    await submitLogin(page, "never@example.test", "NeverSave!2026")
 
-    const promptFrame = page.frameLocator(`iframe[src*="save-prompt.html"]`)
-    await promptHeading(promptFrame, "Save this login?").waitFor({
-      state: "visible",
-      timeout: 10_000,
-    })
+    const promptFrame = await waitForSavePrompt(page, "Save this login?")
     await clickOverlay(
       promptFrame,
       promptFrame.getByRole("button", { name: "Never for this site" }),
@@ -323,9 +315,7 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
       .toBe(0)
 
     // Submitting again on the same site must not trigger a save prompt.
-    await page.locator("#username").fill("never-again@example.test")
-    await page.locator("#password").fill("NeverSaveAgain!2026")
-    await page.locator("#submit-ok").click()
+    await submitLogin(page, "never-again@example.test", "NeverSaveAgain!2026")
     await page.waitForTimeout(ABSENCE_WAIT_MS)
     expect(await page.locator(`iframe[src*="save-prompt.html"]`).count()).toBe(
       0,

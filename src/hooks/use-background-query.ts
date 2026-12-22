@@ -3,7 +3,7 @@ import { type BackgroundApi, callBackground } from "@/background/api"
 
 type Request = keyof BackgroundApi & string
 
-export interface BackgroundQuery<T> {
+interface BackgroundQuery<T> {
   /** The reply; null until it arrives, and when the request failed before any reply came. */
   data: T | null
   /** Why the last request failed; null while none has failed since the last reply. */

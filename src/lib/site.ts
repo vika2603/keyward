@@ -1,4 +1,7 @@
 import { getDomain, getHostname } from "tldts"
+import { isLoopbackHost } from "./loopback"
+
+export { isLoopbackHost }
 
 export function isWebUrl(url: string | undefined | null): url is string {
   return !!url && /^https?:\/\//i.test(url)
@@ -88,18 +91,6 @@ export function hostOfSavedUri(uri: string): string | null {
   const trimmed = uri.trim()
   if (!trimmed) return null
   return getHostname(withScheme(trimmed, "http"))?.toLowerCase() ?? null
-}
-
-/** Whether `host` refers to the local loopback interface (`localhost`, `*.localhost`, `127.0.0.1`, `::1`). */
-export function isLoopbackHost(host: string): boolean {
-  const lower = host.toLowerCase().replace(/\.$/, "")
-  return (
-    lower === "localhost" ||
-    lower.endsWith(".localhost") ||
-    lower === "127.0.0.1" ||
-    lower === "::1" ||
-    lower === "[::1]"
-  )
 }
 
 /**

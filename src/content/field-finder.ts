@@ -8,7 +8,6 @@ import {
   hasPasswordType,
   hintWords,
   isCodeField,
-  isDecoyField,
   isPasswordField,
   isTextField,
   looksLikeUsername,
@@ -25,6 +24,7 @@ import {
   wordsWithLabels,
 } from "./field-hints"
 import { userRole, withRoleScan } from "./field-roles"
+import { isFillable, isVisible } from "./field-visibility"
 import {
   BUTTONS,
   buttonGroupOf,
@@ -47,10 +47,6 @@ import {
   ignoredBySite,
 } from "./site-fixes"
 
-/** Elements smaller than this, in CSS pixels, either way are taken as hidden. */
-export const MIN_VISIBLE_SIZE = 8
-/** Elements at or below this opacity are taken as hidden. */
-const MAX_HIDDEN_OPACITY = 0.05
 /** A link sign-in forms have and sign-up forms do not. */
 const FORGOT_PASSWORD_HINT = /\bforgot\b|忘记密码|忘記密碼|找回密码|找回密碼/i
 /** Text beyond this length belongs to more of the page than a form and its own links. */
@@ -69,155 +65,6 @@ const MAX_BOX_ASPECT_RATIO = 1.5
 /** Authenticator codes run from five characters, as Steam's, to eight. */
 const MIN_CODE_BOXES = 5
 const MAX_CODE_BOXES = 8
-
-/** Zero-area clip-path shapes pages or clickjackers use to hide inputs while keeping layout size. */
-const ZERO_CLIP_PATH =
-  /^inset\(\s*(?:50%|100%)(?:\s|\)|$)|^circle\(\s*0(?:px|%|em|rem)?(?:\s|\)|$)|^ellipse\(\s*0(?:px|%|em|rem)?(?:\s|\)|$)|^polygon\(\s*0(?:px|%)?\s+0(?:px|%)?(?:\s*,\s*0(?:px|%)?\s+0(?:px|%)?)*\s*\)/i
-const ZERO_LEGACY_CLIP =
-  /^rect\(\s*0(?:px)?[\s,]+0(?:px)?[\s,]+0(?:px)?[\s,]+0(?:px)?\s*\)$/i
-
-function isClippedOut(
-  element: HTMLElement,
-  style: CSSStyleDeclaration,
-): boolean {
-  const clipPath =
-    style.clipPath ||
-    style.getPropertyValue("clip-path") ||
-    element.style.clipPath
-  if (clipPath && clipPath !== "none" && ZERO_CLIP_PATH.test(clipPath.trim()))
-    return true
-  const clip =
-    style.clip || style.getPropertyValue("clip") || element.style.clip
-  return Boolean(clip && clip !== "auto" && ZERO_LEGACY_CLIP.test(clip.trim()))
-}
-
-function hasHiddenOpacity(style: CSSStyleDeclaration): boolean {
-  if (style.opacity === "") return false
-  const value = Number(style.opacity)
-  return !(value > MAX_HIDDEN_OPACITY)
-}
-
-/** Whether a box with `style` leaves the flow, which can take it out of an ancestor's overflow clip. */
-function isOutOfFlow(style: CSSStyleDeclaration): boolean {
-  return style.position === "absolute" || style.position === "fixed"
-}
-
-function clipsOverflow(overflow: string): boolean {
-  return overflow === "hidden" || overflow === "clip"
-}
-
-/**
- * Whether `ancestor` clips its content to a box too thin to show any of it, as a sign-in step
- * shut to no height does with the password field it reveals later. The box's own size decides, not
- * where the content lies in it, so a field scrolled out of a container still counts as shown.
- */
-function clipsContentAway(
-  ancestor: HTMLElement,
-  style: CSSStyleDeclaration,
-): boolean {
-  const clipsX = clipsOverflow(style.overflowX)
-  const clipsY = clipsOverflow(style.overflowY)
-  if (!clipsX && !clipsY) return false
-  const box = ancestor.getBoundingClientRect()
-  return (
-    (clipsX && box.width < MIN_VISIBLE_SIZE) ||
-    (clipsY && box.height < MIN_VISIBLE_SIZE)
-  )
-}
-
-/** Whether an ancestor's `style` hides everything in it; `clipReaches` says if its overflow clip applies. */
-function hidesContent(
-  ancestor: HTMLElement,
-  style: CSSStyleDeclaration,
-  clipReaches: boolean,
-): boolean {
-  return (
-    style.display === "none" ||
-    hasHiddenOpacity(style) ||
-    isClippedOut(ancestor, style) ||
-    (clipReaches && clipsContentAway(ancestor, style))
-  )
-}
-
-export function isVisible(element: HTMLElement): boolean {
-  if (!element.isConnected) return false
-  const rect = element.getBoundingClientRect()
-  if (rect.width < MIN_VISIBLE_SIZE || rect.height < MIN_VISIBLE_SIZE)
-    return false
-  const style = getComputedStyle(element)
-  if (
-    style.visibility === "hidden" ||
-    style.visibility === "collapse" ||
-    style.display === "none" ||
-    hasHiddenOpacity(style) ||
-    isClippedOut(element, style)
-  )
-    return false
-  // Past an out-of-flow box, an ancestor's clip may not reach the element, so it is not judged.
-  let clipReaches = !isOutOfFlow(style)
-  for (
-    let ancestor = composedParent(element);
-    ancestor && ancestor !== element.ownerDocument.documentElement;
-    ancestor = composedParent(ancestor)
-  ) {
-    if (!(ancestor instanceof HTMLElement)) continue
-    const ancestorStyle = getComputedStyle(ancestor)
-    // The body's overflow usually goes to the viewport, as when a page locks scrolling.
-    const clipApplies = clipReaches && ancestor !== element.ownerDocument.body
-    if (hidesContent(ancestor, ancestorStyle, clipApplies)) return false
-    if (isOutOfFlow(ancestorStyle)) clipReaches = false
-  }
-  return true
-}
-
-/**
- * Whether another page element covers the center of `element` in the viewport (e.g. a modal
- * backdrop or clickjacking overlay). Returns false when off-screen or when the runtime has no
- * layout hit-testing.
- */
-export function isOccluded(
-  element: HTMLElement,
-  isOwnNode?: (node: Node) => boolean,
-): boolean {
-  const rect = element.getBoundingClientRect()
-  if (rect.width < MIN_VISIBLE_SIZE || rect.height < MIN_VISIBLE_SIZE)
-    return true
-  const centerX = rect.left + rect.width / 2
-  const centerY = rect.top + rect.height / 2
-  if (
-    centerX < 0 ||
-    centerY < 0 ||
-    centerX > window.innerWidth ||
-    centerY > window.innerHeight
-  )
-    return false
-  const root = element.getRootNode() as Partial<DocumentOrShadowRoot>
-  if (typeof root.elementFromPoint !== "function") return false
-  const hit = root.elementFromPoint(centerX, centerY)
-  if (!hit) return false
-  if (hit === element || element.contains(hit)) return false
-  if (isOwnNode?.(hit)) return false
-  if (
-    element instanceof HTMLInputElement &&
-    [...(element.labels ?? [])].some(
-      (label) => label === hit || label.contains(hit),
-    )
-  )
-    return false
-  return true
-}
-
-/** Whether the user could type into the field now. Hidden inputs are left out before any layout read. */
-export function isFillable(input: HTMLInputElement): boolean {
-  return (
-    input.type !== "hidden" &&
-    !input.disabled &&
-    !input.matches(":disabled") &&
-    !input.readOnly &&
-    !isDecoyField(input) &&
-    isVisible(input)
-  )
-}
 
 /**
  * Whether a forgot-password link sits around a password field, with no other password field closer:
@@ -273,6 +120,16 @@ export interface FoundFields {
   code: HTMLInputElement[]
 }
 
+/** All field categories in scan order, retaining fields that belong to more than one category. */
+export function allFoundFields(found: FoundFields): HTMLInputElement[] {
+  return [
+    ...found.login,
+    ...found.registration,
+    ...found.newPassword,
+    ...found.code,
+  ]
+}
+
 /** The fillable inputs of each scope, a form or the document, found once per lookup. */
 export class FieldIndex {
   private readonly cache = new Map<ParentNode, HTMLInputElement[]>()
@@ -280,9 +137,10 @@ export class FieldIndex {
   private readonly hasOverrides: boolean
 
   constructor(
-    root: Document = document,
+    private readonly root: Document = document,
     private readonly onShadowRoot?: (root: ShadowRoot) => void,
     fixes?: ActiveSiteFixes,
+    private readonly visible: typeof isVisible = isVisible,
   ) {
     this.fixes = fixes ?? documentFixes(root)
     this.hasOverrides = Object.keys(this.fixes.fields).some(
@@ -292,6 +150,14 @@ export class FieldIndex {
 
   scope(element: Element): ParentNode {
     return scopeOf(element, forcedBoundaryOf(element, this.fixes))
+  }
+
+  private documentInputs?: HTMLInputElement[]
+
+  /** All inputs, including hidden duplicates that could make a saved field rule ambiguous. */
+  allInputs(): HTMLInputElement[] {
+    this.documentInputs ??= deepInputs(this.root, this.onShadowRoot)
+    return this.documentInputs
   }
 
   inputs(scope: ParentNode): HTMLInputElement[] {
@@ -304,7 +170,13 @@ export class FieldIndex {
       if (limit <= 0) {
         inputs = []
       } else {
-        const fillable = deepInputs(scope, this.onShadowRoot).filter(isFillable)
+        const candidates =
+          scope === this.root
+            ? this.allInputs()
+            : deepInputs(scope, this.onShadowRoot)
+        const fillable = candidates.filter((input) =>
+          isFillable(input, this.visible),
+        )
         const textLikeCount = fillable.filter(
           (input) => input.type === "password" || TYPED_TYPES.has(input.type),
         ).length
@@ -484,13 +356,16 @@ export class FieldIndex {
     return score
   }
 
-  loginFields(root: Document): HTMLInputElement[] {
+  passwordFields(root: Document) {
     const inputs = this.inputs(root)
     const fields = new Set<HTMLInputElement>()
-    for (const password of inputs.filter((input) =>
-      this.isEffectivePassword(input),
-    )) {
-      if (this.isNewPassword(password)) continue
+    const newPassword: HTMLInputElement[] = []
+    for (const password of inputs) {
+      if (!this.isEffectivePassword(password)) continue
+      if (this.isNewPassword(password)) {
+        newPassword.push(password)
+        continue
+      }
       fields.add(password)
       const username = this.usernameFor(password)
       if (username) fields.add(username)
@@ -514,7 +389,7 @@ export class FieldIndex {
         fields.add(input)
       }
     }
-    return [...fields]
+    return { login: [...fields], newPassword }
   }
 
   /**
@@ -530,12 +405,6 @@ export class FieldIndex {
     )
     return (
       others.length > MAX_FIELDS_BESIDE_USERNAME || others.some(marksOtherData)
-    )
-  }
-
-  newPasswordFields(root: Document): HTMLInputElement[] {
-    return this.inputs(root).filter(
-      (input) => this.isEffectivePassword(input) && this.isNewPassword(input),
     )
   }
 
@@ -612,34 +481,59 @@ export function findFields(
   onShadowRoot?: (root: ShadowRoot) => void,
   fixes?: ActiveSiteFixes,
 ): FoundFields {
-  return withRoleScan(root, () => {
-    const index = new FieldIndex(root, onShadowRoot, fixes)
-    const login = index.loginFields(root)
-    const newPassword = index.newPasswordFields(root)
-    const registration: HTMLInputElement[] = []
-    const forms = new Set(newPassword.map((field) => field.form))
-    for (const form of forms) {
-      if (!form) continue
-      const inputs = index.inputs(form)
-      if (
-        inputs.some(
-          (input) =>
-            index.isEffectivePassword(input) && !newPassword.includes(input),
+  return scanFields(root, onShadowRoot, fixes).fields
+}
+
+/** Visibility belongs to one synchronous scan only. Filling always checks the live page. */
+export function scanFields(
+  root: Document,
+  onShadowRoot?: (root: ShadowRoot) => void,
+  fixes?: ActiveSiteFixes,
+) {
+  const measured = new Map<HTMLElement, boolean>()
+  const visible = (element: HTMLElement) => {
+    const cached = measured.get(element)
+    if (cached !== undefined) return cached
+    const shown = isVisible(element)
+    measured.set(element, shown)
+    return shown
+  }
+  const index = new FieldIndex(root, onShadowRoot, fixes, visible)
+  const fields = withRoleScan(
+    root,
+    () => index.allInputs(),
+    () => {
+      const { login, newPassword } = index.passwordFields(root)
+      const registration: HTMLInputElement[] = []
+      const forms = new Set(newPassword.map((field) => field.form))
+      for (const form of forms) {
+        if (!form) continue
+        const inputs = index.inputs(form)
+        if (
+          inputs.some(
+            (input) =>
+              index.isEffectivePassword(input) && !newPassword.includes(input),
+          )
         )
-      )
-        continue
-      for (const field of inputs) {
-        if (!login.includes(field) && registrationKind(field, index))
-          registration.push(field)
+          continue
+        for (const field of inputs) {
+          if (!login.includes(field) && registrationKind(field, index))
+            registration.push(field)
+        }
       }
-    }
-    return {
-      login,
-      registration,
-      newPassword,
-      code: index.codeFields(root, [...login, ...registration, ...newPassword]),
-    }
-  })
+      return {
+        login,
+        registration,
+        newPassword,
+        code: index.codeFields(root, [
+          ...login,
+          ...registration,
+          ...newPassword,
+        ]),
+      }
+    },
+  )
+  return { fields, visible }
 }
 
 export function codeBoxes(field: HTMLInputElement): HTMLInputElement[] {

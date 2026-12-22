@@ -1,19 +1,28 @@
-import type { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
+import type { IdleLock } from "@/lib/providers/types"
 import { serialQueue } from "@/lib/serial-queue"
 import { getSettings, settingsItem } from "@/lib/settings"
 
 export const AUTO_LOCK_ALARM = "autoLock"
+const LOCK_RETRY_MS = 60_000
 
 /** Schedules run one at a time, so an older reading of the accounts never replaces a newer one. */
 const scheduling = serialQueue()
 
 /** When the auto-lock setting next locks an account; null when it is off or none is unlocked. */
 async function nextLockAt(
-  bitwarden: BitwardenProvider,
+  sessions: readonly IdleLock[],
 ): Promise<number | null> {
   const { autoLockMinutes } = await getSettings()
   if (autoLockMinutes === null) return null
-  return bitwarden.nextIdleLockAt(autoLockMinutes)
+  // One unavailable provider must not leave the others without a lock alarm.
+  const deadlines = await Promise.allSettled(
+    sessions.map((session) => session.nextIdleLockAt(autoLockMinutes)),
+  )
+  const active = deadlines.flatMap((result) => {
+    if (result.status === "rejected") return [Date.now() + LOCK_RETRY_MS]
+    return result.value === null ? [] : [result.value]
+  })
+  return active.length ? Math.min(...active) : null
 }
 
 /**
@@ -21,9 +30,9 @@ async function nextLockAt(
  * and clears it while there is nothing to lock. An alarm due no later is kept: activity since it
  * was set only makes it fire early, and the schedule is evaluated again when it fires.
  */
-function scheduleAutoLock(bitwarden: BitwardenProvider): Promise<void> {
+function scheduleAutoLock(sessions: readonly IdleLock[]): Promise<void> {
   return scheduling(async () => {
-    const lockAt = await nextLockAt(bitwarden)
+    const lockAt = await nextLockAt(sessions)
     if (lockAt === null) {
       await browser.alarms.clear(AUTO_LOCK_ALARM)
       return
@@ -39,25 +48,26 @@ function scheduleAutoLock(bitwarden: BitwardenProvider): Promise<void> {
 }
 
 /** Locks the accounts idle for the auto-lock time, then sets the alarm for the next one. */
-async function lockIdleAccounts(bitwarden: BitwardenProvider): Promise<void> {
+async function lockIdleAccounts(sessions: readonly IdleLock[]): Promise<void> {
   const { autoLockMinutes } = await getSettings()
-  if (autoLockMinutes !== null) await bitwarden.lockIdle(autoLockMinutes)
-  await scheduleAutoLock(bitwarden)
+  if (autoLockMinutes !== null)
+    await Promise.allSettled(
+      sessions.map((session) => session.lockIdle(autoLockMinutes)),
+    )
+  await scheduleAutoLock(sessions)
 }
 
 /**
- * Locks Bitwarden accounts left idle for the auto-lock time. The alarm exists only while an
- * account is unlocked and auto-lock is on, so a browser with nothing to lock is not woken, and a
- * worker start never moves it later. Listeners are registered synchronously; the result settles
- * once the alarm suits the state the worker started in.
+ * Register listeners before reading any session. An earlier alarm survives a worker restart.
+ * With no unlocked sessions there is no alarm, unless a provider needs another check.
  */
-export function watchAutoLock(bitwarden: BitwardenProvider): Promise<void> {
-  const schedule = () => scheduleAutoLock(bitwarden).catch(() => {})
+export function watchAutoLock(sessions: readonly IdleLock[]): Promise<void> {
+  const schedule = () => scheduleAutoLock(sessions).catch(() => {})
   browser.alarms.onAlarm.addListener((alarm) => {
     if (alarm.name === AUTO_LOCK_ALARM)
-      void lockIdleAccounts(bitwarden).catch(() => {})
+      void lockIdleAccounts(sessions).catch(() => {})
   })
-  bitwarden.onChange(() => void schedule())
+  for (const session of sessions) session.onChange(() => void schedule())
   settingsItem.watch((next, previous) => {
     if (next?.autoLockMinutes !== previous?.autoLockMinutes) void schedule()
   })

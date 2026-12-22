@@ -24,7 +24,7 @@ export interface AuthChallenge {
 }
 
 /** A login for the request, or nothing, which leaves the asking to the browser's own dialog. */
-export type AuthAnswer = {
+type AuthAnswer = {
   authCredentials?: { username: string; password: string }
 }
 

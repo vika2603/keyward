@@ -1,13 +1,11 @@
 import { callBackground } from "@/background/api"
 import { requestPasskeyAssertion } from "@/lib/passkeys/passkey-assertion"
-import {
-  type PasskeyUnlockRequest,
-  passkeyPrfSalt,
-} from "@/lib/providers/bitwarden/passkey-login"
+import { passkeyPrfSalt } from "@/lib/providers/bitwarden/passkey-login"
+import type { PasskeyUnlockRequest } from "@/lib/providers/types"
 import { VaultError } from "@/lib/providers/types"
 
 /** What unlocks an account: the passkey's base64url ID and PRF output, null when the browser gave none. */
-export interface PasskeyUnlockAnswer {
+interface PasskeyUnlockAnswer {
   credentialId: string
   prfOutput: string | null
 }

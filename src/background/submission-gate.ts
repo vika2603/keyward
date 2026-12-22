@@ -40,7 +40,7 @@ interface RecentEvent {
   apply: () => void
 }
 
-export type ReadySubmissionHandler = (
+type ReadySubmissionHandler = (
   tabId: number,
   frameId: number,
   submitted: SubmittedLoginInput,

@@ -4,26 +4,14 @@ import {
   ChevronDownIcon,
   ChevronRightIcon,
   CopyIcon,
-  ExternalLinkIcon,
-  FolderIcon,
-  FolderInputIcon,
   FolderPlusIcon,
   InfoIcon,
-  KeyRoundIcon,
-  LayersIcon,
   ListFilterIcon,
   PencilIcon,
-  PinIcon,
-  PinOffIcon,
-  StarIcon,
-  StarOffIcon,
-  TimerIcon,
   Trash2Icon,
-  UserIcon,
   UsersIcon,
 } from "lucide-react"
 import {
-  createContext,
   type ReactElement,
   useContext,
   useLayoutEffect,
@@ -32,436 +20,30 @@ import {
 } from "react"
 import { callBackground } from "@/background/api"
 import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
-import { errorCodeOf, isUnsupportedRequest } from "@/components/keyward/errors"
-import { nestedFolderChoices } from "@/components/keyward/folder-tree"
-import { notify, notifyError } from "@/components/keyward/notify"
-import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { notify } from "@/components/keyward/notify"
 import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
-import { Input } from "@/components/ui/input"
 import { useAction } from "@/hooks/use-action"
-import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { t } from "@/lib/i18n"
-import type { VaultGroups } from "@/lib/providers/types"
 import { useTrashActions } from "../detail/trash-actions"
 import type { View } from "../views"
+import { EntryActions } from "./entry-actions"
 import type { FolderRow } from "./folder-rows"
 import { GroupFilterContext, MY_VAULT, scopedFilters } from "./group-filter"
 import type { ListRow } from "./item-list"
-import { copyLoginField, copyNoteText, useUnarchive } from "./item-rows"
-import type { useFolderDrag } from "./use-folder-drag"
+import { useUnarchive } from "./item-rows"
+import {
+  type DestinationActions,
+  DestinationPicker,
+  FolderForm,
+  type Picker,
+} from "./list-destinations"
 import { type EntryRow, entryOf } from "./use-row-selection"
 
-export const OpenPasswordsContext = createContext<
-  (site?: string) => Promise<void>
->(async (site) => {
-  await callBackground("apple.openPasswordsApp", { site })
-})
-
 type Target = EntryRow | (FolderRow & { folderId: string })
-type Choice = { id: string | null; name: string }
-type Picker = {
-  title: string
-  kind: "folder" | "collection"
-  choices: Choice[]
-  choose: (choice: Choice) => void
-}
-type Actions = Pick<ReturnType<typeof useFolderDrag>, "move" | "askCollection">
-
-function destinations(
-  row: EntryRow,
-  folders: Actions,
-  groups: VaultGroups | null,
-): Picker[] {
-  if (!groups) return []
-  const entry = entryOf(row)
-  const { grouping } = entry
-  const result: Picker[] = []
-  const choices: Choice[] = nestedFolderChoices(groups.folders).filter(
-    (folder) => folder.id !== grouping?.folderId,
-  )
-  if (grouping?.folderId)
-    choices.unshift({ id: null, name: t("popup.main.filter.noFolder") })
-  if (choices.length)
-    result.push({
-      title: t("popup.folders.move"),
-      kind: "folder",
-      choices,
-      choose: ({ id, name }) => void folders.move([entry], id, name),
-    })
-  if (!grouping?.organizationId || grouping.collectionReadOnly) return result
-  const org = groups.organizations.find(
-    (candidate) => candidate.id === grouping.organizationId,
-  )
-  if (!org) return result
-  const collections = groups.collections.filter(
-    (c) => c.organizationId === org.id,
-  )
-  const assigned = collections.filter((c) =>
-    grouping.collectionIds.includes(c.id),
-  )
-  for (const remove of [false, true]) {
-    if (remove && assigned.length < 2) continue
-    const options = collections.filter(
-      (c) => !c.readOnly && grouping.collectionIds.includes(c.id) === remove,
-    )
-    if (!options.length) continue
-    result.push({
-      title: t(remove ? "popup.collections.remove" : "popup.collections.add"),
-      kind: "collection",
-      choices: nestedFolderChoices(options),
-      choose: ({ id, name }) => {
-        if (id)
-          folders.askCollection([entry], id, `${org.name}/${name}`, remove)
-      },
-    })
-  }
-  return result
-}
-
-/** Keep long paths inside the popup, even when the menu opened against its right edge. */
-function DestinationPicker({
-  picker,
-  close,
-}: {
-  picker: Picker
-  close: () => void
-}) {
-  const [search, setSearch] = useState("")
-  const Icon = picker.kind === "folder" ? FolderIcon : LayersIcon
-  const options = picker.choices.filter((c) =>
-    c.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
-  )
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open) close()
-      }}
-    >
-      <DialogContent className="max-w-[330px] gap-3">
-        <DialogHeader>
-          <DialogTitle className="pr-6 text-sm">{picker.title}</DialogTitle>
-        </DialogHeader>
-        {picker.choices.length > 8 && (
-          <Input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={t("popup.main.search")}
-            aria-label={t("popup.main.search")}
-          />
-        )}
-        <div className="-mx-2 max-h-[52vh] overflow-y-auto">
-          {options.map((choice) => (
-            <button
-              type="button"
-              key={choice.id ?? ""}
-              className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left [overflow-wrap:anywhere] outline-none hover:bg-accent focus-visible:bg-accent-pressed"
-              onClick={() => {
-                close()
-                picker.choose(choice)
-              }}
-            >
-              <Icon className="size-4 shrink-0 text-muted-foreground" />
-              {choice.name}
-            </button>
-          ))}
-          {!options.length && (
-            <p className="px-2 text-muted-foreground [overflow-wrap:anywhere]">
-              {t("popup.main.noMatches")}
-            </p>
-          )}
-        </div>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function FolderForm({
-  row,
-  create,
-  close,
-  onChanged,
-}: {
-  row: FolderRow & { folderId: string }
-  create: boolean
-  close: () => void
-  onChanged?: () => void
-}) {
-  const [name, setName] = useState(create ? "" : row.path)
-  const { busy, run } = useAction()
-  const title = t(create ? "popup.folders.sub" : "popup.folders.rename")
-  const folders = useContext(GroupFilterContext)?.vaults.find(
-    (vault) => vault.id === row.vaultId,
-  )?.groups?.folders
-  const path = create ? `${row.path}/${name.trim()}` : name.trim()
-  const duplicate = folders?.some(
-    (folder) => folder.name === path && (create || folder.id !== row.folderId),
-  )
-  const valid =
-    !duplicate &&
-    path !== row.path &&
-    path.split("/").every((part) => part.trim())
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !busy) close()
-      }}
-    >
-      <DialogContent className="max-w-[330px] gap-3">
-        <DialogHeader>
-          <DialogTitle className="pr-6 text-sm [overflow-wrap:anywhere]">
-            {title}
-          </DialogTitle>
-        </DialogHeader>
-        <form
-          className="grid min-w-0 gap-3"
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (!valid) return
-            void run(async () => {
-              const { vaultId, folderId } = row
-              if (create)
-                await callBackground("popup.createFolder", {
-                  vaultId,
-                  name: path,
-                })
-              else
-                await callBackground("popup.renameFolder", {
-                  vaultId,
-                  folderId,
-                  name: path,
-                })
-              close()
-              onChanged?.()
-            })
-          }}
-        >
-          {create && (
-            <div className="truncate" title={row.path}>
-              {row.path}/
-            </div>
-          )}
-          <Input
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            aria-label={title}
-            autoComplete="off"
-            readOnly={busy}
-          />
-          {duplicate && (
-            <p className="text-destructive">{t("popup.folders.duplicate")}</p>
-          )}
-          {!create && row.hasSubfolders && (
-            <p>{t("popup.folders.parentRename")}</p>
-          )}
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={busy}
-              onClick={close}
-            >
-              {t("popup.cancel")}
-            </Button>
-            <Button type="submit" disabled={!valid || busy}>
-              {t(create ? "popup.folders.create" : "popup.folders.save")}
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function EntryActions({
-  row,
-  folders,
-  onNavigate,
-  onChanged,
-  askDelete,
-  pick,
-}: {
-  row: EntryRow
-  folders: Actions
-  onNavigate?: (view: View) => void
-  onChanged?: () => void
-  askDelete: () => void
-  pick: (picker: Picker) => void
-}) {
-  const { run } = useAction()
-  const { vault } = row
-  const { vaultId, itemId, grouping } = entryOf(row)
-  const pinHost = row.type === "login" && row.login.pinnedFor
-  const { favorite } = row.type === "login" ? row.login : row.note
-  const openPasswords = useContext(OpenPasswordsContext)
-  const apple = vault.kind === "apple" && row.type === "login"
-  const editable = !apple && !grouping?.collectionReadOnly
-  // Site matches have no library data. Fetch only this account's destinations on right-click.
-  const { data: groups } = useBackgroundQuery(
-    "popup.groups",
-    { vaultId },
-    {
-      enabled: !apple && !vault.groups,
-      onError: (error) => {
-        if (!isUnsupportedRequest(error)) notifyError(error)
-      },
-    },
-  )
-  const choices = apple
-    ? []
-    : destinations(row, folders, vault.groups ?? groups)
-  const detail = () =>
-    onNavigate?.(
-      row.type === "login"
-        ? { name: "detail", vault, login: row.login }
-        : { name: "note", vault, note: row.note },
-    )
-  function copy(what: "username" | "password" | "code" | "note") {
-    void run(async () => {
-      try {
-        if (row.type === "login" && what !== "note")
-          await copyLoginField(vaultId, row.login, what)
-        else if (!(await copyNoteText(vaultId, itemId))) return
-        notify(t("popup.copied"), "success")
-      } catch (error) {
-        if (errorCodeOf(error) !== "bitwarden.reprompt" || !onNavigate)
-          throw error
-        detail()
-      }
-    })
-  }
-  return (
-    <>
-      {row.type === "login" ? (
-        <>
-          {row.login.username && (
-            <DropdownMenuItem onClick={() => copy("username")}>
-              <UserIcon />
-              {t("popup.copyUsername")}
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem onClick={() => copy("password")}>
-            <KeyRoundIcon />
-            {t("popup.copyPassword")}
-          </DropdownMenuItem>
-          {row.login.hasCode && (
-            <DropdownMenuItem onClick={() => copy("code")}>
-              <TimerIcon />
-              {t("popup.copyCode")}
-            </DropdownMenuItem>
-          )}
-        </>
-      ) : (
-        <DropdownMenuItem onClick={() => copy("note")}>
-          <CopyIcon />
-          {t("popup.note.copy")}
-        </DropdownMenuItem>
-      )}
-      <DropdownMenuSeparator />
-      {onNavigate && (
-        <DropdownMenuItem onClick={detail}>
-          <InfoIcon />
-          {t("popup.main.viewDetails")}
-        </DropdownMenuItem>
-      )}
-      {apple && (
-        <>
-          {onNavigate && row.login.canUpdatePassword && (
-            <DropdownMenuItem
-              onClick={() =>
-                onNavigate({ name: "editCredentials", vault, login: row.login })
-              }
-            >
-              <PencilIcon />
-              {t("popup.detail.edit")}
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem
-            onClick={() => void run(() => openPasswords(row.login.host))}
-          >
-            <ExternalLinkIcon />
-            {t("popup.detail.openInPasswordsApp")}
-          </DropdownMenuItem>
-        </>
-      )}
-      {editable && onNavigate && (
-        <DropdownMenuItem
-          onClick={() =>
-            onNavigate(
-              row.type === "login"
-                ? { name: "edit", vault, login: row.login }
-                : { name: "editNote", vault, note: row.note },
-            )
-          }
-        >
-          <PencilIcon />
-          {t("popup.detail.edit")}
-        </DropdownMenuItem>
-      )}
-      {pinHost && row.type === "login" && (
-        <DropdownMenuItem
-          onClick={() =>
-            void run(() =>
-              callBackground("popup.pin", {
-                vaultId,
-                loginId: itemId,
-                host: pinHost,
-                pinned: !row.login.pinned,
-              }),
-            )
-          }
-        >
-          {row.login.pinned ? <PinOffIcon /> : <PinIcon />}
-          {t(row.login.pinned ? "popup.main.unpin" : "popup.main.pin")}
-        </DropdownMenuItem>
-      )}
-      {!apple && (
-        <DropdownMenuItem
-          onClick={() =>
-            void run(async () => {
-              await callBackground("popup.setFavorite", {
-                vaultId,
-                itemId,
-                favorite: !favorite,
-              })
-              onChanged?.()
-            })
-          }
-        >
-          {favorite ? <StarOffIcon /> : <StarIcon />}
-          {t(favorite ? "popup.detail.unfavorite" : "popup.detail.favorite")}
-        </DropdownMenuItem>
-      )}
-      {choices.map((picker) => (
-        <DropdownMenuItem key={picker.title} onClick={() => pick(picker)}>
-          {picker.kind === "folder" ? <FolderInputIcon /> : <LayersIcon />}
-          {picker.title}
-        </DropdownMenuItem>
-      ))}
-      {editable && (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onClick={askDelete}>
-            <Trash2Icon />
-            {t("popup.detail.moveToTrash")}
-          </DropdownMenuItem>
-        </>
-      )}
-    </>
-  )
-}
 
 type StoredRow = Extract<ListRow, { type: "archived" | "trashed" }>
 
@@ -599,7 +181,7 @@ export function ListMenu({
   children,
 }: {
   rows: readonly ListRow[]
-  folders: Actions
+  folders: DestinationActions
   open: boolean
   onNavigate?: (view: View) => void
   onChanged?: () => void

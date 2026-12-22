@@ -1,24 +1,25 @@
-import { ExternalLinkIcon, WandSparklesIcon } from "lucide-react"
+import { ExternalLinkIcon } from "lucide-react"
 import { useState } from "react"
 import { callBackground } from "@/background/api"
 import { BusyButton } from "@/components/keyward/busy-button"
 import { FormField } from "@/components/keyward/form-field"
 import { notify, notifyError } from "@/components/keyward/notify"
-import { PasswordStrengthMeter } from "@/components/keyward/password-strength-meter"
-import { SecretInput } from "@/components/keyward/secret-input"
-import { confirmsWithSystem } from "@/components/keyward/vault-traits"
+import {
+  confirmsWithSystem,
+  setsUpCodeInApp,
+} from "@/components/keyward/vault-traits"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 import { useAction } from "@/hooks/use-action"
 import { t } from "@/lib/i18n"
-import { generateForHost } from "@/lib/password-profile"
 import {
   type LoginSummary,
   VaultError,
   type VaultInfo,
 } from "@/lib/providers/types"
 import { CodeKeyInput } from "./code-key-input"
+import { EditablePasswordField } from "./editable-password-field"
 import { BackHeader } from "./header"
 
 /**
@@ -46,17 +47,6 @@ export function CredentialsEditView({
   const [codeKey, setCodeKey] = useState("")
   const { busy: saving, run } = useAction()
   const site = login.host ?? ""
-  const apple = vault.kind === "apple"
-
-  const generate = async () => {
-    const generated = await generateForHost(login.host ?? null)
-    setPassword(generated)
-    setRevealed(true)
-    await callBackground("generator.record", {
-      password: generated,
-      site,
-    }).catch(() => {})
-  }
 
   const typedUsername = username.trim()
   const renamed = typedUsername !== "" && typedUsername !== login.username
@@ -136,41 +126,19 @@ export function CredentialsEditView({
             autoComplete="off"
           />
         </FormField>
-        <FormField
+        <EditablePasswordField
+          id="edit-password"
           label={t("popup.detail.newPassword")}
-          htmlFor="edit-password"
-        >
-          <SecretInput
-            id="edit-password"
-            showLabel={t("popup.detail.showPassword")}
-            hideLabel={t("popup.detail.hidePassword")}
-            shown={revealed}
-            onShownChange={setRevealed}
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            readOnly={saving}
-            autoFocus
-            action={
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-sm"
-                className="text-muted-foreground hover:text-foreground"
-                aria-label={t("popup.add.generate")}
-                title={t("popup.add.generate")}
-                disabled={saving}
-                onClick={() => void generate()}
-              >
-                <WandSparklesIcon />
-              </Button>
-            }
-          />
-          <PasswordStrengthMeter
-            password={password}
-            userInputs={[username, site]}
-          />
-        </FormField>
-        {apple && (
+          value={password}
+          onChange={setPassword}
+          shown={revealed}
+          onShownChange={setRevealed}
+          getHost={() => login.host ?? null}
+          userInputs={[username, site]}
+          readOnly={saving}
+          autoFocus
+        />
+        {setsUpCodeInApp(vault) && (
           <FormField label={t("popup.edit.codeKey")} htmlFor="edit-code-key">
             <CodeKeyInput
               id="edit-code-key"

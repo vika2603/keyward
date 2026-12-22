@@ -87,8 +87,12 @@ function trackPendingCustomHost(element: Element, defined: boolean): boolean {
   return true
 }
 
-/** Whether any connected custom elements are still awaiting definition or shadow-root hydration. */
-export function hasPendingShadowHosts(): boolean {
+/**
+ * Check just the still-hydrating hosts on the next timer tick. Keep this scan's candidates
+ * even if a focus lookup discovers one of their roots before the timer fires. If the tracking
+ * limit was reached there can also be untracked hosts, so keep the full scan in that case.
+ */
+export function pendingShadowCheck(): (() => boolean) | null {
   const now = Date.now()
   for (const [element, entry] of pendingCustomHosts) {
     if (!element.isConnected) {
@@ -104,14 +108,18 @@ export function hasPendingShadowHosts(): boolean {
       closedRoots.set(element, null)
     }
   }
-  return pendingCustomHosts.size > 0
+  if (!pendingCustomHosts.size) return null
+  if (pendingCustomHosts.size >= MAX_PENDING_CUSTOM_HOSTS) return () => true
+  const pending = [...pendingCustomHosts.keys()]
+  return () =>
+    pending.some((host) => host.isConnected && shadowRootOf(host) !== null)
 }
 
 /**
  * An element's shadow root, a closed one included: a page closes a root to keep other scripts
  * out, and the browser still gives it to the extension.
  */
-export function shadowRootOf(element: Element): ShadowRoot | null {
+function shadowRootOf(element: Element): ShadowRoot | null {
   if (ownHosts.has(element)) return null
   if (element.shadowRoot) {
     pendingCustomHosts.delete(element)
@@ -189,7 +197,7 @@ export function composedParent(element: Element): Element | null {
  * landmarks (header/nav/footer) so a long standalone sign-up form with many `<option>` tags is
  * never misclassified as a page wrapper.
  */
-export function isPageWrapperForm(form: HTMLFormElement): boolean {
+function isPageWrapperForm(form: HTMLFormElement): boolean {
   const body = form.ownerDocument.body
   if (!body || form.parentElement !== body) return false
   if (!form.querySelector("header, nav, footer")) return false
@@ -336,41 +344,40 @@ function isFormControl(node: Node): node is FormControlElement {
   )
 }
 
-/**
- * All inputs in a scope in tree order, including those in shadow roots inside it. When
- * `onShadowRoot` is given, every shadow root entered is reported so observers can watch it too.
- */
-export function deepInputs(
+/** Visit controls in tree order, reporting every shadow root so it can be observed. */
+function deepControls<T extends FormControlElement>(
   scope: ParentNode,
+  matches: (node: Node) => node is T,
   onShadowRoot?: (root: ShadowRoot) => void,
-): HTMLInputElement[] {
-  const found: HTMLInputElement[] = []
+): T[] {
+  const found: T[] = []
   const visit = (root: Node) => {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT)
     for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      if (node instanceof HTMLInputElement) found.push(node)
-      const shadow = shadowRootOf(node as Element)
+      if (matches(node)) found.push(node)
+      if (!(node instanceof Element)) continue
+      const shadow = shadowRootOf(node)
       if (shadow) {
         onShadowRoot?.(shadow)
         visit(shadow)
       }
     }
   }
-  visit(scope as unknown as Node)
+  visit(scope)
   return found
 }
 
-/** All inputs, selects and textareas in a scope in tree order, across shadow roots. */
+export function deepInputs(
+  scope: ParentNode,
+  onShadowRoot?: (root: ShadowRoot) => void,
+): HTMLInputElement[] {
+  return deepControls(
+    scope,
+    (node) => node instanceof HTMLInputElement,
+    onShadowRoot,
+  )
+}
+
 export function deepFormControls(scope: ParentNode): FormControlElement[] {
-  const found: FormControlElement[] = []
-  const visit = (root: Node) => {
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT)
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      if (isFormControl(node)) found.push(node)
-      const shadow = shadowRootOf(node as Element)
-      if (shadow) visit(shadow)
-    }
-  }
-  visit(scope as unknown as Node)
-  return found
+  return deepControls(scope, isFormControl)
 }

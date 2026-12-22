@@ -1,5 +1,4 @@
 import type { Handlers } from "@/lib/messaging"
-import type { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
 import type { BackgroundApi } from "../api"
 import { MAX_PASSWORD_LENGTH } from "../limits"
 import { promptPasskeyUnlock, unlockAndSavePrompt } from "../locked-save"
@@ -22,10 +21,7 @@ import {
   requireText,
 } from "./validation"
 
-export function promptHandlers(
-  providers: Providers,
-  bitwarden: BitwardenProvider,
-) {
+export function promptHandlers(providers: Providers) {
   return {
     "prompt.state": {
       allow: ["savePrompt"],
@@ -63,7 +59,6 @@ export function promptHandlers(
       ) =>
         unlockAndSavePrompt(
           providers,
-          bitwarden,
           await promptSessions.claim(sender, token),
           {
             vaultId: requireText(vaultId, "vaultId"),
@@ -84,7 +79,6 @@ export function promptHandlers(
       handle: async ({ token, vaultId }, sender) =>
         promptPasskeyUnlock(
           providers,
-          bitwarden,
           await promptSessions.claim(sender, token),
           requireText(vaultId, "vaultId"),
         ),

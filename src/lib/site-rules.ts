@@ -112,7 +112,7 @@ export interface SiteEntry {
   behavior: SiteBehavior
 }
 
-export type SiteEntryKind = "host" | "wildcard" | "regex"
+type SiteEntryKind = "host" | "wildcard" | "regex"
 
 /** Whether `host` is an IPv6 address in brackets, as a page's `URL.hostname` gives one. */
 function isIpv6Host(host: string): boolean {

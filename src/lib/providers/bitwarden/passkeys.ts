@@ -1,24 +1,24 @@
 import type {
   PasskeyDescriptor,
   PasskeyOption,
+  PasskeySaveTarget,
   StoredPasskey,
 } from "@/lib/passkeys/types"
 import { credentialIdBase64Url } from "@/lib/passkeys/webauthn"
 import type { PasskeySummary, VaultInfo } from "../types"
 import { decryptFido2Credentials, type LoginItem } from "./decrypt"
+import { isEditable } from "./item-helpers"
 import { ciphersById } from "./item-lookup"
 import type { Vault } from "./vault-cache"
 
-/** Whether a passkey is for the relying party and, given an allow list, on it. */
-function isOffered(
+/** Match the relying party and any supplied credential IDs for either the allow or exclude list. */
+function matchesCredential(
   credential: StoredPasskey,
   normalizedRp: string,
-  allowSet: ReadonlySet<string> | null,
+  ids: ReadonlySet<string> | null,
 ): boolean {
   if (credential.rpId.trim().toLowerCase() !== normalizedRp) return false
-  return (
-    !allowSet || allowSet.has(credentialIdBase64Url(credential.credentialId))
-  )
+  return !ids || ids.has(credentialIdBase64Url(credential.credentialId))
 }
 
 /** Public metadata shared by login details and the passkey chooser. */
@@ -52,7 +52,7 @@ export function collectVaultPasskeys(
     const cipher = cipherById.get(item.id)
     if (!cipher) continue
     for (const credential of decryptFido2Credentials(cipher, vault.keys)) {
-      if (!isOffered(credential, normalizedRp, allowSet)) continue
+      if (!matchesCredential(credential, normalizedRp, allowSet)) continue
       options.push({
         vaultId: vaultInfo.id,
         vaultName: vaultInfo.label,
@@ -78,13 +78,36 @@ export function hasExcludedPasskey(
   )
   for (const cipher of vault.ciphers) {
     for (const credential of decryptFido2Credentials(cipher, vault.keys)) {
-      if (
-        credential.rpId.trim().toLowerCase() === normalizedRp &&
-        excluded.has(credentialIdBase64Url(credential.credentialId))
-      ) {
-        return true
-      }
+      if (matchesCredential(credential, normalizedRp, excluded)) return true
     }
   }
   return false
+}
+
+/** Group only the vaults already allowed by the site's rules. */
+export function passkeyVaults(within: readonly VaultInfo[]) {
+  return {
+    ready: within.filter((vault) => vault.status === "ready"),
+    lockedVaults: within.filter((vault) => vault.status === "locked"),
+  }
+}
+
+/** Offer existing logins only if the matching item can be edited. */
+export function passkeySaveTarget(
+  vaultInfo: VaultInfo,
+  vault: Vault,
+  items: readonly LoginItem[],
+): PasskeySaveTarget {
+  const cipherById = ciphersById(vault.ciphers)
+  const existingLogins = items
+    .filter((item) => {
+      const cipher = cipherById.get(item.id)
+      return cipher !== undefined && isEditable(item, cipher)
+    })
+    .map((item) => ({
+      id: item.id,
+      title: item.name,
+      username: item.username,
+    }))
+  return { vault: vaultInfo, existingLogins }
 }

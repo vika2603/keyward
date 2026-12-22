@@ -14,7 +14,7 @@ const historyItem = storage.defineItem<HistoryEntry[]>(
   { fallback: [] },
 )
 /** The most entries kept, Bitwarden's limit; the oldest entries are dropped first. */
-export const HISTORY_LIMIT = 200
+const HISTORY_LIMIT = 200
 /** How long the generator must keep showing a value before it counts as settled. */
 export const SETTLE_DELAY_MS = 600
 

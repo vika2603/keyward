@@ -29,7 +29,7 @@ import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { openOptions } from "../header"
 import { closeIfPopup, usePopOut } from "../pop-out"
-import { OpenPasswordsContext } from "./list-menu"
+import { OpenPasswordsContext } from "./entry-actions"
 import { LockVaultButton } from "./lock-vault"
 
 type MenuActions = {

@@ -1,5 +1,4 @@
 import type { Handlers } from "@/lib/messaging"
-import type { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
 import { VaultError } from "@/lib/providers/types"
 import type { BackgroundApi } from "../api"
 import { copyText } from "../clipboard"
@@ -20,7 +19,6 @@ import { optionalText, requireBoolean, requireText } from "./validation"
 /** Assemble popup handlers alongside navigation, search, and vault-wide actions. */
 export function popupItemHandlers(
   providers: Providers,
-  bitwarden?: BitwardenProvider,
   prompts?: { httpAuth?: HttpAuth; passkeyPrompt?: PasskeyPrompt },
 ) {
   return {
@@ -144,22 +142,13 @@ export function popupItemHandlers(
     "popup.syncAll": {
       allow: popupOnly,
       handle: async () => {
-        if (bitwarden) await bitwarden.syncAll()
+        await providers.syncAll()
         return null
       },
     },
     "popup.securityAudit": {
       allow: popupOnly,
-      handle: async () =>
-        bitwarden
-          ? bitwarden.securityAudit()
-          : {
-              weak: [],
-              reused: [],
-              insecureHttp: [],
-              conflicts: [],
-              totalChecked: 0,
-            },
+      handle: () => providers.securityAudit(),
     },
   } satisfies Partial<Handlers<BackgroundApi>>
 }

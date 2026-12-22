@@ -2,13 +2,13 @@ import {
   type ExistingLogin,
   type Folder,
   type LoginSummary,
-  type NewLogin,
   type NoteSummary,
   VaultError,
   type VaultProvider,
 } from "@/lib/providers/types"
 import {
   type FullLogin,
+  loginCopyOf,
   primaryUrlOf,
   readFullLogin,
   readFullNote,
@@ -39,8 +39,6 @@ export interface BatchTransferResult {
   kept?: number
   failed: number
 }
-
-const FALLBACK_URL = new URL("https://localhost/")
 
 function selectedFolderIds(
   folders: readonly Folder[],
@@ -212,21 +210,11 @@ async function transferOneLogin(
   const targetFolderId = await batch.folders.folderFor(
     summary.grouping?.folderId,
   )
-  const newLogin: NewLogin = {
-    url: lookupUrl ?? FALLBACK_URL,
-    username: login.username,
-    password: login.password,
-    details: {
-      name: login.name,
-      notes: login.notes,
-      totp: login.totp,
-      customFields: login.customFields,
-      folderId: targetFolderId,
-      reprompt: login.reprompt,
-      uris: login.uris,
-      fido2Credentials: login.fido2Credentials,
-    },
-  }
+  const newLogin = loginCopyOf(login, {
+    url: lookupUrl,
+    folderId: targetFolderId,
+    keepsPasskeys: target.traits.keepsPasskeys,
+  })
 
   const updatesExisting =
     existing !== null &&

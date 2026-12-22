@@ -39,7 +39,7 @@ function change(update: (current: Pause[]) => Pause[]) {
     else await browser.alarms.clear(CHANGE)
   })
 }
-export type PauseChoice = "quarter" | "hour" | "tab" | "resume"
+type PauseChoice = "quarter" | "hour" | "tab" | "resume"
 export function pauseSite(tabId: number, host: string, choice: PauseChoice) {
   return change((current) => {
     const next = current.filter(

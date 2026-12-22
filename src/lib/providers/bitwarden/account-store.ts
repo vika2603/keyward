@@ -181,7 +181,7 @@ export async function clearSession(accountId: string): Promise<void> {
   await browser.storage.session.remove([sessionKey(accountId)])
 }
 
-export interface StoredSync {
+interface StoredSync {
   syncedAt: number
   /** Server's last /accounts/revision-date timestamp when known. */
   revisionDate?: number | null
@@ -189,7 +189,7 @@ export interface StoredSync {
 }
 
 /** An account's stored sync without its data. */
-export interface SyncState {
+interface SyncState {
   /** Names the stored copy of the data; every write of the data changes it. */
   version: string
   /** When the server was last asked, which can be later than when the data was stored. */

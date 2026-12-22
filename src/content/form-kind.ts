@@ -7,7 +7,7 @@
 import { composedParent, formOf } from "./deep-dom"
 
 /** Labels that offer to sign up, or to sign in, matched with runs of white space collapsed. */
-export const SIGN_UP_LABEL =
+const SIGN_UP_LABEL =
   /\b(sign ?up|register|registration|create( an| my| your)? (account|apple id)|join)\b|注册|註冊|创建账号|创建帐号|建立帳號/i
 export const SIGN_IN_LABEL =
   /\b(log ?in|sign ?in|log ?on|sign ?on)\b|登录|登入|登陆|登錄/i

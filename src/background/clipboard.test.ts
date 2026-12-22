@@ -7,9 +7,50 @@ import { CLEAR_CLIPBOARD_ALARM, clearClipboard, copyText } from "./clipboard"
 beforeEach(() => {
   fakeBrowser.reset()
   vi.restoreAllMocks()
+  vi.spyOn(fakeBrowser.offscreen, "closeDocument").mockResolvedValue()
 })
 
 describe("copyText", () => {
+  it("closes each document before the next copy or timed clear", async () => {
+    const actions: string[] = []
+    vi.spyOn(fakeBrowser.runtime, "getContexts").mockResolvedValue([] as never)
+    vi.spyOn(fakeBrowser.offscreen, "createDocument").mockImplementation(
+      async () => {
+        actions.push("open")
+      },
+    )
+    vi.spyOn(fakeBrowser.runtime, "sendMessage").mockImplementation(
+      async () => {
+        actions.push("write")
+        return { ok: true } as never
+      },
+    )
+    vi.mocked(fakeBrowser.offscreen.closeDocument).mockImplementation(
+      async () => {
+        actions.push("close")
+      },
+    )
+    await Promise.all([copyText("one", true), copyText("two", true)])
+    const alarm = await fakeBrowser.alarms.get(CLEAR_CLIPBOARD_ALARM)
+    if (!alarm) throw new Error("Missing clear alarm")
+    await clearClipboard(alarm.scheduledTime)
+    expect(actions).toEqual(Array(3).fill(["open", "write", "close"]).flat())
+  })
+
+  it("keeps the clear alarm when the document has already closed", async () => {
+    vi.spyOn(fakeBrowser.runtime, "getContexts").mockResolvedValue([
+      {},
+    ] as never)
+    vi.spyOn(fakeBrowser.runtime, "sendMessage").mockResolvedValue({
+      ok: true,
+    } as never)
+    vi.mocked(fakeBrowser.offscreen.closeDocument).mockRejectedValueOnce(
+      new Error("Already closed"),
+    )
+    await copyText("secret", true)
+    expect(await fakeBrowser.alarms.get(CLEAR_CLIPBOARD_ALARM)).toBeDefined()
+  })
+
   it("drops the previous timer when the next copy uses Never", async () => {
     vi.spyOn(fakeBrowser.runtime, "getContexts").mockResolvedValue([
       {},
@@ -54,5 +95,6 @@ describe("copyText", () => {
     await expect(copyText("someone", false)).rejects.toMatchObject({
       code: "clipboard",
     })
+    expect(fakeBrowser.offscreen.closeDocument).toHaveBeenCalledOnce()
   })
 })

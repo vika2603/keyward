@@ -7,7 +7,7 @@ export const secretCopied = storage.defineItem<boolean>(
  * The background's request to its offscreen document to put text on the clipboard. It is marked
  * apart from the background's own requests, which the offscreen document leaves alone.
  */
-export interface ClipboardWrite {
+interface ClipboardWrite {
   keywardOffscreen: 1
   text: string
 }

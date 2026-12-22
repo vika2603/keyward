@@ -45,6 +45,47 @@ describe("popup view cache", () => {
     ])
   })
 
+  it("caches the selected item and account metadata without the rest of the library", async () => {
+    const login = { id: "1", username: "alice", title: "Example" }
+    const account = {
+      id: "personal",
+      label: "Me",
+      kind: "bitwarden",
+      status: "ready",
+      keepsFolders: true,
+      labelLines: ["Me", "test"],
+    } as const
+    const vault = {
+      ...account,
+      labelLines: [...account.labelLines],
+      logins: [login, { ...login, id: "2" }],
+      notes: [{ id: "n", name: "Other" }],
+      groups: {},
+      archived: [],
+      trashed: [],
+    }
+    await saveNavigationState(
+      { name: "detail", vault, login },
+      "example",
+      newListPlace(),
+    )
+    const saved = (await fakeBrowser.storage.session.get("popup.viewCache"))[
+      "popup.viewCache"
+    ]
+    expect(saved).toMatchObject({
+      view: { name: "detail", vault: account, login },
+    })
+    expect((await loadViewCache())?.view).toEqual({
+      name: "detail",
+      vault: account,
+      login,
+    })
+    for (const key of ["logins", "notes", "groups", "archived", "trashed"]) {
+      expect(saved).not.toHaveProperty(["view", "vault", key])
+    }
+    expect(vault.logins).toHaveLength(2)
+  })
+
   it("ignores ephemeral views like connect and httpAuth", async () => {
     const place = newListPlace()
     await saveNavigationState({ name: "httpAuth" }, "", place)

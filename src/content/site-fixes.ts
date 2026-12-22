@@ -28,8 +28,8 @@ export interface ActiveSiteFixes {
  * Default upper bounds that keep giant data grids or spreadsheets from stalling page scans.
  * Sites with legitimate large pages can raise or disable scanning via `failsafeSettings`.
  */
-export const DEFAULT_MAX_INPUTS_PER_PAGE = 500
-export const DEFAULT_MAX_INPUTS_PER_FORM = 200
+const DEFAULT_MAX_INPUTS_PER_PAGE = 500
+const DEFAULT_MAX_INPUTS_PER_FORM = 200
 
 const disabled = new WeakSet<Document>()
 export function setFieldFixesDisabled(doc: Document, off: boolean) {

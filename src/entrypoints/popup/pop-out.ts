@@ -1,8 +1,8 @@
 import { createContext, useContext } from "react"
-import type { GeneratorPreview } from "./generator/use-password-profile"
 import type { ListPlace } from "./main/list-place"
+import type { GeneratorPreview } from "./navigation-context"
 import { type SerializedListPlace, serializeListPlace } from "./view-cache"
-import type { View } from "./views"
+import { compactView, type View } from "./views"
 
 /** The view the popup was popped out on, handed to the window that opens next. */
 interface WindowState {
@@ -53,7 +53,7 @@ export async function popOut(
   const token = crypto.randomUUID()
   const key = POPPED_VIEW_KEY + token
   const state: WindowState = {
-    view: withoutItems(view),
+    view: compactView(view),
     query,
     place: serializeListPlace(place),
     preview,
@@ -75,13 +75,6 @@ export async function popOut(
     throw error
   }
   window.close()
-}
-
-/** A view's vault without the item lists a list view carries along, which can be long. */
-function withoutItems(view: View): View {
-  if (!("vault" in view)) return view
-  const { id, kind, label, status, error } = view.vault
-  return { ...view, vault: { id, kind, label, status, error } }
 }
 
 /** The view to open with, once; null when the window was not opened by a pop-out. */

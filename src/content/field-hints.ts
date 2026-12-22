@@ -154,7 +154,7 @@ export function marksNewPassword(input: HTMLInputElement): boolean {
   return hasAutocomplete(input, "new-password")
 }
 
-export function hasCodeAutocomplete(input: HTMLInputElement): boolean {
+function hasCodeAutocomplete(input: HTMLInputElement): boolean {
   return hasAutocomplete(input, "one-time-code")
 }
 
@@ -162,7 +162,7 @@ export function hasCodeAutocomplete(input: HTMLInputElement): boolean {
  * Whether `text` merely repeats what the user already typed into `input` (as inline-editable
  * titles do when mirroring their text into `aria-label`).
  */
-export function isInputOwnValue(
+function isInputOwnValue(
   input: HTMLInputElement,
   text: string | null | undefined,
 ): boolean {

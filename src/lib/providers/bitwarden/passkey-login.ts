@@ -156,13 +156,6 @@ export function passkeyUnlockOptionsOf(sync: unknown): PasskeyUnlockOption[] {
   })
 }
 
-/** What a page needs to ask for a passkey that unlocks an account. */
-export interface PasskeyUnlockRequest {
-  rpId: string
-  /** Base64url credential IDs of the passkeys that unlock the account. */
-  credentialIds: string[]
-}
-
 export function passkeyWithoutEncryption(): VaultError {
   return new VaultError(
     "The passkey is not set up to unlock the vault",

@@ -1,11 +1,5 @@
 import { ChevronRightIcon, PencilIcon } from "lucide-react"
-import {
-  Children,
-  createContext,
-  type ReactNode,
-  useContext,
-  useState,
-} from "react"
+import { Children, type ReactNode, useContext, useState } from "react"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
 import { formatDate } from "@/components/keyward/format"
 import { t } from "@/lib/i18n"
@@ -17,6 +11,7 @@ import type {
 import { cn } from "@/lib/utils"
 import { BackHeader } from "../header"
 import type { GroupFilter } from "../main/group-filter"
+import { BrowseLocationContext } from "../navigation-context"
 import type { ArchiveInfo, TrashInfo } from "../views"
 import {
   ArchiveActions,
@@ -134,11 +129,6 @@ export function CustomFieldsSection({ fields }: { fields: CustomField[] }) {
     </Section>
   )
 }
-
-/** Only live Bitwarden items offer shortcuts into the active list. */
-export const BrowseLocationContext = createContext<
-  ((filter: Partial<GroupFilter>) => void) | null
->(null)
 
 function LocationLink({
   name,

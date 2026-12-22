@@ -43,7 +43,7 @@ export const generatorOptionsItem = storage.defineItem<
 >("local:generatorOptions", { fallback: defaultGeneratorOptions })
 
 /** The longest symbol set kept; there are 32 printable ASCII symbols, which a set may repeat. */
-export const MAX_SYMBOL_SET_LENGTH = 100
+const MAX_SYMBOL_SET_LENGTH = 100
 
 function isWholeNumberIn(
   value: unknown,

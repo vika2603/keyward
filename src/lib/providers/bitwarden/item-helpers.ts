@@ -1,11 +1,8 @@
 import { oneTimeCode } from "@/lib/totp"
 import {
-  type CustomField,
   type EditableLogin,
   type EditableNote,
-  type FillField,
   type ItemGrouping,
-  type ItemLocation,
   type LoginEdit,
   type LoginSummary,
   type NoteSummary,
@@ -68,40 +65,6 @@ export function accountLabelLines(
   )
   if (!sharesEmail) return [account.email]
   return [account.email, serverHost(account.server)]
-}
-
-/** Resolve against the same vault snapshot as the detail, including for archived items. */
-export function itemLocation(
-  groups: VaultGroups,
-  grouping: ItemGrouping,
-): ItemLocation | undefined {
-  const { folderId, organizationId, collectionIds } = grouping
-  if (!folderId && !organizationId) return undefined
-  const folder = folderId
-    ? groups.folders.find((entry) => entry.id === folderId)?.name
-    : undefined
-  const organization = organizationId
-    ? groups.organizations.find((entry) => entry.id === organizationId)?.name
-    : undefined
-  const collections: ItemLocation["collections"] = []
-  if (organizationId && collectionIds.length) {
-    const assigned = new Set(collectionIds)
-    for (const entry of groups.collections) {
-      if (
-        entry.organizationId === organizationId &&
-        assigned.has(entry.id) &&
-        entry.name
-      )
-        collections.push({ id: entry.id, name: entry.name })
-    }
-  }
-  return {
-    folder,
-    folderId: folderId ?? undefined,
-    organization,
-    organizationId: organizationId ?? undefined,
-    collections,
-  }
 }
 
 export function summaryOf(item: LoginItem): LoginSummary {
@@ -196,8 +159,27 @@ function checkedCollections(
 }
 
 /** Whether two lists of custom fields or websites hold the same values in the same order. */
-export function sameValues(first: unknown, second: unknown): boolean {
+function sameValues(first: unknown, second: unknown): boolean {
   return JSON.stringify(first) === JSON.stringify(second)
+}
+
+/** Send only the note fields that changed, including an explicit move out of a folder. */
+export function noteChanges(
+  current: EditableNote,
+  next: EditableNote,
+  groups: VaultGroups,
+): ItemChange {
+  const changed: ItemChange = {}
+  if (next.name !== current.name) changed.name = next.name
+  if (next.text !== current.text) changed.notes = next.text
+  if (!sameValues(next.customFields, current.customFields))
+    changed.customFields = next.customFields
+  if (next.folderId !== undefined && next.folderId !== current.folderId) {
+    changed.folderId = requireFolder(groups, next.folderId)
+  }
+  if (next.reprompt !== undefined && next.reprompt !== current.reprompt)
+    changed.reprompt = next.reprompt
+  return changed
 }
 
 /** The edit's authenticator key, trimmed, when it differs from the saved one; empty removes it. */
@@ -286,29 +268,4 @@ export function refuseReprompt(item: Pick<RepromptItem, "reprompt">): void {
       "bitwarden.reprompt",
     )
   }
-}
-
-/** What a fill puts into the page for a custom field; a linked field takes its login value. */
-function fillFieldOf(
-  field: CustomField,
-  login: { username: string; password: string },
-): FillField {
-  switch (field.kind) {
-    case "checkbox":
-      return { name: field.name, checked: field.checked }
-    case "linked":
-      return { name: field.name, text: login[field.linkedTo] }
-    default:
-      return { name: field.name, text: field.value }
-  }
-}
-
-/** The custom fields a fill can match to page fields: those with a name. */
-export function fillFields(
-  customFields: readonly CustomField[],
-  login: { username: string; password: string },
-): FillField[] {
-  return customFields
-    .filter((field) => field.name !== "")
-    .map((field) => fillFieldOf(field, login))
 }

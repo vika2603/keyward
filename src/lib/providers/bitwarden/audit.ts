@@ -2,39 +2,17 @@ import { sha256, utf8 } from "@/lib/bytes"
 import type { StrengthScore } from "@/lib/password-strength"
 import { changePasswordUrlFor, isInsecureHttpUri } from "@/lib/security-check"
 import { siteDomainOf } from "@/lib/site"
+import type {
+  CrossVaultConflict,
+  CrossVaultConflictEntry,
+  SecurityAuditFinding,
+  SecurityAuditReport,
+} from "../audit"
 import type { LoginSummary, VaultInfo } from "../types"
 import { decryptDetails, decryptPassword, type LoginItem } from "./decrypt"
 import { isEditable } from "./item-helpers"
 import { ciphersById } from "./item-lookup"
 import type { Vault } from "./vault-cache"
-
-export interface SecurityAuditFinding {
-  vault: VaultInfo
-  login: LoginSummary
-  score?: StrengthScore
-  reuseCount?: number
-  changePasswordUrl: string | null
-}
-
-export interface CrossVaultConflictEntry {
-  vault: VaultInfo
-  login: LoginSummary
-  editable: boolean
-  modified?: number
-  passwordModified?: number
-  /** When the item was created; left out by an older background. */
-  created?: number
-}
-
-export interface CrossVaultConflict {
-  /** Shared registrable domain (e.g. `github.com`). */
-  site: string
-  username: string
-  /** `"mismatch"` when vaults hold different passwords; `"duplicate"` when passwords match. */
-  kind: "mismatch" | "duplicate"
-  /** Sorted by password date, newest first, so the first entry is the preferred sync source. */
-  entries: CrossVaultConflictEntry[]
-}
 
 /**
  * When the entry's password was set: Bitwarden dates a password only once it is changed, so one never
@@ -44,15 +22,7 @@ function passwordDateOf(entry: CrossVaultConflictEntry): number | undefined {
   return entry.passwordModified ?? entry.created
 }
 
-export interface SecurityAuditReport {
-  weak: SecurityAuditFinding[]
-  reused: SecurityAuditFinding[]
-  insecureHttp: SecurityAuditFinding[]
-  conflicts: CrossVaultConflict[]
-  totalChecked: number
-}
-
-export interface AuditedVault {
+interface AuditedVault {
   info: VaultInfo
   vault: Vault
 }

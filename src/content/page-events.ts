@@ -2,7 +2,7 @@ import type { ContentScriptContext } from "wxt/utils/content-script-context"
 
 interface Listener {
   type: string
-  listener: (event: Event) => void
+  handle: (event: Event) => void
   options?: AddEventListenerOptions
 }
 
@@ -18,16 +18,22 @@ export class PageEvents {
   /** The hosts of `roots`, which an event's path passes on its way out of them. */
   private readonly hosts = new WeakSet<Element>()
 
-  constructor(private readonly ctx: ContentScriptContext) {}
+  constructor(private readonly ctx: ContentScriptContext) {
+    ctx.onInvalidated(() => this.roots.clear())
+  }
 
   on<K extends keyof DocumentEventMap>(
     type: K,
     listener: (event: DocumentEventMap[K]) => void,
     options?: AddEventListenerOptions,
   ): void {
-    const entry = {
+    const entry: Listener = {
       type,
-      listener: listener as (event: Event) => void,
+      handle: (event) => {
+        const target = event.currentTarget
+        if (target && !this.isFromRootWithin(event, target))
+          listener(event as DocumentEventMap[K])
+      },
       options,
     }
     this.listeners.push(entry)
@@ -35,13 +41,24 @@ export class PageEvents {
     for (const root of this.roots) this.attach(root, entry)
   }
 
-  /** Listens inside the shadow roots the field is in, if any. */
-  watchRootsOf(field: Element): void {
-    for (
-      let root = field.getRootNode();
-      root instanceof ShadowRoot;
-      root = root.host.getRootNode()
-    ) {
+  /** Release detached component trees and stop intercepting their events after a rescan. */
+  watchFields(fields: readonly Element[]): void {
+    const active = new Set<ShadowRoot>()
+    for (const field of fields) {
+      let root = field.getRootNode()
+      while (root instanceof ShadowRoot && !active.has(root)) {
+        active.add(root)
+        root = root.host.getRootNode()
+      }
+    }
+    for (const root of this.roots) {
+      if (active.has(root)) continue
+      for (const { type, handle, options } of this.listeners)
+        root.removeEventListener(type, handle, options)
+      this.hosts.delete(root.host)
+      this.roots.delete(root)
+    }
+    for (const root of active) {
       if (this.roots.has(root)) continue
       this.roots.add(root)
       this.hosts.add(root.host)
@@ -51,20 +68,14 @@ export class PageEvents {
 
   private attach(
     target: Document | ShadowRoot,
-    { type, listener, options }: Listener,
+    { type, handle, options }: Listener,
   ): void {
-    this.ctx.addEventListener(
-      target,
-      type,
-      (event: Event) => {
-        if (!this.isFromRootWithin(event, target)) listener(event)
-      },
-      options,
-    )
+    this.ctx.addEventListener(target, type, handle, options)
   }
 
   /** Whether the event comes from a root listened to inside `target`, whose listeners take it. */
   private isFromRootWithin(event: Event, target: EventTarget): boolean {
+    if (!this.roots.size) return false
     for (const node of event.composedPath()) {
       if (node === target) return false
       if (node instanceof Element && this.hosts.has(node)) return true

@@ -31,7 +31,7 @@ export interface MenuInput {
 }
 
 /** What the menu shows, derived from its state. */
-export interface MenuView {
+interface MenuView {
   /** Whether to report a slow initial lookup. */
   loading: boolean
   /** Whether a row can request a credential or generated password. */

@@ -1,11 +1,4 @@
-import {
-  createContext,
-  type RefObject,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useState,
-} from "react"
+import { useContext, useEffect, useLayoutEffect, useState } from "react"
 import { callBackground } from "@/background/api"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { useAction } from "@/hooks/use-action"
@@ -29,16 +22,8 @@ import {
   siteEntryKind,
   withSiteEntries,
 } from "@/lib/site-rules"
+import { PreviewContext } from "../navigation-context"
 import { isPoppedOut } from "../pop-out"
-
-/** Only the options, never a generated secret. Keep a preview across history and window changes. */
-export interface GeneratorPreview {
-  host: string | null
-  base: GeneratorOptions
-  draft: GeneratorOptions
-}
-export const PreviewContext =
-  createContext<RefObject<GeneratorPreview | null> | null>(null)
 
 type ProfileState = { saved: PasswordProfile; draft?: GeneratorOptions }
 

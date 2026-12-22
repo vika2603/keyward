@@ -6,7 +6,7 @@ import type { ProviderKind, VaultInfo } from "@/lib/providers/types"
 const ALL_ACCOUNTS = "bitwarden"
 
 /** A vault a site can be limited to. */
-export interface VaultChoice {
+interface VaultChoice {
   /** A vault's ID, or a provider's kind standing for all of its vaults. */
   id: string
   label: string
@@ -14,13 +14,12 @@ export interface VaultChoice {
 }
 
 /**
- * The vaults a site can be limited to: Passwords and Bitwarden as a whole, which takes in
- * accounts added later, and with several Bitwarden accounts each one of them.
+ * List every provider’s vaults. The Bitwarden group also covers accounts added later.
  */
 export function vaultChoices(vaults: readonly VaultInfo[]): VaultChoice[] {
-  const accounts = vaults.filter((vault) => vault.kind === "bitwarden")
+  const accounts = vaults.filter((vault) => vault.kind === ALL_ACCOUNTS)
   const choices: VaultChoice[] = vaults
-    .filter((vault) => vault.kind === "apple")
+    .filter((vault) => vault.kind !== ALL_ACCOUNTS)
     .map((vault) => ({ id: vault.id, label: vault.label, kind: vault.kind }))
   if (accounts.length === 0) return choices
   choices.push({
@@ -28,8 +27,8 @@ export function vaultChoices(vaults: readonly VaultInfo[]): VaultChoice[] {
     label:
       accounts.length > 1
         ? t("options.sites.value.allBitwarden")
-        : providerName("bitwarden"),
-    kind: "bitwarden",
+        : providerName(ALL_ACCOUNTS),
+    kind: ALL_ACCOUNTS,
   })
   if (accounts.length > 1)
     choices.push(

@@ -169,6 +169,21 @@ function collectionIdsInput(value: unknown): string[] | undefined {
   )
 }
 
+/** Preserve omitted options when an older view sends a login or secure note. */
+function itemOptions(input: Record<string, unknown>) {
+  return {
+    ...(input.reprompt !== undefined
+      ? { reprompt: requireBoolean(input.reprompt, "reprompt") }
+      : {}),
+    ...(input.organizationId !== undefined
+      ? { organizationId: optionalFolderId(input.organizationId) }
+      : {}),
+    ...(input.collectionIds !== undefined
+      ? { collectionIds: collectionIdsInput(input.collectionIds) }
+      : {}),
+  }
+}
+
 export function noteInput(value: unknown): EditableNote {
   const input = requireRecord(value, "note")
   const name = requireText(input.name, "name").trim()
@@ -180,15 +195,7 @@ export function noteInput(value: unknown): EditableNote {
     ...(input.folderId !== undefined
       ? { folderId: optionalFolderId(input.folderId) }
       : {}),
-    ...(input.reprompt !== undefined
-      ? { reprompt: requireBoolean(input.reprompt, "reprompt") }
-      : {}),
-    ...(input.organizationId !== undefined
-      ? { organizationId: optionalFolderId(input.organizationId) }
-      : {}),
-    ...(input.collectionIds !== undefined
-      ? { collectionIds: collectionIdsInput(input.collectionIds) }
-      : {}),
+    ...itemOptions(input),
   }
 }
 
@@ -204,15 +211,7 @@ export function newLoginDetailsInput(
     totp: requireText(input.totp ?? "", "totp", MAX_TOTP_LENGTH),
     customFields: customFieldsInput(input.customFields ?? []),
     folderId: optionalFolderId(input.folderId),
-    ...(input.reprompt !== undefined
-      ? { reprompt: requireBoolean(input.reprompt, "reprompt") }
-      : {}),
-    ...(input.organizationId !== undefined
-      ? { organizationId: optionalFolderId(input.organizationId) }
-      : {}),
-    ...(input.collectionIds !== undefined
-      ? { collectionIds: collectionIdsInput(input.collectionIds) }
-      : {}),
+    ...itemOptions(input),
   }
 }
 

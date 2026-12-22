@@ -26,7 +26,7 @@ import { t } from "@/lib/i18n"
 import type {
   SecurityAuditFinding,
   SecurityAuditReport,
-} from "@/lib/providers/bitwarden/bitwarden-provider"
+} from "@/lib/providers/audit"
 import type { LoginSummary, VaultInfo } from "@/lib/providers/types"
 import { cn } from "@/lib/utils"
 import { BackHeader } from "./header"

@@ -4,7 +4,7 @@ import { notifyError } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
 import { t } from "@/lib/i18n"
 
-export function siteAccounts(views: readonly VaultView[]) {
+function siteAccounts(views: readonly VaultView[]) {
   const groups = new Map<string, { vaultId: string; loginId: string }[]>()
   for (const vault of views)
     for (const login of vault.logins) {

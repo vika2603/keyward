@@ -3,7 +3,8 @@ import LOGO_SVG from "@/assets/icon.svg?raw"
 import type { Language } from "@/lib/i18n/language"
 import { deepActiveElement, markOwnHost, openDialogOf } from "./deep-dom"
 import { isContextAlive } from "./extension-messages"
-import { codeBoxes, isVisible } from "./field-finder"
+import { codeBoxes } from "./field-finder"
+import { isVisible } from "./field-visibility"
 import type { PageEvents } from "./page-events"
 
 /** The icon's only text; kept here so the content script does not carry the whole catalog. */
@@ -113,6 +114,7 @@ export class FieldIcons {
   private readonly root: ShadowRoot
   private readonly icons = new Map<HTMLInputElement, HTMLButtonElement>()
   private frame = 0
+  private refreshTimer = 0
   private expanded: HTMLInputElement | null = null
   private language: Language = "en"
 
@@ -151,12 +153,15 @@ export class FieldIcons {
     ctx.addEventListener(window, "resize", schedule, { passive: true })
     events.on("focusin", schedule)
     events.on("focusout", schedule)
-    ctx.setInterval(schedule, 1000)
-    ctx.onInvalidated(() => {
-      cancelAnimationFrame(this.frame)
-      this.frame = 0
-      this.host.remove()
-    })
+    ctx.onInvalidated(() => this.unmount())
+  }
+
+  private unmount(): void {
+    cancelAnimationFrame(this.frame)
+    this.frame = 0
+    clearInterval(this.refreshTimer)
+    this.refreshTimer = 0
+    this.host.remove()
   }
 
   /** Shows icons for exactly these fields. */
@@ -172,14 +177,17 @@ export class FieldIcons {
     for (const field of fields) {
       if (!this.icons.has(field)) this.icons.set(field, this.createIcon(field))
     }
-    if (this.icons.size) {
-      if (!this.host.isConnected) {
-        document.documentElement.append(this.host)
-        promotePopover(this.host)
-      }
-    } else {
-      this.host.remove()
+    if (!this.icons.size) {
+      this.unmount()
+      return
     }
+    if (!this.host.isConnected) {
+      document.documentElement.append(this.host)
+      promotePopover(this.host)
+    }
+    // Follow layout shifts that produce no scroll or resize, only while icons exist.
+    if (!this.refreshTimer)
+      this.refreshTimer = window.setInterval(() => this.schedule(), 1000)
     this.schedule()
   }
 
@@ -223,7 +231,7 @@ export class FieldIcons {
   }
 
   private schedule(): void {
-    if (this.frame) return
+    if (!this.icons.size || this.frame) return
     this.frame = requestAnimationFrame(() => {
       this.frame = 0
       this.position()

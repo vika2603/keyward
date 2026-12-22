@@ -26,7 +26,7 @@ export interface Submission {
 }
 
 /** What a save prompt offers for a submission the ready vaults do not hold as it is. */
-export interface ReadyDecision {
+interface ReadyDecision {
   mode: "save" | "update"
   username: string
   password: string

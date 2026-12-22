@@ -1,17 +1,16 @@
 import applePasswordsIcon from "@/assets/brands/apple-passwords.svg"
 import bitwardenIcon from "@/assets/brands/bitwarden.svg"
-import { type MessageKey, t } from "@/lib/i18n"
-import type { ProviderKind, VaultInfo } from "@/lib/providers/types"
+import { t } from "@/lib/i18n"
+import {
+  PROVIDER_NAME_KEYS,
+  type ProviderKind,
+  type VaultInfo,
+} from "@/lib/providers/types"
 import { cn } from "@/lib/utils"
 
 const ICONS: Record<ProviderKind, string> = {
   apple: applePasswordsIcon,
   bitwarden: bitwardenIcon,
-}
-
-const NAME_KEYS: Record<ProviderKind, MessageKey> = {
-  apple: "common.applePasswords",
-  bitwarden: "common.bitwarden",
 }
 
 /** The provider's app icon. */
@@ -34,7 +33,7 @@ export function BrandIcon({
 }
 
 export function providerName(kind: ProviderKind): string {
-  return t(NAME_KEYS[kind])
+  return t(PROVIDER_NAME_KEYS[kind])
 }
 
 /** Put the distinguishing server first when an email is shared across vaults. */

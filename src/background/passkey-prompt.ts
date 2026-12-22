@@ -5,12 +5,11 @@ import type {
   PasskeyPromptView,
 } from "@/lib/passkeys/types"
 import { isValidRpId } from "@/lib/passkeys/webauthn"
-import type { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
 import { VaultError } from "@/lib/providers/types"
 import { getSettings, siteSettingsFor } from "@/lib/settings"
 import { frameUrl } from "./page"
 import { PopupPromptGate, type PopupPromptLifecycle } from "./popup-prompt"
-import { siteVaults } from "./providers"
+import type { Providers } from "./providers"
 import { isPaused } from "./site-pause"
 
 type PendingPasskey =
@@ -30,20 +29,15 @@ type PendingPasskey =
 /**
  * Coordinates modal WebAuthn `create` and `get` requests between a web frame and Keyward's popup.
  *
- * Coexistence with Apple Passwords / native authenticators:
- * - Pure Apple Passwords users (no Bitwarden accounts configured) always get immediate `"fallback"`.
- * - Modal `get` with no matching Bitwarden passkeys and no locked Bitwarden vaults gets immediate `"fallback"`.
- * - Only the Bitwarden vaults the page's site rules allow take part, so a site limited to Passwords
- *   falls back as well.
- * - If the popup cannot open in time, falls back to native WebAuthn so sign-in is never blocked.
- * - Inside the popup, users always have a one-click "Use system / Passwords App passkey" fallback;
- *   a `get` also lists Passwords when it is turned on, which takes the same fallback.
+ * A site with no eligible vaults or matching keys falls back to native WebAuthn.
+ * Locked vaults can still be unlocked in the chooser. The user may also switch
+ * to a native authenticator, even after the prompt opens.
  */
 export class PasskeyPrompt implements PopupPromptLifecycle {
   private readonly gate: PopupPromptGate<PendingPasskey, PasskeyBridgeOutcome>
 
   constructor(
-    private readonly bitwarden: BitwardenProvider,
+    private readonly providers: Providers,
     openChooser: () => Promise<void>,
   ) {
     this.gate = new PopupPromptGate<PendingPasskey, PasskeyBridgeOutcome>(
@@ -71,10 +65,10 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
       crossOrigin: checked.crossOrigin,
     }
 
-    const { passkeys, lockedVaults } = await this.bitwarden.passkeysForRp(
+    const { passkeys, lockedVaults } = await this.providers.passkeysForPage(
+      checked.page,
       request.rpId,
       request.allowCredentials,
-      await this.vaultsFor(checked.page),
     )
     if (passkeys.length === 0 && lockedVaults.length === 0)
       return { kind: "fallback" }
@@ -102,28 +96,24 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
       crossOrigin: checked.crossOrigin,
     }
 
-    // If an unlocked Bitwarden vault already contains one of `excludeCredentials`, fail with InvalidStateError.
+    // If an unlocked vault already contains one of `excludeCredentials`, fail with InvalidStateError.
     if (request.excludeCredentials.length > 0) {
-      const { passkeys } = await this.bitwarden.passkeysForRp(
+      const { passkeys } = await this.providers.passkeysForPage(
+        checked.page,
         request.rpId,
         request.excludeCredentials,
-        await this.vaultsFor(checked.page),
       )
       if (passkeys.length > 0) {
         return {
           kind: "error",
           name: "InvalidStateError",
-          message:
-            "A passkey for this account already exists in your Bitwarden vault.",
+          message: "A passkey for this account already exists in a vault.",
         }
       }
     }
 
     const { saveTargets, lockedVaults } =
-      await this.bitwarden.passkeySaveTargets(
-        checked.page,
-        await this.vaultsFor(checked.page),
-      )
+      await this.providers.passkeySaveTargets(checked.page)
     if (saveTargets.length === 0 && lockedVaults.length === 0)
       return { kind: "fallback" }
 
@@ -156,10 +146,10 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
     const pending = this.gate.current
     if (!pending) return null
     if (pending.kind === "get") {
-      const { passkeys, lockedVaults } = await this.bitwarden.passkeysForRp(
+      const { passkeys, lockedVaults } = await this.providers.passkeysForPage(
+        pending.page,
         pending.request.rpId,
         pending.request.allowCredentials,
-        await this.vaultsFor(pending.page),
       )
       return {
         kind: "get",
@@ -173,10 +163,7 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
       }
     }
     const { saveTargets, lockedVaults } =
-      await this.bitwarden.passkeySaveTargets(
-        pending.page,
-        await this.vaultsFor(pending.page),
-      )
+      await this.providers.passkeySaveTargets(pending.page)
     return {
       kind: "create",
       rpId: pending.request.rpId,
@@ -191,7 +178,7 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
     }
   }
 
-  /** Signs the pending `get` request with the selected Bitwarden passkey. */
+  /** Signs the pending `get` request with the selected passkey. */
   async choosePasskey(
     vaultId: string,
     loginId: string,
@@ -200,27 +187,27 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
     await this.gate.answer(async (pending) => {
       if (pending.kind !== "get")
         throw new VaultError("The site stopped asking", "pageChanged")
-      const credential = await this.bitwarden.signPasskey(
+      const credential = await this.providers.signPasskey(
+        pending.page,
         vaultId,
         loginId,
         credentialId,
         pending.request,
-        await this.vaultsFor(pending.page),
       )
       return { kind: "asserted", credential }
     })
   }
 
-  /** Creates and saves a passkey for the pending `create` request in Bitwarden. */
+  /** Creates and saves a passkey for the pending `create` request. */
   async savePasskey(vaultId: string, loginId: string | null): Promise<void> {
     await this.gate.answer(async (pending) => {
       if (pending.kind !== "create")
         throw new VaultError("The site stopped asking", "pageChanged")
-      const credential = await this.bitwarden.createPasskey(
+      const credential = await this.providers.createPasskey(
+        pending.page,
         vaultId,
         loginId,
         pending.request,
-        await this.vaultsFor(pending.page),
       )
       return { kind: "created", credential }
     })
@@ -236,12 +223,6 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
     this.gate.settle({ kind: "cancel" })
   }
 
-  /** The Bitwarden vaults the page's site may use. */
-  private async vaultsFor(page: URL) {
-    return siteVaults(await this.bitwarden.vaults(), page)
-  }
-
-  /** Checks Bitwarden account presence, the site's settings, and WebAuthn origin/RP ID validity. */
   private async preflight(
     tabId: number,
     frameId: number,
@@ -250,7 +231,7 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
     | { page: URL; rpId: string; crossOrigin: boolean }
     | { outcome: PasskeyBridgeOutcome }
   > {
-    if (!(await this.bitwarden.hasConfiguredAccounts()))
+    if (!(await this.providers.hasPasskeyAccounts()))
       return { outcome: { kind: "fallback" } }
     const page = await frameUrl(tabId, frameId)
     if (!page) {

@@ -25,7 +25,6 @@ import {
   appleVault,
   type FakeVault,
   fakeProviders,
-  idleNamedProviders,
   pageModule,
   resetBackground,
   setFrame,
@@ -648,15 +647,15 @@ describe("a prompt that is saving", () => {
     const { providers, calls } = fakeProviders(vaults)
     await onSubmitted(providers, TAB, 0, login)
     const session = await pendingPrompt()
-    const named = idleNamedProviders()
-    vi.spyOn(named.bitwarden, "unlock").mockImplementation(async () => {
+    const provider = providers.providerOf(lockedVault.id)
+    provider.unlockVault = vi.fn(async () => {
       vaults[0] = { info: { ...lockedVault, status: "ready" } }
     })
     const save = pendingSave()
     calls.save.mockImplementationOnce(() => save.promise)
     pageModule.sendToFrame.mockClear()
 
-    const saving = unlockAndSavePrompt(providers, named.bitwarden, session, {
+    const saving = unlockAndSavePrompt(providers, session, {
       vaultId: lockedVault.id,
       masterPassword: "master-password",
     }).catch((error: unknown) => error)
@@ -693,7 +692,7 @@ describe("a prompt that is saving", () => {
     chosen.info = appleVault
     other.info = accountVault
     await expect(
-      unlockAndSavePrompt(providers, idleNamedProviders().bitwarden, prompt, {
+      unlockAndSavePrompt(providers, prompt, {
         vaultId: appleVault.id,
       }),
     ).rejects.toMatchObject({ code: "unknownVault" })
@@ -887,25 +886,22 @@ describe("Phase 2 save & update matrix, editable prompt, locked deferral and gen
     const state = await promptState(providers, session)
     expect(state.lockedVaults).toEqual([lockedVault])
 
-    const named = idleNamedProviders()
-    vi.spyOn(named.bitwarden, "unlock").mockImplementation(async () => {
+    const provider = providers.providerOf(lockedVault.id)
+    provider.unlockVault = vi.fn(async () => {
       vaults[0] = { info: { ...lockedVault, status: "ready" } }
     })
 
-    const result = await unlockAndSavePrompt(
-      providers,
-      named.bitwarden,
-      session,
-      {
-        vaultId: lockedVault.id,
-        masterPassword: "master-password",
-        username: "alice-edited",
-        password: "typed-password",
-        name: "My Account",
-      },
-    )
+    const result = await unlockAndSavePrompt(providers, session, {
+      vaultId: lockedVault.id,
+      masterPassword: "master-password",
+      username: "alice-edited",
+      password: "typed-password",
+      name: "My Account",
+    })
     expect(result).toEqual({ completed: true })
-    expect(named.bitwarden.unlock).toHaveBeenCalledWith("a", "master-password")
+    expect(provider.unlockVault).toHaveBeenCalledWith(lockedVault.id, {
+      masterPassword: "master-password",
+    })
     expect(calls.save).toHaveBeenCalledWith(
       lockedVault.id,
       expect.objectContaining({

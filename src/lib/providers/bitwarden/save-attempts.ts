@@ -49,7 +49,7 @@ function forgetAttempt(vaultId: string, attempt: string): Promise<void> {
 }
 
 /** Where a vault keeps copies of the item being saved: their IDs as last synced, and after a sync. */
-export interface StoredCopies {
+interface StoredCopies {
   current(): Promise<string[]>
   afterSync(): Promise<string[]>
 }

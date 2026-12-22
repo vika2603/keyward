@@ -55,7 +55,7 @@ export function parsePasskeyGetRequest(raw: unknown): PasskeyGetRequest {
   }
 }
 
-export function parsePasskeyCreateRequest(raw: unknown): PasskeyCreateRequest {
+function parsePasskeyCreateRequest(raw: unknown): PasskeyCreateRequest {
   if (!isRecord(raw))
     throw new VaultError("Missing passkey creation request", "invalidInput")
   const residentKey =

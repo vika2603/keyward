@@ -9,7 +9,7 @@ import type {
   NewLoginDetails,
 } from "@/lib/providers/types"
 import { type ListPlace, newListPlace } from "./main/list-place"
-import type { View } from "./views"
+import { compactView, type View } from "./views"
 
 export { VIEW_CACHE_TTL_MS }
 
@@ -34,7 +34,7 @@ export interface SerializedListPlace {
   scrollTop: number
 }
 
-export interface AddLoginDraft {
+interface AddLoginDraft {
   /** Scope the form was opened in, independent of a manually chosen save destination. */
   initialVault?: string
   site: string
@@ -94,6 +94,8 @@ async function readRawCache(): Promise<PopupViewCache | null> {
       VIEW_CACHE_KEY
     ] as PopupViewCache | undefined
     if (!stored || Date.now() - stored.savedAt >= VIEW_CACHE_TTL_MS) return null
+    // Older sessions may contain only drafts, without a saved navigation target.
+    stored.view = stored.view ? compactView(stored.view) : { name: "main" }
     return stored
   } catch {
     return null
@@ -139,12 +141,13 @@ export async function saveNavigationState(
   place: ListPlace,
 ): Promise<void> {
   if (!CACHEABLE_VIEWS.has(view.name)) return
+  const savedView = compactView(view)
   const savedPlace = serializeListPlace(place)
   await changeCache((cache) => {
-    cache.view = view
+    cache.view = savedView
     cache.query = query
     cache.place = savedPlace
-  }, view)
+  }, savedView)
 }
 
 export async function loadAddDraft(): Promise<AddLoginDraft | null> {

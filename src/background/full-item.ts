@@ -1,6 +1,7 @@
 import type { StoredPasskey } from "@/lib/passkeys/types"
 import {
   type CustomField,
+  type NewLogin,
   VaultError,
   type VaultProvider,
   type Website,
@@ -25,7 +26,7 @@ export interface FullLogin {
 }
 
 /** A note's fields as another vault or a backup takes them; the folder is left out as for logins. */
-export interface FullNote {
+interface FullNote {
   name: string
   text: string
   customFields: CustomField[]
@@ -36,7 +37,7 @@ export interface FullNote {
  * An item read in full, or withheld when the vault asks for the master password again before it
  * gives the secrets. `editable` tells whether Keyward may change or delete the source item.
  */
-export type FullRead<Item> =
+type FullRead<Item> =
   | { withheld: true; editable: boolean }
   | { withheld: false; editable: boolean; item: Item }
 
@@ -47,6 +48,34 @@ export function primaryUrlOf(uris: readonly string[]): URL | null {
     if (parsed) return parsed
   }
   return null
+}
+
+/** Maps a full login to the fields a destination vault accepts. */
+export function loginCopyOf(
+  login: FullLogin,
+  destination: {
+    url: URL | null
+    folderId: string | null
+    keepsPasskeys: boolean
+  },
+): NewLogin {
+  return {
+    url: destination.url ?? new URL("https://localhost/"),
+    username: login.username,
+    password: login.password,
+    details: {
+      name: login.name,
+      notes: login.notes,
+      totp: login.totp,
+      customFields: login.customFields,
+      folderId: destination.folderId,
+      reprompt: login.reprompt,
+      uris: login.uris,
+      fido2Credentials: destination.keepsPasskeys
+        ? login.fido2Credentials
+        : undefined,
+    },
+  }
 }
 
 /** A saved address as a website: a bare host, as Passwords lists its sites, becomes its https origin. */

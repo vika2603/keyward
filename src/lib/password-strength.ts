@@ -8,12 +8,12 @@ import * as languageCommon from "@zxcvbn-ts/language-common"
  */
 
 /** Passwords longer than this are truncated before zxcvbn analysis to avoid quadratic work. */
-export const MAX_STRENGTH_INPUT_LENGTH = 256
+const MAX_STRENGTH_INPUT_LENGTH = 256
 
 export type StrengthScore = 0 | 1 | 2 | 3 | 4
 export type StrengthLevel = "weak" | "fair" | "good" | "strong"
 
-export interface PasswordStrength {
+interface PasswordStrength {
   score: StrengthScore
   level: StrengthLevel
 }

@@ -2,8 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { SiteFixRule } from "@/lib/site-fixes"
 import { formOf, scopeOf } from "./deep-dom"
-import { fillTargets, findFields, isOccluded, isVisible } from "./field-finder"
+import { fillTargets, findFields } from "./field-finder"
 import { fieldKey, loadFieldRoles } from "./field-roles"
+import { isOccluded, isVisible } from "./field-visibility"
 import {
   elementIdentifierOf,
   fillCustomFields,

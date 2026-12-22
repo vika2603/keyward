@@ -30,6 +30,7 @@ export function useRowSelection(rows: readonly ListRow[]) {
   } | null>(null)
   // Never act on hidden selections after a tab, filter, or layout change.
   const current = selection?.rows === rows ? selection : null
+  if (selection && !current) setSelection(null)
   const selected = useMemo(() => {
     const result = new Map<string, Entry>()
     if (current)
@@ -39,8 +40,8 @@ export function useRowSelection(rows: readonly ListRow[]) {
           row.vault.id !== current.vaultId
         )
           continue
-        const entry = entryOf(row)
-        if (current.ids.has(entry.itemId)) result.set(entry.itemId, entry)
+        const id = row.type === "login" ? row.login.id : row.note.id
+        if (current.ids.has(id)) result.set(id, entryOf(row))
       }
     return [...result.values()]
   }, [rows, current])

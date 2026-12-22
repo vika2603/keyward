@@ -12,7 +12,6 @@ import {
   useTransientValue,
 } from "@/hooks/use-transient-value"
 import { t } from "@/lib/i18n"
-import { PROVIDER_KINDS } from "@/lib/providers/types"
 import type { Settings } from "@/lib/settings"
 import { cn } from "@/lib/utils"
 import { hasOpenPopupLayer } from "../open-layer"
@@ -362,7 +361,7 @@ export function MainView({
       {lists.tabsShown && (
         <div className="px-4 pb-1.5">
           <Tabs
-            value={tab}
+            value={lists.activeTab}
             onValueChange={(value) => switchTab(value as ProviderTab)}
             onKeyDown={(event) => {
               if (event.key === "ArrowDown" && !event.defaultPrevented) {
@@ -375,7 +374,7 @@ export function MainView({
               <TabsTrigger value="all">
                 {t(lists.search ? "popup.main.all" : "popup.main.thisSite")}
               </TabsTrigger>
-              {PROVIDER_KINDS.map((kind) => (
+              {lists.providerKinds.map((kind) => (
                 <TabsTrigger
                   key={kind}
                   value={kind}

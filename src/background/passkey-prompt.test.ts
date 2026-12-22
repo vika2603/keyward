@@ -15,6 +15,7 @@ import {
 } from "@/lib/providers/bitwarden/test-sdk"
 import { vaultIdOf } from "@/lib/providers/bitwarden/vault-id"
 import { updateSettings } from "@/lib/settings"
+import { Providers } from "./providers"
 
 vi.mock("@/background/page", () => ({
   frameUrl: vi.fn(async () => new URL("https://example.com/login")),
@@ -68,7 +69,7 @@ describe("PasskeyPrompt with Bitwarden and Passwords side by side", () => {
 
   it("passes pure Apple Passwords users straight through to native WebAuthn without opening popup", async () => {
     const openChooser = vi.fn(async () => {})
-    const prompt = new PasskeyPrompt(provider, openChooser)
+    const prompt = new PasskeyPrompt(new Providers([provider]), openChooser)
 
     // Zero Bitwarden accounts configured -> immediate native fallback.
     const getOutcome = await prompt.handleGet(1, 0, "req-1", {
@@ -99,7 +100,7 @@ describe("PasskeyPrompt with Bitwarden and Passwords side by side", () => {
   it("falls back automatically when Bitwarden has no matching passkey, and supports one-click system fallback", async () => {
     await seedUnlockedBitwarden()
     const openChooser = vi.fn(async () => {})
-    const prompt = new PasskeyPrompt(provider, openChooser)
+    const prompt = new PasskeyPrompt(new Providers([provider]), openChooser)
 
     // Unlocked Bitwarden has no passkeys for example.com yet -> immediate fallback to Apple Passwords / hardware key.
     const noMatch = await prompt.handleGet(1, 0, "req-none", {
@@ -151,7 +152,7 @@ describe("PasskeyPrompt with Bitwarden and Passwords side by side", () => {
   it("saves no passkey to a vault the site's rules left out after the prompt opened", async () => {
     await seedUnlockedBitwarden()
     const openChooser = vi.fn(async () => {})
-    const prompt = new PasskeyPrompt(provider, openChooser)
+    const prompt = new PasskeyPrompt(new Providers([provider]), openChooser)
     const pendingCreate = prompt.handleCreate(1, 0, "req-moved", {
       rpId: "example.com",
       rpName: "Example",
@@ -188,7 +189,7 @@ describe("PasskeyPrompt with Bitwarden and Passwords side by side", () => {
       ],
     })
     const openChooser = vi.fn(async () => {})
-    const prompt = new PasskeyPrompt(provider, openChooser)
+    const prompt = new PasskeyPrompt(new Providers([provider]), openChooser)
     const outcome = await prompt.handleCreate(1, 0, "req-apple", {
       rpId: "example.com",
       rpName: "Example",

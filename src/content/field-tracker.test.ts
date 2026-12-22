@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { ContentScriptContext } from "wxt/utils/content-script-context"
 import type { FoundFields } from "./field-finder"
+import { fieldKey, loadFieldRoles } from "./field-roles"
 import { FieldTracker } from "./field-tracker"
-import { stubLayout } from "./test-support"
+import { countDocumentWalks, stubLayout } from "./test-support"
 
 const SIGN_IN = `
   <form>
@@ -35,6 +36,7 @@ beforeEach(() => {
 
 afterEach(() => {
   ctx.abort()
+  loadFieldRoles(document)
   vi.useRealTimers()
   vi.restoreAllMocks()
   document.head.innerHTML = ""
@@ -58,6 +60,40 @@ function loginNames(scans: readonly FoundFields[]): string[] {
 }
 
 describe("tracking the fields while the page changes", () => {
+  it("shares one document walk with saved field rules and rechecks layout on a later scan", async () => {
+    document.body.innerHTML = SIGN_IN
+    const input = document.querySelector("input")
+    if (!input) throw new Error("Missing username")
+    loadFieldRoles(document, [{ key: fieldKey(input) ?? "", role: "username" }])
+    const walks = countDocumentWalks()
+    const box = vi.fn(() => new DOMRect(10, 10, 200, 32))
+    input.getBoundingClientRect = box
+    const scans = trackFields()
+    expect(walks()).toBe(1)
+    expect(box).toHaveBeenCalledOnce()
+    expect(loginNames(scans)).toContain("username")
+    box.mockReturnValue(new DOMRect())
+    input.className = "hidden"
+    await vi.advanceTimersByTimeAsync(SETTLE_MS)
+    expect(loginNames(scans)).not.toContain("username")
+    expect(walks()).toBe(2)
+  })
+
+  it("polls an unhydrated host without walking the page until its closed root arrives", async () => {
+    const host = document.createElement("login-panel")
+    document.body.append(host)
+    const walks = countDocumentWalks()
+    const scans = trackFields()
+    await vi.advanceTimersByTimeAsync(1600)
+    expect(walks()).toBe(1)
+    host.attachShadow({ mode: "closed" }).innerHTML = SIGN_IN
+    await vi.advanceTimersByTimeAsync(2100)
+    expect(loginNames(scans)).toEqual(["password", "username"])
+    expect(walks()).toBe(2)
+    await vi.advanceTimersByTimeAsync(9000)
+    expect(walks()).toBe(2)
+  })
+
   it("finds a username step once the class of the modal around it shows it", async () => {
     document.body.innerHTML = `
       <style>.modal:not(.open) { display: none }</style>

@@ -50,7 +50,7 @@ function request<Type extends keyof BackgroundApi>(
       async () => {},
     ),
     undefined,
-    new PasskeyPrompt(named.bitwarden, async () => {}),
+    new PasskeyPrompt(providers, async () => {}),
   )
   return Promise.resolve().then(() =>
     handlers[type].handle(payload as never, sender),
@@ -217,7 +217,7 @@ describe("connecting from a field menu", () => {
         async () => {},
       ),
       undefined,
-      new PasskeyPrompt(named.bitwarden, async () => {}),
+      new PasskeyPrompt(providers, async () => {}),
     )
     return { handlers, setEnabled, startPairing, named }
   }
@@ -271,7 +271,7 @@ describe("the welcome page", () => {
         async () => {},
       ),
       undefined,
-      new PasskeyPrompt(named.bitwarden, async () => {}),
+      new PasskeyPrompt(providers, async () => {}),
     )
   }
 
@@ -378,8 +378,18 @@ describe("request checks", () => {
       providers,
     )) as BackgroundApi["popup.saveTargets"]["result"]
     expect(targets).toEqual([
-      { ...appleVault, keepsLoginDetails: false, needsPassword: true },
-      { ...accountVault, keepsLoginDetails: true, needsPassword: false },
+      {
+        ...appleVault,
+        keepsLoginDetails: false,
+        needsPassword: true,
+        needsUsernameAndSite: true,
+      },
+      {
+        ...accountVault,
+        keepsLoginDetails: true,
+        needsPassword: false,
+        needsUsernameAndSite: false,
+      },
     ])
   })
 

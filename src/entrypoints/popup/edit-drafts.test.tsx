@@ -9,16 +9,21 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { Toaster } from "@/components/ui/toast"
+import { generateForHost } from "@/lib/password-profile"
+import { VIEW_CACHE_KEY } from "@/lib/popup-session"
 import type {
   EditableLogin,
   EditableNote,
   VaultInfo,
 } from "@/lib/providers/types"
+import { MatchType } from "@/lib/settings"
 import { EditView } from "./edit-view"
 import { NoteForm } from "./note-form"
 
 /** What the view asks the background. */
 const background = vi.hoisted(() => ({ requests: [] as string[] }))
+
+vi.mock("@/lib/password-profile", () => ({ generateForHost: vi.fn() }))
 
 const SAVED_LOGIN: EditableLogin = {
   name: "Example",
@@ -128,6 +133,34 @@ describe("leaving an edit without saving", () => {
 
     await waitFor(() => expect(name.value).toBe("Door code"))
   })
+})
+
+it("restores older draft addresses and uses the first literal website only when generating", async () => {
+  await fakeBrowser.storage.session.set({
+    [VIEW_CACHE_KEY]: {
+      savedAt: Date.now(),
+      editDrafts: {
+        "bw:login": {
+          ...SAVED_LOGIN,
+          uris: [
+            {
+              uri: "https://pattern.example",
+              match: MatchType.RegularExpression,
+            },
+            "https://draft.example/login",
+            "https://another.example",
+          ],
+        },
+      },
+    },
+  })
+  vi.mocked(generateForHost).mockResolvedValue("new-password")
+  renderEdit(vi.fn())
+  await screen.findByDisplayValue("https://draft.example/login")
+  expect(generateForHost).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole("button", { name: "Generate password" }))
+  await screen.findByDisplayValue("new-password")
+  expect(generateForHost).toHaveBeenCalledWith("draft.example")
 })
 
 describe("saving an edit", () => {

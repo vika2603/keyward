@@ -82,7 +82,7 @@ export function EmbeddedFrameNotice({ host }: { host: string | undefined }) {
 }
 
 /** The row that opens a new login for the site when the vaults have none. */
-export function NewLoginRow({ onClick }: { onClick: () => void }) {
+function NewLoginRow({ onClick }: { onClick: () => void }) {
   return (
     <MenuRow compact disabled={false} busy={false} onClick={onClick}>
       <PlusIcon className="size-4 shrink-0 text-brand-ink" />

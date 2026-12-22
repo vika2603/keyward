@@ -165,7 +165,7 @@ const writes = () => requests.filter((r) => r.method !== "GET")
 describe("search", () => {
   it("finds logins of the whole vault by name, username or address, whatever the page", async () => {
     const ids = async (query: string) =>
-      (await provider().search(VAULT, query)).map((l) => l.id)
+      (await provider().search(VAULT, query)).logins.map((l) => l.id)
     expect(await ids("other")).toEqual(["item-2"])
     expect(await ids("someone@")).toEqual(["item-1"])
     expect(await ids("example.com")).toEqual(["item-1", "item-3"])

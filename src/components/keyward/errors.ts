@@ -112,7 +112,7 @@ export function failureMessage(code: string | null): string | null {
  * The translated message of an error code; null for a code without one of its own, such as one
  * whose message quotes the error's text.
  */
-export function codeMessage(code: string): string | null {
+function codeMessage(code: string): string | null {
   return isMessagedCode(code) ? t(MESSAGES[code]) : null
 }
 

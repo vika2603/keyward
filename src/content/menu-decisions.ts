@@ -6,14 +6,14 @@ import type { MenuTrigger } from "@/lib/setting-values"
 type MenuRequest = BackgroundApi["content.openMenu"]["payload"]
 
 /** What the field tracker knows of a field whose menu opens. */
-export interface FieldRoles {
+interface FieldRoles {
   isCode: boolean
   isLogin: boolean
   isNewPassword: boolean
 }
 
 /** The page's passkey sign-in request held for the menu, if the page waits for one. */
-export interface PasskeyWait {
+interface PasskeyWait {
   waiting: boolean
   request: PasskeyGetRequest | null
 }
@@ -67,7 +67,7 @@ export function opensMenuByItself(field: OpeningField): boolean {
 }
 
 /** What input into a field does to the in-page menu. */
-export type InputEffect = "filter" | "openFiltered" | "open" | "close" | "none"
+type InputEffect = "filter" | "openFiltered" | "open" | "close" | "none"
 
 /** A field as input into it finds it. */
 export interface InputField {

@@ -89,36 +89,47 @@ describe("masterPasswordLogins", () => {
 })
 
 describe("unlockFromVault", () => {
-  const bitwarden = { unlock: vi.fn(async () => {}) }
+  const unlockVault = vi.fn(async () => {})
+  function setup(source = passwords) {
+    const result = fakeProviders([
+      source,
+      { info: { ...accountVault, status: "locked" } },
+    ])
+    result.providers.providerOf(account.vaultId).unlockVault = unlockVault
+    return result
+  }
 
   it("unlocks the account with the password the vault gives for its login", async () => {
-    const { providers, calls } = fakeProviders([passwords])
-    await unlockFromVault(providers, bitwarden, account, appleVault.id, "own")
+    const { providers, calls } = setup()
+    await unlockFromVault(providers, account, appleVault.id, "own")
     expect(calls.credential).toHaveBeenCalledWith(
       appleVault.id,
       "own",
       WEB_VAULT,
     )
-    expect(bitwarden.unlock).toHaveBeenCalledWith("a", "kept-master")
+    expect(unlockVault).toHaveBeenCalledWith(account.vaultId, {
+      masterPassword: "kept-master",
+    })
   })
 
   it("asks no vault for a login that is not kept for the account", async () => {
-    const { providers, calls } = fakeProviders([passwords])
+    const { providers, calls } = setup()
     await expect(
-      unlockFromVault(providers, bitwarden, account, appleVault.id, "admin"),
+      unlockFromVault(providers, account, appleVault.id, "admin"),
     ).rejects.toMatchObject({ code: "notFound" })
     expect(calls.credential).not.toHaveBeenCalled()
-    expect(bitwarden.unlock).not.toHaveBeenCalled()
+    expect(unlockVault).not.toHaveBeenCalled()
   })
 
   it("leaves the account locked when the login has no password", async () => {
-    const { providers } = fakeProviders([
-      { ...passwords, credential: { username: account.email, password: "" } },
-    ])
+    const { providers } = setup({
+      ...passwords,
+      credential: { username: account.email, password: "" },
+    })
     await expect(
-      unlockFromVault(providers, bitwarden, account, appleVault.id, "own"),
+      unlockFromVault(providers, account, appleVault.id, "own"),
     ).rejects.toMatchObject({ code: "noPassword" })
-    expect(bitwarden.unlock).not.toHaveBeenCalled()
+    expect(unlockVault).not.toHaveBeenCalled()
   })
 })
 

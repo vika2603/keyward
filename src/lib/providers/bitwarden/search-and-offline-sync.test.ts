@@ -164,34 +164,21 @@ describe("search, equivalent domains, revision-date sync, and offline storage", 
     await saveSync(ACCOUNT_ID, { syncedAt: Date.now(), data: syncData })
     const provider = new BitwardenProvider(async () => testVaultCrypto)
 
-    // Accent-insensitive title match
-    expect((await provider.search(VAULT, "cafe")).map((i) => i.id)).toEqual([
-      "login-cafe",
-    ])
-    // Login notes match
-    expect((await provider.search(VAULT, "8842")).map((i) => i.id)).toEqual([
-      "login-cafe",
-    ])
-    // Text custom field value match with diacritic folding
-    expect((await provider.search(VAULT, "zurich")).map((i) => i.id)).toEqual([
-      "login-cafe",
-    ])
-    // Folder name match with diacritic folding
-    expect((await provider.search(VAULT, "voyage")).map((i) => i.id)).toEqual([
-      "login-cafe",
-    ])
-    // Hidden custom field value must NOT match search
-    expect(await provider.search(VAULT, "999111")).toEqual([])
-    // Reprompt item notes must NOT match search
-    expect(await provider.search(VAULT, "sensitive-reprompt-note")).toEqual([])
+    const loginIds = async (query: string) =>
+      (await provider.search(VAULT, query)).logins.map((login) => login.id)
+    expect(await loginIds("cafe")).toEqual(["login-cafe"])
+    expect(await loginIds("8842")).toEqual(["login-cafe"])
+    expect(await loginIds("zurich")).toEqual(["login-cafe"])
+    expect(await loginIds("999111")).toEqual([])
+    expect(await loginIds("sensitive-reprompt-note")).toEqual([])
 
-    // Note body and folder search with diacritic folding
-    expect(
-      (await provider.searchNotes(VAULT, "montreal")).map((n) => n.id),
-    ).toEqual(["note-1"])
-    expect(
-      (await provider.searchNotes(VAULT, "voyage canada")).map((n) => n.id),
-    ).toEqual(["note-1"])
+    const folder = await provider.search(VAULT, "voyage")
+    expect(folder.logins.map((login) => login.id)).toEqual(["login-cafe"])
+    expect(folder.notes?.map((note) => note.id)).toEqual(["note-1"])
+    for (const query of ["montreal", "voyage canada"]) {
+      const found = await provider.search(VAULT, query)
+      expect(found.notes?.map((note) => note.id)).toEqual(["note-1"])
+    }
   })
 
   it("keeps encrypted sync data in storage.local across lock for offline unlock and wipes it on sign-out", async () => {

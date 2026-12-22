@@ -1,12 +1,10 @@
-import { PlusIcon, WandSparklesIcon, XIcon } from "lucide-react"
+import { PlusIcon, XIcon } from "lucide-react"
 import { useEffect, useEffectEvent, useState } from "react"
 import { callBackground } from "@/background/api"
 import { BusyButton } from "@/components/keyward/busy-button"
 import { FormField } from "@/components/keyward/form-field"
 import { matchNames } from "@/components/keyward/match-names"
 import { notify, notifyError } from "@/components/keyward/notify"
-import { PasswordStrengthMeter } from "@/components/keyward/password-strength-meter"
-import { SecretInput } from "@/components/keyward/secret-input"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -23,7 +21,6 @@ import { Textarea } from "@/components/ui/textarea"
 import { useAction } from "@/hooks/use-action"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { t } from "@/lib/i18n"
-import { generateForHost } from "@/lib/password-profile"
 import type {
   EditableLogin,
   LoginSummary,
@@ -35,6 +32,7 @@ import { hostOfSavedUri } from "@/lib/site"
 import { cn } from "@/lib/utils"
 import { CodeKeyInput } from "./code-key-input"
 import { CustomFieldsEditor } from "./custom-fields-editor"
+import { EditablePasswordField } from "./editable-password-field"
 import { BackHeader } from "./header"
 import {
   FolderSelectField,
@@ -103,6 +101,16 @@ function websitesOf(received: readonly (Website | BareAddress)[]): Website[] {
   )
 }
 
+/** A regular expression describes a match, but cannot supply site-specific password rules. */
+function generationHost(websites: readonly Website[]): string | null {
+  for (const { uri, match } of websites) {
+    if (match === MatchType.RegularExpression) continue
+    const host = hostOfSavedUri(uri)
+    if (host) return host
+  }
+  return null
+}
+
 /** The websites in the form the background takes them. */
 function websitesFor(websites: Website[], bare: boolean): Website[] {
   if (!bare) return websites
@@ -151,14 +159,11 @@ export function EditView({
     ]).then(
       ([loaded, draft]) => {
         if (!active) return
-        const uris = websitesOf(loaded.uris)
+        const initial = draft ?? loaded
+        const uris = websitesOf(initial.uris)
         setBareAddresses(sentBareAddresses(loaded.uris))
-        setForm(
-          draft ?? {
-            ...loaded,
-            uris: uris.length ? uris : [{ uri: "", match: null }],
-          },
-        )
+        if (!draft && !uris.length) uris.push({ uri: "", match: null })
+        setForm({ ...initial, uris })
       },
       (error) => active && leaveUnloaded(error),
     )
@@ -181,23 +186,6 @@ export function EditView({
         position === index ? { ...website, ...change } : website,
       ),
     })
-
-  const generate = async () => {
-    if (!form) return
-    const host =
-      form.uris
-        .map(({ uri, match }) =>
-          match === MatchType.RegularExpression ? null : hostOfSavedUri(uri),
-        )
-        .find(Boolean) ?? null
-    const generated = await generateForHost(host)
-    update({ password: generated })
-    setRevealed(true)
-    await callBackground("generator.record", {
-      password: generated,
-      site: host ?? "",
-    }).catch(() => {})
-  }
 
   const save = async () => {
     if (!form) return
@@ -264,34 +252,16 @@ export function EditView({
                 autoComplete="off"
               />
             </FormField>
-            <FormField label={t("popup.add.password")} htmlFor="edit-password">
-              <SecretInput
-                id="edit-password"
-                showLabel={t("popup.detail.showPassword")}
-                hideLabel={t("popup.detail.hidePassword")}
-                shown={revealed}
-                onShownChange={setRevealed}
-                value={form.password}
-                onChange={(event) => update({ password: event.target.value })}
-                action={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    className="text-muted-foreground hover:text-foreground"
-                    aria-label={t("popup.add.generate")}
-                    title={t("popup.add.generate")}
-                    onClick={() => void generate()}
-                  >
-                    <WandSparklesIcon />
-                  </Button>
-                }
-              />
-              <PasswordStrengthMeter
-                password={form.password}
-                userInputs={[form.name, form.username, login.host ?? ""]}
-              />
-            </FormField>
+            <EditablePasswordField
+              id="edit-password"
+              label={t("popup.add.password")}
+              value={form.password}
+              onChange={(password) => update({ password })}
+              shown={revealed}
+              onShownChange={setRevealed}
+              getHost={() => generationHost(form.uris)}
+              userInputs={[form.name, form.username, login.host ?? ""]}
+            />
             <FormField label={t("popup.detail.websites")}>
               <div className="flex flex-col gap-1.5">
                 {form.uris.map((website, index) => (

@@ -1,8 +1,15 @@
 import { loginTools, toolKey } from "@/lib/login-tools"
+import type {
+  PasskeyCreateRequest,
+  PasskeyDescriptor,
+  PasskeyGetRequest,
+} from "@/lib/passkeys/types"
+import type { SecurityAuditReport } from "@/lib/providers/audit"
 import {
   type FrameRef,
   type ListOptions,
   type LoginSummary,
+  type SearchResults,
   VaultError,
   type VaultInfo,
   type VaultProvider,
@@ -127,24 +134,10 @@ export class Providers {
     query: string,
     scope: string | null = null,
   ): Promise<VaultView[]> {
-    const views = await this.listEach(
+    return this.listEach(
       vaultsAllowed(await this.vaults(), scope === null ? null : [scope]),
       (provider, vaultId) => provider.search(vaultId, query),
     )
-    return Promise.all(views.map((view) => this.withNotes(view, query)))
-  }
-
-  /** The view with the vault's notes that match the query, when the vault keeps notes. */
-  private async withNotes(view: VaultView, query: string): Promise<VaultView> {
-    const provider = this.providerOf(view.id)
-    const searchable = view.status === "ready" && !view.error
-    if (!searchable || !provider.searchNotes) return view
-    try {
-      return { ...view, notes: await provider.searchNotes(view.id, query) }
-    } catch {
-      // The logins already show; a failed note search leaves the notes out.
-      return view
-    }
   }
 
   /** Every item of each ready vault whose provider can list a whole vault. */
@@ -194,14 +187,17 @@ export class Providers {
   ): Promise<VaultView[]> {
     if (!page)
       return (await this.vaults()).map((vault) => ({ ...vault, logins: [] }))
-    return this.listEach(await this.vaultsForPage(page), (provider, vaultId) =>
-      list(provider, vaultId, page),
+    return this.listEach(
+      await this.vaultsForPage(page),
+      async (provider, vaultId) => ({
+        logins: await list(provider, vaultId, page),
+      }),
     )
   }
 
   private async listEach(
     vaults: VaultInfo[],
-    list: (provider: VaultProvider, vaultId: string) => Promise<LoginSummary[]>,
+    list: (provider: VaultProvider, vaultId: string) => Promise<SearchResults>,
   ): Promise<VaultView[]> {
     return withLabels(
       await Promise.all(
@@ -210,7 +206,7 @@ export class Providers {
           try {
             return {
               ...vault,
-              logins: await list(this.providerOf(vault.id), vault.id),
+              ...(await list(this.providerOf(vault.id), vault.id)),
             }
           } catch (error) {
             return failedView(vault, error)
@@ -223,6 +219,116 @@ export class Providers {
   /** Vaults a new login can be saved to right now. */
   async savable(): Promise<VaultInfo[]> {
     return (await this.vaults()).filter((vault) => vault.status === "ready")
+  }
+
+  /** Only providers that manage their own sessions follow Keyward's idle and screen locks. */
+  get idleLocks() {
+    return this.all.flatMap((provider) => provider.idleLock ?? [])
+  }
+
+  async syncAll(): Promise<void> {
+    await Promise.all(this.all.map((provider) => provider.syncAll?.()))
+  }
+
+  /** Combine findings without exchanging passwords or digests between providers. */
+  async securityAudit(): Promise<SecurityAuditReport> {
+    const reports = await Promise.all(
+      this.all.flatMap((provider) => provider.securityAudit?.() ?? []),
+    )
+    return {
+      weak: reports.flatMap((report) => report.weak),
+      reused: reports.flatMap((report) => report.reused),
+      insecureHttp: reports.flatMap((report) => report.insecureHttp),
+      conflicts: reports.flatMap((report) => report.conflicts),
+      totalChecked: reports.reduce(
+        (total, report) => total + report.totalChecked,
+        0,
+      ),
+    }
+  }
+
+  async hasPasskeyAccounts(): Promise<boolean> {
+    const configured = await Promise.all(
+      this.all.map((provider) => provider.webAuthn?.hasConfiguredAccounts()),
+    )
+    return configured.some(Boolean)
+  }
+
+  /** Keep each provider's search within its own site-allowed vaults. */
+  private async passkeySources(page: URL) {
+    const { vaults } = siteSettingsFor(await getSettings(), page.hostname)
+    return Promise.all(
+      this.all.flatMap((provider) => {
+        const webAuthn = provider.webAuthn
+        if (!webAuthn) return []
+        return provider.vaults().then((available) => ({
+          webAuthn,
+          within: vaultsAllowed(available, vaults),
+        }))
+      }),
+    )
+  }
+
+  async passkeysForPage(
+    page: URL,
+    rpId: string,
+    allowed: readonly PasskeyDescriptor[],
+  ) {
+    const sources = await this.passkeySources(page)
+    const results = await Promise.all(
+      sources.flatMap(({ webAuthn, within }) =>
+        within.length ? webAuthn.passkeysForRp(rpId, allowed, within) : [],
+      ),
+    )
+    return {
+      passkeys: results.flatMap((result) => result.passkeys),
+      lockedVaults: results.flatMap((result) => result.lockedVaults),
+    }
+  }
+
+  async passkeySaveTargets(page: URL) {
+    const sources = await this.passkeySources(page)
+    const results = await Promise.all(
+      sources.flatMap(({ webAuthn, within }) =>
+        within.length ? webAuthn.passkeySaveTargets(page, within) : [],
+      ),
+    )
+    return {
+      saveTargets: results.flatMap((result) => result.saveTargets),
+      lockedVaults: results.flatMap((result) => result.lockedVaults),
+    }
+  }
+
+  /** Recheck site access at the moment the user approves the operation. */
+  private async passkeyTarget(page: URL, vaultId: string) {
+    const provider = this.providerOf(vaultId)
+    const webAuthn = provider.webAuthn
+    if (!webAuthn) throw new VaultError("Unknown vault", "unknownVault")
+    const within = await siteVaults(await provider.vaults(), page)
+    if (!within.some((vault) => vault.id === vaultId))
+      throw new VaultError("Unknown vault", "unknownVault")
+    return { webAuthn, within }
+  }
+
+  async signPasskey(
+    page: URL,
+    vaultId: string,
+    loginId: string,
+    credentialId: string,
+    request: PasskeyGetRequest,
+  ) {
+    const { webAuthn, within } = await this.passkeyTarget(page, vaultId)
+    return webAuthn.signPasskey(vaultId, loginId, credentialId, request, within)
+  }
+
+  async createPasskey(
+    page: URL,
+    vaultId: string,
+    loginId: string | null,
+    request: PasskeyCreateRequest,
+  ) {
+    const { webAuthn, within } = await this.passkeyTarget(page, vaultId)
+    return webAuthn.createPasskey(vaultId, loginId, request, within)
   }
 
   async lockAll(): Promise<void> {

@@ -18,8 +18,14 @@ import {
 } from "@/lib/passkeys/webauthn"
 import { serialQueue } from "@/lib/serial-queue"
 import { getSettings, MatchType, siteSettingsFor } from "@/lib/settings"
-import { hostOfSavedUri, siteDomainOf } from "@/lib/site"
 import { oneTimeCode } from "@/lib/totp"
+import type { SecurityAuditReport } from "../audit"
+import type {
+  IdleLock,
+  PasskeyUnlockRequest,
+  VaultPasskeys,
+  VaultUnlock,
+} from "../types"
 import {
   type CodeSetup,
   type Credential,
@@ -34,9 +40,9 @@ import {
   type LoginSummary,
   type NewLogin,
   type NoteDetails,
-  type NoteSummary,
   type OneTimeCode,
   type PastPassword,
+  type SearchResults,
   type TrashedItem,
   type VaultContents,
   VaultError,
@@ -54,21 +60,7 @@ import {
   updateAccount,
 } from "./account-store"
 import { type BitwardenApi, NetworkError, valueAt } from "./api"
-import {
-  type CrossVaultConflict,
-  type CrossVaultConflictEntry,
-  runSecurityAudit,
-  type SecurityAuditFinding,
-  type SecurityAuditReport,
-} from "./audit"
-
-export type {
-  CrossVaultConflict,
-  CrossVaultConflictEntry,
-  SecurityAuditFinding,
-  SecurityAuditReport,
-}
-
+import { runSecurityAudit } from "./audit"
 import type { VaultCrypto } from "./crypto"
 import {
   decryptDetails,
@@ -78,34 +70,38 @@ import {
   decryptTotp,
   type LoginItem,
 } from "./decrypt"
+import { credentialOf, loginDetailsOf, noteDetailsOf } from "./item-details"
 import {
   accountLabelLines,
   createOwnedCipher,
   editableLoginOf,
   editableNoteOf,
-  fillFields,
   isEditable,
-  itemLocation,
   loginChanges,
   newItemTarget,
+  noteChanges,
   noteSummaryOf,
   refuseEdit,
   refuseReprompt,
   requireCodeKey,
   requireFolder,
-  sameValues,
   summaryOf,
   unreadableCodeKey,
 } from "./item-helpers"
-import { ciphersById, findLogin, findNote, isNoteId } from "./item-lookup"
+import { findLogin, findNote, isNoteId } from "./item-lookup"
+import {
+  type PersonalChange,
+  personalFields,
+  prepareCollectionChange,
+} from "./item-organization"
 import { type ItemOutcome, savedItem } from "./item-outcomes"
-import { searchItems } from "./item-search"
+import { itemSearch } from "./item-search"
 import type { VaultKeys } from "./keys"
-import type { PasskeyUnlockRequest } from "./passkey-login"
 import {
   collectVaultPasskeys,
   hasExcludedPasskey,
-  passkeySummary,
+  passkeySaveTarget,
+  passkeyVaults,
 } from "./passkeys"
 import { grantPass, type RepromptItem, withPass } from "./reprompt-passes"
 import {
@@ -200,6 +196,15 @@ export const BITWARDEN_TRAITS: VaultTraits = {
 export class BitwardenProvider implements VaultProvider {
   readonly kind = "bitwarden" as const
   readonly traits = BITWARDEN_TRAITS
+
+  get webAuthn(): VaultPasskeys {
+    return this
+  }
+
+  get idleLock(): IdleLock {
+    return this
+  }
+
   private readonly listeners = new Set<(lockedVaultId?: string) => void>()
   private readonly sessions: AccountSessions
   private readonly cache: VaultCache
@@ -320,6 +325,18 @@ export class BitwardenProvider implements VaultProvider {
     return accountId
   }
 
+  unlockVault(vaultId: string, unlock: VaultUnlock): Promise<void> {
+    const accountId = accountIdOfVault(vaultId)
+    if ("masterPassword" in unlock)
+      return this.unlock(accountId, unlock.masterPassword)
+    const { credentialId, prfOutput } = unlock.passkey
+    return this.unlockWithPasskey(accountId, credentialId, prfOutput)
+  }
+
+  vaultUnlockRequest(vaultId: string): Promise<PasskeyUnlockRequest | null> {
+    return this.passkeyUnlock(accountIdOfVault(vaultId))
+  }
+
   /** Unlocks one account with its master password; other accounts keep their state. */
   async unlock(accountId: string, password: string): Promise<void> {
     await this.sessions.unlock(accountId, password)
@@ -401,8 +418,8 @@ export class BitwardenProvider implements VaultProvider {
     if (failure) throw failure.reason
   }
 
-  private vaultOf(vaultId: string, passive = false): Promise<Vault> {
-    return this.cache.vault(accountIdOfVault(vaultId), passive)
+  private vaultOf(vaultId: string): Promise<Vault> {
+    return this.cache.vault(accountIdOfVault(vaultId))
   }
 
   /**
@@ -498,9 +515,16 @@ export class BitwardenProvider implements VaultProvider {
     )
   }
 
-  async search(vaultId: string, query: string): Promise<LoginSummary[]> {
-    const { items, groups } = await this.vaultOf(vaultId)
-    return searchItems(items, groups.folders, query).map(summaryOf)
+  async search(vaultId: string, query: string): Promise<SearchResults> {
+    const { items, notes, groups } = await this.vaultOf(vaultId)
+    const search = itemSearch(groups.folders, query)
+    const logins = search(items).map(summaryOf)
+    try {
+      return { logins, notes: search(notes).map(noteSummaryOf) }
+    } catch {
+      // A malformed note should not discard the logins already found.
+      return { logins }
+    }
   }
 
   /** Every login and note of the account, as the popup lists them when browsing the vault. */
@@ -514,11 +538,6 @@ export class BitwardenProvider implements VaultProvider {
       trashed,
       archived,
     }
-  }
-
-  async searchNotes(vaultId: string, query: string): Promise<NoteSummary[]> {
-    const { notes, groups } = await this.vaultOf(vaultId)
-    return searchItems(notes, groups.folders, query).map(noteSummaryOf)
   }
 
   private async noteEntry(vaultId: string, noteId: string) {
@@ -545,22 +564,7 @@ export class BitwardenProvider implements VaultProvider {
 
   async note(vaultId: string, noteId: string): Promise<NoteDetails> {
     const { vault, note, cipher } = await this.noteEntry(vaultId, noteId)
-    const details = decryptDetails(cipher, vault.keys)
-    const inactive =
-      Boolean(valueAt(cipher, "DeletedDate")) ||
-      Boolean(valueAt(cipher, "ArchivedDate"))
-    return {
-      name: note.name,
-      location: itemLocation(vault.groups, note.grouping),
-      // Like a login's secrets, a re-prompted note's contents stay in Bitwarden's own apps.
-      text: note.reprompt ? undefined : details.notes,
-      customFields: note.reprompt ? undefined : details.customFields,
-      withheld: note.reprompt,
-      editable: isEditable(note, cipher),
-      favorite: inactive ? undefined : note.favorite,
-      created: details.created,
-      modified: details.modified,
-    }
+    return noteDetailsOf(vault, note, cipher)
   }
 
   async editableNote(vaultId: string, noteId: string): Promise<EditableNote> {
@@ -607,16 +611,7 @@ export class BitwardenProvider implements VaultProvider {
     const { vault, note, cipher } = await this.noteEntry(vaultId, noteId)
     refuseEdit(note, cipher)
     const current = editableNoteOf(vault.keys, note, cipher)
-    const changed: ItemChange = {}
-    if (next.name !== current.name) changed.name = next.name
-    if (next.text !== current.text) changed.notes = next.text
-    if (!sameValues(next.customFields, current.customFields))
-      changed.customFields = next.customFields
-    if (next.folderId !== undefined && next.folderId !== current.folderId) {
-      changed.folderId = requireFolder(vault.groups, next.folderId)
-    }
-    if (next.reprompt !== undefined && next.reprompt !== current.reprompt)
-      changed.reprompt = next.reprompt
+    const changed = noteChanges(current, next, vault.groups)
     await this.change(vaultId, vault.keys, cipher, changed)
   }
 
@@ -654,26 +649,7 @@ export class BitwardenProvider implements VaultProvider {
     page: URL | null,
   ): Promise<Credential> {
     const { vault, item, cipher } = await this.pageItem(vaultId, loginId, page)
-    refuseReprompt(item)
-    const { customFields } = decryptDetails(cipher, vault.keys)
-    const password = decryptPassword(cipher, vault.keys)
-    const hasHttpsUri =
-      page !== null &&
-      item.uris.some(({ uri }) => {
-        const trimmed = uri.trim()
-        if (!/^https:\/\//i.test(trimmed)) return false
-        const savedHost = hostOfSavedUri(trimmed)
-        return (
-          savedHost !== null &&
-          siteDomainOf(savedHost) === siteDomainOf(page.hostname)
-        )
-      })
-    return {
-      username: item.username,
-      password,
-      fields: fillFields(customFields, { username: item.username, password }),
-      ...(hasHttpsUri ? { hasHttpsUri: true } : {}),
-    }
+    return credentialOf(vault, item, cipher, page)
   }
 
   async details(
@@ -682,30 +658,7 @@ export class BitwardenProvider implements VaultProvider {
     page: URL | null,
   ): Promise<LoginDetails> {
     const { vault, item, cipher } = await this.pageItem(vaultId, loginId, page)
-    const details = decryptDetails(cipher, vault.keys)
-    return {
-      username: item.username,
-      name: item.name,
-      location: itemLocation(vault.groups, item.grouping),
-      uris: item.uris.map(({ uri }) => uri).filter((uri) => uri !== ""),
-      // Notes, fields and earlier passwords may hold secrets too, so a re-prompted item keeps them back.
-      notes: item.reprompt ? undefined : details.notes || undefined,
-      customFields: item.reprompt ? undefined : details.customFields,
-      pastPasswordCount: item.reprompt ? undefined : details.pastPasswordCount,
-      hasCode: item.hasTotp,
-      secretsWithheld: item.reprompt,
-      editable: isEditable(item, cipher),
-      favorite: valueAt(cipher, "DeletedDate") ? undefined : item.favorite,
-      created: details.created,
-      modified: details.modified,
-      passwordModified: details.passwordModified,
-      hasPasskey: details.hasPasskey,
-      passkeys: item.reprompt
-        ? undefined
-        : decryptFido2Credentials(cipher, vault.keys).map((credential) =>
-            passkeySummary(credential, item),
-          ),
-    }
+    return loginDetailsOf(vault, item, cipher)
   }
 
   async passwordHistory(
@@ -814,52 +767,20 @@ export class BitwardenProvider implements VaultProvider {
   ): Promise<void> {
     return this.collectionChanges(async () => {
       const { vault, item, cipher } = await this.anyItem(vaultId, itemId)
-      const target = vault.groups.collections.find(
-        (entry) => entry.id === collectionId,
+      const nextMemberships = prepareCollectionChange(
+        vault.groups,
+        item,
+        cipher,
+        {
+          itemId,
+          collectionId,
+          add,
+        },
       )
-      if (!target) throw new VaultError("Unknown collection", "notFound")
-      const check = (record: Record<string, unknown>) => {
-        refuseEdit(item, record)
-        if (
-          target.readOnly ||
-          valueAt(record, "Id") !== itemId ||
-          valueAt(record, "OrganizationId") !== target.organizationId ||
-          valueAt(record, "ViewPassword") === false ||
-          valueAt(record, "ArchivedDate") ||
-          (valueAt(record, "Reprompt") ?? 0) !==
-            (valueAt(cipher, "Reprompt") ?? 0)
-        )
-          throw new VaultError("Cannot share this item", "notEditable")
-      }
-      check(cipher)
       await this.write(vaultId, async ({ api, accessToken, account }) => {
-        // The endpoint replaces the whole membership list. Never derive it from a filtered popup or an old sync.
         const current = await api.cipherDetails(accessToken, itemId)
-        check(current)
-        const ids = valueAt(current, "CollectionIds")
-        if (!isStringArray(ids))
-          throw new VaultError(
-            "Missing collection memberships",
-            "bitwarden.noData",
-          )
-        if (ids.includes(collectionId) === add)
-          return savedItem(current, itemId)
-        const next = add
-          ? [...ids, collectionId]
-          : ids.filter((id) => id !== collectionId)
-        if (
-          !add &&
-          !vault.groups.collections.some(
-            (entry) =>
-              entry.organizationId === target.organizationId &&
-              next.includes(entry.id),
-          )
-        ) {
-          throw new VaultError(
-            "Keep at least one visible collection",
-            "notEditable",
-          )
-        }
+        const next = nextMemberships(current)
+        if (!next) return savedItem(current, itemId)
         await this.sessions.unlockedSession(account.id)
         const updated = await api.updateCipherCollections(
           accessToken,
@@ -889,34 +810,17 @@ export class BitwardenProvider implements VaultProvider {
     })
   }
 
-  /** Bitwarden replaces both personal fields together, including on shared items. */
   private async updatePersonalFields(
     vaultId: string,
     itemId: string,
-    change:
-      | { favorite: boolean }
-      | { fromFolderId: string | null; folderId: string | null },
+    change: PersonalChange,
   ): Promise<void> {
     const { vault, cipher } = await this.anyItem(vaultId, itemId)
-    if (valueAt(cipher, "DeletedDate"))
-      throw new VaultError("The item is in the trash", "notEditable")
-    const current = valueAt(cipher, "FolderId")
-    let folderId = typeof current === "string" && current ? current : null
-    let favorite = valueAt(cipher, "Favorite") === true
-    if ("folderId" in change) {
-      if (valueAt(cipher, "ArchivedDate") || change.fromFolderId !== folderId)
-        throw new VaultError("The item was archived or moved", "notEditable")
-      if (change.folderId === folderId) return
-      folderId = requireFolder(vault.groups, change.folderId)
-    } else {
-      favorite = change.favorite
-    }
+    const fields = personalFields(vault.groups, cipher, change)
+    if (!fields) return
     await this.write(vaultId, async ({ api, accessToken }) =>
       savedItem(
-        await api.updateCipherPartial(accessToken, itemId, {
-          folderId,
-          favorite,
-        }),
+        await api.updateCipherPartial(accessToken, itemId, fields),
         itemId,
       ),
     )
@@ -1045,14 +949,20 @@ export class BitwardenProvider implements VaultProvider {
     return groups
   }
 
-  async createFolder(vaultId: string, name: string): Promise<Folder> {
+  private async folderName(vaultId: string, name: string, folderId?: string) {
     const trimmed = name.trim()
     if (!trimmed)
       throw new VaultError("Folder name cannot be empty", "invalidInput")
-    const { keys } = await this.vaultOf(vaultId)
+    const { keys, groups } = await this.vaultOf(vaultId)
+    if (folderId !== undefined) requireFolder(groups, folderId)
     const encrypted = keys.encrypt(trimmed, keys.userKey)
     if (!encrypted)
       throw new VaultError("Folder name cannot be empty", "invalidInput")
+    return { trimmed, encrypted }
+  }
+
+  async createFolder(vaultId: string, name: string): Promise<Folder> {
+    const { trimmed, encrypted } = await this.folderName(vaultId, name)
     let createdId = ""
     await this.write(vaultId, async ({ api, accessToken }) => {
       const response = await api.createFolder(accessToken, encrypted)
@@ -1067,14 +977,7 @@ export class BitwardenProvider implements VaultProvider {
     folderId: string,
     name: string,
   ): Promise<void> {
-    const trimmed = name.trim()
-    if (!trimmed)
-      throw new VaultError("Folder name cannot be empty", "invalidInput")
-    const { keys, groups } = await this.vaultOf(vaultId)
-    requireFolder(groups, folderId)
-    const encrypted = keys.encrypt(trimmed, keys.userKey)
-    if (!encrypted)
-      throw new VaultError("Folder name cannot be empty", "invalidInput")
+    const { encrypted } = await this.folderName(vaultId, name, folderId)
     await this.write(vaultId, async ({ api, accessToken }) => {
       await api.updateFolder(accessToken, folderId, encrypted)
       return null
@@ -1307,14 +1210,8 @@ export class BitwardenProvider implements VaultProvider {
         ? new Set(allowCredentials.map((descriptor) => descriptor.id))
         : null
     const passkeys: PasskeyOption[] = []
-    const lockedVaults: VaultInfo[] = []
-
-    for (const vaultInfo of within) {
-      if (vaultInfo.status === "locked") {
-        lockedVaults.push(vaultInfo)
-        continue
-      }
-      if (vaultInfo.status !== "ready") continue
+    const { ready, lockedVaults } = passkeyVaults(within)
+    for (const vaultInfo of ready) {
       const vault = await this.vaultOf(vaultInfo.id)
       passkeys.push(...collectVaultPasskeys(vaultInfo, vault, rpId, allowSet))
     }
@@ -1336,27 +1233,10 @@ export class BitwardenProvider implements VaultProvider {
     lockedVaults: VaultInfo[]
   }> {
     const saveTargets: PasskeySaveTarget[] = []
-    const lockedVaults: VaultInfo[] = []
-
-    for (const vaultInfo of within) {
-      if (vaultInfo.status === "locked") {
-        lockedVaults.push(vaultInfo)
-        continue
-      }
-      if (vaultInfo.status !== "ready") continue
+    const { ready, lockedVaults } = passkeyVaults(within)
+    for (const vaultInfo of ready) {
       const { vault, items } = await this.matching(vaultInfo.id, page)
-      const cipherById = ciphersById(vault.ciphers)
-      const existingLogins = items
-        .filter((item) => {
-          const cipher = cipherById.get(item.id)
-          return cipher !== undefined && isEditable(item, cipher)
-        })
-        .map((item) => ({
-          id: item.id,
-          title: item.name,
-          username: item.username,
-        }))
-      saveTargets.push({ vault: vaultInfo, existingLogins })
+      saveTargets.push(passkeySaveTarget(vaultInfo, vault, items))
     }
     return { saveTargets, lockedVaults }
   }

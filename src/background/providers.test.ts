@@ -7,6 +7,7 @@ import {
   type VaultInfo,
   type VaultProvider,
 } from "@/lib/providers/types"
+import { updateSettings } from "@/lib/settings"
 import { Providers } from "./providers"
 import { fakeProviders } from "./test-support"
 
@@ -51,17 +52,18 @@ describe("Providers.search", () => {
     )
     const offScope = vi.spyOn(providers.providerOf(other.id), "search")
     const native = vi.spyOn(providers.providerOf(apple.id), "search")
-    const notes = vi.fn(async () => [])
-    providers.providerOf(other.id).searchNotes = notes
+    const notes = [{ id: "note", name: "Example" }]
+    offScope.mockResolvedValue({ logins: [], notes })
     const vaults = new Providers(all)
     expect(
       (await vaults.search("example.test", VAULT.id)).map((v) => v.id),
     ).toEqual([VAULT.id])
     expect(offScope).not.toHaveBeenCalled()
-    expect(notes).not.toHaveBeenCalled()
     expect(await vaults.search("example.test", "absent")).toEqual([])
-    expect(await vaults.search("example.test", "bitwarden")).toHaveLength(2)
-    expect(notes).toHaveBeenCalledOnce()
+    const found = await vaults.search("example.test", "bitwarden")
+    expect(found).toHaveLength(2)
+    expect(found[1]?.notes).toEqual(notes)
+    expect(offScope).toHaveBeenCalledOnce()
     expect(native).not.toHaveBeenCalled()
     expect(await vaults.search("example.test")).toHaveLength(3)
     expect(native).toHaveBeenCalledOnce()
@@ -154,5 +156,102 @@ describe("Providers.vaults", () => {
       [passwords.id, false],
       [VAULT.id, true],
     ])
+  })
+})
+
+describe("optional provider capabilities", () => {
+  beforeEach(() => fakeBrowser.reset())
+
+  const other: VaultInfo = { ...VAULT, kind: "apple", id: "apple" }
+  function sources() {
+    const { providers } = fakeProviders([{ info: VAULT }, { info: other }])
+    return [
+      providers.providerOf(VAULT.id),
+      providers.providerOf(other.id),
+    ] as const
+  }
+
+  it("combines reports from participating providers and skips unsupported actions", async () => {
+    const [first, second] = sources()
+    const syncAll = vi.fn(async () => {})
+    const report = {
+      weak: [],
+      reused: [],
+      insecureHttp: [],
+      conflicts: [],
+      totalChecked: 2,
+    }
+    const providers = new Providers([
+      { ...first, securityAudit: async () => report, syncAll },
+      {
+        ...second,
+        securityAudit: async () => ({ ...report, totalChecked: 3 }),
+      },
+    ])
+    await providers.syncAll()
+    expect(syncAll).toHaveBeenCalledOnce()
+    expect(await providers.securityAudit()).toEqual({
+      ...report,
+      totalChecked: 5,
+    })
+    expect(await new Providers([first, second]).securityAudit()).toEqual({
+      ...report,
+      totalChecked: 0,
+    })
+  })
+
+  it("limits passkey lookup to eligible vaults and checks access again on selection", async () => {
+    const [first, second] = sources()
+    const webAuthn = (vault: VaultInfo) => ({
+      hasConfiguredAccounts: async () => true,
+      passkeysForRp: vi.fn(async () => ({
+        passkeys: [],
+        lockedVaults: [vault],
+      })),
+      passkeySaveTargets: vi.fn(async () => ({
+        saveTargets: [],
+        lockedVaults: [vault],
+      })),
+      signPasskey: vi.fn(async () => {
+        throw new Error("sign")
+      }),
+      createPasskey: vi.fn(async () => {
+        throw new Error("create")
+      }),
+    })
+    const one = webAuthn(VAULT)
+    const two = webAuthn(other)
+    const providers = new Providers([
+      { ...first, webAuthn: one },
+      { ...second, webAuthn: two },
+    ])
+    const page = new URL("https://example.com")
+    const restrict = (id: string) =>
+      updateSettings({
+        sites: [{ site: page.hostname, rules: [], behavior: { vaults: [id] } }],
+      })
+    expect((await providers.passkeySaveTargets(page)).lockedVaults).toEqual([
+      VAULT,
+      other,
+    ])
+    await restrict(other.id)
+    expect(
+      (await providers.passkeysForPage(page, page.hostname, [])).lockedVaults,
+    ).toEqual([other])
+    expect(one.passkeysForRp).not.toHaveBeenCalled()
+    expect(two.passkeysForRp).toHaveBeenCalledWith(page.hostname, [], [other])
+    await restrict(VAULT.id)
+    const request = {
+      rpId: page.hostname,
+      origin: page.origin,
+      challenge: "AA",
+      allowCredentials: [],
+      crossOrigin: false,
+    }
+    await expect(
+      providers.signPasskey(page, other.id, "login", "credential", request),
+    ).rejects.toMatchObject({ code: "unknownVault" })
+    expect(two.signPasskey).not.toHaveBeenCalled()
+    expect(one.signPasskey).not.toHaveBeenCalled()
   })
 })

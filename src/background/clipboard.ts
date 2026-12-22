@@ -1,4 +1,5 @@
 import { clipboardWrite, secretCopied } from "@/lib/clipboard-message"
+import { isRecord } from "@/lib/guards"
 import { VaultError } from "@/lib/providers/types"
 import { serialQueue } from "@/lib/serial-queue"
 import { getSettings } from "@/lib/settings"
@@ -27,11 +28,15 @@ async function ensureOffscreen(): Promise<void> {
 
 async function write(text: string): Promise<void> {
   await ensureOffscreen()
-  const reply = (await browser.runtime.sendMessage(clipboardWrite(text))) as
-    | { ok: boolean }
-    | undefined
-  if (!reply?.ok)
-    throw new VaultError("Could not write to the clipboard", "clipboard")
+  try {
+    const reply = await browser.runtime.sendMessage(clipboardWrite(text))
+    if (!isRecord(reply) || reply.ok !== true)
+      throw new VaultError("Could not write to the clipboard", "clipboard")
+  } finally {
+    // The queue keeps the next write from racing teardown. A failed close must
+    // not prevent a successful copy from getting its clear alarm.
+    await browser.offscreen.closeDocument().catch(() => {})
+  }
 }
 
 /** Copies text; a secret is overwritten after the time set in the settings. */

@@ -43,11 +43,14 @@ const LOGIN: LoginSummary = {
 const requested = (type: string) =>
   background.requests.filter(([each]) => each === type)
 
-function renderEdit(onDone: (login: LoginSummary) => void = () => {}) {
+function renderEdit(
+  onDone: (login: LoginSummary) => void = () => {},
+  vault = PASSWORDS,
+) {
   render(
     <Toaster>
       <CredentialsEditView
-        vault={PASSWORDS}
+        vault={vault}
         login={LOGIN}
         onDone={onDone}
         onCancel={() => {}}
@@ -87,6 +90,11 @@ describe("Passwords login edit", () => {
     await waitFor(() => expect(password.hasAttribute("readonly")).toBe(true))
     expect(password.matches(":disabled")).toBe(false)
     expect(document.activeElement).toBe(password)
+  })
+
+  it("hides key setup when the helper cannot handle it", () => {
+    renderEdit(undefined, { ...PASSWORDS, setsUpCodeInApp: false })
+    expect(screen.queryByLabelText(t("popup.edit.codeKey"))).toBeNull()
   })
 
   it("sends a new password once when the form is sent twice before it renders again", async () => {

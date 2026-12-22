@@ -5,7 +5,7 @@ import type { ProviderKind } from "@/lib/providers/types"
 export type ProviderTab = "all" | ProviderKind
 
 /** The vaults the main list shows, and how, from the popup's state and the user's choices. */
-export interface MainLists {
+interface MainLists {
   accounts: VaultView[]
   account?: VaultView
   anyVaultReady: boolean
@@ -13,6 +13,7 @@ export interface MainLists {
   search: string
   /** Whether the provider tabs show: once a vault is ready and there are vaults of both kinds. */
   tabsShown: boolean
+  providerKinds: ProviderKind[]
   /** The tab that applies; every vault while the tabs are hidden. */
   activeTab: ProviderTab
   /** The vaults of the tab: the page's, or the search results. */
@@ -63,7 +64,7 @@ export function mainLists({
   const search = anyVaultReady ? query.trim() : ""
   const tabsShown = anyVaultReady && kinds.size > 1
   // Locking hides the tabs, and with them the choice of one; the choice comes back with them.
-  const activeTab = tabsShown ? tab : "all"
+  const activeTab = tabsShown && tab !== "all" && kinds.has(tab) ? tab : "all"
   // The combined site tab and Passwords always keep their own scope.
   const accountView =
     activeTab === "bitwarden" || (kinds.size === 1 && kinds.has("bitwarden"))
@@ -129,6 +130,7 @@ export function mainLists({
     anyVaultReady,
     search,
     tabsShown,
+    providerKinds: [...kinds],
     activeTab,
     shown,
     shownReady,

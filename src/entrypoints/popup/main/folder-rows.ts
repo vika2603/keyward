@@ -60,13 +60,22 @@ function descend<T>(parent: Branch<T>, path: string, create = true) {
 /** Personal folders can be empty drop targets. Shared items can appear on several
  * branches, but never in another organization's branch. */
 export function folderRows<T extends object>(
-  vaultId: string,
-  groups: VaultGroups | undefined,
   items: readonly T[],
-  groupingOf: (item: T) => ItemGrouping | undefined,
-  folded: ReadonlySet<string>,
-  collections: boolean,
-  allowMoves: boolean,
+  {
+    vaultId,
+    groups,
+    groupingOf,
+    folded,
+    collections,
+    allowMoves,
+  }: {
+    vaultId: string
+    groups: VaultGroups | undefined
+    groupingOf: (item: T) => ItemGrouping | undefined
+    folded: ReadonlySet<string>
+    collections: boolean
+    allowMoves: boolean
+  },
 ) {
   const root = branch<T>("")
   const paths = new Map(

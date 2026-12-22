@@ -17,7 +17,7 @@ export function savedItem(reply: unknown, id?: string): ItemOutcome {
 }
 
 /** A sync's data with one item changed; `cipher` is the item as now stored, null once purged. */
-export interface AppliedOutcome {
+interface AppliedOutcome {
   data: Record<string, unknown>
   id: string
   cipher: Record<string, unknown> | null

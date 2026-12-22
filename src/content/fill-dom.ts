@@ -8,7 +8,8 @@ import {
   type FormControlElement,
   formOf,
 } from "./deep-dom"
-import { codeBoxes, FieldIndex, isFillable, isVisible } from "./field-finder"
+import { codeBoxes, FieldIndex } from "./field-finder"
+import { isFillable, isVisible } from "./field-visibility"
 import { buttonGroupOf } from "./form-kind"
 
 /** Input types that take neither typed text nor a check/radio choice. */

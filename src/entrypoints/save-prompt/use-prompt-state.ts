@@ -2,8 +2,7 @@ import { useCallback, useEffect, useState } from "react"
 import { type PromptState, VAULTS_CHANGED_KEY } from "@/background/api"
 import { isUnsupportedRequest } from "@/components/keyward/errors"
 import { callOverlay } from "@/components/keyward/overlay-frame"
-import type { PasskeyUnlockRequest } from "@/lib/providers/bitwarden/passkey-login"
-import type { Folder } from "@/lib/providers/types"
+import type { Folder, PasskeyUnlockRequest } from "@/lib/providers/types"
 import { keptChoicesOf, toggleId, type VaultChoices } from "./selection"
 
 const NO_CHOICES: VaultChoices = { target: null, saveIds: [], updateIds: [] }

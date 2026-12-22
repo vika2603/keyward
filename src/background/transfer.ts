@@ -1,6 +1,5 @@
 import {
   type LoginDetails,
-  type NewLogin,
   VaultError,
   type VaultInfo,
   type VaultProvider,
@@ -10,6 +9,7 @@ import { normalizeSiteInput } from "@/lib/site"
 import { otpauthUriOf } from "@/lib/totp"
 import {
   type FullLogin,
+  loginCopyOf,
   primaryUrlOf,
   readFullLogin,
   readFullNote,
@@ -54,7 +54,7 @@ export interface TransferTargetsResult {
   sourceEditable: boolean
 }
 
-export interface TransferLoginInput {
+interface TransferLoginInput {
   sourceVaultId: string
   loginId: string
   targetVaultId: string
@@ -85,7 +85,7 @@ export interface NoteTransferTargetsResult {
   sourceEditable: boolean
 }
 
-export interface TransferNoteInput {
+interface TransferNoteInput {
   sourceVaultId: string
   noteId: string
   targetVaultId: string
@@ -100,8 +100,6 @@ export interface TransferNoteResult {
   /** Set when the target took the note but the original could not be moved to the trash. */
   originalKept?: boolean
 }
-
-const FALLBACK_URL = new URL("https://localhost/")
 
 /** First URI accepted by a provider's `canSave` check, or null when none qualifies. */
 function savableUrlFor(
@@ -340,35 +338,17 @@ async function prepareLoginTransfer(
   return { input, source, target, login, targetUrl, url, existing }
 }
 
-/** The login as the target saves it, with the details and passkeys the target keeps. */
-function newLoginOf(transfer: LoginTransfer): NewLogin {
-  const { login, target, input } = transfer
-  return {
-    url: transfer.url ?? FALLBACK_URL,
-    username: login.username,
-    password: login.password,
-    details: {
-      name: login.name,
-      notes: login.notes,
-      totp: login.totp,
-      customFields: login.customFields,
-      folderId: target.folders ? input.folderId : null,
-      reprompt: login.reprompt,
-      uris: login.uris,
-      fido2Credentials: target.traits.keepsPasskeys
-        ? login.fido2Credentials
-        : undefined,
-    },
-  }
-}
-
 /** Saves the login in the target, over its existing login when asked to or when it must. */
 async function writeLogin(
   transfer: LoginTransfer,
 ): Promise<TransferLoginResult["outcome"]> {
   const { existing, target, input } = transfer
   const targetVaultId = input.targetVaultId
-  const newLogin = newLoginOf(transfer)
+  const newLogin = loginCopyOf(transfer.login, {
+    url: transfer.url,
+    folderId: target.folders ? input.folderId : null,
+    keepsPasskeys: target.traits.keepsPasskeys,
+  })
   const updates =
     existing !== null &&
     (input.conflict === "update" || target.traits.replacesExisting)
