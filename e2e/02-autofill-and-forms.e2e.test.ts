@@ -962,7 +962,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       const address = server.address()
       if (!address || typeof address === "string")
         throw new Error("No mock service")
-      await options.getByRole("radio", { name: /Forwarding service/ }).check()
+      await options.getByRole("button", { name: "SimpleLogin" }).click()
       await options
         .getByLabel("Self-hosted URL (optional)")
         .fill(`http://127.0.0.1:${address.port}`)
@@ -971,7 +971,9 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       })
       expect(await includeWebsite.isChecked()).toBe(false)
       await options.getByLabel("API key").fill("invalid-key")
+      await options.getByRole("switch", { name: /Offer SimpleLogin/ }).waitFor()
       await options.reload({ waitUntil: "networkidle" })
+      await options.getByRole("button", { name: "SimpleLogin" }).click()
       await expect
         .poll(() => options.getByLabel("API key").inputValue())
         .toBe("invalid-key")
@@ -992,14 +994,36 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       await options.getByLabel("API key").fill("test-forward")
       await includeWebsite.click()
       await options.reload({ waitUntil: "networkidle" })
+      await options.getByRole("button", { name: "SimpleLogin" }).click()
       expect(await includeWebsite.isChecked()).toBe(true)
+      await options.getByRole("button", { name: "Plus addressing" }).click()
+      await options
+        .getByPlaceholder("name@example.com")
+        .fill("demo@example.test")
+      const preferred = options.getByRole("combobox", {
+        name: "Preferred for sign-ups",
+      })
+      await preferred.click()
+      await options.getByRole("option", { name: "Plus addressing" }).click()
       await page.bringToFront()
       await page.locator("#new-pass").click()
       await page.locator("#signup-user").click()
+      await menu.getByText(/demo\+.*@example.test/).waitFor()
+      await clickOverlay(
+        menu,
+        menu.getByRole("menuitem", { name: "Choose email alias" }),
+      )
+      await clickOverlay(
+        menu,
+        menu.getByRole("menuitem", { name: "SimpleLogin", exact: true }),
+      )
+      await action.waitFor()
+      expect(requests).toEqual(["invalid-key"])
       await clickOverlay(menu, action)
       await expect
         .poll(() => page.locator("#signup-user").inputValue())
         .toBe("signup@alias.test")
+      expect(await preferred.textContent()).toContain("Plus addressing")
       expect(requests).toEqual(["invalid-key", "test-forward"])
       expect(urls[1]).toBe(
         `/api/alias/random/new?hostname=${new URL(site.origin).hostname}`,
@@ -1010,6 +1034,73 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       await options.close()
       await page.close()
       await new Promise((resolve) => server.close(resolve))
+    }
+  })
+
+  it("switches alias choices for one field, keeping the default and ignoring hidden services", async () => {
+    await seedAutofillVault()
+    const options = await extension.openExtensionPage("options.html#email")
+    const page = await extension.context.newPage()
+    options.setDefaultTimeout(4500)
+    page.setDefaultTimeout(4500)
+    try {
+      for (const name of ["DuckDuckGo Email Protection", "SimpleLogin"]) {
+        await options.getByRole("button", { name }).click()
+        await options.getByLabel("API key").fill("dummy-only")
+        await options
+          .getByRole("switch", { name: `Offer ${name} at sign-up` })
+          .waitFor()
+      }
+      await options.getByRole("button", { name: "Catch-all domain" }).click()
+      await options.getByPlaceholder("example.com").fill("@mail.example")
+      const preferred = options.getByRole("combobox", {
+        name: "Preferred for sign-ups",
+      })
+      await expect.poll(() => preferred.textContent()).toContain("DuckDuckGo")
+      await page.goto(`${site.origin}/signup`, { waitUntil: "networkidle" })
+      const email = page.locator("#signup-user")
+      const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
+      const choose = menu.getByRole("menuitem", { name: "Choose email alias" })
+      const click = (name: string) =>
+        clickOverlay(menu, menu.getByRole("menuitem", { name, exact: true }))
+      await email.click()
+      await menu.getByText(/Create and fill a DuckDuckGo alias/).waitFor()
+      await clickOverlay(menu, choose)
+      await click("SimpleLogin")
+      await menu.getByText(/Create and fill a SimpleLogin alias/).waitFor()
+      expect(await email.inputValue()).toBe("")
+      await clickOverlay(menu, choose)
+      await click("Catch-all domain")
+      const alias = menu.locator(".font-mono").first()
+      await alias.waitFor()
+      const original = await alias.textContent()
+      await click("Generate another alias")
+      await expect.poll(() => alias.textContent()).not.toBe(original)
+      const shown = await alias.textContent()
+      expect(shown).toMatch(/@mail\.example$/)
+      await clickOverlay(
+        menu,
+        menu.getByRole("menuitem", { name: /Email alias/ }),
+      )
+      await expect.poll(() => email.inputValue()).toBe(shown)
+      expect(await preferred.textContent()).toContain("DuckDuckGo")
+      await options.bringToFront()
+      await options.getByRole("switch", { name: /Offer SimpleLogin/ }).click()
+      await options.reload({ waitUntil: "networkidle" })
+      await options.getByRole("button", { name: "SimpleLogin" }).click()
+      expect(await options.getByLabel("API key").inputValue()).toBe(
+        "dummy-only",
+      )
+      await page.bringToFront()
+      await page.reload({ waitUntil: "networkidle" })
+      await email.click()
+      await menu.getByText(/Create and fill a DuckDuckGo alias/).waitFor()
+      await clickOverlay(menu, choose)
+      await menu.getByText("Catch-all domain").waitFor()
+      expect(await menu.getByText("SimpleLogin").count()).toBe(0)
+    } finally {
+      await options.close()
+      await page.close()
     }
   })
 

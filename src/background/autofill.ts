@@ -1,4 +1,5 @@
 import { storage } from "wxt/utils/storage"
+import { isForwardingService } from "@/lib/email-forwarding"
 import { generatePassword } from "@/lib/generator"
 import { resolveLanguage } from "@/lib/i18n/language"
 import { passwordProfileFor } from "@/lib/password-profile"
@@ -370,13 +371,7 @@ export async function fillRegistrationField(
   preview: unknown,
   service: unknown,
 ) {
-  const {
-    tabId,
-    frameId,
-    token,
-    signupField: field,
-    forwarding: selected,
-  } = session
+  const { tabId, frameId, token, signupField: field, alias: selected } = session
   const changed = () => new VaultError("Registration changed", "pageChanged")
   const target = await requireFillableDocument(
     tabId,
@@ -394,16 +389,16 @@ export async function fillRegistrationField(
       value: candidate,
     })
   let value = session.usernamePreview
-  if (selected) {
+  if (isForwardingService(selected)) {
     if (field !== "email" || service !== selected || !(await send()))
       throw changed()
-    const current = (await registrationPreview(session, target.page)).forwarding
-    if (current !== selected) throw changed()
+    await registrationPreview(session, target.page, selected)
     value = await forwardedEmail(selected, target.page.hostname)
   } else if (!value || preview !== value || service !== undefined)
     throw changed()
   if (!value || !(await send(value))) throw changed()
-  if (!selected) await addHistory(value, target.page.hostname, "username")
+  if (!isForwardingService(selected))
+    await addHistory(value, target.page.hostname, "username")
 }
 
 /**

@@ -83,6 +83,10 @@ class Overlay {
   private expected = ""
   private token = ""
 
+  get sessionToken() {
+    return this.token
+  }
+
   matches(token: string) {
     return token === this.token
   }
@@ -398,7 +402,7 @@ export class InlineMenu {
     events: PageEvents,
     scheme: () => "light" | "dark",
     language: () => Language,
-    private readonly onClosed: () => void,
+    private readonly onClosed: (token: string) => void,
     /** Elements of the extension in the page, such as the field icons, that do not close the menu. */
     isOwnElement: (target: EventTarget | null) => boolean,
   ) {
@@ -597,7 +601,7 @@ export class InlineMenu {
     this.restoreAutocomplete()
     this.overlay.hide()
     if (focusField) this.focusReturn.to(field)
-    this.onClosed()
+    this.onClosed(this.overlay.sessionToken)
   }
 }
 

@@ -1,11 +1,9 @@
 import { SettingsIcon } from "lucide-react"
-import { useEffect } from "react"
 import { BusyButton } from "@/components/keyward/busy-button"
 import {
   CheckboxOption,
   OptionRow,
 } from "@/components/keyward/generator-option-row"
-import { notifyError } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -16,16 +14,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { type ForwardingService, SERVICE_NAMES } from "@/lib/email-forwarding"
-import {
-  defaultUsernameOptions,
-  type UsernameOptions,
-  type UsernameType,
-} from "@/lib/generator"
+import type { UsernameOptions, UsernameType } from "@/lib/generator"
 import { type MessageKey, t } from "@/lib/i18n"
 import { openOptions } from "../header"
-import { isPoppedOut } from "../pop-out"
 
 const USERNAME_TYPES: [UsernameType, MessageKey][] = [
   ["word", "popup.generator.usernameType.word"],
@@ -38,14 +30,14 @@ const USERNAME_TYPES: [UsernameType, MessageKey][] = [
 export function UsernameOptionsForm({
   options,
   generatingAlias,
-  forwardingReady,
+  services,
   onChange,
   onGenerateAlias,
   awaitingAlias,
 }: {
   options: UsernameOptions
   generatingAlias: boolean
-  forwardingReady: boolean
+  services: ForwardingService[]
   onChange: (patch: Partial<UsernameOptions>) => void
   onGenerateAlias: () => void
   awaitingAlias: boolean
@@ -132,7 +124,8 @@ export function UsernameOptionsForm({
       )}
       {options.type === "forwarded" && (
         <ForwardingAction
-          ready={forwardingReady}
+          services={services}
+          onSelect={(forwardingService) => onChange({ forwardingService })}
           service={options.forwardingService}
           awaitingAlias={awaitingAlias}
           generating={generatingAlias}
@@ -143,50 +136,64 @@ export function UsernameOptionsForm({
   )
 }
 
-export function useForwardingReady(service: ForwardingService | undefined) {
-  const { data: ready, reload } = useBackgroundQuery(
-    "generator.forwardingStatus",
-    { service: service ?? defaultUsernameOptions.forwardingService },
-    { enabled: !!service, onError: notifyError },
-  )
-  useEffect(() => {
-    if (!isPoppedOut || !service) return
-    const refresh = (changes: Record<string, unknown>, area: string) => {
-      if (area === "local" && `emailAlias.${service}` in changes) reload()
-    }
-    browser.storage.onChanged.addListener(refresh)
-    return () => browser.storage.onChanged.removeListener(refresh)
-  }, [reload, service])
-  return !!ready
-}
-
 function ForwardingAction({
-  ready,
+  services,
+  onSelect,
   service,
   awaitingAlias,
   generating,
   onGenerate,
 }: {
-  ready: boolean
+  services: ForwardingService[]
+  onSelect: (service: ForwardingService) => void
   service: ForwardingService
   awaitingAlias: boolean
   generating: boolean
   onGenerate: () => void
 }) {
+  const ready = services.includes(service)
+  const available = SERVICE_NAMES.filter(([id]) => services.includes(id))
   const name = SERVICE_NAMES.find(([id]) => id === service)?.[1]
   return (
     <>
       <OptionRow label={t("popup.generator.forwardingService")}>
-        <span className="min-w-0 flex-1 text-sm">{name}</span>
+        {available.length > (ready ? 1 : 0) ? (
+          <Select
+            value={ready ? service : null}
+            items={available.map(([value, label]) => ({ value, label }))}
+            onValueChange={(next) => {
+              if (next) onSelect(next)
+            }}
+            disabled={generating}
+          >
+            <SelectTrigger
+              className="min-w-0 flex-1"
+              aria-label={t("popup.generator.forwardingService")}
+            >
+              <SelectValue placeholder={t("overlay.menu.chooseAlias")} />
+            </SelectTrigger>
+            <SelectContent alignItemWithTrigger={false}>
+              <SelectGroup>
+                {available.map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        ) : (
+          <span className="min-w-0 flex-1 text-sm">{name}</span>
+        )}
         <Button
           variant="ghost"
-          size={ready ? "icon-sm" : "sm"}
+          size={services.length ? "icon-sm" : "sm"}
           aria-label={t("overlay.menu.emailSettings")}
           title={t("overlay.menu.emailSettings")}
           onClick={() => openOptions("email")}
         >
           <SettingsIcon />
-          {!ready && t("overlay.menu.emailSettings")}
+          {!services.length && t("overlay.menu.emailSettings")}
         </Button>
       </OptionRow>
       {ready && awaitingAlias && (

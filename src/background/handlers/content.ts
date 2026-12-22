@@ -38,10 +38,8 @@ export function contentHandlers(
         sender,
       ) => {
         const { tabId, frameId } = tabFrame(sender)
-        const open = await menuSessions.get(tabId)
-        if (open && open.frameId !== frameId) await closeMenu(tabId)
         const token = crypto.randomUUID()
-        await menuSessions.set({
+        const previous = await menuSessions.open({
           tabId,
           frameId,
           token,
@@ -62,6 +60,7 @@ export function contentHandlers(
               ? parsePasskeyGetRequest(passkeyRequest)
               : null,
         })
+        if (previous && previous.frameId !== frameId) await closeMenu(previous)
         return { token }
       },
     },
@@ -74,10 +73,9 @@ export function contentHandlers(
     },
     "content.closeMenu": {
       allow: ["contentScript"],
-      handle: async (_, sender) => {
+      handle: async ({ token }, sender) => {
         const { tabId, frameId } = tabFrame(sender)
-        if ((await menuSessions.get(tabId))?.frameId === frameId)
-          await menuSessions.remove(tabId)
+        await menuSessions.dismiss(tabId, frameId, token)
         return null
       },
     },

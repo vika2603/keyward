@@ -1,5 +1,9 @@
 import { storage } from "wxt/utils/storage"
-import { type ForwardingService, isAliasAddress } from "./email-forwarding"
+import {
+  type AliasMethod,
+  type ForwardingService,
+  isAliasAddress,
+} from "./email-forwarding"
 
 export interface GeneratorOptions {
   length: number
@@ -172,7 +176,7 @@ export interface UsernameOptions {
   email: string
   /** The domain whose catch-all mailbox receives a catch-all username. */
   domain: string
-  /** The service that makes a forwarded alias; its API key is kept apart, encrypted. */
+  /** The service that makes a forwarded alias; its API key stays in device-local settings. */
   forwardingService: ForwardingService
 }
 
@@ -192,6 +196,8 @@ export interface GeneratorChoices {
   username: UsernameOptions
   /** Keep the registration preference when the generator switches to random words. */
   registrationType?: UsernameType
+  registrationService?: ForwardingService
+  hiddenAliases?: AliasMethod[]
 }
 
 export const defaultGeneratorChoices: GeneratorChoices = {

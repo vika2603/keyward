@@ -101,21 +101,37 @@ export function useGeneratorState() {
   useEffect(() => {
     if (!isPoppedOut || !choices) return
     return generatorChoicesItem.watch((saved) => {
-      const { username, registrationType } = withDefaults(saved)
+      const { username, registrationType, registrationService, hiddenAliases } =
+        withDefaults(saved)
       const previous = choices.username
       if (
-        registrationType === choices.registrationType &&
         username.type === previous.type &&
         username.forwardingService === previous.forwardingService &&
         username.email === previous.email &&
         username.domain === previous.domain
-      )
+      ) {
+        setChoices(
+          (current) =>
+            current && {
+              ...current,
+              registrationType,
+              registrationService,
+              hiddenAliases,
+            },
+        )
         return
+      }
       aliasRequest.current++
       const { username: _oldAlias, ...rest } = latestValues.current
       latestValues.current = rest
       setValues(rest)
-      setChoices({ ...choices, username, registrationType })
+      setChoices({
+        ...choices,
+        username,
+        registrationType,
+        registrationService,
+        hiddenAliases,
+      })
     })
   }, [choices])
 
@@ -246,7 +262,13 @@ export function useGeneratorState() {
       updateChoices(
         {
           ...choices,
-          registrationType: choices.registrationType ?? choices.username.type,
+          registrationType:
+            choices.registrationType ??
+            (choices.username.type === "word"
+              ? undefined
+              : choices.username.type),
+          registrationService:
+            choices.registrationService ?? choices.username.forwardingService,
           username: nextUsername,
         },
         true,

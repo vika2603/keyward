@@ -1,3 +1,4 @@
+import type { AliasMethod } from "@/lib/email-forwarding"
 import { generatePassword, samePasswordOptions } from "@/lib/generator"
 import type { PasskeyOption } from "@/lib/passkeys/types"
 import { isValidRpId } from "@/lib/passkeys/webauthn"
@@ -85,7 +86,7 @@ export async function menuSuggestion(
     session.suggestion !== suggestion ||
     session.suggestionPage !== suggestionPage
   )
-    await menuSessions.set({ ...session, suggestion, suggestionPage })
+    await menuSessions.update(session, { suggestion, suggestionPage })
 
   return {
     suggestion,
@@ -123,29 +124,23 @@ export async function menuState(
   session: MenuSession,
   page: URL,
   part?: BackgroundApi["menu.state"]["payload"]["part"],
+  requestedAlias?: AliasMethod,
 ): Promise<MenuState> {
   const kind = session.kind ?? "login"
   if (session.signupField) {
-    const { suggestion, emailAction, forwarding } = await registrationPreview(
-      session,
-      page,
-    )
-    const current = await menuSessions.get(session.tabId)
-    if (current?.token === session.token)
-      await menuSessions.set({
-        ...session,
-        usernamePreview: suggestion,
-        forwarding,
-        suggestionPage: pageKeyOf(page),
-      })
+    const preview = await registrationPreview(session, page, requestedAlias)
+    await menuSessions.update(session, {
+      usernamePreview: preview.suggestion,
+      alias: preview.alias,
+      suggestionPage: pageKeyOf(page),
+    })
     return {
       host: page.hostname,
       kind,
       vaults: [],
       signupField: session.signupField,
-      emailAction,
-      suggestion,
-      unfilledPreview: !!suggestion,
+      ...preview,
+      unfilledPreview: !!preview.suggestion,
     }
   }
   const suggest = kind === "login" && session.newPassword && part !== "accounts"

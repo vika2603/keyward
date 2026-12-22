@@ -1,10 +1,11 @@
 import { storage } from "wxt/utils/storage"
-import type { ForwardingService } from "@/lib/email-forwarding"
+import type { AliasMethod } from "@/lib/email-forwarding"
 import { isRecord } from "@/lib/guards"
 import type { Sender } from "@/lib/messaging"
 import type { PasskeyGetRequest } from "@/lib/passkeys/types"
 import type { FieldRules } from "@/lib/password-rules"
 import { VaultError } from "@/lib/providers/types"
+import { serialQueue } from "@/lib/serial-queue"
 import type { FieldKind } from "./api"
 
 interface OverlayBase {
@@ -86,7 +87,7 @@ export interface MenuSession extends OverlayBase {
   /** Whether the field takes a new password. */
   newPassword?: boolean
   signupField?: "username" | "email"
-  forwarding?: ForwardingService
+  alias?: AliasMethod
   usernamePreview?: string
   /** What the field sets for a password, which the generated one keeps to. */
   fieldRules?: FieldRules | null
@@ -170,10 +171,47 @@ function isPromptSession(value: unknown): value is PromptSession {
   )
 }
 
-export const menuSessions = new OverlaySessions<MenuSession>(
-  "menu",
-  isMenuSession,
-)
+/** Serialize only the short read/write pairs. Computing a suggestion for one
+ * field must never hold up opening the next field or restore an old token. */
+class MenuSessions extends OverlaySessions<MenuSession> {
+  private readonly write = serialQueue()
+
+  open(session: MenuSession) {
+    return this.write(async () => {
+      const previous = await this.get(session.tabId)
+      await this.set(session)
+      return previous
+    })
+  }
+
+  override claim(sender: Sender, token: unknown) {
+    return this.write(() => super.claim(sender, token))
+  }
+
+  update(
+    session: MenuSession,
+    patch: Pick<
+      MenuSession,
+      "suggestionPage" | "suggestion" | "usernamePreview" | "alias"
+    >,
+  ) {
+    return this.write(async () => {
+      const current = await this.get(session.tabId)
+      if (current?.token === session.token)
+        await this.set({ ...current, ...patch })
+    })
+  }
+
+  dismiss(tabId: number, frameId: number, token: unknown) {
+    return this.write(async () => {
+      const current = await this.get(tabId)
+      if (current && current.frameId === frameId && current.token === token)
+        await this.remove(tabId)
+    })
+  }
+}
+
+export const menuSessions = new MenuSessions("menu", isMenuSession)
 export const promptSessions = new OverlaySessions<PromptSession>(
   "prompt",
   isPromptSession,

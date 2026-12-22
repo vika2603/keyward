@@ -1,3 +1,4 @@
+import { isForwardingService } from "@/lib/email-forwarding"
 import { samePasswordOptions } from "@/lib/generator"
 import type { Handlers } from "@/lib/messaging"
 import type { PasskeyGetRequest } from "@/lib/passkeys/types"
@@ -34,7 +35,7 @@ export function menuHandlers(
   return {
     "menu.state": {
       allow: ["menu"],
-      handle: async ({ token, part }, sender) => {
+      handle: async ({ token, part, alias }, sender) => {
         const session = await menuSessions.claim(sender, token)
         const page = await frameUrl(session.tabId, session.frameId)
         if (!page)
@@ -46,7 +47,16 @@ export function menuHandlers(
           part !== "suggestion"
         )
           throw new VaultError("Unknown menu request", "invalidInput")
-        return menuState(providers, bitwarden, session, page, part)
+        if (
+          alias !== undefined &&
+          (part !== "suggestion" ||
+            session.signupField !== "email" ||
+            (alias !== "plusEmail" &&
+              alias !== "catchAll" &&
+              !isForwardingService(alias)))
+        )
+          throw new VaultError("Unknown alias choice", "invalidInput")
+        return menuState(providers, bitwarden, session, page, part, alias)
       },
     },
     "menu.viewLogin": {
@@ -66,7 +76,7 @@ export function menuHandlers(
           loginId: requireText(loginId, "loginId"),
           edit: false,
         }
-        await closeMenu(session.tabId)
+        await closeMenu(session)
         await openPopup(target)
         return null
       },
@@ -93,7 +103,7 @@ export function menuHandlers(
             { allowInsecureHttp: confirmInsecure === true },
           )
         }
-        await closeMenu(session.tabId)
+        await closeMenu(session)
         return null
       },
     },
@@ -139,7 +149,7 @@ export function menuHandlers(
         const session = await menuSessions.claim(sender, token)
         if (session.signupField !== "email")
           throw new VaultError("No email field", "invalidInput")
-        await closeMenu(session.tabId)
+        await closeMenu(session)
         await browser.tabs.create({
           url: browser.runtime.getURL("/options.html#email"),
         })
@@ -161,7 +171,7 @@ export function menuHandlers(
           session.frameId,
           session.suggestion,
         )
-        await closeMenu(session.tabId)
+        await closeMenu(session)
         return null
       },
     },
@@ -186,7 +196,7 @@ export function menuHandlers(
         await sendToFrame(session.tabId, session.frameId, {
           type: "usePasskey",
         })
-        await closeMenu(session.tabId)
+        await closeMenu(session)
         return null
       },
     },
@@ -221,7 +231,7 @@ export function menuHandlers(
           type: "resolvePasskey",
           credential,
         })
-        await closeMenu(session.tabId)
+        await closeMenu(session)
         return null
       },
     },
@@ -231,6 +241,7 @@ export function menuHandlers(
         const session = await menuSessions.claim(sender, token)
         await sendToFrame(session.tabId, session.frameId, {
           type: "menu.resize",
+          token: session.token,
           height: requireFiniteNumber(height, "height"),
         })
         return null
@@ -240,7 +251,7 @@ export function menuHandlers(
       allow: ["menu"],
       handle: async ({ token, focusField }, sender) => {
         await closeMenu(
-          (await menuSessions.claim(sender, token)).tabId,
+          await menuSessions.claim(sender, token),
           focusField === true,
         )
         return null
@@ -252,6 +263,7 @@ export function menuHandlers(
         const session = await menuSessions.claim(sender, token)
         await sendToFrame(session.tabId, session.frameId, {
           type: "menu.focusField",
+          token: session.token,
         }).catch(() => {})
         return null
       },
@@ -274,7 +286,7 @@ export function menuHandlers(
       allow: ["menu"],
       handle: async ({ token }, sender) => {
         const session = await menuSessions.claim(sender, token)
-        await closeMenu(session.tabId)
+        await closeMenu(session)
         await openPopup({ name: "add" })
         return null
       },

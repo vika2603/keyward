@@ -744,14 +744,9 @@ describe("E2E 07 — UI layout in each language and theme", () => {
         await open(hash)
         await check(settings, `options-${hash}-${width}`)
         if (hash === "email") {
-          await settings.locator('input[name="alias-method"]').first().check()
-          await settings
-            .getByRole("combobox", {
-              name: text("popup.generator.forwardingService"),
-            })
-            .waitFor()
+          await settings.getByRole("button", { name: "SimpleLogin" }).click()
+          await settings.locator("#gen-forward-key").waitFor()
           await check(settings, `options-email-forwarding-${width}`)
-          await settings.locator('input[name="alias-method"]').last().check()
         }
         if (hash === "general") {
           const shortcuts = settings.getByRole("button", {

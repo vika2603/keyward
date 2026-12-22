@@ -1,10 +1,7 @@
 import {
   BookmarkPlusIcon,
   ChevronDownIcon,
-  LoaderCircleIcon,
-  MailIcon,
   RefreshCwIcon,
-  SettingsIcon,
   UsersIcon,
 } from "lucide-react"
 import { type RefObject, useEffect, useId, useRef, useState } from "react"
@@ -24,8 +21,9 @@ import {
 } from "@/components/keyward/overlay-notice"
 import { useReplaceableRequest } from "@/components/keyward/replaceable-request"
 import { useDelayedNotice } from "@/hooks/use-delayed-notice"
-import { SERVICE_NAMES } from "@/lib/email-forwarding"
+import type { AliasMethod } from "@/lib/email-forwarding"
 import { t } from "@/lib/i18n"
+import { AliasMenu } from "./alias-menu"
 import { AnnounceFilterResult } from "./filter-announcement"
 import { MenuCard } from "./menu-card"
 import { menuRows, useMenuKeyboard } from "./menu-keyboard"
@@ -70,10 +68,6 @@ export function App() {
   const { state, setState, connect } = useMenuSession(showNotice)
   const ids = useId()
 
-  const creatingAlias = useDelayedNotice(
-    busy === SUGGESTION_ID && !!state?.emailAction,
-    250,
-  )
   const slow = useDelayedNotice(state === null, 350)
   const { guardClick, visibility } = useMenuInteraction(
     card,
@@ -138,11 +132,17 @@ export function App() {
     )
   const emailSettings = () =>
     run("emailSettings", () => callOverlay("menu.emailSettings", {}))
-  const regenerateSuggestion = () =>
+  const regenerateSuggestion = (alias?: AliasMethod) =>
     run(null, async () => {
-      const fresh = state?.signupField
-        ? await callOverlay("menu.state", { part: "suggestion" })
-        : await callOverlay("menu.regenerateSuggestion", {})
+      if (state?.signupField) {
+        const fresh = await callOverlay("menu.state", {
+          part: "suggestion",
+          alias,
+        })
+        setState((current) => (current?.host === fresh.host ? fresh : current))
+        return
+      }
+      const fresh = await callOverlay("menu.regenerateSuggestion", {})
       setState((current) => (current ? { ...current, ...fresh } : current))
     })
   const signInWithPasskey = () =>
@@ -215,47 +215,20 @@ export function App() {
           listing && (
             <>
               <EmbeddedFrameNotice host={state.embeddedInHost} />
-              {state.emailAction && (
-                <div role="menu" className="mx-1.5 py-1.5">
-                  {state.emailAction !== "setup" && (
-                    <MenuRow
-                      compact
-                      disabled={busy !== null}
-                      busy={busy === SUGGESTION_ID}
-                      onClick={fillSuggestion}
-                    >
-                      {creatingAlias ? (
-                        <LoaderCircleIcon className="size-4 shrink-0 motion-safe:animate-spin" />
-                      ) : (
-                        <MailIcon className="size-4 shrink-0" />
-                      )}
-                      <span className="min-w-0 text-sm">
-                        {t("overlay.menu.forwardAlias", {
-                          service:
-                            state.emailAction === "duckduckgo"
-                              ? "DuckDuckGo"
-                              : (SERVICE_NAMES.find(
-                                  ([key]) => key === state.emailAction,
-                                )?.[1] ?? state.emailAction),
-                        })}
-                      </span>
-                    </MenuRow>
-                  )}
-                  <MenuRow
-                    compact
-                    disabled={busy !== null}
-                    busy={busy === "emailSettings"}
-                    onClick={emailSettings}
-                  >
-                    <SettingsIcon className="size-4 shrink-0" />
-                    <span className="text-sm">
-                      {t("overlay.menu.emailSettings")}
-                    </span>
-                  </MenuRow>
-                </div>
-              )}
-              {/* Keep the suggestion above the filter when more logins arrive. */}
-              {suggestion && (
+              {state.signupField === "email" &&
+                (suggestion || state.emailAction) && (
+                  <AliasMenu
+                    state={state}
+                    busy={busy !== null}
+                    filling={busy === SUGGESTION_ID}
+                    compact={compact}
+                    reveal={reveal}
+                    onFill={fillSuggestion}
+                    onSelect={regenerateSuggestion}
+                    onSettings={emailSettings}
+                  />
+                )}
+              {suggestion && state.signupField !== "email" && (
                 <div role="menu" className="mx-1.5 py-1.5">
                   {!state.regenerateOnly && (
                     <GeneratorSuggestionRow

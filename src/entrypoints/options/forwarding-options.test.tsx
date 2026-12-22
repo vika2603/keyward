@@ -3,8 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { forwardingItem } from "@/lib/forwarding-settings"
-import { defaultUsernameOptions } from "@/lib/generator"
-import { ForwardingOptions } from "./forwarding-options"
+import { ServiceSettings } from "./forwarding-options"
 
 afterEach(() => {
   cleanup()
@@ -14,14 +13,7 @@ afterEach(() => {
 describe("forwarded alias options", () => {
   it("masks keys again and keeps each service separate when switching or reloading", async () => {
     const options = (service: "simplelogin" | "duckduckgo") => (
-      <ForwardingOptions
-        options={{
-          ...defaultUsernameOptions,
-          type: "forwarded",
-          forwardingService: service,
-        }}
-        onChange={() => {}}
-      />
+      <ServiceSettings key={service} service={service} />
     )
     await forwardingItem("simplelogin").setValue({
       apiKey: "first",

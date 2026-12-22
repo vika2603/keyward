@@ -2,7 +2,7 @@ import {
   type ForwardingService,
   isForwardingService,
 } from "@/lib/email-forwarding"
-import { forwardingReady } from "@/lib/forwarding-settings"
+import { configuredServices } from "@/lib/forwarding-settings"
 import type { Handlers } from "@/lib/messaging"
 import { VaultError } from "@/lib/providers/types"
 import type { BackgroundApi } from "../api"
@@ -16,7 +16,7 @@ import {
   listHistory,
   settleNow,
 } from "../history"
-import { activeHost, popupOnly } from "./request-context"
+import { activeHost, connectPages, popupOnly } from "./request-context"
 import { generatorKind, requireText, siteInput } from "./validation"
 
 function forwardingService(value: unknown): ForwardingService {
@@ -85,8 +85,8 @@ export function generatorHandlers() {
       },
     },
     "generator.forwardingStatus": {
-      allow: popupOnly,
-      handle: ({ service }) => forwardingReady(forwardingService(service)),
+      allow: connectPages,
+      handle: configuredServices,
     },
     "generator.forwardedEmail": {
       allow: popupOnly,

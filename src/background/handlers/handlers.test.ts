@@ -11,6 +11,7 @@ import type { BackgroundApi } from "../api"
 import { listHistory } from "../history"
 import { HttpAuth } from "../http-auth"
 import { MAX_PASSWORD_LENGTH } from "../limits"
+import { menuSuggestion } from "../menu-state"
 import { menuSessions, promptSessions } from "../overlays"
 import { PasskeyPrompt } from "../passkey-prompt"
 import { openPopup as requestPopup, takeRequestedView } from "../popup-window"
@@ -58,6 +59,41 @@ function request<Type extends keyof BackgroundApi>(
 
 beforeEach(() => {
   fakeBrowser.reset()
+})
+
+describe("rapid registration field changes", () => {
+  const content = {
+    kind: "contentScript",
+    tab: { id: TAB },
+    frameId: 0,
+  } as Sender
+  it.each(["preview", "close"])(
+    "ignores a late password %s after the email menu opens",
+    async (late) => {
+      const password = {
+        tabId: TAB,
+        frameId: 0,
+        token: "older",
+        overlayFrameId: 1,
+        kind: "login" as const,
+        newPassword: true,
+      }
+      await menuSessions.set(password)
+      const email = await request(
+        "content.openMenu",
+        { kind: "login", signupField: "email" },
+        content,
+      )
+      if (late === "preview")
+        await menuSuggestion(password, new URL("https://example.test/signup"))
+      else
+        await request("content.closeMenu", { token: password.token }, content)
+      expect(await menuSessions.get(TAB)).toMatchObject({
+        ...(email as { token: string }),
+        signupField: "email",
+      })
+    },
+  )
 })
 
 describe("connecting from a field menu", () => {

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
-import { forwardingItem, forwardingReady } from "@/lib/forwarding-settings"
+import { configuredServices, forwardingItem } from "@/lib/forwarding-settings"
 
 beforeEach(() => fakeBrowser.reset())
 
@@ -8,8 +8,8 @@ describe("device-local alias settings", () => {
   it("keeps each service separate without touching a vault or session storage", async () => {
     const config = { apiKey: "fake-test-key", domain: "", baseUrl: "" }
     await forwardingItem("duckduckgo").setValue(config)
-    expect(await forwardingReady("duckduckgo")).toBe(true)
-    expect(await forwardingReady("simplelogin")).toBe(false)
+    expect(await configuredServices()).toEqual(["duckduckgo"])
+    expect(await configuredServices()).not.toContain("simplelogin")
     expect(await fakeBrowser.storage.local.get(null)).toEqual({
       "emailAlias.duckduckgo": config,
     })
@@ -23,7 +23,7 @@ describe("device-local alias settings", () => {
       domain: "user@example.com",
     }
     await item.setValue(settings)
-    expect(await forwardingReady("addyio")).toBe(false)
+    expect(await configuredServices()).toEqual([])
     for (const baseUrl of [
       "http://example.org",
       "https://a:b@example.org",
@@ -31,17 +31,17 @@ describe("device-local alias settings", () => {
       "invalid",
     ]) {
       await item.setValue({ ...settings, domain: "example.com", baseUrl })
-      expect(await forwardingReady("addyio")).toBe(false)
+      expect(await configuredServices()).toEqual([])
     }
   })
   it("requires a domain where needed and stops offering a cleared key", async () => {
     const item = forwardingItem("addyio")
     const settings = { apiKey: "key", domain: "", baseUrl: "" }
     await item.setValue(settings)
-    expect(await forwardingReady("addyio")).toBe(false)
+    expect(await configuredServices()).toEqual([])
     await item.setValue({ ...settings, domain: "example.com" })
-    expect(await forwardingReady("addyio")).toBe(true)
+    expect(await configuredServices()).toEqual(["addyio"])
     await item.setValue({ ...settings, domain: "example.com", apiKey: " " })
-    expect(await forwardingReady("addyio")).toBe(false)
+    expect(await configuredServices()).toEqual([])
   })
 })

@@ -74,7 +74,7 @@ describe("watching the page for fields", () => {
     focusByUser(input("[name=username]"))
     await vi.advanceTimersByTimeAsync(0)
     expect(document.querySelector("iframe")).not.toBeNull()
-    await page.send({ type: "menu.resize", height: 120 })
+    await page.send({ type: "menu.resize", token: "menu-token", height: 120 })
     window.dispatchEvent(new Event("scroll"))
     await vi.advanceTimersByTimeAsync(SETTLE_MS)
     expect(walks()).toBe(0)
@@ -1077,18 +1077,22 @@ describe("moving keyboard focus between the field and the menu", () => {
       ),
     )
     expect(posted).toEqual([])
-    await page.send({ type: "menu.resize", height: 120 })
+    await page.send({ type: "menu.resize", token: "menu-token", height: 120 })
     expect(posted).toEqual([{ keywardOverlayFocus: token }])
 
     iframe.focus()
     await vi.advanceTimersByTimeAsync(0)
     expect(menuIsOpen()).toBe(true)
-    await page.send({ type: "menu.focusField" })
+    await page.send({ type: "menu.focusField", token: "menu-token" })
     expect(document.activeElement).toBe(username)
     expect(menuIsOpen()).toBe(true)
 
     iframe.focus()
-    await page.send({ type: "menu.close", focusField: true })
+    await page.send({
+      type: "menu.close",
+      token: "menu-token",
+      focusField: true,
+    })
     expect(menuIsOpen()).toBe(false)
     expect(document.activeElement).toBe(username)
   })
@@ -1118,9 +1122,9 @@ describe("moving keyboard focus between the field and the menu", () => {
       ),
     )
     typeInto("zz")
-    await page.send({ type: "menu.resize", height: 0 })
+    await page.send({ type: "menu.resize", token: "menu-token", height: 0 })
     typeInto("")
-    await page.send({ type: "menu.resize", height: 120 })
+    await page.send({ type: "menu.resize", token: "menu-token", height: 120 })
     expect(posted).not.toContainEqual({
       keywardOverlayFocus: expect.any(String),
     })
@@ -1422,7 +1426,7 @@ describe("closing the menu when its field loses the focus", () => {
     await openMenuOn(username)
     expect(username.getAttribute("autocomplete")).toBe("off")
 
-    await page.send({ type: "menu.close" })
+    await page.send({ type: "menu.close", token: "menu-token" })
     expect(username.getAttribute("autocomplete")).toBe("username")
   })
 
@@ -1495,7 +1499,7 @@ describe("closing the menu when its field loses the focus", () => {
     await openMenuOn(username)
     username.setAttribute("autocomplete", "email")
 
-    await page.send({ type: "menu.close" })
+    await page.send({ type: "menu.close", token: "menu-token" })
     expect(username.getAttribute("autocomplete")).toBe("email")
   })
 

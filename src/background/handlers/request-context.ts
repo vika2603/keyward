@@ -1,6 +1,6 @@
 import type { Sender } from "@/lib/messaging"
 import { VaultError } from "@/lib/providers/types"
-import { menuSessions } from "../overlays"
+import { type MenuSession, menuSessions } from "../overlays"
 import { activeTab, sendToFrame, webPage } from "../page"
 
 /** The senders the toolbar popup's requests come from. */
@@ -18,14 +18,14 @@ export function tabFrame(sender: Sender): { tabId: number; frameId: number } {
 }
 
 export async function closeMenu(
-  tabId: number,
+  session: MenuSession,
   focusField = false,
 ): Promise<void> {
-  const session = await menuSessions.get(tabId)
-  if (!session) return
-  await menuSessions.remove(tabId)
-  await sendToFrame(tabId, session.frameId, {
+  const { tabId, frameId, token } = session
+  await menuSessions.dismiss(tabId, frameId, token)
+  await sendToFrame(tabId, frameId, {
     type: "menu.close",
+    token,
     ...(focusField ? { focusField: true } : {}),
   }).catch(() => {})
 }

@@ -54,9 +54,9 @@ export default defineContentScript({
       events,
       colorScheme,
       language,
-      () => {
+      (token) => {
         icons.setExpanded(null)
-        notifyBackground("content.closeMenu", null)
+        notifyBackground("content.closeMenu", { token })
       },
       (target) => icons.owns(target),
     )
@@ -332,13 +332,13 @@ export default defineContentScript({
           passkeys.resolveConditional(message.credential)
           return
         case "menu.resize":
-          menu.resize(message.height)
+          if (menu.matches(message.token)) menu.resize(message.height)
           return
         case "menu.close":
-          menu.close(message.focusField)
+          if (menu.matches(message.token)) menu.close(message.focusField)
           return
         case "menu.focusField":
-          menu.focusField()
+          if (menu.matches(message.token)) menu.focusField()
           return
         case "prompt.show":
           savePrompt?.show(message.token)

@@ -1,90 +1,157 @@
+import { ChevronRightIcon } from "lucide-react"
 import { useState } from "react"
 import { notifyError } from "@/components/keyward/notify"
 import { Input } from "@/components/ui/input"
+import { Switch } from "@/components/ui/switch"
+import { useForwardingServices } from "@/hooks/use-forwarding-services"
 import { useSavedValue } from "@/hooks/use-saved-value"
-import { SERVICE_NAMES } from "@/lib/email-forwarding"
+import { aliasChoices, aliasName } from "@/lib/alias-methods"
+import {
+  type AliasMethod,
+  FORWARDING_SERVICES,
+  isForwardingService,
+} from "@/lib/email-forwarding"
 import {
   defaultUsernameOptions,
+  type GeneratorChoices,
   generatedItem,
   generatorChoicesItem,
   localAliasParts,
   type UsernameOptions,
 } from "@/lib/generator"
 import { t } from "@/lib/i18n"
-import { ForwardingOptions } from "./forwarding-options"
-import { Card, PageHeader } from "./parts"
-
-const methods = ["forwarded", "plusEmail", "catchAll", "word"] as const
+import { ServiceSettings } from "./forwarding-options"
+import { Card, ChoiceSelect, PageHeader, Section } from "./parts"
 
 export function EmailPage() {
-  const choices = useSavedValue(generatorChoicesItem)
-  const [pending, setPending] = useState<UsernameOptions | null>(null)
+  const saved = useSavedValue(generatorChoicesItem)
+  const services = useForwardingServices()
+  const [pending, setPending] = useState<GeneratorChoices | null>(null)
+  const [editing, setEditing] = useState<AliasMethod | null>(null)
+  const choices = pending ?? saved
   if (!choices) return null
-  const options = pending ?? {
-    ...defaultUsernameOptions,
-    ...choices.username,
-    type: choices.registrationType ?? choices.username.type,
-  }
-  const change = (patch: Partial<UsernameOptions>) => {
-    const next = { ...options, ...patch }
+  const username = { ...defaultUsernameOptions, ...choices.username }
+  const { configured, enabled, first } = aliasChoices(choices, services)
+  const hidden = choices.hiddenAliases ?? []
+  const save = (patch: Partial<GeneratorChoices>) => {
+    const next = { ...choices, ...patch }
     setPending(next)
     void generatorChoicesItem
-      .setValue({ ...choices, username: next, registrationType: next.type })
+      .setValue(next)
       .catch(notifyError)
       .finally(() =>
         setPending((current) => (current === next ? null : current)),
       )
-    // An address shown for the previous method must not reappear in the popup.
+    if (!patch.username) return
     void generatedItem
       .getValue()
-      .then(({ username, ...rest }) =>
-        username ? generatedItem.setValue(rest) : undefined,
+      .then(({ username: oldAlias, ...rest }) =>
+        oldAlias ? generatedItem.setValue(rest) : undefined,
       )
       .catch(notifyError)
   }
 
+  const prefer = (method: AliasMethod | "word") => {
+    if (method === "word") return save({ registrationType: "word" })
+    const next: UsernameOptions = isForwardingService(method)
+      ? { ...username, type: "forwarded", forwardingService: method }
+      : { ...username, type: method }
+    save({
+      username: next,
+      registrationType: next.type,
+      registrationService: next.forwardingService,
+    })
+  }
+  const chooseFirst = !first && choices.registrationType !== "word"
+  const row = (method: AliasMethod) => {
+    const name = aliasName(method)
+    const open = editing === method
+    const active = enabled.includes(method)
+    return (
+      <div key={method} className="border-t first:border-t-0">
+        <div className="flex items-center gap-3 px-4 py-2">
+          <button
+            type="button"
+            className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md text-left text-sm font-medium hover:text-brand-ink focus-visible:ring-2 focus-visible:ring-ring"
+            aria-expanded={open}
+            onClick={() => setEditing(open ? null : method)}
+          >
+            <ChevronRightIcon
+              className={`size-4 shrink-0 text-muted-foreground ${open ? "rotate-90" : ""}`}
+            />
+            {name}
+          </button>
+          {configured.includes(method) && (
+            <Switch
+              aria-label={t("options.email.use", { name })}
+              checked={active}
+              onCheckedChange={() =>
+                save({
+                  hiddenAliases: active
+                    ? [...hidden, method]
+                    : hidden.filter((item) => item !== method),
+                })
+              }
+            />
+          )}
+        </div>
+        {open &&
+          (isForwardingService(method) ? (
+            <div className="px-3 pb-3 sm:pl-8">
+              <ServiceSettings
+                service={method}
+                onConfigured={() => {
+                  if (chooseFirst) prefer(method)
+                }}
+              />
+            </div>
+          ) : (
+            <LocalAddress
+              options={{ ...username, type: method }}
+              change={(patch) => {
+                const next = { ...username, ...patch }
+                if (chooseFirst && localAliasParts({ ...next, type: method }))
+                  save({
+                    username: { ...next, type: method },
+                    registrationType: method,
+                  })
+                else save({ username: next })
+              }}
+            />
+          ))}
+      </div>
+    )
+  }
   return (
     <>
       <PageHeader title={t("options.email.title")} />
-      <fieldset className="min-w-0">
-        <legend className="mb-3 text-[15px] font-semibold">
-          {t("options.email.method")}
-        </legend>
+      {enabled.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <label htmlFor="alias-default" className="text-sm font-medium">
+            {t("options.email.method")}
+          </label>
+          <ChoiceSelect<AliasMethod | "word">
+            id="alias-default"
+            className="w-64 max-w-full"
+            label={t("options.email.method")}
+            value={first ?? "word"}
+            names={[
+              ...enabled.map((method) => [method, aliasName(method)] as const),
+              ["word", t("options.email.word")],
+            ]}
+            onChange={prefer}
+          />
+        </div>
+      )}
+      <Section title={t("options.email.forwarded")}>
+        <Card>{FORWARDING_SERVICES.map(row)}</Card>
+      </Section>
+      <Section title={t("options.email.localMethods")}>
         <Card>
-          {methods.map((type) => (
-            <div key={type} className="border-t first:border-t-0">
-              <label className="flex w-fit max-w-full cursor-pointer items-center gap-3 px-5 py-4">
-                <input
-                  type="radio"
-                  name="alias-method"
-                  className="size-4 shrink-0 accent-brand-ink"
-                  checked={options.type === type}
-                  onChange={() => change({ type })}
-                />
-                <span className="flex min-w-0 flex-col gap-1">
-                  <span className="text-sm font-medium">
-                    {t(`options.email.${type}`)}
-                  </span>
-                  {type === "forwarded" && options.type !== type && (
-                    <span className="text-xs text-muted-foreground">
-                      {SERVICE_NAMES.map(([, name]) => name).join(" · ")}
-                    </span>
-                  )}
-                </span>
-              </label>
-              {options.type === type && type === "forwarded" && (
-                <div className="px-3 pb-4 sm:pl-10">
-                  <ForwardingOptions options={options} onChange={change} />
-                </div>
-              )}
-              {options.type === type &&
-                (type === "plusEmail" || type === "catchAll") && (
-                  <LocalAddress options={options} change={change} />
-                )}
-            </div>
-          ))}
+          {row("plusEmail")}
+          {row("catchAll")}
         </Card>
-      </fieldset>
+      </Section>
     </>
   )
 }

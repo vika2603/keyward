@@ -9,9 +9,11 @@
 - Clearing the password fields starts a fresh suggestion. Previewing a replacement keeps the original password available for confirmation.
 - Choose a random username directly in the registration username field. Refresh to try another before filling it.
 - Set up plus addressing, a catch-all domain or a forwarding service under **Settings → Email aliases**. Fill just the registration email field. Keyward contacts the forwarding service only when you choose to create an alias. API keys now stay in this browser profile in plain text, independently of Bitwarden. The update removes old forwarding settings. Re-enter your service credentials in Settings to use forwarding again.
-- The forwarding menu marks configured services. An open generator window follows service changes and keeps an existing alias available to copy if its key is cleared. Sending the website domain is optional and off by default. Keyward now distinguishes rejected keys, rate limits and timeouts.
+- Use several alias methods together. Pick a favorite for sign-ups, hide individual methods, or switch in the email field without changing your preference. An open generator window follows service changes and keeps an existing alias available to copy if its key is cleared. Sending the website domain is optional and off by default. Keyward now distinguishes rejected keys, rate limits and timeouts.
 
 ### Popup and filling
+
+- Prevent late password suggestions and close requests from replacing the email menu when switching fields quickly.
 
 - Generator stays centered when it is the only footer action and opens on the left when other actions are available, without sliding across the popup.
 - On pages with both registration and sign-in, the form’s submit button takes priority over conflicting page headings. Icon-only actions with accessible labels count too.

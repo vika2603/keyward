@@ -1,4 +1,4 @@
-import type { ForwardingService } from "@/lib/email-forwarding"
+import type { AliasMethod, ForwardingService } from "@/lib/email-forwarding"
 import type { ErrorCode } from "@/lib/error-codes"
 import type { FieldChoice, FieldRule } from "@/lib/field-roles"
 import type { GeneratorKind } from "@/lib/generator"
@@ -558,8 +558,8 @@ export type BackgroundApi = {
     result: { count: number }
   }
   "generator.forwardingStatus": {
-    payload: { service: ForwardingService }
-    result: boolean
+    payload: null
+    result: ForwardingService[]
   }
   /** Creates a forwarded email alias via the user's configured forwarding service API. */
   "generator.forwardedEmail": {
@@ -727,7 +727,11 @@ export type BackgroundApi = {
   "history.copy": { payload: { id: string }; result: null }
   "history.clear": { payload: null; result: null }
   "menu.state": {
-    payload: { token: string; part?: "initial" | "accounts" | "suggestion" }
+    payload: {
+      token: string
+      part?: "initial" | "accounts" | "suggestion"
+      alias?: AliasMethod
+    }
     result: {
       host: string
       kind: FieldKind
@@ -735,6 +739,8 @@ export type BackgroundApi = {
       /** The preview shown for a new password or a registration username. */
       signupField?: "email" | "username"
       emailAction?: "setup" | ForwardingService
+      aliasMethods?: AliasMethod[]
+      alias?: AliasMethod
       suggestion?: string
       sitePassword?: boolean
       rememberRule?: { length: number; symbols: boolean }
@@ -884,7 +890,7 @@ export type BackgroundApi = {
   }
   /** Whether a ready vault has one-time codes for the frame, asked once the frame has a code field. */
   "content.hasCodes": { payload: null; result: boolean }
-  "content.closeMenu": { payload: null; result: null }
+  "content.closeMenu": { payload: { token: string }; result: null }
   "content.submitted": {
     /**
      * `newPassword` when the password was typed into a field for a new one; `currentPassword`
@@ -965,9 +971,9 @@ export type ContentMessage =
   | { type: "cycleHint"; origin: string; index: number; total: number }
   | { type: "usePasskey" }
   | { type: "resolvePasskey"; credential: SerializedGetResult }
-  | { type: "menu.resize"; height: number }
-  | { type: "menu.close"; focusField?: boolean }
-  | { type: "menu.focusField" }
+  | { type: "menu.resize"; token: string; height: number }
+  | { type: "menu.close"; token: string; focusField?: boolean }
+  | { type: "menu.focusField"; token: string }
   | { type: "prompt.show"; token: string }
   | { type: "prompt.resize"; height: number }
   | { type: "prompt.close" }

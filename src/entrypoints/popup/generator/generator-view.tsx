@@ -2,6 +2,7 @@ import { HistoryIcon } from "lucide-react"
 import { PasswordOptionsForm } from "@/components/keyward/password-options"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { useForwardingServices } from "@/hooks/use-forwarding-services"
 import { type GeneratorKind, needsSymbols } from "@/lib/generator"
 import { type MessageKey, t } from "@/lib/i18n"
 import { BackHeader } from "../header"
@@ -9,7 +10,7 @@ import { GeneratedValueCard } from "./generated-value-card"
 import { PassphraseOptionsForm } from "./passphrase-options"
 import { PasswordRuleMenu } from "./password-rule-menu"
 import { useGeneratorState } from "./use-generator-state"
-import { UsernameOptionsForm, useForwardingReady } from "./username-options"
+import { UsernameOptionsForm } from "./username-options"
 
 const KINDS: [GeneratorKind, MessageKey][] = [
   ["password", "popup.generator.kind.password"],
@@ -29,13 +30,12 @@ export function GeneratorView({
   const forwarding =
     generator?.kind === "username" &&
     generator.choices.username.type === "forwarded"
-  const ready = useForwardingReady(
-    forwarding ? generator.choices.username.forwardingService : undefined,
-  )
+  const services = useForwardingServices(forwarding)
   // The saved options load from storage at once; the view waits for them rather than show defaults.
   if (!generator) return null
 
   const { kind, choices } = generator
+  const ready = services.includes(choices.username.forwardingService)
   const usernameType = choices.username.type
   let missingInputHint: string | null = null
   if (kind === "password" && needsSymbols(generator.passwordOptions))
@@ -115,7 +115,7 @@ export function GeneratorView({
               options={choices.username}
               awaitingAlias={awaitingAlias}
               generatingAlias={generator.generatingAlias}
-              forwardingReady={ready}
+              services={services}
               onChange={generator.updateUsername}
               onGenerateAlias={() => void generator.generateForwardedAlias()}
             />

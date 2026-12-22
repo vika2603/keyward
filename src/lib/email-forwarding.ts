@@ -13,6 +13,8 @@ export const FORWARDING_SERVICES = [
 
 export type ForwardingService = (typeof FORWARDING_SERVICES)[number]
 
+export type AliasMethod = ForwardingService | "plusEmail" | "catchAll"
+
 export function isForwardingService(
   value: unknown,
 ): value is ForwardingService {
