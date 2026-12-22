@@ -34,7 +34,7 @@ export function contentHandlers(
     "content.openMenu": {
       allow: ["contentScript"],
       handle: async (
-        { kind, newPassword, fieldRules, passkey, passkeyRequest },
+        { kind, newPassword, signupField, fieldRules, passkey, passkeyRequest },
         sender,
       ) => {
         const { tabId, frameId } = tabFrame(sender)
@@ -48,6 +48,13 @@ export function contentHandlers(
           overlayFrameId: null,
           kind: fieldKind(kind),
           newPassword: newPassword === true,
+          signupField:
+            (signupField === "username" || signupField === "email") &&
+            !newPassword &&
+            frameId === 0 &&
+            kind === "login"
+              ? signupField
+              : undefined,
           fieldRules: fieldRulesFrom(fieldRules),
           passkey: passkey === true && fieldKind(kind) === "login",
           passkeyRequest:

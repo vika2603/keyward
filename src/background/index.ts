@@ -20,7 +20,7 @@ import { errorCode } from "./error-code"
 import { forgetFill } from "./filled-logins"
 import { createHandlers } from "./handlers"
 import { HttpAuth } from "./http-auth"
-import { whenInstalled } from "./install"
+import { retireLegacyForwarding, whenInstalled } from "./install"
 import { refreshLockedPrompts } from "./locked-save"
 import { LoginMenus } from "./login-menus"
 import { watchOmnibox } from "./omnibox"
@@ -80,6 +80,8 @@ async function runCommand(
 /** Wires the providers to messages, alarms and commands. Listeners are registered synchronously. */
 export function startBackground(): void {
   protectLocalStorage()
+  // Only mark cleanup complete after all stores succeeded. A later start retries failures.
+  void retireLegacyForwarding().catch(() => {})
   watchPopupSession()
   onVaultLock((id) => void forgetRecentVault(id))
   const apple = new AppleProvider()

@@ -10,15 +10,19 @@ import type { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-prov
 import { VaultError } from "@/lib/providers/types"
 import { siteDomainOf } from "@/lib/site"
 import type { BackgroundApi } from "../api"
-import { fillCode, fillLogin, fillNewPassword } from "../autofill"
-import type { ForwardingStore } from "../forwarding"
+import {
+  fillCode,
+  fillLogin,
+  fillNewPassword,
+  fillRegistrationField,
+} from "../autofill"
 import { menuState, menuSuggestion } from "../menu-state"
 import { menuSessions } from "../overlays"
 import { frameUrl, sendToFrame } from "../page"
 import { openPopup } from "../popup-window"
 import { type Providers, siteVaults } from "../providers"
 import { pageKeyOf, recallGenerated } from "../recent-generated"
-import { canOfferSignup, prepareSignup } from "../signup"
+import { canSavePasswordRule } from "../signup"
 import { namedVault } from "./capabilities"
 import { closeMenu } from "./request-context"
 import { requireFiniteNumber, requireText } from "./validation"
@@ -26,7 +30,6 @@ import { requireFiniteNumber, requireText } from "./validation"
 export function menuHandlers(
   providers: Providers,
   bitwarden: BitwardenProvider | undefined,
-  forwarding: ForwardingStore,
 ) {
   return {
     "menu.state": {
@@ -94,33 +97,6 @@ export function menuHandlers(
         return null
       },
     },
-    "menu.fillSignup": {
-      allow: ["menu"],
-      handle: async ({ token, offer }, sender) => {
-        const session = await menuSessions.claim(sender, token)
-        if (!session.newPassword || !session.suggestion)
-          throw new VaultError("No registration offered", "invalidInput")
-        const filled = await fillNewPassword(
-          session.tabId,
-          session.frameId,
-          session.suggestion,
-          {
-            token: session.token,
-            prepare: (page, fieldRules) =>
-              prepareSignup(
-                { ...session, fieldRules },
-                page,
-                offer,
-                forwarding,
-              ),
-          },
-        )
-        if (!filled) throw new VaultError("Registration changed", "pageChanged")
-        if ((await menuSessions.get(session.tabId))?.token === token)
-          await closeMenu(session.tabId)
-        return null
-      },
-    },
     "menu.rememberRule": {
       allow: ["menu"],
       handle: async ({ token, suggestion }, sender) => {
@@ -128,7 +104,7 @@ export function menuHandlers(
         const page = await frameUrl(session.tabId, session.frameId)
         if (
           !page ||
-          !canOfferSignup(session, page) ||
+          !canSavePasswordRule(session, page) ||
           !session.suggestion ||
           session.suggestion !== suggestion ||
           session.suggestionPage !== pageKeyOf(page)
@@ -157,10 +133,27 @@ export function menuHandlers(
         return null
       },
     },
-    "menu.fillSuggestion": {
+    "menu.emailSettings": {
       allow: ["menu"],
       handle: async ({ token }, sender) => {
         const session = await menuSessions.claim(sender, token)
+        if (session.signupField !== "email")
+          throw new VaultError("No email field", "invalidInput")
+        await closeMenu(session.tabId)
+        await browser.tabs.create({
+          url: browser.runtime.getURL("/options.html#email"),
+        })
+        return null
+      },
+    },
+    "menu.fillSuggestion": {
+      allow: ["menu"],
+      handle: async ({ token, preview, service }, sender) => {
+        const session = await menuSessions.claim(sender, token)
+        if (session.signupField) {
+          await fillRegistrationField(session, preview, service)
+          return null
+        }
         if (!session.suggestion)
           throw new VaultError("No password is offered", "invalidInput")
         await fillNewPassword(
@@ -177,7 +170,7 @@ export function menuHandlers(
       handle: async ({ token }, sender) => {
         const session = await menuSessions.claim(sender, token)
         if (!session.newPassword)
-          throw new VaultError("No password is offered", "invalidInput")
+          throw new VaultError("No suggestion is offered", "invalidInput")
         const page = await frameUrl(session.tabId, session.frameId)
         if (!page)
           throw new VaultError("The frame is not a web page", "notWebPage")

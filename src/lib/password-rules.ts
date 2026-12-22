@@ -17,17 +17,11 @@ export interface PasswordHints {
   symbols: boolean
 }
 
-export interface SignupFields {
-  username: boolean
-  email: boolean
-}
-
 /** What a page's new-password field sets for a password, as the page writes it. */
 export interface FieldRules {
   /** The field's `passwordrules` attribute. */
   rules: string | null
   hints?: PasswordHints
-  signup?: SignupFields
   /** State of the first new-password field and its peers. Absent for confirmation fields. */
   passwordState?: "empty" | "partial" | "filled"
   minLength: number | null
@@ -43,7 +37,7 @@ const MAX_RULES_LENGTH = 1024
  */
 export function fieldRulesFrom(value: unknown): FieldRules | null {
   if (!isRecord(value)) return null
-  const { rules, minLength, maxLength, hints, signup, passwordState } = value
+  const { rules, minLength, maxLength, hints, passwordState } = value
   const length = (candidate: unknown) =>
     typeof candidate === "number" &&
     Number.isInteger(candidate) &&
@@ -72,14 +66,6 @@ export function fieldRulesFrom(value: unknown): FieldRules | null {
             lower: hints.lower === true,
             digits: hints.digits === true,
             symbols: hints.symbols === true,
-          },
-        }
-      : {}),
-    ...(isRecord(signup)
-      ? {
-          signup: {
-            email: signup.email === true,
-            username: signup.username === true,
           },
         }
       : {}),

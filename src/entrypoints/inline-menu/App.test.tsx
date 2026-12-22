@@ -117,6 +117,37 @@ describe("inline menu", () => {
     ])
   })
 
+  it("keeps refresh focused and ignores fills and rerolls until the new preview arrives", async () => {
+    const fresh = Promise.withResolvers<{ suggestion: string }>()
+    overlay.answer = (type) => {
+      if (type === "menu.regenerateSuggestion") return fresh.promise
+      if (type === "menu.state")
+        return {
+          host: "example.com",
+          kind: "login",
+          vaults: [],
+          suggestion: "old-preview",
+        }
+      return null
+    }
+    render(<App />)
+    const refresh = await screen.findByRole("menuitem", {
+      name: "Generate another password",
+    })
+    const row = screen.getByRole("menuitem", { name: /Use a strong password/ })
+    refresh.focus()
+    fireEvent.click(refresh)
+    expect(refresh.hasAttribute("disabled")).toBe(false)
+    expect(document.activeElement).toBe(refresh)
+    fireEvent.click(row)
+    fireEvent.click(refresh)
+    expect(requested("menu.regenerateSuggestion")).toHaveLength(1)
+    expect(requested("menu.fillSuggestion")).toHaveLength(0)
+    await act(async () => fresh.resolve({ suggestion: "new-preview" }))
+    fireEvent.click(row)
+    expect(requested("menu.fillSuggestion")).toHaveLength(1)
+  })
+
   it("shows the suggestion before a slow vault and keeps a newly regenerated value", async () => {
     const accounts = Promise.withResolvers<MenuState>()
     const host = "github.com"
@@ -302,21 +333,15 @@ describe("inline menu", () => {
       ).toBeTruthy()
   })
 
-  it("offers missing signup fields before a replacement preview on a filled form", async () => {
+  it("only offers a new password on a filled form", async () => {
     showMenu({
       vaults: [],
       suggestion: "Previous",
       unfilledPreview: false,
       regenerateOnly: true,
-      signup: { email: "plusEmail", username: true, identityOnly: true },
     })
-    const identity = await screen.findByRole("menuitem", {
-      name: "Fill username and email alias",
-    })
-    expect(screen.getAllByRole("menuitem")[0]).toBe(identity)
-    expect(
-      screen.getByRole("menuitem", { name: "Generate a new password" }),
-    ).toBeTruthy()
+    await screen.findByRole("menuitem", { name: "Generate a new password" })
+    expect(screen.getAllByRole("menuitem")).toHaveLength(1)
     expect(document.body.textContent).not.toContain("Fill same password")
     expect(document.body.textContent).not.toContain("Previous")
   })

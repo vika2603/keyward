@@ -95,7 +95,12 @@ describe("declarative site fixes", () => {
         <input name="password" type="password">
       </form>`
     const found = findFields(document, undefined, active)
-    expect(found).toEqual({ login: [], newPassword: [], code: [] })
+    expect(found).toEqual({
+      login: [],
+      registration: [],
+      newPassword: [],
+      code: [],
+    })
   })
 
   it("takes a password field as new or current as the fixes say, over the page's own marks", () => {

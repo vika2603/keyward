@@ -14,7 +14,7 @@ import {
   notifyBackground,
 } from "@/content/extension-messages"
 import { FieldActions } from "@/content/field-actions"
-import { registrationRules } from "@/content/field-finder"
+import { registrationKind, registrationRules } from "@/content/field-finder"
 import { hasPasswordType } from "@/content/field-hints"
 import { loadFieldRoles } from "@/content/field-roles"
 import { FieldTracker } from "@/content/field-tracker"
@@ -70,7 +70,12 @@ export default defineContentScript({
           callBackground("content.hasCodes", null).catch(() => false),
         ),
       onScan: (found) => {
-        const all = [...found.login, ...found.newPassword, ...found.code]
+        const all = [
+          ...found.login,
+          ...found.registration,
+          ...found.newPassword,
+          ...found.code,
+        ]
         for (const field of all) events.watchRootsOf(field)
         icons.update(configuration.current.menuTrigger === "off" ? [] : all)
         steerPasskeys()
@@ -123,6 +128,11 @@ export default defineContentScript({
     let openingField: HTMLInputElement | null = null
 
     function requestForField(field: HTMLInputElement) {
+      if (fields.isRegistration(field))
+        return {
+          kind: "login" as const,
+          signupField: registrationKind(field),
+        }
       return menuRequestOf(
         {
           isCode: fields.isCode(field),
@@ -153,25 +163,32 @@ export default defineContentScript({
       menu.close()
       lastMenuField = field
       openingField = field
-      const session = await callBackground(
-        "content.openMenu",
-        requestForField(field),
-      ).catch(() => null)
+      const request = requestForField(field)
+      const registrationValue = request.signupField ? field.value : ""
+      const session = await callBackground("content.openMenu", request).catch(
+        () => null,
+      )
       if (opening !== menuOpenings) return
       if (openingField === field) openingField = null
       if (!session || !isContextAlive(ctx)) return
       // The page may have stopped offering logins while the session was requested.
       if (!configuration.current.active || !fields.has(field)) return
-      showMenuFor(field, session.token, filterByValue)
+      showMenuFor(field, session.token, filterByValue, registrationValue)
     }
 
     function showMenuFor(
       field: HTMLInputElement,
       token: string,
       filterByValue: boolean,
+      registrationValue: string,
     ) {
       icons.setExpanded(field)
-      menu.show(field, token, filterByValue ? field.value : "")
+      menu.show(
+        field,
+        token,
+        filterByValue ? field.value : "",
+        registrationValue,
+      )
       // Keeps the keyboard path open: ArrowDown in the field moves into the menu.
       if (deepActiveElement() !== field) field.focus({ preventScroll: true })
     }
@@ -292,10 +309,14 @@ export default defineContentScript({
         case "fillCode":
           if (configuration.current.active) fills.fillCode(message)
           return
+        case "fillRegistrationField":
+          return (
+            configuration.current.active && fills.fillRegistrationField(message)
+          )
         case "fillNew":
           return configuration.current.active && fills.fillNew(message)
         case "newPasswordRules":
-          return fills.newPasswordRules(message.signupToken)
+          return fills.newPasswordRules()
         case "inspectField":
         case "fieldRoleSaved":
         case "setFieldRole":

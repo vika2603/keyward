@@ -83,7 +83,7 @@ Keyward fills, generates and saves passwords on web pages, using the password va
 | --- | --- |
 | Host permissions (`http://*/*`, `https://*/*`) | Keyward finds sign-in, sign-up and verification-code fields on the sites the user visits, shows its icon and menu in them, fills the login the user chooses and offers to save the login the user submits. Users sign in on any site, and a self-hosted Bitwarden server can be at any address. |
 | `nativeMessaging` | Reads and saves logins in the macOS Passwords app through the Passwords helper that comes with macOS. |
-| `storage` | Keeps settings, encrypted Bitwarden account keys and encrypted vaults for offline unlock, encrypted forwarding-service keys, and the recent generator history locally; keeps unlocked keys and access tokens in session storage only. |
+| `storage` | Keeps settings, encrypted Bitwarden account keys and encrypted vaults for offline unlock, plain-text forwarding-service keys, and the recent generator history locally; keeps unlocked keys and access tokens in session storage only. |
 | `unlimitedStorage` | Stores encrypted Bitwarden vaults in local extension storage for offline unlock without hitting the default 10 MB storage quota. |
 | `webNavigation` | Looks up the address of the frame that asks for a login, so that a login is filled only into a frame of the site it belongs to. |
 | `scripting` | Adds Keyward's content script to the tabs that are already open when Keyward is installed or updated, so they work without a reload. When the user signs in to Bitwarden with a passkey, asks for the passkey in a window of the Bitwarden server's web vault that Keyward opens, because the server accepts passkeys only from its own web vault. |

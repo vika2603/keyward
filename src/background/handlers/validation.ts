@@ -1,4 +1,3 @@
-import type { ForwardingSettings } from "@/lib/email-forwarding"
 import type { GeneratorKind } from "@/lib/generator"
 import { isRecord } from "@/lib/guards"
 import type { PasskeyAssertion } from "@/lib/passkeys/passkey-assertion"
@@ -57,15 +56,6 @@ export function requireFiniteNumber(value: unknown, name: string): number {
 function requireRecord(value: unknown, name: string): Record<string, unknown> {
   if (!isRecord(value)) throw invalid(name)
   return value
-}
-
-export function forwardingSettings(value: unknown): ForwardingSettings {
-  const { apiKey, domain, baseUrl } = requireRecord(value, "settings")
-  return {
-    apiKey: requireText(apiKey, "apiKey"),
-    domain: requireText(domain, "domain"),
-    baseUrl: requireText(baseUrl, "baseUrl"),
-  }
 }
 
 /** A site the user typed, as a web address; null for text that is not one. */

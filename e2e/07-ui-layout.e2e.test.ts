@@ -725,6 +725,7 @@ describe("E2E 07 — UI layout in each language and theme", () => {
     const titles = {
       vaults: "options.vaults.title",
       general: "options.general.title",
+      email: "options.email.title",
       sites: "options.sites.title",
     } as const
     const open = async (hash: keyof typeof titles) => {
@@ -739,9 +740,19 @@ describe("E2E 07 — UI layout in each language and theme", () => {
     }
     for (const width of narrow ? [400, 820] : [1100, 700]) {
       await settings.setViewportSize({ width, height: 900 })
-      for (const hash of ["vaults", "general", "sites"] as const) {
+      for (const hash of ["vaults", "general", "email", "sites"] as const) {
         await open(hash)
         await check(settings, `options-${hash}-${width}`)
+        if (hash === "email") {
+          await settings.locator('input[name="alias-method"]').first().check()
+          await settings
+            .getByRole("combobox", {
+              name: text("popup.generator.forwardingService"),
+            })
+            .waitFor()
+          await check(settings, `options-email-forwarding-${width}`)
+          await settings.locator('input[name="alias-method"]').last().check()
+        }
         if (hash === "general") {
           const shortcuts = settings.getByRole("button", {
             name: text("options.keys.shortcuts.title"),

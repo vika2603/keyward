@@ -187,7 +187,6 @@ export function useGeneratorState() {
       const request = aliasRequest.current
       const { alias } = await callBackground("generator.forwardedEmail", {
         service: choices.username.forwardingService,
-        accountId: choices.username.forwardingAccountId || undefined,
       })
       if (request === aliasRequest.current)
         show("username", alias, "alreadyRecorded")
@@ -220,7 +219,14 @@ export function useGeneratorState() {
       const nextUsername = { ...choices.username, ...patch }
       // Local generation returns null for forwarding. Only an explicit request creates an alias.
       aliasRequest.current += 1
-      updateChoices({ ...choices, username: nextUsername }, true)
+      updateChoices(
+        {
+          ...choices,
+          registrationType: choices.registrationType ?? choices.username.type,
+          username: nextUsername,
+        },
+        true,
+      )
     },
   }
 }

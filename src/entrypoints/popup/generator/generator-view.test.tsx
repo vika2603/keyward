@@ -16,13 +16,7 @@ afterEach(cleanup)
 
 describe("generator view", () => {
   it("takes the focus to its title as it opens", async () => {
-    render(
-      <GeneratorView
-        onBack={() => {}}
-        onHistory={() => {}}
-        onUnlock={() => {}}
-      />,
-    )
+    render(<GeneratorView onBack={() => {}} onHistory={() => {}} />)
 
     const title = await screen.findByRole("heading", { name: "Generator" })
     await waitFor(() => expect(document.activeElement).toBe(title))

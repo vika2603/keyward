@@ -1,4 +1,5 @@
 import type { ContentScriptContext } from "wxt/utils/content-script-context"
+import { isLoopbackHost } from "@/lib/site"
 import { composedParent, hasPendingShadowHosts } from "./deep-dom"
 import { isContextAlive } from "./extension-messages"
 import {
@@ -69,7 +70,12 @@ const TYPED_INPUT_SELECTOR = `input:not(${UNTYPED_INPUT_TYPES.map((type) => `[ty
 /** The most hidden inputs watched for being shown, so that a page full of hidden forms costs little. */
 const MAX_WATCHED_HIDDEN = 32
 
-const NO_FIELDS: FoundFields = { login: [], newPassword: [], code: [] }
+const NO_FIELDS: FoundFields = {
+  login: [],
+  registration: [],
+  newPassword: [],
+  code: [],
+}
 
 /** Elements whose arrival or removal can add, remove or reveal fields. */
 const FIELD_CHANGE_SELECTOR = "input, form, iframe, style, link"
@@ -257,12 +263,19 @@ export class FieldTracker {
 
   has(field: HTMLInputElement): boolean {
     return (
-      this.isLogin(field) || this.isNewPassword(field) || this.isCode(field)
+      this.isLogin(field) ||
+      this.isRegistration(field) ||
+      this.isNewPassword(field) ||
+      this.isCode(field)
     )
   }
 
   isLogin(field: HTMLInputElement): boolean {
     return this.fields.login.includes(field)
+  }
+
+  isRegistration(field: HTMLInputElement): boolean {
+    return this.fields.registration.includes(field)
   }
 
   isNewPassword(field: HTMLInputElement): boolean {
@@ -330,7 +343,17 @@ export class FieldTracker {
       shadowRoots.add(root)
       this.observeRoot(root)
     })
-    const foundFields = [...found.login, ...found.newPassword, ...found.code]
+    if (
+      window.top !== window ||
+      (location.protocol !== "https:" && !isLoopbackHost(location.hostname))
+    )
+      found.registration = []
+    const foundFields = [
+      ...found.login,
+      ...found.registration,
+      ...found.newPassword,
+      ...found.code,
+    ]
     // Before the scan's listeners change the page, while its layout is still current.
     const hiddenInputs = this.watchHiddenInputs(
       [document, ...shadowRoots],

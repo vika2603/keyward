@@ -1,8 +1,4 @@
-import type {
-  ForwardingService,
-  ForwardingSettings,
-  SavedForwarding,
-} from "@/lib/email-forwarding"
+import type { ForwardingService } from "@/lib/email-forwarding"
 import type { ErrorCode } from "@/lib/error-codes"
 import type { FieldChoice, FieldRule } from "@/lib/field-roles"
 import type { GeneratorKind } from "@/lib/generator"
@@ -102,27 +98,6 @@ export interface VaultView extends VaultInfo {
   archived?: ArchivedItem[]
 }
 
-/** A Bitwarden account that can keep the email forwarding settings. */
-export interface ForwardingAccount {
-  id: string
-  vaultId: string
-  label: string
-  unlocked: boolean
-}
-
-/**
- * Where the email forwarding settings are kept, and what they are: encrypted in a Bitwarden
- * account, null while it is locked, or for the browser session when there is no account.
- */
-export type ForwardingView =
-  | { keeper: "session"; saved: SavedForwarding }
-  | {
-      keeper: "bitwarden"
-      accounts: ForwardingAccount[]
-      account: ForwardingAccount
-      saved: SavedForwarding | null
-    }
-
 /** A site that asks for a login through the browser's sign-in dialog, with its logins. */
 export interface HttpAuthView {
   /** The request the view shows, which answers name. */
@@ -146,7 +121,7 @@ export type PopupView =
       vaultId?: string
       /** Close the connection popup to return to the field's still-open menu. */
       fromMenu?: boolean
-      back?: "codeSetup" | "httpAuth" | "passkey" | "generator"
+      back?: "codeSetup" | "httpAuth" | "passkey"
     }
   /** The logins for a site that asks for one through the browser's own sign-in dialog. */
   | { name: "httpAuth" }
@@ -245,18 +220,6 @@ export interface PromptState {
    * after it; given once.
    */
   failure?: ErrorCode
-}
-
-export interface SignupOffer {
-  identityOnly?: true
-  username: boolean
-  email?: "plusEmail" | "catchAll" | ForwardingService
-}
-export interface SignupValues {
-  identityOnly?: true
-  username?: string
-  email?: string
-  token: string
 }
 
 /** Requests the background answers; `messaging.ts` checks which senders may use each one. */
@@ -594,22 +557,13 @@ export type BackgroundApi = {
     payload: { vaultId: string; loginId: string; password?: string }
     result: { count: number }
   }
-  /** The email forwarding settings of the account `accountId`, or of the first account. */
-  "generator.forwarding": {
-    payload: { accountId?: string }
-    result: ForwardingView
-  }
-  "generator.saveForwarding": {
-    payload: {
-      accountId?: string
-      service: ForwardingService
-      settings: ForwardingSettings
-    }
-    result: null
+  "generator.forwardingStatus": {
+    payload: { service: ForwardingService }
+    result: boolean
   }
   /** Creates a forwarded email alias via the user's configured forwarding service API. */
   "generator.forwardedEmail": {
-    payload: { service: ForwardingService; accountId?: string }
+    payload: { service: ForwardingService }
     result: { alias: string }
   }
   "popup.saveLogin": {
@@ -778,10 +732,11 @@ export type BackgroundApi = {
       host: string
       kind: FieldKind
       vaults: VaultView[]
-      /** A generated password offered for a field that takes a new one. */
+      /** The preview shown for a new password or a registration username. */
+      signupField?: "email" | "username"
+      emailAction?: "setup" | ForwardingService
       suggestion?: string
       sitePassword?: boolean
-      signup?: SignupOffer
       rememberRule?: { length: number; symbols: boolean }
       /** An unfilled local preview may be read as soon as the frame is visible. */
       unfilledPreview?: boolean
@@ -809,17 +764,17 @@ export type BackgroundApi = {
     }
     result: null
   }
-  "menu.fillSignup": {
-    payload: { token: string; offer: SignupOffer }
-    result: null
-  }
   "menu.rememberRule": {
     payload: { token: string; suggestion: string }
     result: null
   }
-  /** Fills the offered password into the new-password fields of the menu's form. */
-  "menu.fillSuggestion": { payload: { token: string }; result: null }
-  /** Generates a fresh strong password for the open new-password menu, replacing the cached one. */
+  /** Fills the generated username or password shown in this menu. */
+  "menu.fillSuggestion": {
+    payload: { token: string; preview?: string; service?: ForwardingService }
+    result: null
+  }
+  "menu.emailSettings": { payload: { token: string }; result: null }
+  /** Generates another suggestion of the same kind. */
   "menu.regenerateSuggestion": {
     payload: { token: string }
     result: {
@@ -908,6 +863,7 @@ export type BackgroundApi = {
     payload: {
       kind: FieldKind
       newPassword?: boolean
+      signupField?: "email" | "username"
       fieldRules?: FieldRules
       passkey?: boolean
       passkeyRequest?: PasskeyGetRequest | null
@@ -979,10 +935,17 @@ export type ContentMessage =
    */
   | { type: "fillsPassword" }
   | { type: "fillCode"; origin: string; code: string }
-  /** A generated password for the new-password fields of the menu's form. */
-  | { type: "fillNew"; origin: string; password: string; signup?: SignupValues }
+  /** With no value, only check that the original field can still receive an alias. */
+  | {
+      type: "fillRegistrationField"
+      origin: string
+      token: string
+      field: "username" | "email"
+      value?: string
+    }
+  | { type: "fillNew"; origin: string; password: string }
   /** What the fields `fillNew` would fill set for a password, answered with `FieldRules` or null. */
-  | { type: "newPasswordRules"; signupToken?: string }
+  | { type: "newPasswordRules" }
   /** Identifier (`id`, `name`, label, etc.) of the right-clicked or focused editable control. */
   | { type: "elementIdentifier" }
   | {

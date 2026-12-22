@@ -28,9 +28,9 @@ export interface ForwardingSettings {
   baseUrl: string
 }
 
-export type SavedForwarding = Partial<
-  Record<ForwardingService, ForwardingSettings>
->
+export function needsForwardingDomain(service: ForwardingService) {
+  return service === "addyio" || service === "forwardEmail"
+}
 
 export const emptyForwardingSettings: ForwardingSettings = {
   apiKey: "",

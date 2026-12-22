@@ -385,6 +385,7 @@ class Overlay {
 export class InlineMenu {
   private readonly overlay: Overlay
   private field: HTMLInputElement | null = null
+  private registrationValue = ""
   private suppressedField: HTMLInputElement | null = null
   private lastFieldRect = ""
   private frame = 0
@@ -507,8 +508,18 @@ export class InlineMenu {
     return this.overlay.owns(node)
   }
 
-  /** Shows the menu under `field`, listing only the logins whose username matches `query`, if any. */
-  show(field: HTMLInputElement, token: string, query = ""): void {
+  /** A delayed forwarding response must not replace edits made after opening. */
+  get registrationUnchanged(): boolean {
+    return this.field?.value === this.registrationValue
+  }
+
+  show(
+    field: HTMLInputElement,
+    token: string,
+    query = "",
+    registrationValue = "",
+  ): void {
+    this.registrationValue = registrationValue
     this.restoreAutocomplete()
     this.field = field
     this.suppressAutocomplete(field)
@@ -582,6 +593,7 @@ export class InlineMenu {
     if (!this.field) return
     const field = this.field
     this.field = null
+    this.registrationValue = ""
     this.restoreAutocomplete()
     this.overlay.hide()
     if (focusField) this.focusReturn.to(field)

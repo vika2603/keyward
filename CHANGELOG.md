@@ -6,8 +6,9 @@
 
 - Turn on **Prioritize frequently used logins on each site** in General to rank successful fills by frequency and recency within each vault. Each hostname learns separately. Pins stay first, and turning the switch off clears the ranking data.
 - Password suggestions recognize common English and Chinese length and character requirements beside the field. Save a suggested rule for this site without changing your global generator or overwriting a shared rule.
-- Clearing the password fields starts a fresh suggestion. If you filled the password first, you can add a missing username or alias separately. Previewing a replacement keeps the original password available for confirmation.
-- On supported registration forms, fill an empty username, an email alias and both password fields together. Pick an alias method in Generator → Username. Forwarded aliases are created only on request. Submit the form yourself and review the usual save prompt.
+- Clearing the password fields starts a fresh suggestion. Previewing a replacement keeps the original password available for confirmation.
+- Choose a random username directly in the registration username field. Refresh to try another before filling it.
+- Set up plus addressing, a catch-all domain or a forwarding service under **Settings → Email aliases**. Fill just the registration email field. Keyward contacts the forwarding service only when you choose to create an alias. API keys now stay in this browser profile in plain text, independently of Bitwarden. The update removes old forwarding settings. Re-enter your service credentials in Settings to use forwarding again.
 
 ### Popup and filling
 

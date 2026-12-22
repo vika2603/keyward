@@ -1,10 +1,12 @@
 import {
   FingerprintPatternIcon,
   KeyRoundIcon,
+  MailIcon,
   PlusIcon,
   RefreshCwIcon,
   SearchIcon,
   ShieldAlertIcon,
+  UserRoundIcon,
   XIcon,
 } from "lucide-react"
 import { type ReactNode, useEffect, useId, useRef } from "react"
@@ -236,8 +238,9 @@ export function MenuFilterBar({
   )
 }
 
-/** Generated strong password suggestion row with a regenerate action button. */
-export function PasswordSuggestionRow({
+/** Generated suggestion row with a regenerate action button. */
+export function GeneratorSuggestionRow({
+  field,
   suggestion,
   sitePassword,
   reuse,
@@ -248,6 +251,7 @@ export function PasswordSuggestionRow({
   onFill,
   onRegenerate,
 }: {
+  field?: "email" | "username"
   suggestion: string
   sitePassword: boolean
   reuse: boolean
@@ -259,7 +263,17 @@ export function PasswordSuggestionRow({
   onRegenerate: () => void
 }) {
   let label = t("overlay.menu.suggest")
-  if (reuse) label = t("overlay.menu.reuse")
+  let Icon = KeyRoundIcon
+  let refresh = t("overlay.menu.regenerate")
+  if (field === "username") {
+    Icon = UserRoundIcon
+    label = t("overlay.menu.randomName")
+    refresh = t("overlay.menu.regenerateName")
+  } else if (field === "email") {
+    Icon = MailIcon
+    label = t("overlay.menu.emailAlias")
+    refresh = t("overlay.menu.regenerateEmail")
+  } else if (reuse) label = t("overlay.menu.reuse")
   else if (sitePassword)
     label = t("overlay.menu.suggestSite", { length: [...suggestion].length })
   return (
@@ -271,12 +285,22 @@ export function PasswordSuggestionRow({
           busy={busy}
           onClick={onFill}
         >
-          <KeyRoundIcon className="size-4 shrink-0" />
+          <Icon className="size-4 shrink-0" />
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="text-sm font-medium">{label}</span>
-            {!compact && !reuse && (
+            <span
+              className={field && compact ? "sr-only" : "text-sm font-medium"}
+            >
+              {label}
+            </span>
+            {(!compact || field) && !reuse && (
               <span
-                className={cn("truncate font-mono text-xs", rowDetailClass)}
+                className={cn(
+                  "font-mono",
+                  field === "email"
+                    ? "wrap-anywhere whitespace-normal"
+                    : "truncate",
+                  compact ? "text-sm" : ["text-xs", rowDetailClass],
+                )}
               >
                 {reveal ? suggestion : "••••••••"}
               </span>
@@ -290,8 +314,8 @@ export function PasswordSuggestionRow({
         role="menuitem"
         tabIndex={-1}
         disabled={disabled}
-        aria-label={t("overlay.menu.regenerate")}
-        title={t("overlay.menu.regenerate")}
+        aria-label={refresh}
+        title={refresh}
         onClick={onRegenerate}
         className="text-muted-foreground hover:bg-accent hover:text-brand-ink focus-visible:bg-accent-pressed focus-visible:text-brand-ink"
       >

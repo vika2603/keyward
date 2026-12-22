@@ -134,7 +134,12 @@ export function menuView({
   const hidden =
     typed && !confirmingInsecure && (state === null || nothingShown)
   const isEmpty =
-    !typed && !activeFilter && nothingShown && !hasNotice && !suggestion
+    !typed &&
+    !activeFilter &&
+    nothingShown &&
+    !hasNotice &&
+    !suggestion &&
+    !state?.emailAction
   const listing = state !== null && !confirmingInsecure && !hidden
   // A vault that failed to load lists no rows, whatever logins it still holds.
   const listedLogins = readyLoginCount(
@@ -146,7 +151,7 @@ export function menuView({
   return {
     hasGuardedActions:
       listedLogins > 0 ||
-      Boolean(suggestion) ||
+      Boolean(suggestion || state?.emailAction) ||
       offersPasskey ||
       confirmingInsecure,
     loading: state === null && !typed,
@@ -171,6 +176,7 @@ export function menuView({
           isEmpty,
           noFilterMatches,
           suggested: !!suggestion,
+          field: state.signupField,
           reuse: state.unfilledPreview === false,
           regenerateOnly: !!state.regenerateOnly,
           asksToConnect: shownVaults.some(waitsForUser),
@@ -192,6 +198,7 @@ function statusOf({
   isEmpty,
   noFilterMatches,
   suggested,
+  field,
   reuse,
   regenerateOnly,
   asksToConnect,
@@ -202,6 +209,7 @@ function statusOf({
   isEmpty: boolean
   noFilterMatches: boolean
   suggested: boolean
+  field?: "email" | "username"
   reuse: boolean
   regenerateOnly: boolean
   /** Whether a vault to pair, unlock or set up shows. */
@@ -210,7 +218,9 @@ function statusOf({
   const forCodes = kind === "code"
   let suggestion = ""
   if (suggested) {
-    if (regenerateOnly) suggestion = t("overlay.menu.newPassword")
+    if (field === "email") suggestion = t("overlay.menu.emailAlias")
+    else if (field === "username") suggestion = t("overlay.menu.randomName")
+    else if (regenerateOnly) suggestion = t("overlay.menu.newPassword")
     else suggestion = t(reuse ? "overlay.menu.reuse" : "overlay.menu.suggested")
   }
   if (listedLogins === 1)

@@ -195,7 +195,7 @@ export function hintWords(input: HTMLInputElement): string {
  * `hintWords` with the text of the field's short labels, where a password field often says what
  * it takes, as in "Create password" or "Nuova password".
  */
-function wordsWithLabels(input: HTMLInputElement): string {
+export function wordsWithLabels(input: HTMLInputElement): string {
   const labels = [...(input.labels ?? [])]
     .map((label) => (label.textContent ?? "").replace(/\s+/g, " ").trim())
     .filter(

@@ -2,11 +2,12 @@ import {
   type ForwardingService,
   isForwardingService,
 } from "@/lib/email-forwarding"
+import { forwardingReady } from "@/lib/forwarding-settings"
 import type { Handlers } from "@/lib/messaging"
 import { VaultError } from "@/lib/providers/types"
 import type { BackgroundApi } from "../api"
 import { copyText } from "../clipboard"
-import { type ForwardingStore, forwardedEmail } from "../forwarding"
+import { forwardedEmail } from "../forwarding"
 import {
   addHistory,
   addShownNow,
@@ -16,13 +17,7 @@ import {
   settleNow,
 } from "../history"
 import { activeHost, popupOnly } from "./request-context"
-import {
-  forwardingSettings,
-  generatorKind,
-  optionalText,
-  requireText,
-  siteInput,
-} from "./validation"
+import { generatorKind, requireText, siteInput } from "./validation"
 
 function forwardingService(value: unknown): ForwardingService {
   if (!isForwardingService(value))
@@ -30,7 +25,7 @@ function forwardingService(value: unknown): ForwardingService {
   return value
 }
 
-export function generatorHandlers(forwarding: ForwardingStore) {
+export function generatorHandlers() {
   return {
     "generator.host": { allow: popupOnly, handle: () => activeHost() },
     "generator.copy": {
@@ -89,30 +84,15 @@ export function generatorHandlers(forwarding: ForwardingStore) {
         return null
       },
     },
-    "generator.forwarding": {
+    "generator.forwardingStatus": {
       allow: popupOnly,
-      handle: ({ accountId }) =>
-        forwarding.view(optionalText(accountId, "accountId") ?? undefined),
-    },
-    "generator.saveForwarding": {
-      allow: popupOnly,
-      handle: async ({ accountId, service, settings }) => {
-        await forwarding.save(
-          forwardingService(service),
-          forwardingSettings(settings),
-          optionalText(accountId, "accountId") ?? undefined,
-        )
-        return null
-      },
+      handle: ({ service }) => forwardingReady(forwardingService(service)),
     },
     "generator.forwardedEmail": {
       allow: popupOnly,
-      handle: async ({ service, accountId }) => {
-        const checkedService = forwardingService(service)
+      handle: async ({ service }) => {
         const alias = await forwardedEmail(
-          forwarding,
-          checkedService,
-          optionalText(accountId, "accountId") ?? undefined,
+          forwardingService(service),
           await activeHost(),
         )
         return { alias }

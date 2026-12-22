@@ -727,7 +727,12 @@ describe("a checkout form", () => {
         <input name="name" autocomplete="cc-name">
         <input name="card" autocomplete="cc-number">
       </form>`
-    expect(scan()).toEqual({ login: [], newPassword: [], code: [] })
+    expect(scan()).toEqual({
+      login: [],
+      registration: [],
+      newPassword: [],
+      code: [],
+    })
   })
 
   it("does not offer logins on a phone or email field among fields for other data", () => {
@@ -753,7 +758,12 @@ describe("a checkout form", () => {
         <input name="month" autocomplete="cc-exp-month">
         <input type="password" name="cvv" autocomplete="cc-csc">
       </form>`
-    expect(scan()).toEqual({ login: [], newPassword: [], code: [] })
+    expect(scan()).toEqual({
+      login: [],
+      registration: [],
+      newPassword: [],
+      code: [],
+    })
   })
 
   it("offers logins on a lone phone field only when its form has a button to sign in", () => {
@@ -864,7 +874,7 @@ describe("a login's custom fields", () => {
 })
 
 describe("registration suggestions", () => {
-  it("reads attached requirements only and offers empty fields on the first password", () => {
+  it("finds separate username and email inputs and reads the password requirements", () => {
     document.body.innerHTML = `<form><input name="username"><input type="email" name="mail">
     <input name="new_password" type="password" aria-describedby="policy" autocomplete="new-password">
     <input name="confirmation" type="password" autocomplete="new-password">
@@ -872,16 +882,24 @@ describe("registration suggestions", () => {
     const passwords = scan().newPassword
     const request = () => registrationRules(field("new_password"), passwords)
     expect(request()).toMatchObject({
-      signup: { email: true, username: true },
+      passwordState: "empty",
       hints: { min: 8, max: 14, upper: true, digits: true, alphanumeric: true },
     })
+    expect(names(scan().registration)).toEqual(new Set(["username", "mail"]))
     expect(
-      registrationRules(field("confirmation"), passwords).signup,
+      registrationRules(field("confirmation"), passwords).passwordState,
     ).toBeUndefined()
-    type("username", "already typed")
-    expect(request().signup).toEqual({ email: true, username: false })
-    type("mail", "typed@example.org")
-    expect(request().signup).toBeUndefined()
+  })
+  it("leaves profile, phone, code, confirmation and login fields alone", () => {
+    document.body.innerHTML = `<form>
+      <input name="firstName" autocomplete="given-name">
+      <input type="tel" autocomplete="tel">
+      <input name="email_code" autocomplete="one-time-code">
+      <input name="confirm_email" type="email">
+      <label>用户名<input name="handle"></label>
+      <input type="password" autocomplete="new-password"></form>
+      <form><input name="username"><input type="password" autocomplete="current-password"></form>`
+    expect(names(scan().registration)).toEqual(new Set(["handle"]))
   })
   it("reads a simple alphanumeric pattern but leaves optional symbols and arbitrary patterns alone", () => {
     document.body.innerHTML =
@@ -894,13 +912,12 @@ describe("registration suggestions", () => {
     input.pattern = "[A-Za-z0-9]{10,16}"
     expect(hints()).toMatchObject({ min: 10, max: 16, alphanumeric: true })
   })
-  it("rejects change-password and ambiguous forms, ignores unrelated and optional advice", () => {
+  it("rejects change-password forms and ignores optional advice", () => {
     document.body.innerHTML = `<form><input type=email><input type=email>
     <input type=password name=new_password autocomplete=new-password title="Must contain letters or numbers">
     <button>Sign up</button><p>No symbols</p></form>`
     const request = () =>
       registrationRules(field("new_password"), scan().newPassword)
-    expect(request().signup).toBeUndefined()
     expect(request().hints).toBeUndefined()
     document.querySelector("input")?.remove()
     document
@@ -909,6 +926,6 @@ describe("registration suggestions", () => {
         "afterbegin",
         "<input type=password autocomplete=current-password>",
       )
-    expect(request().signup).toBeUndefined()
+    expect(scan().registration).toEqual([])
   })
 })

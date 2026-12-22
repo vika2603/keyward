@@ -935,51 +935,26 @@ describe("filling a generated password", () => {
     expect(menuIsOpen()).toBe(true)
   })
 
-  it("does not overwrite an address typed while an alias request was pending or fill a replacement menu", async () => {
+  it("only accepts an alias for the original, unchanged email field", async () => {
     document.body.innerHTML = SIGN_UP
     const page = await startContentScript()
     ctx = page.ctx
-    await openMenuOn(input("[name=password]"))
-    const signup = { token: "menu-token", email: "alias@example.test" }
-    expect(
-      await page.send({
-        ...generated(),
-        signup: { ...signup, token: "other" },
-      }),
-    ).toBe(false)
+    const email = input("[name=email]")
+    await openMenuOn(email)
     const check = {
-      type: "newPasswordRules",
-      signupToken: "menu-token",
+      type: "fillRegistrationField",
+      field: "email",
+      token: "menu-token",
+      origin: location.origin,
     } as const
-    expect(await page.send(check)).toMatchObject({ signup: { email: true } })
-    input("[name=email]").value = "mine@example.test"
-    expect(await page.send(check)).toBeNull()
-    expect(await page.send({ ...generated(), signup })).toBe(false)
+    expect(await page.send(check)).toBe(true)
+    const fill = { ...check, value: "alias@example.test" }
+    expect(await page.send({ ...fill, token: "other" })).toBe(false)
+    expect(await page.send({ ...fill, origin: OTHER_ORIGIN })).toBe(false)
+    expect(await page.send({ ...fill, field: "username" })).toBe(false)
+    email.value = "mine@example.test"
+    expect(await page.send(fill)).toBe(false)
     expect(filled()).toEqual({ email: "mine@example.test" })
-  })
-
-  it("never adds or replaces passwords when completing a registration", async () => {
-    document.body.innerHTML = SIGN_UP
-    const page = await startContentScript()
-    ctx = page.ctx
-    const password = input("[name=password]")
-    await openMenuOn(password)
-    const signup = { token: "menu-token", email: "mail@example.test" }
-    password.value = "typed password"
-    expect(await page.send({ ...generated(), signup })).toBe(false)
-    const complete = {
-      ...generated(),
-      signup: { ...signup, identityOnly: true as const },
-    }
-    password.value = ""
-    expect(await page.send(complete)).toBe(false)
-    expect(filled()).toEqual({})
-    password.value = "edited password"
-    expect(await page.send(complete)).toBe(true)
-    expect(filled()).toEqual({
-      password: "edited password",
-      email: "mail@example.test",
-    })
   })
 
   it("fills the menu's field and its confirmation", async () => {

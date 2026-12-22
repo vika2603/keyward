@@ -27,15 +27,15 @@ Keyward keeps the following in the browser's extension storage on your device:
 - For each Bitwarden account: the email address, the server address, the name you gave it, the encrypted vault sync payload (for offline unlock), and the account key and sign-in token in encrypted form, which can be used only with your master password or a passkey set up to unlock that account. Also a random device identifier that Bitwarden servers require.
 - Your generator options.
 - The generator history: the 200 passwords, passphrases and usernames generated most recently, each with the site it was generated on and the time. It is stored unencrypted, so that a password generated but not yet saved to a vault outlasts a browser restart, and kept until you clear it in the generator or remove the extension.
-- If you use forwarded email aliases while signed in to Bitwarden: the API key, domain and server address you enter for each forwarding service, encrypted with that account's key so they can be read only while it is unlocked, and removed when you sign out.
+- For email forwarding, Keyward stores each service’s API key, domain and server address in plain text in the extension’s local storage on this device. These settings remain available when vaults are locked or signed out. Anyone with access to the extension’s stored data can read the key. Clear the key in Settings → Email aliases to remove it.
 
-Unlocked keys, access tokens, the Passwords session, popup view cache and, when no Bitwarden account is signed in, the forwarding service settings are kept only in memory or in session storage, which the browser clears when it closes.
+Unlocked keys, access tokens, the Passwords session and popup view cache are kept only in memory or in session storage, which the browser clears when it closes.
 
 ## Optional external requests you trigger
 
 Keyward never contacts third-party services in the background. It sends a request outside your configured password vault only when you explicitly click to use one of these optional features:
 
-- **Forwarded email aliases.** When you configure an API key and click to generate a forwarded email alias, Keyward sends an alias-creation request directly to the service you selected (SimpleLogin, Addy.io, Fastmail Masked Email, Firefox Relay, DuckDuckGo Email Protection, or ForwardEmail), including the active site's hostname as a note when available.
+- **Forwarded email aliases.** When you configure an API key and click to generate a forwarded email alias, Keyward sends an alias-creation request directly to the service you selected (SimpleLogin, Addy.io, Fastmail Masked Email, Firefox Relay, DuckDuckGo Email Protection, or ForwardEmail), which may include the active site's hostname as a note.
 - **On-demand password breach check.** When you click to check a password for known breaches, Keyward hashes the password locally with SHA-1 and sends only the first 5 hexadecimal characters of the hash to `api.pwnedpasswords.com` (with `Add-Padding: true`) using k-anonymity. Your password and full hash never leave your device. Password strength scoring (`zxcvbn`) runs entirely locally.
 
 ## Browser settings and the clipboard

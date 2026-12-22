@@ -95,13 +95,13 @@ function menuLoader(
         return
       // A rule may have changed while the initial reply was in flight. Never
       // publish that old preview, or wait for an unrelated vault to fix it.
-      while (next.suggestion && applied !== revision) {
+      while ((next.suggestion || next.signupField) && applied !== revision) {
         applied = revision
         const fresh = await callOverlay("menu.state", { part: "suggestion" })
         if (!current() || fresh.host !== next.host) return
         next = { ...next, ...suggestionOf(fresh) }
       }
-      hasSuggestion = !!next.suggestion
+      hasSuggestion = !!(next.suggestion || next.signupField)
       setState(next)
       if (vaultId) afterConnected()
       if (!next.pendingAccounts) return
@@ -132,7 +132,7 @@ function menuLoader(
       !closed && request === revision && source === generation && hasSuggestion
     try {
       const fresh = await callOverlay("menu.state", { part: "suggestion" })
-      if (!current() || !fresh.suggestion) return
+      if (!current() || (!fresh.suggestion && !fresh.signupField)) return
       setState((shown) =>
         shown?.host === fresh.host
           ? { ...shown, ...suggestionOf(fresh) }
@@ -146,16 +146,16 @@ function menuLoader(
 }
 
 function suggestionOf({
+  emailAction,
   regenerateOnly,
-  signup,
   rememberRule,
   suggestion,
   sitePassword,
   unfilledPreview,
 }: MenuState) {
   return {
+    emailAction,
     regenerateOnly,
-    signup,
     rememberRule,
     suggestion,
     sitePassword,

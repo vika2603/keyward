@@ -8,7 +8,7 @@ import {
   isFillable,
   isOccluded,
   newPasswordTargets,
-  signupTargets,
+  registrationKind,
 } from "./field-finder"
 import type { FieldTracker } from "./field-tracker"
 import {
@@ -170,6 +170,38 @@ export class FillHandlers {
     this.whileFilling(() => fillCodeField(anchor, message.code))
   }
 
+  fillRegistrationField(message: Message<"fillRegistrationField">): boolean {
+    const anchor = this.menu.openFor
+    if (
+      !anchor ||
+      isSandboxedFrame() ||
+      location.origin !== message.origin ||
+      !this.menu.matches(message.token) ||
+      !this.fields.isRegistration(anchor) ||
+      !this.canFillField(anchor) ||
+      !this.menu.registrationUnchanged
+    )
+      return false
+    const index = new FieldIndex()
+    if (registrationKind(anchor, index) !== message.field || !anchor.form)
+      return false
+    const passwords = index
+      .inputs(anchor.form)
+      .filter((field) => index.isEffectivePassword(field))
+    if (
+      !passwords.length ||
+      passwords.some((field) => !index.isNewPassword(field))
+    )
+      return false
+    if (message.value === undefined) return true
+    const value = message.value
+    if (!value || (anchor.maxLength >= 0 && value.length > anchor.maxLength))
+      return false
+    this.menu.close()
+    this.whileFilling(() => setFieldValue(anchor, value))
+    return anchor.value === value
+  }
+
   /**
    * Fills a generated password: from the in-page menu into its new-password field and the
    * confirmation beside it. From the right-click menu the right-clicked field has the focus; a
@@ -180,42 +212,6 @@ export class FillHandlers {
   fillNew(message: Message<"fillNew">): boolean {
     if (isSandboxedFrame() || location.origin !== message.origin) return false
     const candidates = this.targetsForNewPassword()
-    if (message.signup) {
-      const anchor = this.menu.openFor
-      if (!anchor || !this.menu.matches(message.signup.token)) return false
-      const targets = signupTargets(anchor, candidates)
-      if (!targets) return false
-      // Never turn an alias-only click into a password fill if the form changed in flight.
-      const started = candidates.some((field) => field.value)
-      if (started !== !!message.signup.identityOnly) return false
-      const entries: [HTMLInputElement, string][] = []
-      for (const key of ["username", "email"] as const) {
-        const value = message.signup[key]
-        if (!value) continue
-        const field = targets[key]
-        if (!field || (field.maxLength >= 0 && field.maxLength < value.length))
-          return false
-        entries.push([field, value])
-      }
-      if (!entries.length) return false
-      if (!started)
-        for (const input of candidates) entries.push([input, message.password])
-      if (entries.some(([field]) => field.value || !this.canFillField(field)))
-        return false
-      this.menu.close()
-      this.whileFilling(() => {
-        for (const [field, value] of entries) {
-          if (
-            field.form !== anchor.form ||
-            field.value ||
-            !this.canFillField(field)
-          )
-            break
-          setFieldValue(field, value)
-        }
-      })
-      return entries.every(([field, value]) => field.value === value)
-    }
     this.menu.close()
     const targets = candidates.filter((field) => this.canFillField(field))
     this.whileFilling(() => {
@@ -225,23 +221,8 @@ export class FillHandlers {
   }
 
   /** What the fields `fillNew` would fill now set for a password; null when there are none. */
-  newPasswordRules(signupToken?: string): FieldRules | null {
+  newPasswordRules(): FieldRules | null {
     const targets = this.targetsForNewPassword()
-    if (signupToken !== undefined) {
-      const anchor = this.menu.openFor
-      if (!anchor || !this.menu.matches(signupToken) || isSandboxedFrame())
-        return null
-      const fields = signupTargets(anchor, targets)
-      if (!fields || targets.some((field) => !this.canFillField(field)))
-        return null
-      return {
-        ...fieldRulesOf(targets, anchor),
-        signup: {
-          username: !!fields.username && this.canFillField(fields.username),
-          email: !!fields.email && this.canFillField(fields.email),
-        },
-      }
-    }
     return targets.length ? fieldRulesOf(targets) : null
   }
 

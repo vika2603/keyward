@@ -1,5 +1,4 @@
 import http from "node:http"
-import type { Page } from "playwright-core"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { type ExtensionHarness, launchExtension } from "./harness"
 import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
@@ -36,7 +35,7 @@ describe("E2E 05 — Generator, Strength Meter, History, Forwarded Aliases & Sec
   it("generates passwords, passphrases, and usernames, tracks generator history, and exposes all 6 forwarding services", async () => {
     bitwarden.reset({ ciphers: [] })
     await extension.seedBitwarden({ server: bitwarden })
-    const popup = await extension.openExtensionPage("popup.html")
+    let popup = await extension.openExtensionPage("popup.html")
 
     // Open Generator view.
     await popup.getByRole("button", { name: "Generator" }).click()
@@ -79,15 +78,18 @@ describe("E2E 05 — Generator, Strength Meter, History, Forwarded Aliases & Sec
     await wordCount.fill("4")
     await expect.poll(() => slider.getAttribute("aria-valuenow")).toBe("4")
 
-    // Switch to Username tab -> Forwarded email alias -> verify 6 providers + API key field.
+    // The generator links to Settings without loading API keys into the popup.
     await popup.getByRole("tab", { name: "Username" }).click()
     await popup.getByRole("combobox", { name: "Type" }).click()
     await popup.getByRole("option", { name: "Forwarded email alias" }).click()
-    await popup
-      .getByLabel("API key")
-      .waitFor({ state: "visible", timeout: 5000 })
-
-    await popup.getByRole("combobox", { name: "Service" }).click()
+    expect(await popup.getByLabel("API key").count()).toBe(0)
+    const openedSettings = extension.context.waitForEvent("page")
+    await popup.getByRole("button", { name: "Set up email aliases" }).click()
+    const settings = await openedSettings
+    await settings.waitForURL("**/options.html#email")
+    await settings.getByRole("radio", { name: /Forwarding service/ }).check()
+    await settings.getByLabel("API key").waitFor()
+    await settings.getByRole("combobox", { name: "Service" }).click()
     for (const service of [
       "SimpleLogin",
       "Addy.io",
@@ -96,11 +98,30 @@ describe("E2E 05 — Generator, Strength Meter, History, Forwarded Aliases & Sec
       "DuckDuckGo Email Protection",
       "ForwardEmail",
     ]) {
-      await popup
+      await settings
         .getByRole("option", { name: service })
         .waitFor({ state: "visible", timeout: 5000 })
     }
-    await popup.keyboard.press("Escape")
+    await settings
+      .getByRole("option", { name: "DuckDuckGo Email Protection" })
+      .click()
+    await settings.getByLabel("API key").fill("local-test-key")
+    await settings.reload({ waitUntil: "networkidle" })
+    expect(
+      await settings.getByRole("combobox", { name: "Service" }).textContent(),
+    ).toContain("DuckDuckGo")
+    expect(await settings.getByLabel("API key").inputValue()).toBe(
+      "local-test-key",
+    )
+    expect(
+      await settings.getByText("This action is not allowed.").count(),
+    ).toBe(0)
+    await settings.close()
+    // Opening Settings closes the toolbar popup. It reopens on the generator.
+    popup = await extension.openExtensionPage("popup.html")
+    await popup
+      .getByText("DuckDuckGo Email Protection")
+      .waitFor({ timeout: 5000 })
 
     // Open Generator History -> verify copied entry is listed and a confirmed clear empties it.
     await popup.getByRole("button", { name: "Generator history" }).click()
@@ -197,7 +218,7 @@ describe("E2E 05 — Generator, Strength Meter, History, Forwarded Aliases & Sec
     await popup.close()
   })
 
-  it("keeps a forwarding API key encrypted in the Bitwarden account and asks to unlock it", async () => {
+  it("uses the same device-local forwarding key with Bitwarden unlocked, locked or absent", async () => {
     const API_KEY = "sl-e2e-api-key"
     const keysReceived: string[] = []
     const simpleLogin = http.createServer((request, response) => {
@@ -224,63 +245,41 @@ describe("E2E 05 — Generator, Strength Meter, History, Forwarded Aliases & Sec
         ).chrome
         return JSON.stringify(await storage[name].get(null))
       }, area)
-    const openForwarding = async (): Promise<Page> => {
-      const page = await extension.openExtensionPage("popup.html")
-      page.setDefaultTimeout(5000)
-      await page.getByRole("button", { name: "Generator" }).click()
-      await page.getByRole("tab", { name: "Username" }).click()
-      await page.getByRole("combobox", { name: "Type" }).click()
-      await page.getByRole("option", { name: "Forwarded email alias" }).click()
-      return page
-    }
-
     try {
       await extension.clearStorage()
       bitwarden.reset({ ciphers: [] })
       await extension.seedBitwarden({ server: bitwarden, name: "Personal BW" })
-      let popup = await openForwarding()
-      await popup.getByText("Saved encrypted in Personal BW").waitFor()
-      await popup.getByLabel("API key").fill(API_KEY)
-      await popup.getByLabel("Self-hosted URL (optional)").fill(serverUrl)
-      await expect
-        .poll(() => storedText("local"))
-        .toContain("bitwarden.secrets.")
-      expect(await storedText("local")).not.toContain(API_KEY)
+      const settings = await extension.openExtensionPage("options.html#email")
+      settings.setDefaultTimeout(5000)
+      await settings.getByRole("radio", { name: /Forwarding service/ }).check()
+      await settings.getByLabel("Self-hosted URL (optional)").fill(serverUrl)
+      await settings.getByLabel("API key").fill(API_KEY)
+      await expect.poll(() => storedText("local")).toContain(API_KEY)
+      expect(await storedText("local")).not.toContain("bitwarden.secrets.")
       expect(await storedText("session")).not.toContain(API_KEY)
-
+      await extension.lockFromElsewhere()
+      await settings.reload({ waitUntil: "networkidle" })
+      expect(await settings.getByLabel("API key").inputValue()).toBe(API_KEY)
+      expect(keysReceived).toEqual([])
+      const popup = await extension.openExtensionPage("popup.html")
+      popup.setDefaultTimeout(5000)
+      await popup.getByRole("button", { name: "Generator" }).click()
+      await popup.getByRole("tab", { name: "Username" }).click()
       await popup.getByRole("button", { name: "Generate alias" }).click()
       await popup.getByText("alias-1@sl.test").waitFor()
       expect(keysReceived).toEqual([API_KEY])
+      expect(await popup.getByLabel("API key").count()).toBe(0)
       await popup.close()
-
-      // Locked, the key cannot be read; unlocking from the generator brings it back.
-      popup = await extension.openExtensionPage("popup.html")
-      popup.setDefaultTimeout(5000)
-      // The popup reopens on the generator it was closed on.
-      await popup.getByRole("button", { name: "Back" }).click()
-      await popup.getByRole("button", { name: "Lock all" }).click()
-      await popup.getByText("Unlock Bitwarden").waitFor({ timeout: 10_000 })
-      await popup.close()
-      popup = await openForwarding()
-      await popup.getByText("The API keys in Personal BW are locked.").waitFor()
-      await popup.getByRole("button", { name: "Unlock" }).click()
-      await popup.getByLabel("Master password").fill(bitwarden.masterPassword)
-      await popup.getByRole("button", { name: "Unlock" }).click()
-      await expect
-        .poll(() => popup.getByLabel("API key").inputValue(), {
-          timeout: 10_000,
-        })
-        .toBe(API_KEY)
-      await popup.close()
-
-      // Without a Bitwarden account the key lasts for the browser session only.
+      await settings.close()
       await extension.clearStorage()
-      popup = await openForwarding()
-      await popup.getByText("Kept until the browser closes").waitFor()
-      await popup.getByLabel("API key").fill(API_KEY)
-      await expect.poll(() => storedText("session")).toContain(API_KEY)
-      expect(await storedText("local")).not.toContain(API_KEY)
-      await popup.close()
+      const standalone = await extension.openExtensionPage("options.html#email")
+      await standalone
+        .getByRole("radio", { name: /Forwarding service/ })
+        .check()
+      await standalone.getByLabel("API key").fill(API_KEY)
+      await expect.poll(() => storedText("local")).toContain(API_KEY)
+      expect(await storedText("session")).not.toContain(API_KEY)
+      await standalone.close()
     } finally {
       await new Promise((resolve) => simpleLogin.close(resolve))
     }

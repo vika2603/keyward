@@ -54,8 +54,6 @@ const syncStateKey = (accountId: string) => `bitwarden.syncState.${accountId}`
 /** When the account last synced, apart from the synced data, so it can be read without the data. */
 const syncedAtKey = (accountId: string) => `bitwarden.syncedAt.${accountId}`
 const activityKey = (accountId: string) => `bitwarden.activity.${accountId}`
-/** Texts Keyward keeps for the account, each encrypted with its user key. */
-const secretsKey = (accountId: string) => `bitwarden.secrets.${accountId}`
 
 /** All accounts are one stored list; its changes run one at a time so none is lost. */
 const accountsChange = serialQueue()
@@ -149,36 +147,8 @@ export async function removeAccount(accountId: string): Promise<void> {
       sessionKey(accountId),
       activityKey(accountId),
     ]),
-    browser.storage.local.remove(secretsKey(accountId)),
     removeSync(accountId),
   ])
-}
-
-/** One of the account's encrypted texts, by name; null when it has none of that name. */
-export async function loadSecret(
-  accountId: string,
-  name: string,
-): Promise<string | null> {
-  const key = secretsKey(accountId)
-  const secrets = (await browser.storage.local.get(key))[key]
-  const secret = isRecord(secrets) ? secrets[name] : undefined
-  return typeof secret === "string" ? secret : null
-}
-
-const secretsChange = serialQueue()
-
-export function saveSecret(
-  accountId: string,
-  name: string,
-  encrypted: string,
-): Promise<void> {
-  return secretsChange(async () => {
-    const key = secretsKey(accountId)
-    const stored = (await browser.storage.local.get(key))[key]
-    await browser.storage.local.set({
-      [key]: { ...(isRecord(stored) ? stored : {}), [name]: encrypted },
-    })
-  })
 }
 
 function isAccountSession(value: unknown): value is AccountSession {

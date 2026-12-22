@@ -1,4 +1,5 @@
 import { storage } from "wxt/utils/storage"
+import type { ForwardingService } from "@/lib/email-forwarding"
 import { isRecord } from "@/lib/guards"
 import type { Sender } from "@/lib/messaging"
 import type { PasskeyGetRequest } from "@/lib/passkeys/types"
@@ -84,6 +85,9 @@ export interface MenuSession extends OverlayBase {
   kind: FieldKind
   /** Whether the field takes a new password. */
   newPassword?: boolean
+  signupField?: "username" | "email"
+  forwarding?: ForwardingService
+  usernamePreview?: string
   /** What the field sets for a password, which the generated one keeps to. */
   fieldRules?: FieldRules | null
   /** The generated password the menu offers, kept so the fill uses the one shown. */

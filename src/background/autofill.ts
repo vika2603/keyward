@@ -2,21 +2,18 @@ import { storage } from "wxt/utils/storage"
 import { generatePassword } from "@/lib/generator"
 import { resolveLanguage } from "@/lib/i18n/language"
 import { passwordProfileFor } from "@/lib/password-profile"
-import { type FieldRules, fieldRulesFrom } from "@/lib/password-rules"
+import { fieldRulesFrom } from "@/lib/password-rules"
 import { type Credential, VaultError } from "@/lib/providers/types"
 import { disabledFieldFixes, rolesFor } from "@/lib/saved-fields"
 import { serialQueue } from "@/lib/serial-queue"
 import { getSettings, type Settings, siteSettingsFor } from "@/lib/settings"
 import { siteDomainOf } from "@/lib/site"
 import { hasFieldFix, matchingFixes } from "@/lib/site-fixes"
-import type {
-  ContentConfig,
-  ContentMessage,
-  FieldInfo,
-  SignupValues,
-} from "./api"
+import type { ContentConfig, ContentMessage, FieldInfo } from "./api"
 import { rememberFill } from "./filled-logins"
+import { forwardedEmail } from "./forwarding"
 import { addHistory } from "./history"
+import type { MenuSession } from "./overlays"
 import {
   activeTab,
   type FrameDocument,
@@ -27,8 +24,9 @@ import {
 } from "./page"
 import { type Providers, vaultsAllowed } from "./providers"
 import { recordFill } from "./recent-fills"
-import { rememberGenerated } from "./recent-generated"
+import { pageKeyOf, rememberGenerated } from "./recent-generated"
 import { markRecent, recallSignIn, rememberUsername } from "./recent-usernames"
+import { registrationPreview } from "./signup"
 import { isPaused } from "./site-pause"
 import { recordSiteUse } from "./site-pins"
 
@@ -367,6 +365,47 @@ export async function fillCode(
   })
 }
 
+export async function fillRegistrationField(
+  session: MenuSession,
+  preview: unknown,
+  service: unknown,
+) {
+  const {
+    tabId,
+    frameId,
+    token,
+    signupField: field,
+    forwarding: selected,
+  } = session
+  const changed = () => new VaultError("Registration changed", "pageChanged")
+  const target = await requireFillableDocument(
+    tabId,
+    frameId,
+    await getSettings(),
+  )
+  if (!field || pageKeyOf(target.page) !== session.suggestionPage)
+    throw changed()
+  const send = (candidate?: string) =>
+    sendToChecked<boolean>(tabId, frameId, target, {
+      type: "fillRegistrationField",
+      origin: target.page.origin,
+      token,
+      field,
+      value: candidate,
+    })
+  let value = session.usernamePreview
+  if (selected) {
+    if (field !== "email" || service !== selected || !(await send()))
+      throw changed()
+    const current = (await registrationPreview(session, target.page)).forwarding
+    if (current !== selected) throw changed()
+    value = await forwardedEmail(selected, target.page.hostname)
+  } else if (!value || preview !== value || service !== undefined)
+    throw changed()
+  if (!value || !(await send(value))) throw changed()
+  if (!selected) await addHistory(value, target.page.hostname, "username")
+}
+
 /**
  * Sends a generated password to the frame's new-password fields. It goes into the generator's
  * history first, so it is not lost if the page keeps it but the login is never saved. Resolves to
@@ -376,37 +415,19 @@ export async function fillNewPassword(
   tabId: number,
   frameId: number,
   password: string,
-  signupRequest?: {
-    token: string
-    prepare: (page: URL, fields: FieldRules) => Promise<SignupValues>
-  },
 ): Promise<boolean> {
   const target = await requireFillableDocument(
     tabId,
     frameId,
     await getSettings(),
   )
-  let signup: SignupValues | undefined
-  if (signupRequest) {
-    // Check the original document before asking an external service to create an alias.
-    const fields = fieldRulesFrom(
-      await sendToChecked(tabId, frameId, target, {
-        type: "newPasswordRules",
-        signupToken: signupRequest.token,
-      }),
-    )
-    if (!fields?.signup)
-      throw new VaultError("Registration changed", "pageChanged")
-    signup = await signupRequest.prepare(target.page, fields)
-  }
-  if (!signup?.identityOnly) await addHistory(password, target.page.hostname)
+  await addHistory(password, target.page.hostname)
   const filled = await sendToChecked<boolean | null>(tabId, frameId, target, {
     type: "fillNew",
-    ...(signup ? { signup } : {}),
     origin: target.page.origin,
-    password: signup?.identityOnly ? "" : password,
+    password,
   })
-  if (filled === true && !signup?.identityOnly) {
+  if (filled === true) {
     await rememberGenerated(
       tabId,
       siteDomainOf(target.page.hostname),

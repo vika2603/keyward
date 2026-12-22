@@ -22,6 +22,7 @@ import {
   namesNewPassword,
   preferredUsername,
   suggestsOnlyPhone,
+  wordsWithLabels,
 } from "./field-hints"
 import { userRole, withRoleScan } from "./field-roles"
 import {
@@ -260,6 +261,7 @@ export interface FoundFields {
    * that look like a username on their own, as on the first page of a two-step login.
    */
   login: HTMLInputElement[]
+  registration: HTMLInputElement[]
   /** Password fields that take a new password; they get the icon and a generated password offered. */
   newPassword: HTMLInputElement[]
   /**
@@ -614,10 +616,28 @@ export function findFields(
     const index = new FieldIndex(root, onShadowRoot, fixes)
     const login = index.loginFields(root)
     const newPassword = index.newPasswordFields(root)
+    const registration: HTMLInputElement[] = []
+    const forms = new Set(newPassword.map((field) => field.form))
+    for (const form of forms) {
+      if (!form) continue
+      const inputs = index.inputs(form)
+      if (
+        inputs.some(
+          (input) =>
+            index.isEffectivePassword(input) && !newPassword.includes(input),
+        )
+      )
+        continue
+      for (const field of inputs) {
+        if (!login.includes(field) && registrationKind(field, index))
+          registration.push(field)
+      }
+    }
     return {
       login,
+      registration,
       newPassword,
-      code: index.codeFields(root, [...login, ...newPassword]),
+      code: index.codeFields(root, [...login, ...registration, ...newPassword]),
     }
   })
 }
@@ -688,54 +708,37 @@ export function newPasswordTargets(
   )
 }
 
-/** Limit registration to unambiguous, empty fields of the same form. Re-run on click. */
-export function signupTargets(
-  anchor: HTMLInputElement,
-  passwords: readonly HTMLInputElement[],
-) {
-  const form = anchor.form
+/** Only a registration identifier, never a phone number, profile name or verification code. */
+export function registrationKind(
+  field: HTMLInputElement,
+  index = new FieldIndex(field.ownerDocument),
+): "email" | "username" | undefined {
+  const role = index.role(field)
   if (
-    !form ||
-    passwords[0] !== anchor ||
-    passwords.length > 2 ||
-    namesConfirmation(anchor) ||
-    passwords.some((input) => input.form !== form)
+    !field.form ||
+    (role && role !== "username") ||
+    !["text", "email"].includes(field.type) ||
+    !isTextField(field) ||
+    suggestsOnlyPhone(field) ||
+    isCodeField(field)
   )
-    return null
-  const index = new FieldIndex(anchor.ownerDocument)
-  if (!index.isNewPassword(anchor)) return null
-  let email: HTMLInputElement | undefined
-  let username: HTMLInputElement | undefined
-  for (const field of index.inputs(form)) {
-    if (field.form !== form) continue
-    if (field.type === "password" && !passwords.includes(field)) return null
-    const role = index.role(field)
-    if (
-      (role && role !== "username") ||
-      !["text", "email"].includes(field.type) ||
-      marksOtherData(field) ||
-      suggestsOnlyPhone(field)
-    )
-      continue
-    const mail =
-      field.type === "email" ||
-      hasAutocomplete(field, "email") ||
-      /\be-?mail\b|邮箱/i.test(hintWords(field))
-    if (mail) {
-      if (email) return null
-      email = field
-    } else if (
-      role === "username" ||
-      hasAutocomplete(field, "username") ||
-      /\buser[ _-]?name\b|用户名/i.test(hintWords(field))
-    ) {
-      if (username) return null
-      username = field
-    }
-  }
-  if (username?.value) username = undefined
-  if (email?.value) email = undefined
-  return username || email ? { username, email } : null
+    return
+  const words = wordsWithLabels(field)
+  if (/\b(?:confirm|repeat|verify|re enter)\b|重复|确认|再次|驗證/i.test(words))
+    return
+  if (
+    field.type === "email" ||
+    hasAutocomplete(field, "email") ||
+    /\be\s?mail\b|邮箱|郵箱|電子郵件/i.test(words)
+  )
+    return "email"
+  if (
+    role === "username" ||
+    hasAutocomplete(field, "username") ||
+    /\buser\s?name\b|用户名|用戶名/i.test(words)
+  )
+    return "username"
+  return undefined
 }
 
 export function registrationRules(
@@ -743,9 +746,5 @@ export function registrationRules(
   fields: readonly HTMLInputElement[],
 ): FieldRules {
   const passwords = newPasswordTargets(anchor, fields)
-  const targets = signupTargets(anchor, passwords)
-  const rules = fieldRulesOf(passwords, anchor)
-  if (targets)
-    rules.signup = { username: !!targets.username, email: !!targets.email }
-  return rules
+  return fieldRulesOf(passwords, anchor)
 }

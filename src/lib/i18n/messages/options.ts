@@ -1,5 +1,16 @@
 export const en = {
   "options.nav.label": "Settings sections",
+  "options.email.title": "Email aliases",
+  "options.email.local": "Stored in plain text on this device only.",
+  "options.email.method": "For registration email fields",
+  "options.email.forwarded": "Forwarding service",
+  "options.email.plusEmail": "Plus addressing",
+  "options.email.catchAll": "Catch-all domain",
+  "options.email.word": "No alias",
+  "options.email.preview": "Example",
+  "options.email.invalid": "Check the address or domain.",
+  "options.email.privacy":
+    "Creating an alias may send the site’s hostname to the selected service.",
   "options.nav.heading": "Settings",
   "options.nav.version": "Version {version}",
 
@@ -461,6 +472,16 @@ export const en = {
 
 export const zhCN: Record<keyof typeof en, string> = {
   "options.nav.label": "设置分区",
+  "options.email.title": "邮箱别名",
+  "options.email.local": "仅在此设备上明文保存。",
+  "options.email.method": "注册时使用",
+  "options.email.forwarded": "邮箱转发服务",
+  "options.email.plusEmail": "加号邮箱",
+  "options.email.catchAll": "全收域名",
+  "options.email.word": "不生成别名",
+  "options.email.preview": "示例",
+  "options.email.invalid": "请检查邮箱地址或域名。",
+  "options.email.privacy": "创建别名时，可能会将当前网站的域名发送给服务商。",
   "options.nav.heading": "设置",
   "options.nav.version": "版本 {version}",
 

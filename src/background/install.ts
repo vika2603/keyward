@@ -37,14 +37,38 @@ async function welcome(
   await browser.tabs.create({ url: browser.runtime.getURL("/welcome.html") })
 }
 
-/** Removes the API key, domain and server earlier versions kept unencrypted with the generator's choices. */
-async function dropUnencryptedForwarding(): Promise<void> {
+/** Retire the old account/session settings without copying secrets into plaintext storage. */
+async function dropAccountForwarding() {
+  const local = browser.storage.local
+  let keys: string[]
+  try {
+    keys = await local.getKeys()
+  } catch {
+    // Older browsers do not support listing storage keys separately.
+    keys = Object.keys(await local.get(null))
+  }
+  const accounts = keys.filter((key) => key.startsWith("bitwarden.secrets."))
+  if (!accounts.length) return
+  const records = await local.get(accounts)
+  await Promise.all(
+    accounts.map(async (key) => {
+      const record = records[key]
+      if (!isRecord(record) || !Object.hasOwn(record, "emailForwarding")) return
+      const { emailForwarding: _old, ...rest } = record
+      if (Object.keys(rest).length) await local.set({ [key]: rest })
+      else await local.remove(key)
+    }),
+  )
+}
+
+async function dropLegacyForwardingChoices(): Promise<void> {
   const choices = await storage.getItem<Record<string, unknown>>(
     "local:generatorChoices",
   )
   const username = choices?.username
   if (!isRecord(username)) return
   const {
+    forwardingAccountId: _account,
     forwardingApiKey: _apiKey,
     forwardingDomain: _domain,
     forwardingBaseUrl: _baseUrl,
@@ -55,6 +79,18 @@ async function dropUnencryptedForwarding(): Promise<void> {
     ...choices,
     username: kept,
   })
+}
+
+/** Unpacked upgrades may start a new worker without firing an update event. */
+export async function retireLegacyForwarding() {
+  const done = "local:legacyForwardingRemoved"
+  if (await storage.getItem<boolean>(done)) return
+  await Promise.all([
+    dropLegacyForwardingChoices(),
+    dropAccountForwarding(),
+    storage.removeItem("session:generator.forwarding"),
+  ])
+  await storage.setItem(done, true)
 }
 
 /**
@@ -74,7 +110,6 @@ export async function whenInstalled(
   // Earlier versions kept the sites of passkey sign-ins under this key; nothing reads it now.
   if (reason === "update") {
     work.push(storage.removeItem("local:passkeySites"))
-    work.push(dropUnencryptedForwarding())
   }
   await Promise.allSettled(work)
 }

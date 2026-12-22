@@ -1,4 +1,9 @@
-import { GlobeIcon, SlidersHorizontalIcon, VaultIcon } from "lucide-react"
+import {
+  GlobeIcon,
+  MailIcon,
+  SlidersHorizontalIcon,
+  VaultIcon,
+} from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import keywardIcon from "@/assets/icon.svg"
 import { Announcer } from "@/components/keyward/announcer"
@@ -6,6 +11,7 @@ import { useAppearance } from "@/components/keyward/appearance"
 import { Toaster } from "@/components/ui/toast"
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
+import { EmailPage } from "./email-page"
 import { GeneralPage } from "./general-page"
 import { currentHash } from "./navigation"
 import { OnboardPage } from "./onboard-page"
@@ -24,6 +30,12 @@ const PAGES = [
     titleKey: "options.general.title",
     Icon: SlidersHorizontalIcon,
     Page: GeneralPage,
+  },
+  {
+    hash: "email",
+    titleKey: "options.email.title",
+    Icon: MailIcon,
+    Page: EmailPage,
   },
   {
     hash: "sites",

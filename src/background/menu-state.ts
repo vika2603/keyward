@@ -17,7 +17,7 @@ import {
   rememberGenerated,
 } from "./recent-generated"
 import { markRecent, recallSignIn } from "./recent-usernames"
-import { canOfferSignup, signupOffer } from "./signup"
+import { canSavePasswordRule, registrationPreview } from "./signup"
 
 type MenuState = BackgroundApi["menu.state"]["result"]
 
@@ -29,10 +29,9 @@ export async function menuSuggestion(
   regenerate = false,
 ) {
   const site = siteDomainOf(page.hostname)
-  const [profile, cached, signup] = await Promise.all([
+  const [profile, cached] = await Promise.all([
     passwordProfileFor(page.hostname, session.fieldRules),
     recallGenerated(session.tabId, site),
-    signupOffer(session, page),
   ])
   const { options, limits, source } = profile
   const preview = cached?.preview
@@ -71,7 +70,7 @@ export async function menuSuggestion(
     unfilledPreview &&
     !temporaryReplacement &&
     hasRequirements &&
-    canOfferSignup(session, page)
+    canSavePasswordRule(session, page)
       ? suggestedSiteOptions(profile)
       : null
   if (!reuse && !temporaryReplacement)
@@ -93,7 +92,6 @@ export async function menuSuggestion(
     sitePassword: !!source,
     unfilledPreview,
     regenerateOnly: complete && !unfilledPreview,
-    signup: unfilledPreview || signup?.identityOnly ? signup : undefined,
     rememberRule: offeredRule
       ? { length: offeredRule.length, symbols: offeredRule.symbols }
       : undefined,
@@ -127,6 +125,29 @@ export async function menuState(
   part?: BackgroundApi["menu.state"]["payload"]["part"],
 ): Promise<MenuState> {
   const kind = session.kind ?? "login"
+  if (session.signupField) {
+    const { suggestion, emailAction, forwarding } = await registrationPreview(
+      session,
+      page,
+    )
+    const current = await menuSessions.get(session.tabId)
+    if (current?.token === session.token)
+      await menuSessions.set({
+        ...session,
+        usernamePreview: suggestion,
+        forwarding,
+        suggestionPage: pageKeyOf(page),
+      })
+    return {
+      host: page.hostname,
+      kind,
+      vaults: [],
+      signupField: session.signupField,
+      emailAction,
+      suggestion,
+      unfilledPreview: !!suggestion,
+    }
+  }
   const suggest = kind === "login" && session.newPassword && part !== "accounts"
   // A new password is local. Never put a native vault lookup on its critical path.
   const localOnly = suggest && (part === "initial" || part === "suggestion")

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { getSettings, updateSettings } from "@/lib/settings"
-import { whenInstalled } from "./install"
+import { retireLegacyForwarding, whenInstalled } from "./install"
 
 const notSetUp = async () => ({
   reached: false as const,
@@ -49,6 +49,47 @@ describe("installing and updating", () => {
     expect(await fakeBrowser.storage.local.get("passkeySites")).toEqual({})
   })
 
+  it("clears only legacy forwarding data across accounts and leaves new device settings intact", async () => {
+    const current = { apiKey: "new-test-key", domain: "", baseUrl: "" }
+    await fakeBrowser.storage.local.set({
+      "bitwarden.secrets.first": { emailForwarding: "old" },
+      "bitwarden.secrets.second": { emailForwarding: "old", other: "keep" },
+      "bitwarden.syncState.first": { version: "keep" },
+      "emailAlias.simplelogin": current,
+      generatorChoices: {
+        username: { forwardingAccountId: "first", type: "word" },
+      },
+    })
+    await fakeBrowser.storage.session.set({
+      "generator.forwarding": { simplelogin: { apiKey: "old-session" } },
+    })
+    const area: { getKeys(): Promise<string[]> } = fakeBrowser.storage.local
+    const keys = vi
+      .spyOn(area, "getKeys")
+      .mockResolvedValueOnce(
+        Object.keys(await fakeBrowser.storage.local.get(null)),
+      )
+    try {
+      await retireLegacyForwarding()
+      expect(
+        await fakeBrowser.storage.local.get("bitwarden.secrets.first"),
+      ).toEqual({})
+    } finally {
+      keys.mockRestore()
+    }
+    await retireLegacyForwarding()
+    expect(await fakeBrowser.storage.local.get(null)).toEqual({
+      legacyForwardingRemoved: true,
+      "bitwarden.secrets.second": { other: "keep" },
+      "bitwarden.syncState.first": { version: "keep" },
+      "emailAlias.simplelogin": current,
+      generatorChoices: { username: { type: "word" } },
+    })
+    expect(
+      await fakeBrowser.storage.session.get("generator.forwarding"),
+    ).toEqual({})
+  })
+
   it("drops a forwarding API key earlier versions kept unencrypted, on an update", async () => {
     await fakeBrowser.storage.local.set({
       generatorChoices: {
@@ -62,7 +103,7 @@ describe("installing and updating", () => {
         },
       },
     })
-    await whenInstalled("update", notSetUp)
+    await retireLegacyForwarding()
     expect(await fakeBrowser.storage.local.get("generatorChoices")).toEqual({
       generatorChoices: {
         kind: "username",

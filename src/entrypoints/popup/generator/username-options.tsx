@@ -1,7 +1,11 @@
+import { SettingsIcon } from "lucide-react"
+import { BusyButton } from "@/components/keyward/busy-button"
 import {
   CheckboxOption,
   OptionRow,
 } from "@/components/keyward/generator-option-row"
+import { notifyError } from "@/components/keyward/notify"
+import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
   Select,
@@ -11,9 +15,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { useBackgroundQuery } from "@/hooks/use-background-query"
+import { type ForwardingService, SERVICE_NAMES } from "@/lib/email-forwarding"
 import type { UsernameOptions, UsernameType } from "@/lib/generator"
 import { type MessageKey, t } from "@/lib/i18n"
-import { ForwardingOptions } from "./forwarding-options"
+import { openOptions } from "../header"
 
 const USERNAME_TYPES: [UsernameType, MessageKey][] = [
   ["word", "popup.generator.usernameType.word"],
@@ -22,20 +28,19 @@ const USERNAME_TYPES: [UsernameType, MessageKey][] = [
   ["forwarded", "popup.generator.usernameType.forwarded"],
 ]
 
-/** A username's type, and the word options, address, or forwarding API settings it uses. */
+/** A username's type, and the word options, address, or forwarding service it uses. */
 export function UsernameOptionsForm({
   options,
   generatingAlias,
   onChange,
   onGenerateAlias,
-  onUnlock,
+  awaitingAlias,
 }: {
   options: UsernameOptions
   generatingAlias: boolean
   onChange: (patch: Partial<UsernameOptions>) => void
   onGenerateAlias: () => void
-  /** Opens the unlock view of the Bitwarden vault `vaultId`. */
-  onUnlock: (vaultId: string) => void
+  awaitingAlias: boolean
 }) {
   const plusEmail = options.type === "plusEmail"
 
@@ -118,14 +123,54 @@ export function UsernameOptionsForm({
         </OptionRow>
       )}
       {options.type === "forwarded" && (
-        <ForwardingOptions
-          options={options}
+        <ForwardingAction
+          service={options.forwardingService}
+          awaitingAlias={awaitingAlias}
           generating={generatingAlias}
-          onChange={onChange}
           onGenerate={onGenerateAlias}
-          onUnlock={onUnlock}
         />
       )}
     </div>
+  )
+}
+
+function ForwardingAction({
+  service,
+  awaitingAlias,
+  generating,
+  onGenerate,
+}: {
+  service: ForwardingService
+  awaitingAlias: boolean
+  generating: boolean
+  onGenerate: () => void
+}) {
+  const { data: ready } = useBackgroundQuery(
+    "generator.forwardingStatus",
+    { service },
+    { onError: notifyError },
+  )
+  const name = SERVICE_NAMES.find(([id]) => id === service)?.[1]
+  return (
+    <>
+      <OptionRow label={t("popup.generator.forwardingService")}>
+        <span className="min-w-0 flex-1 text-sm">{name}</span>
+        <Button
+          variant="ghost"
+          size={ready ? "icon-sm" : "sm"}
+          aria-label={t("overlay.menu.emailSettings")}
+          title={t("overlay.menu.emailSettings")}
+          onClick={() => openOptions("email")}
+        >
+          <SettingsIcon />
+          {!ready && t("overlay.menu.emailSettings")}
+        </Button>
+      </OptionRow>
+      {ready && awaitingAlias && (
+        <BusyButton className="w-full" busy={generating} onClick={onGenerate}>
+          {t("popup.generator.generateAlias")}
+        </BusyButton>
+      )}
+    </>
   )
 }

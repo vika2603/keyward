@@ -175,8 +175,6 @@ export interface UsernameOptions {
   domain: string
   /** The service that makes a forwarded alias; its API key is kept apart, encrypted. */
   forwardingService: ForwardingService
-  /** The Bitwarden account that keeps the API keys, among several; empty for the first. */
-  forwardingAccountId: string
 }
 
 export const defaultUsernameOptions: UsernameOptions = {
@@ -186,7 +184,6 @@ export const defaultUsernameOptions: UsernameOptions = {
   email: "",
   domain: "",
   forwardingService: "simplelogin",
-  forwardingAccountId: "",
 }
 
 /** What the generator makes and how; password options keep their own item. */
@@ -194,6 +191,8 @@ export interface GeneratorChoices {
   kind: GeneratorKind
   passphrase: PassphraseOptions
   username: UsernameOptions
+  /** Keep the registration preference when the generator switches to random words. */
+  registrationType?: UsernameType
 }
 
 export const defaultGeneratorChoices: GeneratorChoices = {

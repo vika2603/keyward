@@ -21,12 +21,9 @@ const KINDS: [GeneratorKind, MessageKey][] = [
 export function GeneratorView({
   onBack,
   onHistory,
-  onUnlock,
 }: {
   onBack: () => void
   onHistory: () => void
-  /** Opens the unlock view of the Bitwarden vault `vaultId`. */
-  onUnlock: (vaultId: string) => void
 }) {
   const generator = useGeneratorState()
   // The saved options load from storage at once; the view waits for them rather than show defaults.
@@ -41,8 +38,8 @@ export function GeneratorView({
     missingInputHint = t("popup.generator.needEmail")
   else if (kind === "username" && usernameType === "catchAll")
     missingInputHint = t("popup.generator.needDomain")
-  else if (kind === "username" && usernameType === "forwarded")
-    missingInputHint = t("popup.generator.needForwardingKey")
+  const awaitingAlias =
+    kind === "username" && usernameType === "forwarded" && !generator.value
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -82,12 +79,14 @@ export function GeneratorView({
             ))}
           </TabsList>
         </Tabs>
-        <GeneratedValueCard
-          kind={kind}
-          value={generator.value}
-          missingInputHint={missingInputHint}
-          onRegenerate={generator.regenerate}
-        />
+        {!awaitingAlias && (
+          <GeneratedValueCard
+            kind={kind}
+            value={generator.value}
+            missingInputHint={missingInputHint}
+            onRegenerate={generator.regenerate}
+          />
+        )}
         <div className="shrink-0 border-t">
           {kind === "password" && (
             <fieldset className="min-w-0" disabled={generator.profile.busy}>
@@ -106,10 +105,10 @@ export function GeneratorView({
           {kind === "username" && (
             <UsernameOptionsForm
               options={choices.username}
+              awaitingAlias={awaitingAlias}
               generatingAlias={generator.generatingAlias}
               onChange={generator.updateUsername}
               onGenerateAlias={() => void generator.generateForwardedAlias()}
-              onUnlock={onUnlock}
             />
           )}
         </div>

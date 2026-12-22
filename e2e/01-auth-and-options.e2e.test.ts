@@ -76,7 +76,9 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
       .toBe("true")
     expect(
       await settings.getByRole("navigation").getByRole("link").count(),
-    ).toBe(3)
+    ).toBe(4)
+    await settings.getByRole("link", { name: "Email aliases" }).click()
+    await settings.getByRole("heading", { name: "Email aliases" }).waitFor()
     const changeDefault = async (length: string) => {
       await settings.getByRole("link", { name: "General", exact: true }).click()
       const defaults = settings.getByRole("dialog", {

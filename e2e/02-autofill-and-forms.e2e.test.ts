@@ -1,3 +1,4 @@
+import http from "node:http"
 import type { Page } from "playwright-core"
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
 import { CONTENT_MESSAGE, type ContentMessage } from "@/background/api"
@@ -937,7 +938,150 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     )
   }
 
-  it("offers registration again after a reset or reload but reuses the password on confirmation", async () => {
+  it("configures forwarding in settings and creates one alias on explicit selection only", async () => {
+    await seedAutofillVault()
+    const requests: string[] = []
+    const server = http.createServer((request, response) => {
+      requests.push(String(request.headers.authentication))
+      response.setHeader("content-type", "application/json")
+      response.end(JSON.stringify({ email: "signup@alias.test" }))
+    })
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve))
+    const options = await extension.openExtensionPage("options.html#email")
+    options.setDefaultTimeout(5000)
+    const page = await extension.context.newPage()
+    page.setDefaultTimeout(5000)
+    try {
+      const address = server.address()
+      if (!address || typeof address === "string")
+        throw new Error("No mock service")
+      await options.getByRole("radio", { name: /Forwarding service/ }).check()
+      await options
+        .getByLabel("Self-hosted URL (optional)")
+        .fill(`http://127.0.0.1:${address.port}`)
+      await options.getByLabel("API key").fill("test-forward")
+      await options.reload({ waitUntil: "networkidle" })
+      await expect
+        .poll(() => options.getByLabel("API key").inputValue())
+        .toBe("test-forward")
+      await page.goto(`${site.origin}/signup`, { waitUntil: "networkidle" })
+      await page.locator("#signup-user").click()
+      const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
+      const action = menu.getByRole("menuitem", {
+        name: "Create and fill a SimpleLogin alias",
+      })
+      await action.waitFor()
+      expect(requests).toEqual([])
+      await clickOverlay(menu, action)
+      await expect
+        .poll(() => page.locator("#signup-user").inputValue())
+        .toBe("signup@alias.test")
+      expect(requests).toEqual(["test-forward"])
+      expect(await page.locator("#new-pass").inputValue()).toBe("")
+      expect(await page.locator("#confirm-pass").inputValue()).toBe("")
+    } finally {
+      await options.close()
+      await page.close()
+      await new Promise((resolve) => server.close(resolve))
+    }
+  })
+
+  it("previews, rerolls and fills only a registration username", async () => {
+    await seedAutofillVault()
+    await setSignupAlias()
+    const page = await extension.context.newPage()
+    page.setDefaultTimeout(5000)
+    await page.goto(`${site.origin}/signup`, { waitUntil: "networkidle" })
+    await page.locator("#new-pass").evaluate((field) => {
+      field.insertAdjacentHTML(
+        "beforebegin",
+        '<input name="username" autocomplete="username">',
+      )
+    })
+    const username = page.locator("input[name=username]")
+    const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
+    await username.click()
+    const preview = menu.locator(".font-mono").first()
+    await expect.poll(() => preview.textContent()).toMatch(/^[a-zA-Z]+\d{4}$/)
+    const initial = await preview.textContent()
+    await clickOverlay(
+      menu,
+      menu.getByRole("menuitem", { name: "Generate another username" }),
+    )
+    await expect.poll(() => preview.textContent()).not.toBe(initial)
+    const picked = await preview.textContent()
+    expect(await username.inputValue()).toBe("")
+    await clickOverlay(
+      menu,
+      menu.getByRole("menuitem", { name: /Random username/ }),
+    )
+    await expect.poll(() => username.inputValue()).toBe(picked)
+    for (const selector of ["#new-pass", "#confirm-pass", "#signup-user"])
+      expect(await page.locator(selector).inputValue()).toBe("")
+    await page.close()
+  })
+
+  it("keeps the suggestion and refresh control stable while replacing only the preview", async () => {
+    await seedAutofillVault()
+    const page = await extension.context.newPage()
+    page.setDefaultTimeout(5000)
+    await page.goto(`${site.origin}/signup`, { waitUntil: "networkidle" })
+    await page.locator("#new-pass").click()
+    const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
+    const row = menu.getByRole("menuitem", { name: /Use a strong password/ })
+    const refresh = menu.getByRole("menuitem", {
+      name: "Generate another password",
+    })
+    const preview = row.locator(".font-mono")
+    await expect.poll(() => preview.textContent()).not.toContain("••••")
+    const observation = await row.evaluateHandle((button) => {
+      const group = button.parentElement?.parentElement
+      if (!group) throw new Error("Missing suggestion")
+      const changes: string[] = []
+      const observer = new MutationObserver((records) => {
+        for (const record of records) changes.push(record.attributeName ?? "")
+      })
+      observer.observe(group, {
+        subtree: true,
+        attributeFilter: ["class", "disabled", "hidden"],
+      })
+      const top = button.getBoundingClientRect()
+      const frames: boolean[] = []
+      let frame = 0
+      const measure = () => {
+        const current = button.getBoundingClientRect()
+        frames.push(
+          button.isConnected &&
+            top.height === current.height &&
+            current.y === top.y &&
+            getComputedStyle(button).visibility === "visible" &&
+            !button.textContent?.includes("••••"),
+        )
+        frame = requestAnimationFrame(measure)
+      }
+      measure()
+      return () => {
+        cancelAnimationFrame(frame)
+        observer.disconnect()
+        return { changes, stable: frames.every(Boolean), count: frames.length }
+      }
+    })
+    for (let i = 0; i < 3; i++) {
+      const previous = await preview.textContent()
+      await clickOverlay(menu, refresh)
+      await expect.poll(() => preview.textContent()).not.toBe(previous)
+    }
+    const result = await observation.evaluate((stop) => stop())
+    expect(result.count).toBeGreaterThan(1)
+    expect(result.changes).toEqual([])
+    expect(result.stable).toBe(true)
+    const chosen = await preview.textContent()
+    await clickOverlay(menu, row)
+    await expect.poll(() => page.locator("#new-pass").inputValue()).toBe(chosen)
+    await page.close()
+  })
+
+  it("offers a fresh password after a reset or reload but reuses the password on confirmation", async () => {
     await seedAutofillVault()
     await setSignupAlias()
     const page = await extension.context.newPage()
@@ -947,7 +1091,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     const confirmation = page.locator("#confirm-pass")
     const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
     const signup = menu.getByRole("menuitem", {
-      name: "Fill email alias and password",
+      name: /Use a strong password/,
     })
     const reuse = menu.getByRole("menuitem", { name: "Fill same password" })
     await password.click()
@@ -976,7 +1120,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await page.close()
   })
 
-  it("can fill just the missing alias after choosing the password first", async () => {
+  it("keeps the password menu focused on passwords after a password-only fill", async () => {
     await seedAutofillVault()
     await setSignupAlias()
     const page = await extension.context.newPage()
@@ -992,30 +1136,24 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     const old = await password.inputValue()
     expect(old).not.toBe("")
     await password.press("ArrowDown")
-    const alias = menu.getByRole("menuitem", {
-      name: "Fill email alias",
-      exact: true,
+    const replacement = menu.getByRole("menuitem", {
+      name: "Generate a new password",
     })
-    await alias.waitFor()
+    await replacement.waitFor()
     expect(
-      await menu.getByRole("menuitem", { name: "Fill same password" }).count(),
+      await menu
+        .getByRole("menuitem", { name: /alias|Fill same password/i })
+        .count(),
     ).toBe(0)
     expect(await menu.getByText(old).count()).toBe(0)
-    await clickOverlay(menu, alias)
-    await expect
-      .poll(() => page.locator("#signup-user").inputValue())
-      .toMatch(/^signup\+.*@example\.test$/)
-    expect(await password.inputValue()).toBe(old)
     const confirmation = page.locator("#confirm-pass")
     expect(await confirmation.inputValue()).toBe(old)
-    await password.press("ArrowDown")
-    await clickOverlay(
-      menu,
-      menu.getByRole("menuitem", { name: "Generate a new password" }),
-    )
+    await clickOverlay(menu, replacement)
     await menu
       .getByRole("menuitem", { name: /Use a strong password/ })
       .waitFor()
+    expect(await menu.getByRole("menuitem", { name: /alias/i }).count()).toBe(0)
+    expect(await page.locator("#signup-user").inputValue()).toBe("")
     expect(await password.inputValue()).toBe(old)
     await page.keyboard.press("Escape")
     await confirmation.fill("")
@@ -1039,14 +1177,28 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
         '<input name="username" autocomplete="username"><p id="requirements">8–16 characters. No symbols.</p>',
       )
     })
-    await page.locator("#new-pass").click()
     const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
+    await page.locator("#signup-user").click()
+    await clickOverlay(
+      menu,
+      menu.getByRole("menuitem", { name: /Email alias/ }),
+    )
+    await expect
+      .poll(() => page.locator("#signup-user").inputValue())
+      .toMatch(/^signup\+[a-z0-9]{8}@example\.test$/)
+    expect(await page.locator("#new-pass").inputValue()).toBe("")
+    await page.locator("input[name=username]").click()
+    await clickOverlay(
+      menu,
+      menu.getByRole("menuitem", { name: /Random username/ }),
+    )
+    await page.locator("#new-pass").click()
     const remember = menu.getByRole("menuitem", {
       name: "Save rule · 16, no symbols",
     })
     await remember.waitFor({ timeout: 5000 })
     const fill = menu.getByRole("menuitem", {
-      name: "Fill username, alias and password",
+      name: /Use a (strong|16-character) password/,
     })
     await fill.waitFor({ timeout: 5000 })
     if (process.env.KEYWARD_UI_SHOTS_DIR)

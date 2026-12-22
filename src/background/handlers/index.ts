@@ -2,7 +2,6 @@ import type { Handlers } from "@/lib/messaging"
 import type { AppleProvider } from "@/lib/providers/apple/apple-provider"
 import type { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
 import type { BackgroundApi } from "../api"
-import { ForwardingStore } from "../forwarding"
 import type { HttpAuth } from "../http-auth"
 import type { PasskeyPrompt } from "../passkey-prompt"
 import type { Providers } from "../providers"
@@ -38,7 +37,6 @@ export function createHandlers(
   submissionGate: SubmissionGate | undefined,
   passkeyPrompt: PasskeyPrompt,
 ): Handlers<BackgroundApi> {
-  const forwarding = new ForwardingStore(named.bitwarden)
   return {
     ...popupItemHandlers(providers, named.bitwarden, {
       httpAuth,
@@ -48,8 +46,8 @@ export function createHandlers(
     ...popupSaveHandlers(providers),
     ...appleHandlers(named.apple),
     ...bitwardenHandlers(named.bitwarden, providers),
-    ...generatorHandlers(forwarding),
-    ...menuHandlers(providers, named.bitwarden, forwarding),
+    ...generatorHandlers(),
+    ...menuHandlers(providers, named.bitwarden),
     ...promptHandlers(providers, named.bitwarden),
     ...contentHandlers(providers, submissionGate),
     ...welcomeHandlers(),

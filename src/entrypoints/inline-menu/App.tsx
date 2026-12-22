@@ -1,12 +1,12 @@
 import {
   BookmarkPlusIcon,
   ChevronDownIcon,
+  MailIcon,
   RefreshCwIcon,
-  UserPlusIcon,
+  SettingsIcon,
   UsersIcon,
 } from "lucide-react"
 import { type RefObject, useEffect, useId, useRef, useState } from "react"
-import type { SignupOffer } from "@/background/api"
 import { AnnounceOnce } from "@/components/keyward/announcer"
 import { useAppearance } from "@/components/keyward/appearance"
 import { errorCodeOf, errorMessage } from "@/components/keyward/errors"
@@ -31,12 +31,12 @@ import { menuRows, useMenuKeyboard } from "./menu-keyboard"
 import {
   EmbeddedFrameNotice,
   EmptyMenu,
+  GeneratorSuggestionRow,
   InsecureHttpConfirm,
   MenuFilterBar,
   MenuMessage,
   MenuRow,
   PasskeyMenuSection,
-  PasswordSuggestionRow,
 } from "./menu-sections"
 import { menuView } from "./menu-view"
 import { useMenuSession } from "./use-menu-session"
@@ -58,6 +58,7 @@ export function App() {
   const fieldQuery = useFieldQuery().trim()
   const [busy, setBusy] = useState<string | null>(null)
   const requests = useReplaceableRequest()
+  const refreshing = useRef(false)
   const { pendingInsecure, setPendingInsecure, cancelInsecure } =
     useHttpConfirmation(card)
   const {
@@ -76,14 +77,17 @@ export function App() {
   )
 
   /** Runs a fill after a click the page could not have faked; `id` marks the row as busy. */
-  const run = (id: string, task: () => Promise<unknown>) =>
+  const run = (id: string | null, task: () => Promise<unknown>) =>
     guardClick(
       () => void runNow(id, task),
       () => showNotice(t("overlay.menu.guard")),
     )
-  const runNow = async (id: string, task: () => Promise<unknown>) => {
+  const runNow = async (id: string | null, task: () => Promise<unknown>) => {
+    // A refresh keeps the current preview and keyboard focus. Do not fill it while its replacement is pending.
+    if (refreshing.current) return
     const request = requests.begin()
     if (request === null) return
+    refreshing.current = id === null
     setBusy(id)
     dismissNotice()
     try {
@@ -91,7 +95,10 @@ export function App() {
     } catch (error) {
       showNotice(errorMessage(error))
     } finally {
-      if (requests.end(request)) setBusy(null)
+      if (requests.end(request)) {
+        refreshing.current = false
+        setBusy(null)
+      }
     }
   }
   const fill = (vaultId: string, loginId: string, confirmInsecure = false) =>
@@ -112,10 +119,25 @@ export function App() {
       }
     })
   const fillSuggestion = () =>
-    run(SUGGESTION_ID, () => callOverlay("menu.fillSuggestion", {}))
+    run(SUGGESTION_ID, () =>
+      callOverlay(
+        "menu.fillSuggestion",
+        state?.signupField
+          ? {
+              preview: state.suggestion,
+              service:
+                state.emailAction === "setup" ? undefined : state.emailAction,
+            }
+          : {},
+      ),
+    )
+  const emailSettings = () =>
+    run("emailSettings", () => callOverlay("menu.emailSettings", {}))
   const regenerateSuggestion = () =>
-    run(SUGGESTION_ID, async () => {
-      const fresh = await callOverlay("menu.regenerateSuggestion", {})
+    run(null, async () => {
+      const fresh = state?.signupField
+        ? await callOverlay("menu.state", { part: "suggestion" })
+        : await callOverlay("menu.regenerateSuggestion", {})
       setState((current) => (current ? { ...current, ...fresh } : current))
     })
   const signInWithPasskey = () =>
@@ -188,11 +210,45 @@ export function App() {
           listing && (
             <>
               <EmbeddedFrameNotice host={state.embeddedInHost} />
+              {state.emailAction && (
+                <div role="menu" className="mx-1.5 py-1.5">
+                  {state.emailAction !== "setup" && (
+                    <MenuRow
+                      compact
+                      disabled={busy !== null}
+                      busy={busy === SUGGESTION_ID}
+                      onClick={fillSuggestion}
+                    >
+                      <MailIcon className="size-4 shrink-0" />
+                      <span className="min-w-0 text-sm">
+                        {t("overlay.menu.forwardAlias", {
+                          service:
+                            SERVICE_NAMES.find(
+                              ([key]) => key === state.emailAction,
+                            )?.[1] ?? state.emailAction,
+                        })}
+                      </span>
+                    </MenuRow>
+                  )}
+                  <MenuRow
+                    compact
+                    disabled={busy !== null}
+                    busy={busy === "emailSettings"}
+                    onClick={emailSettings}
+                  >
+                    <SettingsIcon className="size-4 shrink-0" />
+                    <span className="text-sm">
+                      {t("overlay.menu.emailSettings")}
+                    </span>
+                  </MenuRow>
+                </div>
+              )}
               {/* Keep the suggestion above the filter when more logins arrive. */}
               {suggestion && (
                 <div role="menu" className="mx-1.5 py-1.5">
                   {!state.regenerateOnly && (
-                    <PasswordSuggestionRow
+                    <GeneratorSuggestionRow
+                      field={state.signupField}
                       suggestion={suggestion}
                       sitePassword={!!state.sitePassword}
                       reuse={state.unfilledPreview === false}
@@ -203,25 +259,6 @@ export function App() {
                       onFill={() => void fillSuggestion()}
                       onRegenerate={() => void regenerateSuggestion()}
                     />
-                  )}
-                  {state.signup && (
-                    <MenuRow
-                      compact
-                      disabled={busy !== null}
-                      busy={busy === "signup"}
-                      onClick={() => {
-                        const offer = state.signup
-                        if (offer)
-                          run("signup", () =>
-                            callOverlay("menu.fillSignup", { offer }),
-                          )
-                      }}
-                    >
-                      <UserPlusIcon className="size-4 shrink-0" />
-                      <span className="text-sm">
-                        {signupLabel(state.signup)}
-                      </span>
-                    </MenuRow>
                   )}
                   {state.regenerateOnly && (
                     <MenuRow
@@ -466,21 +503,5 @@ function MenuSearch({
         <MenuMessage>{t("overlay.menu.noFilterMatches")}</MenuMessage>
       )}
     </>
-  )
-}
-
-function signupLabel(offer: SignupOffer) {
-  const service = SERVICE_NAMES.find(([key]) => key === offer.email)?.[1]
-  if (offer.identityOnly) {
-    if (service) return t("overlay.menu.createMissingAlias", { service })
-    if (!offer.email) return t("overlay.menu.onlyName")
-    return t(
-      offer.username ? "overlay.menu.onlyIdentity" : "overlay.menu.onlyAlias",
-    )
-  }
-  if (service) return t("overlay.menu.createAlias", { service })
-  if (!offer.email) return t("overlay.menu.signupName")
-  return t(
-    offer.username ? "overlay.menu.signupBoth" : "overlay.menu.signupEmail",
   )
 }
