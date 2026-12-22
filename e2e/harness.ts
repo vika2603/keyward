@@ -153,7 +153,7 @@ export interface ExtensionHarness {
   close: () => Promise<void>
 }
 
-interface ChromeStorageGlobal {
+export interface ChromeStorageGlobal {
   chrome: {
     storage: {
       local: {

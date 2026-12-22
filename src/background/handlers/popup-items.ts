@@ -25,7 +25,7 @@ import { takeRequestedView } from "../popup-window"
 import type { Providers } from "../providers"
 import { recentFills } from "../recent-fills"
 import { isPaused, pauseSite } from "../site-pause"
-import { setPinned } from "../site-pins"
+import { setPinned, setSiteRanking } from "../site-pins"
 import { namedVault, namedVaultWith } from "./capabilities"
 import { activePage, popupOnly } from "./request-context"
 import {
@@ -146,6 +146,13 @@ export function popupItemHandlers(
           loginId,
           requireBoolean(pinned, "pinned"),
         )
+        return null
+      },
+    },
+    "options.rankLogins": {
+      allow: ["options"],
+      handle: async ({ enabled }) => {
+        await setSiteRanking(requireBoolean(enabled, "enabled"))
         return null
       },
     },

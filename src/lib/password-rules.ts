@@ -4,12 +4,30 @@
  */
 
 import { DIGITS, LOWER, type PasswordLimits, SPECIAL, UPPER } from "./generator"
+import { isRecord } from "./guards"
 import appleRules from "./site-data/apple-password-rules.json"
+
+export interface PasswordHints {
+  min?: number
+  max?: number
+  alphanumeric: boolean
+  upper: boolean
+  lower: boolean
+  digits: boolean
+  symbols: boolean
+}
+
+export interface SignupFields {
+  username: boolean
+  email: boolean
+}
 
 /** What a page's new-password field sets for a password, as the page writes it. */
 export interface FieldRules {
   /** The field's `passwordrules` attribute. */
   rules: string | null
+  hints?: PasswordHints
+  signup?: SignupFields
   minLength: number | null
   maxLength: number | null
 }
@@ -22,8 +40,8 @@ const MAX_RULES_LENGTH = 1024
  * is left out rather than refused.
  */
 export function fieldRulesFrom(value: unknown): FieldRules | null {
-  if (typeof value !== "object" || value === null) return null
-  const { rules, minLength, maxLength } = value as Record<string, unknown>
+  if (!isRecord(value)) return null
+  const { rules, minLength, maxLength, hints, signup } = value
   const length = (candidate: unknown) =>
     typeof candidate === "number" &&
     Number.isInteger(candidate) &&
@@ -37,6 +55,27 @@ export function fieldRulesFrom(value: unknown): FieldRules | null {
         : null,
     minLength: length(minLength),
     maxLength: length(maxLength),
+    ...(isRecord(hints)
+      ? {
+          hints: {
+            min: length(hints.min) ?? undefined,
+            max: length(hints.max) ?? undefined,
+            alphanumeric: hints.alphanumeric === true,
+            upper: hints.upper === true,
+            lower: hints.lower === true,
+            digits: hints.digits === true,
+            symbols: hints.symbols === true,
+          },
+        }
+      : {}),
+    ...(isRecord(signup)
+      ? {
+          signup: {
+            email: signup.email === true,
+            username: signup.username === true,
+          },
+        }
+      : {}),
   }
 }
 

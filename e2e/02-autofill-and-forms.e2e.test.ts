@@ -1,7 +1,12 @@
 import type { Page } from "playwright-core"
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
 import { CONTENT_MESSAGE, type ContentMessage } from "@/background/api"
-import { clickOverlay, type ExtensionHarness, launchExtension } from "./harness"
+import {
+  type ChromeStorageGlobal,
+  clickOverlay,
+  type ExtensionHarness,
+  launchExtension,
+} from "./harness"
 import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
 import { startTestSite, type TestSiteServer } from "./test-site"
 
@@ -862,6 +867,121 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     expect(await page.locator("#username").inputValue()).toBe(
       "kbd@example.test",
     )
+    await page.close()
+  })
+
+  it("remembers an explicit fill across tabs only while per-site ranking is enabled", async () => {
+    await seedAutofillVault()
+    const options = await extension.openExtensionPage("options.html#general")
+    const toggle = options.getByRole("switch", {
+      name: "Prioritize frequently used logins on each site",
+    })
+    const change = async (enabled: boolean) => {
+      await options.bringToFront()
+      await toggle.click({ timeout: 5000 })
+      await expect
+        .poll(() => toggle.getAttribute("aria-checked"))
+        .toBe(String(enabled))
+    }
+    const open = async () => {
+      const page = await extension.context.newPage()
+      await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+      await page.locator("#username").click()
+      const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
+      const rows = menu
+        .getByRole("menuitem")
+        .filter({ hasText: /@example\.test/ })
+      await rows.first().waitFor({ timeout: 5000 })
+      return { page, menu, rows }
+    }
+    try {
+      await change(true)
+      const first = await open()
+      const before = await first.rows.first().textContent()
+      const selected = before?.includes("extra3@")
+        ? "extra4@example.test"
+        : "extra3@example.test"
+      await clickOverlay(first.menu, first.rows.filter({ hasText: selected }))
+      await expect
+        .poll(() => first.page.locator("#username").inputValue())
+        .toBe(selected)
+      await first.page.close()
+      const next = await open()
+      expect(await next.rows.first().textContent()).toContain(selected)
+      expect(await next.page.locator("#username").inputValue()).toBe("")
+      await next.page.close()
+      await change(false)
+      await change(true)
+      const cleared = await open()
+      expect(await cleared.rows.first().textContent()).toEqual(before)
+      await cleared.page.close()
+    } finally {
+      await options.close()
+    }
+  })
+
+  it("adapts the first preview, remembers a rule on request and fills a registration without submitting", async () => {
+    await seedAutofillVault()
+    await extension.serviceWorker.evaluate(
+      async (generatorChoices) => {
+        await (
+          globalThis as unknown as ChromeStorageGlobal
+        ).chrome.storage.local.set({ generatorChoices })
+      },
+      {
+        username: {
+          type: "plusEmail",
+          email: "signup@example.test",
+          includeNumber: true,
+        },
+      },
+    )
+    const page = await extension.context.newPage()
+    await page.goto(`${site.origin}/signup`, { waitUntil: "networkidle" })
+    await page.locator("#new-pass").evaluate((field) => {
+      field.setAttribute("aria-describedby", "requirements")
+      field.insertAdjacentHTML(
+        "beforebegin",
+        '<input name="username" autocomplete="username"><p id="requirements">8–16 characters. No symbols.</p>',
+      )
+    })
+    await page.locator("#new-pass").click()
+    const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
+    const remember = menu.getByRole("menuitem", {
+      name: "Save rule · 16, no symbols",
+    })
+    await remember.waitFor({ timeout: 5000 })
+    const fill = menu.getByRole("menuitem", {
+      name: "Fill username, alias and password",
+    })
+    await fill.waitFor({ timeout: 5000 })
+    if (process.env.KEYWARD_UI_SHOTS_DIR)
+      await page
+        .locator('iframe[src*="inline-menu.html"]')
+        .screenshot({ path: `${process.env.KEYWARD_UI_SHOTS_DIR}/signup.png` })
+    const preview = menu.locator(".font-mono").first()
+    await expect.poll(() => preview.textContent()).toMatch(/^[a-zA-Z0-9]{16}$/)
+    const initial = await preview.textContent()
+    await clickOverlay(menu, remember)
+    await remember.waitFor({ state: "detached", timeout: 5000 })
+    await clickOverlay(menu, fill)
+    await expect
+      .poll(() => page.locator("#signup-user").inputValue(), { timeout: 5000 })
+      .toMatch(/^signup\+[a-z0-9]{8}@example\.test$/)
+    expect(await page.locator("input[name=username]").inputValue()).toMatch(
+      /\d{4}$/,
+    )
+    const password = await page.locator("#new-pass").inputValue()
+    expect(password).toBe(initial)
+    expect(await page.locator("#confirm-pass").inputValue()).toBe(password)
+    expect(await page.locator('iframe[src*="save-prompt.html"]').count()).toBe(
+      0,
+    )
+    await page.locator("#submit-signup").click()
+    await page
+      .frameLocator('iframe[src*="save-prompt.html"]')
+      .getByRole("heading", { name: "Save this login?" })
+      .waitFor({ timeout: 5000 })
     await page.close()
   })
 

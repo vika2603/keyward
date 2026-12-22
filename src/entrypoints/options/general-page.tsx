@@ -13,6 +13,7 @@ import { t } from "@/lib/i18n"
 import {
   CLIPBOARD_CLEAR_SECONDS,
   type ClipboardClearSeconds,
+  rankSiteLogins,
   rememberRecentFills,
 } from "@/lib/settings"
 import { DefaultPassword } from "./default-password"
@@ -82,20 +83,32 @@ function focusRecentPreference(element: HTMLElement | null) {
   if (location.hash === "#general?section=recent") element?.focus()
 }
 
-function RecentPreference() {
+function LoginPreferences() {
+  const ranked = useSavedValue(rankSiteLogins)
   const enabled = useSavedValue(rememberRecentFills)
-  if (enabled === null) return null
+  if (enabled === null || ranked === null) return null
   return (
-    <SwitchOption
-      name={t("popup.recent.remember")}
-      switchRef={focusRecentPreference}
-      checked={enabled}
-      onCheckedChange={(next) =>
-        void callBackground("options.rememberRecent", { enabled: next }).catch(
-          notifyError,
-        )
-      }
-    />
+    <>
+      <SwitchOption
+        name={t("popup.recent.rank")}
+        checked={ranked}
+        onCheckedChange={(next) =>
+          void callBackground("options.rankLogins", { enabled: next }).catch(
+            notifyError,
+          )
+        }
+      />
+      <SwitchOption
+        name={t("popup.recent.remember")}
+        switchRef={focusRecentPreference}
+        checked={enabled}
+        onCheckedChange={(next) =>
+          void callBackground("options.rememberRecent", {
+            enabled: next,
+          }).catch(notifyError)
+        }
+      />
+    </>
   )
 }
 
@@ -270,7 +283,7 @@ export function GeneralPage() {
       </Section>
       <Section title={t("options.fill.browser")}>
         <Card className="[&>div]:py-3">
-          <RecentPreference />
+          <LoginPreferences />
           <SwitchOption
             name={t("options.fill.contextMenu.name")}
             checked={settings.contextMenu}

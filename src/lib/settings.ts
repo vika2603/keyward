@@ -556,6 +556,11 @@ export function importedSettings(
 }
 
 // Kept local to the device, outside settings imports. Writes also clear history on opt-out.
+export const rankSiteLogins = storage.defineItem<boolean>(
+  "local:rankSiteLogins",
+  { fallback: false },
+)
+
 export const rememberRecentFills = storage.defineItem<boolean>(
   "local:rememberRecentFills",
   {

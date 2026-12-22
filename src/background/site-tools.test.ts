@@ -4,7 +4,12 @@ import { rolesFor, setFieldRole } from "@/lib/saved-fields"
 import { forgetRecentVault, recentFills, recordFill } from "./recent-fills"
 import { siteToolClick } from "./site-menu"
 import { isPaused, pauseSite } from "./site-pause"
-import { setPinned, withSitePins } from "./site-pins"
+import {
+  recordSiteUse,
+  setPinned,
+  setSiteRanking,
+  withSitePins,
+} from "./site-pins"
 import {
   accountVault,
   appleVault,
@@ -133,4 +138,48 @@ it("keeps at most ten distinct recent fills with opt-in, clearing on disable and
   await fill(7)
   await recentFills("disable")
   expect((await recentFills("enable")).entries).toEqual([])
+})
+
+it("learns only by opt-in, ranks frequent fills inside one host and vault, and clears on disable", async () => {
+  vi.useFakeTimers()
+  const host = "account.example.org"
+  const logins = ["first", "frequent@example.org", "recent"].map((id) => ({
+    id,
+    username: id,
+    title: "Test",
+  }))
+  const views = [appleVault, accountVault].map((vault) => ({
+    ...vault,
+    logins,
+  }))
+  const order = async (domain = host) =>
+    (await withSitePins(views, domain)).map((view) =>
+      view.logins.map((login) => login.id),
+    )
+  const used = () => recordSiteUse(host, appleVault.id, "frequent@example.org")
+  await used()
+  await setSiteRanking(true)
+  expect((await order())[0]?.[0]).toBe("first")
+  await Promise.all([used(), used()])
+  vi.advanceTimersByTime(1000)
+  await recordSiteUse(host, appleVault.id, "recent")
+  expect((await order())[0]).toEqual([
+    "frequent@example.org",
+    "recent",
+    "first",
+  ])
+  expect((await order())[1]?.[0]).toBe("first")
+  expect((await order("other.example.org"))[0]?.[0]).toBe("first")
+  expect(JSON.stringify(await fakeBrowser.storage.local.get())).not.toContain(
+    "example.org",
+  )
+  await setPinned(host, appleVault.id, "first", true)
+  expect((await order())[0]?.[0]).toBe("first")
+  await setPinned(host, appleVault.id, "first", false)
+  vi.advanceTimersByTime(91 * 86400000)
+  expect((await order())[0]?.[0]).toBe("first")
+  await used()
+  await setSiteRanking(false)
+  await setSiteRanking(true)
+  expect((await order())[0]?.[0]).toBe("first")
 })

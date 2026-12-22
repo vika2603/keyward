@@ -88,6 +88,7 @@ export interface MenuSession extends OverlayBase {
   fieldRules?: FieldRules | null
   /** The generated password the menu offers, kept so the fill uses the one shown. */
   suggestion?: string
+  suggestionPage?: string
   /** Whether the page waits for a passkey sign-in, which the menu offers. */
   passkey?: boolean
   /** Serialized conditional WebAuthn get request held by the page, for Bitwarden passkey matching. */

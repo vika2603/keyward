@@ -277,3 +277,12 @@ export async function createForwardedAlias(
   if (!apiKey) throw new VaultError("An API key is required", "invalidInput")
   return FORWARDING_HANDLERS[config.service]({ ...config, apiKey })
 }
+
+export const SERVICE_NAMES: [ForwardingService, string][] = [
+  ["simplelogin", "SimpleLogin"],
+  ["addyio", "Addy.io"],
+  ["fastmail", "Fastmail Masked Email"],
+  ["firefoxRelay", "Firefox Relay"],
+  ["duckduckgo", "DuckDuckGo Email Protection"],
+  ["forwardEmail", "ForwardEmail"],
+]

@@ -1,5 +1,6 @@
 import { storage } from "wxt/utils/storage"
 import {
+  createForwardedAlias,
   emptyForwardingSettings,
   FORWARDING_SERVICES,
   type ForwardingService,
@@ -11,6 +12,7 @@ import type { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-prov
 import { VaultError } from "@/lib/providers/types"
 import { serialQueue } from "@/lib/serial-queue"
 import type { ForwardingAccount, ForwardingView } from "./api"
+import { addShownNow } from "./history"
 
 const SECRET_NAME = "emailForwarding"
 /** The saved settings are padded to a multiple of this length, so their size says little about the keys. */
@@ -133,4 +135,22 @@ export class ForwardingStore {
       throw error
     }
   }
+}
+
+export async function forwardedEmail(
+  forwarding: ForwardingStore,
+  service: ForwardingService,
+  accountId: string | undefined,
+  host: string | null,
+) {
+  const settings = await forwarding.settings(service, accountId)
+  const alias = await createForwardedAlias({
+    service,
+    apiKey: settings.apiKey,
+    domain: settings.domain || undefined,
+    baseUrl: settings.baseUrl || undefined,
+    website: host ?? undefined,
+  })
+  await addShownNow(alias, "username", async () => host)
+  return alias
 }

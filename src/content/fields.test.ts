@@ -5,6 +5,7 @@ import {
   fillTargets,
   findFields,
   newPasswordTargets,
+  registrationRules,
 } from "./field-finder"
 import { fillCodeField, fillCustomFields } from "./fill-dom"
 import { credentialsAround } from "./submitted-login"
@@ -859,5 +860,55 @@ describe("a login's custom fields", () => {
     expect(field("team-field").value).toBe("Platform")
     expect(field("sso").checked).toBe(true)
     expect(field("password").value).toBe("")
+  })
+})
+
+describe("registration suggestions", () => {
+  it("reads attached requirements only and offers empty fields on the first password", () => {
+    document.body.innerHTML = `<form><input name="username"><input type="email" name="mail">
+    <input name="new_password" type="password" aria-describedby="policy" autocomplete="new-password">
+    <input name="confirmation" type="password" autocomplete="new-password">
+    <p id="policy">长度为8~14个字符，必须包含大写字母和数字，不能包含特殊字符</p></form>`
+    const passwords = scan().newPassword
+    const request = () => registrationRules(field("new_password"), passwords)
+    expect(request()).toMatchObject({
+      signup: { email: true, username: true },
+      hints: { min: 8, max: 14, upper: true, digits: true, alphanumeric: true },
+    })
+    expect(
+      registrationRules(field("confirmation"), passwords).signup,
+    ).toBeUndefined()
+    type("username", "already typed")
+    expect(request().signup).toEqual({ email: true, username: false })
+    type("mail", "typed@example.org")
+    expect(request().signup).toBeUndefined()
+  })
+  it("reads a simple alphanumeric pattern but leaves optional symbols and arbitrary patterns alone", () => {
+    document.body.innerHTML =
+      '<form><input type=password name=new_password autocomplete=new-password title="No special characters required"></form>'
+    const input = field("new_password")
+    const hints = () => registrationRules(input, [input]).hints
+    expect(hints()).toBeUndefined()
+    input.pattern = "(a+)+$"
+    expect(hints()).toBeUndefined()
+    input.pattern = "[A-Za-z0-9]{10,16}"
+    expect(hints()).toMatchObject({ min: 10, max: 16, alphanumeric: true })
+  })
+  it("rejects change-password and ambiguous forms, ignores unrelated and optional advice", () => {
+    document.body.innerHTML = `<form><input type=email><input type=email>
+    <input type=password name=new_password autocomplete=new-password title="Must contain letters or numbers">
+    <button>Sign up</button><p>No symbols</p></form>`
+    const request = () =>
+      registrationRules(field("new_password"), scan().newPassword)
+    expect(request().signup).toBeUndefined()
+    expect(request().hints).toBeUndefined()
+    document.querySelector("input")?.remove()
+    document
+      .querySelector("form")
+      ?.insertAdjacentHTML(
+        "afterbegin",
+        "<input type=password autocomplete=current-password>",
+      )
+    expect(request().signup).toBeUndefined()
   })
 })

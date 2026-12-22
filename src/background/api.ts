@@ -247,6 +247,16 @@ export interface PromptState {
   failure?: ErrorCode
 }
 
+export interface SignupOffer {
+  username: boolean
+  email?: "plusEmail" | "catchAll" | ForwardingService
+}
+export interface SignupValues {
+  username?: string
+  email?: string
+  token: string
+}
+
 /** Requests the background answers; `messaging.ts` checks which senders may use each one. */
 export type BackgroundApi = {
   "popup.state": {
@@ -259,6 +269,7 @@ export type BackgroundApi = {
     payload: { host: string; vaultId: string; loginId: string; pinned: boolean }
     result: null
   }
+  "options.rankLogins": { payload: { enabled: boolean }; result: null }
   "options.rememberRecent": {
     payload: { enabled: boolean }
     result: null
@@ -768,6 +779,8 @@ export type BackgroundApi = {
       /** A generated password offered for a field that takes a new one. */
       suggestion?: string
       sitePassword?: boolean
+      signup?: SignupOffer
+      rememberRule?: { length: number; symbols: boolean }
       /** An unfilled local preview may be read as soon as the frame is visible. */
       unfilledPreview?: boolean
       pendingAccounts?: boolean
@@ -791,6 +804,14 @@ export type BackgroundApi = {
       /** Confirms filling an HTTPS-saved login onto an unencrypted HTTP page. */
       confirmInsecure?: boolean
     }
+    result: null
+  }
+  "menu.fillSignup": {
+    payload: { token: string; offer: SignupOffer }
+    result: null
+  }
+  "menu.rememberRule": {
+    payload: { token: string; suggestion: string }
     result: null
   }
   /** Fills the offered password into the new-password fields of the menu's form. */
@@ -955,9 +976,9 @@ export type ContentMessage =
   | { type: "fillsPassword" }
   | { type: "fillCode"; origin: string; code: string }
   /** A generated password for the new-password fields of the menu's form. */
-  | { type: "fillNew"; origin: string; password: string }
+  | { type: "fillNew"; origin: string; password: string; signup?: SignupValues }
   /** What the fields `fillNew` would fill set for a password, answered with `FieldRules` or null. */
-  | { type: "newPasswordRules" }
+  | { type: "newPasswordRules"; signupToken?: string }
   /** Identifier (`id`, `name`, label, etc.) of the right-clicked or focused editable control. */
   | { type: "elementIdentifier" }
   | {

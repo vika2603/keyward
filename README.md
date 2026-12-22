@@ -29,6 +29,14 @@ Open `chrome://extensions`, enable Developer mode, and load `.output/chrome-mv3`
 
 `pnpm zip` packages the extension for the Chrome Web Store as `.output/keyward-<version>-chrome.zip`. The package carries no manifest key, since the store assigns the extension ID.
 
+## Suggestions and registration
+
+Turn on **Prioritize frequently used logins on each site** in **Settings → General** to rank matches by recent and frequent fills. Each hostname and vault has its own order. Pin a login to keep it above learned suggestions. Turning the switch off clears the ranking data.
+
+For sign-up, choose a plus address, catch-all domain or forwarding service in **Generator → Username**. On supported HTTPS forms, open the first new-password field to fill the empty registration fields together. Creating a forwarded alias requires a click. You submit the form and review where to save the login.
+
+Keyward reads common English and Chinese password requirements near the field. Use **Save rule** to keep the suggested settings for that hostname. Review or remove them in **Settings → Site rules**.
+
 ## Website compatibility
 
 Right-click a field to correct its type or ignore it. In **Settings → Site rules**, change the field under its website or choose **Detect Automatically** to remove the correction. The same hostname can have separate corrections for different protocols and ports.

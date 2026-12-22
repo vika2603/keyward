@@ -2,14 +2,19 @@ import { storage } from "wxt/utils/storage"
 import { generatePassword } from "@/lib/generator"
 import { resolveLanguage } from "@/lib/i18n/language"
 import { passwordProfileFor } from "@/lib/password-profile"
-import { fieldRulesFrom } from "@/lib/password-rules"
+import { type FieldRules, fieldRulesFrom } from "@/lib/password-rules"
 import { type Credential, VaultError } from "@/lib/providers/types"
 import { disabledFieldFixes, rolesFor } from "@/lib/saved-fields"
 import { serialQueue } from "@/lib/serial-queue"
 import { getSettings, type Settings, siteSettingsFor } from "@/lib/settings"
 import { siteDomainOf } from "@/lib/site"
 import { hasFieldFix, matchingFixes } from "@/lib/site-fixes"
-import type { ContentConfig, ContentMessage, FieldInfo } from "./api"
+import type {
+  ContentConfig,
+  ContentMessage,
+  FieldInfo,
+  SignupValues,
+} from "./api"
 import { rememberFill } from "./filled-logins"
 import { addHistory } from "./history"
 import {
@@ -25,6 +30,7 @@ import { recordFill } from "./recent-fills"
 import { rememberGenerated } from "./recent-generated"
 import { markRecent, recallSignIn, rememberUsername } from "./recent-usernames"
 import { isPaused } from "./site-pause"
+import { recordSiteUse } from "./site-pins"
 
 /**
  * Whether a frame may show the field icon and receive logins, given its URL and the settings. A
@@ -266,6 +272,7 @@ async function rememberLogin(
   await Promise.all([
     password && rememberFill(tabId, site, vaultId, loginId, password),
     rememberUsername(tabId, site, username, { vaultId, loginId }),
+    recordSiteUse(page.hostname, vaultId, loginId).catch(() => {}),
     recordFill({ host: page.hostname, vaultId, loginId, username }).catch(
       () => {},
     ),
@@ -369,15 +376,33 @@ export async function fillNewPassword(
   tabId: number,
   frameId: number,
   password: string,
+  signupRequest?: {
+    token: string
+    prepare: (page: URL, fields: FieldRules) => Promise<SignupValues>
+  },
 ): Promise<boolean> {
   const target = await requireFillableDocument(
     tabId,
     frameId,
     await getSettings(),
   )
+  let signup: SignupValues | undefined
+  if (signupRequest) {
+    // Check the original document before asking an external service to create an alias.
+    const fields = fieldRulesFrom(
+      await sendToChecked(tabId, frameId, target, {
+        type: "newPasswordRules",
+        signupToken: signupRequest.token,
+      }),
+    )
+    if (!fields?.signup)
+      throw new VaultError("Registration changed", "pageChanged")
+    signup = await signupRequest.prepare(target.page, fields)
+  }
   await addHistory(password, target.page.hostname)
   const filled = await sendToChecked<boolean | null>(tabId, frameId, target, {
     type: "fillNew",
+    ...(signup ? { signup } : {}),
     origin: target.page.origin,
     password,
   })

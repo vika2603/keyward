@@ -1,7 +1,10 @@
 import { generatePassword, samePasswordOptions } from "@/lib/generator"
 import type { PasskeyOption } from "@/lib/passkeys/types"
 import { isValidRpId } from "@/lib/passkeys/webauthn"
-import { passwordProfileFor } from "@/lib/password-profile"
+import {
+  passwordProfileFor,
+  suggestedSiteOptions,
+} from "@/lib/password-profile"
 import type { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
 import { siteDomainOf } from "@/lib/site"
 import type { BackgroundApi } from "./api"
@@ -14,6 +17,7 @@ import {
   rememberGenerated,
 } from "./recent-generated"
 import { markRecent, recallSignIn } from "./recent-usernames"
+import { canOfferSignup, signupOffer } from "./signup"
 
 type MenuState = BackgroundApi["menu.state"]["result"]
 
@@ -25,17 +29,22 @@ export async function menuSuggestion(
   regenerate = false,
 ) {
   const site = siteDomainOf(page.hostname)
-  const [{ options, limits, source }, cached] = await Promise.all([
+  const [profile, cached, signup] = await Promise.all([
     passwordProfileFor(page.hostname, session.fieldRules),
     regenerate ? null : recallGenerated(session.tabId, site),
+    signupOffer(session, page),
   ])
+  const { options, limits, source } = profile
   const preview = cached?.preview
   const fieldRules = session.fieldRules?.rules ?? null
   const sameRule =
     preview &&
-    preview.hasSiteRule === !!source &&
     preview.fieldRules === fieldRules &&
-    samePasswordOptions(preview.options, options)
+    ((preview.hasSiteRule === !!source &&
+      samePasswordOptions(preview.options, options)) ||
+      (source &&
+        preview.offeredRule &&
+        samePasswordOptions(preview.offeredRule, options)))
   const samePage = cached?.pageKey === pageKeyOf(page)
   const length = [...(cached?.password ?? "")].length
   const fitsField =
@@ -43,18 +52,36 @@ export async function menuSuggestion(
     length <= (limits?.maxLength ?? Infinity)
   const reuse = samePage && (cached.filled || (sameRule && fitsField))
   const suggestion = reuse ? cached.password : generatePassword(options, limits)
+  const unfilledPreview = !(reuse && cached.filled)
+  const field = session.fieldRules
+  const hasRequirements =
+    field && (field.hints || field.minLength || field.maxLength || field.rules)
+  const offeredRule =
+    unfilledPreview && hasRequirements && canOfferSignup(session, page)
+      ? suggestedSiteOptions(profile)
+      : null
   if (!reuse)
     await rememberGenerated(session.tabId, site, page, suggestion, false, {
       options,
       hasSiteRule: !!source,
+      offeredRule,
       fieldRules,
     })
-  if (session.suggestion !== suggestion)
-    await menuSessions.set({ ...session, suggestion })
+  const suggestionPage = pageKeyOf(page)
+  if (
+    session.suggestion !== suggestion ||
+    session.suggestionPage !== suggestionPage
+  )
+    await menuSessions.set({ ...session, suggestion, suggestionPage })
+
   return {
     suggestion,
     sitePassword: !!source,
-    unfilledPreview: !(reuse && cached.filled),
+    unfilledPreview,
+    signup: unfilledPreview ? signup : undefined,
+    rememberRule: offeredRule
+      ? { length: offeredRule.length, symbols: offeredRule.symbols }
+      : undefined,
   }
 }
 

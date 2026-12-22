@@ -82,6 +82,10 @@ class Overlay {
   private lastRect = ""
   private expected = ""
   private token = ""
+
+  matches(token: string) {
+    return token === this.token
+  }
   private loaded = false
   private pendingFocus = false
   /** What the frame filters its list by, posted with the token once the frame has loaded. */
@@ -484,6 +488,10 @@ export class InlineMenu {
       this.restoreAutocomplete()
       this.overlay.hide()
     })
+  }
+
+  matches(token: string) {
+    return !!this.field && this.overlay.matches(token)
   }
 
   get openFor(): HTMLInputElement | null {

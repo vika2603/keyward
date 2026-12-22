@@ -27,7 +27,11 @@ export function useMenuSession(showNotice: (message: string | null) => void) {
       if (area !== "local") return
       if (connecting.current && VAULTS_CHANGED_KEY in changes)
         void loader.load(connecting.current)
-      else if ("settings" in changes || "generatorOptions" in changes)
+      else if (
+        "settings" in changes ||
+        "generatorOptions" in changes ||
+        "generatorChoices" in changes
+      )
         loader.settingsChanged()
     }
     browser.storage.onChanged.addListener(refresh)
@@ -142,9 +146,11 @@ function menuLoader(
 }
 
 function suggestionOf({
+  signup,
+  rememberRule,
   suggestion,
   sitePassword,
   unfilledPreview,
 }: MenuState) {
-  return { suggestion, sitePassword, unfilledPreview }
+  return { signup, rememberRule, suggestion, sitePassword, unfilledPreview }
 }

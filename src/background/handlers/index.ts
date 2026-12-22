@@ -38,6 +38,7 @@ export function createHandlers(
   submissionGate: SubmissionGate | undefined,
   passkeyPrompt: PasskeyPrompt,
 ): Handlers<BackgroundApi> {
+  const forwarding = new ForwardingStore(named.bitwarden)
   return {
     ...popupItemHandlers(providers, named.bitwarden, {
       httpAuth,
@@ -47,8 +48,8 @@ export function createHandlers(
     ...popupSaveHandlers(providers),
     ...appleHandlers(named.apple),
     ...bitwardenHandlers(named.bitwarden, providers),
-    ...generatorHandlers(new ForwardingStore(named.bitwarden)),
-    ...menuHandlers(providers, named.bitwarden),
+    ...generatorHandlers(forwarding),
+    ...menuHandlers(providers, named.bitwarden, forwarding),
     ...promptHandlers(providers, named.bitwarden),
     ...contentHandlers(providers, submissionGate),
     ...welcomeHandlers(),

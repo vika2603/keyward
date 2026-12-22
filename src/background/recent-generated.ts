@@ -16,6 +16,8 @@ export interface RememberedGenerated {
   preview?: {
     options: GeneratorOptions
     hasSiteRule: boolean
+    /** Saving this exact rule must not change the password already on screen. */
+    offeredRule?: GeneratorOptions | null
     fieldRules: string | null
   }
   at: number

@@ -1,5 +1,4 @@
 import {
-  createForwardedAlias,
   type ForwardingService,
   isForwardingService,
 } from "@/lib/email-forwarding"
@@ -7,7 +6,7 @@ import type { Handlers } from "@/lib/messaging"
 import { VaultError } from "@/lib/providers/types"
 import type { BackgroundApi } from "../api"
 import { copyText } from "../clipboard"
-import type { ForwardingStore } from "../forwarding"
+import { type ForwardingStore, forwardedEmail } from "../forwarding"
 import {
   addHistory,
   addShownNow,
@@ -110,19 +109,12 @@ export function generatorHandlers(forwarding: ForwardingStore) {
       allow: popupOnly,
       handle: async ({ service, accountId }) => {
         const checkedService = forwardingService(service)
-        const settings = await forwarding.settings(
+        const alias = await forwardedEmail(
+          forwarding,
           checkedService,
           optionalText(accountId, "accountId") ?? undefined,
+          await activeHost(),
         )
-        const host = await activeHost()
-        const alias = await createForwardedAlias({
-          service: checkedService,
-          apiKey: settings.apiKey,
-          domain: settings.domain || undefined,
-          baseUrl: settings.baseUrl || undefined,
-          website: host ?? undefined,
-        })
-        await addShownNow(alias, "username", async () => host)
         return { alias }
       },
     },

@@ -518,6 +518,22 @@ export function generatePassphrase(
   return parts.join(options.separator)
 }
 
+/** Validate the selected local address without generating a disposable tag on every focus. */
+export function localAliasParts(options: UsernameOptions) {
+  if (options.type === "plusEmail") {
+    const match = options.email
+      .trim()
+      .match(/^([^@\s+]+)(?:\+[^@\s]*)?@([^@\s]+\.[^@\s]+)$/)
+    return match ? { prefix: `${match[1]}+`, domain: match[2] } : null
+  }
+  if (options.type === "catchAll") {
+    const domain = options.domain.trim().replace(/^@/, "")
+    if (isHostName(domain) && domain.includes("."))
+      return { prefix: "", domain }
+  }
+  return null
+}
+
 /** A username, or null when the chosen type needs an email address or a domain that is missing or invalid. */
 export function generateUsername(
   options: UsernameOptions,
@@ -531,17 +547,11 @@ export function generateUsername(
         ? `${base}${String(randomIndex(10_000)).padStart(4, "0")}`
         : base
     }
-    case "plusEmail": {
-      // An existing "+tag" in the address is replaced.
-      const match = options.email
-        .trim()
-        .match(/^([^@\s+]+)(?:\+[^@\s]*)?@([^@\s]+\.[^@\s]+)$/)
-      return match ? `${match[1]}+${randomAddressPart(8)}@${match[2]}` : null
-    }
+    case "plusEmail":
     case "catchAll": {
-      const domain = options.domain.trim().replace(/^@/, "")
-      return isHostName(domain) && domain.includes(".")
-        ? `${randomAddressPart(8)}@${domain}`
+      const alias = localAliasParts(options)
+      return alias
+        ? `${alias.prefix}${randomAddressPart(8)}@${alias.domain}`
         : null
     }
     case "forwarded":

@@ -859,6 +859,62 @@ describe("request checks", () => {
     expect(await read(await open())).toHaveLength(20)
   })
 
+  it("applies prose requirements locally, never replaces an existing rule, and leaves defaults alone", async () => {
+    const host = "signup.example.org"
+    setFrame(TAB, 0, `https://${host}/join`)
+    const content = {
+      kind: "contentScript",
+      tab: { id: TAB },
+      frameId: 0,
+    } as Sender
+    const { token } = (await request(
+      "content.openMenu",
+      {
+        kind: "login",
+        newPassword: true,
+        fieldRules: { hints: { min: 8, max: 16, alphanumeric: true } },
+      },
+      content,
+    )) as { token: string }
+    const preview = (await request(
+      "menu.state",
+      { token, part: "initial" },
+      menuFrame,
+    )) as { suggestion: string }
+    expect(preview.suggestion).toMatch(/^[a-zA-Z0-9]{16}$/)
+    expect((await getSettings()).sites).toEqual([])
+    await request(
+      "menu.rememberRule",
+      { token, suggestion: preview.suggestion },
+      menuFrame,
+    )
+    expect((await getSettings()).sites).toMatchObject([
+      { site: host, behavior: { generator: { length: 16, symbols: false } } },
+    ])
+    expect(
+      await request("menu.state", { token, part: "initial" }, menuFrame),
+    ).toMatchObject({ suggestion: preview.suggestion, sitePassword: true })
+    await updateSettings({
+      sites: [
+        {
+          site: host,
+          rules: [],
+          behavior: { generator: { ...defaultGeneratorOptions, length: 23 } },
+        },
+      ],
+    })
+    await expect(
+      request(
+        "menu.rememberRule",
+        { token, suggestion: preview.suggestion },
+        menuFrame,
+      ),
+    ).rejects.toMatchObject({ code: "pageChanged" })
+    expect(
+      await request("menu.state", { token, part: "initial" }, menuFrame),
+    ).toMatchObject({ suggestion: expect.stringMatching(/^.{23}$/) })
+  })
+
   it("honors explicit overrides ahead of bundled defaults but still respects field limits", async () => {
     setFrame(TAB, 0, "https://mail.163.com/register")
     await updateSettings({

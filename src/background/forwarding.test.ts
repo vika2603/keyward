@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
+import { defaultGeneratorChoices, generatorChoicesItem } from "@/lib/generator"
 import { clearSession } from "@/lib/providers/bitwarden/account-store"
 import { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
 import {
@@ -8,6 +9,7 @@ import {
   testVaultCrypto,
 } from "@/lib/providers/bitwarden/test-sdk"
 import { ForwardingStore } from "./forwarding"
+import { prepareSignup, signupOffer } from "./signup"
 
 const API_KEY = "sl-api-key-for-tests"
 const settings = { apiKey: API_KEY, domain: "", baseUrl: "" }
@@ -104,4 +106,68 @@ describe("email forwarding settings without a Bitwarden account", () => {
     expect((await store.view()).keeper).toBe("session")
     expect((await store.settings("simplelogin")).apiKey).toBe(API_KEY)
   })
+})
+
+it("only creates an alias on the explicitly selected service and page", async () => {
+  const { store } = setUp()
+  await store.save("simplelogin", settings)
+  const page = new URL("https://shop.example.test/signup")
+  const session = {
+    token: "signup",
+    tabId: 3,
+    frameId: 0,
+    overlayFrameId: 1,
+    kind: "login",
+    newPassword: true,
+    suggestionPage: page.href,
+    fieldRules: {
+      minLength: null,
+      maxLength: null,
+      rules: null,
+      signup: { email: true, username: false },
+    },
+  } as const
+  const fetchAlias = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(Response.json({ email: "alias@example.test" }))
+  try {
+    await generatorChoicesItem.setValue({
+      ...defaultGeneratorChoices,
+      username: {
+        ...defaultGeneratorChoices.username,
+        type: "forwarded",
+        forwardingService: "simplelogin",
+      },
+    })
+    const offer = await signupOffer(session, page)
+    expect(offer).toEqual({ username: false, email: "simplelogin" })
+    expect(await signupOffer({ ...session, frameId: 2 }, page)).toBeUndefined()
+    expect(
+      await signupOffer(session, new URL("http://shop.example.test")),
+    ).toBeUndefined()
+    await expect(
+      prepareSignup(
+        session,
+        new URL("https://other.example.test/signup"),
+        offer,
+        store,
+      ),
+    ).rejects.toMatchObject({ code: "pageChanged" })
+    await expect(
+      prepareSignup(
+        session,
+        page,
+        { username: false, email: "fastmail" },
+        store,
+      ),
+    ).rejects.toMatchObject({ code: "pageChanged" })
+    expect(fetchAlias).not.toHaveBeenCalled()
+    expect(await prepareSignup(session, page, offer, store)).toEqual({
+      email: "alias@example.test",
+      token: "signup",
+    })
+    expect(fetchAlias).toHaveBeenCalledTimes(1)
+  } finally {
+    fetchAlias.mockRestore()
+  }
 })

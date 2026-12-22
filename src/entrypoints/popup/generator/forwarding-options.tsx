@@ -21,18 +21,10 @@ import {
   type ForwardingService,
   type ForwardingSettings,
   isForwardingService,
+  SERVICE_NAMES,
 } from "@/lib/email-forwarding"
 import type { UsernameOptions } from "@/lib/generator"
 import { t } from "@/lib/i18n"
-
-const SERVICE_NAMES: [ForwardingService, string][] = [
-  ["simplelogin", "SimpleLogin"],
-  ["addyio", "Addy.io"],
-  ["fastmail", "Fastmail Masked Email"],
-  ["firefoxRelay", "Firefox Relay"],
-  ["duckduckgo", "DuckDuckGo Email Protection"],
-  ["forwardEmail", "ForwardEmail"],
-]
 
 /** The forwarding settings where the background keeps them; each change is saved there at once. */
 function useForwarding(accountId: string) {

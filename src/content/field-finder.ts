@@ -36,6 +36,7 @@ import {
   SIGN_IN_LABEL,
   textUpTo,
 } from "./form-kind"
+import { passwordHints } from "./password-hints"
 import {
   type ActiveSiteFixes,
   documentFixes,
@@ -652,7 +653,9 @@ export function fieldRulesOf(fields: readonly HTMLInputElement[]): FieldRules {
   const maximums = fields
     .map((field) => field.maxLength)
     .filter((length) => length > 0)
+  const hints = fields[0] && passwordHints(fields[0])
   return {
+    ...(hints ? { hints } : {}),
     rules:
       fields
         .map((field) => field.getAttribute("passwordrules"))
@@ -672,4 +675,66 @@ export function newPasswordTargets(
   return fields.filter(
     (field) => field === anchor || index.scope(field) === scope,
   )
+}
+
+/** Limit registration to unambiguous, empty fields of the same form. Re-run on click. */
+export function signupTargets(
+  anchor: HTMLInputElement,
+  passwords: readonly HTMLInputElement[],
+) {
+  const form = anchor.form
+  if (
+    !form ||
+    passwords[0] !== anchor ||
+    passwords.length > 2 ||
+    namesConfirmation(anchor) ||
+    passwords.some((input) => input.value || input.form !== form)
+  )
+    return null
+  const index = new FieldIndex(anchor.ownerDocument)
+  if (!index.isNewPassword(anchor)) return null
+  let email: HTMLInputElement | undefined
+  let username: HTMLInputElement | undefined
+  for (const field of index.inputs(form)) {
+    if (field.form !== form) continue
+    if (field.type === "password" && !passwords.includes(field)) return null
+    const role = index.role(field)
+    if (
+      (role && role !== "username") ||
+      !["text", "email"].includes(field.type) ||
+      marksOtherData(field) ||
+      suggestsOnlyPhone(field)
+    )
+      continue
+    const mail =
+      field.type === "email" ||
+      hasAutocomplete(field, "email") ||
+      /\be-?mail\b|邮箱/i.test(hintWords(field))
+    if (mail) {
+      if (email) return null
+      email = field
+    } else if (
+      role === "username" ||
+      hasAutocomplete(field, "username") ||
+      /\buser[ _-]?name\b|用户名/i.test(hintWords(field))
+    ) {
+      if (username) return null
+      username = field
+    }
+  }
+  if (username?.value) username = undefined
+  if (email?.value) email = undefined
+  return username || email ? { username, email } : null
+}
+
+export function registrationRules(
+  anchor: HTMLInputElement,
+  fields: readonly HTMLInputElement[],
+): FieldRules {
+  const passwords = newPasswordTargets(anchor, fields)
+  const targets = signupTargets(anchor, passwords)
+  const rules = fieldRulesOf(passwords)
+  if (targets)
+    rules.signup = { username: !!targets.username, email: !!targets.email }
+  return rules
 }

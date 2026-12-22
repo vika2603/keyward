@@ -1,5 +1,11 @@
-import { ChevronDownIcon, UsersIcon } from "lucide-react"
+import {
+  BookmarkPlusIcon,
+  ChevronDownIcon,
+  UserPlusIcon,
+  UsersIcon,
+} from "lucide-react"
 import { type RefObject, useEffect, useId, useRef, useState } from "react"
+import type { SignupOffer } from "@/background/api"
 import { AnnounceOnce } from "@/components/keyward/announcer"
 import { useAppearance } from "@/components/keyward/appearance"
 import { errorCodeOf, errorMessage } from "@/components/keyward/errors"
@@ -16,6 +22,7 @@ import {
 } from "@/components/keyward/overlay-notice"
 import { useReplaceableRequest } from "@/components/keyward/replaceable-request"
 import { useDelayedNotice } from "@/hooks/use-delayed-notice"
+import { SERVICE_NAMES } from "@/lib/email-forwarding"
 import { t } from "@/lib/i18n"
 import { AnnounceFilterResult } from "./filter-announcement"
 import { MenuCard } from "./menu-card"
@@ -26,6 +33,7 @@ import {
   InsecureHttpConfirm,
   MenuFilterBar,
   MenuMessage,
+  MenuRow,
   PasskeyMenuSection,
   PasswordSuggestionRow,
 } from "./menu-sections"
@@ -193,6 +201,47 @@ export function App() {
                     onFill={() => void fillSuggestion()}
                     onRegenerate={() => void regenerateSuggestion()}
                   />
+                  {state.unfilledPreview && state.signup && (
+                    <MenuRow
+                      compact
+                      disabled={busy !== null}
+                      busy={busy === "signup"}
+                      onClick={() => {
+                        const offer = state.signup
+                        if (offer)
+                          run("signup", () =>
+                            callOverlay("menu.fillSignup", { offer }),
+                          )
+                      }}
+                    >
+                      <UserPlusIcon className="size-4 shrink-0" />
+                      <span className="text-sm">
+                        {signupLabel(state.signup)}
+                      </span>
+                    </MenuRow>
+                  )}
+                  {state.unfilledPreview && state.rememberRule && (
+                    <MenuRow
+                      compact
+                      disabled={busy !== null}
+                      busy={busy === "remember"}
+                      onClick={() =>
+                        run("remember", () =>
+                          callOverlay("menu.rememberRule", { suggestion }),
+                        )
+                      }
+                    >
+                      <BookmarkPlusIcon className="size-4 shrink-0 text-muted-foreground" />
+                      <span className="text-sm text-muted-foreground">
+                        {t(
+                          state.rememberRule.symbols
+                            ? "overlay.menu.rememberRule"
+                            : "overlay.menu.rememberPlain",
+                          { length: state.rememberRule.length },
+                        )}
+                      </span>
+                    </MenuRow>
+                  )}
                 </div>
               )}
               {suggestion &&
@@ -401,5 +450,14 @@ function MenuSearch({
         <MenuMessage>{t("overlay.menu.noFilterMatches")}</MenuMessage>
       )}
     </>
+  )
+}
+
+function signupLabel(offer: SignupOffer) {
+  const service = SERVICE_NAMES.find(([key]) => key === offer.email)?.[1]
+  if (service) return t("overlay.menu.createAlias", { service })
+  if (!offer.email) return t("overlay.menu.signupName")
+  return t(
+    offer.username ? "overlay.menu.signupBoth" : "overlay.menu.signupEmail",
   )
 }

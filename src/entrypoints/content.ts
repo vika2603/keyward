@@ -14,7 +14,7 @@ import {
   notifyBackground,
 } from "@/content/extension-messages"
 import { FieldActions } from "@/content/field-actions"
-import { fieldRulesOf, newPasswordTargets } from "@/content/field-finder"
+import { registrationRules } from "@/content/field-finder"
 import { hasPasswordType } from "@/content/field-hints"
 import { loadFieldRoles } from "@/content/field-roles"
 import { FieldTracker } from "@/content/field-tracker"
@@ -130,7 +130,7 @@ export default defineContentScript({
           isNewPassword: fields.isNewPassword(field),
         },
         { waiting: passkeys.waiting, request: passkeys.waitingRequest },
-        () => fieldRulesOf(newPasswordTargets(field, fields.newPassword)),
+        () => registrationRules(field, fields.newPassword),
       )
     }
 
@@ -295,7 +295,7 @@ export default defineContentScript({
         case "fillNew":
           return configuration.current.active && fills.fillNew(message)
         case "newPasswordRules":
-          return fills.newPasswordRules()
+          return fills.newPasswordRules(message.signupToken)
         case "inspectField":
         case "fieldRoleSaved":
         case "setFieldRole":

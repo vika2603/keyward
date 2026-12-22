@@ -1,21 +1,32 @@
+import { samePasswordOptions } from "@/lib/generator"
 import type { Handlers } from "@/lib/messaging"
 import type { PasskeyGetRequest } from "@/lib/passkeys/types"
+import {
+  passwordProfileFor,
+  saveSuggestedOptions,
+  suggestedSiteOptions,
+} from "@/lib/password-profile"
 import type { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
 import { VaultError } from "@/lib/providers/types"
+import { siteDomainOf } from "@/lib/site"
 import type { BackgroundApi } from "../api"
 import { fillCode, fillLogin, fillNewPassword } from "../autofill"
+import type { ForwardingStore } from "../forwarding"
 import { menuState, menuSuggestion } from "../menu-state"
 import { menuSessions } from "../overlays"
 import { frameUrl, sendToFrame } from "../page"
 import { openPopup } from "../popup-window"
 import { type Providers, siteVaults } from "../providers"
+import { pageKeyOf, recallGenerated } from "../recent-generated"
+import { canOfferSignup, prepareSignup } from "../signup"
 import { namedVault } from "./capabilities"
 import { closeMenu } from "./request-context"
 import { requireFiniteNumber, requireText } from "./validation"
 
 export function menuHandlers(
   providers: Providers,
-  bitwarden?: BitwardenProvider,
+  bitwarden: BitwardenProvider | undefined,
+  forwarding: ForwardingStore,
 ) {
   return {
     "menu.state": {
@@ -80,6 +91,69 @@ export function menuHandlers(
           )
         }
         await closeMenu(session.tabId)
+        return null
+      },
+    },
+    "menu.fillSignup": {
+      allow: ["menu"],
+      handle: async ({ token, offer }, sender) => {
+        const session = await menuSessions.claim(sender, token)
+        if (!session.newPassword || !session.suggestion)
+          throw new VaultError("No registration offered", "invalidInput")
+        const filled = await fillNewPassword(
+          session.tabId,
+          session.frameId,
+          session.suggestion,
+          {
+            token: session.token,
+            prepare: (page, fieldRules) =>
+              prepareSignup(
+                { ...session, fieldRules },
+                page,
+                offer,
+                forwarding,
+              ),
+          },
+        )
+        if (!filled) throw new VaultError("Registration changed", "pageChanged")
+        if ((await menuSessions.get(session.tabId))?.token === token)
+          await closeMenu(session.tabId)
+        return null
+      },
+    },
+    "menu.rememberRule": {
+      allow: ["menu"],
+      handle: async ({ token, suggestion }, sender) => {
+        const session = await menuSessions.claim(sender, token)
+        const page = await frameUrl(session.tabId, session.frameId)
+        if (
+          !page ||
+          !canOfferSignup(session, page) ||
+          !session.suggestion ||
+          session.suggestion !== suggestion ||
+          session.suggestionPage !== pageKeyOf(page)
+        )
+          throw new VaultError("Page changed", "pageChanged")
+        const profile = await passwordProfileFor(
+          page.hostname,
+          session.fieldRules,
+        )
+        const rule = suggestedSiteOptions(profile)
+        const cached = await recallGenerated(
+          session.tabId,
+          siteDomainOf(page.hostname),
+        )
+        const offered = cached?.preview?.offeredRule
+        if (
+          !rule ||
+          !offered ||
+          cached?.filled ||
+          cached?.pageKey !== session.suggestionPage ||
+          cached.password !== suggestion ||
+          !samePasswordOptions(rule, offered)
+        )
+          throw new VaultError("Rule changed", "pageChanged")
+        await saveSuggestedOptions(page.hostname, rule)
         return null
       },
     },

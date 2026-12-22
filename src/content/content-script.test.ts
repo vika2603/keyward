@@ -935,6 +935,29 @@ describe("filling a generated password", () => {
     expect(menuIsOpen()).toBe(true)
   })
 
+  it("does not overwrite an address typed while an alias request was pending or fill a replacement menu", async () => {
+    document.body.innerHTML = SIGN_UP
+    const page = await startContentScript()
+    ctx = page.ctx
+    await openMenuOn(input("[name=password]"))
+    const signup = { token: "menu-token", email: "alias@example.test" }
+    expect(
+      await page.send({
+        ...generated(),
+        signup: { ...signup, token: "other" },
+      }),
+    ).toBe(false)
+    const check = {
+      type: "newPasswordRules",
+      signupToken: "menu-token",
+    } as const
+    expect(await page.send(check)).toMatchObject({ signup: { email: true } })
+    input("[name=email]").value = "mine@example.test"
+    expect(await page.send(check)).toBeNull()
+    expect(await page.send({ ...generated(), signup })).toBe(false)
+    expect(filled()).toEqual({ email: "mine@example.test" })
+  })
+
   it("fills the menu's field and its confirmation", async () => {
     document.body.innerHTML = SIGN_UP
     const page = await startContentScript()
