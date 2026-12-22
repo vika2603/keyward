@@ -1,12 +1,11 @@
 # Keyward changelog
 
-## 1.11.0 (Unreleased)
+## [1.11.0](https://github.com/vika2603/keyward/releases/tag/v1.11.0) · 2026-12-22
 
 ### Login suggestions and registration
 
 - Recover a generated username, email alias or password after a reload in the same tab. Reuse one field at a time or discard the draft. Recovery expires after ten minutes.
 - Optionally remember the last alias method used per website. Try **Two words** in the username generator. Password suggestions also recognize common lists of forbidden symbols.
-
 - Turn on **Prioritize frequently used logins on each site** in General to rank successful fills by frequency and recency within each vault. Each hostname learns separately. Pins stay first, and turning the switch off clears the ranking data.
 - Password suggestions recognize common English and Chinese length and character requirements beside the field. Save a suggested rule for this site without changing your global generator or overwriting a shared rule.
 - Clearing the password fields starts a fresh suggestion. Previewing a replacement keeps the original password available for confirmation.
@@ -21,10 +20,8 @@
 - Add local nicknames, colors and shortcuts to logins. Open passkey settings for GitHub and Google from login details.
 - Search vaults with Ctrl+Shift+Y. Clear the clipboard from the popup after copying a secret.
 - Wait for a fresh verification code when a known code is about to expire. A failed fill now points to field correction in the context menu.
-
-- Prevent late password suggestions and close requests from replacing the email menu when switching fields quickly.
-
-- Generator stays centered when it is the only footer action and opens on the left when other actions are available, without sliding across the popup.
+- Switching fields quickly keeps the email menu open even when a password suggestion arrives late.
+- The generator stays centered when it is the only footer action and opens on the left when other actions are available, without sliding across the popup.
 - On pages with both registration and sign-in, the form’s submit button takes priority over conflicting page headings. Icon-only actions with accessible labels count too.
 - New password fields keep saved logins behind **View saved logins**. Choose an account to see its details without filling the form. **Fill same password** reuses a previously filled suggestion without showing it again.
 - The Bitwarden account picker only switches accounts. Accounts sharing an email show the server first. Lock a selected account from the Keyward menu when multiple vaults are unlocked.
@@ -38,7 +35,6 @@
 ### Settings
 
 - Keep the Passwords card steady when returning to Vaults while the Mac setup check runs.
-
 - **General** opens with appearance and language and includes keyboard shortcuts and settings backups. Existing shortcut bookmarks still open the shortcut list.
 - Manage **Recently used** in **General** even while your vaults are locked. Turning it off clears the session list.
 - Add, edit and remove domains the same way in site rules, shared rules and equivalent domains. Domains added while editing a site get independent entries with the same settings and shared rule links.
