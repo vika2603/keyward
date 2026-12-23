@@ -1,11 +1,12 @@
 import { ChevronRightIcon } from "lucide-react"
 import { useState } from "react"
+import { aliasName } from "@/components/keyward/alias-name"
 import { notifyError } from "@/components/keyward/notify"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { useForwardingServices } from "@/hooks/use-forwarding-services"
 import { useSavedValue } from "@/hooks/use-saved-value"
-import { aliasChoices, aliasHistory, aliasName } from "@/lib/alias-methods"
+import { aliasChoices, aliasHistory } from "@/lib/alias-methods"
 import {
   type AliasMethod,
   FORWARDING_SERVICES,

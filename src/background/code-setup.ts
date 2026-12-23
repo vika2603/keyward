@@ -1,4 +1,3 @@
-import jsQR from "jsqr"
 import { storage } from "wxt/utils/storage"
 import { type Language, resolveLanguage } from "@/lib/i18n/language"
 import { VaultError } from "@/lib/providers/types"
@@ -57,6 +56,8 @@ async function decodeQr(dataUrl: string): Promise<string | null> {
   context.fillRect(0, 0, bitmap.width, bitmap.height)
   context.drawImage(bitmap, 0, 0)
   const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height)
+  // Inlined into the background's one classic script, where it runs on the first picture.
+  const { default: jsQR } = await import("jsqr")
   return (
     jsQR(data, bitmap.width, bitmap.height, {
       inversionAttempts: "attemptBoth",

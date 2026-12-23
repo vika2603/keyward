@@ -1,21 +1,10 @@
 import { storage } from "wxt/utils/storage"
-import {
-  type AliasMethod,
-  type ForwardingService,
-  isForwardingService,
-  SERVICE_NAMES,
-} from "./email-forwarding"
+import type { AliasMethod, ForwardingService } from "./email-forwarding"
 import {
   defaultUsernameOptions,
   type GeneratorChoices,
   localAliasParts,
 } from "./generator"
-import { t } from "./i18n"
-
-export function aliasName(method: AliasMethod) {
-  if (!isForwardingService(method)) return t(`options.email.${method}`)
-  return SERVICE_NAMES.find(([key]) => key === method)?.[1] ?? method
-}
 
 export function aliasChoices(
   choices: GeneratorChoices,

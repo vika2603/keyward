@@ -90,6 +90,9 @@ export default defineConfig({
   }),
   vite: () => ({
     plugins: [tailwindcss()],
+    // Rolldown inlines constants of any length into conditions, which would repeat the 68 KB public
+    // suffix list of tldts twice more in every bundle that has it.
+    build: { rolldownOptions: { optimization: { inlineConst: false } } },
   }),
   hooks: {
     // The Bitwarden SDK's WebAssembly ships as a file of its own; imported, it would be inlined as base64.

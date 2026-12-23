@@ -6,9 +6,9 @@ import {
   SettingsIcon,
 } from "lucide-react"
 import { useRef, useState } from "react"
+import { aliasName } from "@/components/keyward/alias-name"
 import { Button } from "@/components/ui/button"
 import { useDelayedNotice } from "@/hooks/use-delayed-notice"
-import { aliasName } from "@/lib/alias-methods"
 import type { AliasMethod } from "@/lib/email-forwarding"
 import { t } from "@/lib/i18n"
 import { GeneratorSuggestionRow, MenuRow } from "./menu-sections"
