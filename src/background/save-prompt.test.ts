@@ -6,7 +6,7 @@ import {
   siteSettingsFor,
   updateSettings,
 } from "@/lib/settings"
-import { forgetFill, rememberFill } from "./filled-logins"
+import { rememberFill } from "./filled-logins"
 import { MAX_PASSWORD_LENGTH } from "./limits"
 import { refreshLockedPrompts, unlockAndSavePrompt } from "./locked-save"
 import { type PromptSession, promptSessions } from "./overlays"
@@ -45,7 +45,6 @@ async function pendingPrompt(): Promise<PromptSession> {
 
 beforeEach(async () => {
   resetBackground()
-  forgetFill(TAB)
   await forgetGenerated(TAB)
   setFrame(TAB, 0, "https://accounts.example.com/login")
 })

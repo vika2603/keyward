@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import type { Sender } from "@/lib/messaging"
 import { offerCandidate, pendingSetup, watchCodeSetup } from "./code-setup"
-import { fakeContextMenus, resetBackground, setFrame } from "./test-support"
+import { contentHandlers } from "./handlers/content"
+import {
+  fakeContextMenus,
+  fakeProviders,
+  resetBackground,
+  setFrame,
+} from "./test-support"
 
 vi.mock("./page", async () => (await import("./test-support")).pageModule)
 
@@ -19,6 +26,17 @@ beforeEach(() => {
   watchCodeSetup(openPopup)
 })
 
+/** Tells the background, as a content script does, that it runs in a frame's new page. */
+const pageReady = (tabId: number, frameId = 0) =>
+  contentHandlers(fakeProviders([]).providers)["content.ready"].handle(null, {
+    kind: "contentScript",
+    tab: { id: tabId },
+    frameId,
+  } as Sender)
+
+const itemShows = () =>
+  contextMenus.created.findLast(({ id }) => id === "setUpCode")?.visible
+
 describe("watchCodeSetup", () => {
   it("sets a key up for the site of the frame it was picked in, not the top page's", async () => {
     expect(await offerCandidate(TAB, 3, { uri: KEY })).toBe(true)
@@ -30,6 +48,65 @@ describe("watchCodeSetup", () => {
     expect(pending.page.hostname).toBe("widget.example.net")
     expect(pending.uri).toBe(KEY)
     expect(openPopup).toHaveBeenCalledWith({ name: "codeSetup" })
+  })
+
+  it("shows the item only while the pointer is on a key", async () => {
+    await offerCandidate(TAB, 0, { uri: KEY })
+    expect(itemShows()).toBe(true)
+    await offerCandidate(TAB, 0, {})
+    expect(itemShows()).toBe(false)
+  })
+
+  it("shows the item for a key whose discovery started the worker", async () => {
+    await vi.waitFor(() => expect(contextMenus.created).toHaveLength(1))
+    watchCodeSetup(openPopup)
+    await offerCandidate(TAB, 0, { uri: KEY })
+    await vi.waitFor(() => expect(contextMenus.created).toHaveLength(2))
+    expect(itemShows()).toBe(true)
+  })
+
+  it("still offers the key under the pointer after the worker restarted", async () => {
+    await offerCandidate(TAB, 0, { uri: KEY })
+    vi.resetModules()
+    const restarted = await import("./code-setup")
+    restarted.watchCodeSetup(openPopup)
+    await vi.waitFor(() => expect(contextMenus.created).toHaveLength(2))
+    expect(itemShows()).toBe(true)
+    await contextMenus.click(
+      { menuItemId: "setUpCode", frameId: 0 },
+      { id: TAB },
+    )
+    expect((await restarted.pendingSetup()).uri).toBe(KEY)
+    expect(openPopup).toHaveBeenCalledWith({ name: "codeSetup" })
+  })
+
+  it("withdraws the key of a page once the tab loads another, also after the worker restarted", async () => {
+    await offerCandidate(TAB, 0, { uri: KEY })
+    setFrame(TAB, 0, "https://other-site.example.net/")
+    await pageReady(TAB)
+    await vi.waitFor(() => expect(itemShows()).toBe(false))
+    vi.resetModules()
+    const restarted = await import("./code-setup")
+    restarted.watchCodeSetup(openPopup)
+    await vi.waitFor(() => expect(contextMenus.created).toHaveLength(2))
+    expect(itemShows()).toBe(false)
+    await contextMenus.click(
+      { menuItemId: "setUpCode", frameId: 0 },
+      { id: TAB, url: "https://other-site.example.net/" },
+    )
+    await expect(pendingSetup()).rejects.toMatchObject({ code: "noSetup" })
+  })
+
+  it("keeps the key under the pointer while another tab or a frame loads a page", async () => {
+    await offerCandidate(TAB, 0, { uri: KEY })
+    await pageReady(TAB + 1)
+    await pageReady(TAB, 3)
+    await contextMenus.click(
+      { menuItemId: "setUpCode", frameId: 0 },
+      { id: TAB, url: "https://bank.example.com/settings" },
+    )
+    expect((await pendingSetup()).uri).toBe(KEY)
+    expect(itemShows()).toBe(true)
   })
 
   it("ignores a click in another frame than the one that offered the key", async () => {

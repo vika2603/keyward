@@ -2,7 +2,7 @@ import type { Handlers } from "@/lib/messaging"
 import { fieldRulesFrom } from "@/lib/password-rules"
 import type { BackgroundApi } from "../api"
 import { contentConfig, hasCodes } from "../autofill"
-import { offerCandidate } from "../code-setup"
+import { forgetCandidate, offerCandidate } from "../code-setup"
 import { MAX_PASSWORD_LENGTH } from "../limits"
 import { menuSessions } from "../overlays"
 import type { Providers } from "../providers"
@@ -118,7 +118,9 @@ export function contentHandlers(
       allow: ["contentScript"],
       handle: async (_, sender) => {
         const { tabId, frameId } = tabFrame(sender)
-        if (frameId === 0) await showPrompt(tabId)
+        if (frameId !== 0) return null
+        void forgetCandidate(tabId).catch(() => {})
+        await showPrompt(tabId)
         return null
       },
     },

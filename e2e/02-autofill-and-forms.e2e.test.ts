@@ -159,6 +159,11 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
   it("returns focus to the original password field after unlocking Bitwarden from the menu", async () => {
     await seedAutofillVault()
     await extension.seedBitwarden({ server: bitwarden, unlocked: false })
+    bitwarden.addLogin({
+      username: "other-device@example.test",
+      password: "OtherDevice!2026",
+      uri: site.origin,
+    })
     const page = await extension.context.newPage()
     await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
     const password = page.locator("#password")
@@ -183,6 +188,10 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       await menu
         .getByText("target-alice@example.test")
         .click({ trial: true, timeout: 5000 })
+      // The sync after the unlock brings it.
+      await menu
+        .getByRole("menuitem", { name: "other-device@example.test" })
+        .waitFor({ timeout: 5000 })
       await password.press("Escape")
       await page
         .locator('iframe[src*="inline-menu.html"]')

@@ -6,6 +6,7 @@ import { APPLE_VAULT_ID } from "@/lib/providers/apple/vault-id"
 import { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
 import { loadVaultCrypto } from "@/lib/providers/bitwarden/sdk-loader"
 import { getSettings, settingsItem } from "@/lib/settings"
+import { announceChanges } from "./announcements"
 import {
   APPLE_PAIRING_PORT,
   HTTP_AUTH_PORT,
@@ -44,8 +45,8 @@ import { protectLocalStorage } from "./storage-access"
 import { SubmissionGate } from "./submission-gate"
 import { watchToolbar } from "./toolbar"
 
-/** Changes that come in a burst, such as an unlock and the sync after it, are announced once. */
-const ANNOUNCE_DELAY_MS = 300
+/** The longest time without input that Chrome can wait for before it reports the user idle. */
+const MAX_IDLE_SECONDS = 4 * 60 * 60
 
 async function lockWhenSystemLocks(providers: Providers): Promise<void> {
   if ((await getSettings()).lockOnSystemLock)
@@ -163,24 +164,20 @@ export function startBackground(): void {
   pins.watch(() => refreshToolbar())
   watchCodeSetup((view) => void openPopup(view).catch(() => {}))
 
-  let announcing: ReturnType<typeof setTimeout> | undefined
-  const announceNow = () => {
-    clearTimeout(announcing)
-    void browser.storage.local.set({ [VAULTS_CHANGED_KEY]: Date.now() })
-    void refreshLockedPrompts(providers).catch(() => {})
-    refreshToolbar()
-  }
-  const announce = () => {
-    clearTimeout(announcing)
-    announcing = setTimeout(announceNow, ANNOUNCE_DELAY_MS)
-  }
+  const announce = announceChanges(
+    () => {
+      void browser.storage.local.set({ [VAULTS_CHANGED_KEY]: Date.now() })
+      refreshToolbar()
+    },
+    // A login added on another device may only come with the sync after an unlock.
+    () => void refreshLockedPrompts(providers).catch(() => {}),
+  )
   let appleReady = false
   apple.helper.onChange((state) => {
     if ((state.phase === "paired") === appleReady) return
     if (appleReady) void announceVaultLock(APPLE_VAULT_ID).catch(() => {})
     appleReady = state.phase === "paired"
-    // Pairing and locking are single steps, and a menu waits to list the logins.
-    announceNow()
+    announce()
   })
   bitwarden.onChange((lockedVaultId) => {
     if (lockedVaultId) void announceVaultLock(lockedVaultId).catch(() => {})
@@ -231,6 +228,9 @@ export function startBackground(): void {
     refreshToolbar()
   })
 
+  // Chrome reports a locked screen whatever the interval. The other states are not used, and each
+  // would start the worker, by default at every pause of a minute and again at its end.
+  browser.idle.setDetectionInterval(MAX_IDLE_SECONDS)
   browser.idle.onStateChanged.addListener((state) => {
     if (state === "locked") void lockWhenSystemLocks(providers).catch(() => {})
   })
@@ -253,7 +253,7 @@ export function startBackground(): void {
 
   browser.tabs.onRemoved.addListener((tabId) => {
     submissionGate.cancel(tabId)
-    forgetFill(tabId)
+    void forgetFill(tabId)
     void forgetUsername(tabId)
     void forgetGenerated(tabId)
     void forgetRegistration(tabId)

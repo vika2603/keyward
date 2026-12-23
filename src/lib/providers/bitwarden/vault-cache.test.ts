@@ -158,8 +158,15 @@ async function untilChecked(
   })
 }
 
+/** The call that keeps the worker running, which the fake browser leaves out. */
+const extensionCall = vi.fn(async () => ({}) as Browser.runtime.PlatformInfo)
+
 beforeEach(() => {
   fakeBrowser.reset()
+  extensionCall.mockClear()
+  vi.spyOn(fakeBrowser.runtime, "getPlatformInfo").mockImplementation(
+    extensionCall,
+  )
 })
 
 afterEach(() => {
@@ -168,6 +175,45 @@ afterEach(() => {
 })
 
 describe("VaultCache sync", () => {
+  it("keeps the worker running while a slow link brings the vault", async () => {
+    const { accountId } = await seedUnlockedAccount({
+      server: SERVER,
+      userId: "user-slow-link",
+      userKey,
+    })
+    const parts = JSON.stringify({ Profile: {}, Folders: [], Ciphers: [] })
+      .match(/.{1,12}/g)
+      ?.map((part) => new TextEncoder().encode(part))
+    const slow = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        await new Promise((resolve) => setTimeout(resolve, 15_000))
+        const part = parts?.shift()
+        if (part) controller.enqueue(part)
+        else controller.close()
+      },
+    })
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        url.endsWith("/sync")
+          ? new Response(slow, {
+              headers: { "Content-Type": "application/json" },
+            })
+          : new Response("null"),
+      ),
+    )
+    const provider = new BitwardenProvider(async () => testVaultCrypto)
+    vi.useFakeTimers()
+    const synced = provider.sync(accountId)
+    await vi.advanceTimersByTimeAsync(45_000)
+    expect(extensionCall).toHaveBeenCalledTimes(2)
+    await vi.advanceTimersByTimeAsync(60_000)
+    await synced
+    extensionCall.mockClear()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(extensionCall).not.toHaveBeenCalled()
+  })
+
   it("syncs again after a sync whose server did not answer", async () => {
     const { accountId, vaultId } = await seedUnlockedAccount({
       server: SERVER,

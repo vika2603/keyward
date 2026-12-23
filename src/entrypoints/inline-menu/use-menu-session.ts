@@ -15,14 +15,19 @@ import type { MenuState } from "./menu-view"
 /** Keeps the menu and its filter in place while the popup pairs or unlocks a vault. */
 export function useMenuSession(showNotice: (message: string | null) => void) {
   const [state, setState] = useState<MenuState | null>(null)
-  const connecting = useRef<string | null>(null)
+  const connecting = useRef<VaultView | null>(null)
+  /** The Bitwarden vault unlocked from here; its sync may bring logins the first list lacked. */
+  const unlockedVaultId = useRef<string | null>(null)
   const [refreshingVaultId, setRefreshingVaultId] = useState<string | null>(
     null,
   )
 
   useLayoutEffect(() => {
     const loader = menuLoader(setState, showNotice, () => {
+      const vault = connecting.current
+      if (!vault) return
       connecting.current = null
+      if (vault.kind === "bitwarden") unlockedVaultId.current = vault.id
       void callOverlay("menu.focusField", {}).catch(() => {})
     })
     void loader.load()
@@ -30,13 +35,15 @@ export function useMenuSession(showNotice: (message: string | null) => void) {
     const refresh = (changes: Record<string, unknown>, area: string) => {
       if (area !== "local") return
       if (connecting.current && VAULTS_CHANGED_KEY in changes) {
-        const vaultId = connecting.current
+        const vaultId = connecting.current.id
         const request = ++refreshes
         setRefreshingVaultId(vaultId)
         void loader.load(vaultId).finally(() => {
           if (request === refreshes) setRefreshingVaultId(null)
         })
-      } else if (
+      } else if (unlockedVaultId.current && VAULTS_CHANGED_KEY in changes)
+        void loader.load(unlockedVaultId.current)
+      else if (
         "settings" in changes ||
         "generatorOptions" in changes ||
         "generatorChoices" in changes
@@ -66,7 +73,7 @@ export function useMenuSession(showNotice: (message: string | null) => void) {
       void callOverlay("menu.close", {}).catch(() => {})
       return
     }
-    connecting.current = vault.id
+    connecting.current = vault
     void callOverlay("menu.connect", { vaultId: vault.id }).catch((error) => {
       connecting.current = null
       showNotice(errorMessage(error))

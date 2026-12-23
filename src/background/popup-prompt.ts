@@ -1,4 +1,5 @@
 import { VaultError } from "@/lib/providers/types"
+import { keepWorkerRunning } from "@/lib/worker-lifetime"
 
 /** How long a popup-gated request waits for user action before timing out. */
 const CHOICE_MS = 5 * 60_000
@@ -54,7 +55,7 @@ export class PopupPromptGate<TState, TOutcome> implements PopupPromptLifecycle {
 
   /** Opens the popup and waits until settled by user action, timeout, or disconnect. */
   ask(state: TState): Promise<TOutcome> {
-    return new Promise((resolve) => {
+    const settled = new Promise<TOutcome>((resolve) => {
       const timer = setTimeout(
         () => entry.settle(this.outcomes.onTimeout()),
         CHOICE_MS,
@@ -80,6 +81,7 @@ export class PopupPromptGate<TState, TOutcome> implements PopupPromptLifecycle {
         () => entry.settle(this.outcomes.onShowTimeout()),
       )
     })
+    return keepWorkerRunning(settled)
   }
 
   /** Runs an async answer step against the active prompt, ensuring disconnect safety. */

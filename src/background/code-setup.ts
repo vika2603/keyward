@@ -5,6 +5,7 @@ import { getSettings, settingsItem } from "@/lib/settings"
 import { oneTimeCode } from "@/lib/totp"
 import type { PopupView } from "./api"
 import { frameUrl, webPage } from "./page"
+import { sessionMap } from "./session-map"
 
 const MENU_ID = "setUpCode"
 /** The menu's only text; kept here so the background does not carry the whole catalog. */
@@ -18,12 +19,16 @@ const pendingItem = storage.defineItem<PendingSetup>(
 /** A key picked from a page is set up within this time, or picked again. */
 const PENDING_MAX_AGE_MS = 10 * 60_000
 const MAX_URI_LENGTH = 4096
-/** A PNG of at most 800 by 800 pixels, as the content script sends it. */
-const MAX_IMAGE_LENGTH = 4_000_000
+/** A PNG of at most 400 by 400 pixels, as the content script sends it. */
+const MAX_IMAGE_LENGTH = 1_000_000
 const IMAGE_PREFIX = "data:image/png;base64,"
 
 /** The key a page offers under the pointer, per tab; it never leaves the background. */
-const candidates = new Map<number, { uri: string; frameId: number }>()
+const candidates = sessionMap<{ uri: string; frameId: number }>(
+  "session:codeSetup.candidates",
+)
+/** Settles once this worker has made the menu item, which it can only show after that. */
+let menuMade: Promise<void> = Promise.resolve()
 
 /** An authenticator key picked from a page, waiting for the popup to say where it goes. */
 interface PendingSetup {
@@ -84,13 +89,25 @@ export async function offerCandidate(
     const text = await decodeQr(candidate.image).catch(() => null)
     uri = text ? setupUri(text) : null
   }
-  if (uri) candidates.set(tabId, { uri, frameId })
-  else candidates.delete(tabId)
+  if (uri) {
+    const found = { uri, frameId }
+    await candidates.update(tabId, () => found)
+  } else {
+    await candidates.remove(tabId)
+  }
   await showMenu(uri !== null)
   return uri !== null
 }
 
+/** Withdraws what the tab's earlier page offered, as a new page loaded there does not. */
+export async function forgetCandidate(tabId: number): Promise<void> {
+  if (!(await candidates.get(tabId))) return
+  await candidates.remove(tabId)
+  await showMenu(false)
+}
+
 async function showMenu(visible: boolean): Promise<void> {
+  await menuMade
   await browser.contextMenus.update(MENU_ID, { visible }).catch(() => {})
 }
 
@@ -122,16 +139,18 @@ export async function finishSetup(): Promise<void> {
 export function watchCodeSetup(openPopup: (view: PopupView) => void): void {
   const create = async () => {
     const { language } = await getSettings()
+    // The pointer may have rested on a key since before this worker started.
+    const visible = !(await candidates.isEmpty())
     // Menus outlive the service worker; this one is made again, and the extension's others stay.
     await browser.contextMenus.remove(MENU_ID).catch(() => {})
     browser.contextMenus.create({
       id: MENU_ID,
       title: MENU_TITLES[resolveLanguage(language)],
       contexts: ["all"],
-      visible: false,
+      visible,
     })
   }
-  void create().catch(() => {})
+  menuMade = create().catch(() => {})
   settingsItem.watch((next, previous) => {
     if (next?.language !== previous?.language)
       void browser.contextMenus
@@ -143,7 +162,7 @@ export function watchCodeSetup(openPopup: (view: PopupView) => void): void {
 
   browser.contextMenus.onClicked.addListener(async (info, tab) => {
     if (info.menuItemId !== MENU_ID || tab?.id === undefined) return
-    const candidate = candidates.get(tab.id)
+    const candidate = await candidates.get(tab.id)
     if (!candidate || candidate.frameId !== info.frameId) return
     const page = await frameUrl(tab.id, candidate.frameId).catch(() => null)
     if (!page) return
@@ -156,8 +175,10 @@ export function watchCodeSetup(openPopup: (view: PopupView) => void): void {
   })
   // The item belongs to what the pointer is on in one tab.
   browser.tabs.onActivated.addListener(() => {
-    candidates.clear()
+    void candidates.clear().catch(() => {})
     void showMenu(false)
   })
-  browser.tabs.onRemoved.addListener((tabId) => candidates.delete(tabId))
+  browser.tabs.onRemoved.addListener((tabId) => {
+    void candidates.remove(tabId).catch(() => {})
+  })
 }

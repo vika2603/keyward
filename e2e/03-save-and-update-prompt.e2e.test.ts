@@ -233,6 +233,28 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
     await page.close()
   })
 
+  it("closes the locked prompt when the sync after an unlock elsewhere brings that login", async () => {
+    const username = "other-device@example.test"
+    const password = "OtherDevice!2026"
+    bitwarden.reset({ ciphers: [] })
+    await extension.seedBitwarden({ server: bitwarden, unlocked: false })
+    bitwarden.addLogin({ username, password, uri: site.origin })
+
+    const page = await extension.context.newPage()
+    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    await submitLogin(page, username, password)
+    await waitForSavePrompt(page, "Unlock to save this login?")
+
+    const popup = await extension.openExtensionPage("popup.html?window=1")
+    await popup.getByText("Unlock Bitwarden").click()
+    await popup.getByLabel("Master password").fill(bitwarden.masterPassword)
+    await popup.getByRole("button", { name: "Unlock", exact: true }).click()
+    await savePromptClosed(page)
+    expect(bitwarden.state.ciphers).toHaveLength(1)
+    await popup.close()
+    await page.close()
+  })
+
   it("saves a login once to each of two vaults when one vault's save fails and the user saves again", async () => {
     bitwarden.reset({ ciphers: [] })
     secondBitwarden.reset({ ciphers: [] })

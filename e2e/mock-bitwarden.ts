@@ -114,6 +114,8 @@ export interface MockBitwardenServer {
    * fails one more such request. Cleared by `reset`, which also ends the requests left hanging.
    */
   failNext: (failure: MockFailure) => void
+  /** Adds a login as another device would, so that only the next sync brings it. */
+  addLogin: (login: { username: string; password: string; uri: string }) => void
   state: MockBitwardenState
   reset: (seed?: {
     privateKey?: string
@@ -756,6 +758,21 @@ export async function startMockBitwarden(options?: {
     failNext(failure) {
       failures.push(failure)
       if (failure.kind === "reset") server.closeIdleConnections()
+    },
+    addLogin({ username: loginName, password, uri }) {
+      state.ciphers.push({
+        Id: `cipher-created-${nextCipherSeq++}`,
+        Type: 1,
+        Edit: true,
+        Reprompt: 0,
+        Name: encrypt(loginName),
+        Login: {
+          Username: encrypt(loginName),
+          Password: encrypt(password),
+          Uris: [{ Uri: encrypt(uri), Match: null }],
+        },
+      })
+      touchRevision()
     },
     state,
     reset(seed) {

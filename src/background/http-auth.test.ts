@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { fakeBrowser } from "wxt/testing/fake-browser"
 import { updateSettings } from "@/lib/settings"
 import { type AuthChallenge, type FinishedRequest, HttpAuth } from "./http-auth"
 import {
@@ -283,14 +284,48 @@ describe("a page left to the browser's dialog", () => {
     httpAuth.completed(
       finished({ requestId: "8", url: "http://192.168.1.1/status" }),
     )
+    // The next request leaves after the page it follows has loaded.
+    await new Promise((resolve) => setTimeout(resolve))
     void httpAuth.respond(challenge({ requestId: "9" }))
     await vi.waitFor(() => expect(openChooser).toHaveBeenCalledTimes(2))
+  })
+
+  it("stays with the browser after the worker restarted meanwhile", async () => {
+    await leftToBrowser()
+    const { httpAuth, openChooser } = setUp()
+    await expect(
+      httpAuth.respond(challenge({ requestId: "8" })),
+    ).resolves.toEqual({})
+    expect(openChooser).not.toHaveBeenCalled()
   })
 
   it("does not keep another page or tab from asking", async () => {
     const { httpAuth, openChooser } = await leftToBrowser()
     void httpAuth.respond(challenge({ requestId: "8", tabId: 4 }))
     await vi.waitFor(() => expect(openChooser).toHaveBeenCalledTimes(2))
+  })
+})
+
+describe("a popup the user takes their time with", () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it("keeps the worker running until it is answered", async () => {
+    vi.useFakeTimers()
+    const extensionCall = vi
+      .spyOn(fakeBrowser.runtime, "getPlatformInfo")
+      .mockImplementation(async () => ({}) as Browser.runtime.PlatformInfo)
+    const { httpAuth, openChooser } = setUp()
+    const { answer } = await waitingFor(httpAuth, openChooser)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(extensionCall.mock.calls.length).toBeGreaterThanOrEqual(2)
+
+    await httpAuth.answerTyped(REQUEST, "root", "typed-secret")
+    await answer
+    extensionCall.mockClear()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(extensionCall).not.toHaveBeenCalled()
   })
 })
 

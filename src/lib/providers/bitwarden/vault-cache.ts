@@ -1,3 +1,4 @@
+import { keepWorkerRunning } from "@/lib/worker-lifetime"
 import {
   type ArchivedItem,
   type TrashedItem,
@@ -176,12 +177,15 @@ export class VaultCache {
     this.passiveReadVersions.delete(accountId)
   }
 
-  /** Fetches the account's items; one sync runs per account at a time. */
+  /**
+   * Fetches the account's items; one sync runs per account at a time. It often goes on after the
+   * request that started it was answered, so it keeps the worker running itself.
+   */
   sync(accountId: string, revisionDate?: number | null): Promise<void> {
     let running = this.syncing.get(accountId)
     if (!running) {
-      running = this.fetch(accountId, revisionDate).finally(() =>
-        this.syncing.delete(accountId),
+      running = keepWorkerRunning(this.fetch(accountId, revisionDate)).finally(
+        () => this.syncing.delete(accountId),
       )
       this.syncing.set(accountId, running)
     }

@@ -334,7 +334,13 @@ describe("inline menu", () => {
     work.logins = [{ id: "team", username: "colleague", title: "Team" }]
     await changed(2)
     expect(await screen.findByText("colleague")).toBeTruthy()
+    // The sync after the unlock brings a login added on another device.
+    work.logins = [
+      ...work.logins,
+      { id: "new", username: "newcomer", title: "Team" },
+    ]
     await changed(3)
+    expect(await screen.findByText("newcomer")).toBeTruthy()
     expect(requested("menu.focusField")).toEqual([{}])
     expect(requested("menu.fill")).toEqual([])
   })

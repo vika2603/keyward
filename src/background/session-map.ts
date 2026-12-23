@@ -9,6 +9,9 @@ export function sessionMap<Entry>(key: `session:${string}`) {
     async get(tabId: number): Promise<Entry | undefined> {
       return (await item.getValue())[tabId]
     },
+    async isEmpty(): Promise<boolean> {
+      return Object.keys(await item.getValue()).length === 0
+    },
     update(tabId: number, change: (previous: Entry | undefined) => Entry) {
       return write(async () => {
         const entries = await item.getValue()
@@ -17,9 +20,14 @@ export function sessionMap<Entry>(key: `session:${string}`) {
     },
     remove(tabId: number) {
       return write(async () => {
-        const { [tabId]: _forgotten, ...rest } = await item.getValue()
+        const entries = await item.getValue()
+        if (!(tabId in entries)) return
+        const { [tabId]: _forgotten, ...rest } = entries
         await item.setValue(rest)
       })
+    },
+    clear() {
+      return write(() => item.removeValue())
     },
   }
 }

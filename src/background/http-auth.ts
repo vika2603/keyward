@@ -1,3 +1,4 @@
+import { storage } from "wxt/utils/storage"
 import { vaultsToOffer } from "@/lib/offered-vaults"
 import { VaultError } from "@/lib/providers/types"
 import { getSettings, siteSettingsFor } from "@/lib/settings"
@@ -12,6 +13,15 @@ import { isPaused } from "./site-pause"
  * over several messages, which a login from a vault is not meant for.
  */
 const ANSWERED_SCHEMES = new Set(["basic", "digest"])
+
+/**
+ * The page last left to the browser's own dialog. The browser reloads it once that dialog is
+ * cancelled or answered, which asks for a login again; that page keeps going to the browser until
+ * its tab loads another address.
+ */
+const leftToBrowserItem = storage.defineItem<{ tabId: number; url: string }>(
+  "session:httpAuth.leftToBrowser",
+)
 
 /** What the browser reports of a request that asks for a login. */
 export interface AuthChallenge {
@@ -70,12 +80,6 @@ export class HttpAuth implements PopupPromptLifecycle {
   private answered: { requestId: string; username: string } | null = null
   /** Offered for saving once its request finishes without being asked again. */
   private typed: TypedLogin | null = null
-  /**
-   * The page last left to the browser's own dialog. The browser reloads it once that dialog is
-   * cancelled or answered, which asks for a login again; that page keeps going to the browser
-   * until its tab loads another address.
-   */
-  private leftToBrowser: { tabId: number; url: string } | null = null
 
   constructor(
     private readonly providers: Providers,
@@ -98,11 +102,8 @@ export class HttpAuth implements PopupPromptLifecycle {
       this.answered?.requestId === challenge.requestId ? this.answered : null
     if (refused) this.answered = null
     if (this.typed?.requestId === challenge.requestId) this.typed = null
-    const left = this.leftToBrowser
-    if (left?.tabId === challenge.tabId) {
-      if (left.url === challenge.url) return {}
-      this.leftToBrowser = null
-    }
+    const left = await leftToBrowserItem.getValue()
+    if (left?.tabId === challenge.tabId && left.url === challenge.url) return {}
     if (
       this.gate.busy ||
       challenge.isProxy ||
@@ -125,18 +126,17 @@ export class HttpAuth implements PopupPromptLifecycle {
       refusedUsername: refused?.username ?? null,
     })
     if (!answer.authCredentials)
-      this.leftToBrowser = { tabId: challenge.tabId, url: challenge.url }
+      await leftToBrowserItem.setValue({
+        tabId: challenge.tabId,
+        url: challenge.url,
+      })
     return answer
   }
 
   /** A request finished; a typed login it carried was accepted unless the site refused it. */
   completed(request: FinishedRequest): void {
-    const left = this.leftToBrowser
-    const loadedOtherPage =
-      request.type === "main_frame" &&
-      left?.tabId === request.tabId &&
-      left.url !== request.url
-    if (loadedOtherPage) this.leftToBrowser = null
+    if (request.type === "main_frame")
+      void askAgainAfter(request).catch(() => {})
     const typed = this.typed
     if (typed?.requestId !== request.requestId) return
     this.typed = null
@@ -235,6 +235,13 @@ export class HttpAuth implements PopupPromptLifecycle {
   decline(): void {
     this.gate.settle({})
   }
+}
+
+/** Asks in the popup again from the time the tab left to the browser's dialog loads another address. */
+async function askAgainAfter({ tabId, url }: FinishedRequest): Promise<void> {
+  const left = await leftToBrowserItem.getValue()
+  if (left?.tabId === tabId && left.url !== url)
+    await leftToBrowserItem.removeValue()
 }
 
 /**

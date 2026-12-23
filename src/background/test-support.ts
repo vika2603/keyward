@@ -55,12 +55,14 @@ interface CreatedMenu {
   title?: string
   type?: string
   enabled?: boolean
+  visible?: boolean
   contexts?: string[]
 }
 
 /**
  * Gives the fake browser the context menu functions it leaves out. `created` lists the menus made
- * since; `click` reports a click to the listener registered last, as the browser would.
+ * since, as later updates left them; `click` reports a click to the listener registered last, as
+ * the browser would.
  */
 export function fakeContextMenus(): {
   created: CreatedMenu[]
@@ -73,7 +75,10 @@ export function fakeContextMenus(): {
     created.push(properties)
     done?.()
   })
-  menus.update = vi.fn(async () => {})
+  menus.update = vi.fn(async (id: string, changes: Partial<CreatedMenu>) => {
+    const updated = created.findLast((menu) => menu.id === id)
+    if (updated) Object.assign(updated, changes)
+  })
   menus.remove = vi.fn(async () => {})
   menus.onClicked = {
     addListener: (added: MenuClick) => {
