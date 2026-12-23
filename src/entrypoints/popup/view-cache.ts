@@ -9,22 +9,9 @@ import type {
   NewLoginDetails,
 } from "@/lib/providers/types"
 import { type ListPlace, newListPlace } from "./main/list-place"
-import { compactView, type View } from "./views"
+import { compactView, VIEW_RULES, type View } from "./views"
 
 export { VIEW_CACHE_TTL_MS }
-
-const CACHEABLE_VIEWS: ReadonlySet<View["name"]> = new Set([
-  "main",
-  "add",
-  "detail",
-  "edit",
-  "note",
-  "editNote",
-  "generator",
-  "history",
-  "passwordHistory",
-  "security",
-])
 
 export interface SerializedListPlace {
   tab: ListPlace["tab"]
@@ -140,7 +127,7 @@ export async function saveNavigationState(
   query: string,
   place: ListPlace,
 ): Promise<void> {
-  if (!CACHEABLE_VIEWS.has(view.name)) return
+  if (!VIEW_RULES[view.name].restorable) return
   const savedView = compactView(view)
   const savedPlace = serializeListPlace(place)
   await changeCache((cache) => {

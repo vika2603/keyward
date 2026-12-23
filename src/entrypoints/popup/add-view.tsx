@@ -291,7 +291,7 @@ function AddLoginForm({
       initialFocusDone.current = true
       ;(prefilledSite ? usernameRef.current : siteRef.current)?.focus()
     }
-    callBackground("popup.state", null).then(
+    callBackground("popup.state", { pageOnly: true }).then(
       (state) => {
         const pageSite = siteFieldOf(state.page?.url)
         if (pageSite) setSite((current) => current || pageSite)

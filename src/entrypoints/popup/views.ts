@@ -66,6 +66,39 @@ export type View =
   | { name: "editNote"; vault: VaultInfo; note: NoteSummary }
   | { name: "transferNote"; vault: VaultInfo; note: NoteSummary }
 
+interface ViewRule {
+  /**
+   * Whether the view cannot move to a window of its own: its typed input is not handed over,
+   * closing the popup ends a pairing in progress, and it leaves a site asking for a login to the
+   * browser.
+   */
+  staysInPopup: boolean
+  /** Whether a popup opened again soon after returns to the view, which writes it to storage.session. */
+  restorable: boolean
+}
+
+/** Every view decides both, so that a new one does not compile until it has. */
+export const VIEW_RULES: Readonly<Record<View["name"], ViewRule>> = {
+  main: { staysInPopup: false, restorable: true },
+  detail: { staysInPopup: false, restorable: true },
+  note: { staysInPopup: false, restorable: true },
+  generator: { staysInPopup: false, restorable: true },
+  history: { staysInPopup: false, restorable: true },
+  passwordHistory: { staysInPopup: false, restorable: true },
+  security: { staysInPopup: false, restorable: true },
+  recent: { staysInPopup: false, restorable: false },
+  add: { staysInPopup: true, restorable: true },
+  edit: { staysInPopup: true, restorable: true },
+  editNote: { staysInPopup: true, restorable: true },
+  editCredentials: { staysInPopup: true, restorable: false },
+  transfer: { staysInPopup: true, restorable: false },
+  transferNote: { staysInPopup: true, restorable: false },
+  connect: { staysInPopup: true, restorable: false },
+  codeSetup: { staysInPopup: true, restorable: false },
+  httpAuth: { staysInPopup: true, restorable: false },
+  passkey: { staysInPopup: true, restorable: false },
+}
+
 /**
  * A list row carries a VaultView, which also contains every other item. Keep only account
  * metadata when leaving the list, including when restoring a view saved by an older popup.

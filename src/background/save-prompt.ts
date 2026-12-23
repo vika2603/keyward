@@ -173,8 +173,7 @@ async function openPromptSession(
     mode: PromptSession["mode"]
     username: string
     password: string
-    update: StoredLogin | null
-    updates?: StoredLogin[]
+    updates: StoredLogin[]
   },
 ): Promise<void> {
   showsAfterSave.delete(tabId)
@@ -189,7 +188,6 @@ async function openPromptSession(
     password: offer.password,
     newPassword: submission.isNewPassword,
     currentPassword: submission.currentPassword || undefined,
-    update: offer.update,
     updates: offer.updates,
     pendingAutoSave: null,
     saveAttempt: crypto.randomUUID(),
@@ -218,7 +216,7 @@ async function offerSaveWhileLocked(
     mode: "locked",
     username: submission.username,
     password: submission.password,
-    update: null,
+    updates: [],
   })
 }
 
@@ -341,11 +339,9 @@ export async function promptState(
             providers.providerOf(vault.id).canSave(page),
         )
       : []
-  const sessionUpdates =
-    session.updates ?? (session.update ? [session.update] : [])
   const resolvedUpdateVaults = (
     await Promise.all(
-      sessionUpdates.map((item) =>
+      session.updates.map((item) =>
         providers.vault(item.vaultId).catch(() => null),
       ),
     )
@@ -448,16 +444,15 @@ interface PromptChoices {
 async function updateFromPrompt(
   providers: Providers,
   session: PromptSession,
-  sessionUpdates: readonly StoredLogin[],
   login: NewLogin,
   targetIds: readonly string[] | undefined,
 ): Promise<void> {
   const selectedIds = new Set(
-    targetIds ?? sessionUpdates.map((item) => item.vaultId),
+    targetIds ?? session.updates.map((item) => item.vaultId),
   )
   const chosen = orderedUpdates(
     providers,
-    sessionUpdates.filter((item) => selectedIds.has(item.vaultId)),
+    session.updates.filter((item) => selectedIds.has(item.vaultId)),
   )
   if (!chosen.length)
     throw new VaultError("The chosen place is not available", "unknownVault")
@@ -469,14 +464,13 @@ async function updateFromPrompt(
     }
   } catch (error) {
     if (succeeded.size > 0) {
-      const remaining = sessionUpdates.filter(
+      const remaining = session.updates.filter(
         (item) => !succeeded.has(item.vaultId),
       )
       await promptSessions.set({
         ...session,
         username: login.username,
         password: login.password,
-        update: remaining[0] ?? null,
         updates: remaining,
       })
     }
@@ -577,17 +571,9 @@ export async function confirmPrompt(
       customFields: [],
     },
   }
-  const sessionUpdates =
-    session.updates ?? (session.update ? [session.update] : [])
   await saveOnce(session.tabId, async () => {
-    if (sessionUpdates.length > 0) {
-      await updateFromPrompt(
-        providers,
-        session,
-        sessionUpdates,
-        login,
-        choices.targetIds,
-      )
+    if (session.updates.length > 0) {
+      await updateFromPrompt(providers, session, login, choices.targetIds)
     } else {
       await saveFromPrompt(providers, session, login, targetId, choices)
     }

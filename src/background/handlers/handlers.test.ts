@@ -61,6 +61,24 @@ beforeEach(() => {
   fakeBrowser.reset()
 })
 
+describe("popup state", () => {
+  it("names the page without asking any vault when a form needs only that", async () => {
+    pageModule.activeTab.mockResolvedValueOnce({
+      id: TAB,
+      url: "https://example.com/login",
+    })
+    const { providers } = fakeProviders([{ info: accountVault }])
+    const listed = vi.spyOn(providers, "loginsForPage")
+    expect(
+      await request("popup.state", { pageOnly: true }, popup, providers),
+    ).toEqual({
+      page: { url: "https://example.com/login", host: "example.com" },
+      vaults: [],
+    })
+    expect(listed).not.toHaveBeenCalled()
+  })
+})
+
 describe("compare current site", () => {
   it.each([
     ["first", "same"],

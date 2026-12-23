@@ -63,13 +63,15 @@ async function completeDeferredSave(
     details: { name, folderId: null, notes: "", totp: "", customFields: [] },
   }
   const target = providers.providerOf(vaultId)
-  if (decision.update) {
-    if (decision.update.vaultId !== vaultId)
+  // Only the chosen vault was compared, so at most its own login is to be updated.
+  const [update] = decision.updates
+  if (update) {
+    if (update.vaultId !== vaultId)
       throw new VaultError(
         "The selected vault does not hold that login",
         "unknownLogin",
       )
-    await target.update(vaultId, decision.update.loginId, login)
+    await target.update(vaultId, update.loginId, login)
   } else {
     const targets = await promptTargets(providers, page)
     if (!targets.some((candidate) => candidate.id === vaultId))
@@ -103,7 +105,6 @@ async function readySessionOf(
     mode: decision.mode,
     username: decision.username,
     password: decision.password,
-    update: decision.update,
     updates: decision.updates,
     pendingAutoSave: null,
   }

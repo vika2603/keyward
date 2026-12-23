@@ -55,11 +55,12 @@ export function popupSiteHandlers(providers: Providers) {
     "popup.state": {
       allow: popupOnly,
       handle: async (request) => {
-        if (request?.statusOnly)
+        if (request && "statusOnly" in request)
           return { page: null, vaults: await providers.loginsForPage(null) }
         const { page, tabId } = await activePage()
+        const pageOnly = request !== null && "pageOnly" in request
         const [vaults, paused] = await Promise.all([
-          providers.loginsForPage(page),
+          pageOnly ? [] : providers.loginsForPage(page),
           page && tabId !== undefined && isPaused(tabId, page.hostname),
         ])
         return {

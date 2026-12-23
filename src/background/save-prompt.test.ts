@@ -99,7 +99,7 @@ describe("onSubmitted", () => {
     expect(session).toMatchObject({
       mode: "save",
       username: "someone",
-      update: null,
+      updates: [],
     })
     expect(session?.token).toBeTruthy()
     expect(pageModule.sendToFrame).toHaveBeenCalledWith(TAB, 0, {
@@ -118,7 +118,7 @@ describe("onSubmitted", () => {
     await onSubmitted(providers, TAB, 0, login)
     expect(await promptSessions.get(TAB)).toMatchObject({
       mode: "update",
-      update: { vaultId: accountVault.id, loginId: "item-1" },
+      updates: [{ vaultId: accountVault.id, loginId: "item-1" }],
     })
   })
 
@@ -157,7 +157,7 @@ describe("onSubmitted", () => {
     await onSubmitted(providers, TAB, 0, { ...login, newPassword: true })
     expect(await promptSessions.get(TAB)).toMatchObject({
       mode: "update",
-      update: { vaultId: appleVault.id, loginId: "apple-1" },
+      updates: [{ vaultId: appleVault.id, loginId: "apple-1" }],
     })
   })
 
@@ -172,7 +172,7 @@ describe("onSubmitted", () => {
     await onSubmitted(providers, TAB, 0, login)
     expect(await promptSessions.get(TAB)).toMatchObject({
       mode: "update",
-      update: { vaultId: appleVault.id, loginId: "apple-1" },
+      updates: [{ vaultId: appleVault.id, loginId: "apple-1" }],
     })
   })
 
@@ -788,7 +788,7 @@ describe("Phase 2 save & update matrix, editable prompt, locked deferral and gen
       mode: "update",
       username: "bob",
       password: "bob-new-password",
-      update: { vaultId: accountVault.id, loginId: "id-bob" },
+      updates: [{ vaultId: accountVault.id, loginId: "id-bob" }],
     })
   })
 
@@ -831,7 +831,7 @@ describe("Phase 2 save & update matrix, editable prompt, locked deferral and gen
     expect(await promptSessions.get(TAB)).toMatchObject({
       mode: "update",
       username: "alice",
-      update: { vaultId: accountVault.id, loginId: "id-alice" },
+      updates: [{ vaultId: accountVault.id, loginId: "id-alice" }],
     })
   })
 

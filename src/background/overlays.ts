@@ -109,10 +109,8 @@ export interface PromptSession extends OverlayBase {
   newPassword?: boolean
   /** Current password submitted alongside a new password on a change-password form. */
   currentPassword?: string
-  /** For updates: the primary vault and login whose password changes. */
-  update: { vaultId: string; loginId: string } | null
-  /** For updates: every matching editable vault and login whose password changes. */
-  updates?: { vaultId: string; loginId: string }[]
+  /** The logins whose password changes, the primary one first; empty unless this is an update. */
+  updates: { vaultId: string; loginId: string }[]
   /** For saves: vaults that saved the login before a save to another vault failed. */
   savedVaultIds?: string[]
   /** Names the session's one attempt to store its login, through every retry and every vault. */
@@ -152,7 +150,7 @@ const PROMPT_MODES: readonly PromptSession["mode"][] = [
 
 function isStoredLogin(
   value: unknown,
-): value is NonNullable<PromptSession["update"]> {
+): value is PromptSession["updates"][number] {
   return (
     isRecord(value) &&
     typeof value.vaultId === "string" &&
@@ -167,7 +165,8 @@ function isPromptSession(value: unknown): value is PromptSession {
     typeof value.url === "string" &&
     typeof value.username === "string" &&
     typeof value.password === "string" &&
-    (value.update === null || isStoredLogin(value.update))
+    Array.isArray(value.updates) &&
+    value.updates.every(isStoredLogin)
   )
 }
 

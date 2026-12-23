@@ -42,24 +42,7 @@ import {
   deserializeListPlace,
   saveNavigationState,
 } from "./view-cache"
-import { compactView, type View } from "./views"
-
-/**
- * Views that stay in the popup: their typed input is not handed to the new window, closing the
- * popup ends a pairing in progress, and it leaves a site asking for a login to the browser.
- */
-const STAYS_IN_POPUP: ReadonlySet<View["name"]> = new Set([
-  "add",
-  "edit",
-  "editCredentials",
-  "transfer",
-  "editNote",
-  "transferNote",
-  "connect",
-  "codeSetup",
-  "httpAuth",
-  "passkey",
-])
+import { compactView, VIEW_RULES, type View } from "./views"
 
 /** The view that Back and Escape return to from a subview; null on the main view. */
 function parentViewOf(view: View): View | null {
@@ -367,7 +350,7 @@ export function App() {
     >
       <PopOutContext
         value={
-          isPoppedOut || !view || STAYS_IN_POPUP.has(view.name)
+          isPoppedOut || !view || VIEW_RULES[view.name].staysInPopup
             ? null
             : () =>
                 void popOut(

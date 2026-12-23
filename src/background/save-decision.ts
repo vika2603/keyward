@@ -30,7 +30,7 @@ interface ReadyDecision {
   mode: "save" | "update"
   username: string
   password: string
-  update: StoredLogin | null
+  /** The logins to change, the primary one first; empty for a save. */
   updates: StoredLogin[]
 }
 
@@ -257,17 +257,18 @@ export async function evaluateReadySubmission(
       if (selected) updates = [selected]
     }
   }
-  const update = updates[0] ?? null
+  const isUpdate = updates.length > 0
   const siteSettings = siteSettingsFor(settings, page.hostname)
-  const userWantsPrompt = update ? siteSettings.askUpdate : siteSettings.askSave
+  const userWantsPrompt = isUpdate
+    ? siteSettings.askUpdate
+    : siteSettings.askSave
   if (!userWantsPrompt) return null
-  if (!update && !(await promptTargets(providers, page)).length) return null
+  if (!isUpdate && !(await promptTargets(providers, page)).length) return null
 
   return {
-    mode: update ? "update" : "save",
+    mode: isUpdate ? "update" : "save",
     username: account.username,
     password,
-    update,
     updates,
   }
 }

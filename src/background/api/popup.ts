@@ -82,8 +82,11 @@ interface PageInfo {
 
 export type PopupApi = {
   "popup.state": {
-    /** A lock check asks only for vault status, without reading items or resetting idle timers. */
-    payload: null | { statusOnly: true }
+    /**
+     * A lock check asks only for vault status, without reading items or resetting idle timers. A
+     * form that only names the page asks for no vaults; an older background sends them all the same.
+     */
+    payload: null | { statusOnly: true } | { pageOnly: true }
     result: { page: PageInfo | null; vaults: VaultView[] }
   }
   "popup.resume": { payload: { host: string }; result: null }
