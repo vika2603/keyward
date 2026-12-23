@@ -68,7 +68,16 @@ export class SubmissionGate {
   private readonly recent: RecentEvent[] = []
   private nextSequence = 0
 
-  constructor(private readonly onReady: ReadySubmissionHandler) {}
+  constructor(
+    private readonly onReady: ReadySubmissionHandler,
+    /** Asks to be told of script requests, which are not observed all the time. */
+    private readonly watchRequests: () => void = () => {},
+  ) {}
+
+  /** The user acts on a page with a login form, so a submission may follow. */
+  expect(): void {
+    this.watchRequests()
+  }
 
   async submit(
     tabId: number,
@@ -76,6 +85,7 @@ export class SubmissionGate {
     submitted: SubmittedLoginInput,
     knownPage?: URL,
   ): Promise<void> {
+    this.watchRequests()
     const firstEvent = this.nextSequence
     const page = knownPage ?? (await frameUrl(tabId, frameId))
     if (!page) return

@@ -102,6 +102,37 @@ function watchSignInRequests(
   ctx.onInvalidated(() => observer.disconnect())
 }
 
+/** Shorter than the background watches for after a notice, so that the watch does not lapse. */
+const EXPECT_AGAIN_MS = 60_000
+
+/**
+ * Calls `notify` once the user starts to act on a page while `hasLoginForm`, and again from time to
+ * time while they go on. The background watches the page's requests from then on, and has to do so
+ * before the login is sent. Returns a function to call before a fill, which may submit by itself.
+ */
+export function watchForSignIn(
+  events: PageEvents,
+  hasLoginForm: () => boolean,
+  notify: () => void,
+): () => void {
+  let notifiedAt = Number.NEGATIVE_INFINITY
+  const expectSubmission = () => {
+    const now = performance.now()
+    if (now - notifiedAt < EXPECT_AGAIN_MS || !hasLoginForm()) return
+    notifiedAt = now
+    notify()
+  }
+  for (const type of ["pointerdown", "keydown"] as const)
+    events.on(
+      type,
+      (event) => {
+        if (event.isTrusted) expectSubmission()
+      },
+      { capture: true, passive: true },
+    )
+  return expectSubmission
+}
+
 /**
  * Reports login forms the user submits, read when the form is submitted, a submit control is
  * clicked or Enter is pressed in a field, all only from the user, or when the page's script sends

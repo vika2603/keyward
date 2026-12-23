@@ -37,6 +37,7 @@ import { forgetGenerated } from "./recent-generated"
 import { forgetUsername } from "./recent-usernames"
 import { expireRegistration, forgetRegistration } from "./registration-draft"
 import { onSubmitted } from "./save-prompt"
+import { ScriptRequests } from "./script-requests"
 import { watchPauses } from "./site-pause"
 import { pins } from "./site-pins"
 import { protectLocalStorage } from "./storage-access"
@@ -99,9 +100,19 @@ export function startBackground(): void {
   const passkeyPrompt = new PasskeyPrompt(providers, () =>
     openPopup({ name: "passkey" }),
   )
-  const submissionGate = new SubmissionGate((tabId, frameId, submitted, page) =>
-    onSubmitted(providers, tabId, frameId, submitted, page),
+  const submissionGate = new SubmissionGate(
+    (tabId, frameId, submitted, page) =>
+      onSubmitted(providers, tabId, frameId, submitted, page),
+    () => scriptRequests.watch(),
   )
+  const scriptRequests = new ScriptRequests({
+    onBeforeRequest: (details) => {
+      submissionGate.onBeforeRequest(details)
+      return undefined
+    },
+    onCompleted: (details) => submissionGate.onCompleted(details),
+    onErrorOccurred: (details) => submissionGate.onErrorOccurred(details),
+  })
   serveRequests(
     createHandlers(
       providers,
@@ -112,13 +123,10 @@ export function startBackground(): void {
     ),
     errorCode,
   )
-  const submissionFilter = {
+  // Only documents: `ScriptRequests` watches the far more frequent requests of scripts on demand.
+  const submissionFilter: Browser.webRequest.RequestFilter = {
     urls: ["http://*/*", "https://*/*"],
-    types: ["main_frame", "sub_frame", "xmlhttprequest"] as (
-      | "main_frame"
-      | "sub_frame"
-      | "xmlhttprequest"
-    )[],
+    types: ["main_frame", "sub_frame"],
   }
   browser.webRequest.onBeforeRequest.addListener((details) => {
     submissionGate.onBeforeRequest(details)

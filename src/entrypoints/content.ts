@@ -36,7 +36,7 @@ import { InlineMenu, SavePrompt } from "@/content/overlays"
 import { PageEvents } from "@/content/page-events"
 import { PasskeySteering } from "@/content/passkey-steering"
 import { setFieldFixesDisabled } from "@/content/site-fixes"
-import { watchSubmissions } from "@/content/submit"
+import { watchForSignIn, watchSubmissions } from "@/content/submit"
 import type { FieldRules } from "@/lib/password-rules"
 import { isDarkTheme } from "@/lib/theme"
 
@@ -325,6 +325,7 @@ export default defineContentScript({
           void configuration.load()
           return
         case "fill":
+          expectSubmission()
           return (
             configuration.current.active &&
             message.origin === location.origin &&
@@ -394,6 +395,14 @@ export default defineContentScript({
         }
       }
     }
+
+    const expectSubmission = watchForSignIn(
+      events,
+      () =>
+        configuration.current.active &&
+        fields.login.length + fields.newPassword.length > 0,
+      () => notifyBackground("content.expectSubmission", null),
+    )
 
     const focused = deepActiveElement()
     if (focused instanceof HTMLInputElement) focusedEarly = focused

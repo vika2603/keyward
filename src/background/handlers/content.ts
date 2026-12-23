@@ -79,6 +79,13 @@ export function contentHandlers(
         return null
       },
     },
+    "content.expectSubmission": {
+      allow: ["contentScript"],
+      handle: () => {
+        submissionGate?.expect()
+        return null
+      },
+    },
     "content.submitted": {
       allow: ["contentScript"],
       handle: async (

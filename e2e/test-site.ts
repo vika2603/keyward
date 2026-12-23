@@ -1,6 +1,9 @@
 import http from "node:http"
 import { listenOnLoopback } from "./local-server"
 
+/** Longer than Keyward waits for a login request to start before it offers to save. */
+export const SLOW_REPLY_MS = 2500
+
 export interface TestSiteServer {
   origin: string
   close: () => Promise<void>
@@ -318,9 +321,12 @@ export async function startTestSite(): Promise<TestSiteServer> {
       response.end(JSON.stringify({ ok: true }))
       return
     }
-    if (pathname === "/api/login-fail") {
-      response.writeHead(401, { "Content-Type": "application/json" })
-      response.end(JSON.stringify({ error: "Invalid credentials" }))
+    if (pathname === "/api/login-fail" || pathname === "/api/login-fail-slow") {
+      const delayMs = pathname.endsWith("slow") ? SLOW_REPLY_MS : 0
+      setTimeout(() => {
+        response.writeHead(401, { "Content-Type": "application/json" })
+        response.end(JSON.stringify({ error: "Invalid credentials" }))
+      }, delayMs)
       return
     }
     response.writeHead(404)

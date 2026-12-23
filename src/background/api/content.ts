@@ -136,6 +136,8 @@ export type ContentApi = {
   /** Whether a ready vault has one-time codes for the frame, asked once the frame has a code field. */
   "content.hasCodes": { payload: null; result: boolean }
   "content.closeMenu": { payload: { token: string }; result: null }
+  /** The user acts on a page with a login form, so a submission may follow. */
+  "content.expectSubmission": { payload: null; result: null }
   "content.submitted": {
     /**
      * `newPassword` when the password was typed into a field for a new one; `currentPassword`

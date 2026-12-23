@@ -9,7 +9,7 @@ import {
   savePromptClosed,
 } from "./harness"
 import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
-import { startTestSite, type TestSiteServer } from "./test-site"
+import { SLOW_REPLY_MS, startTestSite, type TestSiteServer } from "./test-site"
 import { seedTwoVaults } from "./two-vaults"
 
 /** Fill and submit the test site's successful login form. */
@@ -113,6 +113,29 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
       "edited-signup@example.test",
     )
     expect(bitwarden.decrypt(savedLogin.Password)).toBe(generatedPassword)
+    await page.close()
+  })
+
+  it("waits for a slow refusal of a login sent by a script, long after the worker started", async () => {
+    bitwarden.reset({ ciphers: [] })
+    await extension.seedBitwarden({ server: bitwarden })
+    const page = await extension.context.newPage()
+    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    await page.evaluate(() => {
+      const send = window.fetch
+      window.fetch = (path, init) => send(`${path}-slow`, init)
+    })
+    // The worker stops watching script requests a few seconds after it starts.
+    await page.waitForTimeout(6000)
+    await page.locator("#fail-user").click()
+    await page.keyboard.type("wrong@example.test")
+    await page.locator("#fail-pass").click()
+    await page.keyboard.type("WrongPass123!")
+    await page.locator("#submit-fail").click()
+    await page.waitForTimeout(SLOW_REPLY_MS + ABSENCE_WAIT_MS)
+    expect(await page.locator(`iframe[src*="save-prompt.html"]`).count()).toBe(
+      0,
+    )
     await page.close()
   })
 
