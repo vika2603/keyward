@@ -379,6 +379,11 @@ export interface ListOptions {
    * use, so accounts still lock when idle.
    */
   passive?: boolean
+  /**
+   * The caller does not show which logins have one-time codes. A provider that asks for codes
+   * apart from logins, as Passwords does, then leaves that out and answers sooner.
+   */
+  withoutCodes?: boolean
 }
 
 /** What a page needs to ask for a passkey that unlocks an account. */

@@ -170,7 +170,11 @@ export class HttpAuth implements PopupPromptLifecycle {
       requestId: pending.requestId,
       host: pending.page.host,
       encrypted: pending.page.protocol === "https:",
-      vaults: vaultsToOffer(await this.providers.loginsForPage(pending.page)),
+      vaults: vaultsToOffer(
+        await this.providers.loginsForPage(pending.page, {
+          withoutCodes: true,
+        }),
+      ),
       refusedUsername: pending.refusedUsername,
     }
   }

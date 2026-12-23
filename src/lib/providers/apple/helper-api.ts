@@ -20,14 +20,43 @@ import {
 } from "./protocol"
 
 const LIST_TIMEOUT_MS = 15_000
+/**
+ * How long a listing still tells which logins belong to a page. A login is chosen from a list the
+ * helper gave moments ago, and asking for it again would only hold up the Touch ID prompt.
+ */
+const RECENT_LISTING_MS = 60_000
 /** A save waits for the user to answer macOS's confirmation. */
 const SAVE_TIMEOUT_MS = 10 * 60_000
 
 /** The parts of the session the commands run in. */
 export type HelperApiSession = Pick<
   HelperSession,
-  "ask" | "query" | "post" | "ensureConnected" | "capabilities" | "paired"
+  | "ask"
+  | "query"
+  | "post"
+  | "ensureConnected"
+  | "capabilities"
+  | "paired"
+  | "onChange"
+  | "onCodesChanged"
 >
+
+export interface ListingOptions {
+  /** Takes the reply of the last minute, if there is one, to check a login it may have offered. */
+  recent?: boolean
+}
+
+type Reply = Record<string, unknown>
+
+interface SentListing {
+  reply: Promise<Reply>
+  /** When the reply came; null while it is on its way. */
+  answeredAt: number | null
+}
+
+function isRecent({ answeredAt }: SentListing): boolean {
+  return answeredAt !== null && Date.now() - answeredAt < RECENT_LISTING_MS
+}
 
 /** What the helper lists for a host. */
 export interface SiteListing {
@@ -46,8 +75,42 @@ export class HelperApi {
    * listings go one at a time.
    */
   private readonly codeListings = serialQueue()
+  /** The latest listings, by what each asks for. */
+  private readonly listings = new Map<string, SentListing>()
 
-  constructor(private readonly session: HelperApiSession) {}
+  constructor(private readonly session: HelperApiSession) {
+    session.onChange(() => this.listings.clear())
+    session.onCodesChanged(() => this.listings.clear())
+  }
+
+  /**
+   * Sends a listing, or shares the reply of the same one on its way: a page's code field, its menu
+   * and the toolbar ask for the page's codes at once when pairing ends.
+   */
+  private list(
+    request: string,
+    { recent = false }: ListingOptions,
+    send: () => Promise<Reply>,
+  ): Promise<Reply> {
+    const latest = this.listings.get(request)
+    if (latest?.answeredAt === null || (recent && latest && isRecent(latest)))
+      return latest.reply
+    for (const [name, listing] of this.listings)
+      if (listing.answeredAt !== null && !isRecent(listing))
+        this.listings.delete(name)
+    const listing: SentListing = { reply: send(), answeredAt: null }
+    this.listings.set(request, listing)
+    listing.reply.then(
+      () => {
+        listing.answeredAt = Date.now()
+      },
+      () => {
+        if (this.listings.get(request) === listing)
+          this.listings.delete(request)
+      },
+    )
+    return listing.reply
+  }
 
   /**
    * Command 3, which needs no pairing: whether Passwords keeps logins for a host. Apple's extension
@@ -66,13 +129,18 @@ export class HelperApi {
   }
 
   /** Command 4: the logins saved for a host, and whether the site is set never to save. */
-  async listLogins(host: string): Promise<SiteListing> {
+  async listLogins(
+    host: string,
+    options: ListingOptions = {},
+  ): Promise<SiteListing> {
     // The helper has crashed on a request with an empty URL, which also ends the session.
     if (!isHostName(host)) return { logins: [], neverSaved: false }
-    const reply = await this.session.query(
-      { cmd: Cmd.GetLoginNamesForUrl, url: host },
-      { ACT: Action.GhostSearch, URL: host },
-      { timeoutMs: LIST_TIMEOUT_MS },
+    const reply = await this.list(`logins ${host}`, options, () =>
+      this.session.query(
+        { cmd: Cmd.GetLoginNamesForUrl, url: host },
+        { ACT: Action.GhostSearch, URL: host },
+        { timeoutMs: LIST_TIMEOUT_MS },
+      ),
     )
     const entries = listedEntries(reply)
     return {
@@ -154,12 +222,17 @@ export class HelperApi {
     NUSR: string
     NPWD: string
   }): Promise<void> {
-    await this.session.query(
-      { cmd: Cmd.SetPasswordForLoginNameAndUrl },
-      { ACT: Action.MaybeAdd, URL: "", USR: "", PWD: "", ...fields },
-      // The helper answers a save as it answers a listing.
-      { timeoutMs: SAVE_TIMEOUT_MS, replyCmd: Cmd.GetLoginNamesForUrl },
-    )
+    try {
+      await this.session.query(
+        { cmd: Cmd.SetPasswordForLoginNameAndUrl },
+        { ACT: Action.MaybeAdd, URL: "", USR: "", PWD: "", ...fields },
+        // The helper answers a save as it answers a listing.
+        { timeoutMs: SAVE_TIMEOUT_MS, replyCmd: Cmd.GetLoginNamesForUrl },
+      )
+    } finally {
+      // A listing sent before the user chose cannot tell whether the login was stored.
+      this.listings.clear()
+    }
   }
 
   /**
@@ -167,21 +240,24 @@ export class HelperApi {
    * frame's URL and `enclosingFrames` the URLs of the frames around it, innermost first. Codes from
    * messages never reach the helper, so only entries with an authenticator key count.
    */
-  async listCodes(page: URL, enclosingFrames: string[]): Promise<CodeEntry[]> {
+  async listCodes(
+    page: URL,
+    enclosingFrames: string[],
+    options: ListingOptions = {},
+  ): Promise<CodeEntry[]> {
     await this.session.ensureConnected()
     const canList =
       this.session.capabilities?.canFillOneTimeCodes &&
       isHostName(page.hostname)
     if (!canList) return []
-    const reply = await this.codeListings(() =>
-      this.session.query(
-        { cmd: Cmd.GetOneTimeCodes },
-        {
-          ACT: Action.GhostSearch,
-          TYPE: "oneTimeCodes",
-          frameURLs: [page.href, ...enclosingFrames],
-        },
-        { timeoutMs: LIST_TIMEOUT_MS },
+    const frameURLs = [page.href, ...enclosingFrames]
+    const reply = await this.list(`codes ${frameURLs.join(" ")}`, options, () =>
+      this.codeListings(() =>
+        this.session.query(
+          { cmd: Cmd.GetOneTimeCodes },
+          { ACT: Action.GhostSearch, TYPE: "oneTimeCodes", frameURLs },
+          { timeoutMs: LIST_TIMEOUT_MS },
+        ),
       ),
     )
     return listedEntries(reply)
@@ -272,8 +348,6 @@ export class HelperApi {
 }
 
 /** The entries of a listing reply; one with no results has none. */
-function listedEntries(
-  reply: Record<string, unknown>,
-): Record<string, unknown>[] {
+function listedEntries(reply: Reply): Record<string, unknown>[] {
   return reply.STATUS === QueryStatus.NoResults ? [] : entriesOf(reply)
 }

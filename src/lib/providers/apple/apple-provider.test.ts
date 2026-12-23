@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { updateSettings } from "@/lib/settings"
+import { VaultError } from "../types"
 import { AppleProvider } from "./apple-provider"
 import type { SiteListing } from "./helper-api"
 import { loginId } from "./listing"
@@ -154,6 +155,16 @@ describe("AppleProvider.logins", () => {
     ])
   })
 
+  it("does not ask for codes when the caller does not show them", async () => {
+    const { apple, codeEntries } = providerListing(() =>
+      listing(["me", "example.com"]),
+    )
+    const page = new URL("https://example.com/login")
+    const logins = await apple.logins("apple", page, { withoutCodes: true })
+    expect(logins.map((login) => login.username)).toEqual(["me"])
+    expect(codeEntries).not.toHaveBeenCalled()
+  })
+
   it("still lists the logins when the code listing fails", async () => {
     const { apple, codeEntries } = providerListing(() =>
       listing(["me", "example.com"]),
@@ -163,6 +174,103 @@ describe("AppleProvider.logins", () => {
     expect(logins.map((login) => [login.username, login.hasCode])).toEqual([
       ["me", false],
     ])
+  })
+})
+
+describe("AppleProvider reading what a menu offered", () => {
+  it("asks for the password and the code without listing them again", async () => {
+    const apple = new AppleProvider()
+    const saved = { sites: ["example.com"], domain: "example.com" }
+    const entry = {
+      ...saved,
+      USR: "me",
+      PWD: "pw",
+      username: "me",
+      code: "123",
+    }
+    vi.spyOn(apple.helper, "ensureConnected").mockResolvedValue()
+    vi.spyOn(apple.helper, "capabilities", "get").mockReturnValue({
+      canFillOneTimeCodes: true,
+    })
+    const query = vi
+      .spyOn(apple.helper, "query")
+      .mockResolvedValue({ STATUS: 0, Entries: [{ ...entry, source: "totp" }] })
+    const page = new URL("https://example.com/login")
+    const frame = { tabId: 1, frameId: 0 }
+    const [login] = await apple.logins("apple", page, { withoutCodes: true })
+    const [code] = await apple.codeLogins("apple", page, frame)
+    query.mockClear()
+
+    expect(await apple.username("apple", login?.id ?? "", page)).toBe("me")
+    expect(await apple.credential("apple", login?.id ?? "", page)).toEqual({
+      username: "me",
+      password: "pw",
+    })
+    expect(
+      await apple.oneTimeCode("apple", code?.id ?? "", page, frame),
+    ).toEqual({ code: "123" })
+    expect(query.mock.calls.map(([request]) => request.cmd)).toEqual([
+      Cmd.GetPasswordForLoginName,
+      Cmd.DidFillOneTimeCode,
+    ])
+  })
+
+  it("lists again for a login or code the Passwords app got since", async () => {
+    fakeBrowser.reset()
+    const apple = new AppleProvider()
+    const users = ["first"]
+    vi.spyOn(apple.helper, "ensureConnected").mockResolvedValue()
+    vi.spyOn(apple.helper, "capabilities", "get").mockReturnValue({
+      canFillOneTimeCodes: true,
+    })
+    vi.spyOn(apple.helper, "query").mockImplementation(async () => ({
+      STATUS: 0,
+      Entries: users.map((user) => ({
+        USR: user,
+        username: user,
+        sites: ["example.com"],
+        domain: "example.com",
+        source: "totp",
+        PWD: `password of ${user}`,
+        code: `code of ${user}`,
+      })),
+    }))
+    vi.spyOn(apple.api, "readPassword").mockImplementation(
+      async (_site, username) => `password of ${username}`,
+    )
+    vi.spyOn(apple.api, "readCode").mockImplementation(
+      async (_page, _frames, { username }) => `code of ${username}`,
+    )
+    const read = async (user: string) => ({
+      login: await apple.credential(
+        "apple",
+        loginId(user, "example.com"),
+        null,
+      ),
+      code: await apple.oneTimeCode(
+        "apple",
+        loginId(user, "example.com"),
+        null,
+      ),
+    })
+    await read("first")
+    users.push("second")
+    expect(await read("second")).toEqual({
+      login: { username: "second", password: "password of second" },
+      code: { code: "code of second" },
+    })
+  })
+
+  it("asks a helper that does not answer only once", async () => {
+    const { apple, listLogins, codeEntries } = providerListing(() => listing())
+    const silent = new VaultError("No answer", "apple.unavailable")
+    listLogins.mockRejectedValue(silent)
+    codeEntries.mockRejectedValue(silent)
+    const id = loginId("me", "example.com")
+    await expect(apple.credential("apple", id, null)).rejects.toBe(silent)
+    await expect(apple.oneTimeCode("apple", id, null)).rejects.toBe(silent)
+    expect(listLogins).toHaveBeenCalledTimes(1)
+    expect(codeEntries).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -321,7 +429,7 @@ describe("AppleProvider.save", () => {
     const page = new URL("http://192.168.1.1:8080/login")
     expect(await saveOutcome(apple, "me", page)).toBe("stored")
     expect(saveLogin).toHaveBeenCalledWith("192.168.1.1", "me", "pw")
-    expect(listLogins).toHaveBeenCalledWith("192.168.1.1")
+    expect(listLogins.mock.calls.map(([host]) => host)).toEqual(["192.168.1.1"])
   })
 
   it("does not confirm a save from a matching username at the parent site", async () => {
@@ -411,7 +519,9 @@ describe("AppleProvider.update", () => {
       { username: "old", site: "parent.example.com" },
       { username: "new", password: "new-pw" },
     )
-    expect(listLogins).toHaveBeenCalledWith("parent.example.com")
+    expect(listLogins.mock.calls.map(([host]) => host)).toEqual([
+      "parent.example.com",
+    ])
     expect(saveLogin).not.toHaveBeenCalled()
   })
 

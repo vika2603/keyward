@@ -53,7 +53,7 @@ export function submissionOf(session: PromptSession): Submission {
 /** The username of the site's only saved account, for a change-password form that does not name it. */
 async function onlyUsername(providers: Providers, page: URL): Promise<string> {
   const names = new Set(
-    (await providers.loginsForPage(page))
+    (await providers.loginsForPage(page, { withoutCodes: true }))
       .flatMap((vault) => vault.logins.map((login) => login.username))
       .filter(Boolean),
   )
@@ -109,7 +109,7 @@ async function matchByCurrentPassword(
 ): Promise<AccountMatch | null> {
   const site = siteDomainOf(page.hostname)
   const readyIds = new Set(readyVaults.map((vault) => vault.id))
-  const pageViews = await providers.loginsForPage(page)
+  const pageViews = await providers.loginsForPage(page, { withoutCodes: true })
 
   const filled = await filledLoginMatching(tabId, site, currentPassword)
   if (filled && readyIds.has(filled.vaultId)) {

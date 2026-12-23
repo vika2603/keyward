@@ -123,7 +123,7 @@ export async function fillFirst(
   // On the password step of a two-step login, the account typed on the first step is the one.
   const views = await changeFirst(
     markRecent(
-      await providers.loginsForPage(page),
+      await providers.loginsForPage(page, { withoutCodes: true }),
       await recallSignIn(tabId, siteDomainOf(page.hostname)),
     ),
     tabId,

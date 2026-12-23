@@ -202,7 +202,8 @@ export async function menuState(
       const frameVaults = await providers.vaultsForPage(page)
       return frameVaults.map((vault) => ({ ...vault, logins: [] }))
     }
-    if (kind === "login") return providers.loginsForPage(page)
+    if (kind === "login")
+      return providers.loginsForPage(page, { withoutCodes: true })
     return providers.codeLoginsForPage(page, {
       tabId: session.tabId,
       frameId: session.frameId,

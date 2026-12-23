@@ -342,7 +342,10 @@ export async function fillOneField(
     ).code
   } else if (kind === "username") {
     const match = (
-      await provider.logins(vaultId, page, { passive: true })
+      await provider.logins(vaultId, page, {
+        passive: true,
+        withoutCodes: true,
+      })
     ).find((login) => login.id === loginId)
     if (!match) return
     username = match.username

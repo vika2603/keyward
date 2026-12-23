@@ -1,53 +1,8 @@
 import { describe, expect, it } from "vitest"
-import {
-  bigIntToBytes,
-  bytesToBigInt,
-  concat,
-  fromUtf8,
-  randomBytes,
-  sha256,
-  utf8,
-} from "@/lib/bytes"
+import { concat, fromUtf8, randomBytes, utf8 } from "@/lib/bytes"
 import { SecureSession } from "./protocol"
-import {
-  BinaryCodec,
-  modPow,
-  SRP_GROUP,
-  SrpClient,
-  verifyServerProof,
-} from "./srp"
-
-const { N, g, length } = SRP_GROUP
-
-/** The helper's side of the handshake, written from RFC 5054 and RFC 2945. */
-async function serverHandshake(username: string, pin: string, A: bigint) {
-  const salt = randomBytes(16)
-  const x = bytesToBigInt(
-    await sha256(salt, await sha256(utf8(`${username}:${pin}`))),
-  )
-  const v = modPow(g, x, N)
-  const k = bytesToBigInt(
-    await sha256(bigIntToBytes(N), bigIntToBytes(g, length)),
-  )
-  const b = bytesToBigInt(randomBytes(32))
-  const B = (k * v + modPow(g, b, N)) % N
-  const u = bytesToBigInt(
-    await sha256(bigIntToBytes(A, length), bigIntToBytes(B, length)),
-  )
-  const S = modPow(A * modPow(v, u, N), b, N)
-  const K = await sha256(bigIntToBytes(S))
-  const hN = await sha256(bigIntToBytes(N))
-  const hg = await sha256(bigIntToBytes(g, length))
-  const expectedM = await sha256(
-    hN.map((byte, index) => byte ^ (hg[index] as number)),
-    await sha256(utf8(username)),
-    salt,
-    bigIntToBytes(A),
-    bigIntToBytes(B),
-    K,
-  )
-  return { salt, B, K, expectedM }
-}
+import { BinaryCodec, SrpClient, verifyServerProof } from "./srp"
+import { serverHandshake } from "./test-support"
 
 describe("SrpClient", () => {
   it("derives the helper's session key and proofs from the right code", async () => {
@@ -62,12 +17,7 @@ describe("SrpClient", () => {
 
     expect(result.sessionKey.toHex()).toBe(server.K.toHex())
     expect(result.proof.toHex()).toBe(server.expectedM.toHex())
-    const hamk = await sha256(
-      bigIntToBytes(client.publicKey),
-      server.expectedM,
-      server.K,
-    )
-    expect(verifyServerProof(result, hamk)).toBe(true)
+    expect(verifyServerProof(result, server.serverProof)).toBe(true)
   })
 
   it("produces a proof the helper rejects when the code is wrong", async () => {

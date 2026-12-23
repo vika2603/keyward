@@ -1,3 +1,4 @@
+import type { ErrorCode } from "@/lib/error-codes"
 import { equivalentDomainsOf } from "@/lib/matching"
 import { serialQueue } from "@/lib/serial-queue"
 import { getSettings } from "@/lib/settings"
@@ -7,6 +8,7 @@ import {
   type Credential,
   type ExistingLogin,
   type FrameRef,
+  type ListOptions,
   type LoginDetails,
   type LoginSummary,
   type NewLogin,
@@ -18,7 +20,7 @@ import {
   type VaultStatus,
   type VaultTraits,
 } from "../types"
-import { HelperApi } from "./helper-api"
+import { HelperApi, type ListingOptions } from "./helper-api"
 import { type ApplePhase, HelperSession, needsSetup } from "./helper-session"
 import {
   codeEntryFor,
@@ -54,6 +56,31 @@ export const APPLE_TRAITS: VaultTraits = {
   needsPassword: true,
   replacesExisting: true,
   confirmsWithSystem: true,
+}
+
+/** Failures a new listing can put right when the Passwords app has changed since the last one. */
+const OUTDATED_FINDINGS: ReadonlySet<ErrorCode> = new Set<ErrorCode>([
+  "notFound",
+  "noCode",
+  "apple.ambiguousCode",
+  "apple.passwordMismatch",
+])
+
+/**
+ * Looks a login or code up in the listings of the last minute, and in new ones when those lack it
+ * or leave it unclear.
+ */
+async function lookUpListed<Found>(
+  lookUp: (options: ListingOptions) => Promise<Found>,
+): Promise<Found> {
+  try {
+    return await lookUp({ recent: true })
+  } catch (error) {
+    const mayBeOutdated =
+      error instanceof VaultError && OUTDATED_FINDINGS.has(error.code)
+    if (!mayBeOutdated) throw error
+    return lookUp({})
+  }
 }
 
 /** Apple Passwords, read and written through the system helper's paired session. */
@@ -94,10 +121,14 @@ export class AppleProvider implements VaultProvider {
    * The page's logins, each marked when it has a one-time code. The helper lists codes apart from
    * logins; a code listing that fails leaves the logins unmarked.
    */
-  async logins(_vaultId: string, page: URL): Promise<LoginSummary[]> {
+  async logins(
+    _vaultId: string,
+    page: URL,
+    { withoutCodes = false }: ListOptions = {},
+  ): Promise<LoginSummary[]> {
     const [entries, codes] = await Promise.all([
       this.listForPage(page.hostname),
-      this.api.listCodes(page, []).catch(() => []),
+      withoutCodes ? [] : this.api.listCodes(page, []).catch(() => []),
     ])
     return entries.map((entry) => ({
       id: loginId(entry.username, entry.site),
@@ -132,13 +163,16 @@ export class AppleProvider implements VaultProvider {
    * a subdomain, such as shop.univision.com, for it alone, while the helper may match its parent
    * domain too, and the helper takes a public suffix such as `ts.net` for all sites under it.
    */
-  private async listForPage(host: string): Promise<Entry[]> {
+  private async listForPage(
+    host: string,
+    options?: ListingOptions,
+  ): Promise<Entry[]> {
     const { equivalentDomains } = await getSettings()
     const hosts = [host, ...equivalentDomainsOf(host, equivalentDomains)]
     const listings = await Promise.all(
       hosts.map(async (listedHost) => ({
         listedHost,
-        logins: (await this.api.listLogins(listedHost)).logins,
+        logins: (await this.api.listLogins(listedHost, options)).logins,
       })),
     )
     const entries: Entry[] = []
@@ -162,9 +196,10 @@ export class AppleProvider implements VaultProvider {
     host: string | null,
     username: string,
     site: string,
+    options?: ListingOptions,
   ): Promise<Entry | undefined> {
-    if (host === null) return this.uniqueLoginForHost(site, username)
-    return (await this.listForPage(host)).find(
+    if (host === null) return this.uniqueLoginForHost(site, username, options)
+    return (await this.listForPage(host, options)).find(
       (entry) => entry.username === username && entry.site === site,
     )
   }
@@ -186,8 +221,11 @@ export class AppleProvider implements VaultProvider {
     page: URL | null,
   ): Promise<{ username: string; site: string }> {
     const { username, site } = siteLoginOf(id)
-    if (!(await this.listedLogin(page?.hostname ?? null, username, site)))
-      throw new VaultError("The login does not match this page", "notFound")
+    const host = page?.hostname ?? null
+    await lookUpListed(async (options) => {
+      if (!(await this.listedLogin(host, username, site, options)))
+        throw new VaultError("The login does not match this page", "notFound")
+    })
     return { username, site }
   }
 
@@ -227,10 +265,12 @@ export class AppleProvider implements VaultProvider {
   ): Promise<LoginDetails> {
     const { username, site } = siteLoginOf(id)
     const target = page ?? new URL(`https://${site}`)
-    const entry = await this.listedLogin(page?.hostname ?? null, username, site)
+    const [entry, codes] = await Promise.all([
+      this.listedLogin(page?.hostname ?? null, username, site),
+      this.api.listCodes(target, []).catch(() => []),
+    ])
     if (!entry)
       throw new VaultError("The login does not match this page", "notFound")
-    const codes = await this.api.listCodes(target, []).catch(() => [])
     return {
       username,
       name: entry.customTitle,
@@ -276,9 +316,14 @@ export class AppleProvider implements VaultProvider {
       throw new VaultError("The login has no site", "unknownLogin")
     const page = requested ?? new URL(`https://${site}`)
     const enclosingFrames = await enclosingFrameURLs(frame)
-    const entries = await this.api.listCodes(page, enclosingFrames)
     // The menu's IDs name the entry's own domain; the popup's name the login's site.
-    const entry = codeEntryFor(entries, username, site)
+    const entry = await lookUpListed(async (options) =>
+      codeEntryFor(
+        await this.api.listCodes(page, enclosingFrames, options),
+        username,
+        site,
+      ),
+    )
     return { code: await this.api.readCode(page, enclosingFrames, entry) }
   }
 
@@ -354,8 +399,11 @@ export class AppleProvider implements VaultProvider {
   }
 
   /** Apple suggests related sites too. Only count sites on the login itself, in any order. */
-  private async savedForHost(host: string): Promise<Entry[]> {
-    const { logins } = await this.api.listLogins(host)
+  private async savedForHost(
+    host: string,
+    options?: ListingOptions,
+  ): Promise<Entry[]> {
+    const { logins } = await this.api.listLogins(host, options)
     return logins.filter((entry) =>
       entry.sites.some((site) => passwordHost(site) === host.toLowerCase()),
     )
@@ -365,8 +413,9 @@ export class AppleProvider implements VaultProvider {
   private async uniqueLoginForHost(
     host: string,
     username: string,
+    options?: ListingOptions,
   ): Promise<Entry | undefined> {
-    const logins = await this.savedForHost(host)
+    const logins = await this.savedForHost(host, options)
     const [entry, other] = logins.filter(
       (candidate) => candidate.username === username,
     )

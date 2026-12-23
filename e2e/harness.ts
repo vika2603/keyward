@@ -138,6 +138,8 @@ export function findChromiumExecutable(): string {
 export interface ExtensionHarness {
   lockFromElsewhere: () => Promise<void>
   context: BrowserContext
+  /** Chrome's user data folder, which also holds the manifests of native messaging hosts. */
+  profileDir: string
   serviceWorker: Worker
   extensionId: string
   extensionUrl: (pagePath: string) => string
@@ -386,6 +388,7 @@ export async function launchExtension(): Promise<ExtensionHarness> {
 
   return {
     context,
+    profileDir,
     serviceWorker,
     extensionId,
     extensionUrl,

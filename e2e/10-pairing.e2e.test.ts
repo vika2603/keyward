@@ -1,79 +1,82 @@
-import { expect, it } from "vitest"
-import { clickOverlay, launchExtension } from "./harness"
-import { startTestSite } from "./test-site"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { Cmd } from "@/lib/providers/apple/protocol"
+import {
+  clickOverlay,
+  type ExtensionHarness,
+  launchExtension,
+  promptHeading,
+  savePromptClosed,
+} from "./harness"
+import { MockPasswordsHelper, PAIRING_CODE } from "./mock-passwords-helper"
+import { startTestSite, type TestSiteServer } from "./test-site"
 
-/** Simulate only the Apple results in extension views. Keep the field, overlay token,
- * popup routing, storage notification, focus restoration and close action in Chromium. */
-function simulatePairing(extensionId: string) {
-  if (
-    location.protocol !== "chrome-extension:" ||
-    location.host !== extensionId
-  )
-    return
-  if (!["/inline-menu.html", "/popup.html"].includes(location.pathname)) return
-  const { runtime, storage } = (
-    globalThis as unknown as {
-      chrome: {
-        runtime: {
-          sendMessage: (message: { type: string }) => Promise<unknown>
-        }
-        storage: {
-          local: {
-            get: (key: string) => Promise<Record<string, unknown>>
-            set: (fields: Record<string, unknown>) => Promise<void>
-          }
-        }
-      }
-    }
-  ).chrome
-  const send = runtime.sendMessage.bind(runtime)
-  runtime.sendMessage = async (message) => {
-    if (message.type === "apple.startPairing")
-      return { ok: true, value: { phase: "awaitingCode" } }
-    if (message.type === "apple.submitCode") {
-      await storage.local.set({
-        "test.paired": true,
-        "sources.changedAt": Date.now(),
-      })
-      return { ok: true, value: { phase: "paired" } }
-    }
-    if (message.type !== "menu.state") return send(message)
-    const paired =
-      (await storage.local.get("test.paired"))["test.paired"] === true
-    const login = { id: "synthetic", username: "", title: "Regression router" }
-    return {
-      ok: true,
-      value: {
-        host: "127.0.0.1",
-        kind: "login",
-        vaults: [
-          {
-            id: "apple",
-            kind: "apple",
-            label: "Passwords",
-            status: paired ? "ready" : "locked",
-            logins: paired ? [login] : [],
-          },
-        ],
-      },
-    }
-  }
+interface RuntimeGlobal {
+  chrome: { runtime: { sendMessage(message: object): Promise<unknown> } }
 }
 
-it("returns to the original password field after pairing without filling it", async () => {
-  const extension = await launchExtension()
-  const site = await startTestSite()
-  try {
-    await extension.clearStorage({ appleEnabled: true })
-    await extension.context.addInitScript(
-      simulatePairing,
-      extension.extensionId,
+/** Pairs as the popup does, without its view. */
+async function pairPasswords(extension: ExtensionHarness): Promise<void> {
+  const page = await extension.openExtensionPage("popup.html?window=1")
+  const send = (type: string, payload: object) =>
+    page.evaluate(
+      (message) =>
+        (globalThis as unknown as RuntimeGlobal).chrome.runtime.sendMessage(
+          message,
+        ),
+      { keyward: 1, type, payload },
     )
+  await send("apple.startPairing", { restart: false })
+  expect(await send("apple.submitCode", { code: PAIRING_CODE })).toMatchObject({
+    ok: true,
+    value: { phase: "paired" },
+  })
+  await page.close()
+}
+
+describe("Passwords through its helper", () => {
+  let extension: ExtensionHarness
+  let site: TestSiteServer
+  let passwords: MockPasswordsHelper
+
+  beforeEach(async () => {
+    extension = await launchExtension()
+    site = await startTestSite()
+    passwords = await MockPasswordsHelper.install(extension)
+    passwords.logins = [
+      { username: "me@example.test", site: "localhost", password: "Saved-1" },
+      {
+        username: "admin",
+        site: "localhost",
+        password: "Saved-2",
+        code: "246810",
+      },
+    ]
+    await extension.clearStorage({ appleEnabled: true })
+  })
+
+  afterEach(async () => {
+    await extension.close()
+    await site.close()
+    passwords.close()
+  })
+
+  /** Opens a page and its menu under `selector`, once the menu lists `login`. */
+  async function openMenu(pathname: string, selector: string, login: string) {
     const page = await extension.context.newPage()
-    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
-    const password = page.locator("#password")
-    await password.click()
+    await page.goto(`${site.origin}${pathname}`, { waitUntil: "networkidle" })
+    const field = page.locator(selector)
+    await field.click()
     const frame = page.frameLocator('iframe[src*="inline-menu.html"]')
+    const row = frame.getByRole("menuitem", { name: login })
+    return { page, field, frame, row }
+  }
+
+  it("returns to the original password field after pairing without filling it", async () => {
+    const { page, field, frame, row } = await openMenu(
+      "/login",
+      "#password",
+      "me@example.test",
+    )
     await clickOverlay(
       frame,
       frame.getByRole("menuitem", { name: /Pair Passwords/ }),
@@ -92,25 +95,73 @@ it("returns to the original password field after pairing without filling it", as
       )
       .toEqual({ active: "true", border: "1px" })
     const closed = popup.waitForEvent("close", { timeout: 8000 })
-    await code.fill("123456", { timeout: 5000 })
+    await code.fill(PAIRING_CODE, { timeout: 5000 })
     await closed
     // The account must actually be selectable, not just present behind the loading rows.
-    await frame
-      .getByText("Regression router")
-      .click({ trial: true, timeout: 5000 })
+    await row.click({ trial: true, timeout: 5000 })
     await expect
-      .poll(() => password.evaluate((node) => node === document.activeElement))
+      .poll(() => field.evaluate((node) => node === document.activeElement))
       .toBe(true)
-    expect(await password.inputValue()).toBe("")
+    expect(await field.inputValue()).toBe("")
     expect(await page.locator("#username").inputValue()).toBe("")
-    await password.press("Escape")
+    await field.press("Escape")
     await page
       .locator('iframe[src*="inline-menu.html"]')
       .waitFor({ state: "detached", timeout: 5000 })
-  } finally {
-    await extension.close()
-    await site.close()
-  }
+  })
+
+  it("fills the user name before the Mac confirms the password, and asks for nothing else", async () => {
+    await pairPasswords(extension)
+    const confirm = passwords.holdReads()
+    const { page, field, frame, row } = await openMenu(
+      "/login",
+      "#username",
+      "me@example.test",
+    )
+    await row.waitFor()
+    passwords.queries.length = 0
+    await clickOverlay(frame, row)
+    await expect.poll(() => field.inputValue()).toBe("me@example.test")
+    await expect
+      .poll(() => passwords.queries)
+      .toEqual([Cmd.GetPasswordForLoginName])
+    expect(await page.locator("#password").inputValue()).toBe("")
+    confirm()
+    await expect
+      .poll(() => page.locator("#password").inputValue())
+      .toBe("Saved-1")
+  })
+
+  it("reads the code of the chosen login at once", async () => {
+    await pairPasswords(extension)
+    const { field, frame, row } = await openMenu("/otp", "#otp-code", "admin")
+    await row.waitFor()
+    passwords.queries.length = 0
+    await clickOverlay(frame, row)
+    await expect.poll(() => field.inputValue()).toBe("246810")
+    expect(passwords.queries).toEqual([Cmd.DidFillOneTimeCode])
+  })
+
+  it("stores the login of a sign-in", async () => {
+    await pairPasswords(extension)
+    const page = await extension.context.newPage()
+    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    await page.locator("#username").fill("new@example.test")
+    await page.locator("#password").fill("New-Pass!2026")
+    await page.locator("#submit-ok").click()
+    const prompt = page.frameLocator('iframe[src*="save-prompt.html"]')
+    await promptHeading(prompt, "Save this login?").waitFor({ timeout: 5000 })
+    await clickOverlay(
+      prompt,
+      prompt.getByRole("button", { name: "Save", exact: true }),
+    )
+    await savePromptClosed(page)
+    expect(passwords.logins.at(-1)).toEqual({
+      site: "localhost",
+      username: "new@example.test",
+      password: "New-Pass!2026",
+    })
+  })
 })
 
 it("uses an exact Passwords choice for Bitwarden sign-in, clearing it on a server change", async () => {
