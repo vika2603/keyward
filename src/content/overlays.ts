@@ -4,6 +4,7 @@ import {
   deepActiveElement,
   deepInputs,
   eventOrigin,
+  focusIsElsewhere,
   modalContainerOf,
 } from "./deep-dom"
 import { isContextAlive } from "./extension-messages"
@@ -12,6 +13,7 @@ import {
   suppressFieldAutocomplete,
 } from "./field-hints"
 import { fieldKey } from "./field-roles"
+import { rectKeyOf } from "./field-visibility"
 import { FocusReturn } from "./focus-return"
 import { PROMPT_WIDTH } from "./overlay-size"
 import type { PageEvents } from "./page-events"
@@ -374,11 +376,6 @@ class Overlay {
   }
 }
 
-function rectKeyOf(field: HTMLInputElement): string {
-  const { left, top, right, bottom } = field.getBoundingClientRect()
-  return [left, top, right, bottom].map(Math.round).join(",")
-}
-
 /** The login menu under a field. It closes on Escape and on a press outside it. */
 export class InlineMenu {
   private readonly overlay: Overlay
@@ -406,7 +403,7 @@ export class InlineMenu {
     language: () => Language,
     private readonly onClosed: (token: string) => void,
     /** Elements of the extension in the page, such as the field icons, that do not close the menu. */
-    isOwnElement: (target: EventTarget | null) => boolean,
+    private readonly isOwnElement: (target: EventTarget | null) => boolean,
     /** Told that the page replaced the field; returns whether the menu still serves the new one. */
     private readonly onFieldReplaced: (field: HTMLInputElement) => boolean,
   ) {
@@ -436,7 +433,7 @@ export class InlineMenu {
         if (
           this.field &&
           eventOrigin(event) !== this.field &&
-          !isOwnElement(event.target)
+          !this.isOwnElement(event.target)
         )
           this.leave()
       },
@@ -455,12 +452,11 @@ export class InlineMenu {
         this.focusOutTimer = window.setTimeout(() => {
           this.focusOutTimer = 0
           if (this.field !== field) return
+          // A page that renders the field again takes the focus from it by removing it.
+          if (!field.isConnected && this.followReplacement()) return
           const active = deepActiveElement()
           const backInField = active === field && document.hasFocus()
-          const inOwnElement =
-            active !== null &&
-            (this.overlay.owns(active) || isOwnElement(active))
-          if (!backInField && !inOwnElement) this.leave()
+          if (!backInField && !this.holdsFocus()) this.leave()
         })
       },
       { capture: true },
@@ -505,19 +501,20 @@ export class InlineMenu {
   }
 
   /**
-   * Whether a fill chosen in the menu `token` names may still go ahead. Touch ID takes the focus
-   * from the page, which can close the menu while its fill waits; the fill goes on unless the user
-   * closed the menu, opened another or typed in the field since.
+   * The field that a fill chosen in the menu `token` names goes into, or null when it may not go
+   * ahead any more. Touch ID takes the focus from the page, which can close the menu while its fill
+   * waits; the fill goes on unless the user closed the menu, opened another or typed in the field
+   * since.
    */
-  awaitsFill(token: string): boolean {
-    if (this.matches(token)) return true
+  fieldAwaitingFill(token: string): HTMLInputElement | null {
+    if (this.matches(token)) return this.field
     const left = this.left
-    return (
+    const stillWaits =
       left !== null &&
       left.token === token &&
       left.field.isConnected &&
       left.field.value === left.value
-    )
+    return stillWaits ? left.field : null
   }
 
   get openFor(): HTMLInputElement | null {
@@ -587,7 +584,19 @@ export class InlineMenu {
     }
   }
 
-  /** Moves the menu to the copy of its field that a page rendering again puts in the same place. */
+  /** Whether the focus is in the menu or on another element of the extension. */
+  private holdsFocus(): boolean {
+    const active = deepActiveElement()
+    return (
+      active !== null &&
+      (this.overlay.owns(active) || this.isOwnElement(active))
+    )
+  }
+
+  /**
+   * Moves the menu to the copy of its field that a page rendering again puts in the same place,
+   * unless the focus has gone on to another control.
+   */
   private followReplacement(): boolean {
     if (this.key === null) return false
     const copies = deepInputs(document).filter(
@@ -597,12 +606,18 @@ export class InlineMenu {
     if (
       !replacement ||
       copies.length > 1 ||
-      rectKeyOf(replacement) !== this.lastFieldRect
+      rectKeyOf(replacement) !== this.lastFieldRect ||
+      (focusIsElsewhere(replacement) && !this.holdsFocus())
     )
       return false
+    const replaced = this.field
     this.restoreAutocomplete()
-    if (!this.onFieldReplaced(replacement)) return false
+    // Set first: the scan that looks for the new field must find the menu open for it already.
     this.field = replacement
+    if (!this.onFieldReplaced(replacement)) {
+      this.field = replaced
+      return false
+    }
     this.suppressAutocomplete(replacement)
     return true
   }

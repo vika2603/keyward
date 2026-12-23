@@ -153,19 +153,29 @@ export class FillHandlers {
 
   /** Returns whether a field got the code; null for a fill the user or the page has since left. */
   fillCode(message: Message<"fillCode">): boolean | null {
-    if (message.token && !this.menu.awaitsFill(message.token)) return null
+    const { token } = message
+    const chosenFor = token ? this.menu.fieldAwaitingFill(token) : null
+    if (token && !chosenFor) return null
     if (isSandboxedFrame() || location.origin !== message.origin) return null
     const index = new FieldIndex()
     const isCode = (field: HTMLInputElement) => {
       const role = index.role(field)
       return this.fields.isCode(field) && (!role || role === "code")
     }
-    const anchor = resolveAnchor([
-      [this.menu.openFor, isCode],
-      [focusedInput(), isCode],
-      [this.lastMenuField(), (field) => field.isConnected && isCode(field)],
-      [this.fields.code[0], isCode],
-    ])
+    // A code chosen in a menu goes into its field alone, as the user may have moved on to another.
+    const anchor = resolveAnchor(
+      chosenFor
+        ? [[chosenFor, isCode]]
+        : [
+            [this.menu.openFor, isCode],
+            [focusedInput(), isCode],
+            [
+              this.lastMenuField(),
+              (field) => field.isConnected && isCode(field),
+            ],
+            [this.fields.code[0], isCode],
+          ],
+    )
     this.menu.close()
     if (!anchor || !this.canFillField(anchor)) return false
     this.whileFilling(() => fillCodeField(anchor, message.code))

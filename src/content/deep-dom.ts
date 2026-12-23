@@ -38,7 +38,7 @@ const SUBMIT_SELECTOR =
 const AWAITING_DEFINITION_TTL_MS = 60_000
 /** Deadline for a defined custom element to attach its shadow root during lazy hydration. */
 const AWAITING_SHADOW_TTL_MS = 30_000
-/** Upper bound on the hosts polled between scans, so that a poll stays cheap on heavy SPA pages. */
+/** With more hosts waiting than this, a poll scans the page rather than ask for each host's root. */
 const MAX_POLLED_CUSTOM_HOSTS = 200
 
 /** Hosts of Keyward's own shadow roots, such as the field icons', which no page walk enters. */
@@ -58,10 +58,8 @@ interface PendingCustomHost {
 
 /** When each custom element without a shadow root was first seen, so that its wait ends. */
 const customHostTimes = new WeakMap<Element, PendingCustomHost>()
-/** Custom elements that may still attach a shadow root, polled between scans. */
+/** Custom elements that may still attach a shadow root. */
 const pendingCustomHosts = new Set<Element>()
-/** Until when hosts beyond the polled ones may still attach a root, which only a scan can tell. */
-let unpolledHostsUntil = 0
 
 export function markOwnHost(host: Element): void {
   ownHosts.add(host)
@@ -81,15 +79,11 @@ function trackPendingCustomHost(element: Element, defined: boolean): boolean {
     customHostTimes.set(element, times)
   }
   if (defined) times.definedAt ??= now
-  const deadline = deadlineOf(times)
-  if (now >= deadline) {
+  if (now >= deadlineOf(times)) {
     pendingCustomHosts.delete(element)
     return false
   }
-  if (pendingCustomHosts.size < MAX_POLLED_CUSTOM_HOSTS)
-    pendingCustomHosts.add(element)
-  else if (!pendingCustomHosts.has(element))
-    unpolledHostsUntil = Math.max(unpolledHostsUntil, deadline)
+  pendingCustomHosts.add(element)
   return true
 }
 
@@ -101,13 +95,19 @@ function trackPendingCustomHost(element: Element, defined: boolean): boolean {
 export function pendingShadowCheck(): (() => boolean) | null {
   const now = Date.now()
   for (const element of pendingCustomHosts) {
+    if (!element.isConnected) {
+      // A page that puts the element back later gives it a new wait.
+      pendingCustomHosts.delete(element)
+      customHostTimes.delete(element)
+      continue
+    }
     const times = customHostTimes.get(element)
-    const expired = !times || now >= deadlineOf(times)
-    if (!element.isConnected || expired) pendingCustomHosts.delete(element)
-    if (expired) closedRoots.set(element, null)
+    if (times && now < deadlineOf(times)) continue
+    pendingCustomHosts.delete(element)
+    closedRoots.set(element, null)
   }
-  if (now < unpolledHostsUntil) return () => true
   if (!pendingCustomHosts.size) return null
+  if (pendingCustomHosts.size > MAX_POLLED_CUSTOM_HOSTS) return () => true
   const pending = [...pendingCustomHosts]
   return () =>
     pending.some((host) => host.isConnected && shadowRootOf(host) !== null)
@@ -152,9 +152,34 @@ function shadowRootOf(element: Element): ShadowRoot | null {
   return null
 }
 
+/** Whether an element has a shadow root, a closed one included. */
+export function hasShadowRoot(element: Element): boolean {
+  return shadowRootOf(element) !== null
+}
+
+/** Whether a page may still render into a shadow root of this element, which holds nothing itself. */
+export function mayBecomeShadowHost(element: Element): boolean {
+  return SHADOW_HOST_NAMES.has(element.nodeName) && !element.hasChildNodes()
+}
+
 /** The element an event started at, inside any shadow root, rather than the retargeted host. */
 export function eventOrigin(event: Event): EventTarget | null {
   return event.composedPath()[0] ?? event.target
+}
+
+/**
+ * The element that got the focus. A closed root that no walk has found makes its host look focused,
+ * so an element known to have none is asked again: the page may have attached one since.
+ */
+export function focusTarget(event: FocusEvent): EventTarget | null {
+  let target = eventOrigin(event)
+  while (target instanceof Element && !(target instanceof HTMLInputElement)) {
+    if (closedRoots.get(target) === null) closedRoots.delete(target)
+    const inner = shadowRootOf(target)?.activeElement
+    if (!inner) break
+    target = inner
+  }
+  return target
 }
 
 /** The focused element, looking into shadow roots. */
@@ -166,6 +191,12 @@ export function deepActiveElement(): Element | null {
     active = inner
   }
   return active
+}
+
+/** Whether another element than `field` has the focus, rather than none, as once `field` is removed. */
+export function focusIsElsewhere(field: HTMLInputElement): boolean {
+  const active = deepActiveElement()
+  return active !== null && active !== document.body && active !== field
 }
 
 /** The nearest ancestor matching a selector, continuing past shadow roots to their hosts. */

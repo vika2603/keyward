@@ -4,7 +4,7 @@ import type { Language } from "@/lib/i18n/language"
 import { deepActiveElement, markOwnHost, openDialogOf } from "./deep-dom"
 import { isContextAlive } from "./extension-messages"
 import { codeBoxes } from "./field-finder"
-import { isVisible } from "./field-visibility"
+import { isVisible, rectKeyOf } from "./field-visibility"
 import type { PageEvents } from "./page-events"
 import { promotePopover, supportsPopover } from "./popover"
 
@@ -25,6 +25,8 @@ const MIN_FIELD_HEIGHT = SIZE - 4
 const MAX_COVERS = 3
 /** Room left between the icon and a page control over the field. */
 const COVER_GAP = 4
+/** How long a field must hold still before its icon stops following it every frame. */
+const STILL_MS = 150
 /** Just below the overlays' z-index, the highest there is, so an open menu covers the icons. */
 const ICON_Z_INDEX = "2147483646"
 
@@ -106,6 +108,10 @@ export class FieldIcons {
   private readonly root: ShadowRoot
   private readonly icons = new Map<HTMLInputElement, HTMLButtonElement>()
   private frame = 0
+  private followFrame = 0
+  /** Where the active field was as its icon was placed last, and when it last moved. */
+  private lastPlace = ""
+  private movedAt = 0
   private refreshTimer = 0
   private expanded: HTMLInputElement | null = null
   private language: Language = "en"
@@ -150,6 +156,7 @@ export class FieldIcons {
   private unmount(): void {
     cancelAnimationFrame(this.frame)
     this.frame = 0
+    cancelAnimationFrame(this.followFrame)
     clearInterval(this.refreshTimer)
     this.refreshTimer = 0
     this.host.remove()
@@ -208,6 +215,8 @@ export class FieldIcons {
     icon.title = "Keyward"
     icon.setAttribute("aria-label", ICON_LABELS[this.language])
     icon.setAttribute("aria-expanded", String(this.expanded === field))
+    // Without a place yet it would show in the page's corner.
+    icon.style.display = "none"
     icon.innerHTML = LOGO_SVG
     // Keeps the focus in the field while the icon is pressed.
     icon.addEventListener("mousedown", (event) => event.preventDefault())
@@ -274,17 +283,21 @@ export class FieldIcons {
       rect.left < innerWidth
     const shown =
       isVisible(field) && rect.height >= MIN_FIELD_HEIGHT && isOnScreen
-    icon.style.display = shown ? "flex" : "none"
-    if (!shown) return
+    if (!shown) {
+      icon.style.display = "none"
+      return
+    }
     const style = getComputedStyle(field)
+    const left = outside
+      ? Math.min(rect.right + OUTSIDE_GAP, innerWidth - SIZE)
+      : this.freeRight(field, rect, style) - SIZE
     // The field's own text color keeps the icon readable on light and dark pages.
     icon.style.color = style.color
-    icon.style.left = `${Math.round(
-      outside
-        ? Math.min(rect.right + OUTSIDE_GAP, innerWidth - SIZE)
-        : this.freeRight(field, rect, style) - SIZE,
-    )}px`
+    icon.style.left = `${Math.round(left)}px`
     icon.style.top = `${Math.round(rect.top + (rect.height - SIZE) / 2)}px`
+    icon.style.translate = "none"
+    // Shown only with its place set: measuring the page would lay it out in the corner first.
+    icon.style.display = "flex"
   }
 
   private position(): void {
@@ -293,17 +306,45 @@ export class FieldIcons {
     const focusedIcon = this.root.activeElement
     const inUse = (field: HTMLInputElement, icon: HTMLButtonElement) =>
       field === focusedField || field === this.expanded || icon === focusedIcon
-    let activeField: HTMLInputElement | null = null
-    for (const [field, icon] of this.icons) {
-      if (inUse(field, icon)) {
-        activeField = field
-        break
-      }
-    }
-    this.mountHostFor(activeField)
+    const active = [...this.icons].find(([field, icon]) => inUse(field, icon))
+    this.mountHostFor(active?.[0] ?? null)
     for (const [field, icon] of this.icons) {
       if (inUse(field, icon)) this.place(field, icon)
       else icon.style.display = "none"
     }
+    cancelAnimationFrame(this.followFrame)
+    if (active?.[1].style.display === "flex") this.follow(...active)
+    else this.lastPlace = ""
+  }
+
+  /**
+   * Keeps an icon just placed on a field that moves without a scroll or resize, as in a dialog
+   * sliding in: while its menu is open, and otherwise until the field has held still for a moment.
+   */
+  private follow(field: HTMLInputElement, icon: HTMLButtonElement): void {
+    const place = rectKeyOf(field)
+    if (place !== this.lastPlace) this.movedAt = performance.now()
+    this.lastPlace = place
+    const isAtRest = () =>
+      this.expanded !== field && performance.now() - this.movedAt >= STILL_MS
+    if (isAtRest()) return
+    const start = field.getBoundingClientRect()
+    let shift = "0px 0px"
+    const check = () => {
+      const rect = field.getBoundingClientRect()
+      if (!rect.width) {
+        this.schedule()
+        return
+      }
+      const right = rect.right - start.right
+      const down = (rect.top + rect.bottom - start.top - start.bottom) / 2
+      if (shift !== `${right}px ${down}px`) {
+        shift = `${right}px ${down}px`
+        icon.style.translate = shift
+        this.movedAt = performance.now()
+      }
+      if (!isAtRest()) this.followFrame = requestAnimationFrame(check)
+    }
+    this.followFrame = requestAnimationFrame(check)
   }
 }

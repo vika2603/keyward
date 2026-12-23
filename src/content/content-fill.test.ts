@@ -331,6 +331,23 @@ describe("filling a one-time code", () => {
       expect(document.querySelector("keyward-hint")).toBeNull()
     })
 
+    it("fills its own field alone after the user moved on to another", async () => {
+      document.body.innerHTML = `
+        <form><input id="otp" autocomplete="one-time-code"></form>
+        <form><input id="backup" autocomplete="one-time-code" value="777"></form>`
+      const page = await startContentScript({ hasCodes: true })
+      await vi.advanceTimersByTimeAsync(0)
+      await openMenuOn(input("#otp"))
+      input("#backup").dispatchEvent(
+        new Event("pointerdown", { bubbles: true }),
+      )
+      input("#backup").focus()
+      expect(menuIsOpen()).toBe(false)
+      await page.send(code)
+      expect(input("#otp").value).toBe("123456")
+      expect(input("#backup").value).toBe("777")
+    })
+
     it("keeps what the user typed since", async () => {
       const page = await openCodeMenu()
       pressPage()

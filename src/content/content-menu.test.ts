@@ -18,6 +18,20 @@ import { trusted } from "./test-support"
 
 const startContentScript = setupContentScript()
 
+/** Adds the rest of a sign-up form, which shows that the password in it is a new one. */
+function completeSignUp(): void {
+  document.querySelector("form")?.insertAdjacentHTML(
+    "beforeend",
+    `<input type="password" name="confirm-password" placeholder="Confirm password">
+      <button>Create account</button>`,
+  )
+}
+
+const menuRequests = (page: Awaited<ReturnType<typeof startContentScript>>) =>
+  page.requests.flatMap((request) =>
+    request.type === "content.openMenu" ? [request.payload] : [],
+  )
+
 describe("opening the menu while an earlier opening waits for the background", () => {
   /** Moves the focus to a field as the user does, which opens its menu. */
   function moveFocusTo(field: HTMLInputElement): void {
@@ -90,6 +104,32 @@ describe("opening the menu while an earlier opening waits for the background", (
       "second-username": "user@example.com",
       "second-password": "{{SECRET_xbfqywla}}",
     })
+  })
+
+  it("leaves the focus on the control the page moved it to in the meantime", async () => {
+    document.body.innerHTML = SIGN_IN
+    const page = await startContentScript({ holdMenuSessions: true })
+    moveFocusTo(input("[name=username]"))
+    const button = document.querySelector("button")
+    button?.focus()
+
+    await page.answerMenuSession(0)
+    expect(document.activeElement).toBe(button)
+    expect(menuIsOpen()).toBe(false)
+  })
+
+  it("asks again when a scan finds the field to be of another kind before the first reply", async () => {
+    document.body.innerHTML = SIGN_IN
+    const page = await startContentScript({ holdMenuSessions: true })
+    moveFocusTo(input("[name=password]"))
+    completeSignUp()
+    await vi.advanceTimersByTimeAsync(SETTLE_MS)
+    await page.answerMenuSession(1)
+    expect(menuIsOpen()).toBe(true)
+    expect(menuRequests(page)).toEqual([
+      expect.objectContaining({ newPassword: false }),
+      expect.objectContaining({ newPassword: true }),
+    ])
   })
 
   it("shows the menu of the field opened last when the answers arrive the other way round", async () => {
@@ -343,16 +383,72 @@ describe("opening the menu for a field the page focused itself", () => {
     expect(menuIsOpen()).toBe(true)
   })
 
-  it("opens once a scan finds a field focused as the page added it", async () => {
+  it("opens at once for a field the page adds and focuses in one step", async () => {
     await startContentScript()
     document.body.innerHTML = SIGN_IN
     const username = input("[name=username]")
     username.focus()
     focusByUser(username)
     await vi.advanceTimersByTimeAsync(0)
+    expect(menuIsOpen()).toBe(true)
+  })
+
+  it("opens a little later for one that is still hidden as it gets the focus", async () => {
+    await startContentScript()
+    document.body.innerHTML = SIGN_IN
+    const username = input("[name=username]")
+    const box = vi
+      .spyOn(username, "getBoundingClientRect")
+      .mockReturnValue(new DOMRect())
+    username.focus()
+    focusByUser(username)
+    await vi.advanceTimersByTimeAsync(0)
     expect(menuIsOpen()).toBe(false)
+    box.mockReturnValue(new DOMRect(10, 10, 200, 32))
     await vi.advanceTimersByTimeAsync(SETTLE_MS)
     expect(menuIsOpen()).toBe(true)
+  })
+
+  it("opens as soon as the field shows when the page focuses it while it fades in", async () => {
+    await startContentScript()
+    document.body.innerHTML = `<div style="opacity: 0">${SIGN_IN}</div>`
+    const username = input("[name=username]")
+    username.focus()
+    focusByUser(username)
+    await vi.advanceTimersByTimeAsync(40)
+    expect(menuIsOpen()).toBe(false)
+    document.querySelector("div")?.style.setProperty("opacity", "0.2")
+    await vi.advanceTimersByTimeAsync(40)
+    expect(menuIsOpen()).toBe(true)
+  })
+
+  it("offers a new password once the rest of the form shows that the field takes one", async () => {
+    document.body.innerHTML = SIGN_IN
+    const page = await startContentScript()
+    const password = input("[name=password]")
+    password.focus()
+    await openMenuOn(password)
+    completeSignUp()
+    await vi.advanceTimersByTimeAsync(SETTLE_MS)
+    expect(menuIsOpen()).toBe(true)
+    expect(menuRequests(page)).toEqual([
+      expect.objectContaining({ newPassword: false }),
+      expect.objectContaining({ newPassword: true }),
+    ])
+    document.body.append(document.createElement("p"))
+    await vi.advanceTimersByTimeAsync(SETTLE_MS)
+    expect(menuRequests(page)).toHaveLength(2)
+  })
+
+  it("looks for no fields where Keyward is off", async () => {
+    await startContentScript({ config: { active: false } })
+    document.body.innerHTML = SIGN_IN
+    const username = input("[name=username]")
+    username.focus()
+    focusByUser(username)
+    await vi.advanceTimersByTimeAsync(SETTLE_MS)
+    expect(menuIsOpen()).toBe(false)
+    expect(document.querySelector("keyward-field-icons")).toBeNull()
   })
 
   it("waits for the user while the page is not the focused window", async () => {
@@ -386,6 +482,50 @@ describe("closing the menu when its field loses the focus", () => {
     vi.spyOn(document, "hasFocus").mockReturnValue(false)
     username.dispatchEvent(new FocusEvent("focusout", { bubbles: true }))
     await vi.advanceTimersByTimeAsync(0)
+    expect(menuIsOpen()).toBe(false)
+  })
+
+  it.each([
+    ["leaves the focus to the page", false],
+    ["focuses it again", true],
+  ])(
+    "stays open on the copy a page renders of its focused field when it %s",
+    async (_what, focuses) => {
+      document.body.innerHTML = SIGN_IN
+      const page = await startContentScript()
+      const username = input("[name=username]")
+      username.focus()
+      await openMenuOn(username)
+      const frame = document.querySelector("iframe")
+
+      // The browser takes the focus from a field before the page removes it.
+      username.dispatchEvent(new FocusEvent("focusout", { bubbles: true }))
+      document
+        .querySelector("form")
+        ?.replaceWith(document.createRange().createContextualFragment(SIGN_IN))
+      const copy = input("[name=username]")
+      expect(copy).not.toBe(username)
+      if (focuses) {
+        copy.focus()
+        focusByUser(copy)
+      }
+      await vi.advanceTimersByTimeAsync(SETTLE_MS)
+      expect(document.querySelector("iframe")).toBe(frame)
+      expect(
+        page.requests.filter(({ type }) => type === "content.openMenu"),
+      ).toHaveLength(1)
+    },
+  )
+
+  it("closes when the page renders the field again as the focus moves on to another control", async () => {
+    document.body.innerHTML = SIGN_IN
+    await startContentScript()
+    const username = input("[name=username]")
+    username.focus()
+    await openMenuOn(username)
+    document.querySelector("button")?.focus()
+    username.replaceWith(username.cloneNode())
+    await vi.advanceTimersByTimeAsync(SETTLE_MS)
     expect(menuIsOpen()).toBe(false)
   })
 

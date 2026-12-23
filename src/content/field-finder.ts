@@ -66,6 +66,15 @@ const MAX_BOX_ASPECT_RATIO = 1.5
 const MIN_CODE_BOXES = 5
 const MAX_CODE_BOXES = 8
 
+/** Whether a node's text offers help with a forgotten password, which `nearForgotPassword` looks for. */
+export function mentionsForgottenPassword(node: Node): boolean {
+  const text =
+    node instanceof Element
+      ? textUpTo(node, SURROUNDING_TEXT_MAX)
+      : (node.nodeValue ?? "")
+  return FORGOT_PASSWORD_HINT.test(text)
+}
+
 /**
  * Whether a forgot-password link sits around a password field, with no other password field closer:
  * the field is a sign-in form's, though the page may mark it `new-password` to keep the browser's
@@ -484,7 +493,10 @@ export function findFields(
   return scanFields(root, onShadowRoot, fixes).fields
 }
 
-/** Visibility belongs to one synchronous scan only. Filling always checks the live page. */
+/**
+ * The page's fields, every input of the page, and the visibility of its elements, which belongs to
+ * one synchronous scan only. Filling always checks the live page.
+ */
 export function scanFields(
   root: Document,
   onShadowRoot?: (root: ShadowRoot) => void,
@@ -533,7 +545,7 @@ export function scanFields(
       }
     },
   )
-  return { fields, visible }
+  return { fields, inputs: index.allInputs(), visible }
 }
 
 export function codeBoxes(field: HTMLInputElement): HTMLInputElement[] {

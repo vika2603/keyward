@@ -39,8 +39,14 @@ beforeEach(() => {
   picture = document.querySelector("img") as HTMLImageElement
   elsewhere = document.querySelector("p") as HTMLElement
   Object.defineProperty(picture, "complete", { value: true })
-  Object.defineProperty(picture, "naturalWidth", { value: 200 })
-  Object.defineProperty(picture, "naturalHeight", { value: 200 })
+  Object.defineProperty(picture, "naturalWidth", {
+    value: 200,
+    configurable: true,
+  })
+  Object.defineProperty(picture, "naturalHeight", {
+    value: 200,
+    configurable: true,
+  })
   ctx = new ContentScriptContext("code-scan-test")
   watchCodeImages(ctx, () => true, report)
 })
@@ -69,6 +75,33 @@ describe("reading pictures under the pointer", () => {
     picture.src = "https://example.com/b.png"
     await rest(picture)
     expect(picturesSent()).toBe(3)
+  })
+
+  it("sends a large picture scaled down, in its own proportions", async () => {
+    report.mockResolvedValue(false)
+    Object.defineProperty(picture, "naturalWidth", { value: 1000 })
+    Object.defineProperty(picture, "naturalHeight", { value: 900 })
+    await rest(picture)
+    const encode = vi.mocked(HTMLCanvasElement.prototype.toDataURL)
+    const [sent] = encode.mock.contexts as HTMLCanvasElement[]
+    expect([sent?.width, sent?.height]).toEqual([400, 360])
+  })
+
+  it("reads a picture again that was loaded anew while it was being read", async () => {
+    let answer: (holdsKey: boolean) => void = () => {}
+    report.mockResolvedValue(false)
+    report.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve
+        }),
+    )
+    await rest(picture)
+    picture.dispatchEvent(new Event("load"))
+    answer(false)
+    await rest(elsewhere)
+    await rest(picture)
+    expect(picturesSent()).toBe(2)
   })
 
   it("offers a key each time, and withdraws it once the pointer leaves", async () => {

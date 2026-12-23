@@ -287,6 +287,37 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await page.close()
   })
 
+  it("keeps the menu on a focused field that the page renders again, and fills the copy", async () => {
+    await seedAutofillVault()
+    for (const focusesCopy of [false, true]) {
+      const page = await extension.context.newPage()
+      await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+      await page.locator("#password").click()
+      const frame = page.locator('iframe[src*="inline-menu.html"]')
+      await frame.waitFor({ timeout: 5000 })
+      await frame.evaluate((element) => element.setAttribute("data-first", ""))
+      await page.locator("#password").evaluate((field, focuses) => {
+        const form = field.closest("form")
+        if (!form) throw new Error("No form")
+        const copy = document.createElement("template")
+        copy.innerHTML = form.outerHTML
+        form.replaceWith(copy.content)
+        if (focuses) document.getElementById("password")?.focus()
+      }, focusesCopy)
+      // Longer than the delayed scan, after which a menu for a missing field would be gone.
+      await page.waitForTimeout(500)
+      await page
+        .frameLocator("iframe[data-first]")
+        .getByRole("menuitem")
+        .filter({ hasText: "target-alice@example.test" })
+        .click({ timeout: 3000 })
+      await expect
+        .poll(() => page.locator("#password").inputValue(), { timeout: 2500 })
+        .toBe("Targ3t!Strong#Pass99")
+      await page.close()
+    }
+  })
+
   it("removes the field menu's account names when locked from elsewhere", async () => {
     await seedAutofillVault()
     const page = await extension.context.newPage()
@@ -689,6 +720,30 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     expect(await page.locator("#shadow-pass").inputValue()).toBe(
       "Targ3t!Strong#Pass99",
     )
+    await page.close()
+  })
+
+  it("opens on the first click into a closed shadow root that the page attached late", async () => {
+    await seedAutofillVault()
+    const page = await extension.context.newPage()
+    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    const field = await page.evaluate(async () => {
+      const host = document.createElement("div")
+      document.body.replaceChildren(host)
+      // Longer than the wait after which an element without a root is no longer watched.
+      await new Promise((resolve) => setTimeout(resolve, 700))
+      const root = host.attachShadow({ mode: "closed" })
+      root.innerHTML = `<form><input name="username" autocomplete="username"><input type="password" name="password"></form>`
+      const { x, y, width, height } =
+        root.querySelector("input")?.getBoundingClientRect() ?? new DOMRect()
+      return { x: x + width / 2, y: y + height / 2 }
+    })
+    await page.mouse.click(field.x, field.y)
+    await page
+      .frameLocator('iframe[src*="inline-menu.html"]')
+      .getByRole("menuitem")
+      .filter({ hasText: "target-alice@example.test" })
+      .waitFor({ timeout: 3000 })
     await page.close()
   })
 

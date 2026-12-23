@@ -7,6 +7,8 @@ const SVG_NS = "http://www.w3.org/2000/svg"
 /** QR codes on setup pages are shown at roughly this size range, and square. */
 const MIN_SIZE = 40
 const MAX_SIZE = 800
+/** Pictures are sent no larger than this: enough for any setup code, at a fraction of the cost. */
+const MAX_SENT_SIZE = 400
 /** Moving across a page passes over many elements; only one the pointer stays on is read. */
 const HOVER_DELAY_MS = 120
 /** How far width and height may differ, as a share of the longer side, for a square picture. */
@@ -44,7 +46,7 @@ function toPng(
   width: number,
   height: number,
 ): string | null {
-  const scale = Math.min(1, MAX_SIZE / Math.max(width, height))
+  const scale = Math.min(1, MAX_SENT_SIZE / Math.max(width, height))
   const canvas = document.createElement("canvas")
   canvas.width = Math.max(1, Math.round(width * scale))
   canvas.height = Math.max(1, Math.round(height * scale))
@@ -106,22 +108,28 @@ async function imageToPng(image: HTMLImageElement): Promise<string | null> {
 }
 
 /**
- * Pictures the background read and found no key in, with the address each had then. Drawings are
- * left out, as a page can change one without a trace.
+ * Pictures the background read and found no key in, with what each showed then. Drawings are left
+ * out, as a page can change one without a trace.
  */
 const readImages = new WeakMap<HTMLImageElement, string>()
+/** How often each picture has loaded since it was first asked about. */
+const imageLoads = new WeakMap<HTMLImageElement, number>()
 
 function addressOf(image: HTMLImageElement): string {
   return image.currentSrc || image.src
 }
 
-/** Remembers a picture without a key, until it loads another. */
-function skipFromNowOn(image: HTMLImageElement, address: string): void {
-  if (!readImages.has(image))
-    image.addEventListener("load", () => readImages.delete(image), {
-      once: true,
-    })
-  readImages.set(image, address)
+/** Tells what a picture shows now from what it showed before, also after it loads the same address again. */
+function versionOf(image: HTMLImageElement): string {
+  let loads = imageLoads.get(image)
+  if (loads === undefined) {
+    loads = 0
+    imageLoads.set(image, loads)
+    image.addEventListener("load", () =>
+      imageLoads.set(image, (imageLoads.get(image) ?? 0) + 1),
+    )
+  }
+  return `${loads} ${addressOf(image)}`
 }
 
 /** What an element under the pointer may hold: an `otpauth:` link, or a picture to read. */
@@ -130,7 +138,7 @@ async function candidateOf(element: Element): Promise<CodeCandidate> {
     return element.protocol === "otpauth:" ? { uri: element.href } : null
   if (
     element instanceof HTMLImageElement &&
-    readImages.get(element) === addressOf(element)
+    readImages.get(element) === versionOf(element)
   )
     return null
   const { width, height } = element.getBoundingClientRect()
@@ -184,7 +192,7 @@ export function watchCodeImages(
       timer = window.setTimeout(async () => {
         if (!isContextAlive(ctx)) return
         const image = target instanceof HTMLImageElement ? target : null
-        const address = image ? addressOf(image) : ""
+        const version = image ? versionOf(image) : ""
         const candidate = target ? await candidateOf(target) : null
         if (target !== current || !isContextAlive(ctx)) return
         if (!candidate && !offered) return
@@ -192,7 +200,7 @@ export function watchCodeImages(
         const holdsKey = await report(candidate).catch(() => null)
         offered = holdsKey === true
         if (image && candidate && holdsKey === false)
-          skipFromNowOn(image, address)
+          readImages.set(image, version)
       }, HOVER_DELAY_MS)
     },
     { capture: true, passive: true },

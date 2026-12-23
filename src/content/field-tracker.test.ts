@@ -186,15 +186,68 @@ describe("changes beside the fields", () => {
     expect(scans).toHaveLength(1)
   })
 
-  it("scans for a link or a button added outside the form, which may say what it is for", async () => {
+  it.each([
+    ["a link", `<a href="/reset">Trouble signing in?</a>`],
+    ["a button", `<button type="button">Create an account</button>`],
+    ["plain words about a forgotten password", "<span>Forgot password?</span>"],
+  ])(
+    "scans for %s added outside the form, which may say what it is for",
+    async (_kind, html) => {
+      document.body.innerHTML = SIGN_IN
+      const scans = trackFields()
+      const help = document.createElement("div")
+      help.innerHTML = html
+      document.body.append(help)
+      await settle()
+      expect(scans).toHaveLength(2)
+    },
+  )
+
+  it("scans when the heading changes beside fields that have no form or button", async () => {
+    document.body.innerHTML = `
+      <h2>Create account</h2>
+      <div><input type="email" name="email"></div>
+      <div><input type="password" name="password"></div>
+      <a class="button">Go</a>`
+    const scans = trackFields()
+    const heading = document.querySelector("h2")
+    if (!heading) throw new Error("No heading")
+    heading.textContent = "Log in"
+    await settle()
+    expect(scans).toHaveLength(2)
+    const other = document.createElement("h2")
+    other.textContent = "Create account"
+    heading.replaceWith(other)
+    await settle()
+    expect(scans).toHaveLength(3)
+  })
+
+  it("scans at the next change once the page has another address", async () => {
     document.body.innerHTML = SIGN_IN
     const scans = trackFields()
-    const help = document.createElement("div")
-    help.innerHTML = `<a href="/reset">Forgot password?</a>`
-    document.body.append(help)
+    const note = document.createElement("p")
+    document.body.append(note)
+    await settle()
+    expect(scans).toHaveLength(1)
+    history.pushState(null, "", "/sign-up")
+    note.remove()
     await settle()
     expect(scans).toHaveLength(2)
   })
+
+  it.each(["open", "closed"] as const)(
+    "finds a form the page renders into the %s shadow root of a plain element it added",
+    async (mode) => {
+      document.body.innerHTML = `<input type="search" name="q">`
+      const scans = trackFields()
+      const host = document.createElement("div")
+      document.body.append(host)
+      await vi.advanceTimersByTimeAsync(20)
+      host.attachShadow({ mode }).innerHTML = SIGN_IN
+      await settle()
+      expect(loginNames(scans)).toEqual(["password", "username"])
+    },
+  )
 
   it("finds a form shown by the removal of a plain element beside it", async () => {
     document.body.innerHTML = `<div class="cover"></div>${SIGN_IN}`
@@ -237,6 +290,31 @@ describe("changes beside the fields", () => {
     expect(settled).toBeGreaterThan(1)
     await vi.advanceTimersByTimeAsync(120_000)
     expect(scans).toHaveLength(settled)
+  })
+
+  it("stops looking for them once the page removes them", async () => {
+    document.body.innerHTML = `<main>${"<x-plain></x-plain>".repeat(250)}</main>`
+    const scans = trackFields()
+    await vi.advanceTimersByTimeAsync(2000)
+    document.querySelector("main")?.remove()
+    await vi.advanceTimersByTimeAsync(9000)
+    const settled = scans.length
+    await vi.advanceTimersByTimeAsync(40_000)
+    expect(scans).toHaveLength(settled)
+  })
+
+  it("waits anew for the shadow root of an element the page puts back after a while", async () => {
+    const host = document.createElement("login-panel")
+    document.body.append(host)
+    const scans = trackFields()
+    await vi.advanceTimersByTimeAsync(2000)
+    host.remove()
+    await vi.advanceTimersByTimeAsync(90_000)
+    document.body.append(host)
+    await vi.advanceTimersByTimeAsync(1000)
+    host.attachShadow({ mode: "closed" }).innerHTML = SIGN_IN
+    await vi.advanceTimersByTimeAsync(9000)
+    expect(loginNames(scans)).toEqual(["password", "username"])
   })
 
   it("counts the page once per scan for a form that wraps it, however many inputs it has", () => {

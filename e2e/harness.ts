@@ -58,6 +58,30 @@ export function promptHeading(frame: FrameLocator, title: string): Locator {
 }
 
 /**
+ * Waits until an overlay's frame reaches around the middle of `target`. The frame grows a moment
+ * after its content does, as when a row unfolds a list, and a click would land on the page below
+ * it until then.
+ */
+async function frameHolds(frame: FrameLocator, target: Locator): Promise<void> {
+  const holds = async () => {
+    await target.scrollIntoViewIfNeeded({ timeout: OVERLAY_CLICK_TIMEOUT_MS })
+    const [row, overlay] = await Promise.all([
+      target.boundingBox(),
+      frame.owner().boundingBox(),
+    ])
+    if (!row || !overlay) return false
+    const middle = row.y + row.height / 2
+    return middle > overlay.y && middle < overlay.y + overlay.height
+  }
+  const deadline = Date.now() + OVERLAY_CLICK_TIMEOUT_MS
+  while (!(await holds())) {
+    if (Date.now() > deadline)
+      throw new Error("The overlay's frame does not reach the target")
+    await new Promise((resolve) => setTimeout(resolve, OVERLAY_CLICK_RETRY_MS))
+  }
+}
+
+/**
  * Clicks `target` in the frame of an in-page overlay, or does `act` on it instead, as pressing
  * Enter on it. Only a save prompt can retry an early click.
  */
@@ -79,6 +103,7 @@ export async function clickOverlay(
       )
   const deadline = Date.now() + OVERLAY_CLICK_TIMEOUT_MS
   await target.waitFor({ state: "visible", timeout: OVERLAY_CLICK_TIMEOUT_MS })
+  await frameHolds(frame, target)
   await act(target)
   while (await turnedAway()) {
     if (Date.now() > deadline)

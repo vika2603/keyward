@@ -145,6 +145,12 @@ export function isOccluded(
   return true
 }
 
+/** Where an element is and how large, to the pixel, to tell whether it moved. */
+export function rectKeyOf(element: Element): string {
+  const { left, top, right, bottom } = element.getBoundingClientRect()
+  return [left, top, right, bottom].map(Math.round).join(",")
+}
+
 /** Whether the user could type into the field now. Hidden inputs are left out before any layout read. */
 export function isFillable(
   input: HTMLInputElement,

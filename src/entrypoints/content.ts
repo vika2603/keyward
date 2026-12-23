@@ -77,7 +77,7 @@ export default defineContentScript({
         events.watchFields(all)
         updateIcons(configuration.current.menuTrigger === "off" ? [] : all)
         steerPasskeys()
-        controller.openForEarlyFocus()
+        controller.afterScan()
       },
     })
     const passkeys = new PasskeySteering(ctx, {

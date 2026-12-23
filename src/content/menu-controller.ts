@@ -1,11 +1,17 @@
 import type { ContentScriptContext } from "wxt/utils/content-script-context"
 import { callBackground } from "@/background/api"
 import type { ContentConfiguration } from "./content-config"
-import { deepActiveElement, eventOrigin } from "./deep-dom"
+import {
+  deepActiveElement,
+  eventOrigin,
+  focusIsElsewhere,
+  focusTarget,
+} from "./deep-dom"
 import { isContextAlive } from "./extension-messages"
 import { registrationKind, registrationRules } from "./field-finder"
 import { hasPasswordType } from "./field-hints"
 import type { FieldTracker } from "./field-tracker"
+import { isVisible } from "./field-visibility"
 import type { FillHandlers } from "./fill-handlers"
 import type { FieldIcons } from "./icons"
 import {
@@ -32,6 +38,9 @@ interface MenuSurroundings {
   isReturningFocus: (target: EventTarget | null) => boolean
 }
 
+/** How long a field the page focused is watched for being shown; a scan follows later anyway. */
+const MAX_REVEAL_MS = 300
+
 /** Decides when the menu opens, for which field and with what, and drops answers that come late. */
 export class MenuController {
   /**
@@ -49,6 +58,8 @@ export class MenuController {
    */
   private openings = 0
   private openingField: HTMLInputElement | null = null
+  /** What the field of the menu was when its menu was asked for, by `kindOf`. */
+  private openedKind = ""
 
   constructor(
     private readonly ctx: ContentScriptContext,
@@ -80,6 +91,8 @@ export class MenuController {
     const opening = this.openings
     this.last = field
     this.openingField = field
+    this.openedKind = this.kindOf(field)
+    const hadFocus = deepActiveElement() === field
     const request = this.requestFor(field)
     const registrationValue = request.signupField ? field.value : ""
     const session = await callBackground("content.openMenu", request).catch(
@@ -88,6 +101,7 @@ export class MenuController {
     if (opening !== this.openings) return
     if (this.openingField === field) this.openingField = null
     if (!session || !isContextAlive(this.ctx)) return
+    if (hadFocus && focusIsElsewhere(field)) return
     // The page may have stopped offering logins while the session was requested.
     if (!configuration.current.active || !fields.has(field)) return
     this.show(field, session.token, filterByValue, registrationValue)
@@ -97,7 +111,11 @@ export class MenuController {
   reopen(): void {
     const { menu, fields } = this.parts
     const field = menu.openFor
-    if (!field || !fields.isLogin(field)) return
+    if (field && fields.isLogin(field)) this.openAgain(field)
+  }
+
+  private openAgain(field: HTMLInputElement): void {
+    const { menu } = this.parts
     const wasFiltered = menu.filtered
     menu.close()
     void this.open(field, wasFiltered)
@@ -113,7 +131,20 @@ export class MenuController {
     return true
   }
 
-  openForEarlyFocus(): void {
+  /** Follows what a scan found of the focused field and of the one with the menu. */
+  afterScan(): void {
+    this.openForEarlyFocus()
+    const { menu, fields } = this.parts
+    const field = menu.openFor ?? this.openingField
+    // A sign-up form rendered in steps can look like a sign-in's at first.
+    const changedKind =
+      field !== null &&
+      fields.has(field) &&
+      this.kindOf(field) !== this.openedKind
+    if (changedKind) this.openAgain(field)
+  }
+
+  private openForEarlyFocus(): void {
     const field = this.focusedEarly
     if (!field || !this.parts.fields.has(field)) return
     this.focusedEarly = null
@@ -130,6 +161,16 @@ export class MenuController {
     events.on("click", (event) => this.onClick(event))
     events.on("keydown", (event) => this.onKey(event), { capture: true })
     events.on("input", (event) => this.onInput(event))
+  }
+
+  private kindOf(field: HTMLInputElement): string {
+    const { fields } = this.parts
+    return [
+      fields.isLogin(field),
+      fields.isRegistration(field),
+      fields.isNewPassword(field),
+      fields.isCode(field),
+    ].join()
   }
 
   private requestFor(field: HTMLInputElement) {
@@ -203,7 +244,7 @@ export class MenuController {
   private onFocus(event: FocusEvent): void {
     if (!event.isTrusted || !isContextAlive(this.ctx)) return
     const { fields, isReturningFocus } = this.parts
-    const target = eventOrigin(event)
+    const target = focusTarget(event)
     this.focusedEarly = null
     if (isReturningFocus(target) || !(target instanceof HTMLInputElement))
       return
@@ -211,9 +252,24 @@ export class MenuController {
       if (this.opensOnFocus(target)) void this.open(target)
       return
     }
-    // A page can reveal a field in ways no observed change shows, as through a sibling's class.
     this.focusedEarly = target
+    if (fields.mayBecomeField(target)) this.scanOnceShown(target)
+    // A page can also reveal a field in ways no observed change shows, as through a sibling's class.
     fields.requestScan()
+  }
+
+  /**
+   * Scans as soon as `field` can be seen: a page that opens a form focuses its field at once, often
+   * while the form still fades in.
+   */
+  private scanOnceShown(field: HTMLInputElement): void {
+    const endsAt = performance.now() + MAX_REVEAL_MS
+    const check = () => {
+      if (this.focusedEarly !== field || !isContextAlive(this.ctx)) return
+      if (isVisible(field)) this.parts.fields.scan()
+      else if (performance.now() < endsAt) requestAnimationFrame(check)
+    }
+    setTimeout(check)
   }
 
   private onClick(event: MouseEvent): void {

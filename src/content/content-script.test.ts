@@ -494,6 +494,82 @@ describe("placing the field icons", () => {
     expect(await shownIconLeft(input("[name=password]"))).toBe("180px")
   })
 
+  describe("on a field that moves without a scroll, as in a dialog sliding in", () => {
+    let top = 0
+    let width = 200
+
+    async function focusMovingField() {
+      top = 100
+      width = 200
+      document.body.innerHTML = SIGN_IN
+      const shadowRoots = vi.spyOn(HTMLElement.prototype, "attachShadow")
+      await startContentScript({ config: { menuTrigger: "click" } })
+      const field = input("[name=username]")
+      vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockImplementation(
+        function (this: HTMLElement) {
+          return this === field
+            ? new DOMRect(10, top, width, width && 32)
+            : new DOMRect(10, 10, 200, 32)
+        },
+      )
+      field.focus()
+      await vi.advanceTimersByTimeAsync(20)
+      const host = document.querySelector("keyward-field-icons")
+      const root = shadowRoots.mock.results[
+        shadowRoots.mock.contexts.indexOf(host)
+      ]?.value as ShadowRoot
+      const icon = [...root.querySelectorAll("button")].find(
+        ({ style }) => style.display === "flex",
+      )
+      if (!icon) throw new Error("No icon shows")
+      return icon
+    }
+
+    it("keeps the icon on it, and hides the icon once the field is gone", async () => {
+      const icon = await focusMovingField()
+      for (let step = 0; step < 6; step++) {
+        top -= 10
+        await vi.advanceTimersByTimeAsync(20)
+        const moved = 100 - top
+        expect(icon.style.translate).toBe(`0px -${moved}px`)
+      }
+      width = 0
+      await vi.advanceTimersByTimeAsync(50)
+      expect(icon.style.display).toBe("none")
+    })
+
+    it("keeps the icon on it when the page scrolls while the field rests for a moment", async () => {
+      const icon = await focusMovingField()
+      window.dispatchEvent(new Event("scroll"))
+      await vi.advanceTimersByTimeAsync(20)
+      top -= 10
+      await vi.advanceTimersByTimeAsync(20)
+      expect(icon.style.translate).toBe("0px -10px")
+    })
+
+    it("follows it again in a dialog that slides in once more from the same place", async () => {
+      const icon = await focusMovingField()
+      await vi.advanceTimersByTimeAsync(200)
+      const field = input("[name=username]")
+      field.blur()
+      await vi.advanceTimersByTimeAsync(20)
+      field.focus()
+      await vi.advanceTimersByTimeAsync(20)
+      top -= 10
+      await vi.advanceTimersByTimeAsync(20)
+      expect(icon.style.translate).toBe("0px -10px")
+    })
+
+    it("stops checking the field once it holds still", async () => {
+      await focusMovingField()
+      await vi.advanceTimersByTimeAsync(500)
+      const frames = vi.spyOn(window, "requestAnimationFrame")
+      await vi.advanceTimersByTimeAsync(5000)
+      // One for each regular refresh.
+      expect(frames.mock.calls.length).toBeLessThanOrEqual(5)
+    })
+  })
+
   it("puts the icon after a narrow field and shows none for a field scrolled out of view", async () => {
     document.body.innerHTML = SIGN_IN
     const shadowRoots = vi.spyOn(HTMLElement.prototype, "attachShadow")
