@@ -1,5 +1,6 @@
 import type { Page } from "playwright-core"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { REFUSAL_HOLD_MS } from "@/background/submission-gate"
 import {
   ABSENCE_WAIT_MS,
   clickOverlay,
@@ -9,7 +10,12 @@ import {
   savePromptClosed,
 } from "./harness"
 import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
-import { SLOW_REPLY_MS, startTestSite, type TestSiteServer } from "./test-site"
+import {
+  SERVER_SIGN_IN_PASSWORDS,
+  SLOW_REPLY_MS,
+  startTestSite,
+  type TestSiteServer,
+} from "./test-site"
 import { seedTwoVaults } from "./two-vaults"
 
 /** Fill and submit the test site's successful login form. */
@@ -137,6 +143,46 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
       0,
     )
     await page.close()
+  })
+
+  describe("after a sign-in the server renders", () => {
+    async function signIn(password: string): Promise<Page> {
+      bitwarden.reset({ ciphers: [] })
+      await extension.seedBitwarden({ server: bitwarden })
+      const page = await extension.context.newPage()
+      await page.goto(`${site.origin}/server-sign-in`)
+      await page.locator("#server-user").fill("server@example.test")
+      await page.locator("#server-pass").fill(password)
+      await page.locator("#submit-server").click()
+      return page
+    }
+
+    it("offers no save when the server refuses the password", async () => {
+      const page = await signIn("Wrong-Pass!2026")
+      await page.locator("#refused").waitFor()
+      await page.waitForTimeout(REFUSAL_HOLD_MS + ABSENCE_WAIT_MS)
+      expect(
+        await page.locator(`iframe[src*="save-prompt.html"]`).count(),
+      ).toBe(0)
+      await page.close()
+    })
+
+    it.each([
+      ["redirects to a page that never finishes loading", "redirect"],
+      ["leads on by a script of the sign-in page", "script"],
+      ["shows settings with a password at the same address", "settings"],
+    ] as const)(
+      "offers to save it when the server %s",
+      async (_what, answer) => {
+        const page = await signIn(SERVER_SIGN_IN_PASSWORDS[answer])
+        const promptFrame = page.frameLocator(`iframe[src*="save-prompt.html"]`)
+        // Shorter than the wait for a page that never finishes loading.
+        await promptHeading(promptFrame, "Save this login?").waitFor({
+          timeout: 3000,
+        })
+        await page.close()
+      },
+    )
   })
 
   it("detects change-password submission, updates existing Bitwarden login, and records password history", async () => {

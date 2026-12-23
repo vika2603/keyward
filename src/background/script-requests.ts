@@ -1,7 +1,15 @@
+import { storage } from "wxt/utils/storage"
+
 /** How long a page's script requests are watched once the user acts on its login form. */
 export const WATCH_MS = 2 * 60_000
 /** How long a worker that just started watches, unless a login form asks for more. */
 export const WATCH_AFTER_START_MS = 5000
+
+/** Until when requests are watched, for a worker that starts again before the login is sent. */
+const watchedUntilItem = storage.defineItem<number>(
+  "session:scriptRequests.until",
+  { fallback: 0 },
+)
 
 const FILTER: Browser.webRequest.RequestFilter = {
   urls: ["http://*/*", "https://*/*"],
@@ -29,15 +37,25 @@ export class ScriptRequests {
   private watching = false
 
   constructor(private readonly handlers: ScriptRequestHandlers) {
-    this.watch(WATCH_AFTER_START_MS)
+    this.watchUntil(Date.now() + WATCH_AFTER_START_MS)
+    void watchedUntilItem
+      .getValue()
+      .then((until) => this.watchUntil(until))
+      .catch(() => {})
   }
 
-  watch(durationMs = WATCH_MS): void {
-    const until = Date.now() + durationMs
+  /** The user acts on a login form, so a page may send a login from now on. */
+  watch(): void {
+    const until = Date.now() + WATCH_MS
+    this.watchUntil(until)
+    void watchedUntilItem.setValue(until).catch(() => {})
+  }
+
+  private watchUntil(until: number): void {
     if (until <= this.until) return
     this.until = until
     clearTimeout(this.timer)
-    this.timer = setTimeout(() => this.stop(), durationMs)
+    this.timer = setTimeout(() => this.stop(), until - Date.now())
     if (this.watching) return
     this.watching = true
     const { webRequest } = browser

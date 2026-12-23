@@ -18,6 +18,7 @@ const start = () =>
 
 beforeEach(() => {
   vi.useFakeTimers()
+  fakeBrowser.reset()
   listeners.clear()
   for (const name of EVENTS) {
     const event = fakeBrowser.webRequest[name]
@@ -37,31 +38,35 @@ afterEach(() => {
 })
 
 describe("watching script requests", () => {
-  it("adds its listeners as the worker starts and removes them soon after", () => {
+  it("adds its listeners as the worker starts and removes them soon after", async () => {
     start()
     expect(listenerCount()).toBe(3)
-    vi.advanceTimersByTime(WATCH_AFTER_START_MS)
+    await vi.advanceTimersByTimeAsync(WATCH_AFTER_START_MS)
     expect(listenerCount()).toBe(0)
   })
 
-  it("watches from each notice for its full time, with one listener per event", () => {
+  it("watches from each notice for its full time, with one listener per event", async () => {
     const requests = start()
-    vi.advanceTimersByTime(WATCH_AFTER_START_MS)
+    await vi.advanceTimersByTimeAsync(WATCH_AFTER_START_MS)
     requests.watch()
-    vi.advanceTimersByTime(WATCH_MS - 1000)
+    await vi.advanceTimersByTimeAsync(WATCH_MS - 1000)
     requests.watch()
     expect(listenerCount()).toBe(3)
-    vi.advanceTimersByTime(WATCH_MS - 1)
+    await vi.advanceTimersByTimeAsync(WATCH_MS - 1)
     expect(listenerCount()).toBe(3)
-    vi.advanceTimersByTime(1)
+    await vi.advanceTimersByTimeAsync(1)
     expect(listenerCount()).toBe(0)
   })
 
-  it("does not shorten a longer watch", () => {
-    const requests = start()
-    requests.watch()
-    requests.watch(1000)
-    vi.advanceTimersByTime(1000)
+  it("goes on watching in a worker that starts again before the login is sent", async () => {
+    start().watch()
+    await vi.advanceTimersByTimeAsync(40_000)
+    // The listeners of the worker that stopped.
+    listeners.clear()
+    start()
+    await vi.advanceTimersByTimeAsync(WATCH_MS - 40_000 - 1)
     expect(listenerCount()).toBe(3)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(listenerCount()).toBe(0)
   })
 })

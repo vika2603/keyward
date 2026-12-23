@@ -261,6 +261,52 @@ const TWO_STEP_HTML = `<!doctype html>
   </body>
 </html>`
 
+/** The passwords the server-rendered sign-in accepts, by how it answers each. */
+export const SERVER_SIGN_IN_PASSWORDS = {
+  /** With a redirect to a page whose picture never arrives, so that it never finishes loading. */
+  redirect: "Redirect-Pass!2026",
+  /** With the sign-in page again, whose script leads on to that page. */
+  script: "Script-Pass!2026",
+  /** With settings at the same address, among them a password the site keeps. */
+  settings: "Settings-Pass!2026",
+}
+
+/** A sign-in the server renders; it answers a wrong password with the form again and status 200. */
+const serverSignInHtml = (note: string) => `<!doctype html>
+<html>
+  <head><meta charset="utf-8"><title>Keyward E2E Server Sign In</title></head>
+  <body>
+    ${note}
+    <form method="post" action="/server-sign-in">
+      <label for="server-user">Username</label>
+      <input id="server-user" name="username" type="email" autocomplete="username" />
+      <label for="server-pass">Password</label>
+      <input id="server-pass" name="password" type="password" autocomplete="current-password" />
+      <button id="submit-server" type="submit">Sign in</button>
+    </form>
+  </body>
+</html>`
+
+const SERVER_SETTINGS_HTML = `<!doctype html>
+<html>
+  <head><meta charset="utf-8"><title>Keyward E2E Server Settings</title></head>
+  <body>
+    <form>
+      <label for="network">Network</label>
+      <input id="network" name="network" value="home" />
+      <label for="wifi-pass">Wi-Fi password</label>
+      <input id="wifi-pass" name="wifi" type="password" value="Wifi-Pass!2026" />
+      <button type="submit">Apply</button>
+    </form>
+  </body>
+</html>`
+
+const SERVER_HOME_HTML = `<!doctype html>
+<html>
+  <head><meta charset="utf-8"><title>Keyward E2E Server Home</title></head>
+  <body><h1>Welcome</h1><img src="/never-arrives.png" alt=""></body>
+</html>`
+
 /** The sign-in form in a frame from 127.0.0.1, another site than the page's localhost. */
 const FRAMED_SIGN_IN_HTML = `<!doctype html>
 <html>
@@ -284,6 +330,36 @@ const PAGES: Record<string, string> = {
   "/shadow": SHADOW_HTML,
   "/passkey": PASSKEY_HTML,
   "/modal": MODAL_HTML,
+  "/server-home": SERVER_HOME_HTML,
+}
+
+/** Answers the server-rendered sign-in as `SERVER_SIGN_IN_PASSWORDS` says, else with the form. */
+async function answerServerSignIn(
+  request: http.IncomingMessage,
+  response: http.ServerResponse,
+): Promise<void> {
+  let body = ""
+  for await (const chunk of request) body += chunk
+  const password = new URLSearchParams(body).get("password")
+  if (password === SERVER_SIGN_IN_PASSWORDS.redirect) {
+    response.writeHead(302, { Location: "/server-home" })
+    response.end()
+    return
+  }
+  response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" })
+  if (password === SERVER_SIGN_IN_PASSWORDS.settings)
+    response.end(SERVER_SETTINGS_HTML)
+  else if (password === SERVER_SIGN_IN_PASSWORDS.script)
+    response.end(
+      serverSignInHtml(
+        `<script>setTimeout(() => location.assign("/server-home"), 500)</script>`,
+      ),
+    )
+  else if (request.method === "POST")
+    response.end(
+      serverSignInHtml('<p id="refused">Wrong username or password</p>'),
+    )
+  else response.end(serverSignInHtml(""))
 }
 
 /** Starts a local HTTP test site served on `http://localhost:<port>` (secure context in Chrome). */
@@ -296,6 +372,11 @@ export async function startTestSite(): Promise<TestSiteServer> {
       response.end(html)
       return
     }
+    if (pathname === "/server-sign-in") {
+      void answerServerSignIn(request, response)
+      return
+    }
+    if (pathname === "/never-arrives.png") return
     if (pathname === "/basic-auth") {
       const auth = request.headers.authorization
       if (auth?.startsWith("Basic ")) {
@@ -339,6 +420,7 @@ export async function startTestSite(): Promise<TestSiteServer> {
     close: () =>
       new Promise<void>((resolve) => {
         server.close(() => resolve())
+        server.closeAllConnections()
       }),
   }
 }

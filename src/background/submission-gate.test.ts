@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   NAV_MAX_WAIT_MS,
   NO_REQUEST_TIMEOUT_MS,
+  REFUSAL_HOLD_MS,
   SETTLE_AFTER_OK_MS,
   SubmissionGate,
 } from "./submission-gate"
@@ -105,7 +106,7 @@ describe("SubmissionGate", () => {
     expect(onReady).toHaveBeenCalledTimes(1)
   })
 
-  it("waits for tab status complete during a Post-Redirect-Get login and keeps the original page URL", async () => {
+  it("waits for the next page during a Post-Redirect-Get login and keeps the original page URL", async () => {
     const onReady = vi.fn()
     const gate = new SubmissionGate(onReady)
     await gate.submit(TAB, 0, login)
@@ -135,9 +136,139 @@ describe("SubmissionGate", () => {
     await vi.advanceTimersByTimeAsync(NO_REQUEST_TIMEOUT_MS)
     expect(onReady).not.toHaveBeenCalled()
 
+    // A small page completes before its content script has read its fields.
     gate.onTabUpdated(TAB, "complete")
-    await Promise.resolve()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(onReady).not.toHaveBeenCalled()
+    gate.onPageReady(TAB)
+    await vi.advanceTimersByTimeAsync(0)
     expect(onReady).toHaveBeenCalledWith(TAB, 0, login, new URL(LOGIN_URL))
+  })
+
+  it("passes a login on when the page changes its address without loading another document", async () => {
+    const onReady = vi.fn()
+    const gate = new SubmissionGate(onReady)
+    await gate.submit(TAB, 0, login)
+    gate.onBeforeRequest(signInRequest)
+    gate.onTabUpdated(TAB, "loading")
+    gate.onTabUpdated(TAB, "complete")
+    await vi.advanceTimersByTimeAsync(0)
+    expect(onReady).toHaveBeenCalledTimes(1)
+  })
+
+  describe("after a sign-in that loads another page", () => {
+    /** Submits the login and lets the site answer with the page at `url`, ready but still loading. */
+    async function submitAndLoad(
+      url: string,
+      submitted: Parameters<SubmissionGate["submit"]>[2] = login,
+    ) {
+      const onReady = vi.fn()
+      const gate = new SubmissionGate(onReady)
+      await gate.submit(TAB, 0, submitted)
+      gate.onBeforeRequest({ ...signInRequest, type: "main_frame" })
+      gate.onTabUpdated(TAB, "loading")
+      setFrame(TAB, 0, url)
+      gate.onPageReady(TAB)
+      await vi.advanceTimersByTimeAsync(0)
+      return { gate, onReady }
+    }
+    const showsPasswordField = ({ empty = true } = {}) =>
+      pageModule.sendToFrame.mockResolvedValueOnce({
+        hasField: true,
+        fillsPassword: true,
+        asksForPassword: empty,
+        focused: false,
+      })
+
+    it("passes the login on once the page is ready, before its pictures have loaded", async () => {
+      const { onReady } = await submitAndLoad("https://app.example.com/home")
+      expect(onReady).toHaveBeenCalledWith(TAB, 0, login, new URL(LOGIN_URL))
+    })
+
+    it.each([
+      ["leaves it empty", true],
+      ["types it once more", false],
+    ])(
+      "drops a login whose sign-in page asks for the password again and the user %s",
+      async (_what, empty) => {
+        showsPasswordField()
+        const { onReady } = await submitAndLoad(`${LOGIN_URL}?error=1`)
+        showsPasswordField({ empty })
+        await vi.advanceTimersByTimeAsync(NAV_MAX_WAIT_MS)
+        expect(onReady).not.toHaveBeenCalled()
+      },
+    )
+
+    it("keeps a login when the page that asks again leads on to another by itself", async () => {
+      showsPasswordField()
+      const { gate, onReady } = await submitAndLoad(LOGIN_URL)
+      expect(onReady).not.toHaveBeenCalled()
+      gate.onTabUpdated(TAB, "complete")
+      await vi.advanceTimersByTimeAsync(REFUSAL_HOLD_MS - 1)
+      const home = {
+        tabId: TAB,
+        url: "https://app.example.com/home",
+        method: "GET",
+        type: "main_frame",
+      }
+      gate.onBeforeRequest(home)
+      gate.onTabUpdated(TAB, "loading")
+      gate.onCompleted({ ...home, statusCode: 200 })
+      await vi.advanceTimersByTimeAsync(REFUSAL_HOLD_MS)
+      expect(onReady).not.toHaveBeenCalled()
+      setFrame(TAB, 0, home.url)
+      gate.onPageReady(TAB)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(onReady).toHaveBeenCalledTimes(1)
+    })
+
+    it("keeps a login when a script soon takes the password field away", async () => {
+      showsPasswordField()
+      const { onReady } = await submitAndLoad(LOGIN_URL)
+      expect(onReady).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(REFUSAL_HOLD_MS)
+      expect(onReady).toHaveBeenCalledTimes(1)
+    })
+
+    it("keeps a login when the same address shows no password field any more", async () => {
+      const { onReady } = await submitAndLoad(LOGIN_URL)
+      expect(onReady).toHaveBeenCalledTimes(1)
+    })
+
+    it("keeps a login when the same address shows a password it stores, as in a device's settings", async () => {
+      showsPasswordField({ empty: false })
+      const { onReady } = await submitAndLoad(LOGIN_URL)
+      expect(onReady).toHaveBeenCalledTimes(1)
+    })
+
+    it("keeps a new password even when the page asks for one again", async () => {
+      showsPasswordField()
+      const { onReady } = await submitAndLoad(LOGIN_URL, {
+        ...login,
+        newPassword: true,
+      })
+      expect(onReady).toHaveBeenCalledTimes(1)
+    })
+
+    it("keeps a login while a slow site leaves its sign-in page in the tab", async () => {
+      const onReady = vi.fn()
+      const gate = new SubmissionGate(onReady)
+      await gate.submit(TAB, 0, login)
+      gate.onBeforeRequest({ ...signInRequest, type: "main_frame" })
+      gate.onTabUpdated(TAB, "loading")
+      showsPasswordField()
+      await vi.advanceTimersByTimeAsync(NAV_MAX_WAIT_MS)
+      expect(onReady).toHaveBeenCalledTimes(1)
+    })
+
+    it("does not take the page's own script starting for an answer to the login", async () => {
+      const onReady = vi.fn()
+      const gate = new SubmissionGate(onReady)
+      await gate.submit(TAB, 0, login)
+      gate.onPageReady(TAB)
+      await vi.advanceTimersByTimeAsync(NO_REQUEST_TIMEOUT_MS - 1)
+      expect(onReady).not.toHaveBeenCalled()
+    })
   })
 
   it("discards on real network errors but survives ERR_ABORTED from redirects", async () => {

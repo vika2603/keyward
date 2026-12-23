@@ -173,8 +173,14 @@ describe("telling whether a login's password would be filled", () => {
     expect(await page.send({ type: "fillsPassword" })).toBe(true)
     expect(await page.send({ type: "fieldInfo" })).toMatchObject({
       fillsPassword: true,
+      asksForPassword: true,
     })
     expect(menuIsOpen()).toBe(true)
+    input("[name=password]").value = "typed-by-the-user"
+    expect(await page.send({ type: "fieldInfo" })).toMatchObject({
+      fillsPassword: true,
+      asksForPassword: false,
+    })
   })
 
   it("says not for the username step of a two-step sign-in", async () => {
@@ -185,6 +191,7 @@ describe("telling whether a login's password would be filled", () => {
     expect(await page.send({ type: "fillsPassword" })).toBe(false)
     expect(await page.send({ type: "fieldInfo" })).toMatchObject({
       fillsPassword: false,
+      asksForPassword: false,
     })
   })
 

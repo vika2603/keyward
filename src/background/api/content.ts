@@ -95,6 +95,8 @@ export type ContentMessage =
 export interface FieldInfo {
   /** Absent on tabs that still run an older content script. */
   fillsPassword?: boolean
+  /** Whether that password field is empty; absent as `fillsPassword` is. */
+  asksForPassword?: boolean
   hasField: boolean
   focused: boolean
 }

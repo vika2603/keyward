@@ -119,6 +119,7 @@ export function contentHandlers(
       handle: async (_, sender) => {
         const { tabId, frameId } = tabFrame(sender)
         if (frameId !== 0) return null
+        submissionGate?.onPageReady(tabId)
         void forgetCandidate(tabId).catch(() => {})
         await showPrompt(tabId)
         return null

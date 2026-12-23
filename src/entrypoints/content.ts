@@ -248,9 +248,12 @@ export default defineContentScript({
           return
         case "fieldInfo": {
           const focused = deepActiveElement()
+          const password =
+            fields.login.length > 0 ? fills.passwordToFill() : null
           return {
             hasField: fields.login.length > 0,
-            fillsPassword: fields.login.length > 0 && fills.fillsPassword(),
+            fillsPassword: password !== null,
+            asksForPassword: password?.value === "",
             focused:
               focused instanceof HTMLInputElement && fields.isLogin(focused),
           }

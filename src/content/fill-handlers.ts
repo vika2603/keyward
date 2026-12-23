@@ -98,9 +98,14 @@ export class FillHandlers {
    * field something covers counts: the menu, open while this is asked, may be what covers it.
    */
   fillsPassword(): boolean {
-    if (isSandboxedFrame()) return false
+    return this.passwordToFill() !== null
+  }
+
+  /** The password field a `fill` would find now. */
+  passwordToFill(): HTMLInputElement | null {
+    if (isSandboxedFrame()) return null
     const anchor = this.loginAnchor()
-    return anchor !== null && fillTargets(anchor).password !== null
+    return anchor && fillTargets(anchor).password
   }
 
   fill(message: Message<"fill">): boolean {

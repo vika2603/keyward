@@ -1,6 +1,7 @@
 import type { Page, Worker } from "playwright-core"
 import { expect, it } from "vitest"
 import {
+  ABSENCE_WAIT_MS,
   clickOverlay,
   type ExtensionHarness,
   launchExtension,
@@ -8,7 +9,7 @@ import {
   savePromptClosed,
 } from "./harness"
 import { startMockBitwarden } from "./mock-bitwarden"
-import { startTestSite } from "./test-site"
+import { SLOW_REPLY_MS, startTestSite } from "./test-site"
 
 /** Stop only Keyward's worker in the disposable profile. Chrome can reuse its CDP
  * target ID, so verify a fresh execution context after the page wakes the worker. */
@@ -121,6 +122,42 @@ it("restores a pending save across worker restarts, including a lost create repl
       .poll(() => page.locator("#password").inputValue(), { timeout: 3000 })
       .toBe(password)
     expect(await page.locator("#username").inputValue()).toBe(username)
+  } finally {
+    await extension.close()
+    await server.close()
+    await site.close()
+  }
+})
+
+it("still sees a slow refusal when the worker restarted while the user typed", async () => {
+  const site = await startTestSite()
+  const server = await startMockBitwarden()
+  const extension = await launchExtension()
+  try {
+    server.reset({ ciphers: [] })
+    await extension.seedBitwarden({ server })
+    const page = await extension.context.newPage()
+    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    await page.evaluate(() => {
+      const send = window.fetch
+      window.fetch = (path, init) => send(`${path}-slow`, init)
+    })
+    await page.locator("#fail-user").click()
+    await page.keyboard.type("restart@example.test")
+    await page.locator("#fail-pass").click()
+    await page.keyboard.type("Wrong-Pass-4321")
+    // Another page wakes the worker, which had stopped with the login page still open.
+    const other = await extension.context.newPage()
+    await other.goto(`${site.origin}/login`)
+    await restartWorker(extension, other, extension.serviceWorker)
+    // Longer than a worker watches requests that no login form asked for.
+    await other.waitForTimeout(6000)
+    await other.close()
+    await page.locator("#submit-fail").click()
+    await page.waitForTimeout(SLOW_REPLY_MS + ABSENCE_WAIT_MS)
+    expect(await page.locator('iframe[src*="save-prompt.html"]').count()).toBe(
+      0,
+    )
   } finally {
     await extension.close()
     await server.close()
