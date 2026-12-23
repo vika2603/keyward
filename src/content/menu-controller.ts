@@ -1,0 +1,284 @@
+import type { ContentScriptContext } from "wxt/utils/content-script-context"
+import { callBackground } from "@/background/api"
+import type { ContentConfiguration } from "./content-config"
+import { deepActiveElement, eventOrigin } from "./deep-dom"
+import { isContextAlive } from "./extension-messages"
+import { registrationKind, registrationRules } from "./field-finder"
+import { hasPasswordType } from "./field-hints"
+import type { FieldTracker } from "./field-tracker"
+import type { FillHandlers } from "./fill-handlers"
+import type { FieldIcons } from "./icons"
+import {
+  inputEffect,
+  menuRequestOf,
+  opensMenuByItself,
+  opensMenuOnKey,
+  runsOwnSuggestions,
+} from "./menu-decisions"
+import type { InlineMenu } from "./overlays"
+import type { PageEvents } from "./page-events"
+import type { PasskeySteering } from "./passkey-steering"
+
+/** The parts of the content script that opening a menu depends on. */
+interface MenuSurroundings {
+  menu: InlineMenu
+  fields: FieldTracker
+  fills: FillHandlers
+  passkeys: PasskeySteering
+  configuration: ContentConfiguration
+  /** The field icons, made only once the page has a field. */
+  icons: () => FieldIcons | undefined
+  /** Whether a focus on `target` came from an overlay handing it back, which opens nothing. */
+  isReturningFocus: (target: EventTarget | null) => boolean
+}
+
+/** Decides when the menu opens, for which field and with what, and drops answers that come late. */
+export class MenuController {
+  /**
+   * A field that got the focus before it could open the menu: the page focused it as it loaded,
+   * before this script ran or had its configuration, or before a scan found it. The next scan
+   * that finds it opens the menu, as the focus would have.
+   */
+  private focusedEarly: HTMLInputElement | null = null
+  /** The field the menu was last opened for. */
+  private last: HTMLInputElement | null = null
+  /**
+   * Counts calls to open the menu. Only the latest may show it: the background keeps the token of
+   * the latest session only, and showing an earlier one would move the focus back to a field
+   * the user has left.
+   */
+  private openings = 0
+  private openingField: HTMLInputElement | null = null
+
+  constructor(
+    private readonly ctx: ContentScriptContext,
+    private readonly parts: MenuSurroundings,
+  ) {}
+
+  get lastField(): HTMLInputElement | null {
+    return this.last
+  }
+
+  /** Cancels pending openings before hiding the menu, so delayed replies cannot show it again. */
+  cancel(): void {
+    this.openings++
+    this.openingField = null
+    this.parts.menu.close()
+  }
+
+  /**
+   * Opens the menu under `field`, or closes it when it is already there. With `filterByValue`,
+   * as when the user types, it lists only the logins whose username matches what the field holds
+   * once the menu shows.
+   */
+  async open(field: HTMLInputElement, filterByValue = false): Promise<void> {
+    const { menu, fields, configuration } = this.parts
+    if (!isContextAlive(this.ctx)) return
+    const wasOpen = menu.openFor === field
+    this.cancel()
+    if (wasOpen) return
+    const opening = this.openings
+    this.last = field
+    this.openingField = field
+    const request = this.requestFor(field)
+    const registrationValue = request.signupField ? field.value : ""
+    const session = await callBackground("content.openMenu", request).catch(
+      () => null,
+    )
+    if (opening !== this.openings) return
+    if (this.openingField === field) this.openingField = null
+    if (!session || !isContextAlive(this.ctx)) return
+    // The page may have stopped offering logins while the session was requested.
+    if (!configuration.current.active || !fields.has(field)) return
+    this.show(field, session.token, filterByValue, registrationValue)
+  }
+
+  /** Opens a login's menu again, to match a passkey request that came or went since. */
+  reopen(): void {
+    const { menu, fields } = this.parts
+    const field = menu.openFor
+    if (!field || !fields.isLogin(field)) return
+    const wasFiltered = menu.filtered
+    menu.close()
+    void this.open(field, wasFiltered)
+  }
+
+  /** Follows the open menu to the copy of its field a page put in its place; false if it cannot. */
+  followReplacement(field: HTMLInputElement): boolean {
+    const { fields } = this.parts
+    fields.scan()
+    if (!fields.has(field)) return false
+    this.last = field
+    this.parts.icons()?.setExpanded(field)
+    return true
+  }
+
+  openForEarlyFocus(): void {
+    const field = this.focusedEarly
+    if (!field || !this.parts.fields.has(field)) return
+    this.focusedEarly = null
+    // A page in a background tab focuses its field again when the tab comes to the front.
+    if (deepActiveElement() !== field || !document.hasFocus()) return
+    if (this.opensOnFocus(field)) void this.open(field)
+  }
+
+  /** Follows the user's focus, clicks, keys and typing from here on. */
+  listen(events: PageEvents): void {
+    const focused = deepActiveElement()
+    if (focused instanceof HTMLInputElement) this.focusedEarly = focused
+    events.on("focusin", (event) => this.onFocus(event))
+    events.on("click", (event) => this.onClick(event))
+    events.on("keydown", (event) => this.onKey(event), { capture: true })
+    events.on("input", (event) => this.onInput(event))
+  }
+
+  private requestFor(field: HTMLInputElement) {
+    const { fields, passkeys } = this.parts
+    if (fields.isRegistration(field))
+      return {
+        kind: "login" as const,
+        signupField: registrationKind(field),
+      }
+    return menuRequestOf(
+      {
+        isCode: fields.isCode(field),
+        isLogin: fields.isLogin(field),
+        isNewPassword: fields.isNewPassword(field),
+      },
+      { waiting: passkeys.waiting, request: passkeys.waitingRequest },
+      () => registrationRules(field, fields.newPassword),
+    )
+  }
+
+  private show(
+    field: HTMLInputElement,
+    token: string,
+    filterByValue: boolean,
+    registrationValue: string,
+  ): void {
+    this.parts.icons()?.setExpanded(field)
+    this.parts.menu.show(
+      field,
+      token,
+      filterByValue ? field.value : "",
+      registrationValue,
+    )
+    // Keeps the keyboard path open: ArrowDown in the field moves into the menu.
+    if (deepActiveElement() !== field) field.focus({ preventScroll: true })
+  }
+
+  private isOpenOrOpening(field: HTMLInputElement): boolean {
+    return this.parts.menu.openFor === field || this.openingField === field
+  }
+
+  /**
+   * Whether the focus on a field opens its menu. Only an empty field's does; a filled one, as
+   * after a fill when the focus comes back from the menu's frame, opens it from its icon.
+   */
+  private opensOnFocus(field: HTMLInputElement): boolean {
+    return !field.value && this.opensByItself(field)
+  }
+
+  /** Whether the menu may open without a click on the icon, as the settings allow. */
+  private opensByItself(field: HTMLInputElement): boolean {
+    const { configuration, fills, fields } = this.parts
+    const { active, menuTrigger } = configuration.current
+    return opensMenuByItself({
+      active,
+      menuTrigger,
+      filling: fills.filling,
+      tracked: fields.has(field),
+      menuOpen: this.isOpenOrOpening(field),
+    })
+  }
+
+  /**
+   * Whether typing into a field filters its menu: a login's username field does. A password or
+   * code field closes the menu instead, since what the user types there names no login.
+   */
+  private filtersByTyping(field: HTMLInputElement): boolean {
+    return this.parts.fields.isLogin(field) && !hasPasswordType(field)
+  }
+
+  private onFocus(event: FocusEvent): void {
+    if (!event.isTrusted || !isContextAlive(this.ctx)) return
+    const { fields, isReturningFocus } = this.parts
+    const target = eventOrigin(event)
+    this.focusedEarly = null
+    if (isReturningFocus(target) || !(target instanceof HTMLInputElement))
+      return
+    if (fields.has(target)) {
+      if (this.opensOnFocus(target)) void this.open(target)
+      return
+    }
+    // A page can reveal a field in ways no observed change shows, as through a sibling's class.
+    this.focusedEarly = target
+    fields.requestScan()
+  }
+
+  private onClick(event: MouseEvent): void {
+    if (!event.isTrusted || !isContextAlive(this.ctx)) return
+    const target = eventOrigin(event)
+    if (!(target instanceof HTMLInputElement)) return
+    if (deepActiveElement() === target && this.opensOnFocus(target))
+      void this.open(target)
+  }
+
+  private onKey(event: KeyboardEvent): void {
+    if (!isContextAlive(this.ctx)) return
+    const { menu, fields, fills, configuration } = this.parts
+    const target = eventOrigin(event)
+    if (!(target instanceof HTMLInputElement)) return
+    const { active, menuTrigger } = configuration.current
+    const opens = opensMenuOnKey(event, {
+      offersLogins: active && !fills.filling && fields.has(target),
+      menuOpen: this.isOpenOrOpening(target),
+      menuTrigger,
+      ownSuggestions: runsOwnSuggestions(target),
+    })
+    if (!opens) return
+    event.preventDefault()
+    void this.open(target).then(() => {
+      if (menu.openFor === target) menu.focusFirst()
+    })
+  }
+
+  private onInput(event: Event): void {
+    const { menu, fields, fills } = this.parts
+    if (fills.filling || !isContextAlive(this.ctx)) return
+    const target = eventOrigin(event)
+    if (!(target instanceof HTMLInputElement)) return
+    // Clearing a filled password with its menu open invalidates the previous actions.
+    if (
+      event.isTrusted &&
+      !target.value &&
+      menu.openFor === target &&
+      fields.isNewPassword(target)
+    ) {
+      menu.close()
+      void this.open(target)
+      return
+    }
+    const effect = inputEffect({
+      trusted: event.isTrusted,
+      filtersByTyping: this.filtersByTyping(target),
+      menuOpen: menu.openFor === target,
+      hasValue: target.value !== "",
+      opensByItself: this.opensByItself(target),
+    })
+    switch (effect) {
+      case "filter":
+        menu.filter(target.value)
+        return
+      case "openFiltered":
+        void this.open(target, true)
+        return
+      case "open":
+        void this.open(target)
+        return
+      case "close":
+        this.cancel()
+        return
+    }
+  }
+}

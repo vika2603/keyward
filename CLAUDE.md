@@ -9,8 +9,8 @@ Keyward is a Chrome MV3 password manager extension (WXT + React + TypeScript + T
   - `src/lib/providers/apple/` — Apple Passwords native helper protocol & provider.
   - `src/lib/providers/bitwarden/` — Bitwarden API client, WASM crypto adapter, sync/offline store, decryption, local security audit (`audit.ts`), passkey queries (`passkeys.ts`), and item helpers (`item-helpers.ts`).
   - `src/lib/passkeys/` — RFC 8949 deterministic CBOR (`cbor.ts`) and WebCrypto ECDSA P-256 WebAuthn authenticator + RP ID validation (`webauthn.ts`).
-- `src/background/` — MV3 service worker: request router (`handlers/`), autofill orchestration (`autofill.ts`), save/update prompt & request gating (`save-prompt.ts`, `submission-gate.ts`), modal popup gates (`popup-prompt.ts`, `http-auth.ts`, `passkey-prompt.ts`), and overlay session storage (`overlays.ts`).
-- `src/content/` — Isolated content-script DOM detection (`field-finder.ts`, `deep-dom.ts`, `site-fixes.ts`), fill execution (`fill-dom.ts`), submission watching (`submit.ts`), and WebAuthn bridge helpers (`passkey-steering.ts`, `passkey-wire.ts`).
+- `src/background/` — MV3 service worker: request router (`handlers/`), autofill orchestration (`autofill.ts`), save/update prompt & request gating (`save-prompt.ts`, `submission-gate.ts`, `script-requests.ts`), modal popup gates (`popup-prompt.ts`, `http-auth.ts`, `passkey-prompt.ts`), and overlay session storage (`overlays.ts`).
+- `src/content/` — Isolated content-script DOM detection (`field-finder.ts`, `deep-dom.ts`, `site-fixes.ts`), menu opening (`menu-controller.ts`), fill execution (`fill-dom.ts`), submission watching (`submit.ts`), and WebAuthn bridge helpers (`passkey-steering.ts`, `passkey-wire.ts`).
 - `src/entrypoints/` — WXT entrypoints: `background.ts`, `content.ts`, `passkeys.content.ts` (`MAIN` world), `popup/`, `options/`, `inline-menu/`, `save-prompt/`, `welcome/`, `connect-passwords/`, `offscreen/`.
 
 ## Essential Commands
