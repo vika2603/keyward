@@ -30,6 +30,7 @@ const overlay = vi.hoisted(() => ({
 }))
 
 vi.mock("@/components/keyward/overlay-frame", () => ({
+  MENU_SETTLE_MS: 250,
   callOverlay: async (type: string, payload: unknown) => {
     overlay.requests.push([type, payload])
     return overlay.answer(type, payload)
@@ -236,6 +237,77 @@ describe("inline menu", () => {
     expect(requested("menu.close")).toEqual([])
     await changed(3)
     expect(requested("menu.state")).toHaveLength(3)
+  })
+
+  it("says that a just paired vault is loading while its logins are slow to arrive", async () => {
+    const apple: VaultView = {
+      id: "apple",
+      kind: "apple",
+      label: "Passwords",
+      status: "locked",
+      logins: [],
+    }
+    showMenu({ vaults: [apple] })
+    fireEvent.click(await screen.findByRole("menuitem"))
+    const listed = Promise.withResolvers<MenuState>()
+    overlay.answer = (type) => (type === "menu.state" ? listed.promise : null)
+    await act(async () => {
+      await fakeBrowser.storage.local.set({ [VAULTS_CHANGED_KEY]: 1 })
+    })
+    await screen.findByText("Loading…")
+    await act(async () =>
+      listed.resolve({
+        host: "nas.example",
+        kind: "code",
+        vaults: [
+          {
+            ...apple,
+            status: "ready",
+            logins: [{ id: "one", username: "alex", title: "NAS" }],
+          },
+        ],
+      }),
+    )
+    expect(await screen.findByText("alex")).toBeTruthy()
+    expect(screen.queryByText("Loading…")).toBeNull()
+  })
+
+  it("says that a chosen code is on its way when it takes a moment", async () => {
+    const filled = Promise.withResolvers<null>()
+    showMenu({ kind: "code", vaults: [vault(["nas", "cuiko", "NAS"])] })
+    const row = await screen.findByRole("menuitem")
+    const state = overlay.answer
+    overlay.answer = (type, payload) =>
+      type === "menu.fill" ? filled.promise : state(type, payload)
+    fireEvent.click(row)
+    expect(screen.queryByText("Getting the code…")).toBeNull()
+    await screen.findByText("Getting the code…")
+    fireEvent.click(row)
+    expect(requested("menu.fill")).toHaveLength(1)
+    await act(async () => filled.resolve(null))
+    expect(screen.queryByText("Getting the code…")).toBeNull()
+  })
+
+  it("keeps the rows readable while clicks are blocked and explains only a lasting block", async () => {
+    vi.useFakeTimers()
+    try {
+      // The mocked guard never reports the frame as settled.
+      showMenu({ vaults: [vault(["home", "cuiko", "home assistant"])] })
+      await act(() => vi.advanceTimersByTimeAsync(100))
+      const shield = document.querySelector('[aria-busy="true"] > .cursor-wait')
+      if (!shield) throw new Error("The menu has no click shield")
+      fireEvent.click(shield)
+      expect(screen.queryByRole("alert")).toBeNull()
+      await act(() => vi.advanceTimersByTimeAsync(2000))
+      expect(shield.textContent).toBe("")
+      expect(screen.getByText("cuiko")).toBeTruthy()
+      expect(screen.queryByRole("alert")).toBeNull()
+      fireEvent.click(shield)
+      expect(screen.getByRole("alert").textContent).toContain("fully visible")
+      expect(requested("menu.fill")).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("returns to the password field only after the selected Bitwarden account unlocks", async () => {

@@ -63,6 +63,13 @@ export default defineContentScript({
         notifyBackground("content.closeMenu", { token })
       },
       (target) => icons?.owns(target) ?? false,
+      (field) => {
+        fields.scan()
+        if (!fields.has(field)) return false
+        lastMenuField = field
+        icons?.setExpanded(field)
+        return true
+      },
     )
     // Most frames have no login fields. Only create the icon host and its event listeners on demand.
     let icons: FieldIcons | undefined
@@ -326,7 +333,8 @@ export default defineContentScript({
         case "fillsPassword":
           return fills.fillsPassword()
         case "fillCode":
-          if (configuration.current.active) fills.fillCode(message)
+          if (configuration.current.active && fills.fillCode(message) === false)
+            fieldActions.reportFill(false)
           return
         case "fillRegistrationField":
           return (

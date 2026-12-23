@@ -40,9 +40,9 @@ const action = vi.fn()
 const refused = vi.fn()
 const visibility = vi.fn()
 
-function Frame() {
+function Frame({ settleMs }: { settleMs?: number }) {
   const card = useRef<HTMLDivElement>(null)
-  const guardClick = useClickGuard(card, true, visibility)
+  const guardClick = useClickGuard(card, true, visibility, settleMs)
   return (
     <div ref={card}>
       <button type="button" onClick={() => guardClick(action, refused)}>
@@ -105,6 +105,22 @@ afterEach(() => {
 const fillButton = () => screen.getByRole("button", { name: "Fill" })
 
 describe("click guard", () => {
+  it("settles after the shorter time a caller asks for, and starts over when moved", () => {
+    cleanup()
+    render(<Frame settleMs={250} />)
+    reportVisible(true)
+    advance(249)
+    clickWithPointer(fillButton())
+    expect(refused).toHaveBeenCalledTimes(1)
+    reportMoved()
+    advance(249)
+    clickWithPointer(fillButton())
+    expect(action).not.toHaveBeenCalled()
+    advance(1)
+    clickWithPointer(fillButton())
+    expect(action).toHaveBeenCalledTimes(1)
+  })
+
   it("offers pointer actions only after uninterrupted visibility and stillness", () => {
     reportVisible(true)
     expect(visibility).toHaveBeenLastCalledWith("settling")

@@ -12,6 +12,7 @@ import { useAppearance } from "@/components/keyward/appearance"
 import { errorCodeOf, errorMessage } from "@/components/keyward/errors"
 import {
   callOverlay,
+  MENU_SETTLE_MS,
   type OverlayVisibility,
   useClickGuard,
   useFieldQuery,
@@ -44,6 +45,9 @@ import { menuView } from "./menu-view"
 import { useMenuSession } from "./use-menu-session"
 import { VaultSection } from "./vault-section"
 
+/** Clicks refused for longer than this say why; the usual settling is too short to need it. */
+const BLOCKED_NOTICE_MS = 1500
+
 /** The busy markers of the suggested password's and the passkey's rows; login IDs never take this form. */
 const SUGGESTION_ID = "\nsuggestion"
 const PASSKEY_ID = "\npasskey"
@@ -68,10 +72,12 @@ export function App() {
     show: showNotice,
     dismiss: dismissNotice,
   } = useOverlayNotice()
-  const { state, setState, connect } = useMenuSession(showNotice)
+  const { state, setState, connect, refreshingVaultId } =
+    useMenuSession(showNotice)
   const ids = useId()
 
   const slow = useDelayedNotice(state === null, 350)
+  const slowRefresh = useDelayedNotice(refreshingVaultId !== null, 350)
   const { guardClick, visibility } = useMenuInteraction(
     card,
     state !== null && language !== null,
@@ -174,10 +180,22 @@ export function App() {
       showNotice(errorMessage(error)),
     )
 
+  const view = menuView({
+    state,
+    filter,
+    expandedLogins,
+    fieldQuery,
+    busyId: busy,
+    confirmingInsecure: pendingInsecure !== null,
+    hasNotice: Boolean(notice),
+  })
+  const settling = view.hasGuardedActions && visibility !== "settled"
+  const blocked = useDelayedNotice(settling, BLOCKED_NOTICE_MS)
+  const slowCode = useDelayedNotice(view.waitsForCode, 350)
+
   if (!language) return null
   const {
     loading,
-    hasGuardedActions,
     anyReady,
     showFilter,
     canExpandLogins,
@@ -191,15 +209,7 @@ export function App() {
     waitsForTouchId,
     vaultRowsDisabled,
     status,
-  } = menuView({
-    state,
-    filter,
-    expandedLogins,
-    fieldQuery,
-    busyId: busy,
-    confirmingInsecure: pendingInsecure !== null,
-    hasNotice: Boolean(notice),
-  })
+  } = view
   const compact = density === "compact"
   const listing = state !== null && !pendingInsecure
   // Only fresh suggestions have a readable preview.
@@ -210,10 +220,10 @@ export function App() {
     <MenuCard
       cardRef={card}
       hidden={hidden}
-      placeholder={
-        hasGuardedActions &&
-        visibility !== "settled" && <WaitingForMenu preview={preview} />
-      }
+      settling={settling}
+      onShieldClick={() => {
+        if (blocked) showNotice(t("overlay.menu.guard"))
+      }}
       header={
         // The confirmation sits outside the menu, which holds only rows.
         pendingInsecure && state ? (
@@ -377,7 +387,12 @@ export function App() {
               {t("overlay.menu.confirmTouchId")}
             </p>
           )}
-          <div className="px-1 pb-1 empty:hidden">
+          {slowCode && (
+            <p className="px-3 pb-2 text-xs text-muted-foreground">
+              {t("overlay.menu.gettingCode")}
+            </p>
+          )}
+          <div className="relative z-20 px-1 pb-1 empty:hidden">
             <OverlayNotice notice={notice} onDismiss={dismissNotice} />
           </div>
         </>
@@ -404,6 +419,7 @@ export function App() {
               compact={compact}
               busyId={busy}
               disabled={vaultRowsDisabled}
+              refreshing={slowRefresh && refreshingVaultId === vault.id}
               viewOnly={!!suggestion}
               onChoose={(loginId) => {
                 if (!suggestion) return void fill(vault.id, loginId)
@@ -455,21 +471,14 @@ function useMenuInteraction(
       () => {},
     )
   })
-  const guardClick = useClickGuard(card, ready && sized, setVisibility)
+  const guardClick = useClickGuard(
+    card,
+    ready && sized,
+    setVisibility,
+    MENU_SETTLE_MS,
+  )
   useMenuKeyboard(card, ready && visibility !== "hidden")
   return { guardClick, visibility }
-}
-
-/** The transparent click shield stays mounted even when the rows are readable. */
-function WaitingForMenu({ preview }: { preview: boolean }) {
-  const delayed = useDelayedNotice(true, 1500)
-  if (delayed)
-    return (
-      <p className="px-3 py-1 text-xs text-muted-foreground">
-        {t("overlay.menu.guard")}
-      </p>
-    )
-  return preview ? null : <span />
 }
 
 interface PendingLogin {

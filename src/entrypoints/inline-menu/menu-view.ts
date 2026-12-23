@@ -57,6 +57,8 @@ interface MenuView {
   offersPasskey: boolean
   /** Whether the menu says Touch ID is asked for. */
   waitsForTouchId: boolean
+  /** Whether a chosen code is being read without the system asking; one about to expire waits for the next. */
+  waitsForCode: boolean
   /**
    * Whether the vaults' rows ignore clicks, as while a fill runs. While a code waits for Touch ID
    * they stay active, so that a row picked again asks again after a dismissed prompt.
@@ -85,17 +87,16 @@ function readyLoginCount(vaults: readonly VaultView[]): number {
 }
 
 /**
- * Whether the menu waits for Touch ID. Only a code is waited for here: a Passwords login closes
- * the menu with its user name before Touch ID is asked for.
+ * The vault a chosen code is read from; undefined while none is. Only a code keeps the menu open
+ * for Touch ID: a Passwords login closes it with its user name before Touch ID is asked for.
  */
-function waitsForTouchIdOf(
+function codeVaultOf(
   state: MenuState | null,
   shownVaults: readonly VaultView[],
   busyId: string | null,
-): boolean {
-  if (state?.kind !== "code" || busyId === null) return false
-  const busyVault = vaultOfLogin(shownVaults, busyId)
-  return busyVault !== undefined && confirmsWithSystem(busyVault)
+): VaultView | undefined {
+  if (state?.kind !== "code" || busyId === null) return undefined
+  return vaultOfLogin(shownVaults, busyId)
 }
 
 /**
@@ -146,7 +147,9 @@ export function menuView({
     shownVaults.filter((vault) => !vault.error),
   )
   const noFilterMatches = Boolean(activeFilter) && nothingShown
-  const waitsForTouchId = waitsForTouchIdOf(state, shownVaults, busyId)
+  const codeVault = codeVaultOf(state, shownVaults, busyId)
+  const waitsForTouchId =
+    codeVault !== undefined && confirmsWithSystem(codeVault)
   const offersPasskey = Boolean(state?.passkey) && !typed
   return {
     hasGuardedActions:
@@ -167,6 +170,7 @@ export function menuView({
     noFilterMatches,
     offersPasskey,
     waitsForTouchId,
+    waitsForCode: codeVault !== undefined && !waitsForTouchId,
     vaultRowsDisabled: busyId !== null && !waitsForTouchId,
     status: listing
       ? statusOf({

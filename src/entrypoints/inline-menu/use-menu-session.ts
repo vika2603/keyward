@@ -16,6 +16,9 @@ import type { MenuState } from "./menu-view"
 export function useMenuSession(showNotice: (message: string | null) => void) {
   const [state, setState] = useState<MenuState | null>(null)
   const connecting = useRef<string | null>(null)
+  const [refreshingVaultId, setRefreshingVaultId] = useState<string | null>(
+    null,
+  )
 
   useLayoutEffect(() => {
     const loader = menuLoader(setState, showNotice, () => {
@@ -23,11 +26,17 @@ export function useMenuSession(showNotice: (message: string | null) => void) {
       void callOverlay("menu.focusField", {}).catch(() => {})
     })
     void loader.load()
+    let refreshes = 0
     const refresh = (changes: Record<string, unknown>, area: string) => {
       if (area !== "local") return
-      if (connecting.current && VAULTS_CHANGED_KEY in changes)
-        void loader.load(connecting.current)
-      else if (
+      if (connecting.current && VAULTS_CHANGED_KEY in changes) {
+        const vaultId = connecting.current
+        const request = ++refreshes
+        setRefreshingVaultId(vaultId)
+        void loader.load(vaultId).finally(() => {
+          if (request === refreshes) setRefreshingVaultId(null)
+        })
+      } else if (
         "settings" in changes ||
         "generatorOptions" in changes ||
         "generatorChoices" in changes
@@ -63,7 +72,7 @@ export function useMenuSession(showNotice: (message: string | null) => void) {
       showNotice(errorMessage(error))
     })
   }
-  return { state, setState, connect }
+  return { state, setState, connect, refreshingVaultId }
 }
 
 /** A delayed answer may neither replace a newer one nor reopen a locked menu. */

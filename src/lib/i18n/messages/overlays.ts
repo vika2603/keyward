@@ -59,6 +59,7 @@ export const en = {
   "overlay.menu.systemPasskey": "System / Passwords App passkey",
   "overlay.menu.passkeyFromVault": "Passkey · {vault}",
   "overlay.menu.confirmTouchId": "Confirm with Touch ID or your Mac password.",
+  "overlay.menu.gettingCode": "Getting the code…",
   "overlay.menu.embeddedFrame": "Embedded form on {host}",
   "overlay.menu.insecureHttpTitle": "Unencrypted HTTP page",
   "overlay.menu.insecureHttpBody":
@@ -145,6 +146,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "overlay.menu.systemPasskey": "系统 / Passwords App 通行密钥",
   "overlay.menu.passkeyFromVault": "通行密钥 · {vault}",
   "overlay.menu.confirmTouchId": "用触控 ID 或 Mac 密码确认。",
+  "overlay.menu.gettingCode": "正在获取验证码…",
   "overlay.menu.embeddedFrame": "嵌入自 {host} 的表单",
   "overlay.menu.insecureHttpTitle": "未加密的 HTTP 页面",
   "overlay.menu.insecureHttpBody":

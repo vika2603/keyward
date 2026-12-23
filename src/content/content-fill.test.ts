@@ -262,6 +262,102 @@ describe("filling a one-time code", () => {
     expect(Object.values(filled())).toEqual(["1", "2", "3", "4", "5", "6"])
   })
 
+  it("fills the copy a page rendering again puts in the field's place", async () => {
+    const form = `<form><input id="otp" autocomplete="one-time-code"></form>`
+    document.body.innerHTML = form
+    const page = await startContentScript({ hasCodes: true })
+    await vi.advanceTimersByTimeAsync(0)
+    await openMenuOn(input("#otp"))
+
+    document.body.innerHTML = form
+    await vi.advanceTimersByTimeAsync(50)
+    expect(menuIsOpen()).toBe(true)
+    await page.send({
+      type: "fillCode",
+      origin: location.origin,
+      code: "123456",
+      token: "menu-token",
+    })
+    expect(input("#otp").value).toBe("123456")
+  })
+
+  it("closes the menu when its field is gone or another takes its place", async () => {
+    document.body.innerHTML = `<form><input id="otp" autocomplete="one-time-code"></form>`
+    await startContentScript({ hasCodes: true })
+    await vi.advanceTimersByTimeAsync(0)
+    await openMenuOn(input("#otp"))
+
+    document.body.innerHTML = `<form><input id="next" autocomplete="one-time-code"></form>`
+    await vi.advanceTimersByTimeAsync(50)
+    expect(menuIsOpen()).toBe(false)
+  })
+
+  describe("chosen in a menu that closed while Touch ID waited", () => {
+    const code = {
+      type: "fillCode",
+      origin: location.origin,
+      code: "123456",
+      token: "menu-token",
+    } as const
+
+    async function openCodeMenu() {
+      document.body.innerHTML = `<form><input id="otp" autocomplete="one-time-code"></form><p>Page</p>`
+      const page = await startContentScript({ hasCodes: true })
+      await vi.advanceTimersByTimeAsync(0)
+      await openMenuOn(input("#otp"))
+      return page
+    }
+    const pressPage = () =>
+      document
+        .querySelector("p")
+        ?.dispatchEvent(new Event("pointerdown", { bubbles: true }))
+
+    it("fills when only the focus or a press went elsewhere", async () => {
+      const page = await openCodeMenu()
+      pressPage()
+      expect(menuIsOpen()).toBe(false)
+      await page.send(code)
+      expect(input("#otp").value).toBe("123456")
+    })
+
+    it("fills nothing once the user closed the menu with Escape", async () => {
+      const page = await openCodeMenu()
+      input("#otp").dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      )
+      expect(menuIsOpen()).toBe(false)
+      await page.send(code)
+      expect(input("#otp").value).toBe("")
+      expect(document.querySelector("keyward-hint")).toBeNull()
+    })
+
+    it("keeps what the user typed since", async () => {
+      const page = await openCodeMenu()
+      pressPage()
+      input("#otp").value = "654321"
+      await page.send(code)
+      expect(input("#otp").value).toBe("654321")
+    })
+  })
+
+  it("says so when the code field cannot take the code", async () => {
+    document.body.innerHTML = `<form><input id="otp" autocomplete="one-time-code"></form>`
+    const page = await startContentScript({ hasCodes: true })
+    await vi.advanceTimersByTimeAsync(0)
+    await openMenuOn(input("#otp"))
+    input("#otp").disabled = true
+    await page.send({
+      type: "fillCode",
+      origin: location.origin,
+      code: "123456",
+      token: "menu-token",
+    })
+    expect(input("#otp").value).toBe("")
+    expect(document.querySelector("keyward-hint")?.textContent).toContain(
+      "Couldn’t fill",
+    )
+  })
+
   it("does not fill a field that does not take a code", async () => {
     document.body.innerHTML = SIGN_IN
     const page = await startContentScript({ hasCodes: true })

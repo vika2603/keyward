@@ -7,19 +7,22 @@ import { cn } from "@/lib/utils"
  * their own, so the filter and a notice stay in view in a long list. Only the rows form the menu
  * that assistive technology announces. The scroll area draws its own scrollbar inside the card, so
  * the card looks the same whether the system shows scrollbars always or only while scrolling. The
- * padding around the card leaves room for its shadow.
+ * padding around the card leaves room for its shadow. While `settling`, a shield catches clicks
+ * and dims the rows, which stay readable; the keyboard may already move through them undimmed.
  */
 export function MenuCard({
   cardRef,
   hidden,
-  placeholder,
+  settling,
+  onShieldClick,
   header,
   footer,
   children,
 }: {
   cardRef: RefObject<HTMLDivElement | null>
   hidden: boolean
-  placeholder?: ReactNode
+  settling: boolean
+  onShieldClick: () => void
   header?: ReactNode
   footer?: ReactNode
   children: ReactNode
@@ -28,7 +31,7 @@ export function MenuCard({
     <div className="p-2">
       <div
         ref={cardRef}
-        aria-busy={Boolean(placeholder)}
+        aria-busy={settling}
         className={cn(
           "group/card relative flex max-h-(--menu-max-height) w-full flex-col overflow-x-hidden overflow-y-auto rounded-lg border border-border/80 bg-popover text-popover-foreground shadow-md outline-none",
           hidden && "hidden",
@@ -44,14 +47,12 @@ export function MenuCard({
           </div>
         </ScrollArea>
         {footer}
-        {/* Even a transparent preview must catch clicks until the frame settles. */}
-        {placeholder && (
+        {settling && (
           <div
             aria-hidden="true"
-            className="absolute inset-0 z-10 cursor-wait overflow-hidden not-empty:bg-popover group-focus-within/card:opacity-0"
-          >
-            {placeholder}
-          </div>
+            className="absolute inset-0 z-10 cursor-wait bg-popover/50 group-focus-within/card:opacity-0"
+            onClick={onShieldClick}
+          />
         )}
       </div>
     </div>

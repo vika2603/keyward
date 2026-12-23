@@ -156,20 +156,23 @@ export function startBackground(): void {
   watchCodeSetup((view) => void openPopup(view).catch(() => {}))
 
   let announcing: ReturnType<typeof setTimeout> | undefined
+  const announceNow = () => {
+    clearTimeout(announcing)
+    void browser.storage.local.set({ [VAULTS_CHANGED_KEY]: Date.now() })
+    void refreshLockedPrompts(providers).catch(() => {})
+    refreshToolbar()
+  }
   const announce = () => {
     clearTimeout(announcing)
-    announcing = setTimeout(() => {
-      void browser.storage.local.set({ [VAULTS_CHANGED_KEY]: Date.now() })
-      void refreshLockedPrompts(providers).catch(() => {})
-      refreshToolbar()
-    }, ANNOUNCE_DELAY_MS)
+    announcing = setTimeout(announceNow, ANNOUNCE_DELAY_MS)
   }
   let appleReady = false
   apple.helper.onChange((state) => {
     if ((state.phase === "paired") === appleReady) return
     if (appleReady) void announceVaultLock(APPLE_VAULT_ID).catch(() => {})
     appleReady = state.phase === "paired"
-    announce()
+    // Pairing and locking are single steps, and a menu waits to list the logins.
+    announceNow()
   })
   bitwarden.onChange((lockedVaultId) => {
     if (lockedVaultId) void announceVaultLock(lockedVaultId).catch(() => {})

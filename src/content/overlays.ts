@@ -1,12 +1,18 @@
 import type { ContentScriptContext } from "wxt/utils/content-script-context"
 import { createIframeUi } from "wxt/utils/content-script-ui/iframe"
 import type { Language } from "@/lib/i18n/language"
-import { deepActiveElement, eventOrigin, modalContainerOf } from "./deep-dom"
+import {
+  deepActiveElement,
+  deepInputs,
+  eventOrigin,
+  modalContainerOf,
+} from "./deep-dom"
 import { isContextAlive } from "./extension-messages"
 import {
   restoreFieldAutocomplete,
   suppressFieldAutocomplete,
 } from "./field-hints"
+import { fieldKey } from "./field-roles"
 import { FocusReturn } from "./focus-return"
 import { PROMPT_WIDTH } from "./overlay-size"
 import type { PageEvents } from "./page-events"
@@ -385,10 +391,23 @@ class Overlay {
   }
 }
 
+function rectKeyOf(field: HTMLInputElement): string {
+  const { left, top, right, bottom } = field.getBoundingClientRect()
+  return [left, top, right, bottom].map(Math.round).join(",")
+}
+
 /** The login menu under a field. It closes on Escape and on a press outside it. */
 export class InlineMenu {
   private readonly overlay: Overlay
   private field: HTMLInputElement | null = null
+  /** Names the field, so that a copy the page puts in its place can be told. */
+  private key: string | null = null
+  /** The field of a menu that closed only because the focus or a press went elsewhere. */
+  private left: {
+    token: string
+    field: HTMLInputElement
+    value: string
+  } | null = null
   private registrationValue = ""
   private suppressedField: HTMLInputElement | null = null
   private lastFieldRect = ""
@@ -405,6 +424,8 @@ export class InlineMenu {
     private readonly onClosed: (token: string) => void,
     /** Elements of the extension in the page, such as the field icons, that do not close the menu. */
     isOwnElement: (target: EventTarget | null) => boolean,
+    /** Told that the page replaced the field; returns whether the menu still serves the new one. */
+    private readonly onFieldReplaced: (field: HTMLInputElement) => boolean,
   ) {
     this.overlay = new Overlay(
       ctx,
@@ -434,7 +455,7 @@ export class InlineMenu {
           eventOrigin(event) !== this.field &&
           !isOwnElement(event.target)
         )
-          this.close()
+          this.leave()
       },
       { capture: true },
     )
@@ -456,7 +477,7 @@ export class InlineMenu {
           const inOwnElement =
             active !== null &&
             (this.overlay.owns(active) || isOwnElement(active))
-          if (!backInField && !inOwnElement) this.close()
+          if (!backInField && !inOwnElement) this.leave()
         })
       },
       { capture: true },
@@ -489,6 +510,7 @@ export class InlineMenu {
       clearTimeout(this.focusOutTimer)
       this.focusOutTimer = 0
       this.field = null
+      this.left = null
       this.lastFieldRect = ""
       this.restoreAutocomplete()
       this.overlay.hide()
@@ -497,6 +519,22 @@ export class InlineMenu {
 
   matches(token: string) {
     return !!this.field && this.overlay.matches(token)
+  }
+
+  /**
+   * Whether a fill chosen in the menu `token` names may still go ahead. Touch ID takes the focus
+   * from the page, which can close the menu while its fill waits; the fill goes on unless the user
+   * closed the menu, opened another or typed in the field since.
+   */
+  awaitsFill(token: string): boolean {
+    if (this.matches(token)) return true
+    const left = this.left
+    return (
+      left !== null &&
+      left.token === token &&
+      left.field.isConnected &&
+      left.field.value === left.value
+    )
   }
 
   get openFor(): HTMLInputElement | null {
@@ -525,7 +563,9 @@ export class InlineMenu {
   ): void {
     this.registrationValue = registrationValue
     this.restoreAutocomplete()
+    this.left = null
     this.field = field
+    this.key = fieldKey(field)
     this.suppressAutocomplete(field)
     this.overlay.show(
       token,
@@ -546,8 +586,7 @@ export class InlineMenu {
   }
 
   private placeForField(field: HTMLInputElement): void {
-    const rect = field.getBoundingClientRect()
-    this.lastFieldRect = `${Math.round(rect.left)},${Math.round(rect.top)},${Math.round(rect.right)},${Math.round(rect.bottom)}`
+    this.lastFieldRect = rectKeyOf(field)
     this.overlay.placeBelow(field)
   }
 
@@ -555,15 +594,34 @@ export class InlineMenu {
     const field = this.field
     if (!field) return
     if (!field.isConnected) {
-      this.close()
+      if (!this.followReplacement()) this.close()
       return
     }
-    const rect = field.getBoundingClientRect()
-    const key = `${Math.round(rect.left)},${Math.round(rect.top)},${Math.round(rect.right)},${Math.round(rect.bottom)}`
+    const key = rectKeyOf(field)
     if (key !== this.lastFieldRect) {
       this.lastFieldRect = key
       this.overlay.placeBelow(field)
     }
+  }
+
+  /** Moves the menu to the copy of its field that a page rendering again puts in the same place. */
+  private followReplacement(): boolean {
+    if (this.key === null) return false
+    const copies = deepInputs(document).filter(
+      (input) => fieldKey(input) === this.key,
+    )
+    const [replacement] = copies
+    if (
+      !replacement ||
+      copies.length > 1 ||
+      rectKeyOf(replacement) !== this.lastFieldRect
+    )
+      return false
+    this.restoreAutocomplete()
+    if (!this.onFieldReplaced(replacement)) return false
+    this.field = replacement
+    this.suppressAutocomplete(replacement)
+    return true
   }
 
   private suppressAutocomplete(field: HTMLInputElement): void {
@@ -591,6 +649,18 @@ export class InlineMenu {
   /** Whether a focusin on `target` came from the menu handing the focus back. */
   isReturningFocus(target: EventTarget | null): boolean {
     return this.focusReturn.isReturning(target)
+  }
+
+  /** Closes the menu without withdrawing a fill that already waits for the system's confirmation. */
+  private leave(): void {
+    const field = this.field
+    if (!field) return
+    this.close()
+    this.left = {
+      token: this.overlay.sessionToken,
+      field,
+      value: field.value,
+    }
   }
 
   close(focusField = false): void {

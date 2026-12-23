@@ -104,6 +104,7 @@ export function VaultSection({
   compact,
   busyId,
   disabled,
+  refreshing,
   viewOnly,
   onChoose,
   onConnect,
@@ -122,6 +123,8 @@ export function VaultSection({
    * asks again.
    */
   disabled: boolean
+  /** Whether the vault was just connected and its logins are still loading. */
+  refreshing: boolean
   viewOnly: boolean
   onChoose: (loginId: string) => void
   onConnect: () => void
@@ -132,7 +135,12 @@ export function VaultSection({
         aria-label={vaultLabel(vault)}
         className={cn("min-w-0", menuSectionDivider)}
       >
-        <ConnectRow vault={vault} disabled={disabled} onClick={onConnect} />
+        <ConnectRow
+          vault={vault}
+          disabled={disabled}
+          loading={refreshing}
+          onClick={onConnect}
+        />
       </fieldset>
     )
   }
@@ -220,19 +228,27 @@ export function VaultSection({
 function ConnectRow({
   vault,
   disabled,
+  loading,
   onClick,
 }: {
   vault: VaultView
   disabled: boolean
+  loading: boolean
   onClick: () => void
 }) {
   const { title, details } = connectTexts(vault)
+  const lines = loading ? [t("common.loading")] : details
   return (
-    <MenuRow compact={false} disabled={disabled} busy={false} onClick={onClick}>
+    <MenuRow
+      compact={false}
+      disabled={disabled}
+      busy={loading}
+      onClick={onClick}
+    >
       <BrandIcon kind={vault.kind} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-medium">{title}</span>
-        {details.map((line) => (
+        {lines.map((line) => (
           <span key={line} className={cn("truncate text-xs", rowDetailClass)}>
             {line}
           </span>

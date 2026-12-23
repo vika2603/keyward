@@ -151,9 +151,10 @@ export class FillHandlers {
     )
   }
 
-  fillCode(message: Message<"fillCode">): void {
-    if (message.token && !this.menu.matches(message.token)) return
-    if (isSandboxedFrame() || location.origin !== message.origin) return
+  /** Returns whether a field got the code; null for a fill the user or the page has since left. */
+  fillCode(message: Message<"fillCode">): boolean | null {
+    if (message.token && !this.menu.awaitsFill(message.token)) return null
+    if (isSandboxedFrame() || location.origin !== message.origin) return null
     const index = new FieldIndex()
     const isCode = (field: HTMLInputElement) => {
       const role = index.role(field)
@@ -166,8 +167,9 @@ export class FillHandlers {
       [this.fields.code[0], isCode],
     ])
     this.menu.close()
-    if (!anchor || !this.canFillField(anchor)) return
+    if (!anchor || !this.canFillField(anchor)) return false
     this.whileFilling(() => fillCodeField(anchor, message.code))
+    return true
   }
 
   fillRegistrationField(message: Message<"fillRegistrationField">): boolean {
