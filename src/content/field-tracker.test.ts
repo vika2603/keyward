@@ -171,6 +171,88 @@ describe("tracking the fields while the page changes", () => {
   })
 })
 
+describe("changes beside the fields", () => {
+  const settle = () => vi.advanceTimersByTimeAsync(SETTLE_MS)
+
+  it("does not scan for a plain element added to a container that also holds a form", async () => {
+    document.body.innerHTML = `${SIGN_IN}<input type="hidden" name="csrf">`
+    const scans = trackFields()
+    const toast = document.createElement("div")
+    toast.innerHTML = "<p>Saved</p>"
+    document.body.append(toast)
+    await settle()
+    toast.remove()
+    await settle()
+    expect(scans).toHaveLength(1)
+  })
+
+  it("scans for a link or a button added outside the form, which may say what it is for", async () => {
+    document.body.innerHTML = SIGN_IN
+    const scans = trackFields()
+    const help = document.createElement("div")
+    help.innerHTML = `<a href="/reset">Forgot password?</a>`
+    document.body.append(help)
+    await settle()
+    expect(scans).toHaveLength(2)
+  })
+
+  it("finds a form shown by the removal of a plain element beside it", async () => {
+    document.body.innerHTML = `<div class="cover"></div>${SIGN_IN}`
+    const cover = document.querySelector(".cover")
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
+      () =>
+        cover?.isConnected
+          ? new DOMRect(0, 0, 0, 0)
+          : new DOMRect(10, 10, 200, 32),
+    )
+    const scans = trackFields()
+    expect(loginNames(scans)).toEqual([])
+    cover?.remove()
+    await settle()
+    expect(loginNames(scans)).toEqual(["password", "username"])
+  })
+
+  it("asks once per batch whether a changed container holds an input", async () => {
+    document.body.innerHTML = `${SIGN_IN}<ul></ul>`
+    trackFields()
+    const list = document.querySelector("ul")
+    if (!list) throw new Error("No list")
+    const lookups = vi.spyOn(list, "querySelector")
+    for (let index = 0; index < 50; index++) {
+      const item = document.createElement("li")
+      item.innerHTML = `<a href="#${index}">Item</a>`
+      list.append(item)
+    }
+    await vi.advanceTimersByTimeAsync(0)
+    expect(
+      lookups.mock.calls.filter(([selector]) => selector === "input"),
+    ).toHaveLength(1)
+  })
+
+  it("stops looking for shadow roots in time on a page with more custom elements than it polls", async () => {
+    document.body.innerHTML = "<x-plain></x-plain>".repeat(300)
+    const scans = trackFields()
+    await vi.advanceTimersByTimeAsync(80_000)
+    const settled = scans.length
+    expect(settled).toBeGreaterThan(1)
+    await vi.advanceTimersByTimeAsync(120_000)
+    expect(scans).toHaveLength(settled)
+  })
+
+  it("counts the page once per scan for a form that wraps it, however many inputs it has", () => {
+    const countWalks = (inputs: number) => {
+      document.body.innerHTML = `<form><header></header>${"<p></p>".repeat(120)}${'<input name="q">'.repeat(inputs)}<input type="password" name="password"></form>`
+      const form = document.querySelector("form")
+      if (!form) throw new Error("No form")
+      const walks = vi.spyOn(form, "getElementsByTagName")
+      trackFields()
+      return walks.mock.calls.length
+    }
+    expect(countWalks(5)).toBe(1)
+    expect(countWalks(12)).toBe(1)
+  })
+})
+
 describe("asking whether code fields count", () => {
   const CODE_STEP = `
     <form>

@@ -1,5 +1,4 @@
 import type { ContentScriptContext } from "wxt/utils/content-script-context"
-import { createIframeUi } from "wxt/utils/content-script-ui/iframe"
 import type { Language } from "@/lib/i18n/language"
 import {
   deepActiveElement,
@@ -16,6 +15,7 @@ import { fieldKey } from "./field-roles"
 import { FocusReturn } from "./focus-return"
 import { PROMPT_WIDTH } from "./overlay-size"
 import type { PageEvents } from "./page-events"
+import { promotePopover, supportsPopover } from "./popover"
 
 /** Room around the overlay's card for its shadow, inside the iframe. */
 const SHADOW_MARGIN = 8
@@ -29,7 +29,10 @@ const MENU_MAX_WIDTH = 480
 const GAP = 6
 const MAX_HEIGHT = 600
 
-type IframeUi = ReturnType<typeof createIframeUi<void>>
+interface IframeUi {
+  wrapper: HTMLDivElement
+  iframe: HTMLIFrameElement
+}
 
 type OverlayPage = "/inline-menu.html" | "/save-prompt.html"
 
@@ -54,19 +57,6 @@ function lockStyle(element: HTMLElement, styles: Record<string, string>): void {
   element.style.setProperty("all", "initial", "important")
   for (const [name, value] of Object.entries(styles))
     element.style.setProperty(name, value, "important")
-}
-
-function supportsPopover(element: HTMLElement): boolean {
-  return typeof element.showPopover === "function"
-}
-
-function promotePopover(element: HTMLElement): void {
-  if (!supportsPopover(element)) return
-  try {
-    if (!element.matches(":popover-open")) element.showPopover()
-  } catch {
-    // Ignore when disconnected or popover promotion is unavailable.
-  }
 }
 
 /**
@@ -136,53 +126,46 @@ class Overlay {
     this.pendingFocus = false
     this.query = ""
     this.reported = false
-    const ui = createIframeUi(this.ctx, {
-      page: this.page,
-      position: "inline",
-      anchor: () => this.anchor,
-      onBeforeMount: (_wrapper, iframe) => {
-        // A frame of another origin than the page may ask for a passkey only when its element
-        // allows it before the frame loads; the save prompt asks for one to unlock a vault.
-        if (this.page === "/save-prompt.html")
-          iframe.allow = "publickey-credentials-get"
-      },
-      onMount: (wrapper, iframe) => {
-        if (supportsPopover(wrapper)) wrapper.setAttribute("popover", "manual")
-        lockStyle(wrapper, {
-          position: "fixed",
-          "z-index": OVERLAY_Z_INDEX,
-          display: "block",
-          width: `${this.width}px`,
-          height: "0",
-          visibility: "hidden",
-        })
-        lockStyle(iframe, {
-          display: "block",
-          width: "100%",
-          height: "100%",
-          // Chrome paints an opaque backdrop behind a frame whose color scheme differs from its
-          // element's, and the frame's prefers-color-scheme follows this value.
-          "color-scheme": this.scheme(),
-        })
-        iframe.setAttribute("allowtransparency", "true")
-        iframe.title = FRAME_TITLES[this.page][this.language()]
-        // A target origin keeps the token from a document the page may have navigated the frame to.
-        iframe.addEventListener("load", () => {
-          if (this.ui?.iframe !== iframe) return
-          this.loaded = true
-          iframe.contentWindow?.postMessage(
-            { keywardOverlay: token },
-            this.origin,
-          )
-          if (this.query) this.postQuery()
-          this.postMenuHeightLimit()
-          this.handOverFocus()
-        })
-      },
+    const wrapper = document.createElement("div")
+    const iframe = document.createElement("iframe")
+    iframe.src = browser.runtime.getURL(this.page)
+    wrapper.append(iframe)
+    // A frame of another origin than the page may ask for a passkey only when its element
+    // allows it before the frame loads; the save prompt asks for one to unlock a vault.
+    if (this.page === "/save-prompt.html")
+      iframe.allow = "publickey-credentials-get"
+    if (supportsPopover(wrapper)) wrapper.setAttribute("popover", "manual")
+    lockStyle(wrapper, {
+      position: "fixed",
+      "z-index": OVERLAY_Z_INDEX,
+      display: "block",
+      width: `${this.width}px`,
+      height: "0",
+      visibility: "hidden",
     })
-    this.wrappers.add(ui.wrapper)
-    ui.mount()
-    promotePopover(ui.wrapper)
+    lockStyle(iframe, {
+      display: "block",
+      width: "100%",
+      height: "100%",
+      // Chrome paints an opaque backdrop behind a frame whose color scheme differs from its
+      // element's, and the frame's prefers-color-scheme follows this value.
+      "color-scheme": this.scheme(),
+    })
+    iframe.setAttribute("allowtransparency", "true")
+    iframe.title = FRAME_TITLES[this.page][this.language()]
+    // A target origin keeps the token from a document the page may have navigated the frame to.
+    iframe.addEventListener("load", () => {
+      if (this.ui?.iframe !== iframe) return
+      this.loaded = true
+      iframe.contentWindow?.postMessage({ keywardOverlay: token }, this.origin)
+      if (this.query) this.postQuery()
+      this.postMenuHeightLimit()
+      this.handOverFocus()
+    })
+    const ui: IframeUi = { wrapper, iframe }
+    this.wrappers.add(wrapper)
+    this.anchor.append(wrapper)
+    promotePopover(wrapper)
     this.ui = ui
     this.guard(ui)
   }
@@ -253,7 +236,7 @@ class Overlay {
     this.watchFrame = 0
     this.loaded = false
     this.pendingFocus = false
-    this.ui?.remove()
+    this.ui?.wrapper.remove()
     this.ui = null
   }
 

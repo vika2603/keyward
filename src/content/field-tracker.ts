@@ -1,6 +1,10 @@
 import type { ContentScriptContext } from "wxt/utils/content-script-context"
 import { isLoopbackHost } from "@/lib/loopback"
-import { composedParent, pendingShadowCheck } from "./deep-dom"
+import {
+  composedParent,
+  pendingShadowCheck,
+  withPageWrappers,
+} from "./deep-dom"
 import { isContextAlive } from "./extension-messages"
 import { allFoundFields, type FoundFields, scanFields } from "./field-finder"
 import { isVisible, MIN_VISIBLE_SIZE } from "./field-visibility"
@@ -75,6 +79,8 @@ const NO_FIELDS: FoundFields = {
 
 /** Elements whose arrival or removal can add, remove or reveal fields. */
 const FIELD_CHANGE_SELECTOR = "input, form, iframe, style, link"
+/** Elements beside a field, outside its form too, whose words or label may classify it. */
+const FIELD_CONTEXT_SELECTOR = 'a, button, label, [role="button"]'
 /** The page's text that the field finder reads to tell a sign-up from a sign-in. */
 const PAGE_TEXT_SELECTOR = "title, h1, h2"
 /** The headings among that text; `title` would also match the title of every SVG icon. */
@@ -131,12 +137,8 @@ function isInputOrStyleSheet(target: Node): boolean {
   return target instanceof Element && target.matches("style, link")
 }
 
-/**
- * Whether a change to `target`'s children may reveal, hide or reclassify fields: it is an input or
- * a style sheet, or holds an input, also inside a shadow root.
- */
-function touchesFields(target: Node, inputHosts: readonly Element[]): boolean {
-  if (isInputOrStyleSheet(target)) return true
+/** Whether `target` holds an input, also inside a shadow root. */
+function holdsInput(target: Node, inputHosts: readonly Element[]): boolean {
   if (!isParentNode(target)) return false
   if (target.querySelector("input") !== null) return true
   return inputHosts.some((host) => target.contains(host))
@@ -184,13 +186,21 @@ function mayHoldFields(node: Node, inputHosts: readonly Element[]): boolean {
   return false
 }
 
+function holdsFieldContext(node: Node): boolean {
+  return (
+    node instanceof Element &&
+    (node.matches(FIELD_CONTEXT_SELECTOR) ||
+      node.querySelector(FIELD_CONTEXT_SELECTOR) !== null)
+  )
+}
+
 /**
  * Keeps the page's login, new-password and code fields up to date while the page changes. Only
  * changes that reach fields, forms, style sheets, shadow hosts or the text that classifies the
  * fields scan the page again, so a page that keeps changing elsewhere, as with a clock or a feed,
  * costs no scans. A change to the attributes of an element around the fields or around inputs the
- * last scan found hidden only checks whether one of those was shown or hidden, since pages change
- * the class or style of `html` and `body` all the time, as on scrolling. A page can also show a
+ * last scan found hidden, or a plain element added there, such as a tooltip in `body`, only checks
+ * whether one of those was shown or hidden, since pages do both all the time, as on scrolling. A page can also show a
  * hidden form through changes that do not reach its fields, such as a sibling's class, a checked
  * box or a media query, so the few hidden inputs that would start a login are watched for getting
  * a box. Discovered shadow roots are observed directly; custom elements still awaiting shadow-root
@@ -288,7 +298,20 @@ export class FieldTracker {
     this.observedRoots = new WeakSet<Node>()
     this.observer = new MutationObserver((records) => {
       if (!isContextAlive(this.ctx) || this.scanTimer) return
-      if (records.some(this.mayChangeFields)) this.requestScan()
+      // One batch often holds many changes to the same container.
+      const containers = new Map<Node, boolean>()
+      const surroundsInput = (target: Node) => {
+        let surrounds = containers.get(target)
+        if (surrounds === undefined) {
+          surrounds = holdsInput(target, this.inputHosts)
+          containers.set(target, surrounds)
+        }
+        return surrounds
+      }
+      if (
+        records.some((record) => this.mayChangeFields(record, surroundsInput))
+      )
+        this.requestScan()
       else if (records.some(this.mayShowOrHideInputs))
         this.requestVisibilityCheck()
     })
@@ -334,6 +357,21 @@ export class FieldTracker {
 
   scan(): void {
     if (!isContextAlive(this.ctx)) return
+    const found = withPageWrappers(() => this.readFields())
+    this.foundCodeFields = found.code.length > 0
+    if (
+      this.foundCodeFields &&
+      this.codesAvailable === null &&
+      !this.askingCodes
+    )
+      void this.checkCodes()
+    this.fields = { ...found, code: this.codesAvailable ? found.code : [] }
+    this.options.onScan(this.fields)
+    this.scheduleHydrationCheck()
+  }
+
+  /** Finds the page's fields and what to watch around them, without changing the page. */
+  private readFields(): FoundFields {
     const shadowRoots = new Set<ShadowRoot>()
     const { fields: found, visible } = scanFields(document, (root) => {
       shadowRoots.add(root)
@@ -345,7 +383,6 @@ export class FieldTracker {
     )
       found.registration = []
     const foundFields = allFoundFields(found)
-    // Before the scan's listeners change the page, while its layout is still current.
     const hiddenInputs = this.watchHiddenInputs(
       [document, ...shadowRoots],
       foundFields,
@@ -354,16 +391,7 @@ export class FieldTracker {
     this.watchVisibility(foundFields, hiddenInputs)
     this.inputHosts = inputHostsOf(shadowRoots)
     this.textContexts = textContextsOf(foundFields)
-    this.foundCodeFields = found.code.length > 0
-    if (
-      this.foundCodeFields &&
-      this.codesAvailable === null &&
-      !this.askingCodes
-    )
-      void this.checkCodes()
-    this.fields = { ...found, code: this.codesAvailable ? found.code : [] }
-    this.options.onScan(this.fields)
-    this.scheduleHydrationCheck()
+    return found
   }
 
   /**
@@ -503,23 +531,38 @@ export class FieldTracker {
         )
       : this.options.isKeywardNode(record.target)
 
-  private readonly mayChangeFields = (record: MutationRecord): boolean => {
+  private mayChangeFields(
+    record: MutationRecord,
+    surroundsInput: (target: Node) => boolean,
+  ): boolean {
     if (this.isKeywardChange(record)) return false
     if (record.type === "characterData")
       return this.changesFieldText(record.target)
     if (record.type === "attributes") return isInputOrStyleSheet(record.target)
-    if (touchesFields(record.target, this.inputHosts)) return true
+    if (isInputOrStyleSheet(record.target)) return true
     if (this.changesFieldText(record.target)) return true
-    return [...record.addedNodes, ...record.removedNodes].some(
-      (node) =>
-        !this.options.isKeywardNode(node) &&
-        (this.holdsPageText(node) || mayHoldFields(node, this.inputHosts)),
+    const changed = [...record.addedNodes, ...record.removedNodes].filter(
+      (node) => !this.options.isKeywardNode(node),
+    )
+    if (
+      changed.some(
+        (node) =>
+          this.holdsPageText(node) || mayHoldFields(node, this.inputHosts),
+      )
+    )
+      return true
+    // The visibility check covers no hidden inputs beyond those it watches.
+    const leavesInputsUnchecked =
+      this.hiddenInputs.length === MAX_WATCHED_HIDDEN
+    return (
+      (leavesInputsUnchecked || changed.some(holdsFieldContext)) &&
+      surroundsInput(record.target)
     )
   }
 
-  /** Whether a change to an element's attributes may show or hide a field or a hidden input in it. */
+  /** Whether a change to an element or its children may show or hide a field or a hidden input in it. */
   private readonly mayShowOrHideInputs = (record: MutationRecord): boolean =>
-    record.type === "attributes" &&
+    record.type !== "characterData" &&
     this.visibilityHolders.has(record.target) &&
     !this.isKeywardChange(record)
 

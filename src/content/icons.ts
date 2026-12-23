@@ -6,6 +6,7 @@ import { isContextAlive } from "./extension-messages"
 import { codeBoxes } from "./field-finder"
 import { isVisible } from "./field-visibility"
 import type { PageEvents } from "./page-events"
+import { promotePopover, supportsPopover } from "./popover"
 
 /** The icon's only text; kept here so the content script does not carry the whole catalog. */
 const ICON_LABELS: Record<Language, string> = {
@@ -96,15 +97,6 @@ function coveringElement(
   return null
 }
 
-function promotePopover(element: HTMLElement): void {
-  if (typeof element.showPopover !== "function") return
-  try {
-    if (!element.matches(":popover-open")) element.showPopover()
-  } catch {
-    // Ignore when the element is disconnected or popover promotion is unavailable.
-  }
-}
-
 /**
  * The Keyward icon inside a login field, shown while the field has the focus or its menu is open;
  * activating it opens the menu for that field.
@@ -124,8 +116,7 @@ export class FieldIcons {
     private readonly onActivate: (field: HTMLInputElement) => void,
   ) {
     this.host = document.createElement("keyward-field-icons")
-    if (typeof this.host.showPopover === "function")
-      this.host.setAttribute("popover", "manual")
+    if (supportsPopover(this.host)) this.host.setAttribute("popover", "manual")
     this.host.style.setProperty("all", "initial", "important")
     for (const [name, value] of Object.entries({
       position: "fixed",

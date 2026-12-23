@@ -38,8 +38,8 @@ const SUBMIT_SELECTOR =
 const AWAITING_DEFINITION_TTL_MS = 60_000
 /** Deadline for a defined custom element to attach its shadow root during lazy hydration. */
 const AWAITING_SHADOW_TTL_MS = 30_000
-/** Upper bound on tracked pending custom elements to keep scans bounded on heavy SPA pages. */
-const MAX_PENDING_CUSTOM_HOSTS = 200
+/** Upper bound on the hosts polled between scans, so that a poll stays cheap on heavy SPA pages. */
+const MAX_POLLED_CUSTOM_HOSTS = 200
 
 /** Hosts of Keyward's own shadow roots, such as the field icons', which no page walk enters. */
 const ownHosts = new WeakSet<Element>()
@@ -56,61 +56,59 @@ interface PendingCustomHost {
   definedAt: number | null
 }
 
-/** Custom elements that may still attach a shadow root asynchronously after first render. */
-const pendingCustomHosts = new Map<Element, PendingCustomHost>()
+/** When each custom element without a shadow root was first seen, so that its wait ends. */
+const customHostTimes = new WeakMap<Element, PendingCustomHost>()
+/** Custom elements that may still attach a shadow root, polled between scans. */
+const pendingCustomHosts = new Set<Element>()
+/** Until when hosts beyond the polled ones may still attach a root, which only a scan can tell. */
+let unpolledHostsUntil = 0
 
 export function markOwnHost(host: Element): void {
   ownHosts.add(host)
 }
 
+function deadlineOf({ firstSeenAt, definedAt }: PendingCustomHost): number {
+  return definedAt === null
+    ? firstSeenAt + AWAITING_DEFINITION_TTL_MS
+    : definedAt + AWAITING_SHADOW_TTL_MS
+}
+
 function trackPendingCustomHost(element: Element, defined: boolean): boolean {
   const now = Date.now()
-  let entry = pendingCustomHosts.get(element)
-  if (!entry) {
-    if (pendingCustomHosts.size >= MAX_PENDING_CUSTOM_HOSTS) {
-      const oldest = pendingCustomHosts.keys().next().value
-      if (oldest) pendingCustomHosts.delete(oldest)
-    }
-    entry = { firstSeenAt: now, definedAt: defined ? now : null }
-    pendingCustomHosts.set(element, entry)
-    return true
+  let times = customHostTimes.get(element)
+  if (!times) {
+    times = { firstSeenAt: now, definedAt: null }
+    customHostTimes.set(element, times)
   }
-  if (defined && entry.definedAt === null) entry.definedAt = now
-  const expired =
-    entry.definedAt !== null
-      ? now - entry.definedAt >= AWAITING_SHADOW_TTL_MS
-      : now - entry.firstSeenAt >= AWAITING_DEFINITION_TTL_MS
-  if (expired) {
+  if (defined) times.definedAt ??= now
+  const deadline = deadlineOf(times)
+  if (now >= deadline) {
     pendingCustomHosts.delete(element)
     return false
   }
+  if (pendingCustomHosts.size < MAX_POLLED_CUSTOM_HOSTS)
+    pendingCustomHosts.add(element)
+  else if (!pendingCustomHosts.has(element))
+    unpolledHostsUntil = Math.max(unpolledHostsUntil, deadline)
   return true
 }
 
 /**
  * Check just the still-hydrating hosts on the next timer tick. Keep this scan's candidates
- * even if a focus lookup discovers one of their roots before the timer fires. If the tracking
- * limit was reached there can also be untracked hosts, so keep the full scan in that case.
+ * even if a focus lookup discovers one of their roots before the timer fires. While more hosts
+ * wait than are polled, keep the full scan.
  */
 export function pendingShadowCheck(): (() => boolean) | null {
   const now = Date.now()
-  for (const [element, entry] of pendingCustomHosts) {
-    if (!element.isConnected) {
-      pendingCustomHosts.delete(element)
-      continue
-    }
-    const expired =
-      entry.definedAt !== null
-        ? now - entry.definedAt >= AWAITING_SHADOW_TTL_MS
-        : now - entry.firstSeenAt >= AWAITING_DEFINITION_TTL_MS
-    if (expired) {
-      pendingCustomHosts.delete(element)
-      closedRoots.set(element, null)
-    }
+  for (const element of pendingCustomHosts) {
+    const times = customHostTimes.get(element)
+    const expired = !times || now >= deadlineOf(times)
+    if (!element.isConnected || expired) pendingCustomHosts.delete(element)
+    if (expired) closedRoots.set(element, null)
   }
+  if (now < unpolledHostsUntil) return () => true
   if (!pendingCustomHosts.size) return null
-  if (pendingCustomHosts.size >= MAX_PENDING_CUSTOM_HOSTS) return () => true
-  const pending = [...pendingCustomHosts.keys()]
+  const pending = [...pendingCustomHosts]
   return () =>
     pending.some((host) => host.isConnected && shadowRootOf(host) !== null)
 }
@@ -191,13 +189,38 @@ export function composedParent(element: Element): Element | null {
   return root instanceof ShadowRoot ? root.host : null
 }
 
+/** The forms judged so far while `withPageWrappers` runs. */
+let judgedForms: Map<HTMLFormElement, boolean> | null = null
+
+/**
+ * Judges each form only once while `read` runs, since judging counts the page's elements. The page
+ * must not change meanwhile, so it is for one synchronous reading only.
+ */
+export function withPageWrappers<T>(read: () => T): T {
+  if (judgedForms) return read()
+  judgedForms = new Map()
+  try {
+    return read()
+  } finally {
+    judgedForms = null
+  }
+}
+
+function isPageWrapperForm(form: HTMLFormElement): boolean {
+  const judged = judgedForms?.get(form)
+  if (judged !== undefined) return judged
+  const wrapsPage = wrapsWholePage(form)
+  judgedForms?.set(form, wrapsPage)
+  return wrapsPage
+}
+
 /**
  * Whether `form` wraps the whole page (as in ASP.NET WebForms), in which case treating it as a
  * single form mixes unrelated header search bars and login boxes together. Requires page-level
  * landmarks (header/nav/footer) so a long standalone sign-up form with many `<option>` tags is
  * never misclassified as a page wrapper.
  */
-function isPageWrapperForm(form: HTMLFormElement): boolean {
+function wrapsWholePage(form: HTMLFormElement): boolean {
   const body = form.ownerDocument.body
   if (!body || form.parentElement !== body) return false
   if (!form.querySelector("header, nav, footer")) return false

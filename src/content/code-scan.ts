@@ -95,7 +95,7 @@ async function imageToPng(image: HTMLImageElement): Promise<string | null> {
   const png = toPng(image, image.naturalWidth, image.naturalHeight)
   if (png) return png
   // Sites that send CORS headers allow reading the picture when it is loaded anonymously.
-  const src = image.currentSrc || image.src
+  const src = addressOf(image)
   if (!/^https?:/i.test(src)) return null
   try {
     const copy = await loadImage(src, true)
@@ -105,10 +105,34 @@ async function imageToPng(image: HTMLImageElement): Promise<string | null> {
   }
 }
 
+/**
+ * Pictures the background read and found no key in, with the address each had then. Drawings are
+ * left out, as a page can change one without a trace.
+ */
+const readImages = new WeakMap<HTMLImageElement, string>()
+
+function addressOf(image: HTMLImageElement): string {
+  return image.currentSrc || image.src
+}
+
+/** Remembers a picture without a key, until it loads another. */
+function skipFromNowOn(image: HTMLImageElement, address: string): void {
+  if (!readImages.has(image))
+    image.addEventListener("load", () => readImages.delete(image), {
+      once: true,
+    })
+  readImages.set(image, address)
+}
+
 /** What an element under the pointer may hold: an `otpauth:` link, or a picture to read. */
 async function candidateOf(element: Element): Promise<CodeCandidate> {
   if (element instanceof HTMLAnchorElement)
     return element.protocol === "otpauth:" ? { uri: element.href } : null
+  if (
+    element instanceof HTMLImageElement &&
+    readImages.get(element) === addressOf(element)
+  )
+    return null
   const { width, height } = element.getBoundingClientRect()
   if (!isSquarish(width, height)) return null
   const image = await pictureToPng(element)
@@ -159,10 +183,16 @@ export function watchCodeImages(
       clearTimeout(timer)
       timer = window.setTimeout(async () => {
         if (!isContextAlive(ctx)) return
+        const image = target instanceof HTMLImageElement ? target : null
+        const address = image ? addressOf(image) : ""
         const candidate = target ? await candidateOf(target) : null
         if (target !== current || !isContextAlive(ctx)) return
         if (!candidate && !offered) return
-        offered = await report(candidate).catch(() => false)
+        // A request that failed says nothing about the picture.
+        const holdsKey = await report(candidate).catch(() => null)
+        offered = holdsKey === true
+        if (image && candidate && holdsKey === false)
+          skipFromNowOn(image, address)
       }, HOVER_DELAY_MS)
     },
     { capture: true, passive: true },
