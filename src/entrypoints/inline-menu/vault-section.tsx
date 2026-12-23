@@ -52,42 +52,38 @@ function LoginChoice({
   const prefix = host.endsWith(`.${domain}`)
     ? host.slice(0, -domain.length - 1)
     : ""
-  // On narrow menus the name shares the second line so the account gets the full width.
+  // Site and name share the second line, so that the account gets the full width; they are cut
+  // short only when the line cannot hold both.
   return (
-    <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_fit-content(40%)] items-center gap-y-0.5">
+    <span className="flex min-w-0 flex-1 flex-col gap-y-0.5">
       <span
-        className="col-span-2 truncate text-sm font-medium min-[336px]:col-span-1"
+        className="truncate text-sm font-medium"
         title={username || undefined}
       >
         {username || t("common.noUsername")}
       </span>
       <span
         className={cn(
-          "col-start-1 row-start-2 truncate text-xs",
+          "grid grid-cols-[repeat(2,minmax(0,max-content))] justify-between gap-x-2 text-xs",
           rowDetailClass,
         )}
-        title={detail}
       >
-        {prefix && !recent ? (
-          <>
-            <span className="font-semibold text-foreground">{prefix}</span>
-            {host.slice(prefix.length)}
-          </>
-        ) : (
-          detail
+        <span className="truncate" title={detail}>
+          {prefix && !recent ? (
+            <>
+              <span className="font-semibold text-foreground">{prefix}</span>
+              {host.slice(prefix.length)}
+            </>
+          ) : (
+            detail
+          )}
+        </span>
+        {alias && (
+          <span className="truncate" title={alias}>
+            {alias}
+          </span>
         )}
       </span>
-      {alias && (
-        <span
-          className={cn(
-            "col-start-2 row-start-2 ml-2 truncate text-xs min-[336px]:row-span-2 min-[336px]:row-start-1",
-            rowDetailClass,
-          )}
-          title={alias}
-        >
-          {alias}
-        </span>
-      )}
     </span>
   )
 }

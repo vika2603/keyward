@@ -99,6 +99,11 @@ export const VIEW_RULES: Readonly<Record<View["name"], ViewRule>> = {
   passkey: { staysInPopup: true, restorable: false },
 }
 
+/** The view, or the main view for one this popup does not know, as a background of another version may ask for. */
+export function knownView(view: View): View {
+  return Object.hasOwn(VIEW_RULES, view.name) ? view : { name: "main" }
+}
+
 /**
  * A list row carries a VaultView, which also contains every other item. Keep only account
  * metadata when leaving the list, including when restoring a view saved by an older popup.

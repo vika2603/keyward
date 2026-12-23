@@ -42,7 +42,7 @@ import {
   deserializeListPlace,
   saveNavigationState,
 } from "./view-cache"
-import { compactView, VIEW_RULES, type View } from "./views"
+import { compactView, knownView, VIEW_RULES, type View } from "./views"
 
 /** The view that Back and Escape return to from a subview; null on the main view. */
 function parentViewOf(view: View): View | null {
@@ -260,7 +260,7 @@ export function App() {
         }
         setQuery(state.query)
       }
-      setView(state.view)
+      setView(knownView(state.view))
     })
     // A window opened in place of the toolbar popup is fitted as well as a popped-out one.
     void fitWindow().catch(() => {})
