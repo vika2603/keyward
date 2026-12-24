@@ -86,6 +86,7 @@ export function VaultSelect({
             <SelectItem key={vault.id} value={vault.id}>
               <BrandIcon kind={vault.kind} />
               <span
+                title={vaultLabel(vault)}
                 className={
                   wrapLabels
                     ? "min-w-0 whitespace-normal [overflow-wrap:anywhere]"

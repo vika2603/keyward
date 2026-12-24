@@ -1050,6 +1050,16 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
     expect(await page.locator(SAVE_PROMPT_FRAME).count()).toBe(0)
   }
 
+  async function boxOf(element: Locator) {
+    const box = await element.boundingBox()
+    if (!box) throw new Error("The element is not on the page")
+    return {
+      left: box.x,
+      right: box.x + box.width,
+      middle: box.y + box.height / 2,
+    }
+  }
+
   it("distinguishes long vault names and keeps the default save destination separate from the source filter", async () => {
     const account =
       "designer@studio.example · vault.department.long-hostname.example"
@@ -1093,6 +1103,43 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       expect(await target.textContent()).toContain(second)
     } finally {
       await page.close()
+    }
+  })
+
+  it("opens the vault list on its field, with a long name clear of the check mark", async () => {
+    const account = "designer@studio.example · vault.long-hostname.example"
+    await seedTwoVaults(
+      extension,
+      { server: bitwarden, name: `${account}.one` },
+      { server: secondBitwarden, name: `${account}.two` },
+    )
+    const popup = await extension.openExtensionPage("popup.html")
+    popup.setDefaultTimeout(5000)
+    try {
+      await popup.setViewportSize({ width: 380, height: 600 })
+      await popup.getByRole("button", { name: "Add item" }).click()
+      const field = popup.getByRole("combobox", { name: "Save to" })
+      await field.click()
+      const chosen = popup.getByRole("option", { selected: true })
+      await chosen.waitFor()
+      await popup.evaluate(() =>
+        Promise.all(document.getAnimations().map(({ finished }) => finished)),
+      )
+
+      const fieldBox = await boxOf(field)
+      const listBox = await boxOf(popup.locator('[data-slot="select-content"]'))
+      const ringWidth = 1
+      expect(listBox.left - ringWidth).toBeCloseTo(fieldBox.left, 0)
+      expect(listBox.right + ringWidth).toBeCloseTo(fieldBox.right, 0)
+
+      const rowBox = await boxOf(chosen)
+      const iconBox = await boxOf(chosen.locator("img"))
+      const nameBox = await boxOf(chosen.getByText(account))
+      const checkBox = await boxOf(chosen.locator("svg"))
+      expect(iconBox.middle).toBeCloseTo(rowBox.middle, 0)
+      expect(nameBox.right).toBeLessThanOrEqual(checkBox.left)
+    } finally {
+      await popup.close()
     }
   })
 
