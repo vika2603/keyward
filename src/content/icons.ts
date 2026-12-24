@@ -5,6 +5,7 @@ import { deepActiveElement, markOwnHost, openDialogOf } from "./deep-dom"
 import { isContextAlive } from "./extension-messages"
 import { codeBoxes } from "./field-finder"
 import { isVisible, rectKeyOf } from "./field-visibility"
+import { boxAt, placeBeside } from "./overlay-placement"
 import type { PageEvents } from "./page-events"
 import { promotePopover, supportsPopover } from "./popover"
 
@@ -125,7 +126,8 @@ export class FieldIcons {
     if (supportsPopover(this.host)) this.host.setAttribute("popover", "manual")
     this.host.style.setProperty("all", "initial", "important")
     for (const [name, value] of Object.entries({
-      position: "fixed",
+      // At the page's origin, from which the icons on the page count.
+      position: "absolute",
       top: "0",
       left: "0",
       width: "0",
@@ -291,10 +293,11 @@ export class FieldIcons {
     const left = outside
       ? Math.min(rect.right + OUTSIDE_GAP, innerWidth - SIZE)
       : this.freeRight(field, rect, style) - SIZE
+    const top = rect.top + (rect.height - SIZE) / 2
+    const box = { left, top, width: SIZE, height: SIZE }
     // The field's own text color keeps the icon readable on light and dark pages.
     icon.style.color = style.color
-    icon.style.left = `${Math.round(left)}px`
-    icon.style.top = `${Math.round(rect.top + (rect.height - SIZE) / 2)}px`
+    Object.assign(icon.style, placeBeside(field, box, this.host))
     icon.style.translate = "none"
     // Shown only with its place set: measuring the page would lay it out in the corner first.
     icon.style.display = "flex"
@@ -328,10 +331,11 @@ export class FieldIcons {
     const isAtRest = () =>
       this.expanded !== field && performance.now() - this.movedAt >= STILL_MS
     if (isAtRest()) return
-    const start = field.getBoundingClientRect()
+    const boxNow = () => boxAt(icon.style.position, field)
+    const start = boxNow()
     let shift = "0px 0px"
     const check = () => {
-      const rect = field.getBoundingClientRect()
+      const rect = boxNow()
       if (!rect.width) {
         this.schedule()
         return

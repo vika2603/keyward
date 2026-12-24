@@ -533,6 +533,68 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await page.close()
   })
 
+  it.each([
+    { where: "on the page", style: "" },
+    { where: "fixed in the window", style: "position:fixed;top:320px" },
+  ])(
+    "lets the browser move the icon and the menu with a field $where",
+    async ({ style }) => {
+      await seedAutofillVault()
+      const page = await extension.context.newPage()
+      await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+      const field = page.locator("#password")
+      await field.evaluate((input, css) => {
+        document.body.style.padding = "200px 0 3000px"
+        input.style.cssText = css
+      }, style)
+      await field.click()
+      await page.locator('iframe[src*="inline-menu.html"]').waitFor()
+
+      // Read in the same task as the scroll, before any script could place the two again.
+      const afterScroll = await page.evaluate(() => {
+        const input = document.querySelector("#password")
+        const menu = document.querySelector('iframe[src*="inline-menu.html"]')
+        if (!input || !menu) throw new Error("The menu is not open")
+        const distance = () =>
+          menu.getBoundingClientRect().top - input.getBoundingClientRect().top
+        const before = distance()
+        scrollBy(0, 40)
+        const { right, top, height } = input.getBoundingClientRect()
+        const atIcon = document.elementFromPoint(right - 18, top + height / 2)
+        return { menuMoved: distance() - before, atIcon: atIcon?.localName }
+      })
+      expect(afterScroll).toEqual({
+        menuMoved: 0,
+        atIcon: "keyward-field-icons",
+      })
+      await page.close()
+    },
+  )
+
+  it("adds nothing to scroll to when the menu opens in the corner of a page", async () => {
+    await seedAutofillVault()
+    const page = await extension.context.newPage()
+    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    const field = page.locator("#password")
+    await field.evaluate((input) => {
+      input.style.cssText = "position:absolute;right:0;bottom:0;width:120px"
+    })
+    const scrollSize = () =>
+      page.evaluate(() => {
+        const { scrollWidth, scrollHeight } = document.documentElement
+        return { scrollWidth, scrollHeight }
+      })
+    const before = await scrollSize()
+    await field.click()
+    await page
+      .frameLocator('iframe[src*="inline-menu.html"]')
+      .getByRole("menuitem")
+      .first()
+      .waitFor()
+    expect(await scrollSize()).toEqual(before)
+    await page.close()
+  })
+
   /** Sends the page's content script a message as the background does, and resolves to its answer. */
   function sendToContentScript(
     page: Page,

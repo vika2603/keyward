@@ -15,6 +15,7 @@ import {
 import { fieldKey } from "./field-roles"
 import { rectKeyOf } from "./field-visibility"
 import { FocusReturn } from "./focus-return"
+import { placeBeside } from "./overlay-placement"
 import { PROMPT_WIDTH } from "./overlay-size"
 import type { PageEvents } from "./page-events"
 import { promotePopover, supportsPopover } from "./popover"
@@ -191,7 +192,7 @@ class Overlay {
     const frameShows = this.loaded && this.height > 0
     if (!iframe || !this.pendingFocus || !frameShows) return
     this.pendingFocus = false
-    // The wrapper is fixed in the viewport, so scrolling the page would not bring it closer.
+    // The wrapper is in view already, so the page must not scroll for it.
     iframe.focus({ preventScroll: true })
     iframe.contentWindow?.postMessage(
       { keywardOverlayFocus: this.token },
@@ -266,6 +267,7 @@ class Overlay {
 
   /** Prefers the space below the field; if neither side fits, the menu scrolls on the roomier side. */
   placeBelow(field: HTMLElement): void {
+    if (!this.ui) return
     const rect = field.getBoundingClientRect()
     const shadow = SHADOW_MARGIN * 2
     const cardWidth = Math.min(
@@ -288,16 +290,18 @@ class Overlay {
     }
     const height = Math.min(this.height + shadow, available)
     const top =
-      height <= spaceBelow ? innerHeight - spaceBelow : spaceAbove - height
+      height <= spaceBelow
+        ? Math.max(rect.bottom + inset, 0)
+        : Math.min(rect.top - inset, innerHeight) - height
     const left = Math.min(
       Math.max(rect.left - SHADOW_MARGIN, 0),
       Math.max(innerWidth - this.width, 0),
     )
+    const box = { left, top, width: this.width, height }
     this.setWrapper({
-      "max-height": `${available}px`,
-      top: `${top}px`,
-      left: `${Math.round(left)}px`,
+      ...placeBeside(field, box, this.ui.wrapper),
       width: `${this.width}px`,
+      "max-height": `${available}px`,
     })
   }
 
