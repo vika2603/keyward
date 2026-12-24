@@ -24,6 +24,7 @@ export const ABSENCE_WAIT_MS = 1500
 
 const POPUP_REQUEST_TIMEOUT_MS = 10_000
 const POPUP_REQUEST_POLL_MS = 50
+const POPUP_CLOSE_TIMEOUT_MS = 10_000
 const SAVE_PROMPT_CLOSE_TIMEOUT_MS = 10_000
 const OVERLAY_CLICK_TIMEOUT_MS = 10_000
 /** The longest an overlay takes to show the notice for a click it turned away, after the click. */
@@ -38,6 +39,21 @@ const CLICK_GUARD_NOTICE = new RegExp(
     .map((text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
     .join("|")})$`,
 )
+
+/**
+ * Clicks a button that makes the popup close itself, and waits until it has. The popup can be gone
+ * before Playwright has confirmed the click, which then fails although it went through.
+ */
+export async function clickToClose(button: Locator): Promise<void> {
+  await Promise.all([
+    button.page().waitForEvent("close", { timeout: POPUP_CLOSE_TIMEOUT_MS }),
+    button
+      .click({ timeout: POPUP_CLOSE_TIMEOUT_MS })
+      .catch((error: unknown) => {
+        if (!String(error).includes("has been closed")) throw error
+      }),
+  ])
+}
 
 /**
  * Waits for the page's save prompt to close, which it does once the background has written the

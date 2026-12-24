@@ -10,6 +10,7 @@ import {
 } from "@/lib/passkeys/webauthn"
 import {
   clickOverlay,
+  clickToClose,
   type ExtensionHarness,
   launchExtension,
   promptHeading,
@@ -211,7 +212,9 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
     await createPopup
       .getByText("Save passkey for localhost")
       .waitFor({ state: "visible", timeout: 10_000 })
-    await createPopup.getByRole("button", { name: /Save as new login/ }).click()
+    await clickToClose(
+      createPopup.getByRole("button", { name: /Save as new login/ }),
+    )
 
     const createdJson = (await createPromise) as {
       id: string
@@ -219,7 +222,6 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
     } | null
     expect(createdJson?.id).toBeTruthy()
     expect(bitwarden.state.ciphers.length).toBe(1)
-    await createPopup.close().catch(() => {})
 
     // 2. Trigger modal navigator.credentials.get() -> pick the newly saved passkey & verify signature!
     const getPromise = page.evaluate(async () => {
@@ -237,9 +239,9 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
     await getPopup
       .getByText("Sign in to localhost")
       .waitFor({ state: "visible", timeout: 10_000 })
-    await getPopup
-      .getByRole("button", { name: /modal-alice@localhost/ })
-      .click()
+    await clickToClose(
+      getPopup.getByRole("button", { name: /modal-alice@localhost/ }),
+    )
 
     const assertedJson = (await getPromise) as {
       id: string
@@ -260,7 +262,6 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
         },
       ),
     ).toBe(true)
-    await getPopup.close().catch(() => {})
     await page.close()
   })
 
@@ -331,10 +332,11 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
     }, toBase64Url(credentialId))
 
     const popup = await extension.openRequestedPopup("passkey")
-    await popup.getByRole("button", { name: "Passwords", exact: true }).click()
+    await clickToClose(
+      popup.getByRole("button", { name: "Passwords", exact: true }),
+    )
 
     expect(await getPromise).toBe(toBase64Url(credentialId))
-    await popup.close().catch(() => {})
     await page.close()
   })
 
@@ -409,13 +411,12 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
     await authPopup
       .getByText(/Sign in to localhost/)
       .waitFor({ state: "visible", timeout: 10_000 })
-    await authPopup.getByRole("button", { name: /router-admin/ }).click()
+    await clickToClose(authPopup.getByRole("button", { name: /router-admin/ }))
 
     await navPromise
     await expect
       .poll(() => page.locator("#auth-ok").textContent(), { timeout: 5000 })
       .toBe("router-admin:Router!Secret#42")
-    await authPopup.close().catch(() => {})
     await page.close()
   })
 
@@ -438,7 +439,7 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
     await authPopup
       .getByLabel("Password", { exact: true })
       .fill("Typed!Secret#7")
-    await authPopup.getByRole("button", { name: "Sign in" }).click()
+    await clickToClose(authPopup.getByRole("button", { name: "Sign in" }))
 
     await navPromise
     await expect
@@ -463,7 +464,6 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
     >
     expect(bitwarden.decrypt(savedLogin.Username)).toBe("typed-admin")
     expect(bitwarden.decrypt(savedLogin.Password)).toBe("Typed!Secret#7")
-    await authPopup.close().catch(() => {})
     await page.close()
   })
 })

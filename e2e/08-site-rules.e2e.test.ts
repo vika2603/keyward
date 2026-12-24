@@ -16,6 +16,7 @@ import type {
 import {
   ABSENCE_WAIT_MS,
   clickOverlay,
+  clickToClose,
   type ExtensionHarness,
   launchExtension,
   promptHeading,
@@ -1309,14 +1310,13 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
           state: "visible",
           timeout: VISIBLE_TIMEOUT_MS,
         })
-        await popup.getByRole("button", { name: ALICE.username }).click()
+        await clickToClose(popup.getByRole("button", { name: ALICE.username }))
         await navigation
         await expect
           .poll(() => page.locator("#auth-ok").textContent(), {
             timeout: 5000,
           })
           .toBe(`${ALICE.username}:${ALICE.password}`)
-        await popup.close().catch(() => {})
         await page.close()
       },
       rule: async () => {

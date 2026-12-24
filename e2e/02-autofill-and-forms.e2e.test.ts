@@ -5,6 +5,7 @@ import { CONTENT_MESSAGE, type ContentMessage } from "@/background/api"
 import {
   type ChromeStorageGlobal,
   clickOverlay,
+  clickToClose,
   type ExtensionHarness,
   launchExtension,
 } from "./harness"
@@ -176,8 +177,9 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     const popup = await extension.openRequestedPopup("connect")
     try {
       await popup.getByLabel("Master password").fill(bitwarden.masterPassword)
-      await popup.getByRole("button", { name: "Unlock", exact: true }).click()
-      await expect.poll(() => popup.isClosed(), { timeout: 5000 }).toBe(true)
+      await clickToClose(
+        popup.getByRole("button", { name: "Unlock", exact: true }),
+      )
       await expect
         .poll(() =>
           password.evaluate(
