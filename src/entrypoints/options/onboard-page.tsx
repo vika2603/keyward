@@ -1,5 +1,6 @@
 import { ChevronLeftIcon, KeyRoundIcon } from "lucide-react"
 import { useEffect, useId, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 import { callBackground } from "@/background/api"
 import { BrandIcon } from "@/components/keyward/brand-icon"
 import { BusyButton } from "@/components/keyward/busy-button"
@@ -70,6 +71,7 @@ function methodTexts(): Record<
 /** Signs in to a Bitwarden account; Passwords is paired from the popup when it is used. */
 export function OnboardPage() {
   const done = () => navigate("vaults")
+  const [serverSlot, setServerSlot] = useState<HTMLElement | null>(null)
 
   return (
     <div className="flex min-h-screen flex-col items-center bg-canvas px-4 pt-8 pb-16">
@@ -93,15 +95,23 @@ export function OnboardPage() {
           </h1>
         </header>
         <section className="rounded-xl border border-border/80 bg-card p-5 shadow-2xs">
-          <SignIn onSignedIn={done} />
+          <SignIn onSignedIn={done} serverSlot={serverSlot} />
         </section>
+        <div ref={setServerSlot} className="empty:hidden" />
       </main>
     </div>
   )
 }
 
 /** The sign-in form of a Bitwarden account with its second step; the welcome page shows it too. */
-export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
+export function SignIn({
+  onSignedIn,
+  serverSlot,
+}: {
+  onSignedIn: () => void
+  /** Where the server row stands outside the form; without one it ends the form. */
+  serverSlot?: HTMLElement | null
+}) {
   const [start, setStart] = useState<SignInStart | null>(null)
   useEffect(() => {
     loadSignInStart().then(setStart, (error) => {
@@ -109,15 +119,25 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
       setStart(EMPTY_START)
     })
   }, [])
-  return start && <SignInForm start={start} onSignedIn={onSignedIn} />
+  return (
+    start && (
+      <SignInForm
+        start={start}
+        onSignedIn={onSignedIn}
+        serverSlot={serverSlot}
+      />
+    )
+  )
 }
 
 function SignInForm({
   start,
   onSignedIn,
+  serverSlot,
 }: {
   start: SignInStart
   onSignedIn: () => void
+  serverSlot?: HTMLElement | null
 }) {
   const [serverChoice, setServerChoice] = useState(start.serverChoice)
   const [selfHosted, setSelfHosted] = useState(start.selfHosted)
@@ -318,6 +338,16 @@ function SignInForm({
       }
     })
   const signingInWithPassword = busy && !passkeyRunning
+  const serverPicker = (
+    <ServerPicker
+      choice={serverChoice}
+      selfHosted={selfHosted}
+      known={start.knownServers}
+      disabled={busy}
+      onChoose={setServerChoice}
+      onSelfHosted={chooseSelfHosted}
+    />
+  )
   return (
     <form
       className="flex flex-col gap-4"
@@ -376,17 +406,17 @@ function SignInForm({
           onChoose={(account) => void signInFromPasswords(account)}
         />
       </Field>
-      <div className="flex flex-col gap-2">
-        <BusyButton
-          type="submit"
-          className="w-full"
-          busy={signingInWithPassword}
-          disabled={busy || !email || !password || !target}
-        >
-          {signingInWithPassword
-            ? t("options.onboard.signIn.busy")
-            : t("options.onboard.signIn.submit")}
-        </BusyButton>
+      <BusyButton
+        type="submit"
+        className="w-full"
+        busy={signingInWithPassword}
+        disabled={busy || !email || !password || !target}
+      >
+        {signingInWithPassword
+          ? t("options.onboard.signIn.busy")
+          : t("options.onboard.signIn.submit")}
+      </BusyButton>
+      <div className="flex flex-col gap-3">
         <PasswordsSignIn
           accounts={targetAccounts}
           disabled={busy}
@@ -405,14 +435,9 @@ function SignInForm({
           {t("options.onboard.signIn.passkey")}
         </BusyButton>
       </div>
-      <ServerPicker
-        choice={serverChoice}
-        selfHosted={selfHosted}
-        known={start.knownServers}
-        disabled={busy}
-        onChoose={setServerChoice}
-        onSelfHosted={chooseSelfHosted}
-      />
+      {serverSlot === undefined
+        ? serverPicker
+        : serverSlot && createPortal(serverPicker, serverSlot)}
     </form>
   )
 }

@@ -111,7 +111,7 @@ function selfHostedValue(server: SelfHostedServer): string {
 }
 
 /**
- * "Accessing: bitwarden.com", with a menu of Bitwarden's two cloud regions, the self-hosted servers
+ * "Server: bitwarden.com", with a menu of Bitwarden's two cloud regions, the self-hosted servers
  * known so far, and an entry that sets up another one. Until a first one is known, setting one up
  * also stands beside the menu, which does not show by itself that there can be one.
  */
@@ -142,7 +142,7 @@ export function ServerPicker({
   return (
     // A full-width colon brings its own space.
     <div className="flex flex-wrap items-center justify-center gap-1 text-sm text-muted-foreground [&:lang(zh)]:gap-0">
-      <span>{t("options.onboard.server.accessing")}</span>
+      <span>{t("options.onboard.server.prefix")}</span>
       <DropdownMenu>
         <DropdownMenuTrigger
           disabled={disabled}

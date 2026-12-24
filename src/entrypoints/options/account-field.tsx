@@ -1,5 +1,6 @@
 import { Autocomplete } from "@base-ui/react/autocomplete"
 import { type ReactElement, useState } from "react"
+import { BrandIcon } from "@/components/keyward/brand-icon"
 import type { PasswordsAccount } from "./passwords-accounts"
 
 /**
@@ -43,18 +44,23 @@ export function AccountField({
     >
       <Autocomplete.Input render={field} />
       <Autocomplete.Portal>
-        <Autocomplete.Positioner sideOffset={6} className="isolate z-50">
-          {/* The ring is drawn around the popup; the 2px leave it on the field's own border. */}
-          <Autocomplete.Popup className="max-h-(--available-height) w-[calc(var(--anchor-width)-2px)] origin-(--transform-origin) overflow-y-auto rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 duration-100 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95">
-            <Autocomplete.List className="p-1 outline-hidden">
+        <Autocomplete.Positioner sideOffset={4} className="isolate z-50">
+          {/* The dark theme's controls are lighter than the list over them, so its shadow is darkened to show. */}
+          <Autocomplete.Popup className="max-h-(--available-height) w-(--anchor-width) origin-(--transform-origin) overflow-y-auto rounded-lg border border-border/80 bg-popover text-popover-foreground shadow-md duration-100 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 dark:shadow-lg dark:shadow-black/50">
+            {/* The icons start where the field's own text does. Rows this tall and this far apart end the list between the form's buttons, not on their edges. */}
+            <Autocomplete.List className="flex flex-col gap-1 p-1 outline-hidden">
               {(account: PasswordsAccount) => (
                 <Autocomplete.Item
                   key={account.loginId}
                   value={account}
                   onClick={() => onChoose(account)}
-                  className="flex cursor-default items-center rounded-md px-1.5 py-1 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+                  className="flex min-h-10 cursor-default items-center gap-2 rounded-md px-1.5 outline-hidden select-none data-highlighted:bg-accent"
                 >
-                  <span className="truncate" title={account.email}>
+                  <BrandIcon kind="bitwarden" className="size-5" />
+                  <span
+                    className="truncate text-sm font-medium"
+                    title={account.email}
+                  >
                     {account.email}
                   </span>
                 </Autocomplete.Item>
