@@ -742,13 +742,18 @@ it("distinguishes locked vaults with the same email and keeps the menu focused o
       }
       const trigger = popup.getByRole("button", { name: "Keyward 菜单" })
       const lockAll = popup.getByRole("button", { name: "全部锁定" })
-      // The one action that needs no vault keeps its place whatever is open.
       const generator = popup.locator("footer > button").first()
-      await generator.waitFor()
-      const generatorBox = await generator.boundingBox()
+      await generator.waitFor({ state: "attached" })
+      expect(await generator.isVisible()).toBe(false)
       await popup.evaluate(() => window.dispatchEvent(new Event("showVaults")))
       await lockAll.waitFor()
-      expect(await generator.boundingBox()).toEqual(generatorBox)
+      const generatorCenter = () =>
+        generator.evaluate((button) => {
+          const bounds = button.getBoundingClientRect()
+          return bounds.left + bounds.width / 2
+        })
+      await generator.waitFor()
+      expect(await generatorCenter()).toBeLessThan(100)
       await trigger.click()
       await popup.getByRole("menuitem", { name: "当前网站规则" }).hover()
       await shot("ready-menu")
@@ -771,7 +776,7 @@ it("distinguishes locked vaults with the same email and keeps the menu focused o
       await shot("locked-bitwarden")
       await lockAll.click()
       await popup.getByRole("heading", { name: "解锁密码库" }).waitFor()
-      expect(await generator.boundingBox()).toEqual(generatorBox)
+      expect(await generatorCenter()).toBeCloseTo(190, 0)
       for (const server of ["bitwarden.com", "vault.studio.example"]) {
         await popup
           .getByRole("button", {

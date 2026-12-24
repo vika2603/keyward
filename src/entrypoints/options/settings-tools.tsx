@@ -98,7 +98,7 @@ function ToolRow({
     >
       <CollapsibleTrigger
         ref={trigger}
-        className="flex w-full items-center gap-2 px-5 py-3.5 text-left text-sm font-medium hover:bg-muted/50 focus-visible:-outline-offset-2"
+        className="flex w-full items-center gap-3 px-5 py-3.5 text-left text-sm font-medium hover:bg-muted/50 focus-visible:-outline-offset-2"
       >
         <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
         {title}
@@ -111,7 +111,7 @@ function ToolRow({
         />
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <div className="border-t">{children}</div>
+        <div className="border-t [&>div]:py-3">{children}</div>
       </CollapsibleContent>
     </Collapsible>
   )
@@ -182,9 +182,10 @@ function Shortcuts() {
           </Option>
         )
       })}
-      <div className="flex justify-end border-t px-5 py-3">
+      <div className="flex justify-end border-t px-5">
         <Button
           variant="outline"
+          size="sm"
           onClick={() =>
             void browser.tabs.create({ url: "chrome://extensions/shortcuts" })
           }

@@ -227,10 +227,15 @@ function InlineGroupEditor({
       <div className="flex items-center justify-between gap-3">
         <p className="min-w-0 text-xs text-destructive">{feedback ?? ""}</p>
         <div className="flex shrink-0 gap-2">
-          <Button type="button" variant="outline" onClick={onCancel}>
+          <Button type="button" variant="outline" size="sm" onClick={onCancel}>
             {t("options.sites.dialog.cancel")}
           </Button>
-          <Button type="button" disabled={!savable} onClick={handleSave}>
+          <Button
+            type="button"
+            size="sm"
+            disabled={!savable}
+            onClick={handleSave}
+          >
             {isNew
               ? t("options.sites.dialog.add")
               : t("options.sites.dialog.save")}

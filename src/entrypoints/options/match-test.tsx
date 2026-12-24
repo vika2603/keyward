@@ -6,7 +6,7 @@ import { t } from "@/lib/i18n"
 import { uriMatches } from "@/lib/matching"
 import { MatchType, type Settings, siteSettingsFor } from "@/lib/settings"
 import { isValidRegex, normalizeSiteInput } from "@/lib/site"
-import { Card, nameOf, Section } from "./parts"
+import { nameOf, Section } from "./parts"
 
 function checkMatch(settings: Settings, saved: string, address: string) {
   const page = normalizeSiteInput(address)
@@ -31,49 +31,47 @@ export function MatchTest({ settings }: { settings: Settings }) {
   } | null>(null)
   return (
     <Section title={t("options.sites.testTitle")}>
-      <Card className="flex flex-col gap-3 p-5 text-sm">
-        <form
-          className="flex flex-wrap items-end gap-3"
-          onChange={() => setResult(null)}
-          onSubmit={(event) => {
-            event.preventDefault()
-            const data = new FormData(event.currentTarget)
-            setResult({
+      <form
+        className="flex flex-wrap items-end gap-3"
+        onChange={() => setResult(null)}
+        onSubmit={(event) => {
+          event.preventDefault()
+          const data = new FormData(event.currentTarget)
+          setResult({
+            settings,
+            message: checkMatch(
               settings,
-              message: checkMatch(
-                settings,
-                String(data.get("saved")).trim(),
-                String(data.get("page")),
-              ),
-            })
-          }}
-        >
-          <label className="flex min-w-0 flex-1 basis-44 flex-col gap-2">
-            {t("options.sites.savedAddress")}
-            <Input
-              required
-              name="saved"
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="https://example.com"
-            />
-          </label>
-          <label className="flex min-w-0 flex-1 basis-44 flex-col gap-2">
-            {t("options.sites.pageAddress")}
-            <Input
-              required
-              name="page"
-              autoComplete="off"
-              spellCheck={false}
-              placeholder="https://login.example.com"
-            />
-          </label>
-          <Button type="submit">{t("options.sites.test")}</Button>
-        </form>
-        <output className="empty:hidden">
-          {result?.settings === settings ? result.message : null}
-        </output>
-      </Card>
+              String(data.get("saved")).trim(),
+              String(data.get("page")),
+            ),
+          })
+        }}
+      >
+        <label className="flex min-w-0 flex-1 basis-44 flex-col gap-2">
+          {t("options.sites.savedAddress")}
+          <Input
+            required
+            name="saved"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="https://example.com"
+          />
+        </label>
+        <label className="flex min-w-0 flex-1 basis-44 flex-col gap-2">
+          {t("options.sites.pageAddress")}
+          <Input
+            required
+            name="page"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="https://login.example.com"
+          />
+        </label>
+        <Button type="submit">{t("options.sites.test")}</Button>
+      </form>
+      <output className="text-sm empty:hidden">
+        {result?.settings === settings ? result.message : null}
+      </output>
     </Section>
   )
 }

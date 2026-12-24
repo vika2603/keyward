@@ -195,10 +195,7 @@ export function SitesPage({
         <SiteFiles settings={settings} />
       </div>
       <Tabs value={tab} onValueChange={setTab} className="gap-5">
-        <TabsList
-          aria-label={t("options.sites.title")}
-          className="h-9 w-full bg-foreground/6"
-        >
+        <TabsList aria-label={t("options.sites.title")} className="h-9 w-full">
           <TabsTrigger value="websites">
             {t("options.sites.sites.title")}
           </TabsTrigger>

@@ -1,4 +1,4 @@
-import { ChevronDownIcon, ExternalLinkIcon, KeyRoundIcon } from "lucide-react"
+import { ChevronRightIcon, ExternalLinkIcon, KeyRoundIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 import { callBackground } from "@/background/api"
 import { InlineButton } from "@/components/keyward/inline-button"
@@ -68,24 +68,24 @@ export function LoginShortcuts({
     void browser.tabs.create({ url }).then(() => closeIfPopup(), notifyError)
   return (
     <section className="border-t pt-2">
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
         <InlineButton
           className="max-w-full"
           aria-expanded={!!draft}
           onClick={() => edit(draft ? null : saved)}
         >
+          <ChevronRightIcon
+            className={cn("transition-transform", draft && "rotate-90")}
+          />
           {saved.color && (
             <span
-              className="mr-0.5 size-2 rounded-full"
+              className="size-2 rounded-full"
               style={{ backgroundColor: saved.color }}
             />
           )}
           <span className="truncate">
             {saved.nickname || t("assist.tools")}
           </span>
-          <ChevronDownIcon
-            className={cn("transition-transform", draft && "rotate-180")}
-          />
         </InlineButton>
         {host && changePasswordUrlFor(host) && (
           <InlineButton

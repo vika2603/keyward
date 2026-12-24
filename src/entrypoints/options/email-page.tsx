@@ -28,14 +28,7 @@ import {
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { ServiceSettings } from "./forwarding-options"
-import {
-  Card,
-  ChoiceSelect,
-  Option,
-  PageHeader,
-  Section,
-  SwitchOption,
-} from "./parts"
+import { Card, ChoiceSelect, PageHeader, Section } from "./parts"
 
 /** One way to make an address. Its name unfolds its settings, and a switch offers it on sign-up. */
 function MethodRow({
@@ -174,43 +167,37 @@ export function EmailPage() {
   return (
     <>
       <PageHeader title={t("options.email.title")} />
-      {(enabled.length > 0 || choices.rememberSiteAlias) && (
-        <Card>
-          {enabled.length > 0 && (
-            <Option
-              name={
-                <label htmlFor="alias-default">
-                  {t("options.email.method")}
-                </label>
-              }
-            >
-              <ChoiceSelect<AliasMethod | "word">
-                id="alias-default"
-                className="w-64 max-w-full"
-                label={t("options.email.method")}
-                value={first ?? "word"}
-                names={[
-                  ...enabled.map(
-                    (method) => [method, aliasName(method)] as const,
-                  ),
-                  ["word", t("options.email.word")],
-                ]}
-                onChange={prefer}
-              />
-            </Option>
-          )}
-          {(enabled.length > 1 || choices.rememberSiteAlias) && (
-            <SwitchOption
-              name={t("assist.rememberAlias")}
-              checked={!!choices.rememberSiteAlias}
-              onCheckedChange={(rememberSiteAlias) => {
-                save({ rememberSiteAlias })
-                if (!rememberSiteAlias)
-                  void aliasHistory.removeValue().catch(notifyError)
-              }}
-            />
-          )}
-        </Card>
+      {enabled.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <label htmlFor="alias-default" className="text-sm font-medium">
+            {t("options.email.method")}
+          </label>
+          <ChoiceSelect<AliasMethod | "word">
+            id="alias-default"
+            className="w-64 max-w-full"
+            label={t("options.email.method")}
+            value={first ?? "word"}
+            names={[
+              ...enabled.map((method) => [method, aliasName(method)] as const),
+              ["word", t("options.email.word")],
+            ]}
+            onChange={prefer}
+          />
+        </div>
+      )}
+      {(enabled.length > 1 || choices.rememberSiteAlias) && (
+        <div className="flex items-center justify-between gap-3 text-sm">
+          {t("assist.rememberAlias")}
+          <Switch
+            aria-label={t("assist.rememberAlias")}
+            checked={!!choices.rememberSiteAlias}
+            onCheckedChange={(rememberSiteAlias) => {
+              save({ rememberSiteAlias })
+              if (!rememberSiteAlias)
+                void aliasHistory.removeValue().catch(notifyError)
+            }}
+          />
+        </div>
       )}
       <Section title={t("options.email.forwarded")}>
         <Card>{FORWARDING_SERVICES.map(row)}</Card>

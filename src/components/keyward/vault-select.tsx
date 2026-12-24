@@ -8,7 +8,6 @@ import {
 } from "@/components/ui/select"
 import { t } from "@/lib/i18n"
 import type { VaultInfo } from "@/lib/providers/types"
-import { cn } from "@/lib/utils"
 import { BrandIcon, vaultLabel } from "./brand-icon"
 
 /** Chooses the vault a login is saved to; each choice shows the provider's mark. */
@@ -19,7 +18,6 @@ export function VaultSelect({
   label,
   automaticLabel,
   loading = false,
-  size = "default",
   alignItemWithTrigger,
   wrapLabels,
   open,
@@ -34,8 +32,6 @@ export function VaultSelect({
   automaticLabel?: string
   /** The vaults are not known yet, so the field stays empty rather than say there are none. */
   loading?: boolean
-  /** `lg` is as tall as a large button. */
-  size?: "default" | "lg"
   alignItemWithTrigger?: boolean
   wrapLabels?: boolean
   open?: boolean
@@ -60,10 +56,7 @@ export function VaultSelect({
       ]}
       disabled={!vaults.length}
     >
-      <SelectTrigger
-        className={cn("w-full", size === "lg" && "data-[size=default]:h-9")}
-        aria-label={label}
-      >
+      <SelectTrigger className="w-full" aria-label={label}>
         <SelectValue placeholder={loading ? "" : t("common.noSaveTarget")}>
           {(id: string | null) => {
             if (loading) return null

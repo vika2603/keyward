@@ -129,11 +129,7 @@ export function PasskeyView({
                 onClick={() => void signWith(option)}
                 className="group/row flex min-h-12 w-full items-center gap-2.5 rounded-lg py-1.5 pr-2.5 pl-2 text-left outline-none hover:bg-accent focus-visible:bg-accent-pressed focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-ink/25 disabled:cursor-wait aria-disabled:cursor-wait"
               >
-                <SiteIcon
-                  host={option.rpId}
-                  text={option.itemName}
-                  className="size-7"
-                />
+                <SiteIcon host={option.rpId} text={option.itemName} />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-sm font-medium">
                     {option.userName ||
@@ -173,7 +169,7 @@ export function PasskeyView({
                   onClick={() => void saveTo(vault.id, null)}
                   className="group/row flex min-h-11 w-full items-center gap-2.5 rounded-lg py-1.5 pr-2.5 pl-2 text-left outline-none hover:bg-accent focus-visible:bg-accent-pressed focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-ink/25 disabled:cursor-wait aria-disabled:cursor-wait"
                 >
-                  <span className="flex size-7 shrink-0 items-center justify-center text-muted-foreground">
+                  <span className="flex size-8 shrink-0 items-center justify-center text-muted-foreground">
                     <PlusIcon className="size-4" />
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col">
@@ -198,11 +194,7 @@ export function PasskeyView({
                       onClick={() => void saveTo(vault.id, login.id)}
                       className="group/row flex min-h-11 w-full items-center gap-2.5 rounded-lg py-1.5 pr-2.5 pl-2 text-left outline-none hover:bg-accent focus-visible:bg-accent-pressed focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-ink/25 disabled:cursor-wait aria-disabled:cursor-wait"
                     >
-                      <SiteIcon
-                        host={prompt.rpId}
-                        text={login.title}
-                        className="size-7"
-                      />
+                      <SiteIcon host={prompt.rpId} text={login.title} />
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate text-sm font-medium">
                           {t("popup.passkey.attachToLogin", {

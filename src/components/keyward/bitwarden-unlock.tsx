@@ -197,7 +197,6 @@ export function BitwardenUnlock({
       </div>
       {accounts.length > 1 && (
         <VaultSelect
-          size="lg"
           vaults={accounts.map((candidate) => ({
             id: candidate.id,
             kind: "bitwarden",

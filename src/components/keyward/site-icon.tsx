@@ -86,8 +86,7 @@ export function SiteIcon({
       aria-hidden="true"
       className={cn(
         "inline-flex size-8 shrink-0 items-center justify-center text-sm font-medium text-muted-foreground",
-        // Tinted rather than a color of its own, so the disc shows on every surface.
-        !favicon && text !== undefined && "rounded-full bg-foreground/6",
+        !favicon && text !== undefined && "rounded-full bg-muted",
         tileTone && "rounded-md",
         className,
         // A dark icon on a light tile and a light one on a dark tile, hovered or not.

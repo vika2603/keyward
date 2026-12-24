@@ -39,20 +39,57 @@ function LoginChoice({
   const alias = host && title.toLowerCase() !== host.toLowerCase() ? title : ""
   const site = host || title
   const detail = recent ? t("overlay.menu.recent", { site }) : site
-  return (
-    <LoginLabel
-      primary={username}
-      detail={alias ? `${detail} · ${alias}` : detail}
-      emphasized={host && !recent && !compact ? subdomainOf(host) : ""}
-      compact={compact}
-    />
-  )
-}
-
-/** What comes before the site's own domain in a host, as `vault` in vault.example.com. */
-function subdomainOf(host: string): string {
+  if (compact || !host) {
+    return (
+      <LoginLabel
+        primary={username}
+        detail={alias ? `${detail} · ${alias}` : detail}
+        compact={compact}
+      />
+    )
+  }
   const domain = siteDomainOf(host)
-  return host.endsWith(`.${domain}`) ? host.slice(0, -domain.length - 1) : ""
+  const prefix = host.endsWith(`.${domain}`)
+    ? host.slice(0, -domain.length - 1)
+    : ""
+  // On narrow menus the name shares the second line so the account gets the full width.
+  return (
+    <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_fit-content(40%)] items-center gap-y-0.5">
+      <span
+        className="col-span-2 truncate text-sm font-medium min-[336px]:col-span-1"
+        title={username || undefined}
+      >
+        {username || t("common.noUsername")}
+      </span>
+      <span
+        className={cn(
+          "col-start-1 row-start-2 truncate text-xs",
+          rowDetailClass,
+        )}
+        title={detail}
+      >
+        {prefix && !recent ? (
+          <>
+            <span className="font-semibold text-foreground">{prefix}</span>
+            {host.slice(prefix.length)}
+          </>
+        ) : (
+          detail
+        )}
+      </span>
+      {alias && (
+        <span
+          className={cn(
+            "col-start-2 row-start-2 ml-2 truncate text-xs min-[336px]:row-span-2 min-[336px]:row-start-1",
+            rowDetailClass,
+          )}
+          title={alias}
+        >
+          {alias}
+        </span>
+      )}
+    </span>
+  )
 }
 
 /**

@@ -591,7 +591,7 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
 
       const popup = await extension.openExtensionPage("popup.html")
       popup.setDefaultTimeout(5000)
-      await popup.getByRole("button", { name: /^Unlock Bitwarden/ }).click()
+      await popup.getByText("Unlock Bitwarden").click()
       const fromVault = popup.getByRole("button", {
         name: `Unlock with ${bitwarden.email}`,
       })

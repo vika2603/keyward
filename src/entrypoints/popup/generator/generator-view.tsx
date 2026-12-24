@@ -117,7 +117,7 @@ export function GeneratorView({
             busy={forwarding && generator.generatingAlias}
           />
         )}
-        <div className="shrink-0 border-t pt-2">
+        <div className="shrink-0 border-t">
           {kind === "password" && (
             <fieldset className="min-w-0" disabled={generator.profile.busy}>
               <PasswordOptionsForm

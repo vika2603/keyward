@@ -400,7 +400,11 @@ export function PromptActions({
           {waitingFor}
         </p>
       ) : (
-        <InlineButton className="text-xs" disabled={busy} onClick={onNever}>
+        <InlineButton
+          className="text-xs text-muted-foreground hover:text-foreground"
+          disabled={busy}
+          onClick={onNever}
+        >
           {t("overlay.prompt.never")}
         </InlineButton>
       )}

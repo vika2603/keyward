@@ -168,11 +168,11 @@ export function RuleDialog({
       {settings.sites.length > 0 && (
         <div className="-mt-2">
           <Details title={t("options.sites.selectSites")}>
-            <div className="-mx-1 max-h-38 overflow-y-auto px-1 pt-2 text-sm">
+            <div className="-mx-1 max-h-38 overflow-y-auto pt-2 text-sm">
               {settings.sites.map(({ site }) => (
                 <label
                   key={site}
-                  className="flex cursor-pointer items-center gap-1.5 py-1.5 hover:text-brand-ink"
+                  className="flex cursor-pointer items-center gap-2 rounded-md px-1 py-1 hover:bg-muted"
                 >
                   <Checkbox
                     checked={sites.sites.includes(site)}

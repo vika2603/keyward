@@ -13,6 +13,7 @@ import {
 } from "@/hooks/use-transient-value"
 import { t } from "@/lib/i18n"
 import type { Settings } from "@/lib/settings"
+import { cn } from "@/lib/utils"
 import { loadItemScreens } from "../item-screens"
 import { hasOpenPopupLayer } from "../open-layer"
 import { isPoppedOut } from "../pop-out"
@@ -470,7 +471,11 @@ export function MainView({
       <footer className="relative flex shrink-0 flex-wrap items-center gap-0.5 border-t bg-background px-4 py-3 max-[370px]:gap-1">
         <Button
           variant="ghost"
-          className="px-1.5 text-[13px] text-foreground/85 hover:text-foreground max-[370px]:px-[7px]"
+          className={cn(
+            "px-1.5 text-[13px] text-foreground/85 transition-colors hover:text-foreground last-of-type:grow max-[370px]:px-[7px]",
+            // Reserve the footer height until we know whether Generator stands alone.
+            loading && !lists.failed && "invisible",
+          )}
           onClick={() => onNavigate({ name: "generator" })}
         >
           <WandSparklesIcon className="max-[370px]:hidden" />

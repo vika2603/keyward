@@ -116,10 +116,11 @@ export function AliasMenu({
                 if (method !== alias) onSelect(method)
               }}
             >
-              <RowIcon>
-                {method === alias && <CheckIcon className="text-brand-ink" />}
-              </RowIcon>
+              <RowIcon />
               <span className="flex-1 text-sm">{aliasName(method)}</span>
+              {method === alias && (
+                <CheckIcon className="size-4 text-brand-ink" />
+              )}
             </MenuRow>
           ))}
         </div>

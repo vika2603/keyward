@@ -1,4 +1,4 @@
-import { ChevronDownIcon } from "lucide-react"
+import { ChevronDownIcon, ChevronRightIcon } from "lucide-react"
 import { type ReactNode, useState } from "react"
 import {
   Collapsible,
@@ -7,10 +7,7 @@ import {
 } from "@/components/ui/collapsible"
 import { cn } from "@/lib/utils"
 
-/**
- * A folded section, opened by a line of text. The text starts where the labels around it do, so
- * the arrow comes after it.
- */
+/** A folded section, opened by a line of text. */
 export function Details({
   title,
   size = "default",
@@ -19,7 +16,7 @@ export function Details({
   children,
 }: {
   title: string
-  /** `sm` matches the labels of a small form field. */
+  /** `sm` lines its text up with the labels of a small form, so the arrow comes after it. */
   size?: "default" | "sm"
   /** Whether the section is open, which is its own to say unless given. */
   open?: boolean
@@ -36,10 +33,20 @@ export function Details({
           size === "sm" ? "text-xs font-medium" : "text-sm",
         )}
       >
+        {size === "default" && (
+          <ChevronRightIcon
+            className={cn("size-4 transition-transform", open && "rotate-90")}
+          />
+        )}
         {title}
-        <ChevronDownIcon
-          className={cn("size-3.5 transition-transform", open && "rotate-180")}
-        />
+        {size === "sm" && (
+          <ChevronDownIcon
+            className={cn(
+              "size-3.5 transition-transform",
+              open && "rotate-180",
+            )}
+          />
+        )}
       </CollapsibleTrigger>
       <CollapsibleContent>{children}</CollapsibleContent>
     </Collapsible>

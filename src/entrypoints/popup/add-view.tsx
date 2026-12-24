@@ -433,7 +433,10 @@ function AddLoginForm({
           {/* In a block of its own, so the field does not stretch the button across. */}
           {targetVault?.kind === "apple" && (
             <div>
-              <InlineButton onClick={() => void openNewPasswordSheet()}>
+              <InlineButton
+                className="text-muted-foreground hover:text-foreground"
+                onClick={() => void openNewPasswordSheet()}
+              >
                 <ExternalLinkIcon />
                 {t("popup.add.openNewPasswordSheet")}
               </InlineButton>

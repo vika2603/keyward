@@ -10,7 +10,6 @@ import {
 } from "react"
 import { BreakAfterDots } from "@/components/keyward/break-after-dots"
 import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
-import { InlineButton } from "@/components/keyward/inline-button"
 import { notifyError } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
 import {
@@ -36,7 +35,6 @@ import {
   tiedPatterns,
 } from "@/lib/site-rules"
 import { cn } from "@/lib/utils"
-import { Card } from "./parts"
 import { FieldFixSwitch, SavedFields, useFieldGroups } from "./saved-fields"
 import {
   effectiveValueName,
@@ -303,7 +301,7 @@ export function SiteLookup({
               spellCheck={false}
               aria-invalid={invalid || undefined}
               aria-describedby={invalid ? invalidId : undefined}
-              className="h-10 bg-card px-9 dark:bg-card"
+              className="h-10 px-9"
             />
             {input && (
               <button
@@ -413,8 +411,8 @@ function LookupResult({
   )
 
   return (
-    <Card>
-      <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 border-b bg-muted/30 px-5 py-2">
+    <div className="overflow-hidden rounded-lg border">
+      <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 bg-muted/30 px-5 py-2">
         <span className="text-sm font-medium">
           <BreakAfterDots text={host} />
         </span>
@@ -427,8 +425,10 @@ function LookupResult({
             {t("options.sites.edit")}
           </Button>
         ) : (
-          <InlineButton
-            className="h-auto min-h-7 max-w-full min-w-0 shrink py-1 text-left whitespace-normal"
+          <Button
+            variant="ghost"
+            size="sm"
+            className="-ml-[11px] h-auto min-h-7 max-w-full min-w-0 shrink py-1 text-left whitespace-normal"
             onClick={() => onAddSite(host)}
           >
             <PlusIcon />
@@ -437,7 +437,7 @@ function LookupResult({
                 text={t("options.sites.lookup.addSite", { host })}
               />
             </span>
-          </InlineButton>
+          </Button>
         )}
       </div>
       <SavedFields fields={fields} />
@@ -460,18 +460,18 @@ function LookupResult({
             onOpenChange={onToggleGeneral}
             className={DIVIDED}
           >
-            <CollapsibleTrigger className="flex w-full items-center gap-1 px-5 py-3 text-left text-sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:bg-muted/50 focus-visible:text-foreground">
-              {showGeneral
-                ? t("options.sites.lookup.hideGeneral")
-                : t("options.sites.lookup.showGeneral", {
-                    count: general.length,
-                  })}
+            <CollapsibleTrigger className="flex items-center gap-1.5 px-5 py-3 text-left text-sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:bg-muted/50 focus-visible:text-foreground">
               <ChevronDownIcon
                 className={cn(
                   "size-3.5 transition-transform",
                   showGeneral && "rotate-180",
                 )}
               />
+              {showGeneral
+                ? t("options.sites.lookup.hideGeneral")
+                : t("options.sites.lookup.showGeneral", {
+                    count: general.length,
+                  })}
             </CollapsibleTrigger>
             <CollapsibleContent>
               <div className="border-t">{general.map(row)}</div>
@@ -479,6 +479,6 @@ function LookupResult({
           </Collapsible>
         )}
       </div>
-    </Card>
+    </div>
   )
 }

@@ -36,12 +36,17 @@ export function VaultToolsSection({
             }
           >
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => setTool("verify")}>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setTool("verify")}
+              >
                 <ShieldCheckIcon />
                 {t("options.vaults.backup.verify")}
               </Button>
               <Button
                 variant="outline"
+                size="sm"
                 disabled={unlocked.length === 0}
                 onClick={() => setTool("export")}
               >
@@ -61,6 +66,7 @@ export function VaultToolsSection({
             >
               <Button
                 variant="outline"
+                size="sm"
                 disabled={unlocked.length < 2}
                 onClick={() => setTool("migrate")}
               >

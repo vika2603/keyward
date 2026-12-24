@@ -135,7 +135,7 @@ function CustomFieldEditor({
           size="icon-sm"
           aria-label={t("popup.edit.removeField")}
           title={t("popup.edit.removeField")}
-          className="mr-0.5 text-muted-foreground hover:text-foreground"
+          className="mr-0.5"
           onClick={onRemove}
         >
           <XIcon />

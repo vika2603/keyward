@@ -96,7 +96,7 @@ function PasswordsCard({
     <Card>
       <Option
         name={
-          <span className="flex items-center gap-2">
+          <span className="flex items-center gap-2.5">
             <BrandIcon kind="apple" />
             {providerName("apple")}
           </span>
@@ -190,7 +190,7 @@ export function VaultsPage({
       <Card>
         <Option
           name={
-            <span className="flex items-center gap-2">
+            <span className="flex items-center gap-2.5">
               <BrandIcon kind="bitwarden" />
               {providerName("bitwarden")}
             </span>
@@ -202,12 +202,16 @@ export function VaultsPage({
           }
         >
           {accounts.length ? (
-            <Button variant="outline" onClick={() => navigate("onboard")}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => navigate("onboard")}
+            >
               <PlusIcon />
               {t("options.vaults.bitwarden.addAccount")}
             </Button>
           ) : (
-            <Button onClick={() => navigate("onboard")}>
+            <Button size="sm" onClick={() => navigate("onboard")}>
               {t("options.vaults.bitwarden.signIn")}
             </Button>
           )}

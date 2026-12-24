@@ -135,7 +135,7 @@ export function GeneralPage() {
     <>
       <PageHeader title={t("options.general.title")} />
       <Section title={t("options.keys.appearance.title")}>
-        <Card>
+        <Card className="[&>div]:py-3">
           <Option name={t("options.keys.theme.name")}>
             <Segmented
               label={t("options.keys.theme.name")}
@@ -179,7 +179,7 @@ export function GeneralPage() {
         </Card>
       </Section>
       <Section title={t("options.general.websites")}>
-        <Card>
+        <Card className="[&>div]:py-3">
           <SwitchOption
             name={t("options.fill.enabled")}
             checked={settings.defaultEnabled}
@@ -208,7 +208,7 @@ export function GeneralPage() {
         </Card>
       </Section>
       <Section title={t("options.fill.autofill.title")}>
-        <Card>
+        <Card className="[&>div]:py-3">
           <Option name={t("options.fill.menuTrigger.name")}>
             <Segmented
               label={t("options.fill.menuTrigger.name")}
@@ -246,7 +246,7 @@ export function GeneralPage() {
         </Card>
       </Section>
       <Section title={t("options.fill.save.title")}>
-        <Card>
+        <Card className="[&>div]:py-3">
           <SwitchOption
             name={t("options.fill.askSave.name")}
             checked={settings.askSave}
@@ -293,7 +293,7 @@ export function GeneralPage() {
         </Card>
       </Section>
       <Section title={t("options.fill.browser")}>
-        <Card>
+        <Card className="[&>div]:py-3">
           <LoginPreferences ranked={ranked} remembered={remembered} />
           <SwitchOption
             name={t("options.fill.contextMenu.name")}

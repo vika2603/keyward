@@ -15,14 +15,11 @@ export const rowDetailClass =
 export function LoginLabel({
   primary,
   detail,
-  emphasized = "",
   compact,
 }: {
   /** The first line; empty shows that the login has no username. */
   primary: string
   detail: string
-  /** The start of `detail` that stands out, such as the subdomain of its site. */
-  emphasized?: string
   compact: boolean
 }) {
   return (
@@ -46,10 +43,7 @@ export function LoginLabel({
           compact && "max-w-[45%] shrink-0",
         )}
       >
-        {emphasized && (
-          <span className="font-semibold text-foreground">{emphasized}</span>
-        )}
-        {detail.slice(emphasized.length)}
+        {detail}
       </span>
     </span>
   )

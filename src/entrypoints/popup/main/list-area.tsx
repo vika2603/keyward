@@ -38,23 +38,28 @@ import { VaultGroup } from "./vault-group"
 /** A centred message in the list area, with the actions that follow from it below. */
 function EmptyState({
   text,
-  branded = false,
+  icon,
   children,
 }: {
   text?: string
-  /** Shows Keyward's mark above the message. */
-  branded?: boolean
+  icon?: "brand" | "locked"
   children?: ReactNode
 }) {
   return (
     <div className="flex min-h-full flex-col items-stretch justify-center gap-4 px-4 py-6 text-center">
-      {branded && (
+      {icon === "brand" && (
         <img
           src={keywardIcon}
           alt=""
           aria-hidden="true"
           draggable={false}
           className="mb-1 size-14 self-center rounded-2xl"
+        />
+      )}
+      {icon === "locked" && (
+        <LockKeyholeIcon
+          aria-hidden="true"
+          className="size-8 self-center text-brand-ink"
         />
       )}
       {text && (
@@ -72,11 +77,11 @@ function EmptyState({
  */
 function NoVault({ onNavigate }: { onNavigate: (view: View) => void }) {
   const passwords = usePasswordsAvailability()
-  if (!passwords) return <EmptyState branded />
+  if (!passwords) return <EmptyState icon="brand" />
   const appleShown = passwords === "needsSetup" || passwords === "ready"
   // The first card takes the focus, as the view offers nothing else to do.
   return (
-    <EmptyState branded>
+    <EmptyState icon="brand">
       {passwords === "needsSetup" && (
         <ConnectCard
           kind="apple"
@@ -168,8 +173,8 @@ export function ListArea(props: ListAreaProps) {
   )
 }
 
-/** Locked vaults among the items, each as tall as an item's row. */
-function LockedRows({
+/** Locked vaults above or below the items of the others. */
+function LockedCards({
   className,
   children,
 }: {
@@ -177,11 +182,7 @@ function LockedRows({
   children: ReactNode
 }) {
   return (
-    <div
-      className={cn("flex flex-col gap-0.5 px-4 [&>button]:py-2", className)}
-    >
-      {children}
-    </div>
+    <div className={cn("flex flex-col gap-2 px-4", className)}>{children}</div>
   )
 }
 
@@ -239,14 +240,11 @@ function ReadyList({
     lists.vaults.filter((vault) => vault.status === "ready").length > 1
   // With nothing unlocked there is no search box, and the first card takes the focus instead.
   const choosing = lists.locked.length > 1
-  // Several accounts go by their names, whether or not another one is open.
-  const severalAccounts =
-    lists.vaults.filter(({ kind }) => kind === "bitwarden").length > 1
   const lockedCards = lists.locked.map((vault, index) => (
     <LockedVaultCard
       key={vault.id}
       vault={vault}
-      choosing={choosing || severalAccounts}
+      choosing={choosing}
       autoFocus={index === 0 && !lists.anyVaultReady}
       onClick={() =>
         vault.needsSetup
@@ -301,12 +299,19 @@ function ReadyList({
       {accountPicker}
     </div>
   )
-  // The cards start where the list would, whether or not another vault is open.
-  if (!lists.listed.length && !lists.shownReady && lists.locked.length)
+  // The cards start where the list would. With no vault open they take the middle of the view.
+  if (
+    lists.anyVaultReady &&
+    !lists.listed.length &&
+    !lists.shownReady &&
+    lists.locked.length
+  )
     return (
       <>
         {pickerRow}
-        <LockedRows>{lockedCards}</LockedRows>
+        <LockedCards className={pickerRow ? undefined : "pt-2"}>
+          {lockedCards}
+        </LockedCards>
       </>
     )
   // A failed account must not silently disappear from All accounts or look empty.
@@ -330,7 +335,9 @@ function ReadyList({
     return (
       <div>
         {retry}
-        {lockedCards.length > 0 && <LockedRows>{lockedCards}</LockedRows>}
+        {lockedCards.length > 0 && (
+          <LockedCards className="pt-2">{lockedCards}</LockedCards>
+        )}
         <GroupFilterContext value={groupFilterContext}>
           <ItemBrowser
             accountPicker={accountPicker}
@@ -403,7 +410,7 @@ function ReadyList({
           vaultGroup={vaultGroup}
         />
       ) : (
-        <LockedRows>{lockedCards}</LockedRows>
+        <LockedCards>{lockedCards}</LockedCards>
       )}
     </>
   )
@@ -420,7 +427,10 @@ function SiteResults({
 }) {
   if (!lists.listed.length) {
     return (
-      <EmptyState text={lists.shownReady ? emptyListMessage(lists) : undefined}>
+      <EmptyState
+        icon={lists.anyVaultReady ? undefined : "locked"}
+        text={lists.shownReady ? emptyListMessage(lists) : undefined}
+      >
         {lockedCards}
         {lists.appleSearchHint && (
           <p className="text-xs text-muted-foreground">
@@ -444,7 +454,7 @@ function SiteResults({
         </p>
       )}
       {lockedCards.length > 0 && (
-        <LockedRows className="pt-2">{lockedCards}</LockedRows>
+        <LockedCards className="pt-3 pb-2">{lockedCards}</LockedCards>
       )}
     </div>
   )

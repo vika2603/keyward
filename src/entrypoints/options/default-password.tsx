@@ -43,7 +43,7 @@ export function DefaultPassword({ saved }: { saved: GeneratorOptions }) {
           render={
             <Button
               variant="outline"
-              className="h-auto min-h-8 max-w-full border-input whitespace-normal"
+              className="h-auto min-h-8 max-w-full whitespace-normal"
             />
           }
           aria-label={`${label}: ${summary}`}

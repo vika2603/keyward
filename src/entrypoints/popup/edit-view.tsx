@@ -293,7 +293,7 @@ export function EditView({
                         size="icon-sm"
                         aria-label={t("popup.edit.removeWebsite")}
                         title={t("popup.edit.removeWebsite")}
-                        className="mr-0.5 text-muted-foreground hover:text-foreground"
+                        className="mr-0.5"
                         onClick={() =>
                           update({
                             uris: form.uris.filter(
