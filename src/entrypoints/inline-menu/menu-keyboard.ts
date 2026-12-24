@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useRef } from "react"
+import type { LoginRef } from "@/background/recent-usernames"
 import { callOverlay, onOverlayFocus } from "@/components/keyward/overlay-frame"
 
 /** The menu's items, in the order the keyboard moves through them. */
@@ -72,16 +73,18 @@ function handleMenuKey(event: KeyboardEvent, card: HTMLElement | null): void {
   void callOverlay("menu.focusField", {}).catch(() => {})
 }
 
-/** The row the keyboard enters the menu on: the likeliest login while it is listed, else the top one. */
-function entryRow(
-  card: HTMLElement | null,
-  likeliest: string | undefined,
+/** The row the keyboard enters `rows` on: the likeliest login while it is listed, else the top one. */
+export function entryRow(
+  rows: readonly HTMLButtonElement[],
+  likeliest: LoginRef | undefined,
 ): HTMLButtonElement | undefined {
-  const rows = menuRows(card)
-  const known =
-    likeliest !== undefined &&
-    rows.find((row) => row.dataset.loginId === likeliest)
-  return known || rows[0]
+  const likeliestRow = rows.find(
+    ({ dataset }) =>
+      likeliest !== undefined &&
+      dataset.vaultId === likeliest.vaultId &&
+      dataset.loginId === likeliest.loginId,
+  )
+  return likeliestRow ?? rows[0]
 }
 
 /**
@@ -95,14 +98,14 @@ function entryRow(
 export function useMenuKeyboard(
   card: RefObject<HTMLElement | null>,
   ready: boolean,
-  likeliest: string | undefined,
+  likeliest: LoginRef | undefined,
 ): void {
   const pendingFocus = useRef(false)
 
   useEffect(() => {
     if (!ready || !pendingFocus.current) return
     pendingFocus.current = false
-    const entry = entryRow(card.current, likeliest)
+    const entry = entryRow(menuRows(card.current), likeliest)
     if (entry) entry.focus()
     else void callOverlay("menu.focusField", {}).catch(() => {})
   }, [card, ready, likeliest])
@@ -111,7 +114,7 @@ export function useMenuKeyboard(
     return onOverlayFocus(() => {
       // The rows already exist for layout before the browser reports visibility.
       // Moving focus then would make a fast Enter look actionable but reject it.
-      const entry = ready && entryRow(card.current, likeliest)
+      const entry = ready && entryRow(menuRows(card.current), likeliest)
       if (entry) {
         pendingFocus.current = false
         entry.focus()

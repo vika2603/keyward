@@ -4,13 +4,23 @@ import { notifyError } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
 import { t } from "@/lib/i18n"
 
+interface SiteAccount {
+  vaultId: string
+  loginId: string
+  pinned: boolean
+}
+
 function siteAccounts(views: readonly VaultView[]) {
-  const groups = new Map<string, { vaultId: string; loginId: string }[]>()
+  const groups = new Map<string, SiteAccount[]>()
   for (const vault of views)
     for (const login of vault.logins) {
       if (!login.username) continue
       const entries = groups.get(login.username) ?? []
-      entries.push({ vaultId: vault.id, loginId: login.id })
+      entries.push({
+        vaultId: vault.id,
+        loginId: login.id,
+        pinned: login.pinned === true,
+      })
       groups.set(login.username, entries)
     }
   return [...groups].filter(
@@ -51,9 +61,12 @@ export function SiteAccounts({
         return { source: views, values: updated }
       })
     }
-    if (result === "same")
-      for (const entry of entries.slice(1))
-        hidden.add(JSON.stringify([entry.vaultId, entry.loginId]))
+    if (result === "same") {
+      const kept = entries.find((entry) => entry.pinned) ?? entries[0]
+      for (const entry of entries)
+        if (entry !== kept)
+          hidden.add(JSON.stringify([entry.vaultId, entry.loginId]))
+    }
     const check = () => {
       if (result === "same") return set("open")
       if (result === "open") return set("same")
@@ -61,7 +74,7 @@ export function SiteAccounts({
       void callBackground("popup.compareSite", {
         host,
         username,
-        entries,
+        entries: entries.map(({ vaultId, loginId }) => ({ vaultId, loginId })),
       }).then(set, (error) => {
         set(null)
         notifyError(error)

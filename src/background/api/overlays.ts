@@ -6,6 +6,7 @@ import type {
   PasskeyUnlockRequest,
   VaultInfo,
 } from "@/lib/providers/types"
+import type { LoginRef } from "../recent-usernames"
 import type { FieldKind } from "./content"
 import type { VaultView } from "./popup"
 
@@ -44,8 +45,8 @@ export type OverlayApi = {
       host: string
       kind: FieldKind
       vaults: VaultView[]
-      /** The ID of the login the keyboard enters the menu on, when one is likelier than the rest. */
-      likeliest?: string
+      /** The login the keyboard enters the menu on, when one is likelier than the rest. */
+      likeliest?: LoginRef
       /** The preview shown for a new password or a registration username. */
       signupField?: "email" | "username"
       emailAction?: "setup" | ForwardingService

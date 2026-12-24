@@ -17,6 +17,7 @@ import {
   useRef,
 } from "react"
 import type { FieldKind } from "@/background/api"
+import type { LoginRef } from "@/background/recent-usernames"
 import { BusyButton } from "@/components/keyward/busy-button"
 import { LoginLabel, rowDetailClass } from "@/components/keyward/login-label"
 import { Button } from "@/components/ui/button"
@@ -36,7 +37,7 @@ export function MenuRow({
   compact,
   disabled,
   busy,
-  loginId,
+  login,
   onClick,
   children,
 }: {
@@ -46,7 +47,7 @@ export function MenuRow({
   /** Whether this row's fill is running. */
   busy: boolean
   /** The login the row fills, by which the menu finds the row again. */
-  loginId?: string
+  login?: LoginRef
   onClick: () => void
   children: ReactNode
 }) {
@@ -55,7 +56,8 @@ export function MenuRow({
       type="button"
       role="menuitem"
       tabIndex={-1}
-      data-login-id={loginId}
+      data-vault-id={login?.vaultId}
+      data-login-id={login?.loginId}
       disabled={disabled}
       onClick={onClick}
       className={cn(
@@ -228,18 +230,18 @@ export function InsecureHttpConfirm({
 
 /**
  * The menu's own filter, above the rows. Escape clears it before it closes the menu, the arrow down
- * key moves to the first matching login and Enter chooses it.
+ * key moves to the likeliest of the matching logins, else the first, and Enter chooses it.
  */
 export function MenuFilterBar({
   value,
   onChange,
-  onFocusFirstRow,
-  onChooseFirstRow,
+  onFocusRow,
+  onChooseRow,
 }: {
   value: string
   onChange: (next: string) => void
-  onFocusFirstRow: () => void
-  onChooseFirstRow: () => void
+  onFocusRow: () => void
+  onChooseRow: () => void
 }) {
   const input = useRef<HTMLInputElement>(null)
   return (
@@ -261,10 +263,10 @@ export function MenuFilterBar({
             } else if (event.key === "ArrowDown") {
               event.preventDefault()
               event.stopPropagation()
-              onFocusFirstRow()
+              onFocusRow()
             } else if (event.key === "Enter") {
               event.preventDefault()
-              onChooseFirstRow()
+              onChooseRow()
             }
           }}
           placeholder={t("overlay.menu.filterPlaceholder")}

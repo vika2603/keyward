@@ -694,6 +694,27 @@ describe("inline menu", () => {
     ])
   })
 
+  it("goes from the filter to the likeliest login while it matches, else to the first match", async () => {
+    // Two accounts list the item they share under one ID.
+    const accounts = ["first", "second"].map((id) => ({ ...SIX_LOGINS, id }))
+    showMenu({
+      vaults: accounts,
+      likeliest: { vaultId: "second", loginId: "gitea" },
+    })
+    const filter = await filterBox()
+    fireEvent.change(filter, { target: { value: "admin" } })
+    fireEvent.keyDown(filter, { key: "ArrowDown" })
+    expect(document.activeElement).toHaveProperty("dataset", {
+      vaultId: "first",
+      loginId: "admin",
+    })
+    fireEvent.change(filter, { target: { value: "" } })
+    fireEvent.keyDown(filter, { key: "Enter" })
+    expect(requested("menu.fill")).toMatchObject([
+      { vaultId: "second", loginId: "gitea" },
+    ])
+  })
+
   it("fills the first row on Enter, but not while an input method composes text", async () => {
     showMenu({ vaults: [SIX_LOGINS] })
     const filter = await filterBox()

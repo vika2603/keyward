@@ -191,7 +191,7 @@ export function VaultSection({
           compact={compact}
           disabled={disabled}
           busy={busyId === login.id}
-          loginId={login.id}
+          login={{ vaultId: vault.id, loginId: login.id }}
           onClick={() => onChoose(login.id)}
         >
           <SiteIcon

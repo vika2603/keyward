@@ -7,6 +7,7 @@ import {
   XIcon,
 } from "lucide-react"
 import { type RefObject, useEffect, useId, useRef, useState } from "react"
+import type { LoginRef } from "@/background/recent-usernames"
 import { AnnounceOnce } from "@/components/keyward/announcer"
 import { useAppearance } from "@/components/keyward/appearance"
 import { errorCodeOf, errorMessage } from "@/components/keyward/errors"
@@ -29,7 +30,7 @@ import { t } from "@/lib/i18n"
 import { AliasMenu } from "./alias-menu"
 import { AnnounceFilterResult } from "./filter-announcement"
 import { MenuCard } from "./menu-card"
-import { menuRows, useMenuKeyboard } from "./menu-keyboard"
+import { entryRow, menuRows, useMenuKeyboard } from "./menu-keyboard"
 import {
   EmbeddedFrameNotice,
   EmptyMenu,
@@ -374,6 +375,7 @@ export function App() {
               )}
               <MenuSearch
                 card={card}
+                likeliest={state.likeliest}
                 showFilter={showFilter}
                 filter={filter}
                 setFilter={setFilter}
@@ -466,7 +468,7 @@ function useMenuInteraction(
   card: RefObject<HTMLDivElement | null>,
   ready: boolean,
   slow: boolean,
-  likeliest: string | undefined,
+  likeliest: LoginRef | undefined,
 ) {
   const [visibility, setVisibility] = useState<OverlayVisibility>("hidden")
   // Give the host a paint after its resize acknowledgement. Observing before
@@ -519,20 +521,26 @@ function useHttpConfirmation(card: RefObject<HTMLDivElement | null>) {
 }
 
 // A generated password or an unlock action can precede the matching logins.
-function firstMatchingRow(card: HTMLElement | null) {
-  return menuRows(card).find(
+function matchingRow(
+  card: HTMLElement | null,
+  likeliest: LoginRef | undefined,
+) {
+  const loginRows = menuRows(card).filter(
     (row) => row.dataset.loginId !== undefined && !row.disabled,
   )
+  return entryRow(loginRows, likeliest)
 }
 
 function MenuSearch({
   card,
+  likeliest,
   showFilter,
   filter,
   setFilter,
   noFilterMatches,
 }: {
   card: RefObject<HTMLDivElement | null>
+  likeliest: LoginRef | undefined
   showFilter: boolean
   filter: string
   setFilter: (value: string) => void
@@ -544,8 +552,8 @@ function MenuSearch({
         <MenuFilterBar
           value={filter}
           onChange={setFilter}
-          onFocusFirstRow={() => firstMatchingRow(card.current)?.focus()}
-          onChooseFirstRow={() => firstMatchingRow(card.current)?.click()}
+          onFocusRow={() => matchingRow(card.current, likeliest)?.focus()}
+          onChooseRow={() => matchingRow(card.current, likeliest)?.click()}
         />
       )}
       {/* Outside the menu, which holds only rows. */}

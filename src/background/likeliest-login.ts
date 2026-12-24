@@ -22,13 +22,12 @@ function rankOf(login: LoginSummary, recentName: string): number {
 function rankedLogins(
   vaults: readonly VaultView[],
   recent: RecentSignIn | null,
-) {
+): { login: LoginRef; rank: number }[] {
   const recentName = recent?.username.trim().toLowerCase() ?? ""
   return vaults
     .flatMap((vault) =>
       vault.logins.map((login) => ({
-        vaultId: vault.id,
-        loginId: login.id,
+        login: { vaultId: vault.id, loginId: login.id },
         rank: rankOf(login, recentName),
       })),
     )
@@ -43,17 +42,14 @@ export function likeliestFirst(
   vaults: readonly VaultView[],
   recent: RecentSignIn | null,
 ): LoginRef[] {
-  return rankedLogins(vaults, recent).map(({ vaultId, loginId }) => ({
-    vaultId,
-    loginId,
-  }))
+  return rankedLogins(vaults, recent).map(({ login }) => login)
 }
 
-/** The ID of the login the page most likely wants; undefined when nothing speaks for one. */
+/** The login the page most likely wants; undefined when nothing speaks for one. */
 export function likeliestLogin(
   vaults: readonly VaultView[],
   recent: RecentSignIn | null,
-): string | undefined {
+): LoginRef | undefined {
   const [first] = rankedLogins(vaults, recent)
-  return first && first.rank < UNKNOWN ? first.loginId : undefined
+  return first && first.rank < UNKNOWN ? first.login : undefined
 }
