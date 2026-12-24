@@ -54,14 +54,15 @@ export function BackHeader({
   return (
     <div
       className={cn(
-        "flex h-12 shrink-0 items-center gap-1.5 bg-background px-2",
+        // The arrow itself starts on the page's margin and the last icon lines up with those below.
+        "flex h-12 shrink-0 items-center gap-0.5 bg-background pr-4 pl-1",
         bordered && "border-b border-border/70",
       )}
     >
       <Button
         variant="ghost"
         size="icon-sm"
-        className="text-muted-foreground hover:text-foreground"
+        className="mr-1 text-muted-foreground hover:text-foreground"
         aria-label={t("popup.back")}
         onClick={onBack}
       >

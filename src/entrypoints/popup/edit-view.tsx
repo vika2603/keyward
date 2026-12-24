@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useState } from "react"
 import { callBackground } from "@/background/api"
 import { BusyButton } from "@/components/keyward/busy-button"
 import { FormField } from "@/components/keyward/form-field"
+import { InlineButton } from "@/components/keyward/inline-button"
 import { matchNames } from "@/components/keyward/match-names"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
@@ -66,7 +67,7 @@ function MatchSelect({
       items={choices.map(([choice, label]) => ({ value: choice, label }))}
     >
       <SelectTrigger
-        className="w-32 shrink-0"
+        className="w-32 shrink-0 max-[370px]:w-24"
         aria-label={t("popup.edit.match")}
         title={t("popup.edit.match")}
       >
@@ -123,10 +124,12 @@ function websitesFor(websites: Website[], bare: boolean): Website[] {
 export function EditView({
   vault,
   login,
+  onBack,
   onDone,
 }: {
   vault: VaultInfo
   login: LoginSummary
+  onBack: () => void
   onDone: () => void
 }) {
   const [form, setForm] = useState<EditableLogin | null>(null)
@@ -205,7 +208,7 @@ export function EditView({
   /** Leaves without saving: the change is dropped, so Edit opens on the saved login again. */
   const leave = async () => {
     await saveEditDraft(draftKey, null)
-    onDone()
+    onBack()
   }
 
   return (
@@ -290,6 +293,7 @@ export function EditView({
                         size="icon-sm"
                         aria-label={t("popup.edit.removeWebsite")}
                         title={t("popup.edit.removeWebsite")}
+                        className="mr-0.5 text-muted-foreground hover:text-foreground"
                         onClick={() =>
                           update({
                             uris: form.uris.filter(
@@ -308,10 +312,7 @@ export function EditView({
                     )}
                   </div>
                 ))}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
+                <InlineButton
                   className="self-start"
                   onClick={() =>
                     update({ uris: [...form.uris, { uri: "", match: null }] })
@@ -319,7 +320,7 @@ export function EditView({
                 >
                   <PlusIcon />
                   {t("popup.edit.addWebsite")}
-                </Button>
+                </InlineButton>
               </div>
             </FormField>
             <FormField label={t("popup.edit.codeKey")} htmlFor="edit-totp">

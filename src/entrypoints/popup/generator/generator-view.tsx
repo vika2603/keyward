@@ -1,4 +1,5 @@
 import { HistoryIcon } from "lucide-react"
+import type { ReactNode } from "react"
 import { PasswordOptionsForm } from "@/components/keyward/password-options"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -18,6 +19,37 @@ const KINDS: [GeneratorKind, MessageKey][] = [
   ["username", "popup.generator.kind.username"],
 ]
 
+function GeneratorHeader({
+  onBack,
+  onHistory,
+  children,
+}: {
+  onBack: () => void
+  onHistory: () => void
+  children?: ReactNode
+}) {
+  return (
+    <BackHeader
+      bordered={false}
+      focusTitle
+      title={t("popup.generator.title")}
+      onBack={onBack}
+    >
+      {children}
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        className="text-muted-foreground hover:text-foreground"
+        aria-label={t("popup.history.title")}
+        title={t("popup.history.title")}
+        onClick={onHistory}
+      >
+        <HistoryIcon />
+      </Button>
+    </BackHeader>
+  )
+}
+
 /** Generates passwords, passphrases and usernames; the shown values last for the browser session. */
 export function GeneratorView({
   onBack,
@@ -32,7 +64,12 @@ export function GeneratorView({
     generator.choices.username.type === "forwarded"
   const services = useForwardingServices(forwarding)
   // The saved options load from storage at once; the view waits for them rather than show defaults.
-  if (!generator) return null
+  if (!generator)
+    return (
+      <div className="flex min-h-0 flex-1 flex-col">
+        <GeneratorHeader onBack={onBack} onHistory={onHistory} />
+      </div>
+    )
 
   const { kind, choices } = generator
   const ready = services.includes(choices.username.forwardingService)
@@ -48,26 +85,11 @@ export function GeneratorView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <BackHeader
-        bordered={false}
-        focusTitle
-        title={t("popup.generator.title")}
-        onBack={onBack}
-      >
+      <GeneratorHeader onBack={onBack} onHistory={onHistory}>
         {kind === "password" && (
           <PasswordRuleMenu profile={generator.profile} />
         )}
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="text-muted-foreground hover:text-foreground"
-          aria-label={t("popup.history.title")}
-          title={t("popup.history.title")}
-          onClick={onHistory}
-        >
-          <HistoryIcon />
-        </Button>
-      </BackHeader>
+      </GeneratorHeader>
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4">
         <Tabs
           value={kind}
@@ -95,7 +117,7 @@ export function GeneratorView({
             busy={forwarding && generator.generatingAlias}
           />
         )}
-        <div className="shrink-0 border-t">
+        <div className="shrink-0 border-t pt-2">
           {kind === "password" && (
             <fieldset className="min-w-0" disabled={generator.profile.busy}>
               <PasswordOptionsForm

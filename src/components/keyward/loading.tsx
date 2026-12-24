@@ -12,26 +12,33 @@ const ROW_WIDTHS = ["w-32", "w-24", "w-36"]
 export function LoginListSkeleton({
   compact,
   heading = true,
+  className,
 }: {
   compact: boolean
   heading?: boolean
+  className?: string
 }) {
   return (
-    <div role="status" className="flex flex-col gap-0.5 px-1.5 py-1">
+    // Each placeholder sits where the heading, the icon or the text it stands for appears.
+    <div role="status" className={cn("flex flex-col gap-0.5", className)}>
       <span className="sr-only">{t("common.loading")}</span>
-      {heading && <Skeleton className="mx-1.5 mt-2 mb-1 h-3 w-24" />}
+      {heading && (
+        <div className="-mb-0.5 flex h-12 items-center px-2">
+          <Skeleton className="h-4 w-28" />
+        </div>
+      )}
       {ROW_WIDTHS.map((width) => (
         <div
           key={width}
           className={cn(
-            "flex items-center gap-2.5 px-1.5 py-1.5",
-            compact ? "min-h-9" : "min-h-12",
+            "flex items-center gap-2.5 px-2",
+            compact ? "min-h-9" : "min-h-13",
           )}
         >
           <Skeleton
             className={cn(
               "shrink-0 rounded-full",
-              compact ? "size-5" : "size-7",
+              compact ? "mx-0.5 size-6" : "size-7",
             )}
           />
           <div

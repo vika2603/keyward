@@ -6,6 +6,7 @@ import {
   useState,
 } from "react"
 import {
+  type BackgroundApi,
   callBackground,
   VAULTS_CHANGED_KEY,
   type VaultView,
@@ -22,6 +23,7 @@ import {
   narrowed,
 } from "./group-filter"
 import { type ItemFilter, offeredFilters, shownFilter } from "./item-list"
+import type { ListPlace } from "./list-place"
 import { mainLists, type ProviderTab } from "./lists"
 
 // Coalesce fast edits locally. A domain lookup can also ask the native Passwords helper.
@@ -29,6 +31,34 @@ const LOCAL_SEARCH_DELAY_MS = 24
 const NATIVE_SEARCH_DELAY_MS = 80
 
 const NO_VAULTS: VaultView[] = []
+
+type PopupState = BackgroundApi["popup.state"]["result"]
+
+/** The results of a search, or null when it failed, with all that they depend on. */
+interface SearchReply {
+  query: string
+  source: PopupState | null
+  tab: ProviderTab
+  accountId?: string
+  vaults: VaultView[] | null
+}
+
+/** Whether the same vaults are open as before, so what was found in them may stay in view. */
+function sameVaultsOpen(before: PopupState | null, after: PopupState | null) {
+  if (!before || !after || before.vaults.length !== after.vaults.length)
+    return false
+  return before.vaults.every((vault, index) => {
+    const now = after.vaults[index]
+    return vault.id === now?.id && vault.status === now.status
+  })
+}
+
+/** The replies the lists are drawn from. */
+export interface LoadedLists {
+  state: PopupState
+  allItems: VaultView[] | null
+  reply: SearchReply | null
+}
 
 /**
  * Load page matches first. Only a visit to the library needs all the vault's items.
@@ -38,14 +68,19 @@ export function useMainLists({
   tab,
   groupFilters,
   itemFilter,
+  place,
 }: {
   /** Searches the whole vault while not empty; the page's logins show otherwise. */
   query: string
   tab: ProviderTab
   groupFilters: AccountFilters
   itemFilter: ItemFilter | null
+  /** Keeps the replies for the next visit. */
+  place: ListPlace
 }) {
+  const [earlier] = useState(place.loaded)
   const stateQuery = useBackgroundQuery("popup.state", null, {
+    initial: earlier?.state,
     onError: notifyError,
   })
   const popupState = stateQuery.data
@@ -69,6 +104,7 @@ export function useMainLists({
   }, [libraryEnabled])
   const allItemsQuery = useBackgroundQuery("popup.allItems", null, {
     enabled: libraryEnabled,
+    initial: earlier?.allItems,
   })
   /** Why the vaults could not be listed whole; shown only where the list would be. */
   const allItemsError = allItemsQuery.error
@@ -81,23 +117,31 @@ export function useMainLists({
   }, [reloadState, reloadAllItems])
 
   // Rows must stop accepting clicks and shortcuts as soon as the search changes,
-  // including during the debounce and after a failed request.
-  const [reply, setReply] = useState<{
-    query: string
-    source: typeof popupState
-    tab: ProviderTab
-    accountId?: string
-    vaults: VaultView[] | null
-  } | null>(null)
-  const current =
+  // including during the debounce and after a failed request. A search that only runs
+  // again, as after a sync, leaves its rows in use until the new results replace them.
+  const [reply, setReply] = useState<SearchReply | null>(earlier?.reply ?? null)
+  /** Loads again after a change to the items, which the results so far do not show. */
+  const loadChanged = useCallback(() => {
+    setReply(null)
+    load()
+  }, [load])
+  const answersSearch =
     reply?.query === query.trim() &&
-    reply.source === popupState &&
     reply.tab === tab &&
     reply.accountId === groupFilters.accountId
-      ? reply
-      : null
+  const stillHolds =
+    reply?.source === popupState ||
+    (reply?.vaults && sameVaultsOpen(reply.source, popupState))
+  const current = answersSearch && stillHolds ? reply : null
   const results = current?.vaults ?? null
   const searchFailed = current?.vaults === null
+
+  const loadedItems = allItemsQuery.data
+  const keepLoaded = useCallback(() => {
+    if (popupState)
+      place.loaded = { state: popupState, allItems: loadedItems, reply }
+  }, [place, popupState, loadedItems, reply])
+  useEffect(keepLoaded, [keepLoaded])
 
   // A background sync sends the same signal as a lock. Reading every item on each
   // signal would keep idle accounts unlocked while the popped-out window is open.
@@ -111,7 +155,9 @@ export function useMainLists({
       allItems?.some(changed) ||
       results?.some(changed)
     )
-      load()
+      return load()
+    // The popup dropped them at the signal, not knowing yet that every vault is as it was.
+    keepLoaded()
   })
   useEffect(() => {
     let active = true
@@ -170,8 +216,7 @@ export function useMainLists({
       (vault) => vault.kind === "apple" && vault.status === "ready",
     )
   useEffect(() => {
-    setReply(null)
-    if (!search) return
+    if (!search) return setReply(null)
     const request = {
       query: search,
       source: popupState,
@@ -269,7 +314,7 @@ export function useMainLists({
     browsed,
     browsable: browsing && browsed.length > 0,
     listReady: !(loading || (search && results === null) || waitingForItems),
-    load,
+    load: loadChanged,
   }
 }
 

@@ -1,4 +1,5 @@
 import { PlusIcon, XIcon } from "lucide-react"
+import { InlineButton } from "@/components/keyward/inline-button"
 import { SecretInput } from "@/components/keyward/secret-input"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -73,16 +74,10 @@ export function CustomFieldsEditor({
           onRemove={() => remove(index)}
         />
       ))}
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="self-start"
-        onClick={add}
-      >
+      <InlineButton className="self-start" onClick={add}>
         <PlusIcon />
         {t("popup.edit.addField")}
-      </Button>
+      </InlineButton>
     </div>
   )
 }
@@ -140,6 +135,7 @@ function CustomFieldEditor({
           size="icon-sm"
           aria-label={t("popup.edit.removeField")}
           title={t("popup.edit.removeField")}
+          className="mr-0.5 text-muted-foreground hover:text-foreground"
           onClick={onRemove}
         >
           <XIcon />
@@ -185,7 +181,7 @@ function FieldValueEditor({
       )
     case "checkbox":
       return (
-        <label className="flex items-center gap-2 px-1 py-1 text-sm">
+        <label className="flex items-center gap-2 py-1 text-sm">
           <Checkbox
             checked={field.checked}
             onCheckedChange={(checked) => onChange({ ...field, checked })}
@@ -195,7 +191,7 @@ function FieldValueEditor({
       )
     case "linked":
       return (
-        <div className="flex items-center gap-2 px-1 text-sm">
+        <div className="flex items-center gap-2 text-sm">
           <span className="text-muted-foreground">
             {t("popup.edit.linkedTo")}
           </span>

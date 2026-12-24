@@ -65,6 +65,7 @@ function renderEdit(onDone: () => void) {
       <EditView
         vault={PERSONAL}
         login={{ id: "login", username: "alice", title: "Example" }}
+        onBack={onDone}
         onDone={onDone}
       />
     </Toaster>,

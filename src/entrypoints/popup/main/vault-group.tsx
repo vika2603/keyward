@@ -71,7 +71,7 @@ export function VaultGroup({
     const failure = loadFailureMessage(vault.errorCode)
     return (
       <section>
-        <h2 className="flex min-h-9 items-center gap-1.5 px-3 pt-1.5 pb-0.5 text-xs font-medium text-muted-foreground">
+        <h2 className="flex min-h-9 items-center gap-1.5 px-6 pt-1.5 pb-0.5 text-xs font-medium text-muted-foreground">
           <BrandIcon kind={vault.kind} className="size-3.5" />
           <span className="min-w-0 flex-1 truncate">{vaultHeading(vault)}</span>
           {failure === null && (
@@ -84,7 +84,7 @@ export function VaultGroup({
         </h2>
         {/* Lined up with the name: past the padding, the icon (size-3.5) and the gap (1.5). */}
         {failure !== null && (
-          <p className="truncate pr-3 pb-1.5 pl-8 text-xs text-muted-foreground">
+          <p className="truncate pr-6 pb-1.5 pl-11 text-xs text-muted-foreground">
             {failure}
           </p>
         )}
@@ -128,12 +128,12 @@ export function VaultGroup({
   )
 
   const groupHeading = (
-    <h2 className="flex min-h-8 items-center gap-0.5 pr-3">
+    <h2 className="flex min-h-8 items-center gap-1.5 pr-5.5 pl-4">
       <CollapsibleTrigger
         id={toggleId}
         title={vaultLabel(vault)}
         aria-label={vaultLabel(vault)}
-        className="flex min-w-0 flex-1 items-center gap-2 self-stretch pr-1 pl-4 text-left text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex min-w-0 flex-1 items-center gap-1.5 self-stretch rounded-md pr-1 pl-2 text-left text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
         <BrandIcon kind={vault.kind} className="size-3.5" />
         <span className="min-w-0 truncate">{vaultHeading(vault)}</span>
@@ -170,7 +170,8 @@ export function VaultGroup({
       ) : (
         groupHeading
       )}
-      <CollapsibleContent>
+      {/* Rows are drawn as they scroll into view, so a long group opens at once. */}
+      <CollapsibleContent className="h-auto overflow-visible transition-none">
         <div className="pt-0.5">{rowList}</div>
       </CollapsibleContent>
     </Collapsible>

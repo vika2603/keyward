@@ -173,6 +173,7 @@ export function DetailView({
   trashed,
   archived,
   onBack,
+  onDone,
   onEdit,
   onTransfer,
   onPasswordHistory,
@@ -183,8 +184,9 @@ export function DetailView({
   login: LoginSummary
   trashed?: TrashInfo
   archived?: ArchiveInfo
-  /** Also where the view goes once the login was deleted or restored. */
   onBack: () => void
+  /** Leaves the view once the login was changed, deleted or restored. */
+  onDone: () => void
   onEdit: () => void
   onTransfer: () => void
   onPasswordHistory: () => void
@@ -220,7 +222,7 @@ export function DetailView({
     (await requestOrNotify(async () => {
       await callBackground("popup.removeLogin", ids)
       notify(t("popup.detail.deletedNotice", { name }), "success")
-      onBack()
+      onDone()
       return true
     })) === true
 
@@ -242,7 +244,7 @@ export function DetailView({
     requestOrNotify(async () => {
       await callBackground("popup.linkToPage", ids)
       notify(t("popup.detail.linkedToPage", { host }), "success")
-      onBack()
+      onDone()
     })
 
   const summaryOnly = !details && ambiguousListing(loadError)
@@ -258,6 +260,7 @@ export function DetailView({
           updateDetails((current) => ({ ...current, favorite }))
         }
         onBack={onBack}
+        onDone={onDone}
         onEdit={details?.editable ? onEdit : onEditCredentials}
         name={name}
         onDelete={!trashed && !archived ? remove : undefined}
@@ -326,7 +329,7 @@ export function DetailView({
               name={name}
               trashed={trashed}
               archived={archived}
-              onDone={onBack}
+              onDone={onDone}
             />
           </div>
         )}
@@ -351,7 +354,7 @@ export function DetailView({
             itemId={login.id}
             name={name}
             trashed={trashed}
-            onDone={onBack}
+            onDone={onDone}
           />
         )}
       </div>

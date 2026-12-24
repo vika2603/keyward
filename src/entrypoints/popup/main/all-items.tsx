@@ -273,7 +273,7 @@ export function ItemBrowser({
         onChanged={onChanged}
       />
       {onlyVault && (
-        <div className="px-3">
+        <div className="pr-5.5 pl-5">
           <GroupFilterBar vaultId={onlyVault.id} />
         </div>
       )}
@@ -323,7 +323,7 @@ function ItemFilterHeader({
 
   return (
     <div
-      className="flex min-h-12 items-center gap-1.5 px-4 py-2 data-multiple:[&>:first-child]:max-w-[44%] data-multiple:[&>:first-child]:shrink-0"
+      className="flex min-h-12 items-center gap-1.5 py-2 pr-5 pl-6 data-multiple:[&>:first-child]:max-w-[44%] data-multiple:[&>:first-child]:shrink-0"
       data-multiple={accountPicker ? "" : undefined}
     >
       {filters.length > 1 ? (
@@ -335,12 +335,16 @@ function ItemFilterHeader({
           items={filters.map((value) => ({ value, label: labelOf(value) }))}
         >
           <SelectTrigger
-            className="min-w-0 gap-2 border-transparent bg-transparent px-0 text-base font-semibold tracking-tight hover:text-brand-ink max-[370px]:gap-1 max-[370px]:text-sm dark:bg-transparent dark:hover:bg-transparent"
+            className="-ml-px min-w-0 gap-2 border-transparent bg-transparent px-0 text-base font-semibold tracking-tight hover:text-brand-ink max-[370px]:gap-1 max-[370px]:text-sm dark:bg-transparent dark:hover:bg-transparent"
             title={labelOf(filter)}
             aria-label={t("popup.main.itemFilter")}
           >
             {onSite && host && (
-              <SiteIcon host={host} className="size-6 rounded-md" />
+              // In the columns of the icons and names below.
+              <SiteIcon
+                host={host}
+                className="mr-0.5 size-7 rounded-md max-[370px]:mr-1.5"
+              />
             )}
             <SelectValue className="min-w-0">
               <span className="truncate">{onSite ? host : filterTitle}</span>
@@ -368,7 +372,7 @@ function ItemFilterHeader({
           {count}
         </h2>
       )}
-      <span className="ml-auto flex min-w-0 items-center gap-1">
+      <span className="ml-auto flex min-w-0 items-center gap-0.5">
         {accountPicker}
         {onlyVault && (
           <GroupFilterButton
@@ -380,7 +384,7 @@ function ItemFilterHeader({
           <Button
             variant="ghost"
             size="sm"
-            className="shrink-0 gap-1 px-1 text-sm text-muted-foreground hover:text-brand-ink"
+            className="shrink-0 gap-1 px-1 text-sm text-muted-foreground last:pr-1.5 hover:text-brand-ink"
             title={onSite ? t("popup.main.allItems") : labelOf("site")}
             onClick={() => onChoose(onSite ? "all" : "site")}
           >
@@ -391,7 +395,11 @@ function ItemFilterHeader({
         )}
         {viewSwitch}
         {onlyVault && lockEach && !accountPicker && (
-          <LockVaultButton vault={onlyVault} onLocked={onChanged} />
+          <LockVaultButton
+            size="icon-sm"
+            vault={onlyVault}
+            onLocked={onChanged}
+          />
         )}
       </span>
     </div>

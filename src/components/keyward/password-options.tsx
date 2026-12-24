@@ -65,7 +65,7 @@ export function PasswordOptionsForm({
       </OptionRow>
       <fieldset
         aria-label={t("popup.generator.classesLabel")}
-        className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 px-2 py-1.5"
+        className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 py-1.5"
       >
         {CLASSES.map(([key, label]) => (
           <CheckboxOption
@@ -112,7 +112,7 @@ export function PasswordOptionsForm({
               </label>
               <NumberInput
                 id={`${ids}-minimum-digits`}
-                className="w-12"
+                className="w-14 max-[370px]:w-12"
                 aria-label={t("popup.generator.minimumDigits")}
                 min={0}
                 max={MINIMUM_COUNT_MAX}
@@ -128,7 +128,7 @@ export function PasswordOptionsForm({
               </label>
               <NumberInput
                 id={`${ids}-minimum-symbols`}
-                className="w-12"
+                className="w-14 max-[370px]:w-12"
                 aria-label={t("popup.generator.minimumSymbols")}
                 min={0}
                 max={MINIMUM_COUNT_MAX}
@@ -139,7 +139,7 @@ export function PasswordOptionsForm({
           )}
         </OptionRow>
       )}
-      <div className="px-2 py-1.5">
+      <div className="py-1.5">
         <CheckboxOption
           checked={options.avoidAmbiguousCharacters}
           onChange={(avoidAmbiguousCharacters) =>

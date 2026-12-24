@@ -2,6 +2,7 @@ import { useCallback, useState } from "react"
 import { type AccountFilters, NO_ACCOUNT_FILTERS } from "./group-filter"
 import type { ItemFilter } from "./item-list"
 import type { ProviderTab } from "./lists"
+import type { LoadedLists } from "./use-main-lists"
 
 /**
  * Where the main list was left. The popup keeps one for as long as it is open and the main view
@@ -28,6 +29,11 @@ export interface ListPlace {
   openedBranch?: string
   /** The item opened from the list, whose row takes the focus back once the list shows again. */
   openedItem: string | null
+  /**
+   * What the list showed last, drawn at once on return while it loads anew. The popup drops it as
+   * soon as a vault changes, so no name of a locked vault shows again.
+   */
+  loaded?: LoadedLists
 }
 
 /** Names a listed item, as its row's `data-row` does. */

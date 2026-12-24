@@ -117,11 +117,11 @@ export function HistoryView({ onBack }: { onBack: () => void }) {
       <div className="min-h-0 flex-1 overflow-y-auto">
         {!entries && !!loadError && <RetryLoad onRetry={reload} />}
         {entries && !entries.length && (
-          <p className="flex h-full items-center justify-center px-3 pb-12 text-center text-sm text-muted-foreground">
+          <p className="flex h-full items-center justify-center px-6 pb-12 text-center text-sm text-muted-foreground">
             {t("popup.history.empty")}
           </p>
         )}
-        <div ref={list} className="flex flex-col gap-0.5 px-1.5 py-1">
+        <div ref={list} className="flex flex-col gap-0.5 px-4 py-1">
           {entries?.map((entry) => {
             // Usernames are not secrets, so they show without the eye button.
             const visible = shown || entry.kind === "username"
@@ -129,7 +129,7 @@ export function HistoryView({ onBack }: { onBack: () => void }) {
             return (
               <div
                 key={entry.id}
-                className="group/row flex min-h-12 items-center gap-2.5 rounded-lg px-1.5 py-1.5 transition-colors hover:bg-muted/80 focus-within:bg-muted/80"
+                className="group/row flex min-h-12 items-center gap-2.5 rounded-lg py-1.5 pr-1 pl-2 transition-colors hover:bg-muted/80 focus-within:bg-muted/80"
               >
                 <div className="flex min-w-0 flex-1 flex-col">
                   <span
@@ -170,7 +170,7 @@ export function HistoryView({ onBack }: { onBack: () => void }) {
         </div>
       </div>
       <Separator />
-      <p className="px-3 py-2 text-xs text-muted-foreground">
+      <p className="px-6 py-2 text-xs text-muted-foreground">
         {t("popup.history.note")}
       </p>
     </div>

@@ -51,7 +51,7 @@ export function PassphraseOptionsForm({
         />
       </OptionRow>
       <fieldset
-        className="min-w-0 px-2 py-1.5"
+        className="min-w-0 py-1.5"
         aria-label={t("popup.generator.options")}
       >
         <div className="flex flex-wrap gap-x-4 gap-y-1">

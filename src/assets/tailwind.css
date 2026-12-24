@@ -61,12 +61,21 @@
 }
 
 @theme {
+  --animate-placeholder:
+    placeholder-in 150ms ease-out 120ms both,
+    pulse 2s cubic-bezier(0.4, 0, 0.6, 1) 270ms infinite;
   /* The dots between Keyward and a vault while the two connect. */
   --animate-connecting-dot: connecting-dot 1.4s ease-in-out infinite both;
   /* The check that takes the dots' place once the two connect, and the ring it sends out. */
   --animate-connected-pop: connected-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1)
     both;
   --animate-connected-ring: connected-ring 0.9s ease-out 0.1s both;
+
+  @keyframes placeholder-in {
+    from {
+      opacity: 0;
+    }
+  }
 
   @keyframes connecting-dot {
     0%,

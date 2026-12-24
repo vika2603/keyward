@@ -138,7 +138,12 @@ export function useGeneratorState() {
   const kind = choices?.kind ?? "password"
   const needsWords = kind !== "password"
   useEffect(() => {
-    if (needsWords && !words) void loadWords().then(setWords)
+    if (words) return
+    const load = () => void loadWords().then(setWords)
+    if (needsWords) return load()
+    // Ready by the time a passphrase is asked for, without delaying the password shown first.
+    const idle = requestIdleCallback(load)
+    return () => cancelIdleCallback(idle)
   }, [needsWords, words])
 
   const show = useCallback(

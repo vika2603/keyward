@@ -290,12 +290,12 @@ export function VirtualRows({
               }
               data-branch={"branchKey" in row ? row.branchKey : undefined}
               ref={virtualizer.measureElement}
-              className="absolute top-0 left-0 w-full px-2 pb-0.5 data-selected:[&>*]:bg-accent-pressed data-dragging:opacity-45 data-dragging:[&>div]:bg-transparent!"
+              className="absolute top-0 left-0 w-full px-4 pb-0.5 data-selected:[&>*]:bg-accent-pressed data-dragging:opacity-45 data-dragging:[&>div]:bg-transparent!"
               style={{
                 transform: `translateY(${item.start - scrollMargin}px)`,
                 paddingInlineStart:
                   "depth" in row && row.depth
-                    ? 8 + Math.min(row.depth, 5) * 16
+                    ? 16 + Math.min(row.depth, 5) * 16
                     : undefined,
               }}
             >
@@ -307,7 +307,7 @@ export function VirtualRows({
                 />
               )}
               {row.type === "vault" && (
-                <div className="flex h-7 items-center gap-0.5">
+                <div className="flex h-7 items-center gap-1.5 rounded-lg pr-1.5">
                   <button
                     type="button"
                     id={`${listId}-vault-${row.vault.id}`}
@@ -315,7 +315,7 @@ export function VirtualRows({
                     aria-label={vaultLabel(row.vault)}
                     aria-expanded={row.open}
                     onClick={() => onToggleVault?.(row.vault.id)}
-                    className="flex min-w-0 flex-1 items-center gap-1.5 self-stretch rounded-md px-1.5 text-left text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex min-w-0 flex-1 items-center gap-1.5 self-stretch rounded-md px-2 text-left text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <BrandIcon kind={row.vault.kind} className="size-3.5" />
                     <span className="min-w-0 truncate">

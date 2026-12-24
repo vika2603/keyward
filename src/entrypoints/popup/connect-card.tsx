@@ -40,10 +40,10 @@ export function ConnectCard({
       aria-labelledby={describedByDetails ? titleId : undefined}
       aria-describedby={describedByDetails ? detailsId : undefined}
       onClick={onClick}
-      className="group/card flex w-full items-center gap-3 rounded-lg px-3 py-3 text-left outline-none transition-colors hover:bg-accent focus-visible:bg-accent-pressed focus-visible:ring-1 focus-visible:ring-brand-ink/25"
+      className="group/card flex w-full items-center gap-3 rounded-lg px-2.5 py-3 text-left outline-none transition-colors hover:bg-accent focus-visible:bg-accent-pressed focus-visible:ring-1 focus-visible:ring-brand-ink/25"
     >
       <BrandIcon kind={kind} className="size-6 shrink-0" />
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+      <span className="flex min-w-0 flex-1 flex-col">
         <span
           id={titleId}
           className="text-sm font-medium [overflow-wrap:anywhere]"

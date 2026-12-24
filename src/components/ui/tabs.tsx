@@ -65,7 +65,7 @@ function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
       data-slot="tabs-trigger"
       className={cn(
         segmentItem,
-        "flex-1 gap-1.5 px-1.5 data-active:text-accent-foreground group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "flex-1 gap-1.5 px-1.5 data-active:text-accent-foreground data-active:hover:text-accent-foreground group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className,
       )}
       {...props}
@@ -77,7 +77,11 @@ function TabsContent({ className, ...props }: TabsPrimitive.Panel.Props) {
   return (
     <TabsPrimitive.Panel
       data-slot="tabs-content"
-      className={cn("flex-1 text-sm outline-none", className)}
+      // The panel left behind stays mounted for a frame, which would stack it on the new one.
+      className={cn(
+        "flex-1 text-sm outline-none data-ending-style:hidden",
+        className,
+      )}
       {...props}
     />
   )

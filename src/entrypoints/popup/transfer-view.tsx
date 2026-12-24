@@ -181,7 +181,7 @@ function TransferFooter({
   onCancel: () => void
 }) {
   return (
-    <div className="flex items-center justify-end gap-2 border-t bg-background p-3">
+    <div className="flex items-center justify-end gap-2 border-t bg-background px-4 py-3">
       <Button type="button" variant="outline" onClick={onCancel}>
         {t("popup.edit.cancel")}
       </Button>
@@ -231,7 +231,7 @@ function TransferFrame({
           onSubmit()
         }}
       >
-        <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto bg-canvas p-3">
+        <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto bg-canvas px-4 py-3">
           {source}
           {children}
         </div>

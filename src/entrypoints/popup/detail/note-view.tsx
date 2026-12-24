@@ -37,6 +37,7 @@ export function NoteView({
   trashed,
   archived,
   onBack,
+  onDone,
   onEdit,
   onTransfer,
 }: {
@@ -44,8 +45,9 @@ export function NoteView({
   note: NoteSummary
   trashed?: TrashInfo
   archived?: ArchiveInfo
-  /** Also where the view goes once the note was deleted or restored. */
   onBack: () => void
+  /** Leaves the view once the note was changed, deleted or restored. */
+  onDone: () => void
   onEdit: () => void
   onTransfer: () => void
 }) {
@@ -70,7 +72,7 @@ export function NoteView({
     (await requestOrNotify(async () => {
       await callBackground("popup.removeNote", ids)
       notify(t("popup.detail.deletedNotice", { name }), "success")
-      onBack()
+      onDone()
       return true
     })) === true
 
@@ -96,6 +98,7 @@ export function NoteView({
           updateDetails((current) => ({ ...current, favorite }))
         }
         onBack={onBack}
+        onDone={onDone}
         onEdit={onEdit}
         name={name}
         onDelete={!trashed && !archived ? remove : undefined}
@@ -161,7 +164,7 @@ export function NoteView({
               name={name}
               trashed={trashed}
               archived={archived}
-              onDone={onBack}
+              onDone={onDone}
             />
           </div>
         )}
@@ -171,7 +174,7 @@ export function NoteView({
             itemId={note.id}
             name={name}
             trashed={trashed}
-            onDone={onBack}
+            onDone={onDone}
           />
         )}
       </div>

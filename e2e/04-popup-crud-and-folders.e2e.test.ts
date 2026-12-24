@@ -509,8 +509,8 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     // Add Secure Note.
     await popup.getByRole("button", { name: "Add item" }).click()
     await popup.getByRole("tab", { name: "Secure note" }).click()
-    await popup.getByLabel("Name").fill("API Recovery Codes")
-    await popup.getByLabel("Note").fill("code-1111 code-2222")
+    await popup.locator("#note-name").fill("API Recovery Codes")
+    await popup.locator("#note-text").fill("code-1111 code-2222")
     await popup.getByRole("button", { name: "Save" }).click()
 
     await expect
@@ -928,6 +928,48 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
       .toBe(true)
     await popup.getByRole("button", { name: "View as" }).click()
     await popup.getByRole("menuitemradio", { name: "List view" }).click()
+    await popup.close()
+  })
+
+  it("opens the first match of a quick search made from further down the list", async () => {
+    const nameOf = (index: number) => `Login ${String(index).padStart(2, "0")}`
+    bitwarden.reset({
+      ciphers: Array.from({ length: 60 }, (_, index) => ({
+        Id: `login-${index}`,
+        Type: 1,
+        Edit: true,
+        Reprompt: 0,
+        Name: bitwarden.encrypt(nameOf(index)),
+        Login: {
+          Username: bitwarden.encrypt("alice"),
+          Password: bitwarden.encrypt("Example-password"),
+        },
+      })),
+    })
+    await extension.seedBitwarden({ server: bitwarden })
+    const popup = await extension.openExtensionPage("popup.html")
+    popup.setDefaultTimeout(4000)
+    await popup.setViewportSize({ width: 380, height: 600 })
+    const first = popup.getByText(nameOf(0), { exact: true })
+    await first.waitFor()
+    const search = popup.getByRole("searchbox")
+    await search.focus()
+    await popup.mouse.move(190, 400)
+    await popup.mouse.wheel(0, 800)
+    await first.waitFor({ state: "detached" })
+
+    // Typed and sent in one go, so before the results can be there.
+    await search.evaluate((input) => {
+      const prototype = HTMLInputElement.prototype
+      const value = Object.getOwnPropertyDescriptor(prototype, "value")
+      value?.set?.call(input, "login")
+      input.dispatchEvent(new Event("input", { bubbles: true }))
+      input.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+      )
+    })
+    await popup.getByRole("button", { name: "Back" }).waitFor()
+    await first.waitFor()
     await popup.close()
   })
 
@@ -1359,7 +1401,7 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     const popup = await extension.openExtensionPage("popup.html")
     await popup.getByRole("button", { name: "Add item" }).click()
     await popup.getByRole("tab", { name: "Secure note" }).click()
-    await popup.getByLabel("Note").fill("private test draft")
+    await popup.locator("#note-text").fill("private test draft")
     await expect.poll(savedPopupState).toContain("private test draft")
     await extension.lockFromElsewhere()
     await popup

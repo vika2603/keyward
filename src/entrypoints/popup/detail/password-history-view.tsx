@@ -52,7 +52,7 @@ export function PasswordHistoryView({
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4">
         {!entries && !!error && <RetryLoad onRetry={reload} />}
         {entries?.length === 0 && (
-          <p className="px-1 text-sm text-muted-foreground">
+          <p className="text-sm text-muted-foreground">
             {t("popup.passwordHistory.empty")}
           </p>
         )}

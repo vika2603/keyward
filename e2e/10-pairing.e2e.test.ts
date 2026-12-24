@@ -489,7 +489,8 @@ it("offers vault-specific actions on this site and search results, preserving th
     expect(
       await popup.evaluate(() => sessionStorage.getItem("libraryRequested")),
     ).toBeNull()
-    expect(await opacity()).toBe("0")
+    await popup.mouse.move(1, 1)
+    await expect.poll(opacity).toBe("0")
     await appleRow.hover()
     await expect.poll(opacity).toBe("1")
     await popup.mouse.move(1, 1)
@@ -741,18 +742,13 @@ it("distinguishes locked vaults with the same email and keeps the menu focused o
       }
       const trigger = popup.getByRole("button", { name: "Keyward 菜单" })
       const lockAll = popup.getByRole("button", { name: "全部锁定" })
+      // The one action that needs no vault keeps its place whatever is open.
       const generator = popup.locator("footer > button").first()
-      await generator.waitFor({ state: "attached" })
-      expect(await generator.isVisible()).toBe(false)
+      await generator.waitFor()
+      const generatorBox = await generator.boundingBox()
       await popup.evaluate(() => window.dispatchEvent(new Event("showVaults")))
       await lockAll.waitFor()
-      const generatorCenter = () =>
-        generator.evaluate((button) => {
-          const bounds = button.getBoundingClientRect()
-          return bounds.left + bounds.width / 2
-        })
-      await generator.waitFor()
-      expect(await generatorCenter()).toBeLessThan(100)
+      expect(await generator.boundingBox()).toEqual(generatorBox)
       await trigger.click()
       await popup.getByRole("menuitem", { name: "当前网站规则" }).hover()
       await shot("ready-menu")
@@ -775,7 +771,7 @@ it("distinguishes locked vaults with the same email and keeps the menu focused o
       await shot("locked-bitwarden")
       await lockAll.click()
       await popup.getByRole("heading", { name: "解锁密码库" }).waitFor()
-      expect(await generatorCenter()).toBeCloseTo(190, 0)
+      expect(await generator.boundingBox()).toEqual(generatorBox)
       for (const server of ["bitwarden.com", "vault.studio.example"]) {
         await popup
           .getByRole("button", {
@@ -929,7 +925,7 @@ it("keeps the Passwords removal row and Bitwarden position while rechecking setu
     expect(await top()).toBe(y)
     await page.evaluate(() => window.dispatchEvent(new Event("finishCheck")))
     await removal.click()
-    expect(await top()).toBeGreaterThan(y)
+    await expect.poll(top).toBeGreaterThan(y)
   } finally {
     await extension.close()
   }

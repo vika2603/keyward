@@ -59,7 +59,7 @@ function MainMenu({
         render={
           <Button
             variant="ghost"
-            size="icon"
+            size="icon-sm"
             className="text-muted-foreground hover:text-foreground"
           />
         }
@@ -147,7 +147,7 @@ function LockAction({
   const button = (
     <Button
       variant="ghost"
-      size="icon"
+      size="icon-sm"
       className="text-muted-foreground hover:text-foreground"
       aria-label={t("popup.main.lockAll")}
       title={t(ready.length > 1 ? "popup.main.lockHint" : "popup.main.lockAll")}
@@ -195,7 +195,7 @@ export function MainHeader({
 }) {
   const ready = vaults.filter((vault) => vault.status === "ready")
   return (
-    <div className="flex h-14 shrink-0 items-center gap-1 pr-3 pl-4">
+    <div className="flex h-14 shrink-0 items-center gap-0.5 pr-5 pl-4">
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <img
           src={keywardMark}
@@ -209,7 +209,7 @@ export function MainHeader({
       {syncShown && (
         <Button
           variant="ghost"
-          size="icon"
+          size="icon-sm"
           className="text-muted-foreground hover:text-foreground data-disabled:pointer-events-none data-disabled:opacity-50"
           aria-label={t("popup.main.sync")}
           title={t("popup.main.sync")}

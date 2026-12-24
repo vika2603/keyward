@@ -30,6 +30,8 @@ function DropdownMenuContent({
         alignOffset={alignOffset}
         side={side}
         sideOffset={sideOffset}
+        // As far from the sides as the page's own content.
+        collisionPadding={{ top: 5, right: 16, bottom: 5, left: 16 }}
       >
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"

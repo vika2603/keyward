@@ -300,6 +300,89 @@ describe("popup main view", () => {
     await waitFor(() => expect(focusedRowKey()).toBe("bw:login-1"))
   })
 
+  it("shows the list at once on return, before the vaults are read again", async () => {
+    answerWith([vault("bw", "Personal", "ready", "First", "Second")])
+    render(<Popup place={newListPlace()} />)
+    fireEvent.click(await screen.findByText("example.com · Second"))
+    const unanswered = new Promise(() => {})
+    background.answer = () => unanswered
+    fireEvent.click(await screen.findByRole("button", { name: "Back" }))
+    expect(screen.getByText("example.com · First")).toBeTruthy()
+    await waitFor(() => expect(focusedRowKey()).toBe("bw:login-1"))
+  })
+
+  it("keeps the opened result in reach on return while the search runs again", async () => {
+    const personal = vault("bw", "Personal", "ready", "Intranet", "Router")
+    answerWith([personal])
+    const answerPage = background.answer
+    let searches = 0
+    background.answer = (type, payload) => {
+      if (type !== "popup.search") return answerPage(type, payload)
+      searches += 1
+      return searches === 1 ? [personal] : new Promise(() => {})
+    }
+    render(<Popup place={newListPlace()} />)
+    fireEvent.change(await screen.findByRole("searchbox"), {
+      target: { value: "example" },
+    })
+    fireEvent.click(await screen.findByText("Router"))
+    fireEvent.click(await screen.findByRole("button", { name: "Back" }))
+    await waitFor(() => expect(searches).toBe(2))
+    expect(focusedRowKey()).toBe("bw:login-1")
+    expect(screen.getByText("Router").closest("[inert]")).toBeNull()
+  })
+
+  it("puts the results out of reach after a change until the search ran again", async () => {
+    const personal = vault("bw", "Personal", "ready", "Router")
+    answerWith([personal])
+    const answerPage = background.answer
+    let searching = Promise.withResolvers<VaultView[]>()
+    background.answer = (type, payload) =>
+      type === "popup.search" ? searching.promise : answerPage(type, payload)
+    render(<Popup place={newListPlace()} />)
+    fireEvent.change(await screen.findByRole("searchbox"), {
+      target: { value: "example" },
+    })
+    searching.resolve([personal])
+    const result = await screen.findByText("Router")
+    expect(result.closest("[inert]")).toBeNull()
+
+    searching = Promise.withResolvers()
+    fireEvent.click(screen.getByRole("button", { name: "Sync vaults" }))
+    await waitFor(() => expect(result.closest("[inert]")).not.toBeNull())
+    searching.resolve([personal])
+    await waitFor(() =>
+      expect(screen.getByText("Router").closest("[inert]")).toBeNull(),
+    )
+  })
+
+  it("leaves a vault folded in the results of a slow search", async () => {
+    const work = vault("bw-work", "Work", "ready", "Intranet")
+    const home = {
+      ...vault("apple", "Passwords", "ready", "Router"),
+      kind: "apple" as const,
+    }
+    answerWith([work, home])
+    const answerPage = background.answer
+    let searching = Promise.withResolvers<VaultView[]>()
+    background.answer = (type, payload) =>
+      type === "popup.search" ? searching.promise : answerPage(type, payload)
+    render(<Popup place={newListPlace()} />)
+    const search = await screen.findByRole("searchbox")
+    fireEvent.change(search, { target: { value: "exam" } })
+    searching.resolve([work, home])
+    await screen.findByText("Intranet")
+    fireEvent.click(screen.getByRole("button", { name: "Work" }))
+    await waitFor(() => expect(screen.queryByText("Intranet")).toBeNull())
+
+    searching = Promise.withResolvers()
+    fireEvent.change(search, { target: { value: "example" } })
+    await screen.findByText(t("common.loading"))
+    searching.resolve([work, home])
+    await screen.findByText("example.com · Router")
+    expect(screen.queryByText("Intranet")).toBeNull()
+  })
+
   it("focuses the first unlock card and offers no Add while nothing is unlocked", async () => {
     answerWith([
       vault("bw-work", "Work", "locked"),
@@ -464,7 +547,8 @@ describe("popup main view", () => {
       fireEvent.change(search, { target: { value: "Alpha" } })
       await screen.findByText("Alpha")
       fireEvent.change(search, { target: { value: "Beta" } })
-      expect(screen.queryByText("Alpha")).toBeNull()
+      // The earlier result stays in view for a moment, though out of reach.
+      expect(screen.getByText("Alpha").closest("[inert]")).toBeTruthy()
       fireEvent.keyDown(search, { key })
       await waitFor(() =>
         expect(key === "Enter" ? place.openedItem : focusedRowKey()).toBe(

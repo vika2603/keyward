@@ -46,8 +46,8 @@ export function PasswordRuleMenu({ profile }: { profile: Profile }) {
             size="sm"
             className={
               dirty
-                ? "max-w-32 gap-1"
-                : "min-w-0 max-w-[35%] gap-1 px-1.5 text-muted-foreground hover:text-foreground"
+                ? "mr-1 max-w-32 gap-1"
+                : "mr-1 min-w-0 max-w-[35%] gap-1 px-1.5 text-muted-foreground hover:text-foreground"
             }
           />
         }

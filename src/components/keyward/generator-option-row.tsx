@@ -39,7 +39,8 @@ export function OptionRow({
     </div>
   )
   return (
-    <div className="grid min-h-12 grid-cols-[--spacing(17)_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5 px-2 py-2">
+    // Set `--option-label` around the rows for names that need a wider column.
+    <div className="grid min-h-12 grid-cols-[var(--option-label,--spacing(17))_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5 py-2">
       {htmlFor ? (
         <label htmlFor={htmlFor} className={LABEL_CLASS}>
           {label}

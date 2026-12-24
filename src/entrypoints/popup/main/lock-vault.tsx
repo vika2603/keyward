@@ -11,10 +11,13 @@ export function LockVaultButton({
   vault,
   onLocked,
   menu = false,
+  size = "icon-xs",
 }: {
   vault: VaultView
   onLocked?: () => void
   menu?: boolean
+  /** Matches the buttons beside it. */
+  size?: "icon-xs" | "icon-sm"
 }) {
   const label = t("popup.main.lockVault", { vault: vaultLabel(vault) })
   const lock = async () => {
@@ -35,7 +38,7 @@ export function LockVaultButton({
   return (
     <Button
       variant="ghost"
-      size="icon-xs"
+      size={size}
       className="text-muted-foreground"
       aria-label={label}
       title={label}

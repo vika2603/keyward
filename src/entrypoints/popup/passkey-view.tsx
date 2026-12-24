@@ -102,7 +102,7 @@ export function PasskeyView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex flex-col gap-1.5 px-5 pt-6 pb-4">
+      <header className="flex flex-col gap-1.5 px-6 pt-6 pb-4">
         <div className="flex items-center gap-2">
           <FingerprintPatternIcon className="size-4 shrink-0 text-muted-foreground" />
           <h1 className="text-base leading-6 font-semibold tracking-tight [overflow-wrap:anywhere]">
@@ -118,7 +118,7 @@ export function PasskeyView({
         <p className="text-sm text-muted-foreground">{subtitle}</p>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 pb-3">
+      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 pb-3">
         {!isCreate && prompt.passkeys.length > 0 && (
           <div className="flex flex-col gap-0.5">
             {prompt.passkeys.map((option) => (
@@ -127,9 +127,13 @@ export function PasskeyView({
                 type="button"
                 {...busyRowState(busy, option.credentialId)}
                 onClick={() => void signWith(option)}
-                className="group/row flex min-h-12 w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-accent focus-visible:bg-accent-pressed focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-ink/25 disabled:cursor-wait aria-disabled:cursor-wait"
+                className="group/row flex min-h-12 w-full items-center gap-2.5 rounded-lg py-1.5 pr-2.5 pl-2 text-left outline-none hover:bg-accent focus-visible:bg-accent-pressed focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-ink/25 disabled:cursor-wait aria-disabled:cursor-wait"
               >
-                <SiteIcon host={option.rpId} text={option.itemName} />
+                <SiteIcon
+                  host={option.rpId}
+                  text={option.itemName}
+                  className="size-7"
+                />
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="truncate text-sm font-medium">
                     {option.userName ||
@@ -167,9 +171,9 @@ export function PasskeyView({
                   type="button"
                   {...busyRowState(busy, newKey)}
                   onClick={() => void saveTo(vault.id, null)}
-                  className="group/row flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-accent focus-visible:bg-accent-pressed focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-ink/25 disabled:cursor-wait aria-disabled:cursor-wait"
+                  className="group/row flex min-h-11 w-full items-center gap-2.5 rounded-lg py-1.5 pr-2.5 pl-2 text-left outline-none hover:bg-accent focus-visible:bg-accent-pressed focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-ink/25 disabled:cursor-wait aria-disabled:cursor-wait"
                 >
-                  <span className="flex size-8 shrink-0 items-center justify-center text-muted-foreground">
+                  <span className="flex size-7 shrink-0 items-center justify-center text-muted-foreground">
                     <PlusIcon className="size-4" />
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col">
@@ -192,9 +196,13 @@ export function PasskeyView({
                       type="button"
                       {...busyRowState(busy, attachKey)}
                       onClick={() => void saveTo(vault.id, login.id)}
-                      className="group/row flex min-h-11 w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-accent focus-visible:bg-accent-pressed focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-ink/25 disabled:cursor-wait aria-disabled:cursor-wait"
+                      className="group/row flex min-h-11 w-full items-center gap-2.5 rounded-lg py-1.5 pr-2.5 pl-2 text-left outline-none hover:bg-accent focus-visible:bg-accent-pressed focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-ink/25 disabled:cursor-wait aria-disabled:cursor-wait"
                     >
-                      <SiteIcon host={prompt.rpId} text={login.title} />
+                      <SiteIcon
+                        host={prompt.rpId}
+                        text={login.title}
+                        className="size-7"
+                      />
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate text-sm font-medium">
                           {t("popup.passkey.attachToLogin", {
@@ -235,7 +243,7 @@ export function PasskeyView({
         ))}
       </div>
 
-      <footer className="border-t border-border/70 p-3">
+      <footer className="border-t border-border/70 px-4 py-3">
         <Button
           variant="outline"
           className="w-full"

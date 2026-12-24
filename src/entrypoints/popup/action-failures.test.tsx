@@ -165,7 +165,7 @@ describe("popup action failures", () => {
 
   it("shows a failed save of a new login as a toast", async () => {
     answerAddView(() => Promise.reject(new RequestError("Offline", "network")))
-    renderInPopup(<AddView onBack={() => {}} />)
+    renderInPopup(<AddView onBack={() => {}} onDone={() => {}} />)
     await typeLogin()
 
     fireEvent.click(screen.getByRole("button", { name: "Save" }))
@@ -181,8 +181,8 @@ describe("popup action failures", () => {
           finishSave = () => resolve(null)
         }),
     )
-    const onBack = vi.fn()
-    renderInPopup(<AddView onBack={onBack} />)
+    const onDone = vi.fn()
+    renderInPopup(<AddView onBack={() => {}} onDone={onDone} />)
     await typeLogin()
     const save = screen.getByRole("button", { name: "Save" })
 
@@ -196,7 +196,7 @@ describe("popup action failures", () => {
     expect(save.getAttribute("aria-busy")).toBe("true")
     expect(save.getAttribute("aria-disabled")).toBe("true")
     await act(async () => finishSave())
-    await waitFor(() => expect(onBack).toHaveBeenCalledOnce())
+    await waitFor(() => expect(onDone).toHaveBeenCalledOnce())
   })
 
   it("leaves the edit view with a toast when the login cannot be loaded", async () => {
@@ -211,6 +211,7 @@ describe("popup action failures", () => {
       <EditView
         vault={PERSONAL}
         login={{ id: "login", username: "alice", title: "Example" }}
+        onBack={() => {}}
         onDone={onDone}
       />,
     )

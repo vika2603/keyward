@@ -150,7 +150,7 @@ function FilterTrigger({
 }) {
   return (
     <DropdownMenuTrigger
-      className="inline-flex h-7 min-w-0 max-w-44 items-center gap-1.5 rounded-md px-1 text-sm font-medium text-muted-foreground outline-none hover:text-brand-ink focus-visible:ring-2 focus-visible:ring-ring aria-expanded:text-brand-ink data-filtered:text-brand-ink"
+      className="inline-flex h-7 min-w-0 max-w-44 items-center gap-1.5 rounded-md pr-[7px] pl-1 text-sm font-medium text-muted-foreground outline-none hover:text-brand-ink focus-visible:ring-2 focus-visible:ring-ring aria-expanded:text-brand-ink data-filtered:text-brand-ink"
       aria-label={accessibleLabel}
       title={title}
       data-filtered={active ? "" : undefined}

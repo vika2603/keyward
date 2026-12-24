@@ -327,7 +327,7 @@ describe("E2E 09 — Vault Data Across Accounts, the Popup and the In-Page Menu"
       .getByRole("menuitem", { name: `Lock ${studio}`, exact: true })
       .click()
     await popup
-      .getByText("Unlock Bitwarden", { exact: true })
+      .getByRole("button", { name: /^Unlock Bitwarden/ })
       .waitFor({ timeout: 4000 })
     await shot("locked")
     expect(await home.count()).toBe(0)

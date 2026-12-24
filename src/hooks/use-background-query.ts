@@ -24,9 +24,12 @@ export function useBackgroundQuery<Type extends Request>(
   payload: BackgroundApi[Type]["payload"],
   {
     enabled = true,
+    initial = null,
     onError,
   }: {
     enabled?: boolean
+    /** An earlier reply to show until the first one arrives. */
+    initial?: BackgroundApi[Type]["result"] | null
     onError?: (error: unknown) => void
   } = {},
 ): BackgroundQuery<BackgroundApi[Type]["result"]> {
@@ -38,7 +41,7 @@ export function useBackgroundQuery<Type extends Request>(
     key: string
     data: Result | null
     error: unknown
-  } | null>(null)
+  } | null>(() => initial && { key, data: initial, error: null })
   const [loadCount, setLoadCount] = useState(0)
 
   const ask = useEffectEvent(() => callBackground(type, payload))

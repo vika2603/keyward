@@ -6,6 +6,7 @@ export default defineConfig({
   plugins: [WxtVitest({ dev: { server: { port: 3000, strictPort: true } } })],
   test: {
     exclude: ["node_modules/**", "e2e/**"],
+    setupFiles: ["./vitest.setup.ts"],
     passWithNoTests: true,
   },
 })

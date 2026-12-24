@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils"
 export function SearchBar({
   query,
   websiteOnly,
+  autoFocus,
   onQuery,
   inputRef,
   onBlur,
@@ -18,6 +19,7 @@ export function SearchBar({
 }: {
   query: string
   websiteOnly: boolean
+  autoFocus: boolean
   onQuery: (query: string) => void
   inputRef: RefObject<HTMLInputElement | null>
   onBlur: () => void
@@ -27,7 +29,7 @@ export function SearchBar({
   return (
     <div className="group/search px-4 pb-2">
       <div className="relative min-w-0 flex-1">
-        <SearchIcon className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground group-focus-within/search:text-brand-ink" />
+        <SearchIcon className="pointer-events-none absolute top-3 left-3.5 size-4 text-muted-foreground group-focus-within/search:text-brand-ink" />
         <Input
           ref={inputRef}
           type="search"
@@ -55,9 +57,10 @@ export function SearchBar({
           aria-keyshortcuts="/"
           autoComplete="off"
           spellCheck={false}
-          autoFocus
+          autoFocus={autoFocus}
           className={cn(
-            "h-10 border-transparent bg-muted pl-9 dark:bg-muted [&::-webkit-search-cancel-button]:appearance-none",
+            // The text starts in the column of the names below.
+            "h-10 border-transparent bg-muted pl-[45px] dark:bg-muted [&::-webkit-search-cancel-button]:appearance-none",
             query ? "pr-16" : "pr-10",
           )}
         />
@@ -79,7 +82,7 @@ export function SearchBar({
         ) : (
           <Kbd
             aria-hidden="true"
-            className="absolute top-2.5 right-3 bg-transparent group-focus-within/search:hidden"
+            className="absolute top-2.5 right-2 border bg-background group-focus-within/search:hidden"
           >
             /
           </Kbd>

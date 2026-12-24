@@ -13,12 +13,16 @@ interface ConnectProps {
   onDone: () => void
 }
 
+interface ConnectViewProps extends ConnectProps {
+  onBack: () => void
+}
+
 /** Pairs Apple Passwords or unlocks one account, each on a page of its own. */
-export function ConnectView(props: ConnectProps) {
+export function ConnectView({ onBack, ...props }: ConnectViewProps) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <BackHeader bordered={false} onBack={props.onDone} />
-      <div className="flex min-h-0 flex-1 flex-col justify-center overflow-y-auto px-5 pb-12">
+      <BackHeader bordered={false} onBack={onBack} />
+      <div className="flex min-h-0 flex-1 flex-col justify-center overflow-y-auto px-4 pb-12">
         <ConnectPanel {...props} />
       </div>
     </div>

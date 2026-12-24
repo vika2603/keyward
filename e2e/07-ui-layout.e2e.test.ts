@@ -1,6 +1,6 @@
 import fs from "node:fs"
 import path from "node:path"
-import type { Frame, Page } from "playwright-core"
+import type { Frame, Locator, Page } from "playwright-core"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { setLanguage, t } from "@/lib/i18n"
 import * as common from "@/lib/i18n/messages/common"
@@ -78,6 +78,13 @@ async function animationsEnded(): Promise<void> {
   await Promise.all(
     ending.map((animation) => animation.finished.catch(() => undefined)),
   )
+}
+
+/** Where the element starts and ends across the page, in pixels. */
+async function edgesOf(element: Locator): Promise<number[]> {
+  const box = await element.boundingBox()
+  if (!box) throw new Error(`Not shown: ${element}`)
+  return [box.x, box.x + box.width]
 }
 
 /** A message as a pattern that matches it with any value in its placeholders. */
@@ -504,6 +511,14 @@ describe("E2E 07 — UI layout in each language and theme", () => {
             .size,
       )
     expect(toolbarRows).toBe(1)
+    // What has a background of its own shares one left and one right edge.
+    const [left, right] = await edgesOf(search)
+    expect(
+      await edgesOf(popup.locator("div:has(> [data-row])").first()),
+    ).toEqual([left, right])
+    expect((await edgesOf(popup.locator("footer > button").last()))[1]).toBe(
+      right,
+    )
 
     // The slash shortcut returns from a row to search. In the search field it is plain text.
     await search.press("ArrowDown")

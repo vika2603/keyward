@@ -125,7 +125,7 @@ export function HttpAuthView({
   const canSignIn = busy === null && hasTypedLogin
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex flex-col gap-2 px-5 pt-6 pb-4">
+      <header className="flex flex-col gap-2 px-4 pt-6 pb-4">
         <h1 className="text-base leading-6 font-semibold tracking-tight [overflow-wrap:anywhere]">
           <BreakAfterDots
             text={t("popup.httpAuth.title", { host: challenge.host })}
@@ -141,7 +141,7 @@ export function HttpAuthView({
           </p>
         )}
       </header>
-      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 pb-3">
+      <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 pb-3">
         {challenge.vaults.map((vault) =>
           waitsForUser(vault) ? (
             <LockedVaultCard
@@ -173,7 +173,11 @@ export function HttpAuthView({
                       onClick={() => void choose(vault, login)}
                       className="group/row flex min-h-12 w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left outline-none hover:bg-accent focus-visible:bg-accent-pressed focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-ink/25 disabled:cursor-wait aria-disabled:cursor-wait"
                     >
-                      <SiteIcon host={login.host} text={login.title} />
+                      <SiteIcon
+                        host={login.host}
+                        text={login.title}
+                        className="size-7"
+                      />
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="truncate text-sm font-medium">
                           {login.username || t("common.noUsername")}
@@ -201,7 +205,7 @@ export function HttpAuthView({
         )}
         <form
           className={cn(
-            "flex flex-col gap-3 px-2",
+            "flex flex-col gap-3",
             challenge.vaults.length > 0 &&
               "mt-1 border-t border-border/70 pt-4",
           )}
@@ -243,7 +247,7 @@ export function HttpAuthView({
           </BusyButton>
         </form>
       </div>
-      <footer className="border-t border-border/70 p-3">
+      <footer className="border-t border-border/70 px-4 py-3">
         <Button variant="outline" className="w-full" onClick={leaveToBrowser}>
           {t("popup.httpAuth.browserDialog")}
         </Button>

@@ -46,7 +46,7 @@ function RowShell({
   return (
     <div
       className={cn(
-        "group/row relative flex items-center gap-1.5 rounded-lg px-2 transition-colors hover:bg-accent has-[:focus-visible]:bg-accent has-[[data-row]:focus-visible]:bg-accent-pressed has-[[data-row]:focus-visible]:ring-1 has-[[data-row]:focus-visible]:ring-inset has-[[data-row]:focus-visible]:ring-brand-ink/25",
+        "group/row relative flex items-center gap-1.5 rounded-lg pr-1 pl-2 transition-colors hover:bg-accent has-[:focus-visible]:bg-accent has-[[data-row]:focus-visible]:bg-accent-pressed has-[[data-row]:focus-visible]:ring-1 has-[[data-row]:focus-visible]:ring-inset has-[[data-row]:focus-visible]:ring-brand-ink/25",
         compact ? "min-h-9 py-1" : "min-h-13 py-2",
       )}
     >
@@ -55,8 +55,9 @@ function RowShell({
   )
 }
 
+/** A smaller icon keeps the center and the name's place of a larger one. */
 function rowIconClass(compact: boolean): string {
-  return compact ? "size-6 text-xs" : "size-7"
+  return compact ? "mx-0.5 size-6 text-xs" : "size-7"
 }
 
 /** The part of a row that opens its item; the arrow keys move between these. */
@@ -79,7 +80,7 @@ function OpenItemButton({
       {...drag}
       data-row={itemKey}
       onClick={onOpen}
-      className="flex min-w-0 flex-1 items-center gap-2.5 self-stretch text-left outline-none"
+      className="flex min-w-0 flex-1 items-center gap-2.5 self-stretch pr-1 text-left outline-none"
     >
       {children}
     </button>
@@ -99,7 +100,7 @@ function RowActions({
       className={cn(
         "flex shrink-0 items-center gap-0.5 text-muted-foreground",
         quickCopy &&
-          "[@media(hover:hover)]:absolute right-2 group-hover/row:static group-has-[:focus-visible]/row:static [@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-has-[:focus-visible]/row:pointer-events-auto group-has-[:focus-visible]/row:opacity-100 in-[[data-dragging]]:opacity-0!",
+          "[@media(hover:hover)]:absolute right-1 group-hover/row:static group-has-[:focus-visible]/row:static [@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-has-[:focus-visible]/row:pointer-events-auto group-has-[:focus-visible]/row:opacity-100 in-[[data-dragging]]:opacity-0!",
       )}
     >
       {children}

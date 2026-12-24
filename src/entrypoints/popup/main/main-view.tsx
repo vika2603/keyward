@@ -1,5 +1,5 @@
 import { PlusIcon, ShieldCheckIcon, WandSparklesIcon } from "lucide-react"
-import { useEffect, useLayoutEffect, useRef } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
 import { announce } from "@/components/keyward/announcer"
 import { BrandIcon, providerName } from "@/components/keyward/brand-icon"
@@ -13,7 +13,7 @@ import {
 } from "@/hooks/use-transient-value"
 import { t } from "@/lib/i18n"
 import type { Settings } from "@/lib/settings"
-import { cn } from "@/lib/utils"
+import { loadItemScreens } from "../item-screens"
 import { hasOpenPopupLayer } from "../open-layer"
 import { isPoppedOut } from "../pop-out"
 import { clearViewCache, saveNavigationState } from "../view-cache"
@@ -92,8 +92,12 @@ export function MainView({
     "groupFilters",
   )
   const folderView = useFolderView(place)
-  const lists = useMainLists({ query, tab, groupFilters, itemFilter })
-  const { loading, anyVaultReady, hasReadyBitwarden, listReady } = lists
+  const lists = useMainLists({ query, tab, groupFilters, itemFilter, place })
+  const { loading, anyVaultReady, hasReadyBitwarden } = lists
+  // The rows measure the element that scrolls them as they mount, so it has to be there first.
+  const [scrollerMounted, setScrollerMounted] = useState(false)
+  useLayoutEffect(() => setScrollerMounted(true), [])
+  const listReady = lists.listReady && scrollerMounted
 
   const addItem = () => {
     const browsing = lists.browsable && lists.filter !== "site"
@@ -113,6 +117,22 @@ export function MainView({
     })
   }
 
+  useEffect(() => {
+    if (!listReady) return
+    // Loaded by the time an item or tool is opened, which then shows without a blank frame.
+    const idle = requestIdleCallback(
+      () => void loadItemScreens().catch(() => {}),
+    )
+    return () => cancelIdleCallback(idle)
+  }, [listReady])
+
+  /**
+   * The row of the item that was open takes the focus as the list shows at once, so the search box
+   * must not flash it. While the list still loads, the search box has it, ready to type in.
+   */
+  const [returnsToItem] = useState(
+    place.openedItem !== null && place.loaded !== undefined,
+  )
   const searchRef = useRef<HTMLInputElement>(null)
   useLayoutEffect(() => {
     if (focusSearch) searchRef.current?.focus()
@@ -241,9 +261,14 @@ export function MainView({
       }
       pendingRow.current = null
       place.openedItem = null
-      activateRow(row, action)
+      if (row) activateRow(row, action)
+      // The item is no longer in the list.
+      else if (!action) searchRef.current?.focus()
     }
-    reachRow()
+    // New results scroll back to the top, which the virtual rows hear of with the next frame. Until
+    // then the first row they draw can be one further down.
+    if (pendingRow.current) request = requestAnimationFrame(reachRow)
+    else reachRow()
     return () => cancelAnimationFrame(request)
   }, [listReady, lists.failed, anyVaultReady, place])
 
@@ -274,8 +299,9 @@ export function MainView({
     if (!query.trim() && next.trim()) rememberPosition()
     if (query.trim() && !next.trim()) restorePosition(tab)
     else if (query.trim() !== next.trim()) {
+      // The rows so far stay in place until the results are in.
       place.scrollTop = 0
-      if (listRef.current) listRef.current.scrollTop = 0
+      restoreScroll.current = true
     }
     onQuery(next)
   }
@@ -325,7 +351,7 @@ export function MainView({
         onLockAll={() => void lockAll()}
       />
       {lists.page?.paused && (
-        <div className="mx-4 mb-2 flex items-center justify-between gap-2 text-sm">
+        <div className="mr-4 mb-2 ml-6 flex items-center justify-between gap-2 text-sm">
           <span className="truncate">
             {t("options.sites.paused")} · {lists.page.host}
           </span>
@@ -352,6 +378,7 @@ export function MainView({
           }
           query={query}
           onQuery={changeQuery}
+          autoFocus={!returnsToItem}
           inputRef={searchRef}
           onBlur={cancelPendingRow}
           onFocusFirstRow={() => firstRow("focus")}
@@ -359,7 +386,7 @@ export function MainView({
         />
       )}
       {lists.tabsShown && (
-        <div className="px-4 pb-1.5">
+        <div className="px-4 pb-2">
           <Tabs
             value={lists.activeTab}
             onValueChange={(value) => switchTab(value as ProviderTab)}
@@ -422,30 +449,28 @@ export function MainView({
           else buttons[Math.min(next, buttons.length - 1)]?.focus()
         }}
       >
-        <ListArea
-          lists={lists}
-          folderView={folderView}
-          density={density}
-          scrollElement={listRef}
-          foldedSiteVaults={foldedSiteVaults}
-          onFoldSiteVault={foldSiteVault}
-          onChooseItemFilter={(filter) => {
-            if (listRef.current) listRef.current.scrollTop = 0
-            place.scrollTop = 0
-            chooseItemFilter(filter)
-          }}
-          onGroupFiltersChange={changeGroupFilters}
-          onNavigate={openFromList}
-        />
+        {scrollerMounted && (
+          <ListArea
+            lists={lists}
+            folderView={folderView}
+            density={density}
+            scrollElement={listRef}
+            foldedSiteVaults={foldedSiteVaults}
+            onFoldSiteVault={foldSiteVault}
+            onChooseItemFilter={(filter) => {
+              if (listRef.current) listRef.current.scrollTop = 0
+              place.scrollTop = 0
+              chooseItemFilter(filter)
+            }}
+            onGroupFiltersChange={changeGroupFilters}
+            onNavigate={openFromList}
+          />
+        )}
       </div>
-      <footer className="relative flex shrink-0 flex-wrap items-center gap-1 border-t bg-background px-3 py-3 max-[370px]:gap-0 max-[370px]:px-2 max-[370px]:[&>button]:px-2">
+      <footer className="relative flex shrink-0 flex-wrap items-center gap-0.5 border-t bg-background px-4 py-3 max-[370px]:gap-1">
         <Button
           variant="ghost"
-          className={cn(
-            "px-2 text-[13px] text-foreground/85 transition-colors hover:text-foreground last-of-type:grow",
-            // Reserve the footer height until we know whether Generator stands alone.
-            loading && !lists.failed && "invisible",
-          )}
+          className="px-1.5 text-[13px] text-foreground/85 hover:text-foreground max-[370px]:px-[7px]"
           onClick={() => onNavigate({ name: "generator" })}
         >
           <WandSparklesIcon className="max-[370px]:hidden" />
@@ -454,7 +479,7 @@ export function MainView({
         {hasReadyBitwarden && (
           <Button
             variant="ghost"
-            className="px-2 text-[13px] text-foreground/85 hover:text-foreground"
+            className="px-1.5 text-[13px] text-foreground/85 hover:text-foreground max-[370px]:px-[7px]"
             onClick={() => onNavigate({ name: "security" })}
           >
             <ShieldCheckIcon className="max-[370px]:hidden" />
@@ -463,19 +488,19 @@ export function MainView({
         )}
         {anyVaultReady && (
           <Button
-            className="ml-auto text-[13px]"
+            className="ml-auto text-[13px] max-[370px]:px-2"
             disabled={Boolean(
               lists.account && lists.account.status !== "ready",
             )}
             onClick={addItem}
           >
-            <PlusIcon />
+            <PlusIcon className="max-[370px]:hidden" />
             {t("popup.main.add")}
           </Button>
         )}
         <div
           ref={folderView.dropArea}
-          className="absolute inset-0 flex bg-background px-3 py-2 empty:hidden"
+          className="absolute inset-0 flex bg-background px-4 py-2 empty:hidden"
         />
       </footer>
     </div>

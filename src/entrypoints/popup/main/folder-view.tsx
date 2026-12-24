@@ -186,7 +186,7 @@ export function FolderHeading({
       title={row.path}
       aria-label={row.path}
       aria-expanded={row.empty ? undefined : row.open}
-      className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-sm font-medium outline-none hover:bg-accent data-[drop-target]:bg-accent-pressed data-[drop-target]:text-brand-ink data-[drop-target]:hover:bg-accent-pressed data-[drop-target]:[&_svg]:text-brand-ink focus-visible:bg-accent-pressed focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-ink/25"
+      className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-sm font-medium outline-none hover:bg-accent data-[drop-target]:bg-accent-pressed data-[drop-target]:text-brand-ink data-[drop-target]:hover:bg-accent-pressed data-[drop-target]:[&_svg]:text-brand-ink focus-visible:bg-accent-pressed focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-ink/25"
       onClick={() => !row.empty && onToggle(row.key)}
       onKeyDown={(event) => {
         if (

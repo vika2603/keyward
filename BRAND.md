@@ -37,7 +37,7 @@ Use the separate destructive style for irreversible actions, name the consequenc
 
 - Set **Keyward** in Geist at 18 px, weight 650, with −0.045 em tracking. Preserve the spelling and capitalization in every language.
 - Use Geist with system fallbacks for controls and account data. Use 16 px semibold for the site, 14 px medium for the account and 12 px for its supporting line. Use Geist Mono for generated values and codes.
-- Start the search field, site heading and account text on a 16 px margin in the 380 px popup. Use a 4 px spacing rhythm. Reserve the right edge for actions. Hovering should never move or cover the name.
+- Line up the popup's surfaces on a 16 px margin: the search field, the tabs, a highlighted row, a form field and the last button of the toolbar share their left and right edges. Start the icons of rows and the headings above them 8 px further in, and the search text in the column of the item names. Use a 4 px spacing rhythm. Reserve the right edge for actions. Hovering should never move or cover the name.
 - Separate accounts with space and vaults with a labeled rule. Use one surface for related controls. Keep individual rows flat.
 
 ## Behavior and voice
@@ -45,7 +45,8 @@ Use the separate destructive style for irreversible actions, name the consequenc
 1. **Show the destination.** In **This site**, lead with the username and keep the saved hostname beneath it so people can distinguish subdomains. Across sites, lead with the item name and its cached favicon. A globe or an initial works when the browser has no icon.
 2. **Keep frequent paths short.** Search is ready on open. Down moves to a result, Enter opens it, and / returns from a row to search. In an input, / stays literal. Escape clears a query before closing the popup.
 3. **Say what changes.** Use the verb and object where the action could be ambiguous. Keep account names in accessible copy labels. Name the affected vault when several are available.
-4. **Respect the page.** Field icons and menus should occupy only the space needed to select a login. Never fetch a remote favicon for decoration. Keep hidden secrets masked.
+4. **Keep the view steady.** While the next content loads, keep the last one in place and out of reach, and show a placeholder only when it takes a moment. Fold and unfold with one motion.
+5. **Respect the page.** Field icons and menus should occupy only the space needed to select a login. Never fetch a remote favicon for decoration. Keep hidden secrets masked.
 
 ## Review a change
 

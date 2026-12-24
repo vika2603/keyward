@@ -67,12 +67,12 @@ function FindingRow({
     })
 
   return (
-    <div className="-mx-2 flex items-center gap-2 rounded-lg px-2 py-2.5 hover:bg-accent focus-within:bg-accent">
+    <div className="flex items-center gap-2 rounded-lg py-2.5 pr-0.5 pl-2 hover:bg-accent focus-within:bg-accent has-[[data-finding]:focus-visible]:bg-accent-pressed has-[[data-finding]:focus-visible]:ring-1 has-[[data-finding]:focus-visible]:ring-inset has-[[data-finding]:focus-visible]:ring-brand-ink/25">
       <button
         type="button"
         data-finding={findingKey(finding.vault, finding.login)}
         onClick={() => onOpen(finding.vault, finding.login)}
-        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex min-w-0 flex-1 items-center gap-2.5 text-left outline-none"
       >
         <SiteIcon
           host={finding.login.host}
@@ -296,7 +296,7 @@ function CrossVaultSection({
       <h2
         ref={headingRef}
         tabIndex={-1}
-        className="mb-1 text-sm font-semibold outline-none"
+        className="mb-1 px-2 text-sm font-semibold outline-none"
       >
         {t("popup.security.conflicts")} ({conflicts.length})
       </h2>
@@ -307,11 +307,11 @@ function CrossVaultSection({
           conflict.entries.slice(1).some((entry) => entry.editable)
         return (
           <div key={key} className="flex flex-col gap-2 py-2.5">
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2.5 px-2">
               <SiteIcon
                 host={conflict.site}
                 text={conflict.site}
-                className="size-6 shrink-0"
+                className="size-7 shrink-0"
               />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-medium">
@@ -334,7 +334,7 @@ function CrossVaultSection({
                   : t("popup.security.duplicateBadge")}
               </span>
             </div>
-            <div className="flex flex-col gap-1 pl-8">
+            <div className="flex flex-col gap-1 pr-0.5 pl-10">
               {conflict.entries.map((entry) => {
                 // A password never changed is as old as its item; an older background sends no
                 // creation date.
@@ -376,7 +376,7 @@ function CrossVaultSection({
                 )
               })}
               {canSync && (
-                <div className="pt-0.5">
+                <div className="pt-0.5 pl-1.5">
                   <BusyButton
                     ref={(button: HTMLButtonElement | null) => {
                       if (!button) return
@@ -466,7 +466,7 @@ export function SecurityView({
         onBack={onBack}
       />
       {report && filters.length > 1 && (
-        <div className="flex shrink-0 flex-wrap items-center gap-1 px-3 pt-3">
+        <div className="flex shrink-0 flex-wrap items-center gap-1 px-4 pt-3">
           {(["all", ...filters] as const).map((kind) => (
             <button
               key={kind}

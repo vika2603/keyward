@@ -9,12 +9,14 @@ import {
 import keywardIcon from "@/assets/icon.svg"
 import type { VaultView } from "@/background/api"
 import { vaultLabel } from "@/components/keyward/brand-icon"
+import { HeldContent } from "@/components/keyward/held-content"
 import { LoginListSkeleton } from "@/components/keyward/loading"
 import { usePasswordsAvailability } from "@/components/keyward/passwords-setup"
 import { Button } from "@/components/ui/button"
 import { useDelayedNotice } from "@/hooks/use-delayed-notice"
 import { t } from "@/lib/i18n"
 import type { Settings } from "@/lib/settings"
+import { cn } from "@/lib/utils"
 import { ConnectCard, LockedVaultCard } from "../connect-card"
 import { openConnectPage, openOptions } from "../header"
 import { RetryLoad } from "../retry-load"
@@ -36,28 +38,23 @@ import { VaultGroup } from "./vault-group"
 /** A centred message in the list area, with the actions that follow from it below. */
 function EmptyState({
   text,
-  icon,
+  branded = false,
   children,
 }: {
   text?: string
-  icon?: "brand" | "locked"
+  /** Shows Keyward's mark above the message. */
+  branded?: boolean
   children?: ReactNode
 }) {
   return (
     <div className="flex min-h-full flex-col items-stretch justify-center gap-4 px-4 py-6 text-center">
-      {icon === "brand" && (
+      {branded && (
         <img
           src={keywardIcon}
           alt=""
           aria-hidden="true"
           draggable={false}
           className="mb-1 size-14 self-center rounded-2xl"
-        />
-      )}
-      {icon === "locked" && (
-        <LockKeyholeIcon
-          aria-hidden="true"
-          className="size-8 self-center text-brand-ink"
         />
       )}
       {text && (
@@ -75,11 +72,11 @@ function EmptyState({
  */
 function NoVault({ onNavigate }: { onNavigate: (view: View) => void }) {
   const passwords = usePasswordsAvailability()
-  if (!passwords) return <EmptyState icon="brand" />
+  if (!passwords) return <EmptyState branded />
   const appleShown = passwords === "needsSetup" || passwords === "ready"
   // The first card takes the focus, as the view offers nothing else to do.
   return (
-    <EmptyState icon="brand">
+    <EmptyState branded>
       {passwords === "needsSetup" && (
         <ConnectCard
           kind="apple"
@@ -131,21 +128,7 @@ function emptyListMessage({ search, page }: MainListsState): string {
   return t("popup.main.notWebPage")
 }
 
-/**
- * What the main list shows: a placeholder while it loads, ways to connect, whole vaults to browse,
- * the site's logins or search results, or why there are none.
- */
-export function ListArea({
-  folderView,
-  lists,
-  density,
-  scrollElement,
-  foldedSiteVaults,
-  onFoldSiteVault,
-  onChooseItemFilter,
-  onGroupFiltersChange,
-  onNavigate,
-}: {
+interface ListAreaProps {
   folderView: FolderView
   lists: MainListsState
   density: Settings["density"]
@@ -155,9 +138,74 @@ export function ListArea({
   onChooseItemFilter: (filter: ItemFilter) => void
   onGroupFiltersChange: (filters: AccountFilters) => void
   onNavigate: (view: View) => void
+}
+
+/** The main list. While the next one loads it shows the last one, and after a moment a placeholder. */
+export function ListArea(props: ListAreaProps) {
+  const { lists, density } = props
+  /** Vaults folded in the search results; here, so that a slow search does not unfold them. */
+  const [searchFolds, setSearchFolds] = useState<ReadonlySet<string>>(new Set())
+  useListedResults(lists)
+  const slow = useDelayedNotice(!lists.listReady, 120)
+  if (!lists.listReady && lists.failed)
+    return <RetryLoad onRetry={lists.load} />
+  if (slow)
+    return (
+      <LoginListSkeleton
+        compact={density === "compact"}
+        // Shown at once, as a placeholder's own delay has passed already.
+        className="px-4 [&_[data-slot=skeleton]]:animate-pulse"
+      />
+    )
+  return (
+    <HeldContent ready={lists.listReady}>
+      <ReadyList
+        {...props}
+        searchFolds={searchFolds}
+        onSearchFoldsChange={setSearchFolds}
+      />
+    </HeldContent>
+  )
+}
+
+/** Locked vaults among the items, each as tall as an item's row. */
+function LockedRows({
+  className,
+  children,
+}: {
+  className?: string
+  children: ReactNode
+}) {
+  return (
+    <div
+      className={cn("flex flex-col gap-0.5 px-4 [&>button]:py-2", className)}
+    >
+      {children}
+    </div>
+  )
+}
+
+/**
+ * Ways to connect, whole vaults to browse, the site's logins or search results, or why there are
+ * none.
+ */
+function ReadyList({
+  folderView,
+  lists,
+  density,
+  scrollElement,
+  foldedSiteVaults,
+  onFoldSiteVault,
+  onChooseItemFilter,
+  onGroupFiltersChange,
+  onNavigate,
+  searchFolds,
+  onSearchFoldsChange,
+}: ListAreaProps & {
+  searchFolds: ReadonlySet<string>
+  onSearchFoldsChange: (folds: ReadonlySet<string>) => void
 }) {
   const { filterable, activeFilters } = lists
-  const [searchFolds, setSearchFolds] = useState<ReadonlySet<string>>(new Set())
   const changeScope = useCallback(
     (filters: AccountFilters) => {
       if (scrollElement.current) scrollElement.current.scrollTop = 0
@@ -183,13 +231,6 @@ export function ListArea({
     }),
     [activeFilters, filterable, changeScope, lists.load],
   )
-  useListedResults(lists)
-  const slow = useDelayedNotice(!lists.listReady, 120)
-  if (!lists.listReady) {
-    if (lists.failed) return <RetryLoad onRetry={lists.load} />
-    return slow ? <LoginListSkeleton compact={density === "compact"} /> : null
-  }
-
   if (!lists.vaults.length) return <NoVault onNavigate={onNavigate} />
 
   const { search } = lists
@@ -198,11 +239,14 @@ export function ListArea({
     lists.vaults.filter((vault) => vault.status === "ready").length > 1
   // With nothing unlocked there is no search box, and the first card takes the focus instead.
   const choosing = lists.locked.length > 1
+  // Several accounts go by their names, whether or not another one is open.
+  const severalAccounts =
+    lists.vaults.filter(({ kind }) => kind === "bitwarden").length > 1
   const lockedCards = lists.locked.map((vault, index) => (
     <LockedVaultCard
       key={vault.id}
       vault={vault}
-      choosing={choosing}
+      choosing={choosing || severalAccounts}
       autoFocus={index === 0 && !lists.anyVaultReady}
       onClick={() =>
         vault.needsSetup
@@ -230,7 +274,7 @@ export function ListArea({
         const next = new Set(searchFolds)
         if (open) next.delete(vault.id)
         else next.add(vault.id)
-        setSearchFolds(next)
+        onSearchFoldsChange(next)
       }}
       lockShown={lockEach}
       onNavigate={onNavigate}
@@ -252,24 +296,23 @@ export function ListArea({
         <div className="flex flex-col gap-1">{lockedCards}</div>
       </section>
     )
-  if (
-    lists.anyVaultReady &&
-    !lists.listed.length &&
-    !lists.shownReady &&
-    lists.locked.length
+  const pickerRow = accountPicker && (
+    <div className="flex min-h-12 items-center justify-end pr-5 pl-4">
+      {accountPicker}
+    </div>
   )
+  // The cards start where the list would, whether or not another vault is open.
+  if (!lists.listed.length && !lists.shownReady && lists.locked.length)
     return (
-      <div className="flex flex-col gap-2 px-3 py-2">
-        {accountPicker && (
-          <div className="flex justify-end">{accountPicker}</div>
-        )}
-        {lockedCards}
-      </div>
+      <>
+        {pickerRow}
+        <LockedRows>{lockedCards}</LockedRows>
+      </>
     )
   // A failed account must not silently disappear from All accounts or look empty.
   const failures = lists.failedAccounts
   const retry = (lists.libraryFailed || failures.length > 0) && (
-    <div className="flex items-center gap-2 px-4 py-2 text-sm">
+    <div className="flex items-center gap-2 py-2 pr-4 pl-6 text-sm">
       <div className="min-w-0 flex-1">
         {failures.map((vault) => (
           <p key={vault.id} className="truncate" title={vaultLabel(vault)}>
@@ -287,9 +330,7 @@ export function ListArea({
     return (
       <div>
         {retry}
-        {lockedCards.length > 0 && (
-          <div className="flex flex-col gap-2 px-3 pt-3">{lockedCards}</div>
-        )}
+        {lockedCards.length > 0 && <LockedRows>{lockedCards}</LockedRows>}
         <GroupFilterContext value={groupFilterContext}>
           <ItemBrowser
             accountPicker={accountPicker}
@@ -310,7 +351,7 @@ export function ListArea({
                   render={vaultGroup}
                 />
               ) : (
-                <p className="px-3 py-1.5 text-xs text-muted-foreground">
+                <p className="px-6 py-1.5 text-xs text-muted-foreground">
                   {t("popup.main.noLoginsHere")}
                 </p>
               )
@@ -353,9 +394,7 @@ export function ListArea({
 
   return (
     <>
-      {accountPicker && (
-        <div className="flex justify-end px-4 py-2">{accountPicker}</div>
-      )}
+      {pickerRow}
       {retry}
       {!retry || (lists.activeTab === "all" && lists.siteItemCount > 0) ? (
         <SiteResults
@@ -364,7 +403,7 @@ export function ListArea({
           vaultGroup={vaultGroup}
         />
       ) : (
-        lockedCards
+        <LockedRows>{lockedCards}</LockedRows>
       )}
     </>
   )
@@ -381,10 +420,7 @@ function SiteResults({
 }) {
   if (!lists.listed.length) {
     return (
-      <EmptyState
-        icon={lists.anyVaultReady ? undefined : "locked"}
-        text={lists.shownReady ? emptyListMessage(lists) : undefined}
-      >
+      <EmptyState text={lists.shownReady ? emptyListMessage(lists) : undefined}>
         {lockedCards}
         {lists.appleSearchHint && (
           <p className="text-xs text-muted-foreground">
@@ -403,12 +439,12 @@ function SiteResults({
         render={vaultGroup}
       />
       {lists.appleSearchHint && (
-        <p className="px-3 pt-2 pb-1 text-xs text-muted-foreground">
+        <p className="px-6 pt-2 pb-1 text-xs text-muted-foreground">
           {t("popup.main.appleSearchHint")}
         </p>
       )}
       {lockedCards.length > 0 && (
-        <div className="flex flex-col gap-2 px-3 pt-3 pb-2">{lockedCards}</div>
+        <LockedRows className="pt-2">{lockedCards}</LockedRows>
       )}
     </div>
   )

@@ -22,10 +22,12 @@ function EditNoteView({
   vault,
   note,
   onBack,
+  onDone,
 }: {
   vault: VaultInfo
   note: NoteSummary
   onBack: () => void
+  onDone: () => void
 }) {
   /** Leaves without saving: the change is dropped, so the form opens on the saved note again. */
   const leave = async () => {
@@ -41,7 +43,7 @@ function EditNoteView({
       />
       <NoteForm
         target={{ mode: "edit", vault, note }}
-        onDone={onBack}
+        onDone={onDone}
         onCancel={onBack}
       />
     </div>
@@ -56,6 +58,8 @@ type ItemAndTool = Exclude<
 export interface ItemAndToolProps {
   view: ItemAndTool
   back: () => void
+  /** Items may have changed, so the list must not show again as it was. */
+  onChanged: () => void
   onNavigate: (view: View) => void
   onOpenPasswords: (site?: string) => Promise<void>
 }
@@ -63,16 +67,25 @@ export interface ItemAndToolProps {
 export function ItemAndToolView({
   view,
   back,
+  onChanged,
   onNavigate,
   onOpenPasswords,
 }: ItemAndToolProps) {
+  const done = () => {
+    onChanged()
+    back()
+  }
+  const moved = () => {
+    onChanged()
+    onNavigate({ name: "main" })
+  }
   const openPasswords =
     "login" in view && view.vault.kind === "apple"
       ? () => onOpenPasswords(view.login.host)
       : undefined
   switch (view.name) {
     case "add":
-      return <AddView onBack={back} {...view} />
+      return <AddView onBack={back} onDone={done} {...view} />
     case "detail":
       return (
         <DetailView
@@ -81,6 +94,7 @@ export function ItemAndToolView({
           trashed={view.trashed}
           archived={view.archived}
           onBack={back}
+          onDone={done}
           onEdit={() => onNavigate({ ...view, name: "edit" })}
           onTransfer={() =>
             onNavigate({
@@ -108,6 +122,7 @@ export function ItemAndToolView({
           trashed={view.trashed}
           archived={view.archived}
           onBack={back}
+          onDone={done}
           onEdit={() =>
             onNavigate({ name: "editNote", vault: view.vault, note: view.note })
           }
@@ -121,14 +136,21 @@ export function ItemAndToolView({
         />
       )
     case "editNote":
-      return <EditNoteView vault={view.vault} note={view.note} onBack={back} />
+      return (
+        <EditNoteView
+          vault={view.vault}
+          note={view.note}
+          onBack={back}
+          onDone={done}
+        />
+      )
     case "transferNote":
       return (
         <TransferNoteView
           vault={view.vault}
           note={view.note}
-          onBack={back}
-          onMoved={() => onNavigate({ name: "main" })}
+          onBack={done}
+          onMoved={moved}
         />
       )
     case "passwordHistory":
@@ -140,13 +162,23 @@ export function ItemAndToolView({
         />
       )
     case "edit":
-      return <EditView vault={view.vault} login={view.login} onDone={back} />
+      return (
+        <EditView
+          vault={view.vault}
+          login={view.login}
+          onBack={back}
+          onDone={done}
+        />
+      )
     case "editCredentials":
       return (
         <CredentialsEditView
           vault={view.vault}
           login={view.login}
-          onDone={(login) => onNavigate({ ...view, name: "detail", login })}
+          onDone={(login) => {
+            onChanged()
+            onNavigate({ ...view, name: "detail", login })
+          }}
           onCancel={back}
           onOpenPasswords={openPasswords}
         />
@@ -156,8 +188,8 @@ export function ItemAndToolView({
         <TransferView
           vault={view.vault}
           login={view.login}
-          onBack={back}
-          onMoved={() => onNavigate({ name: "main" })}
+          onBack={done}
+          onMoved={moved}
         />
       )
     case "generator":
@@ -184,7 +216,7 @@ export function ItemAndToolView({
     case "codeSetup":
       return (
         <CodeSetupView
-          onBack={back}
+          onBack={done}
           onConnect={(vault) =>
             onNavigate({
               name: "connect",

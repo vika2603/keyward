@@ -1,6 +1,7 @@
-import { ChevronRightIcon, ExternalLinkIcon, KeyRoundIcon } from "lucide-react"
+import { ChevronDownIcon, ExternalLinkIcon, KeyRoundIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 import { callBackground } from "@/background/api"
+import { InlineButton } from "@/components/keyward/inline-button"
 import { notifyError } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -15,6 +16,7 @@ import {
   toolKey,
 } from "@/lib/login-tools"
 import { changePasswordUrlFor } from "@/lib/security-check"
+import { cn } from "@/lib/utils"
 import { closeIfPopup } from "../pop-out"
 
 const empty: LoginTools = { nickname: "", color: "", links: [] }
@@ -66,29 +68,27 @@ export function LoginShortcuts({
     void browser.tabs.create({ url }).then(() => closeIfPopup(), notifyError)
   return (
     <section className="border-t pt-2">
-      <div className="flex flex-wrap items-center gap-1">
-        <Button
-          variant="ghost"
-          size="sm"
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+        <InlineButton
           className="max-w-full"
           aria-expanded={!!draft}
           onClick={() => edit(draft ? null : saved)}
         >
-          <ChevronRightIcon className={draft ? "rotate-90" : ""} />
           {saved.color && (
             <span
-              className="size-2 rounded-full"
+              className="mr-0.5 size-2 rounded-full"
               style={{ backgroundColor: saved.color }}
             />
           )}
           <span className="truncate">
             {saved.nickname || t("assist.tools")}
           </span>
-        </Button>
+          <ChevronDownIcon
+            className={cn("transition-transform", draft && "rotate-180")}
+          />
+        </InlineButton>
         {host && changePasswordUrlFor(host) && (
-          <Button
-            size="sm"
-            variant="ghost"
+          <InlineButton
             onClick={() =>
               void callBackground("popup.changePassword", {
                 vaultId,
@@ -99,13 +99,13 @@ export function LoginShortcuts({
           >
             <KeyRoundIcon />
             {t("assist.change")}
-          </Button>
+          </InlineButton>
         )}
         {setup && (
-          <Button size="sm" variant="ghost" onClick={() => open(setup)}>
+          <InlineButton onClick={() => open(setup)}>
             <ExternalLinkIcon />
             {t("assist.passkey")}
-          </Button>
+          </InlineButton>
         )}
       </div>
       {!draft &&
@@ -113,17 +113,15 @@ export function LoginShortcuts({
           const url = shortcutUrl(link)
           return (
             url && (
-              <Button
+              <InlineButton
                 key={link}
-                size="sm"
-                variant="ghost"
                 className="max-w-full"
                 title={url}
                 onClick={() => open(url)}
               >
                 <ExternalLinkIcon />
                 <span className="truncate">{url}</span>
-              </Button>
+              </InlineButton>
             )
           )
         })}

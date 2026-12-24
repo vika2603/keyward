@@ -95,13 +95,14 @@ it("opens hosts with ports, respecting explicit schemes and excluding app links"
 describe("deleting from the details", () => {
   it("says that a deleted login moved to the trash", async () => {
     background.answer = (type) => (type === "popup.details" ? DETAILS : null)
-    const onBack = vi.fn()
+    const onDone = vi.fn()
     render(
       <Toaster>
         <DetailView
           vault={PERSONAL}
           login={{ id: "login", username: "alice", title: "Team portal" }}
-          onBack={onBack}
+          onBack={() => {}}
+          onDone={onDone}
           onEdit={() => {}}
           onTransfer={() => {}}
           onPasswordHistory={() => {}}
@@ -116,7 +117,7 @@ describe("deleting from the details", () => {
       await screen.findByText("Moved Team portal to the trash."),
     ).toBeTruthy()
     expect(background.requests).toContain("popup.removeLogin")
-    await waitFor(() => expect(onBack).toHaveBeenCalledOnce())
+    await waitFor(() => expect(onDone).toHaveBeenCalledOnce())
   })
 
   it("says that a deleted note moved to the trash", async () => {
@@ -135,6 +136,7 @@ describe("deleting from the details", () => {
           vault={PERSONAL}
           note={{ id: "note", name: "Recovery codes" }}
           onBack={() => {}}
+          onDone={() => {}}
           onEdit={() => {}}
           onTransfer={() => {}}
         />
@@ -176,6 +178,7 @@ describe("removing a passkey", () => {
           vault={PERSONAL}
           login={{ id: "login", username: "alice", title: "Team portal" }}
           onBack={() => {}}
+          onDone={() => {}}
           onEdit={() => {}}
           onTransfer={() => {}}
           onPasswordHistory={() => {}}

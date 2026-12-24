@@ -10,11 +10,17 @@ import { useAppearance } from "@/components/keyward/appearance"
 import { notifyError } from "@/components/keyward/notify"
 import { Toaster } from "@/components/ui/toast"
 import { t } from "@/lib/i18n"
+import { onVaultLock } from "@/lib/popup-session"
 import type { Settings } from "@/lib/settings"
 import { ConnectView } from "./connect-view"
 import { BackActionContext, openConnectPage } from "./header"
 import { HttpAuthView } from "./http-auth-view"
 import type { ItemAndToolProps } from "./item-and-tool-view"
+import {
+  type ItemScreens,
+  loadedItemScreens,
+  loadItemScreens,
+} from "./item-screens"
 import { loadReopenableCache, showsLockedVault } from "./locked-vault"
 import { OpenPasswordsContext } from "./main/entry-actions"
 import { type GroupFilter, scopedFilters } from "./main/group-filter"
@@ -92,20 +98,16 @@ const initialView = isPoppedOut
       .catch((): PopupView => ({ name: "main" }))
       .then((view) => ({ view }))
 
-// Only load item and tool screens on demand. Render as soon as the local module is ready,
-// without delaying the first navigation for a Suspense fallback.
-type ItemScreens = typeof import("./item-and-tool-view")
-let screens: ItemScreens | undefined
-
 function ItemAndToolPage(props: ItemAndToolProps) {
-  const [loaded, setLoaded] = useState<ItemScreens | null | undefined>(screens)
+  const [loaded, setLoaded] = useState<ItemScreens | null | undefined>(
+    loadedItemScreens,
+  )
   useEffect(() => {
     if (loaded !== undefined) return
     let current = true
-    void import("./item-and-tool-view").then(
-      (module) => {
-        screens = module
-        if (current) setLoaded(module)
+    void loadItemScreens().then(
+      (screens) => {
+        if (current) setLoaded(screens)
       },
       (error) => {
         if (!current) return
@@ -149,6 +151,10 @@ function CurrentView({
     const parent = parentViewOf(view)
     if (parent) onNavigate(parent)
   }
+  // Told here at once, as the background's own signal can arrive after the list shows again.
+  const forgetLists = () => {
+    delete listPlace.loaded
+  }
   switch (view.name) {
     case "main":
       return (
@@ -163,14 +169,20 @@ function CurrentView({
           />
         </OpenPasswordsContext>
       )
-    case "connect":
+    case "connect": {
+      const leave = view.fromMenu ? () => window.close() : back
       return (
         <ConnectView
           kind={view.kind}
           vaultId={view.vaultId}
-          onDone={view.fromMenu ? () => window.close() : back}
+          onBack={leave}
+          onDone={() => {
+            forgetLists()
+            leave()
+          }}
         />
       )
+    }
     case "httpAuth":
       return (
         <HttpAuthView
@@ -204,6 +216,7 @@ function CurrentView({
         <ItemAndToolPage
           view={view}
           back={back}
+          onChanged={forgetLists}
           onNavigate={onNavigate}
           onOpenPasswords={onOpenPasswords}
         />
@@ -279,6 +292,23 @@ export function App() {
     window.addEventListener("pagehide", onScrollOrHide)
     return () => window.removeEventListener("pagehide", onScrollOrHide)
   }, [view, query])
+
+  useEffect(() => {
+    // The names of a vault that locks while an item is open must not show again on return. A lock
+    // is announced on its own first, and some views leave for the list as soon as they hear of it.
+    const forgetLists = () => {
+      delete listPlace.current.loaded
+    }
+    const onChanged = (changes: Record<string, unknown>, area: string) => {
+      if (area === "local" && VAULTS_CHANGED_KEY in changes) forgetLists()
+    }
+    const stopLockWatch = onVaultLock(forgetLists)
+    browser.storage.onChanged.addListener(onChanged)
+    return () => {
+      stopLockWatch()
+      browser.storage.onChanged.removeListener(onChanged)
+    }
+  }, [])
 
   useEffect(() => {
     if (!view || !("vault" in view)) return

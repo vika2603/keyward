@@ -448,7 +448,7 @@ export function TrashActions({
 
   if (!editable) {
     return (
-      <p className="px-1 text-xs text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         {t("popup.trash.readOnly")}
       </p>
     )
@@ -504,7 +504,7 @@ export function ArchiveActions({
 
   if (!editable) {
     return (
-      <p className="px-1 text-xs text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         {t("popup.trash.readOnly")}
       </p>
     )
@@ -527,9 +527,7 @@ export function ArchiveActions({
       >
         {t("popup.archive.unarchive")}
       </BusyButton>
-      <p className="px-1 text-xs text-muted-foreground">
-        {t("popup.archive.hint")}
-      </p>
+      <p className="text-xs text-muted-foreground">{t("popup.archive.hint")}</p>
     </div>
   )
 }

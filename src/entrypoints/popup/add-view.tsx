@@ -1,9 +1,11 @@
 import { ExternalLinkIcon } from "lucide-react"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useReducer, useRef, useState } from "react"
 import { callBackground, type SaveTarget } from "@/background/api"
 import { BusyButton } from "@/components/keyward/busy-button"
 import { isUnsupportedRequest } from "@/components/keyward/errors"
 import { FormField } from "@/components/keyward/form-field"
+import { HeldContent } from "@/components/keyward/held-content"
+import { InlineButton } from "@/components/keyward/inline-button"
 import {
   notify,
   notifyError,
@@ -16,7 +18,6 @@ import {
   needsPassword,
   needsUsernameAndSite,
 } from "@/components/keyward/vault-traits"
-import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -77,7 +78,8 @@ function LoginDetailsFields({
   if (!detailsSupported) return null
 
   return (
-    <>
+    // Drawn together with the folders, which would push the fields after them down.
+    <HeldContent ready={groups !== null || error !== null}>
       <FormField label={t("popup.edit.name")} htmlFor="add-name">
         <Input
           id="add-name"
@@ -129,7 +131,7 @@ function LoginDetailsFields({
         checked={details.reprompt === true}
         onChange={(reprompt) => onChange({ reprompt })}
       />
-    </>
+    </HeldContent>
   )
 }
 
@@ -177,11 +179,16 @@ function loginRequirements(
 
 /** A new login: its site, username, password and the vault it goes to. */
 function AddLoginForm({
+  hidden,
   onDone,
+  onLocked,
   vaultId: initialVault,
   folderId: initialFolder,
 }: {
+  hidden: boolean
   onDone: () => void
+  /** The vault chosen for the login locked. */
+  onLocked: () => void
   vaultId?: string
   folderId?: string
 }) {
@@ -196,7 +203,7 @@ function AddLoginForm({
     details: EMPTY_DETAILS,
   })
   const target = destination.vaultId
-  useDraftLock(target, onDone)
+  useDraftLock(target, onLocked)
   /**
    * Chooses the vault from the one chosen so far. A folder belongs to one account, so another
    * account starts outside every folder.
@@ -218,6 +225,7 @@ function AddLoginForm({
   )
   const { details } = destination
   const [draftLoaded, setDraftLoaded] = useState(false)
+  const [pageKnown, setPageKnown] = useState(false)
   const siteRef = useRef<HTMLInputElement>(null)
   const usernameRef = useRef<HTMLInputElement>(null)
   const initialFocusDone = useRef(false)
@@ -295,16 +303,21 @@ function AddLoginForm({
       (state) => {
         const pageSite = siteFieldOf(state.page?.url)
         if (pageSite) setSite((current) => current || pageSite)
+        setPageKnown(true)
         focusInitial(Boolean(pageSite))
       },
       (error) => {
+        setPageKnown(true)
         focusInitial(false)
         notifyError(error)
       },
     )
   }, [])
 
-  const { targets, unsupported } = useSaveTargets(site, chooseTarget)
+  const { targets, unsupported, looked } = useSaveTargets(
+    draftLoaded && pageKnown ? site : null,
+    chooseTarget,
+  )
 
   const save = async () => {
     if (!target || !canSave) return
@@ -352,6 +365,7 @@ function AddLoginForm({
     )
   return (
     <form
+      hidden={hidden}
       className="flex min-h-0 flex-1 flex-col"
       onSubmit={(event) => {
         event.preventDefault()
@@ -411,6 +425,7 @@ function AddLoginForm({
         <FormField label={t("popup.add.saveTo")}>
           <VaultSelect
             vaults={targets ?? []}
+            loading={!looked}
             value={target}
             onChange={(vaultId) => chooseTarget(() => vaultId)}
             label={t("popup.add.saveTo")}
@@ -418,16 +433,10 @@ function AddLoginForm({
           {/* In a block of its own, so the field does not stretch the button across. */}
           {targetVault?.kind === "apple" && (
             <div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="-ml-2 text-muted-foreground"
-                onClick={() => void openNewPasswordSheet()}
-              >
+              <InlineButton onClick={() => void openNewPasswordSheet()}>
                 <ExternalLinkIcon />
                 {t("popup.add.openNewPasswordSheet")}
-              </Button>
+              </InlineButton>
               {host && host !== siteDomainOf(host) && (
                 <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                   {t("popup.add.appleCheckHost", { host })}
@@ -482,11 +491,13 @@ type AddKind = "login" | "note"
 /** Adds a login, or a secure note when a ready vault keeps notes. */
 export function AddView({
   onBack,
+  onDone,
   vaultId,
   folderId,
   startWithNote,
 }: {
   onBack: () => void
+  onDone: () => void
   vaultId?: string
   folderId?: string
   startWithNote?: boolean
@@ -498,19 +509,27 @@ export function AddView({
     null,
   )
 
+  // The tabs sit above the form, which waits to learn whether there are any.
+  const settled = noteTargets !== null || noteError !== null
   const notesPossible = noteTargets !== null && noteTargets.length > 0
-  const pendingNote =
-    kind === "note" && noteTargets === null && noteError === null
   const showNote = kind === "note" && notesPossible
+  /** Whether the login form has been in view; it drops a draft that is not for its account. */
+  const [loginShown, setLoginShown] = useState(false)
+  if (settled && !showNote && !loginShown) setLoginShown(true)
+  /** Counts the login forms: a new one drops what was typed for a vault that locked. */
+  const [loginForm, renewLoginForm] = useReducer(
+    (count: number) => count + 1,
+    0,
+  )
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <BackHeader
         title={
-          showNote || pendingNote
+          showNote || (kind === "note" && !settled)
             ? t("popup.note.addTitle")
             : t("popup.add.title")
         }
-        bordered={!notesPossible}
+        bordered={settled && !notesPossible}
         onBack={onBack}
       />
       {notesPossible && (
@@ -526,15 +545,22 @@ export function AddView({
           </Tabs>
         </div>
       )}
-      {showNote ? (
+      {showNote && (
         <NoteForm
           target={{ mode: "create", targets: noteTargets, vaultId, folderId }}
-          onDone={onBack}
+          onDone={onDone}
         />
-      ) : (
-        !pendingNote && (
-          <AddLoginForm onDone={onBack} vaultId={vaultId} folderId={folderId} />
-        )
+      )}
+      {/* Stays mounted behind the note, so that coming back finds it as it was. */}
+      {loginShown && (
+        <AddLoginForm
+          key={loginForm}
+          hidden={showNote}
+          onDone={onDone}
+          onLocked={showNote ? renewLoginForm : onDone}
+          vaultId={vaultId}
+          folderId={folderId}
+        />
       )}
     </div>
   )

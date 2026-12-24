@@ -40,7 +40,7 @@ function Group({
 }) {
   return (
     <section className="flex flex-col gap-1.5">
-      <h2 className="flex items-center gap-1.5 px-1 text-xs font-medium text-muted-foreground">
+      <h2 className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
         {icon}
         <span className="min-w-0 truncate">{title}</span>
       </h2>
@@ -122,7 +122,7 @@ export function CodeSetupView({
     return (
       <div
         key={login.id}
-        className="flex flex-col gap-1 border-t px-2 py-1.5 first:border-t-0"
+        className="flex flex-col gap-1 border-t px-3 py-1.5 first:border-t-0"
       >
         <div className="flex min-h-10 items-center gap-2.5">
           <SiteIcon host={login.host} text={login.title} />
@@ -159,9 +159,9 @@ export function CodeSetupView({
         title={t("popup.codeSetup.title")}
         onBack={onBack}
       />
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-canvas p-3">
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-canvas px-4 py-3">
         {setup && (
-          <div className="flex items-center gap-3 px-1">
+          <div className="flex items-center gap-3">
             <SiteIcon
               host={setup.host}
               text={setup.issuer ?? setup.host}
@@ -202,7 +202,7 @@ export function CodeSetupView({
           setup && (
             <div className="flex flex-col gap-3">
               {empty && (
-                <p className="px-1 text-sm text-muted-foreground">
+                <p className="text-sm text-muted-foreground">
                   {t("popup.codeSetup.noTarget")}
                 </p>
               )}

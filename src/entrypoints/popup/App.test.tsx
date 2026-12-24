@@ -1,9 +1,17 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { afterEach, expect, it, vi } from "vitest"
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
-import type { VaultView } from "@/background/api"
+import { VAULTS_CHANGED_KEY, type VaultView } from "@/background/api"
 import { t } from "@/lib/i18n"
+import { announceVaultLock } from "@/lib/popup-session"
 import { App } from "./App"
 import { newListPlace } from "./main/list-place"
 import { loadViewCache, saveNavigationState } from "./view-cache"
@@ -19,15 +27,160 @@ vi.mock("@/background/api", async (importOriginal) => ({
     (type === "popup.takeView" ? { name: "main" } : null),
 }))
 
+beforeEach(() => {
+  fakeBrowser.reset()
+  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600)
+  vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("No favicons"))
+})
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
 })
 
+describe("coming back to the list from an item", () => {
+  const BITWARDEN: VaultView = {
+    id: "bitwarden:me",
+    kind: "bitwarden",
+    label: "Personal",
+    status: "ready",
+    logins: [
+      { id: "one", username: "alice", title: "Portal", host: "example.com" },
+      { id: "two", username: "bob", title: "Router", host: "example.com" },
+    ],
+  }
+  const LOCKED: VaultView = { ...BITWARDEN, status: "locked", logins: [] }
+
+  /** Opens alice's login from the list. */
+  async function openLogin() {
+    const vault = { current: BITWARDEN, unread: false }
+    background.answer = (type, payload) => {
+      switch (type) {
+        case "popup.state":
+          if (vault.unread && !payload) return new Promise(() => {})
+          return {
+            page: { url: "https://example.com", host: "example.com" },
+            vaults: [vault.current],
+          }
+        case "popup.allItems":
+          return vault.unread ? new Promise(() => {}) : [vault.current]
+        case "popup.details":
+          return {
+            name: "Portal",
+            username: "alice",
+            uris: [],
+            hasCode: false,
+            secretsWithheld: false,
+            editable: true,
+          }
+        case "popup.editable":
+          return {
+            name: "Portal",
+            username: "alice",
+            password: "correct horse",
+            uris: [],
+            notes: "",
+            totp: "",
+            customFields: [],
+          }
+        case "popup.folders":
+          return []
+        default:
+          return null
+      }
+    }
+    render(<App />)
+    await screen.findByText("bob")
+    return {
+      open: async () => {
+        fireEvent.click(screen.getByText("alice"))
+        await screen.findByRole("button", { name: t("popup.back") })
+        expect(screen.queryByText("bob")).toBeNull()
+      },
+      /** From here on the vault reads as `next`, and its items take their time. */
+      become: (next: VaultView) => {
+        vault.current = next
+        vault.unread = true
+      },
+    }
+  }
+  const signal = () =>
+    act(() => browser.storage.local.set({ [VAULTS_CHANGED_KEY]: Date.now() }))
+  const goBack = () =>
+    fireEvent.click(screen.getByRole("button", { name: t("popup.back") }))
+
+  it("shows the list at once, also after a sync that left the vaults open", async () => {
+    const popup = await openLogin()
+    await signal()
+    await popup.open()
+    popup.become(BITWARDEN)
+    goBack()
+    expect(screen.getByText("bob")).toBeTruthy()
+  })
+
+  it("does not show the names of a vault that locked meanwhile", async () => {
+    const popup = await openLogin()
+    await popup.open()
+    popup.become(LOCKED)
+    await signal()
+    await vi.waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: t("popup.back") }),
+      ).toBeNull(),
+    )
+    expect(screen.queryByText("bob")).toBeNull()
+  })
+
+  it("does not show a deleted login again", async () => {
+    const popup = await openLogin()
+    await popup.open()
+    fireEvent.click(await screen.findByRole("button", { name: "More actions" }))
+    fireEvent.click(
+      await screen.findByRole("menuitem", { name: "Move to trash" }),
+    )
+    const dialog = await screen.findByRole("alertdialog")
+    popup.become(BITWARDEN)
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Move to trash" }),
+    )
+    await screen.findByText("Moved Portal to the trash.")
+    const search = await screen.findByRole("searchbox")
+    expect(screen.queryByText("alice")).toBeNull()
+    // A search can be typed while the list loads.
+    expect(document.activeElement).toBe(search)
+  })
+
+  it("does not show the names of a vault whose lock closed the security checkup", async () => {
+    const popup = await openLogin()
+    fireEvent.click(
+      screen.getByRole("button", { name: t("popup.security.title") }),
+    )
+    await screen.findByRole("button", { name: t("popup.back") })
+    popup.become(LOCKED)
+    // The checkup leaves at the lock, which is told before the change of the vaults.
+    await act(() => announceVaultLock(BITWARDEN.id))
+    expect(await screen.findByRole("searchbox")).toBeTruthy()
+    expect(screen.queryByText("bob")).toBeNull()
+  })
+
+  it("does not show the old name of an edited login", async () => {
+    const popup = await openLogin()
+    await popup.open()
+    fireEvent.click(
+      await screen.findByRole("button", { name: t("popup.detail.edit") }),
+    )
+    fireEvent.change(await screen.findByDisplayValue("alice"), {
+      target: { value: "alice.new" },
+    })
+    popup.become(BITWARDEN)
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    await screen.findByText(t("popup.detail.loginUpdated"))
+    goBack()
+    expect(await screen.findByRole("searchbox")).toBeTruthy()
+    expect(screen.queryByText("alice")).toBeNull()
+  })
+})
+
 it("reopens the site's Passwords results after an edit in the native app changes the login ID", async () => {
-  fakeBrowser.reset()
-  vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600)
-  vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("No favicons"))
   const login = {
     id: "old-id",
     username: "alice",

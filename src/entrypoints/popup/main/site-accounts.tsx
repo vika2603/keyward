@@ -76,7 +76,7 @@ export function SiteAccounts({
     }
     const label = result ? titles[result] : t("assist.compare")
     return (
-      <div key={username} className="flex items-center gap-2 px-3 py-1">
+      <div key={username} className="flex items-center gap-2 py-1 pr-4 pl-6">
         <span className="min-w-0 flex-1 truncate text-sm" title={username}>
           {username} · {entries.length}
         </span>

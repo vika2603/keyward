@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
 import { BusyButton } from "@/components/keyward/busy-button"
 import { FormField } from "@/components/keyward/form-field"
+import { HeldContent } from "@/components/keyward/held-content"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { VaultSelect } from "@/components/keyward/vault-select"
 import { Button } from "@/components/ui/button"
@@ -238,11 +239,12 @@ export function NoteForm({
 
   const activeVaultId = editing ? editing.vault.id : vaultId
   useDraftLock(activeVaultId, onDone)
-  const { data: groups } = useBackgroundQuery(
+  const { data: groups, error: groupsError } = useBackgroundQuery(
     "popup.groups",
     { vaultId: activeVaultId ?? "" },
     { enabled: Boolean(activeVaultId) },
   )
+  const groupsKnown = !activeVaultId || groups !== null || groupsError !== null
 
   const needsCollection =
     !editing &&
@@ -316,18 +318,21 @@ export function NoteForm({
                 />
               </FormField>
             )}
-            {groups && (
-              <NoteGroupFields
-                groups={groups}
-                form={form}
-                withOwner={target.mode === "create"}
-                onChange={update}
+            {/* Drawn together, as the folders would push the switch down. */}
+            <HeldContent ready={groupsKnown}>
+              {groups && (
+                <NoteGroupFields
+                  groups={groups}
+                  form={form}
+                  withOwner={target.mode === "create"}
+                  onChange={update}
+                />
+              )}
+              <RepromptSwitchField
+                checked={form.reprompt === true}
+                onChange={(reprompt) => update({ reprompt })}
               />
-            )}
-            <RepromptSwitchField
-              checked={form.reprompt === true}
-              onChange={(reprompt) => update({ reprompt })}
-            />
+            </HeldContent>
           </div>
         )}
       </div>

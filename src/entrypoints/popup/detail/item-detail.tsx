@@ -36,6 +36,7 @@ export function ItemDetailHeader({
   details,
   onFavoriteChange,
   onBack,
+  onDone,
   onEdit,
   name,
   onDelete,
@@ -51,6 +52,8 @@ export function ItemDetailHeader({
   } | null
   onFavoriteChange: (favorite: boolean) => void
   onBack: () => void
+  /** Leaves the view once the item was cloned, archived or deleted. */
+  onDone: () => void
   onEdit: () => void
   name: string
   onDelete?: () => Promise<boolean>
@@ -75,7 +78,7 @@ export function ItemDetailHeader({
         vaultId={vaultId}
         itemId={itemId}
         name={name}
-        onDone={onBack}
+        onDone={onDone}
         onTransfer={onTransfer}
         onDelete={details?.editable ? onDelete : undefined}
       />
