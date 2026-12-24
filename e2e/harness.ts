@@ -220,7 +220,12 @@ interface ChromeActionGlobal {
  * Launches headless Chrome for Testing with Keyward's built MV3 extension loaded in an isolated
  * temporary profile (never touches the user's Chrome or steals window focus).
  */
-export async function launchExtension(): Promise<ExtensionHarness> {
+export async function launchExtension({
+  showsScrollbars = false,
+}: {
+  /** Playwright hides scrollbars, which then take no space from the page. */
+  showsScrollbars?: boolean
+} = {}): Promise<ExtensionHarness> {
   if (!fs.existsSync(path.join(EXTENSION_DIR, "manifest.json"))) {
     throw new Error(
       `Missing extension build at ${EXTENSION_DIR}. Run "pnpm build" before E2E tests.`,
@@ -232,6 +237,7 @@ export async function launchExtension(): Promise<ExtensionHarness> {
   const context = await chromium.launchPersistentContext(profileDir, {
     headless: true,
     executablePath,
+    ignoreDefaultArgs: showsScrollbars ? ["--hide-scrollbars"] : [],
     args: [
       `--disable-extensions-except=${EXTENSION_DIR}`,
       `--load-extension=${EXTENSION_DIR}`,

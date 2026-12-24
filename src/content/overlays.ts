@@ -243,9 +243,12 @@ class Overlay {
     this.ui = null
   }
 
-  resize(height: number): void {
+  /** Takes the height the frame reports; an overlay beside a field is placed for it first. */
+  resize(height: number, field?: HTMLElement | null): void {
     this.reported = true
     this.height = Math.max(0, Math.min(height, MAX_HEIGHT))
+    // Grown where it was, it could lengthen the page, whose scrollbar then shifts the field.
+    if (field) this.placeBelow(field)
     // The frame resets its own visibility to visible, so only a height of 0 keeps a frame with
     // nothing to show from covering the page.
     this.setWrapper({
@@ -643,8 +646,7 @@ export class InlineMenu {
   }
 
   resize(height: number): void {
-    this.overlay.resize(height)
-    if (this.field) this.overlay.placeBelow(this.field)
+    this.overlay.resize(height, this.field)
   }
 
   focusField(): void {

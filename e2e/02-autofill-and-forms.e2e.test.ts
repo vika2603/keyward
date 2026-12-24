@@ -595,6 +595,34 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await page.close()
   })
 
+  it("lines up a menu above its field on a page whose scrollbar takes space", async () => {
+    const withScrollbars = await launchExtension({ showsScrollbars: true })
+    try {
+      await withScrollbars.seedBitwarden({ server: bitwarden })
+      const page = await withScrollbars.context.newPage()
+      await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+      const field = page.locator("#password")
+      await field.evaluate((input) => {
+        const style = document.createElement("style")
+        style.textContent = "::-webkit-scrollbar { width: 40px }"
+        document.head.append(style)
+        input.style.cssText =
+          "position:absolute;left:50%;bottom:20px;width:320px;box-sizing:border-box"
+      })
+      await field.click()
+      const frame = page.locator('iframe[src*="inline-menu.html"]')
+      await frame.contentFrame().getByRole("menuitem").first().waitFor()
+      const fieldBox = await field.boundingBox()
+      const frameBox = await frame.boundingBox()
+      if (!fieldBox || !frameBox) throw new Error("The menu is not open")
+      expect(frameBox.y).toBeLessThan(fieldBox.y)
+      const shadowMargin = 8
+      expect(frameBox.x + shadowMargin).toBeCloseTo(fieldBox.x, 0)
+    } finally {
+      await withScrollbars.close()
+    }
+  })
+
   /** Sends the page's content script a message as the background does, and resolves to its answer. */
   function sendToContentScript(
     page: Page,
