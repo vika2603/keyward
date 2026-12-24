@@ -6,6 +6,8 @@ import { type LoginSummary, VaultError } from "@/lib/providers/types"
 import { siteDomainOf } from "@/lib/site"
 import {
   masterPasswordLogins,
+  pairableMasterPasswordVaults,
+  passwordsAvailability,
   passwordsLogins,
   signInFromPasswords,
   unlockFromVault,
@@ -115,6 +117,45 @@ describe("masterPasswordLogins", () => {
   })
 })
 
+describe("pairableMasterPasswordVaults", () => {
+  const lockedPasswords = { ...appleVault, status: "locked" as const }
+
+  it("gives a vault of another provider that lists nothing until it is paired", async () => {
+    const { providers } = fakeProviders([
+      { info: lockedPasswords },
+      { info: { ...accountVault, status: "locked" } },
+    ])
+    expect(await pairableMasterPasswordVaults(providers, account)).toEqual([
+      { vaultId: appleVault.id, kind: "apple", label: "Passwords" },
+    ])
+  })
+
+  it("gives none that is open, cannot be reached, or still needs its setup on this Mac", async () => {
+    const others = [
+      appleVault,
+      { ...appleVault, status: "unavailable" as const },
+      { ...lockedPasswords, needsSetup: true },
+    ]
+    for (const info of others) {
+      const { providers } = fakeProviders([{ info }, { info: accountVault }])
+      expect(await pairableMasterPasswordVaults(providers, account)).toEqual([])
+    }
+  })
+
+  it("gives no other account of the account's own provider, which only its own master password opens", async () => {
+    const other = {
+      ...accountVault,
+      id: "bitwarden:other",
+      status: "locked" as const,
+    }
+    const { providers } = fakeProviders([
+      { info: other },
+      { info: { ...accountVault, status: "locked" } },
+    ])
+    expect(await pairableMasterPasswordVaults(providers, account)).toEqual([])
+  })
+})
+
 describe("unlockFromVault", () => {
   const unlockVault = vi.fn(async () => {})
   function setup(source = passwords) {
@@ -185,6 +226,18 @@ describe("first sign-in from Passwords", () => {
     const bitwarden = { signIn, signInOvertakenCheck: () => throwIfOvertaken }
     return { providers, calls, list, signIn, bitwarden, throwIfOvertaken }
   }
+  it("says whether Passwords lists the server's accounts, waits for a pairing, or is not to be used", async () => {
+    const standing = async (info?: typeof appleVault, at = server) =>
+      passwordsAvailability(fakeProviders(info ? [{ info }] : []).providers, at)
+    const locked = { ...appleVault, status: "locked" as const }
+    expect(await standing(appleVault)).toBe("ready")
+    expect(await standing(locked)).toBe("locked")
+    expect(await standing({ ...locked, needsSetup: true })).toBe("off")
+    expect(await standing({ ...appleVault, status: "unavailable" })).toBe("off")
+    expect(await standing()).toBe("off")
+    // A server Passwords may not be asked about has nothing to pair for.
+    expect(await standing(locked, "http://vault.example.net")).toBe("off")
+  })
   it("lists only an exact saved host and reads no secret before selection", async () => {
     const { providers, calls, list } = setup()
     expect(await passwordsLogins(providers, server)).toEqual([

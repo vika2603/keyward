@@ -162,6 +162,95 @@ describe("Passwords through its helper", () => {
     expect(passwords.queries).toContain(Cmd.GetPasswordForLoginName)
   })
 
+  it("pairs Passwords from the Bitwarden sign-in when it is not paired yet, and goes on to sign in", async () => {
+    const username = "me@example.test"
+    const server = "vault.example.test"
+    passwords.logins = [{ username, site: server, password: "Master-1" }]
+    const page = await extension.openExtensionPage("options.html#onboard")
+    page.setDefaultTimeout(5000)
+    // Whether Passwords keeps an account shows only once it is paired, so it is offered at once.
+    const fromPasswords = page.getByRole("button", {
+      name: "Sign in with Passwords",
+    })
+    await fromPasswords.waitFor()
+    await page.getByRole("button", { name: "Self-hosted" }).click()
+    await page.getByLabel("Server URL").fill(`https://${server}`)
+    await page.getByRole("button", { name: "Save" }).click()
+    await page.getByRole("button", { name: `Server: ${server}` }).waitFor()
+    await fromPasswords.click()
+    const popup = await extension.openRequestedPopup("connect")
+    const closed = popup.waitForEvent("close", { timeout: 8000 })
+    await popup
+      .locator('[data-slot="input-otp"]')
+      .fill(PAIRING_CODE, { timeout: 5000 })
+    await closed
+    // The password was read, so the sign-in goes on to the server, which does not exist.
+    await page.getByText("Can't reach the server.").waitFor()
+    expect(passwords.queries).toContain(Cmd.GetPasswordForLoginName)
+  })
+
+  it("pairs Passwords from the Bitwarden unlock and goes on to unlock with the master password it keeps", async () => {
+    const server = await startMockBitwarden()
+    try {
+      server.reset({
+        ciphers: [
+          {
+            Id: "kept",
+            Type: 1,
+            Edit: true,
+            Reprompt: 0,
+            Name: server.encrypt("Unlocked Vault Site"),
+            Login: {
+              Username: server.encrypt("someone@example.test"),
+              Password: server.encrypt("Kept-1"),
+              Uris: [{ Uri: server.encrypt(site.origin), Match: null }],
+            },
+          },
+        ],
+      })
+      passwords.logins = [
+        {
+          username: server.email,
+          site: new URL(server.url).hostname,
+          password: server.masterPassword,
+        },
+      ]
+      await extension.seedBitwarden({
+        server,
+        unlocked: false,
+        settings: { appleEnabled: true },
+      })
+      const popup = await extension.openExtensionPage("popup.html")
+      popup.setDefaultTimeout(5000)
+      // Both vaults are closed, and the account is the one chosen to open.
+      await popup.getByRole("button", { name: /E2E Vault/ }).click()
+      const fromPasswords = popup.getByRole("button", {
+        name: "Unlock with Passwords",
+      })
+      await fromPasswords.click()
+      // The pairing takes the unlock's place, which is back as it was after going back.
+      const code = popup.locator('[data-slot="input-otp"]')
+      await code.waitFor()
+      await popup.getByRole("button", { name: "Back" }).click()
+      await expect
+        .poll(() =>
+          fromPasswords.evaluate((button) => button === document.activeElement),
+        )
+        .toBe(true)
+      // The unlock goes on by itself once the code is in.
+      await fromPasswords.click()
+      await code.fill(PAIRING_CODE)
+      await popup.getByRole("tab", { name: "Bitwarden" }).click()
+      await popup
+        .getByText("Unlocked Vault Site")
+        .waitFor({ state: "visible", timeout: 10_000 })
+      expect(passwords.queries).toContain(Cmd.GetPasswordForLoginName)
+      await popup.close()
+    } finally {
+      await server.close()
+    }
+  })
+
   it("keeps Passwords in front of Bitwarden once Bitwarden opens with a login pinned on the site", async () => {
     const server = await startMockBitwarden({ email: "me@example.test" })
     try {

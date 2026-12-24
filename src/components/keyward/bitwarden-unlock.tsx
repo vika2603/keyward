@@ -1,6 +1,7 @@
 import { KeyRoundIcon } from "lucide-react"
 import { useId, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
+import type { PairableVault } from "@/background/master-password"
 import { Button } from "@/components/ui/button"
 import { useAction } from "@/hooks/use-action"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
@@ -12,13 +13,16 @@ import { BusyButton } from "./busy-button"
 import { errorMessage } from "./errors"
 import { FormError } from "./form-field"
 import { FieldsSkeleton } from "./loading"
-import { notifyError } from "./notify"
+import { notify, notifyError, requestOrNotify } from "./notify"
 import { unlockWithPasskey } from "./passkey-unlock"
 import { useReplaceableRequest } from "./replaceable-request"
 import { SecretInput } from "./secret-input"
 import { VaultSelect } from "./vault-select"
 
 const WRONG_PASSWORD: readonly ErrorCode[] = ["bitwarden.wrongPassword"]
+
+/** Pairs a vault where the view stands, and tells whether it is paired now or the user left it. */
+export type PairVault = (vault: PairableVault) => Promise<boolean>
 
 /** Unlocks the account with a passkey set up for vault encryption; nothing when it has none. */
 function PasskeyUnlockButton({
@@ -55,24 +59,34 @@ function PasskeyUnlockButton({
 
 /**
  * Unlocks the account with the master password another vault keeps for it, as a login saved for
- * the account's own sign-in; nothing while no open vault keeps one. Passwords asks for Touch ID
- * first and does not report a prompt the user dismissed, so the button stays active and asks
- * again.
+ * the account's own sign-in. An open vault is offered while it keeps one. A vault that lists
+ * nothing until it is paired is offered where the view can pair it: whether it keeps one shows
+ * only then, and the unlock goes on with it. Passwords asks for Touch ID first and does not report
+ * a prompt the user dismissed, so the button stays active and asks again.
  */
 function VaultUnlockButtons({
   accountId,
   onUnlocked,
+  onPair,
+  onNotKept,
 }: {
   accountId: string
   onUnlocked: () => void
+  onPair?: PairVault
+  /** Hears that a vault just paired keeps no login for the account, as its button goes away. */
+  onNotKept: () => void
 }) {
-  // A background without it fails the query, which leaves the buttons out.
-  const { data: logins } = useBackgroundQuery(
+  // A background without a query fails it, which leaves its buttons out.
+  const { data: logins, reload: reloadLogins } = useBackgroundQuery(
     "bitwarden.masterPasswordLogins",
     { accountId },
   )
+  const { data: pairable, reload: reloadPairable } = useBackgroundQuery(
+    "bitwarden.pairableMasterPasswordVaults",
+    { accountId },
+    { enabled: Boolean(onPair) },
+  )
   const requests = useReplaceableRequest()
-  if (!logins?.length) return null
   const unlock = async (vaultId: string, loginId: string) => {
     const request = requests.begin()
     if (request === null) return
@@ -89,18 +103,40 @@ function VaultUnlockButtons({
       requests.end(request)
     }
   }
-  return logins.map((login) => (
+  const pairAndUnlock = async (vault: PairableVault) => {
+    if (!onPair || !(await onPair(vault))) return
+    reloadLogins()
+    reloadPairable()
+    const kept = await requestOrNotify(() =>
+      callBackground("bitwarden.masterPasswordLogins", { accountId }),
+    )
+    if (!kept) return
+    const login = kept.find((candidate) => candidate.vaultId === vault.vaultId)
+    if (login) return unlock(login.vaultId, login.loginId)
+    notify(t("unlock.notKept", { vault: vaultLabel(vault) }))
+    onNotKept()
+  }
+  const open = (logins ?? []).map((login) => ({
+    vault: login,
+    use: () => unlock(login.vaultId, login.loginId),
+  }))
+  const closed = (pairable ?? [])
+    .filter((vault) =>
+      open.every((kept) => kept.vault.vaultId !== vault.vaultId),
+    )
+    .map((vault) => ({ vault, use: () => pairAndUnlock(vault) }))
+  return [...open, ...closed].map(({ vault, use }) => (
     <Button
-      key={login.vaultId}
+      key={vault.vaultId}
       type="button"
       variant="outline"
       size="lg"
       className="w-full"
-      onClick={() => void unlock(login.vaultId, login.loginId)}
+      onClick={() => void use()}
     >
-      <BrandIcon kind={login.kind} className="size-4 shrink-0" />
+      <BrandIcon kind={vault.kind} className="size-4 shrink-0" />
       <span className="truncate">
-        {t("unlock.fromVault", { vault: vaultLabel(login) })}
+        {t("unlock.fromVault", { vault: vaultLabel(vault) })}
       </span>
     </Button>
   ))
@@ -114,10 +150,13 @@ export function BitwardenUnlock({
   initialAccountId,
   onUnlocked,
   onSignIn,
+  onPair,
 }: {
   initialAccountId?: string
   onUnlocked: () => void
   onSignIn: () => void
+  /** Given by a view that can pair the vaults which may keep an account's master password. */
+  onPair?: PairVault
 }) {
   const { data: accounts, error: loadError } = useBackgroundQuery(
     "bitwarden.accounts",
@@ -247,6 +286,9 @@ export function BitwardenUnlock({
               setPassword("")
               onUnlocked()
             }}
+            onPair={onPair}
+            // The master password is what is left to unlock with.
+            onNotKept={() => passwordRef.current?.focus()}
           />
           <PasskeyUnlockButton
             key={account.id}

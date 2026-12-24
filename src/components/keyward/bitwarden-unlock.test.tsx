@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -15,12 +16,13 @@ import { BitwardenUnlock } from "./bitwarden-unlock"
 
 /** How the background answers the view; each test sets it. */
 const background = vi.hoisted(() => ({
-  answer: async (_type: string): Promise<unknown> => null,
+  answer: async (_type: string, _payload?: unknown): Promise<unknown> => null,
 }))
 
 vi.mock("@/background/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/background/api")>()),
-  callBackground: async (type: string) => background.answer(type),
+  callBackground: async (type: string, payload: unknown) =>
+    background.answer(type, payload),
 }))
 
 const LOCKED: AccountSummary = {
@@ -113,5 +115,121 @@ describe("Bitwarden unlock", () => {
     await waitFor(() => expect(submit.getAttribute("aria-busy")).toBe("true"))
     expect(submit.matches(":disabled")).toBe(false)
     expect(document.activeElement).toBe(submit)
+  })
+})
+
+describe("unlocking with the master password another vault keeps", () => {
+  const PASSWORDS = { vaultId: "apple", kind: "apple", label: "Passwords" }
+  const unlockWithPasswords = () =>
+    screen.queryByRole("button", {
+      name: t("unlock.fromVault", { vault: "Passwords" }),
+    })
+
+  /** Answers as Passwords does until it is paired and after, keeping the account's login or none. */
+  function answerPasswords({ keeps }: { keeps: boolean }) {
+    const passwords = { paired: false }
+    const unlockFromVault = vi.fn(async (_payload: unknown) => null)
+    background.answer = async (type, payload) => {
+      if (type === "bitwarden.accounts") return [LOCKED]
+      if (type === "bitwarden.pairableMasterPasswordVaults")
+        return passwords.paired ? [] : [PASSWORDS]
+      if (type === "bitwarden.masterPasswordLogins")
+        return passwords.paired && keeps
+          ? [{ ...PASSWORDS, loginId: "own" }]
+          : []
+      if (type === "bitwarden.unlockFromVault") return unlockFromVault(payload)
+      throw new RequestError("Unsupported", "unsupported")
+    }
+    return { passwords, unlockFromVault }
+  }
+
+  /** Renders the view where a vault is paired at once, or the pairing is left when `paired` is false. */
+  async function renderUnlock(
+    passwords: { paired: boolean },
+    { paired = true } = {},
+  ) {
+    const onUnlocked = vi.fn()
+    const onPair = vi.fn(async (_vault: unknown) => {
+      passwords.paired = paired
+      return paired
+    })
+    render(
+      <Toaster>
+        <BitwardenUnlock
+          onUnlocked={onUnlocked}
+          onSignIn={() => {}}
+          onPair={onPair}
+        />
+      </Toaster>,
+    )
+    await screen.findByLabelText(t("unlock.masterPassword"))
+    return { onUnlocked, onPair }
+  }
+
+  it("pairs a vault that lists nothing yet and goes on to unlock with the login it keeps", async () => {
+    const { passwords, unlockFromVault } = answerPasswords({ keeps: true })
+    const { onUnlocked, onPair } = await renderUnlock(passwords)
+
+    const button = await waitFor(() => {
+      const found = unlockWithPasswords()
+      if (!found) throw new Error("Passwords is not offered")
+      return found
+    })
+    fireEvent.click(button)
+
+    await waitFor(() => expect(onUnlocked).toHaveBeenCalledOnce())
+    expect(onPair).toHaveBeenCalledWith(PASSWORDS)
+    expect(unlockFromVault).toHaveBeenCalledWith({
+      accountId: LOCKED.id,
+      vaultId: "apple",
+      loginId: "own",
+    })
+  })
+
+  it("says that the paired vault keeps no login for the account, and offers it no longer", async () => {
+    const { passwords, unlockFromVault } = answerPasswords({ keeps: false })
+    const { onUnlocked } = await renderUnlock(passwords)
+
+    fireEvent.click(await screen.findByText("Unlock with Passwords"))
+
+    await screen.findByText(t("unlock.notKept", { vault: "Passwords" }))
+    await waitFor(() => expect(unlockWithPasswords()).toBeNull())
+    expect(unlockFromVault).not.toHaveBeenCalled()
+    expect(onUnlocked).not.toHaveBeenCalled()
+    // The master password is what is left to unlock with.
+    expect(document.activeElement).toBe(
+      screen.getByLabelText(t("unlock.masterPassword")),
+    )
+  })
+
+  it("leaves the unlock as it was when the user goes back from the pairing", async () => {
+    const { passwords, unlockFromVault } = answerPasswords({ keeps: true })
+    const { onPair } = await renderUnlock(passwords, { paired: false })
+
+    fireEvent.click(await screen.findByText("Unlock with Passwords"))
+
+    await waitFor(() => expect(onPair).toHaveBeenCalledOnce())
+    // Long enough for an unlock that went on regardless to ask the vault and say what it found.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    })
+    expect(
+      screen.queryByText(t("unlock.notKept", { vault: "Passwords" })),
+    ).toBeNull()
+    expect(unlockFromVault).not.toHaveBeenCalled()
+    expect(unlockWithPasswords()).not.toBeNull()
+  })
+
+  it("offers no vault to pair where the view cannot pair one", async () => {
+    answerPasswords({ keeps: true })
+    render(
+      <Toaster>
+        <BitwardenUnlock onUnlocked={() => {}} onSignIn={() => {}} />
+      </Toaster>,
+    )
+    await screen.findByLabelText(t("unlock.masterPassword"))
+    // The queries have answered by the time the next one has.
+    await background.answer("bitwarden.accounts")
+    expect(unlockWithPasswords()).toBeNull()
   })
 })

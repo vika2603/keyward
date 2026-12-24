@@ -8,7 +8,11 @@ import type {
 } from "@/lib/providers/bitwarden/bitwarden-provider"
 import type { CustomEndpoints } from "@/lib/providers/bitwarden/server"
 import type { PasskeyUnlockRequest } from "@/lib/providers/types"
-import type { MasterPasswordLogin } from "../master-password"
+import type {
+  MasterPasswordLogin,
+  PairableVault,
+  PasswordsAvailability,
+} from "../master-password"
 
 export type AccountApi = {
   /** Opens the toolbar popup from the welcome page, once a vault is connected. */
@@ -21,6 +25,11 @@ export type AccountApi = {
    */
   "apple.checkSetup": { payload: null; result: HelperCheck }
   "apple.submitCode": { payload: { code: string }; result: AppleState }
+  /**
+   * Opens the popup on the pairing with Passwords for a page that was asked to use it; the popup
+   * closes once paired.
+   */
+  "apple.pairInPopup": { payload: null; result: null }
   /** Opens the Passwords app, searching for a site when one is given. */
   "apple.openPasswordsApp": { payload: { site?: string }; result: null }
   /** Opens the Passwords app's form for a new password with the site filled in. */
@@ -37,6 +46,11 @@ export type AccountApi = {
   "bitwarden.masterPasswordLogins": {
     payload: { accountId: string }
     result: MasterPasswordLogin[]
+  }
+  /** The vaults that may keep the account's master password but list no logins until paired. */
+  "bitwarden.pairableMasterPasswordVaults": {
+    payload: { accountId: string }
+    result: PairableVault[]
   }
   /** Unlocks an account with the master password a vault keeps; the vault may ask the user first. */
   "bitwarden.unlockFromVault": {
@@ -71,6 +85,11 @@ export type AccountApi = {
   "bitwarden.passwordsLogins": {
     payload: { server: string; endpoints?: CustomEndpoints }
     result: { loginId: string; email: string; host: string }[]
+  }
+  /** Whether Passwords lists the accounts of a server, must be paired first, or is not to be used. */
+  "bitwarden.passwordsAvailability": {
+    payload: { server: string; endpoints?: CustomEndpoints }
+    result: PasswordsAvailability
   }
   "bitwarden.signInFromPasswords": {
     payload: { server: string; endpoints?: CustomEndpoints; loginId: string }

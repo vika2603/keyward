@@ -14,6 +14,7 @@ import {
   type LoginSummary,
   type ProviderKind,
   VaultError,
+  type VaultInfo,
 } from "@/lib/providers/types"
 import { isHostOrSubdomain } from "@/lib/site"
 import type { Providers } from "./providers"
@@ -28,6 +29,28 @@ export interface MasterPasswordLogin {
   kind: ProviderKind
   /** The vault's label, as its `VaultInfo` gives it. */
   label: string
+}
+
+/** A vault that may keep a login for an account's own sign-in once the user pairs it. */
+export interface PairableVault {
+  vaultId: string
+  kind: ProviderKind
+  /** The vault's label, as its `VaultInfo` gives it. */
+  label: string
+}
+
+/** How Passwords stands for a first sign-in to a server. */
+export type PasswordsAvailability =
+  /** It lists the accounts it keeps for the server. */
+  | "ready"
+  /** It lists none until the user pairs it. */
+  | "locked"
+  /** It is off, cannot be reached, or may not be asked about this server. */
+  | "off"
+
+/** Whether a vault lists logins once the user pairs it; a one-time setup comes before any pairing. */
+function awaitsPairing(vault: VaultInfo): boolean {
+  return vault.status === "locked" && !vault.needsSetup
 }
 
 /** The page a login for the account itself is saved for. */
@@ -64,6 +87,22 @@ export async function masterPasswordLogins(
       },
     ]
   })
+}
+
+/**
+ * The vaults that may keep a login for the account's own sign-in but list none until the user pairs
+ * them. Accounts of the account's own provider are left out: only their own master passwords open
+ * them.
+ */
+export async function pairableMasterPasswordVaults(
+  providers: Providers,
+  account: AccountSummary,
+): Promise<PairableVault[]> {
+  const own = providers.providerOf(account.vaultId).kind
+  const vaults = await providers.vaultsForPage(webVaultOf(account))
+  return vaults
+    .filter((vault) => vault.kind !== own && awaitsPairing(vault))
+    .map(({ id, kind, label }) => ({ vaultId: id, kind, label }))
 }
 
 /**
@@ -124,6 +163,20 @@ function isSavedForServer(login: LoginSummary, server: string, page: URL) {
       host.toLowerCase() === page.hostname ||
       (isCloudServer(server) && isHostOrSubdomain(host, serverHost(server))),
   )
+}
+
+/** How Passwords stands for a first sign-in to the server, which says whether pairing it may help. */
+export async function passwordsAvailability(
+  providers: Providers,
+  server: string,
+  endpoints?: CustomEndpoints,
+): Promise<PasswordsAvailability> {
+  const page = passwordsTarget(server, endpoints)
+  if (!page) return "off"
+  const vaults = await providers.vaultsForPage(page)
+  const passwords = vaults.find((vault) => vault.id === APPLE_VAULT_ID)
+  if (passwords?.status === "ready") return "ready"
+  return passwords && awaitsPairing(passwords) ? "locked" : "off"
 }
 
 /**

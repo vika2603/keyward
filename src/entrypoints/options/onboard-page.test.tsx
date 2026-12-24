@@ -9,6 +9,7 @@ import {
 } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
+import { VAULTS_CHANGED_KEY } from "@/background/api"
 import { Toaster } from "@/components/ui/toast"
 import { RequestError } from "@/lib/messaging"
 import { SignIn } from "./onboard-page"
@@ -23,6 +24,10 @@ const background = vi.hoisted(() => ({
   fromPasswords: vi.fn((_payload: unknown): Promise<unknown> => {
     return new Promise(() => {})
   }),
+  /** How Passwords stands for a server: it lists accounts, waits for a pairing, or is not to be used. */
+  availability: async (_server: string): Promise<"ready" | "locked" | "off"> =>
+    "ready",
+  pairInPopup: vi.fn(async () => null),
 }))
 
 vi.mock("@/background/api", async (importOriginal) => ({
@@ -33,6 +38,9 @@ vi.mock("@/background/api", async (importOriginal) => ({
       return background.passwordsAccounts(
         (payload as { server: string }).server,
       )
+    if (type === "bitwarden.passwordsAvailability")
+      return background.availability((payload as { server: string }).server)
+    if (type === "apple.pairInPopup") return background.pairInPopup()
     if (type === "bitwarden.signInFromPasswords")
       return background.fromPasswords(payload)
     if (type !== "bitwarden.signIn") return null
@@ -63,8 +71,13 @@ beforeEach(() => {
   background.signIns = 0
   background.passwordsAccounts = async () => []
   background.fromPasswords.mockClear()
+  background.availability = async () => "ready"
+  background.pairInPopup.mockClear()
 })
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
 
 describe("Bitwarden sign-in form", () => {
   it("selects the master password to type again after a failed sign-in", async () => {
@@ -165,6 +178,144 @@ describe("signing in to Bitwarden with Passwords", () => {
     now.mockReturnValue(12_000)
     fireEvent.click(passwords)
     expect(background.fromPasswords).toHaveBeenCalledTimes(2)
+  })
+
+  describe("while Passwords waits for a pairing", () => {
+    /** Renders the form with Passwords unpaired and presses its button, which opens the pairing. */
+    const pressUnpaired = async () => {
+      background.availability = async () => "locked"
+      await renderForm()
+      const passwords = button()
+      if (!passwords) throw new Error("The form shows without the button")
+      fireEvent.click(passwords)
+      await waitFor(() => expect(background.pairInPopup).toHaveBeenCalledOnce())
+    }
+    /** Passwords as the pairing leaves it, keeping these accounts, with the change announced. */
+    const pair = async (...emails: string[]) => {
+      background.availability = async () => "ready"
+      background.passwordsAccounts = async () => kept(...emails)
+      await act(async () => {
+        await fakeBrowser.storage.local.set({ [VAULTS_CHANGED_KEY]: 1 })
+      })
+    }
+
+    it("pairs it in the popup and signs in with the one account it then lists", async () => {
+      await pressUnpaired()
+      expect(background.fromPasswords).not.toHaveBeenCalled()
+
+      await pair("alice@example.com")
+
+      await waitFor(() =>
+        expect(background.fromPasswords.mock.calls).toEqual([
+          [{ server: "", loginId: "id-alice@example.com" }],
+        ]),
+      )
+    })
+
+    it("opens the list once paired when it keeps several accounts", async () => {
+      await pressUnpaired()
+      await pair("alice@example.com", "bob@example.com")
+
+      const listed = await screen.findAllByRole("menuitem")
+      expect(listed.map((item) => item.textContent)).toEqual([
+        "alice@example.com",
+        "bob@example.com",
+      ])
+      expect(background.fromPasswords).not.toHaveBeenCalled()
+    })
+
+    it("says once paired that it keeps no account for the server, and offers it no longer", async () => {
+      await pressUnpaired()
+      await pair()
+
+      await screen.findByText("Passwords keeps no account for bitwarden.com.")
+      await waitFor(() => expect(button()).toBeNull())
+      expect(background.fromPasswords).not.toHaveBeenCalled()
+    })
+
+    it("signs in no more by itself after the popup was left without a pairing", async () => {
+      await pressUnpaired()
+      // The popup gives the focus back as it closes.
+      await act(async () => {
+        fireEvent.focus(window)
+      })
+
+      // Paired later for something else, as from the popup's own list.
+      await pair("alice@example.com")
+      await waitFor(() => expect(button()?.title).toBe("alice@example.com"))
+      expect(background.fromPasswords).not.toHaveBeenCalled()
+    })
+
+    it("signs in no more by itself once the pairing took too long", async () => {
+      const now = vi.spyOn(Date, "now").mockReturnValue(10_000)
+      await pressUnpaired()
+
+      now.mockReturnValue(10_000 + 6 * 60_000)
+      await pair("alice@example.com")
+      await waitFor(() => expect(button()?.title).toBe("alice@example.com"))
+      expect(background.fromPasswords).not.toHaveBeenCalled()
+    })
+
+    it("waits while the page is out of sight, and goes on when it shows again", async () => {
+      await pressUnpaired()
+      const visibility = vi
+        .spyOn(document, "visibilityState", "get")
+        .mockReturnValue("hidden")
+
+      await pair("alice@example.com")
+      await waitFor(() => expect(button()?.title).toBe("alice@example.com"))
+      expect(background.fromPasswords).not.toHaveBeenCalled()
+
+      visibility.mockReturnValue("visible")
+      await act(async () => {
+        fireEvent.focus(window)
+      })
+      await waitFor(() =>
+        expect(background.fromPasswords).toHaveBeenCalledOnce(),
+      )
+    })
+
+    it("keeps the button for a server just set up, before Passwords answers for it", async () => {
+      const studio = "https://vault.studio.example"
+      background.availability = (server) =>
+        server === studio ? new Promise(() => {}) : Promise.resolve("locked")
+      await renderForm()
+
+      fireEvent.click(screen.getByRole("button", { name: "Self-hosted" }))
+      fireEvent.change(await screen.findByLabelText("Server URL"), {
+        target: { value: studio },
+      })
+      fireEvent.click(screen.getByRole("button", { name: "Save" }))
+      await screen.findByRole("button", {
+        name: "Server: vault.studio.example",
+      })
+
+      expect(button()).not.toBeNull()
+    })
+  })
+
+  it("offers Passwords once it was switched on elsewhere and the page shows again", async () => {
+    background.availability = async () => "off"
+    await renderForm()
+    expect(button()).toBeNull()
+
+    // Neither the setup nor the switch is announced to an open page.
+    background.availability = async () => "locked"
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"))
+    })
+
+    await waitFor(() => expect(button()).not.toBeNull())
+  })
+
+  it("offers the accounts Passwords lists when the background cannot say how it stands", async () => {
+    background.availability = async () => {
+      throw new RequestError("Unsupported request", "unsupported")
+    }
+    background.passwordsAccounts = async () => kept("alice@example.com")
+    await renderForm()
+
+    expect(button()?.title).toBe("alice@example.com")
   })
 
   it("drops down the accounts of the chosen server under a field, and signs in with the one chosen", async () => {

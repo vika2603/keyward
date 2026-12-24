@@ -5,8 +5,9 @@ import {
   tryNormalizeServerAddress,
 } from "@/lib/providers/bitwarden/server"
 import {
-  type PasswordsAccount,
-  passwordsAccountsFor,
+  NO_PASSWORDS_OFFER,
+  type PasswordsOffer,
+  passwordsOfferFor,
 } from "./passwords-accounts"
 import {
   lastServerItem,
@@ -32,8 +33,8 @@ export interface SignInStart {
   selfHosted: SelfHostedServer
   /** The self-hosted servers of the signed-in accounts, offered as choices. */
   knownServers: SelfHostedServer[]
-  /** The accounts Passwords keeps for the servers; none while it has not answered. */
-  passwordsAccounts: readonly PasswordsAccount[]
+  /** What Passwords offers for the servers; nothing while it has not answered. */
+  passwords: PasswordsOffer
 }
 
 /** The start of a form that could not load what was remembered: bitwarden.com, and nothing else. */
@@ -42,7 +43,7 @@ export const EMPTY_START: SignInStart = {
   serverChoice: "us",
   selfHosted: { address: "", endpoints: {} },
   knownServers: [],
-  passwordsAccounts: [],
+  passwords: NO_PASSWORDS_OFFER,
 }
 
 /** An address as saved by an earlier version, normalized; empty when it is not an address. */
@@ -63,15 +64,15 @@ async function knownSelfHostedServers(): Promise<SelfHostedServer[]> {
   return [...servers.values()]
 }
 
-/** The accounts, or none when Passwords takes too long; the form asks again itself. */
-async function promptPasswordsAccounts(
+/** The offer, or nothing when Passwords takes too long; the form asks again itself. */
+async function promptPasswordsOffer(
   targets: readonly SignInTarget[],
-): Promise<PasswordsAccount[]> {
+): Promise<PasswordsOffer> {
   const { promise: waitedLongEnough, resolve } =
-    Promise.withResolvers<PasswordsAccount[]>()
-  const timer = setTimeout(resolve, PASSWORDS_WAIT_MS, [])
+    Promise.withResolvers<PasswordsOffer>()
+  const timer = setTimeout(resolve, PASSWORDS_WAIT_MS, NO_PASSWORDS_OFFER)
   try {
-    return await Promise.race([passwordsAccountsFor(targets), waitedLongEnough])
+    return await Promise.race([passwordsOfferFor(targets), waitedLongEnough])
   } finally {
     clearTimeout(timer)
   }
@@ -95,8 +96,8 @@ export async function loadSignInStart(): Promise<SignInStart> {
           endpoints: pending ? (pending.endpoints ?? {}) : savedEndpoints,
         }
       : { address: savedAddress(savedServer), endpoints: savedEndpoints }
-  const passwordsAccounts = pending
-    ? []
-    : await promptPasswordsAccounts(signInTargets(knownServers, selfHosted))
-  return { pending, serverChoice, selfHosted, knownServers, passwordsAccounts }
+  const passwords = pending
+    ? NO_PASSWORDS_OFFER
+    : await promptPasswordsOffer(signInTargets(knownServers, selfHosted))
+  return { pending, serverChoice, selfHosted, knownServers, passwords }
 }

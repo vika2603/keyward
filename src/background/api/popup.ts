@@ -52,7 +52,10 @@ export type PopupView =
       name: "connect"
       kind: ProviderKind
       vaultId?: string
-      /** Close the connection popup to return to the field's still-open menu. */
+      /**
+       * Close the connection popup to return to what asked for it: the field's still-open menu, or
+       * a page that goes on once the vault is open.
+       */
       fromMenu?: boolean
       back?: "codeSetup" | "httpAuth" | "passkey"
     }

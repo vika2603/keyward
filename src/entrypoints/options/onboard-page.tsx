@@ -5,7 +5,7 @@ import { callBackground } from "@/background/api"
 import { BrandIcon } from "@/components/keyward/brand-icon"
 import { BusyButton } from "@/components/keyward/busy-button"
 import { errorCodeOf } from "@/components/keyward/errors"
-import { notifyError } from "@/components/keyward/notify"
+import { notify, notifyError } from "@/components/keyward/notify"
 import { useReplaceableRequest } from "@/components/keyward/replaceable-request"
 import { SecretInput } from "@/components/keyward/secret-input"
 import { Button } from "@/components/ui/button"
@@ -19,13 +19,17 @@ import type {
   PendingSignInView,
   SignInOutcome,
 } from "@/lib/providers/bitwarden/bitwarden-provider"
+import { serverHost } from "@/lib/providers/bitwarden/server"
 import { AccountField } from "./account-field"
 import { navigate } from "./navigation"
 import { ChoiceSelect } from "./parts"
 import {
   type PasswordsAccount,
-  usePasswordsAccounts,
+  passwordsAccountsFor,
+  usePasswordsOffer,
+  waitsForPairing,
 } from "./passwords-accounts"
+import { usePasswordsPairing } from "./passwords-pairing"
 import { PasswordsSignIn } from "./passwords-sign-in"
 import {
   lastServerItem,
@@ -35,6 +39,7 @@ import {
 import {
   type SelfHostedServer,
   ServerPicker,
+  type SignInTarget,
   signInTarget,
   signInTargets,
 } from "./server-picker"
@@ -191,13 +196,59 @@ function SignInForm({
   }
   const passwordsRequests = useReplaceableRequest()
   const [waitingForPasswords, setWaitingForPasswords] = useState(false)
+  /** The server whose list of several Passwords accounts is open. */
+  const [passwordsListFor, setPasswordsListFor] = useState<string | null>(null)
   // Asked for every server at once, so that choosing another shows its accounts without a wait.
-  const passwordsAccounts = usePasswordsAccounts(
+  const passwords = usePasswordsOffer(
     signInTargets(start.knownServers, selfHosted),
-    start.passwordsAccounts,
+    start.passwords,
   )
-  const targetAccounts = passwordsAccounts.filter(
+  const targetAccounts = passwords.accounts.filter(
     (account) => account.target.server === target?.server,
+  )
+  const awaitsPairing =
+    target !== null && waitsForPairing(passwords, target.server)
+  const finish = async (server: string, outcome: SignInOutcome) => {
+    setPassword("")
+    await lastServerItem.setValue(server)
+    if (outcome.kind === "signedIn") onSignedIn()
+    else showSecondStep(outcome.pending)
+  }
+  /** The password goes from Passwords to the server and never comes to this page. */
+  const signInFromPasswords = async (account: PasswordsAccount) => {
+    const request = passwordsRequests.begin()
+    if (request === null) return
+    setEmail(account.email)
+    setWaitingForPasswords(true)
+    try {
+      const outcome = await callBackground("bitwarden.signInFromPasswords", {
+        ...account.target,
+        loginId: account.loginId,
+      })
+      await finish(account.target.server, outcome)
+    } catch (error) {
+      notifyError(error)
+      const wasAskedAgain = errorCodeOf(error) === "cancelled"
+      if (!wasAskedAgain) passwordRef.current?.focus()
+    } finally {
+      if (passwordsRequests.end(request)) setWaitingForPasswords(false)
+    }
+  }
+  /** Goes on with what the pairing was for, now that Passwords lists the server's accounts. */
+  const signInAfterPairing = async (paired: SignInTarget) => {
+    const [only, ...others] = await passwordsAccountsFor([paired])
+    if (!only)
+      notify(
+        t("options.onboard.signIn.noPasswordsAccount", {
+          host: serverHost(paired.server),
+        }),
+      )
+    else if (others.length) setPasswordsListFor(paired.server)
+    else await signInFromPasswords(only)
+  }
+  const pairPasswords = usePasswordsPairing(
+    target,
+    (paired) => void signInAfterPairing(paired),
   )
   const typedEmail = email.trim().toLowerCase()
   const accountsLikeEmail = targetAccounts.filter((account) =>
@@ -299,32 +350,6 @@ function SignInForm({
     )
   }
 
-  const finish = async (server: string, outcome: SignInOutcome) => {
-    setPassword("")
-    await lastServerItem.setValue(server)
-    if (outcome.kind === "signedIn") onSignedIn()
-    else showSecondStep(outcome.pending)
-  }
-  /** The password goes from Passwords to the server and never comes to this page. */
-  const signInFromPasswords = async (account: PasswordsAccount) => {
-    const request = passwordsRequests.begin()
-    if (request === null) return
-    setEmail(account.email)
-    setWaitingForPasswords(true)
-    try {
-      const outcome = await callBackground("bitwarden.signInFromPasswords", {
-        ...account.target,
-        loginId: account.loginId,
-      })
-      await finish(account.target.server, outcome)
-    } catch (error) {
-      notifyError(error)
-      const wasAskedAgain = errorCodeOf(error) === "cancelled"
-      if (!wasAskedAgain) passwordRef.current?.focus()
-    } finally {
-      if (passwordsRequests.end(request)) setWaitingForPasswords(false)
-    }
-  }
   const signInWithPasskey = () =>
     run(async () => {
       if (!target) return
@@ -419,9 +444,15 @@ function SignInForm({
       <div className="flex flex-col gap-3">
         <PasswordsSignIn
           accounts={targetAccounts}
+          awaitsPairing={awaitsPairing}
           disabled={busy}
           waiting={waitingForPasswords}
+          listOpen={target !== null && passwordsListFor === target.server}
+          onListOpenChange={(open) =>
+            setPasswordsListFor(open && target ? target.server : null)
+          }
           onChoose={(account) => void signInFromPasswords(account)}
+          onPair={pairPasswords}
         />
         <BusyButton
           type="button"

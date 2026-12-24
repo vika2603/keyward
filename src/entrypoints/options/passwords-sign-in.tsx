@@ -12,23 +12,35 @@ import type { PasswordsAccount } from "./passwords-accounts"
 
 /**
  * Signs in with an account that Passwords keeps for the server: with the only one at once, with one
- * of several from a menu, and nothing shows while it keeps none. Passwords asks for Touch ID first
- * and does not report a prompt the user dismissed, so the button stays active and asks again.
+ * of several from a list. While Passwords lists none until it is paired, the button pairs it
+ * first, since only then does it show whether it keeps one. Nothing shows while Passwords keeps
+ * none or is not to be used. Passwords asks for Touch ID first and does not report a prompt the
+ * user dismissed, so the button stays active and asks again.
  */
 export function PasswordsSignIn({
   accounts,
+  awaitsPairing,
   disabled,
   waiting,
+  listOpen,
+  onListOpenChange,
   onChoose,
+  onPair,
 }: {
   accounts: readonly PasswordsAccount[]
+  /** Whether Passwords lists the server's accounts only once the user pairs it. */
+  awaitsPairing: boolean
   disabled: boolean
   /** Whether a sign-in with Passwords runs, from this button or from the list of a field. */
   waiting: boolean
+  /** Whether the list of several accounts is open; the form opens it after a pairing. */
+  listOpen: boolean
+  onListOpenChange: (open: boolean) => void
   onChoose: (account: PasswordsAccount) => void
+  onPair: () => void
 }) {
   const [first, ...others] = accounts
-  if (!first) return null
+  if (!first && !awaitsPairing) return null
 
   const label = (
     <>
@@ -49,14 +61,14 @@ export function PasswordsSignIn({
         className="w-full"
         disabled={disabled}
         aria-busy={waiting || undefined}
-        title={first.email}
-        onClick={() => onChoose(first)}
+        title={first?.email}
+        onClick={() => (first ? onChoose(first) : onPair())}
       >
         {label}
       </Button>
     )
   return (
-    <DropdownMenu>
+    <DropdownMenu open={listOpen} onOpenChange={onListOpenChange}>
       <DropdownMenuTrigger
         disabled={disabled}
         aria-busy={waiting || undefined}

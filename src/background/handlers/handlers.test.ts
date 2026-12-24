@@ -299,10 +299,12 @@ describe("the welcome page", () => {
       "bitwarden.accounts",
       "bitwarden.signIn",
       "bitwarden.passwordsLogins",
+      "bitwarden.passwordsAvailability",
       "bitwarden.signInFromPasswords",
       "bitwarden.submitSecondStep",
       "bitwarden.signInWithSecurityKey",
       "apple.checkSetup",
+      "apple.pairInPopup",
     ] as const
     for (const type of connecting)
       expect(all[type].allow).toContain("welcomePage")
@@ -330,6 +332,27 @@ describe("the welcome page", () => {
       } as Sender,
     )
     expect(openPopup).toHaveBeenCalledOnce()
+  })
+
+  it("opens the popup on the pairing with Passwords for a page that signs in, to close once paired", async () => {
+    const all = handlers()
+    expect(all["apple.pairInPopup"].allow).toEqual(["options", "welcomePage"])
+    const openPopup = vi
+      .spyOn(fakeBrowser.action, "openPopup")
+      .mockResolvedValue()
+    await all["apple.pairInPopup"].handle(
+      null as never,
+      {
+        kind: "options",
+      } as Sender,
+    )
+    expect(openPopup).toHaveBeenCalledOnce()
+    expect(await takeRequestedView()).toEqual({
+      name: "connect",
+      kind: "apple",
+      vaultId: "apple",
+      fromMenu: true,
+    })
   })
 })
 

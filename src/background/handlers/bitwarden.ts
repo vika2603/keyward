@@ -13,6 +13,8 @@ import {
 } from "../limits"
 import {
   masterPasswordLogins,
+  pairableMasterPasswordVaults,
+  passwordsAvailability,
   passwordsLogins,
   signInFromPasswords,
   unlockFromVault,
@@ -59,6 +61,11 @@ export function bitwardenHandlers(
       allow: connectPages,
       handle: async ({ accountId }) =>
         masterPasswordLogins(providers, await knownAccount(accountId)),
+    },
+    "bitwarden.pairableMasterPasswordVaults": {
+      allow: connectPages,
+      handle: async ({ accountId }) =>
+        pairableMasterPasswordVaults(providers, await knownAccount(accountId)),
     },
     "bitwarden.unlockFromVault": {
       allow: connectPages,
@@ -119,6 +126,15 @@ export function bitwardenHandlers(
       allow: signInPages,
       handle: ({ server, endpoints }) =>
         passwordsLogins(
+          providers,
+          normalizeServerAddress(requireText(server, "server")),
+          customEndpointsOf(endpoints),
+        ),
+    },
+    "bitwarden.passwordsAvailability": {
+      allow: signInPages,
+      handle: ({ server, endpoints }) =>
+        passwordsAvailability(
           providers,
           normalizeServerAddress(requireText(server, "server")),
           customEndpointsOf(endpoints),

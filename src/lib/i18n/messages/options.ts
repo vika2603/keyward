@@ -465,6 +465,8 @@ export const en = {
   "options.onboard.server.cancel": "Cancel",
   "options.onboard.signIn.email": "Email",
   "options.onboard.signIn.passwords": "Sign in with Passwords",
+  "options.onboard.signIn.noPasswordsAccount":
+    "Passwords keeps no account for {host}.",
   "options.onboard.signIn.masterPassword": "Master password",
   "options.onboard.signIn.submit": "Sign in",
   "options.onboard.signIn.busy": "Signing in…",
@@ -915,6 +917,8 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.onboard.server.cancel": "取消",
   "options.onboard.signIn.email": "邮箱",
   "options.onboard.signIn.passwords": "使用 Passwords 登录",
+  "options.onboard.signIn.noPasswordsAccount":
+    "Passwords 里没有 {host} 的账号。",
   "options.onboard.signIn.masterPassword": "主密码",
   "options.onboard.signIn.submit": "登录",
   "options.onboard.signIn.busy": "正在登录…",

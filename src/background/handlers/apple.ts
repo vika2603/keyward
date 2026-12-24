@@ -4,10 +4,12 @@ import {
   type AppleState,
   needsSetup,
 } from "@/lib/providers/apple/helper-session"
+import { APPLE_VAULT_ID } from "@/lib/providers/apple/vault-id"
 import { VaultError } from "@/lib/providers/types"
 import { getSettings, updateSettings } from "@/lib/settings"
 import type { BackgroundApi } from "../api"
 import { MAX_HOST_LENGTH } from "../limits"
+import { openPopup } from "../popup-window"
 import { connectPages, popupOnly } from "./request-context"
 import { requireText, siteInput } from "./validation"
 
@@ -55,6 +57,19 @@ export function appleHandlers(apple: AppleProvider) {
         }
         await apple.helper.submitCode(code)
         return apple.helper.getState()
+      },
+    },
+    "apple.pairInPopup": {
+      // The popup pairs for itself.
+      allow: ["options", "welcomePage"],
+      handle: async () => {
+        await openPopup({
+          name: "connect",
+          kind: "apple",
+          vaultId: APPLE_VAULT_ID,
+          fromMenu: true,
+        })
+        return null
       },
     },
     "apple.openPasswordsApp": {
