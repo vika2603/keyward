@@ -252,6 +252,15 @@ export function MainView({
         return
       }
       if (!action && !place.openedItem) return
+      // Coming back leaves the focus on the page or in the search box. From anywhere else the user
+      // has moved on while the list loaded, and keeps it.
+      const focused = document.activeElement
+      const hasMovedOn =
+        focused !== document.body && focused !== searchRef.current
+      if (!action && hasMovedOn) {
+        place.openedItem = null
+        return
+      }
       const row = action
         ? firstVisibleRow()
         : targetRow(rowButtons(), place.openedItem, place.openedBranch)

@@ -90,6 +90,23 @@ function Popup({ place }: { place: ListPlace }) {
   )
 }
 
+/** Makes frames long enough for a test to act while the view still counts them. */
+function slowFrames() {
+  const timers = new Map<number, ReturnType<typeof setTimeout>>()
+  let lastFrame = 0
+  vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation(
+    (callback) => {
+      lastFrame += 1
+      const timer = setTimeout(() => callback(performance.now()), 20)
+      timers.set(lastFrame, timer)
+      return lastFrame
+    },
+  )
+  vi.spyOn(globalThis, "cancelAnimationFrame").mockImplementation((frame) =>
+    clearTimeout(timers.get(frame)),
+  )
+}
+
 const focusedRowKey = () =>
   document.activeElement instanceof HTMLElement
     ? (document.activeElement.dataset.row ?? null)
@@ -298,6 +315,30 @@ describe("popup main view", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Back" }))
 
     await waitFor(() => expect(focusedRowKey()).toBe("bw:login-1"))
+  })
+
+  it("leaves the focus where the user put it when the opened item is gone on return", async () => {
+    slowFrames()
+    const place = newListPlace()
+    answerWith([vault("bw", "Personal", "ready", "First", "Second", "Third")])
+    render(<Popup place={place} />)
+    fireEvent.click(await screen.findByText("example.com · Third"))
+
+    // The item was deleted from its details, which also drops the list that was kept.
+    answerWith([vault("bw", "Personal", "ready", "First")])
+    delete place.loaded
+    fireEvent.click(await screen.findByRole("button", { name: "Back" }))
+    const first = (await screen.findByText("example.com · First")).closest(
+      "[data-row]",
+    )
+    if (!(first instanceof HTMLElement)) throw new Error("No row for First")
+    first.focus()
+
+    // Longer than the list looks for the row that is gone.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 500))
+    })
+    expect(focusedRowKey()).toBe("bw:login-0")
   })
 
   it("shows the list at once on return, before the vaults are read again", async () => {
