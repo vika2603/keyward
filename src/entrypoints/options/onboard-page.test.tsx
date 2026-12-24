@@ -167,14 +167,13 @@ describe("signing in to Bitwarden with Passwords", () => {
     expect(background.fromPasswords).toHaveBeenCalledTimes(2)
   })
 
-  it("drops down the accounts of every server under a field, and goes to the server of the one chosen", async () => {
+  it("drops down the accounts of the chosen server under a field, and signs in with the one chosen", async () => {
     const studio = "https://vault.studio.example"
-    await fakeBrowser.storage.local.set({
-      "bitwarden.selfHostedServer": studio,
-    })
     background.passwordsAccounts = async (server) => {
       if (server === "") return kept("alice@example.com")
-      return server === studio ? kept("team@example.com") : []
+      return server === studio
+        ? kept("team@example.com", "family@example.com")
+        : []
     }
     const email = await renderForm()
     const password = screen.getByLabelText<HTMLInputElement>("Master password")
@@ -182,11 +181,20 @@ describe("signing in to Bitwarden with Passwords", () => {
       screen.queryAllByRole("option").map((option) => option.textContent)
 
     fireEvent.mouseDown(password)
+    await waitFor(() => expect(listed()).toEqual(["alice@example.com"]))
+    fireEvent.keyDown(password, { key: "Escape" })
+    await waitFor(() => expect(listed()).toEqual([]))
+
+    fireEvent.click(screen.getByRole("button", { name: "Self-hosted" }))
+    fireEvent.change(await screen.findByLabelText("Server URL"), {
+      target: { value: studio },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    await screen.findByRole("button", { name: "Server: vault.studio.example" })
+
+    fireEvent.mouseDown(password)
     await waitFor(() =>
-      expect(listed()).toEqual([
-        "alice@example.combitwarden.com",
-        "team@example.comvault.studio.example",
-      ]),
+      expect(listed()).toEqual(["team@example.com", "family@example.com"]),
     )
     fireEvent.change(password, { target: { value: "typed" } })
     await waitFor(() => expect(listed()).toEqual([]))
@@ -194,9 +202,7 @@ describe("signing in to Bitwarden with Passwords", () => {
 
     fireEvent.mouseDown(email)
     fireEvent.change(email, { target: { value: "team" } })
-    await waitFor(() =>
-      expect(listed()).toEqual(["team@example.comvault.studio.example"]),
-    )
+    await waitFor(() => expect(listed()).toEqual(["team@example.com"]))
     fireEvent.keyDown(email, { key: "Escape" })
     fireEvent.keyDown(email, { key: "Escape" })
     expect(email.value).toBe("team")
@@ -207,7 +213,6 @@ describe("signing in to Bitwarden with Passwords", () => {
     expect(background.fromPasswords.mock.calls).toEqual([
       [{ server: studio, endpoints: {}, loginId: "id-team@example.com" }],
     ])
-    screen.getByRole("button", { name: "Server: vault.studio.example" })
     expect(password.value).toBe("")
   })
 

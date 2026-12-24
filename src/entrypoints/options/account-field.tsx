@@ -1,14 +1,12 @@
 import { Autocomplete } from "@base-ui/react/autocomplete"
 import { type ReactElement, useState } from "react"
-import { BrandIcon } from "@/components/keyward/brand-icon"
-import { LoginLabel } from "@/components/keyward/login-label"
-import { serverHost } from "@/lib/providers/bitwarden/server"
 import type { PasswordsAccount } from "./passwords-accounts"
 
 /**
- * A field of the sign-in form that drops down the accounts Passwords keeps when it is clicked, as
- * Keyward's menu does under a field of a web page. Choosing one signs in with it. The list opens
- * only while it has accounts: an open list hides the rest of the form from assistive technology.
+ * A field of the sign-in form that drops down the accounts Passwords keeps for the chosen server
+ * when it is clicked, as Keyward's menu does under a field of a web page. Choosing one signs in with
+ * it. The list opens only while it has accounts: an open list hides the rest of the form from
+ * assistive technology.
  */
 export function AccountField({
   field,
@@ -51,17 +49,14 @@ export function AccountField({
             <Autocomplete.List className="p-1 outline-hidden">
               {(account: PasswordsAccount) => (
                 <Autocomplete.Item
-                  key={`${account.target.server} ${account.loginId}`}
+                  key={account.loginId}
                   value={account}
                   onClick={() => onChoose(account)}
-                  className="group/row flex cursor-default items-center gap-2.5 rounded-md px-1.5 py-1.5 outline-hidden select-none data-highlighted:bg-accent data-highlighted:**:text-accent-foreground"
+                  className="flex cursor-default items-center rounded-md px-1.5 py-1 text-sm outline-hidden select-none data-highlighted:bg-accent data-highlighted:text-accent-foreground"
                 >
-                  <BrandIcon kind="apple" className="size-6" />
-                  <LoginLabel
-                    primary={account.email}
-                    detail={serverHost(account.target.server)}
-                    compact={false}
-                  />
+                  <span className="truncate" title={account.email}>
+                    {account.email}
+                  </span>
                 </Autocomplete.Item>
               )}
             </Autocomplete.List>

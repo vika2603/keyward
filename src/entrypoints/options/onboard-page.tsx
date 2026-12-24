@@ -34,7 +34,6 @@ import {
 import {
   type SelfHostedServer,
   ServerPicker,
-  serverChoiceOf,
   signInTarget,
   signInTargets,
 } from "./server-picker"
@@ -172,19 +171,16 @@ function SignInForm({
   }
   const passwordsRequests = useReplaceableRequest()
   const [waitingForPasswords, setWaitingForPasswords] = useState(false)
+  // Asked for every server at once, so that choosing another shows its accounts without a wait.
   const passwordsAccounts = usePasswordsAccounts(
     signInTargets(start.knownServers, selfHosted),
     start.passwordsAccounts,
   )
-  const isOfTarget = (account: PasswordsAccount) =>
-    account.target.server === target?.server
-  const targetAccounts = passwordsAccounts.filter(isOfTarget)
-  const listedAccounts = [
-    ...targetAccounts,
-    ...passwordsAccounts.filter((account) => !isOfTarget(account)),
-  ]
+  const targetAccounts = passwordsAccounts.filter(
+    (account) => account.target.server === target?.server,
+  )
   const typedEmail = email.trim().toLowerCase()
-  const accountsLikeEmail = listedAccounts.filter((account) =>
+  const accountsLikeEmail = targetAccounts.filter((account) =>
     account.email.toLowerCase().includes(typedEmail),
   )
   if (pending && method) {
@@ -293,10 +289,6 @@ function SignInForm({
   const signInFromPasswords = async (account: PasswordsAccount) => {
     const request = passwordsRequests.begin()
     if (request === null) return
-    const { server, endpoints = {} } = account.target
-    if (serverChoiceOf(server) === "selfHosted")
-      chooseSelfHosted({ address: server, endpoints })
-    else setServerChoice(serverChoiceOf(server))
     setEmail(account.email)
     setWaitingForPasswords(true)
     try {
@@ -304,7 +296,7 @@ function SignInForm({
         ...account.target,
         loginId: account.loginId,
       })
-      await finish(server, outcome)
+      await finish(account.target.server, outcome)
     } catch (error) {
       notifyError(error)
       const wasAskedAgain = errorCodeOf(error) === "cancelled"
@@ -379,7 +371,7 @@ function SignInForm({
           }
           value={password}
           onValueChange={setPassword}
-          accounts={password ? [] : listedAccounts}
+          accounts={password ? [] : targetAccounts}
           readOnly={busy}
           onChoose={(account) => void signInFromPasswords(account)}
         />

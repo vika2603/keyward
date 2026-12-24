@@ -116,7 +116,11 @@ describe("Passwords through its helper", () => {
     const username = "me@example.test"
     const server = "vault.example.test"
     passwords.logins = [
-      { username, site: "bitwarden.com", password: "Cloud-1" },
+      {
+        username: "cloud@example.test",
+        site: "bitwarden.com",
+        password: "Cloud-1",
+      },
       {
         username,
         site: "example.org",
@@ -132,6 +136,15 @@ describe("Passwords through its helper", () => {
       name: "Sign in with Passwords",
     })
     await fromPasswords.waitFor()
+    const password = page.getByLabel("Master password", { exact: true })
+    const accounts = page.getByRole("option")
+    const listed = () => accounts.allTextContents()
+    // A field lists the accounts of the server chosen, and of no other.
+    await password.click()
+    await accounts.first().waitFor()
+    expect(await listed()).toEqual(["cloud@example.test"])
+    await password.press("Escape")
+    await accounts.first().waitFor({ state: "hidden" })
     await page.getByRole("button", { name: "Self-hosted" }).click()
     await page.getByLabel("Server URL").fill(`https://${server}`)
     await page.getByRole("button", { name: "Save" }).click()
@@ -139,16 +152,9 @@ describe("Passwords through its helper", () => {
     // No list is open for an address Passwords does not keep, so the rest of the form stays in reach.
     await page.getByLabel("Email").fill("nobody@example.test")
     await page.getByRole("button", { name: "Sign in with a passkey" }).waitFor()
-    const password = page.getByLabel("Master password", { exact: true })
     await password.click()
-    const accounts = page.getByRole("option")
     await accounts.first().waitFor()
-    expect(await accounts.locator("span[title]").allTextContents()).toEqual([
-      username,
-      server,
-      username,
-      "bitwarden.com",
-    ])
+    expect(await listed()).toEqual([username])
     await password.press("ArrowDown")
     await password.press("Enter")
     // The password was read, so the sign-in goes on to the server, which does not exist.
