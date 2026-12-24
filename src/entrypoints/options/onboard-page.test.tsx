@@ -17,9 +17,9 @@ import { SignIn } from "./onboard-page"
 const background = vi.hoisted(() => ({
   signIn: (): Promise<unknown> => new Promise(() => {}),
   signIns: 0,
-  passwordsAccounts: async (): Promise<
-    { loginId: string; email: string; host: string }[]
-  > => [],
+  passwordsAccounts: async (
+    _server: string,
+  ): Promise<{ loginId: string; email: string; host: string }[]> => [],
   fromPasswords: vi.fn((_payload: unknown): Promise<unknown> => {
     return new Promise(() => {})
   }),
@@ -30,7 +30,9 @@ vi.mock("@/background/api", async (importOriginal) => ({
   callBackground: async (type: string, payload: unknown) => {
     if (type === "bitwarden.accounts") return []
     if (type === "bitwarden.passwordsLogins")
-      return background.passwordsAccounts()
+      return background.passwordsAccounts(
+        (payload as { server: string }).server,
+      )
     if (type === "bitwarden.signInFromPasswords")
       return background.fromPasswords(payload)
     if (type !== "bitwarden.signIn") return null
@@ -163,6 +165,61 @@ describe("signing in to Bitwarden with Passwords", () => {
     now.mockReturnValue(12_000)
     fireEvent.click(passwords)
     expect(background.fromPasswords).toHaveBeenCalledTimes(2)
+  })
+
+  it("drops down the accounts of every server under a field, and goes to the server of the one chosen", async () => {
+    const studio = "https://vault.studio.example"
+    await fakeBrowser.storage.local.set({
+      "bitwarden.selfHostedServer": studio,
+    })
+    background.passwordsAccounts = async (server) => {
+      if (server === "") return kept("alice@example.com")
+      return server === studio ? kept("team@example.com") : []
+    }
+    const email = await renderForm()
+    const password = screen.getByLabelText<HTMLInputElement>("Master password")
+    const listed = () =>
+      screen.queryAllByRole("option").map((option) => option.textContent)
+
+    fireEvent.mouseDown(password)
+    await waitFor(() =>
+      expect(listed()).toEqual([
+        "alice@example.combitwarden.com",
+        "team@example.comvault.studio.example",
+      ]),
+    )
+    fireEvent.change(password, { target: { value: "typed" } })
+    await waitFor(() => expect(listed()).toEqual([]))
+    fireEvent.change(password, { target: { value: "" } })
+
+    fireEvent.mouseDown(email)
+    fireEvent.change(email, { target: { value: "team" } })
+    await waitFor(() =>
+      expect(listed()).toEqual(["team@example.comvault.studio.example"]),
+    )
+    fireEvent.keyDown(email, { key: "Escape" })
+    fireEvent.keyDown(email, { key: "Escape" })
+    expect(email.value).toBe("team")
+
+    fireEvent.keyDown(email, { key: "ArrowDown" })
+    fireEvent.click(await screen.findByRole("option"))
+    await waitFor(() => expect(email.value).toBe("team@example.com"))
+    expect(background.fromPasswords.mock.calls).toEqual([
+      [{ server: studio, endpoints: {}, loginId: "id-team@example.com" }],
+    ])
+    screen.getByRole("button", { name: "Server: vault.studio.example" })
+    expect(password.value).toBe("")
+  })
+
+  it("offers to set up a self-hosted server beside the server menu until one is known", async () => {
+    await renderForm()
+    fireEvent.click(screen.getByRole("button", { name: "Self-hosted" }))
+    fireEvent.change(await screen.findByLabelText("Server URL"), {
+      target: { value: "vault.studio.example" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    await screen.findByRole("button", { name: "Server: vault.studio.example" })
+    expect(screen.queryByRole("button", { name: "Self-hosted" })).toBeNull()
   })
 
   it("lets the user type the password when the one kept is refused", async () => {

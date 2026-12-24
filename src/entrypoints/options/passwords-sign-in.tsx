@@ -1,8 +1,5 @@
 import { ChevronDownIcon, LoaderCircleIcon } from "lucide-react"
-import { useState } from "react"
-import type { BackgroundApi } from "@/background/api"
 import { BrandIcon } from "@/components/keyward/brand-icon"
-import { useReplaceableRequest } from "@/components/keyward/replaceable-request"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -11,10 +8,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { t } from "@/lib/i18n"
-
-/** An account that Passwords keeps for the server's web vault. */
-export type PasswordsAccount =
-  BackgroundApi["bitwarden.passwordsLogins"]["result"][number]
+import type { PasswordsAccount } from "./passwords-accounts"
 
 /**
  * Signs in with an account that Passwords keeps for the server: with the only one at once, with one
@@ -24,25 +18,18 @@ export type PasswordsAccount =
 export function PasswordsSignIn({
   accounts,
   disabled,
+  waiting,
   onChoose,
 }: {
   accounts: readonly PasswordsAccount[]
   disabled: boolean
-  /** Signs in with the account and tells the user of a failure itself. */
-  onChoose: (account: PasswordsAccount) => Promise<void>
+  /** Whether a sign-in with Passwords runs, from this button or from the list of a field. */
+  waiting: boolean
+  onChoose: (account: PasswordsAccount) => void
 }) {
-  const requests = useReplaceableRequest()
-  const [waiting, setWaiting] = useState(false)
   const [first, ...others] = accounts
   if (!first) return null
 
-  const choose = async (account: PasswordsAccount) => {
-    const request = requests.begin()
-    if (request === null) return
-    setWaiting(true)
-    await onChoose(account)
-    if (requests.end(request)) setWaiting(false)
-  }
   const label = (
     <>
       {waiting ? (
@@ -63,7 +50,7 @@ export function PasswordsSignIn({
         disabled={disabled}
         aria-busy={waiting || undefined}
         title={first.email}
-        onClick={() => void choose(first)}
+        onClick={() => onChoose(first)}
       >
         {label}
       </Button>
@@ -78,11 +65,11 @@ export function PasswordsSignIn({
         {label}
         <ChevronDownIcon className="text-muted-foreground" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent>
+      <DropdownMenuContent className="w-[calc(var(--anchor-width)-2px)]">
         {accounts.map((account) => (
           <DropdownMenuItem
             key={account.loginId}
-            onClick={() => void choose(account)}
+            onClick={() => onChoose(account)}
           >
             <span className="truncate" title={account.email}>
               {account.email}

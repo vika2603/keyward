@@ -4,7 +4,10 @@ import {
   isCloudServer,
   tryNormalizeServerAddress,
 } from "@/lib/providers/bitwarden/server"
-import type { PasswordsAccount } from "./passwords-sign-in"
+import {
+  type PasswordsAccount,
+  passwordsAccountsFor,
+} from "./passwords-accounts"
 import {
   lastServerItem,
   selfHostedEndpointsItem,
@@ -13,8 +16,9 @@ import {
 import {
   type SelfHostedServer,
   type ServerChoice,
+  type SignInTarget,
   serverChoiceOf,
-  signInTarget,
+  signInTargets,
 } from "./server-picker"
 
 /** How long the form waits for Passwords, whose helper can be slow, before it opens without it. */
@@ -28,8 +32,8 @@ export interface SignInStart {
   selfHosted: SelfHostedServer
   /** The self-hosted servers of the signed-in accounts, offered as choices. */
   knownServers: SelfHostedServer[]
-  /** The accounts Passwords keeps for the server; null while it has not answered. */
-  passwordsAccounts: PasswordsAccount[] | null
+  /** The accounts Passwords keeps for the servers; none while it has not answered. */
+  passwordsAccounts: readonly PasswordsAccount[]
 }
 
 /** The start of a form that could not load what was remembered: bitwarden.com, and nothing else. */
@@ -38,7 +42,7 @@ export const EMPTY_START: SignInStart = {
   serverChoice: "us",
   selfHosted: { address: "", endpoints: {} },
   knownServers: [],
-  passwordsAccounts: null,
+  passwordsAccounts: [],
 }
 
 /** An address as saved by an earlier version, normalized; empty when it is not an address. */
@@ -59,18 +63,15 @@ async function knownSelfHostedServers(): Promise<SelfHostedServer[]> {
   return [...servers.values()]
 }
 
-async function passwordsAccountsFor(
-  target: ReturnType<typeof signInTarget>,
-): Promise<PasswordsAccount[] | null> {
-  if (!target) return null
-  const { promise: waitedLongEnough, resolve } = Promise.withResolvers<null>()
-  const timer = setTimeout(resolve, PASSWORDS_WAIT_MS, null)
-  const accounts = callBackground("bitwarden.passwordsLogins", target)
+/** The accounts, or none when Passwords takes too long; the form asks again itself. */
+async function promptPasswordsAccounts(
+  targets: readonly SignInTarget[],
+): Promise<PasswordsAccount[]> {
+  const { promise: waitedLongEnough, resolve } =
+    Promise.withResolvers<PasswordsAccount[]>()
+  const timer = setTimeout(resolve, PASSWORDS_WAIT_MS, [])
   try {
-    return await Promise.race([accounts, waitedLongEnough])
-  } catch {
-    // The form asks again itself.
-    return null
+    return await Promise.race([passwordsAccountsFor(targets), waitedLongEnough])
   } finally {
     clearTimeout(timer)
   }
@@ -95,7 +96,7 @@ export async function loadSignInStart(): Promise<SignInStart> {
         }
       : { address: savedAddress(savedServer), endpoints: savedEndpoints }
   const passwordsAccounts = pending
-    ? null
-    : await passwordsAccountsFor(signInTarget(serverChoice, selfHosted))
+    ? []
+    : await promptPasswordsAccounts(signInTargets(knownServers, selfHosted))
   return { pending, serverChoice, selfHosted, knownServers, passwordsAccounts }
 }

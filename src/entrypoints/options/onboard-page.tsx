@@ -1,34 +1,43 @@
 import { ChevronLeftIcon, KeyRoundIcon } from "lucide-react"
 import { useEffect, useId, useRef, useState } from "react"
-import { callBackground, VAULTS_CHANGED_KEY } from "@/background/api"
+import { callBackground } from "@/background/api"
 import { BrandIcon } from "@/components/keyward/brand-icon"
 import { BusyButton } from "@/components/keyward/busy-button"
 import { errorCodeOf } from "@/components/keyward/errors"
-import { HeldContent } from "@/components/keyward/held-content"
 import { notifyError } from "@/components/keyward/notify"
+import { useReplaceableRequest } from "@/components/keyward/replaceable-request"
 import { SecretInput } from "@/components/keyward/secret-input"
 import { Button } from "@/components/ui/button"
 import { Field } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useAction } from "@/hooks/use-action"
-import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { t } from "@/lib/i18n"
-import { onVaultLock } from "@/lib/popup-session"
 import type { SecondStepMethod } from "@/lib/providers/bitwarden/auth"
 import type {
   PendingSignInView,
   SignInOutcome,
 } from "@/lib/providers/bitwarden/bitwarden-provider"
+import { AccountField } from "./account-field"
 import { navigate } from "./navigation"
 import { ChoiceSelect } from "./parts"
-import { type PasswordsAccount, PasswordsSignIn } from "./passwords-sign-in"
+import {
+  type PasswordsAccount,
+  usePasswordsAccounts,
+} from "./passwords-accounts"
+import { PasswordsSignIn } from "./passwords-sign-in"
 import {
   lastServerItem,
   selfHostedEndpointsItem,
   selfHostedServerItem,
 } from "./remembered-server"
-import { ServerPicker, signInTarget } from "./server-picker"
+import {
+  type SelfHostedServer,
+  ServerPicker,
+  serverChoiceOf,
+  signInTarget,
+  signInTargets,
+} from "./server-picker"
 import { EMPTY_START, loadSignInStart, type SignInStart } from "./sign-in-start"
 
 function methodTexts(): Record<
@@ -155,30 +164,29 @@ function SignInForm({
     })
 
   const target = signInTarget(serverChoice, selfHosted)
-  const passwordsAccounts = useBackgroundQuery(
-    "bitwarden.passwordsLogins",
-    target ?? { server: "" },
-    { enabled: target !== null, initial: start.passwordsAccounts },
+  const chooseSelfHosted = (server: SelfHostedServer) => {
+    setSelfHosted(server)
+    setServerChoice("selfHosted")
+    void selfHostedServerItem.setValue(server.address)
+    void selfHostedEndpointsItem.setValue(server.endpoints)
+  }
+  const passwordsRequests = useReplaceableRequest()
+  const [waitingForPasswords, setWaitingForPasswords] = useState(false)
+  const passwordsAccounts = usePasswordsAccounts(
+    signInTargets(start.knownServers, selfHosted),
+    start.passwordsAccounts,
   )
-  const passwordsAnswered =
-    target === null ||
-    passwordsAccounts.data !== null ||
-    passwordsAccounts.error !== null
-  const { reload, update } = passwordsAccounts
-  useEffect(() => {
-    const changed = (changes: Record<string, unknown>, area: string) => {
-      if (area === "local" && VAULTS_CHANGED_KEY in changes) reload()
-    }
-    browser.storage.onChanged.addListener(changed)
-    const stop = onVaultLock(() => {
-      update(() => [])
-      reload()
-    })
-    return () => {
-      stop()
-      browser.storage.onChanged.removeListener(changed)
-    }
-  }, [reload, update])
+  const isOfTarget = (account: PasswordsAccount) =>
+    account.target.server === target?.server
+  const targetAccounts = passwordsAccounts.filter(isOfTarget)
+  const listedAccounts = [
+    ...targetAccounts,
+    ...passwordsAccounts.filter((account) => !isOfTarget(account)),
+  ]
+  const typedEmail = email.trim().toLowerCase()
+  const accountsLikeEmail = listedAccounts.filter((account) =>
+    account.email.toLowerCase().includes(typedEmail),
+  )
   if (pending && method) {
     const methods = methodTexts()
     const usesSecurityKey = method === "securityKey"
@@ -283,18 +291,26 @@ function SignInForm({
   }
   /** The password goes from Passwords to the server and never comes to this page. */
   const signInFromPasswords = async (account: PasswordsAccount) => {
-    if (!target) return
+    const request = passwordsRequests.begin()
+    if (request === null) return
+    const { server, endpoints = {} } = account.target
+    if (serverChoiceOf(server) === "selfHosted")
+      chooseSelfHosted({ address: server, endpoints })
+    else setServerChoice(serverChoiceOf(server))
     setEmail(account.email)
+    setWaitingForPasswords(true)
     try {
       const outcome = await callBackground("bitwarden.signInFromPasswords", {
-        ...target,
+        ...account.target,
         loginId: account.loginId,
       })
-      await finish(target.server, outcome)
+      await finish(server, outcome)
     } catch (error) {
       notifyError(error)
       const wasAskedAgain = errorCodeOf(error) === "cancelled"
       if (!wasAskedAgain) passwordRef.current?.focus()
+    } finally {
+      if (passwordsRequests.end(request)) setWaitingForPasswords(false)
     }
   }
   const signInWithPasskey = () =>
@@ -330,30 +346,42 @@ function SignInForm({
         <Label htmlFor={`${ids}-email`}>
           {t("options.onboard.signIn.email")}
         </Label>
-        <Input
-          id={`${ids}-email`}
-          type="email"
+        <AccountField
+          field={
+            <Input
+              id={`${ids}-email`}
+              type="email"
+              autoComplete="username"
+              autoFocus={!email}
+              required
+            />
+          }
           value={email}
+          onValueChange={setEmail}
+          accounts={accountsLikeEmail}
           readOnly={busy}
-          onChange={(event) => setEmail(event.target.value)}
-          autoComplete="username"
-          autoFocus={!email}
-          required
+          onChoose={(account) => void signInFromPasswords(account)}
         />
       </Field>
       <Field>
         <Label htmlFor={`${ids}-password`}>
           {t("options.onboard.signIn.masterPassword")}
         </Label>
-        <SecretInput
-          id={`${ids}-password`}
-          ref={passwordRef}
+        <AccountField
+          field={
+            <SecretInput
+              id={`${ids}-password`}
+              ref={passwordRef}
+              autoComplete="current-password"
+              autoFocus={Boolean(email)}
+              required
+            />
+          }
           value={password}
+          onValueChange={setPassword}
+          accounts={password ? [] : listedAccounts}
           readOnly={busy}
-          onChange={(event) => setPassword(event.target.value)}
-          autoComplete="current-password"
-          autoFocus={Boolean(email)}
-          required
+          onChoose={(account) => void signInFromPasswords(account)}
         />
       </Field>
       <div className="flex flex-col gap-2">
@@ -367,13 +395,12 @@ function SignInForm({
             ? t("options.onboard.signIn.busy")
             : t("options.onboard.signIn.submit")}
         </BusyButton>
-        <HeldContent ready={passwordsAnswered}>
-          <PasswordsSignIn
-            accounts={passwordsAccounts.data ?? []}
-            disabled={busy}
-            onChoose={signInFromPasswords}
-          />
-        </HeldContent>
+        <PasswordsSignIn
+          accounts={targetAccounts}
+          disabled={busy}
+          waiting={waitingForPasswords}
+          onChoose={(account) => void signInFromPasswords(account)}
+        />
         <BusyButton
           type="button"
           variant="outline"
@@ -392,12 +419,7 @@ function SignInForm({
         known={start.knownServers}
         disabled={busy}
         onChoose={setServerChoice}
-        onSelfHosted={(next) => {
-          setSelfHosted(next)
-          setServerChoice("selfHosted")
-          void selfHostedServerItem.setValue(next.address)
-          void selfHostedEndpointsItem.setValue(next.endpoints)
-        }}
+        onSelfHosted={chooseSelfHosted}
       />
     </form>
   )

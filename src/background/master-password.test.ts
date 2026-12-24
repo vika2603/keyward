@@ -190,7 +190,10 @@ describe("first sign-in from Passwords", () => {
     expect(await passwordsLogins(providers, server)).toEqual([
       { loginId: "exact", host: "vault.example.net", email: account.email },
     ])
-    expect(list).toHaveBeenCalledWith("apple", WEB_VAULT, { passive: true })
+    expect(list).toHaveBeenCalledWith("apple", WEB_VAULT, {
+      passive: true,
+      withoutCodes: true,
+    })
     expect(calls.credential).not.toHaveBeenCalled()
   })
   it("signs in with the login the unlock reads when several are saved for the server", async () => {

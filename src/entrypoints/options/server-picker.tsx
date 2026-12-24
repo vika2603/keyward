@@ -27,6 +27,7 @@ import {
 import { Field } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Separator } from "@/components/ui/separator"
 import { t } from "@/lib/i18n"
 import {
   type CustomEndpoints,
@@ -55,11 +56,18 @@ function serverAddressOf(
   return selfHosted.address
 }
 
+/** Where a sign-in goes. */
+export interface SignInTarget {
+  /** The server's address; empty for bitwarden.com. */
+  server: string
+  endpoints?: CustomEndpoints
+}
+
 /** Where a sign-in goes for a choice; null until the self-hosted server is set up. */
 export function signInTarget(
   choice: ServerChoice,
   selfHosted: SelfHostedServer,
-): { server: string; endpoints?: CustomEndpoints } | null {
+): SignInTarget | null {
   if (choice !== "selfHosted")
     return { server: serverAddressOf(choice, selfHosted) }
   if (!selfHosted.address) return null
@@ -72,13 +80,40 @@ export function serverChoiceOf(address: string): ServerChoice {
   return address === EU_SERVER ? "eu" : "selfHosted"
 }
 
+/** The self-hosted servers to choose from: the known ones, and the one last set up. */
+function selfHostedChoices(
+  known: readonly SelfHostedServer[],
+  selfHosted: SelfHostedServer,
+): readonly SelfHostedServer[] {
+  const isListed =
+    !selfHosted.address ||
+    known.some((server) => server.address === selfHosted.address)
+  return isListed ? known : [...known, selfHosted]
+}
+
+/** Every server the picker offers, as where a sign-in goes. */
+export function signInTargets(
+  known: readonly SelfHostedServer[],
+  selfHosted: SelfHostedServer,
+): SignInTarget[] {
+  return [
+    { server: "" },
+    { server: EU_SERVER },
+    ...selfHostedChoices(known, selfHosted).map(({ address, endpoints }) => ({
+      server: address,
+      endpoints,
+    })),
+  ]
+}
+
 function selfHostedValue(server: SelfHostedServer): string {
   return `selfHosted:${server.address}`
 }
 
 /**
  * "Accessing: bitwarden.com", with a menu of Bitwarden's two cloud regions, the self-hosted servers
- * known so far, and an entry that sets up another one.
+ * known so far, and an entry that sets up another one. Until a first one is known, setting one up
+ * also stands beside the menu, which does not show by itself that there can be one.
  */
 export function ServerPicker({
   disabled = false,
@@ -98,11 +133,7 @@ export function ServerPicker({
   onSelfHosted: (server: SelfHostedServer) => void
 }) {
   const [editing, setEditing] = useState(false)
-  const servers =
-    selfHosted.address &&
-    !known.some((server) => server.address === selfHosted.address)
-      ? [...known, selfHosted]
-      : known
+  const servers = selfHostedChoices(known, selfHosted)
   const host =
     choice === "selfHosted" && !selfHosted.address
       ? t("options.onboard.signIn.selfHosted")
@@ -110,7 +141,7 @@ export function ServerPicker({
 
   return (
     // A full-width colon brings its own space.
-    <div className="flex items-center justify-center gap-1 text-sm text-muted-foreground [&:lang(zh)]:gap-0">
+    <div className="flex flex-wrap items-center justify-center gap-1 text-sm text-muted-foreground [&:lang(zh)]:gap-0">
       <span>{t("options.onboard.server.accessing")}</span>
       <DropdownMenu>
         <DropdownMenuTrigger
@@ -168,6 +199,24 @@ export function ServerPicker({
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
+      {servers.length === 0 && (
+        <>
+          <Separator
+            orientation="vertical"
+            className="mr-3 ml-1 h-3.5 self-center!"
+          />
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            className="h-auto px-0 text-sm"
+            disabled={disabled}
+            onClick={() => setEditing(true)}
+          >
+            {t("options.onboard.signIn.selfHosted")}
+          </Button>
+        </>
+      )}
       <SelfHostedDialog
         open={editing}
         onClose={() => setEditing(false)}

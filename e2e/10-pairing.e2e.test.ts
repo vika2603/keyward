@@ -132,12 +132,25 @@ describe("Passwords through its helper", () => {
       name: "Sign in with Passwords",
     })
     await fromPasswords.waitFor()
-    await page.getByRole("button", { name: "Server: bitwarden.com" }).click()
-    await page.getByRole("menuitem", { name: "Self-hosted" }).click()
+    await page.getByRole("button", { name: "Self-hosted" }).click()
     await page.getByLabel("Server URL").fill(`https://${server}`)
     await page.getByRole("button", { name: "Save" }).click()
     await page.getByRole("button", { name: `Server: ${server}` }).waitFor()
-    await fromPasswords.click()
+    // No list is open for an address Passwords does not keep, so the rest of the form stays in reach.
+    await page.getByLabel("Email").fill("nobody@example.test")
+    await page.getByRole("button", { name: "Sign in with a passkey" }).waitFor()
+    const password = page.getByLabel("Master password", { exact: true })
+    await password.click()
+    const accounts = page.getByRole("option")
+    await accounts.first().waitFor()
+    expect(await accounts.locator("span[title]").allTextContents()).toEqual([
+      username,
+      server,
+      username,
+      "bitwarden.com",
+    ])
+    await password.press("ArrowDown")
+    await password.press("Enter")
     // The password was read, so the sign-in goes on to the server, which does not exist.
     await page.getByText("Can't reach the server.").waitFor()
     expect(passwords.queries).toContain(Cmd.GetPasswordForLoginName)

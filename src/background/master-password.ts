@@ -145,7 +145,10 @@ export async function passwordsLogins(
   )
     return []
   const apple = providers.providerOf(APPLE_VAULT_ID)
-  const matches = await apple.logins(APPLE_VAULT_ID, page, { passive: true })
+  const matches = await apple.logins(APPLE_VAULT_ID, page, {
+    passive: true,
+    withoutCodes: true,
+  })
   const accounts = new Map<
     string,
     { loginId: string; email: string; host: string }
