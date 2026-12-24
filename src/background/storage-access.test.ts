@@ -18,19 +18,18 @@ it("restricts local data and sends frames only a configuration notice", async ()
     .spyOn(fakeBrowser.tabs, "sendMessage")
     .mockImplementation(() => Promise.resolve())
   const tab = await fakeBrowser.tabs.create({ url: "https://example.com/" })
-  vi.spyOn(fakeBrowser.tabs, "query").mockImplementation(() =>
-    Promise.resolve([tab]),
-  )
+  const query = vi
+    .spyOn(fakeBrowser.tabs, "query")
+    .mockImplementation(() => Promise.resolve([tab]))
   protectLocalStorage()
   expect(restrict).toHaveBeenCalledWith({ accessLevel: "TRUSTED_CONTEXTS" })
   await fakeBrowser.storage.local.set({
     "generator.history": [{ value: "private" }],
-  })
-  expect(send).not.toHaveBeenCalled()
-  await fakeBrowser.storage.local.set({
-    settings: { language: "en" },
+    // An unlock writes it while the popup waits for its lists, so frames hear of it later.
     [VAULTS_CHANGED_KEY]: 1,
   })
+  expect(query).not.toHaveBeenCalled()
+  await fakeBrowser.storage.local.set({ settings: { language: "en" } })
   await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
   expect(send).toHaveBeenCalledWith(tab.id, {
     [CONTENT_MESSAGE]: 1,

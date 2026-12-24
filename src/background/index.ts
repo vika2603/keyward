@@ -41,7 +41,7 @@ import { onSubmitted } from "./save-prompt"
 import { ScriptRequests } from "./script-requests"
 import { watchPauses } from "./site-pause"
 import { pins } from "./site-pins"
-import { protectLocalStorage } from "./storage-access"
+import { protectLocalStorage, refreshFrames } from "./storage-access"
 import { SubmissionGate } from "./submission-gate"
 import { watchToolbar } from "./toolbar"
 
@@ -165,12 +165,15 @@ export function startBackground(): void {
   watchCodeSetup((view) => void openPopup(view).catch(() => {}))
 
   const announce = announceChanges(
+    () => void browser.storage.local.set({ [VAULTS_CHANGED_KEY]: Date.now() }),
+    // Every frame of every tab answers with a request of its own and the toolbar reads the page's
+    // logins, so neither may come before the lists of the popup that opened a vault.
     () => {
-      void browser.storage.local.set({ [VAULTS_CHANGED_KEY]: Date.now() })
       refreshToolbar()
+      void refreshFrames().catch(() => {})
+      // A login added on another device may only come with the sync after an unlock.
+      void refreshLockedPrompts(providers).catch(() => {})
     },
-    // A login added on another device may only come with the sync after an unlock.
-    () => void refreshLockedPrompts(providers).catch(() => {}),
   )
   let appleReady = false
   apple.helper.onChange((state) => {
