@@ -1025,20 +1025,17 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     page.setDefaultTimeout(5000)
     try {
       await options.getByRole("button", { name: "SimpleLogin" }).click()
-      await options
-        .getByLabel("Self-hosted URL (optional)")
-        .fill(`http://127.0.0.1:${port}`)
+      const apiKey = options.locator("#simplelogin-key")
+      await options.locator("#simplelogin-url").fill(`http://127.0.0.1:${port}`)
       const includeWebsite = options.getByRole("switch", {
         name: /Include the site/,
       })
       expect(await includeWebsite.isChecked()).toBe(false)
-      await options.getByLabel("API key").fill("invalid-key")
+      await apiKey.fill("invalid-key")
       await options.getByRole("switch", { name: /Offer SimpleLogin/ }).waitFor()
       await options.reload({ waitUntil: "networkidle" })
       await options.getByRole("button", { name: "SimpleLogin" }).click()
-      await expect
-        .poll(() => options.getByLabel("API key").inputValue())
-        .toBe("invalid-key")
+      await expect.poll(() => apiKey.inputValue()).toBe("invalid-key")
       await page.goto(`${site.origin}/signup`, { waitUntil: "networkidle" })
       await page.locator("#signup-user").click()
       const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
@@ -1053,7 +1050,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       expect(await page.locator("#signup-user").inputValue()).toBe("")
       await page.keyboard.press("Escape")
       await options.bringToFront()
-      await options.getByLabel("API key").fill("test-forward")
+      await apiKey.fill("test-forward")
       await includeWebsite.click()
       await options.reload({ waitUntil: "networkidle" })
       await options.getByRole("button", { name: "SimpleLogin" }).click()
@@ -1106,15 +1103,20 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     options.setDefaultTimeout(4500)
     page.setDefaultTimeout(4500)
     try {
-      for (const name of ["DuckDuckGo Email Protection", "SimpleLogin"]) {
+      for (const [service, name] of [
+        ["duckduckgo", "DuckDuckGo Email Protection"],
+        ["simplelogin", "SimpleLogin"],
+      ] as const) {
         await options.getByRole("button", { name }).click()
-        await options.getByLabel("API key").fill("dummy-only")
+        await options.locator(`#${service}-key`).fill("dummy-only")
         await options
           .getByRole("switch", { name: `Offer ${name} at sign-up` })
           .waitFor()
       }
       await options.getByRole("button", { name: "Catch-all domain" }).click()
-      await options.getByPlaceholder("example.com").fill("@mail.example")
+      await options
+        .getByRole("textbox", { name: "Domain", exact: true })
+        .fill("@mail.example")
       const preferred = options.getByRole("combobox", {
         name: "Preferred for sign-ups",
       })
@@ -1150,7 +1152,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       await options.getByRole("switch", { name: /Offer SimpleLogin/ }).click()
       await options.reload({ waitUntil: "networkidle" })
       await options.getByRole("button", { name: "SimpleLogin" }).click()
-      expect(await options.getByLabel("API key").inputValue()).toBe(
+      expect(await options.locator("#simplelogin-key").inputValue()).toBe(
         "dummy-only",
       )
       await page.bringToFront()

@@ -89,7 +89,7 @@ function Settings({ hash }: { hash: string }) {
         aria-label={t("options.nav.label")}
         className="flex flex-col gap-4 border-b border-sidebar-border bg-sidebar p-4 md:pt-6 md:sticky md:top-0 md:h-svh md:w-64 md:shrink-0 md:self-start md:overflow-y-auto md:border-r md:border-b-0"
       >
-        <div className="flex items-center gap-3 px-2.5 pt-1.5 pb-2">
+        <div className="flex items-center gap-3 px-3 pt-1.5 pb-2">
           <img
             src={keywardIcon}
             alt=""
@@ -120,7 +120,7 @@ function Settings({ hash }: { hash: string }) {
                 className={cn(
                   "flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-sm leading-5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring",
                   active &&
-                    "bg-sidebar-accent font-semibold text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                    "bg-sidebar-accent text-sidebar-accent-foreground md:font-semibold hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
                 )}
               >
                 <navPage.Icon

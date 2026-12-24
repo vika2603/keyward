@@ -94,7 +94,10 @@ export function DefaultVaultSources({
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
-            <Button variant="outline" className="max-w-full sm:max-w-72" />
+            <Button
+              variant="outline"
+              className="max-w-full border-input pr-2 font-normal sm:max-w-72"
+            />
           }
           aria-label={`${t("options.fill.sources")}: ${sourceName}`}
           title={sourceName}

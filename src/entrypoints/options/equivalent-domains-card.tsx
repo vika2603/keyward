@@ -175,7 +175,7 @@ function InlineGroupEditor({
   }
 
   return (
-    <div className="flex flex-col gap-3 border-t bg-muted/20 px-4 py-3 first:border-t-0">
+    <div className="flex flex-col gap-3 border-t bg-muted/20 px-5 py-3 first:border-t-0">
       <DomainChips chips={chips} />
       <div className="flex gap-2">
         <PatternInput
@@ -227,15 +227,10 @@ function InlineGroupEditor({
       <div className="flex items-center justify-between gap-3">
         <p className="min-w-0 text-xs text-destructive">{feedback ?? ""}</p>
         <div className="flex shrink-0 gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={onCancel}>
+          <Button type="button" variant="outline" onClick={onCancel}>
             {t("options.sites.dialog.cancel")}
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            disabled={!savable}
-            onClick={handleSave}
-          >
+          <Button type="button" disabled={!savable} onClick={handleSave}>
             {isNew
               ? t("options.sites.dialog.add")
               : t("options.sites.dialog.save")}
@@ -286,7 +281,7 @@ export function EquivalentDomainsCard({
   return (
     <Card>
       {groups.length === 0 && editing?.target !== "new" && (
-        <p className="px-4 py-3 text-sm text-muted-foreground">
+        <p className="px-5 py-3 text-sm text-muted-foreground">
           {t("options.sites.domains.empty")}
         </p>
       )}
@@ -308,7 +303,7 @@ export function EquivalentDomainsCard({
           <div
             key={key}
             data-domain-group
-            className="flex items-center justify-between gap-3 border-t px-4 py-3 first:border-t-0"
+            className="flex items-center justify-between gap-3 border-t py-3 pr-3.5 pl-5 first:border-t-0"
           >
             <div className="flex min-w-0 flex-wrap items-center gap-1.5">
               {group.map((domain, chipIndex) => (

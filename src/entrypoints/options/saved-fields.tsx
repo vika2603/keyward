@@ -84,7 +84,7 @@ export function SavedFields({ fields }: { fields?: SavedField[] }) {
   return (
     <fieldset
       aria-label={t("options.sites.fields")}
-      className="divide-y divide-border/60 px-4 pb-2"
+      className="divide-y divide-border/60 px-5 pb-2"
     >
       {fields.map(({ origin, key, role }) => {
         const identity = fieldIdentity(key)

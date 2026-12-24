@@ -735,7 +735,7 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       await page.getByRole("dialog").getByText(/16 位/).first().waitFor()
       await page.keyboard.press("Escape")
       await toggle.click()
-      expect(await other.count()).toBe(0)
+      await other.waitFor({ state: "detached" })
     } finally {
       await page.close()
     }

@@ -27,6 +27,7 @@ import {
   SwitchOption,
 } from "./parts"
 import { SettingsTools } from "./settings-tools"
+import { useDefaultPassword } from "./use-site-preview"
 import { useConfiguredVaults } from "./use-vault-accounts"
 import { DefaultVaultSources } from "./vault-menu"
 
@@ -83,10 +84,13 @@ function focusRecentPreference(element: HTMLElement | null) {
   if (location.hash === "#general?section=recent") element?.focus()
 }
 
-function LoginPreferences() {
-  const ranked = useSavedValue(rankSiteLogins)
-  const enabled = useSavedValue(rememberRecentFills)
-  if (enabled === null || ranked === null) return null
+function LoginPreferences({
+  ranked,
+  remembered,
+}: {
+  ranked: boolean
+  remembered: boolean
+}) {
   return (
     <>
       <SwitchOption
@@ -101,7 +105,7 @@ function LoginPreferences() {
       <SwitchOption
         name={t("popup.recent.remember")}
         switchRef={focusRecentPreference}
-        checked={enabled}
+        checked={remembered}
         onCheckedChange={(next) =>
           void callBackground("options.rememberRecent", {
             enabled: next,
@@ -114,9 +118,16 @@ function LoginPreferences() {
 
 export function GeneralPage() {
   const [settings, update] = useSettings()
-  const { vaults, vaultNames } = useConfiguredVaults(settings?.appleEnabled)
+  const { vaults, vaultNames, looked } = useConfiguredVaults(
+    settings?.appleEnabled,
+  )
   const control = useBrowserSavingControl(!!settings?.takeOverSaving)
-  if (!settings) return null
+  const ranked = useSavedValue(rankSiteLogins)
+  const remembered = useSavedValue(rememberRecentFills)
+  const password = useDefaultPassword()
+  // The page draws once all of it is known, so no row pushes the others down after the fact.
+  if (!settings || ranked === null || remembered === null) return null
+  if (!password || !looked) return null
 
   const target = settings.defaultSaveTarget
   const sources = settings.defaultVaults
@@ -124,7 +135,7 @@ export function GeneralPage() {
     <>
       <PageHeader title={t("options.general.title")} />
       <Section title={t("options.keys.appearance.title")}>
-        <Card className="[&>div]:py-3">
+        <Card>
           <Option name={t("options.keys.theme.name")}>
             <Segmented
               label={t("options.keys.theme.name")}
@@ -168,13 +179,13 @@ export function GeneralPage() {
         </Card>
       </Section>
       <Section title={t("options.general.websites")}>
-        <Card className="[&>div]:py-3">
+        <Card>
           <SwitchOption
             name={t("options.fill.enabled")}
             checked={settings.defaultEnabled}
             onCheckedChange={(defaultEnabled) => update({ defaultEnabled })}
           />
-          <DefaultPassword />
+          <DefaultPassword saved={password} />
           {(vaults.length > 0 || sources) && (
             <DefaultVaultSources
               vaults={vaults}
@@ -197,7 +208,7 @@ export function GeneralPage() {
         </Card>
       </Section>
       <Section title={t("options.fill.autofill.title")}>
-        <Card className="[&>div]:py-3">
+        <Card>
           <Option name={t("options.fill.menuTrigger.name")}>
             <Segmented
               label={t("options.fill.menuTrigger.name")}
@@ -235,7 +246,7 @@ export function GeneralPage() {
         </Card>
       </Section>
       <Section title={t("options.fill.save.title")}>
-        <Card className="[&>div]:py-3">
+        <Card>
           <SwitchOption
             name={t("options.fill.askSave.name")}
             checked={settings.askSave}
@@ -282,8 +293,8 @@ export function GeneralPage() {
         </Card>
       </Section>
       <Section title={t("options.fill.browser")}>
-        <Card className="[&>div]:py-3">
-          <LoginPreferences />
+        <Card>
+          <LoginPreferences ranked={ranked} remembered={remembered} />
           <SwitchOption
             name={t("options.fill.contextMenu.name")}
             checked={settings.contextMenu}

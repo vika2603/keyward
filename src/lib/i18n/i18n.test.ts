@@ -62,7 +62,7 @@ describe("t", () => {
     )
     expect(
       t("options.sites.lookup.fromRule", { rule: "工作", site: "github.com" }),
-    ).toBe("工作 · github.com")
+    ).toBe("工作\u00a0· github.com")
   })
 
   it("leaves English spacing as the template has it", () => {

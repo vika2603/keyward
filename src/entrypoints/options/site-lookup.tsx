@@ -10,8 +10,14 @@ import {
 } from "react"
 import { BreakAfterDots } from "@/components/keyward/break-after-dots"
 import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
+import { InlineButton } from "@/components/keyward/inline-button"
 import { notifyError } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible"
 import { Input } from "@/components/ui/input"
 import { appendsCode } from "@/lib/appended-code"
 import { t } from "@/lib/i18n"
@@ -30,6 +36,7 @@ import {
   tiedPatterns,
 } from "@/lib/site-rules"
 import { cn } from "@/lib/utils"
+import { Card } from "./parts"
 import { FieldFixSwitch, SavedFields, useFieldGroups } from "./saved-fields"
 import {
   effectiveValueName,
@@ -40,7 +47,8 @@ import {
 import { useSitePreview } from "./use-site-preview"
 
 const ROW =
-  "grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 border-t px-4 py-2 text-sm first:border-t-0"
+  "grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 px-5 py-2 text-sm"
+const DIVIDED = "border-t first:border-t-0"
 
 function PreferPattern({
   host,
@@ -118,24 +126,25 @@ function LookupRow({
     </button>
   )
   return (
-    <>
+    <Collapsible
+      open={canExpand && expanded}
+      onOpenChange={setExpanded}
+      className={DIVIDED}
+    >
       <div className={ROW}>
         {canExpand ? (
-          <button
-            type="button"
+          <CollapsibleTrigger
             className="flex items-center gap-1 text-left font-medium hover:text-brand-ink"
-            aria-expanded={expanded}
             aria-label={t("options.sites.lookup.priority", { name })}
-            onClick={() => setExpanded(!expanded)}
           >
             {name}
             <ChevronDownIcon
               className={cn(
-                "size-3.5 shrink-0 text-muted-foreground",
+                "size-3.5 shrink-0 text-muted-foreground transition-transform",
                 expanded && "rotate-180",
               )}
             />
-          </button>
+          </CollapsibleTrigger>
         ) : (
           <span className="text-muted-foreground">{name}</span>
         )}
@@ -151,14 +160,17 @@ function LookupRow({
           </span>
         )}
       </div>
-      {expanded && canExpand && (
+      <CollapsibleContent>
         <fieldset
           aria-label={t("options.sites.lookup.overridden")}
-          className={cn(ROW, "items-start bg-muted/40 text-muted-foreground")}
+          className={cn(
+            ROW,
+            "items-start border-t bg-muted/40 text-muted-foreground",
+          )}
         >
           <span>{t("options.sites.lookup.overridden")}</span>
           <div className="col-span-2 grid grid-cols-subgrid items-center gap-y-2">
-            {alternatives.map((other, index) => (
+            {alternatives?.map((other, index) => (
               <Fragment
                 key={JSON.stringify([
                   other.source.site.site,
@@ -187,8 +199,8 @@ function LookupRow({
             ))}
           </div>
         </fieldset>
-      )}
-    </>
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
 
@@ -291,7 +303,7 @@ export function SiteLookup({
               spellCheck={false}
               aria-invalid={invalid || undefined}
               aria-describedby={invalid ? invalidId : undefined}
-              className="h-10 px-9"
+              className="h-10 bg-card px-9 dark:bg-card"
             />
             {input && (
               <button
@@ -401,8 +413,8 @@ function LookupResult({
   )
 
   return (
-    <div className="overflow-hidden rounded-lg border">
-      <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 bg-muted/30 px-4 py-2">
+    <Card>
+      <div className="flex min-h-11 flex-wrap items-center justify-between gap-2 border-b bg-muted/30 px-5 py-2">
         <span className="text-sm font-medium">
           <BreakAfterDots text={host} />
         </span>
@@ -415,9 +427,7 @@ function LookupResult({
             {t("options.sites.edit")}
           </Button>
         ) : (
-          <Button
-            variant="ghost"
-            size="sm"
+          <InlineButton
             className="h-auto min-h-7 max-w-full min-w-0 shrink py-1 text-left whitespace-normal"
             onClick={() => onAddSite(host)}
           >
@@ -427,13 +437,13 @@ function LookupResult({
                 text={t("options.sites.lookup.addSite", { host })}
               />
             </span>
-          </Button>
+          </InlineButton>
         )}
       </div>
       <SavedFields fields={fields} />
       <div>
         {equivalent.length > 0 && (
-          <div className={ROW}>
+          <div className={cn(ROW, DIVIDED)}>
             <span className="text-muted-foreground">
               {t("options.sites.domains.title")}
             </span>
@@ -442,32 +452,33 @@ function LookupResult({
             </span>
           </div>
         )}
-        <FieldFixSwitch host={host} className={ROW} />
+        <FieldFixSwitch host={host} className={cn(ROW, DIVIDED)} />
         {SITE_BEHAVIOR_KEYS.filter(hasSource).map(row)}
         {general.length > 0 && (
-          <div className="border-t first:border-t-0">
-            <button
-              type="button"
-              aria-expanded={showGeneral}
-              onClick={onToggleGeneral}
-              className="flex items-center gap-1.5 px-4 py-3 text-left text-sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:bg-muted/50 focus-visible:text-foreground"
-            >
+          <Collapsible
+            open={showGeneral}
+            onOpenChange={onToggleGeneral}
+            className={DIVIDED}
+          >
+            <CollapsibleTrigger className="flex w-full items-center gap-1 px-5 py-3 text-left text-sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:bg-muted/50 focus-visible:text-foreground">
+              {showGeneral
+                ? t("options.sites.lookup.hideGeneral")
+                : t("options.sites.lookup.showGeneral", {
+                    count: general.length,
+                  })}
               <ChevronDownIcon
                 className={cn(
                   "size-3.5 transition-transform",
                   showGeneral && "rotate-180",
                 )}
               />
-              {showGeneral
-                ? t("options.sites.lookup.hideGeneral")
-                : t("options.sites.lookup.showGeneral", {
-                    count: general.length,
-                  })}
-            </button>
-          </div>
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <div className="border-t">{general.map(row)}</div>
+            </CollapsibleContent>
+          </Collapsible>
         )}
-        {showGeneral && general.map(row)}
       </div>
-    </div>
+    </Card>
   )
 }

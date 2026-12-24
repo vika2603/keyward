@@ -1,7 +1,12 @@
 import { ChevronRightIcon } from "lucide-react"
-import { useState } from "react"
+import { type ReactNode, useState } from "react"
 import { aliasName } from "@/components/keyward/alias-name"
 import { notifyError } from "@/components/keyward/notify"
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { useForwardingServices } from "@/hooks/use-forwarding-services"
@@ -21,8 +26,67 @@ import {
   type UsernameOptions,
 } from "@/lib/generator"
 import { t } from "@/lib/i18n"
+import { cn } from "@/lib/utils"
 import { ServiceSettings } from "./forwarding-options"
-import { Card, ChoiceSelect, PageHeader, Section } from "./parts"
+import {
+  Card,
+  ChoiceSelect,
+  Option,
+  PageHeader,
+  Section,
+  SwitchOption,
+} from "./parts"
+
+/** One way to make an address. Its name unfolds its settings, and a switch offers it on sign-up. */
+function MethodRow({
+  name,
+  open,
+  onOpenChange,
+  offered,
+  onOfferedChange,
+  children,
+}: {
+  name: string
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  /** Null until the method is set up. */
+  offered: boolean | null
+  onOfferedChange: () => void
+  children: ReactNode
+}) {
+  return (
+    <Collapsible
+      open={open}
+      onOpenChange={onOpenChange}
+      className="border-t first:border-t-0"
+    >
+      <div className="flex items-center gap-3 px-5 py-2">
+        <CollapsibleTrigger className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md text-left text-sm font-medium outline-none hover:text-brand-ink focus-visible:ring-2 focus-visible:ring-ring">
+          <ChevronRightIcon
+            className={cn(
+              "size-4 shrink-0 text-muted-foreground transition-transform",
+              open && "rotate-90",
+            )}
+          />
+          {name}
+        </CollapsibleTrigger>
+        {offered !== null && (
+          <Switch
+            aria-label={t("options.email.use", { name })}
+            checked={offered}
+            onCheckedChange={onOfferedChange}
+          />
+        )}
+      </div>
+      {/* Mounted while folded, so the saved settings are there as it unfolds. Lined up with the name. */}
+      <CollapsibleContent keepMounted>
+        <div className="px-5 pb-3 [--option-label:--spacing(24)] sm:pl-11 sm:[--option-label:--spacing(40)]">
+          {children}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
 
 export function EmailPage() {
   const saved = useSavedValue(generatorChoicesItem)
@@ -65,98 +129,88 @@ export function EmailPage() {
   }
   const chooseFirst = !first && choices.registrationType !== "word"
   const row = (method: AliasMethod) => {
-    const name = aliasName(method)
     const open = editing === method
     const active = enabled.includes(method)
     return (
-      <div key={method} className="border-t first:border-t-0">
-        <div className="flex items-center gap-3 px-4 py-2">
-          <button
-            type="button"
-            className="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-md text-left text-sm font-medium hover:text-brand-ink focus-visible:ring-2 focus-visible:ring-ring"
-            aria-expanded={open}
-            onClick={() => setEditing(open ? null : method)}
-          >
-            <ChevronRightIcon
-              className={`size-4 shrink-0 text-muted-foreground ${open ? "rotate-90" : ""}`}
-            />
-            {name}
-          </button>
-          {configured.includes(method) && (
-            <Switch
-              aria-label={t("options.email.use", { name })}
-              checked={active}
-              onCheckedChange={() =>
+      <MethodRow
+        key={method}
+        name={aliasName(method)}
+        open={open}
+        onOpenChange={(next) => setEditing(next ? method : null)}
+        offered={configured.includes(method) ? active : null}
+        onOfferedChange={() =>
+          save({
+            hiddenAliases: active
+              ? [...hidden, method]
+              : hidden.filter((item) => item !== method),
+          })
+        }
+      >
+        {isForwardingService(method) ? (
+          <ServiceSettings
+            service={method}
+            folded={!open}
+            onConfigured={() => {
+              if (chooseFirst) prefer(method)
+            }}
+          />
+        ) : (
+          <LocalAddress
+            options={{ ...username, type: method }}
+            change={(patch) => {
+              const next = { ...username, ...patch }
+              if (chooseFirst && localAliasParts({ ...next, type: method }))
                 save({
-                  hiddenAliases: active
-                    ? [...hidden, method]
-                    : hidden.filter((item) => item !== method),
+                  username: { ...next, type: method },
+                  registrationType: method,
                 })
-              }
-            />
-          )}
-        </div>
-        {open &&
-          (isForwardingService(method) ? (
-            <div className="px-3 pb-3 sm:pl-8">
-              <ServiceSettings
-                service={method}
-                onConfigured={() => {
-                  if (chooseFirst) prefer(method)
-                }}
-              />
-            </div>
-          ) : (
-            <LocalAddress
-              options={{ ...username, type: method }}
-              change={(patch) => {
-                const next = { ...username, ...patch }
-                if (chooseFirst && localAliasParts({ ...next, type: method }))
-                  save({
-                    username: { ...next, type: method },
-                    registrationType: method,
-                  })
-                else save({ username: next })
-              }}
-            />
-          ))}
-      </div>
+              else save({ username: next })
+            }}
+          />
+        )}
+      </MethodRow>
     )
   }
   return (
     <>
       <PageHeader title={t("options.email.title")} />
-      {enabled.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <label htmlFor="alias-default" className="text-sm font-medium">
-            {t("options.email.method")}
-          </label>
-          <ChoiceSelect<AliasMethod | "word">
-            id="alias-default"
-            className="w-64 max-w-full"
-            label={t("options.email.method")}
-            value={first ?? "word"}
-            names={[
-              ...enabled.map((method) => [method, aliasName(method)] as const),
-              ["word", t("options.email.word")],
-            ]}
-            onChange={prefer}
-          />
-        </div>
-      )}
-      {(enabled.length > 1 || choices.rememberSiteAlias) && (
-        <div className="flex items-center justify-between gap-3 text-sm">
-          {t("assist.rememberAlias")}
-          <Switch
-            aria-label={t("assist.rememberAlias")}
-            checked={!!choices.rememberSiteAlias}
-            onCheckedChange={(rememberSiteAlias) => {
-              save({ rememberSiteAlias })
-              if (!rememberSiteAlias)
-                void aliasHistory.removeValue().catch(notifyError)
-            }}
-          />
-        </div>
+      {(enabled.length > 0 || choices.rememberSiteAlias) && (
+        <Card>
+          {enabled.length > 0 && (
+            <Option
+              name={
+                <label htmlFor="alias-default">
+                  {t("options.email.method")}
+                </label>
+              }
+            >
+              <ChoiceSelect<AliasMethod | "word">
+                id="alias-default"
+                className="w-64 max-w-full"
+                label={t("options.email.method")}
+                value={first ?? "word"}
+                names={[
+                  ...enabled.map(
+                    (method) => [method, aliasName(method)] as const,
+                  ),
+                  ["word", t("options.email.word")],
+                ]}
+                onChange={prefer}
+              />
+            </Option>
+          )}
+          {(enabled.length > 1 || choices.rememberSiteAlias) && (
+            <SwitchOption
+              name={t("assist.rememberAlias")}
+              checked={!!choices.rememberSiteAlias}
+              onCheckedChange={(rememberSiteAlias) => {
+                save({ rememberSiteAlias })
+                if (!rememberSiteAlias)
+                  void aliasHistory.removeValue().catch(notifyError)
+              }}
+            />
+          )}
+        </Card>
       )}
       <Section title={t("options.email.forwarded")}>
         <Card>{FORWARDING_SERVICES.map(row)}</Card>
@@ -184,7 +238,7 @@ function LocalAddress({
   const value = draft ?? options[key]
   const parts = localAliasParts({ ...options, [key]: value })
   return (
-    <div className="flex flex-col gap-2 px-5 pb-4 sm:pl-12">
+    <div className="flex flex-col gap-2 pb-1">
       <Input
         aria-label={t(
           plus ? "popup.generator.email" : "popup.generator.domain",

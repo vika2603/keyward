@@ -7,11 +7,11 @@ import { useBackgroundQuery } from "@/hooks/use-background-query"
 const NO_ACCOUNTS = [] as const
 
 export function useVaultAccounts() {
-  const { data, reload: load } = useBackgroundQuery(
-    "bitwarden.accounts",
-    null,
-    { onError: notifyError },
-  )
+  const {
+    data,
+    error,
+    reload: load,
+  } = useBackgroundQuery("bitwarden.accounts", null, { onError: notifyError })
   const accounts = data ?? NO_ACCOUNTS
   useEffect(() => {
     const refresh = (changes: Record<string, unknown>, area: string) => {
@@ -21,15 +21,17 @@ export function useVaultAccounts() {
     return () => browser.storage.onChanged.removeListener(refresh)
   }, [load])
 
-  return { accounts, load }
+  /** Whether the accounts are known, or that they cannot be read. */
+  const looked = data !== null || error !== null
+  return { accounts, looked, load }
 }
 
 /** Keep the vault list and labels stable while a rule is being edited. */
 export function useConfiguredVaults(appleEnabled = false) {
-  const { accounts } = useVaultAccounts()
+  const { accounts, looked } = useVaultAccounts()
   return useMemo(() => {
     const vaults = configuredVaults({ appleEnabled }, accounts)
     const vaultNames = new Map(vaults.map(({ id, label }) => [id, label]))
-    return { vaults, vaultNames }
-  }, [appleEnabled, accounts])
+    return { vaults, vaultNames, looked }
+  }, [appleEnabled, accounts, looked])
 }

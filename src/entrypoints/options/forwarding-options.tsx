@@ -21,14 +21,19 @@ import { t } from "@/lib/i18n"
 
 export function ServiceSettings({
   service,
+  folded = false,
   onConfigured,
 }: {
   service: ForwardingService
+  /** Out of sight, though still mounted. */
+  folded?: boolean
   onConfigured?: () => void
 }) {
   const item = useMemo(() => forwardingItem(service), [service])
   const saved = useSavedValue(item)
   const [pending, setPending] = useState<ForwardingSettings | null>(null)
+  const [keyShown, setKeyShown] = useState(false)
+  if (folded && keyShown) setKeyShown(false)
   const settings = pending ?? saved
   if (!settings) return null
   const invalidDomain =
@@ -57,12 +62,14 @@ export function ServiceSettings({
     <>
       <OptionRow
         label={t("popup.generator.forwardingApiKey")}
-        htmlFor="gen-forward-key"
+        htmlFor={`${service}-key`}
         hint={t("options.email.local")}
       >
         <div className="min-w-0 flex-1">
           <SecretInput
-            id="gen-forward-key"
+            id={`${service}-key`}
+            shown={keyShown}
+            onShownChange={setKeyShown}
             value={settings.apiKey}
             onChange={(event) => update({ apiKey: event.target.value.trim() })}
             onPaste={(event) => {
@@ -81,24 +88,26 @@ export function ServiceSettings({
       {needsForwardingDomain(service) && (
         <OptionRow
           label={t("popup.generator.forwardingDomain")}
-          htmlFor="gen-forward-domain"
+          htmlFor={`${service}-domain`}
           hint={
             invalidDomain && (
-              <span id="domain-error" className="text-destructive">
+              <span id={`${service}-domain-error`} className="text-destructive">
                 {t("options.email.invalidDomain")}
               </span>
             )
           }
         >
           <Input
-            id="gen-forward-domain"
+            id={`${service}-domain`}
             className="min-w-0 flex-1"
             spellCheck={false}
             autoComplete="off"
             placeholder="example.com"
             value={settings.domain}
             aria-invalid={invalidDomain}
-            aria-describedby={invalidDomain ? "domain-error" : undefined}
+            aria-describedby={
+              invalidDomain ? `${service}-domain-error` : undefined
+            }
             onChange={(event) =>
               update({ domain: event.target.value.trim().replace(/^@/, "") })
             }
@@ -108,33 +117,35 @@ export function ServiceSettings({
       {DEFAULT_BASE_URLS[service] && (
         <OptionRow
           label={t("popup.generator.forwardingBaseUrl")}
-          htmlFor="gen-forward-url"
+          htmlFor={`${service}-url`}
           hint={
             invalidUrl && (
-              <span id="url-error" className="text-destructive">
+              <span id={`${service}-url-error`} className="text-destructive">
                 {t("options.email.invalidUrl")}
               </span>
             )
           }
         >
           <Input
-            id="gen-forward-url"
+            id={`${service}-url`}
             className="min-w-0 flex-1"
             spellCheck={false}
             autoComplete="off"
             placeholder={DEFAULT_BASE_URLS[service]}
             value={settings.baseUrl}
             aria-invalid={invalidUrl}
-            aria-describedby={invalidUrl ? "url-error" : undefined}
+            aria-describedby={invalidUrl ? `${service}-url-error` : undefined}
             onChange={(event) => update({ baseUrl: event.target.value.trim() })}
           />
         </OptionRow>
       )}
       {service !== "duckduckgo" && (
-        <div className="flex items-center justify-between gap-4 px-2 py-3 text-sm">
-          <span id="include-site-label">{t("options.email.privacy")}</span>
+        <div className="flex items-center justify-between gap-4 py-3 text-sm">
+          <span id={`${service}-include-site`}>
+            {t("options.email.privacy")}
+          </span>
           <Switch
-            aria-labelledby="include-site-label"
+            aria-labelledby={`${service}-include-site`}
             checked={settings.includeWebsite ?? false}
             onCheckedChange={(includeWebsite) => update({ includeWebsite })}
           />

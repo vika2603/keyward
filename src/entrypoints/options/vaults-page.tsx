@@ -96,7 +96,7 @@ function PasswordsCard({
     <Card>
       <Option
         name={
-          <span className="flex items-center gap-2.5">
+          <span className="flex items-center gap-2">
             <BrandIcon kind="apple" />
             {providerName("apple")}
           </span>
@@ -126,7 +126,7 @@ function PasswordsCard({
       {supported && !appleNeedsSetup && (
         <div
           className={cn(
-            "-mt-1 px-4 pb-3",
+            "-mt-1 px-5 pb-3",
             availability === null && "invisible",
           )}
         >
@@ -190,7 +190,7 @@ export function VaultsPage({
       <Card>
         <Option
           name={
-            <span className="flex items-center gap-2.5">
+            <span className="flex items-center gap-2">
               <BrandIcon kind="bitwarden" />
               {providerName("bitwarden")}
             </span>
@@ -202,16 +202,12 @@ export function VaultsPage({
           }
         >
           {accounts.length ? (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => navigate("onboard")}
-            >
+            <Button variant="outline" onClick={() => navigate("onboard")}>
               <PlusIcon />
               {t("options.vaults.bitwarden.addAccount")}
             </Button>
           ) : (
-            <Button size="sm" onClick={() => navigate("onboard")}>
+            <Button onClick={() => navigate("onboard")}>
               {t("options.vaults.bitwarden.signIn")}
             </Button>
           )}
@@ -227,7 +223,8 @@ export function VaultsPage({
               name={account.label}
               description={accountDetail(account)}
             >
-              <div className="flex gap-1.5">
+              {/* Under the name, where a narrow window puts them, the first icon starts with it. */}
+              <div className="-ml-2 flex gap-1.5">
                 <Button
                   variant="ghost"
                   size="icon"

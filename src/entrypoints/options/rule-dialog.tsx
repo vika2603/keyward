@@ -1,5 +1,5 @@
-import { ChevronRightIcon } from "lucide-react"
 import { useId, useState } from "react"
+import { Details } from "@/components/keyward/details"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Field, FieldError } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -166,35 +166,30 @@ export function RuleDialog({
         }}
       />
       {settings.sites.length > 0 && (
-        <details className="group/sites -mt-3 text-sm">
-          <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-md -ml-1 px-1 py-1 text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
-            <ChevronRightIcon
-              aria-hidden="true"
-              className="size-4 transition-transform group-open/sites:rotate-90 motion-reduce:transition-none"
-            />
-            {t("options.sites.selectSites")}
-          </summary>
-          <div className="mt-2 max-h-36 overflow-y-auto">
-            {settings.sites.map(({ site }) => (
-              <label
-                key={site}
-                className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1 hover:bg-muted"
-              >
-                <Checkbox
-                  checked={sites.sites.includes(site)}
-                  onCheckedChange={(checked) =>
-                    sites.setSites(
-                      checked
-                        ? [...sites.sites, site]
-                        : sites.sites.filter((value) => value !== site),
-                    )
-                  }
-                />
-                <span className="break-all">{site}</span>
-              </label>
-            ))}
-          </div>
-        </details>
+        <div className="-mt-2">
+          <Details title={t("options.sites.selectSites")}>
+            <div className="-mx-1 max-h-38 overflow-y-auto px-1 pt-2 text-sm">
+              {settings.sites.map(({ site }) => (
+                <label
+                  key={site}
+                  className="flex cursor-pointer items-center gap-1.5 py-1.5 hover:text-brand-ink"
+                >
+                  <Checkbox
+                    checked={sites.sites.includes(site)}
+                    onCheckedChange={(checked) =>
+                      sites.setSites(
+                        checked
+                          ? [...sites.sites, site]
+                          : sites.sites.filter((value) => value !== site),
+                      )
+                    }
+                  />
+                  <span className="break-all">{site}</span>
+                </label>
+              ))}
+            </div>
+          </Details>
+        </div>
       )}
       <BehaviorEditor
         settings={settings}

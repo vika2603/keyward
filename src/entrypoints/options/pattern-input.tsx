@@ -50,7 +50,7 @@ export function DomainChipContent({ entry }: { entry: string }) {
     return (
       <>
         <span className="font-mono text-xs">{regexPattern}</span>
-        <span className="rounded bg-muted px-1 py-px text-xs font-medium text-foreground/70">
+        <span className="rounded bg-muted px-1 py-px text-xs font-medium text-foreground/70 dark:bg-input/60">
           {t("options.sites.rules.regexBadge")}
         </span>
       </>
@@ -62,7 +62,7 @@ export function DomainChipContent({ entry }: { entry: string }) {
         <span className="font-mono text-xs">
           <BreakAfterDots text={entry} />
         </span>
-        <span className="rounded bg-muted px-1 py-px text-xs font-medium text-foreground/70">
+        <span className="rounded bg-muted px-1 py-px text-xs font-medium text-foreground/70 dark:bg-input/60">
           {t("options.sites.rules.globBadge")}
         </span>
       </>

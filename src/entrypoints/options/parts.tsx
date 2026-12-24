@@ -98,11 +98,16 @@ export function Option({
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t px-5 py-4 first:border-t-0",
+        "flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t px-5 py-3 first:border-t-0",
         className,
       )}
     >
-      <div className="flex min-w-0 shrink grow basis-[260px] flex-col gap-0.5">
+      <div
+        className={cn(
+          "flex min-w-0 shrink grow flex-col gap-0.5",
+          description ? "basis-[260px]" : "basis-24",
+        )}
+      >
         <span className="text-sm font-medium">{name}</span>
         {description && (
           <span className="text-[0.8125rem] leading-5 text-muted-foreground">

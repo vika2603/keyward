@@ -103,7 +103,7 @@ describe("E2E 05 — Generator, Strength Meter, History, Forwarded Aliases & Sec
     await settings
       .getByRole("button", { name: "DuckDuckGo Email Protection" })
       .click()
-    await settings.getByLabel("API key").fill("local-test-key")
+    await settings.locator("#duckduckgo-key").fill("local-test-key")
     await settings.getByRole("switch", { name: /Offer DuckDuckGo/ }).waitFor()
     await settings.reload({ waitUntil: "networkidle" })
     await settings.getByRole("button", { name: /DuckDuckGo/ }).click()
@@ -112,7 +112,7 @@ describe("E2E 05 — Generator, Strength Meter, History, Forwarded Aliases & Sec
         .getByRole("combobox", { name: "Preferred for sign-ups" })
         .textContent(),
     ).toContain("DuckDuckGo")
-    expect(await settings.getByLabel("API key").inputValue()).toBe(
+    expect(await settings.locator("#duckduckgo-key").inputValue()).toBe(
       "local-test-key",
     )
     expect(
@@ -263,15 +263,17 @@ describe("E2E 05 — Generator, Strength Meter, History, Forwarded Aliases & Sec
       const settings = await extension.openExtensionPage("options.html#email")
       settings.setDefaultTimeout(5000)
       await settings.getByRole("button", { name: "SimpleLogin" }).click()
-      await settings.getByLabel("Self-hosted URL (optional)").fill(serverUrl)
-      await settings.getByLabel("API key").fill(API_KEY)
+      await settings.locator("#simplelogin-url").fill(serverUrl)
+      await settings.locator("#simplelogin-key").fill(API_KEY)
       await expect.poll(() => storedText("local")).toContain(API_KEY)
       expect(await storedText("local")).not.toContain("bitwarden.secrets.")
       expect(await storedText("session")).not.toContain(API_KEY)
       await extension.lockFromElsewhere()
       await settings.reload({ waitUntil: "networkidle" })
       await settings.getByRole("button", { name: "SimpleLogin" }).click()
-      expect(await settings.getByLabel("API key").inputValue()).toBe(API_KEY)
+      expect(await settings.locator("#simplelogin-key").inputValue()).toBe(
+        API_KEY,
+      )
       expect(keysReceived).toEqual([])
       const popup = await extension.openExtensionPage("popup.html?window=1")
       popup.setDefaultTimeout(5000)
@@ -280,12 +282,12 @@ describe("E2E 05 — Generator, Strength Meter, History, Forwarded Aliases & Sec
       const generate = popup.getByRole("button", { name: "Generate alias" })
       await generate.waitFor()
       await settings.bringToFront()
-      await settings.getByLabel("API key").fill("")
+      await settings.locator("#simplelogin-key").fill("")
       await expect.poll(() => storedText("local")).not.toContain(API_KEY)
       await popup.bringToFront()
       await generate.waitFor({ state: "hidden" })
       await settings.bringToFront()
-      await settings.getByLabel("API key").fill(API_KEY)
+      await settings.locator("#simplelogin-key").fill(API_KEY)
       await expect.poll(() => storedText("local")).toContain(API_KEY)
       await popup.bringToFront()
       await generate.click()
@@ -293,7 +295,7 @@ describe("E2E 05 — Generator, Strength Meter, History, Forwarded Aliases & Sec
       expect(keysReceived).toEqual([API_KEY])
       expect(await popup.getByLabel("API key").count()).toBe(0)
       await settings.bringToFront()
-      await settings.getByLabel("API key").fill("")
+      await settings.locator("#simplelogin-key").fill("")
       await expect
         .poll(() =>
           popup.getByRole("button", { name: "Regenerate" }).isDisabled(),
@@ -304,9 +306,9 @@ describe("E2E 05 — Generator, Strength Meter, History, Forwarded Aliases & Sec
           .getByRole("button", { name: "Copy", exact: true })
           .isEnabled(),
       ).toBe(true)
-      await settings.getByLabel("API key").fill(API_KEY)
+      await settings.locator("#simplelogin-key").fill(API_KEY)
       await settings.getByRole("button", { name: /DuckDuckGo/ }).click()
-      await settings.getByLabel("API key").fill("duck-test-only")
+      await settings.locator("#duckduckgo-key").fill("duck-test-only")
       await settings.getByRole("switch", { name: /Offer DuckDuckGo/ }).waitFor()
       await popup.bringToFront()
       const service = popup.getByRole("combobox", { name: "Service" })
@@ -327,7 +329,7 @@ describe("E2E 05 — Generator, Strength Meter, History, Forwarded Aliases & Sec
       await extension.clearStorage()
       const standalone = await extension.openExtensionPage("options.html#email")
       await standalone.getByRole("button", { name: "SimpleLogin" }).click()
-      await standalone.getByLabel("API key").fill(API_KEY)
+      await standalone.locator("#simplelogin-key").fill(API_KEY)
       await expect.poll(() => storedText("local")).toContain(API_KEY)
       expect(await storedText("session")).not.toContain(API_KEY)
       await standalone.close()

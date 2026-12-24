@@ -3,6 +3,11 @@ import { useState } from "react"
 import { matchNames } from "@/components/keyward/match-names"
 import { Button } from "@/components/ui/button"
 import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible"
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -183,7 +188,7 @@ type EditorProps = {
 }
 
 const triggerStyle =
-  "inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-right text-sm hover:bg-muted aria-expanded:bg-accent aria-expanded:text-accent-foreground"
+  "inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md py-1.5 pr-1 pl-2 text-right text-sm hover:bg-muted aria-expanded:bg-accent aria-expanded:text-accent-foreground"
 
 function ValueMenu({
   setting,
@@ -296,9 +301,11 @@ export function BehaviorEditor(editor: EditorProps) {
     const reset = t(inherited ? "options.sites.reset" : "options.sites.unset")
     const editable = key === "generator" && expanded && effective.generator
     return (
-      <div
-        className="min-w-0 border-b border-border/60 last:border-b-0"
+      <Collapsible
         key={key}
+        open={Boolean(editable)}
+        onOpenChange={setExpanded}
+        className="min-w-0 border-b border-border/60 last:border-b-0"
       >
         <div className="flex min-h-10 items-center justify-between gap-3 py-1 text-sm">
           <div className="min-w-0 flex-1">
@@ -332,38 +339,37 @@ export function BehaviorEditor(editor: EditorProps) {
                     <RotateCcwIcon />
                   </Button>
                 )}
-                <button
-                  type="button"
+                <CollapsibleTrigger
                   className={triggerStyle}
                   aria-label={`${itemName(key)}: ${label}`}
-                  aria-expanded={expanded}
                   disabled={needsSymbols(behavior.generator)}
                   title={label}
-                  onClick={() => setExpanded(!expanded)}
                 >
                   <span className="min-w-0 break-words">{label}</span>
                   <ChevronDownIcon
                     className={cn(
-                      "size-3.5 shrink-0 text-muted-foreground",
+                      "size-3.5 shrink-0 text-muted-foreground transition-transform",
                       expanded && "rotate-180",
                     )}
                   />
-                </button>
+                </CollapsibleTrigger>
               </>
             ) : (
               <ValueMenu setting={key} label={label} editor={editor} />
             )}
           </div>
         </div>
-        {editable && (
-          <PasswordFields
-            scope="site"
-            options={editable}
-            limits={limits}
-            onChange={(generator) => onChange({ ...behavior, generator })}
-          />
+        {key === "generator" && effective.generator && (
+          <CollapsibleContent>
+            <PasswordFields
+              scope="site"
+              options={effective.generator}
+              limits={limits}
+              onChange={(generator) => onChange({ ...behavior, generator })}
+            />
+          </CollapsibleContent>
         )}
-      </div>
+      </Collapsible>
     )
   }
   return (

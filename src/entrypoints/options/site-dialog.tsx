@@ -162,7 +162,7 @@ export function SiteDialog({
       {settings.rules.length > 0 && (
         <Field>
           <Label>{t("options.sites.siteDialog.rules")}</Label>
-          <div className="flex max-h-36 flex-col gap-0.5 overflow-y-auto">
+          <div className="-mx-1 flex max-h-36 flex-col gap-0.5 overflow-y-auto px-1">
             {settings.rules.map((rule) => {
               const checkboxId = `${ids}-rule-${rule.id}`
               const chips = behaviorChips(rule.behavior, vaultNames)
@@ -170,7 +170,7 @@ export function SiteDialog({
                 <label
                   key={rule.id}
                   htmlFor={checkboxId}
-                  className="flex min-w-0 cursor-pointer items-center gap-2.5 rounded-md px-1.5 py-1.5 text-sm hover:bg-muted/60"
+                  className="flex min-w-0 cursor-pointer items-center gap-1.5 py-1.5 text-sm hover:text-brand-ink"
                 >
                   <Checkbox
                     id={checkboxId}

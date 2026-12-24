@@ -12,6 +12,7 @@ import {
 import { useAction } from "@/hooks/use-action"
 import {
   defaultGeneratorOptions,
+  type GeneratorOptions,
   generatorOptionsItem,
   needsSymbols,
   samePasswordOptions,
@@ -20,23 +21,21 @@ import { t } from "@/lib/i18n"
 import { Option } from "./parts"
 import { PasswordFields } from "./password-fields"
 import { generatorSummary, itemName } from "./site-rule-names"
-import { useDefaultPassword } from "./use-site-preview"
 
 /** Previewing a password or trying a different length never changes the saved default. */
-export function DefaultPassword() {
-  const saved = useDefaultPassword()
+export function DefaultPassword({ saved }: { saved: GeneratorOptions }) {
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState(defaultGeneratorOptions)
   const { busy, run } = useAction()
   const label = itemName("generator")
-  const summary = saved && generatorSummary(saved)
+  const summary = generatorSummary(saved)
   return (
     <Option name={label}>
       <Dialog
         open={open}
         onOpenChange={(next) => {
           if (busy) return
-          if (next && saved) setDraft(saved)
+          if (next) setDraft(saved)
           setOpen(next)
         }}
       >
@@ -44,11 +43,10 @@ export function DefaultPassword() {
           render={
             <Button
               variant="outline"
-              disabled={!saved}
-              className="h-auto min-h-8 max-w-full whitespace-normal"
+              className="h-auto min-h-8 max-w-full border-input whitespace-normal"
             />
           }
-          aria-label={`${label}: ${summary ?? ""}`}
+          aria-label={`${label}: ${summary}`}
         >
           {summary}
           <PencilIcon />
@@ -88,10 +86,7 @@ export function DefaultPassword() {
             </Button>
             <Button
               disabled={
-                busy ||
-                !saved ||
-                needsSymbols(draft) ||
-                samePasswordOptions(draft, saved)
+                busy || needsSymbols(draft) || samePasswordOptions(draft, saved)
               }
               onClick={() =>
                 void run(async () => {

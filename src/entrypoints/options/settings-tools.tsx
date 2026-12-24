@@ -36,6 +36,9 @@ import { downloadJson } from "./download-json"
 import { currentHash } from "./navigation"
 import { Card, Option } from "./parts"
 
+/** A little longer than a folded section takes to unfold. */
+const UNFOLD_MS = 300
+
 export function SettingsTools() {
   return (
     <Card>
@@ -72,12 +75,18 @@ function ToolRow({
     if (initiallyOpen) trigger.current?.focus({ preventScroll: true })
   }, [initiallyOpen])
   useEffect(() => {
-    // The last row can open below the viewport. Reveal its content without jumping to the top.
-    if (!open) return
-    const frame = requestAnimationFrame(() =>
-      row.current?.scrollIntoView({ block: "nearest" }),
+    // The last row can unfold below the viewport, so the page follows its lower edge.
+    const element = row.current
+    if (!open || !element) return
+    const follow = new ResizeObserver(() =>
+      element.scrollIntoView({ block: "nearest" }),
     )
-    return () => cancelAnimationFrame(frame)
+    follow.observe(element)
+    const settled = setTimeout(() => follow.disconnect(), UNFOLD_MS)
+    return () => {
+      clearTimeout(settled)
+      follow.disconnect()
+    }
   }, [open])
 
   return (
@@ -89,20 +98,20 @@ function ToolRow({
     >
       <CollapsibleTrigger
         ref={trigger}
-        className="flex w-full items-center gap-3 px-5 py-3.5 text-left text-sm font-medium hover:bg-muted/50 focus-visible:-outline-offset-2"
+        className="flex w-full items-center gap-2 px-5 py-3.5 text-left text-sm font-medium hover:bg-muted/50 focus-visible:-outline-offset-2"
       >
         <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
         {title}
         <ChevronDownIcon
           aria-hidden="true"
           className={cn(
-            "ml-auto size-4 text-muted-foreground",
+            "ml-auto size-4 text-muted-foreground transition-transform",
             open && "rotate-180",
           )}
         />
       </CollapsibleTrigger>
-      <CollapsibleContent className="border-t [&>div]:py-3">
-        {children}
+      <CollapsibleContent>
+        <div className="border-t">{children}</div>
       </CollapsibleContent>
     </Collapsible>
   )
@@ -134,7 +143,9 @@ function keysOf(shortcut: string): string[] {
 }
 
 function Shortcuts() {
-  const [commands, setCommands] = useState<Browser.commands.Command[]>([])
+  const [commands, setCommands] = useState<Browser.commands.Command[] | null>(
+    null,
+  )
   useEffect(() => {
     // Chrome edits shortcuts in another tab and sends no command-change event here.
     const refresh = () =>
@@ -147,7 +158,7 @@ function Shortcuts() {
   return (
     <>
       {commandNames().map(([name, title]) => {
-        const shortcut = commands.find(
+        const shortcut = commands?.find(
           (command) => command.name === name,
         )?.shortcut
         return (
@@ -162,17 +173,18 @@ function Shortcuts() {
                 ))}
               </KbdGroup>
             ) : (
-              <span className="text-sm text-muted-foreground">
-                {t("options.keys.shortcuts.notSet")}
-              </span>
+              commands && (
+                <span className="text-sm text-muted-foreground">
+                  {t("options.keys.shortcuts.notSet")}
+                </span>
+              )
             )}
           </Option>
         )
       })}
-      <div className="flex justify-end border-t px-5">
+      <div className="flex justify-end border-t px-5 py-3">
         <Button
           variant="outline"
-          size="sm"
           onClick={() =>
             void browser.tabs.create({ url: "chrome://extensions/shortcuts" })
           }

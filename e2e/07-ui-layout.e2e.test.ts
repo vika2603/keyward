@@ -772,7 +772,7 @@ describe("E2E 07 — UI layout in each language and theme", () => {
         await check(settings, `options-${hash}-${width}`)
         if (hash === "email") {
           await settings.getByRole("button", { name: "SimpleLogin" }).click()
-          await settings.locator("#gen-forward-key").waitFor()
+          await settings.locator("#simplelogin-key").waitFor()
           await check(settings, `options-email-forwarding-${width}`)
         }
         if (hash === "general") {

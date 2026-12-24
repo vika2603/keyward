@@ -79,13 +79,13 @@ function ListRow({
   }
   return (
     <li ref={row} aria-label={name} className="border-t first:border-t-0">
-      <div className="flex items-center gap-2 pr-3 hover:bg-muted/50">
+      <div className="flex items-center gap-2 pr-3.5 hover:bg-muted/50">
         <button
           type="button"
           aria-label={editLabel}
           aria-description={[description, detail].join(" ")}
           onClick={onEdit}
-          className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 pl-4 text-left text-sm [overflow-wrap:anywhere] focus-visible:-outline-offset-2"
+          className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 pl-5 text-left text-sm [overflow-wrap:anywhere] focus-visible:-outline-offset-2"
         >
           <span className="flex min-w-0 flex-1 basis-56 flex-col gap-1">
             <span className="flex min-w-0 items-center gap-2 font-medium">
@@ -94,7 +94,7 @@ function ListRow({
             <span className="text-muted-foreground">{description}</span>
           </span>
           {detail && (
-            <span className="max-w-full text-muted-foreground sm:max-w-[42%] sm:text-right">
+            <span className="max-w-full text-muted-foreground max-sm:basis-full sm:max-w-[42%] sm:text-right">
               {detail}
             </span>
           )}
@@ -208,7 +208,7 @@ export function SiteRows({
               fields={fields.get(entry.site)}
               title={<DomainChipContent entry={entry.site} />}
               description={
-                behaviorChips(behavior, vaultNames).join(" · ") ||
+                behaviorChips(behavior, vaultNames).join("\u00a0· ") ||
                 t("options.general.title")
               }
               detail={[...names].join(t("options.sites.value.separator"))}
@@ -227,7 +227,7 @@ export function SiteRows({
             aria-label={host}
             className="border-t first:border-t-0"
           >
-            <div className="flex items-center justify-between gap-2 px-4 py-2 text-sm font-medium">
+            <div className="flex items-center justify-between gap-2 py-2 pr-3.5 pl-5 text-sm font-medium">
               <span className="flex min-w-0 items-center gap-2 [overflow-wrap:anywhere]">
                 <DomainChipContent entry={host} />
               </span>
@@ -293,7 +293,7 @@ export function RuleRows({
               : null,
           ]
             .filter(Boolean)
-            .join(" · ")
+            .join("\u00a0· ")
           return (
             <ListRow
               key={rule.id}
@@ -305,7 +305,7 @@ export function RuleRows({
                 </>
               }
               description={
-                behaviorChips(rule.behavior, vaultNames).join(" · ") ||
+                behaviorChips(rule.behavior, vaultNames).join("\u00a0· ") ||
                 t("options.sites.nothingSet")
               }
               detail={detail}
