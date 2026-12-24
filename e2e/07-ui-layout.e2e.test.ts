@@ -441,6 +441,18 @@ describe("E2E 07 — UI layout in each language and theme", () => {
       "overlay-save-prompt",
       await overlayFrame(page, "save-prompt.html"),
     )
+    await clickOverlay(
+      prompt,
+      prompt.getByRole("button", { name: text("overlay.prompt.more") }),
+    )
+    await prompt
+      .getByRole("combobox", { name: text("overlay.prompt.folder") })
+      .waitFor()
+    await check(
+      page,
+      "overlay-save-prompt-more",
+      await overlayFrame(page, "save-prompt.html"),
+    )
 
     // The popup lists the logins of the page that stays the active tab.
     await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })

@@ -1,12 +1,8 @@
-import { CheckIcon, ChevronRightIcon, CopyIcon } from "lucide-react"
-import { Fragment, type ReactNode, useEffect, useState } from "react"
+import { CheckIcon, CopyIcon } from "lucide-react"
+import { Fragment, useEffect, useState } from "react"
 import { callBackground } from "@/background/api"
+import { Details } from "@/components/keyward/details"
 import { Button } from "@/components/ui/button"
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible"
 import {
   COPIED_FEEDBACK_MS,
   useTransientValue,
@@ -14,7 +10,6 @@ import {
 import { t } from "@/lib/i18n"
 import { isSetupProblem } from "@/lib/providers/apple/helper-port"
 import { REMOVAL_COMMAND } from "@/lib/providers/apple/setup-command"
-import { cn } from "@/lib/utils"
 
 /** Whether the browser runs on macOS, the only system that comes with the Passwords helper. */
 export async function runsOnMac(): Promise<boolean> {
@@ -79,28 +74,6 @@ export function usePasswordsAvailability(
     }
   }, [active])
   return availability
-}
-
-/** A folded section under a setup step, opened by a line of text. */
-export function Details({
-  title,
-  children,
-}: {
-  title: string
-  children: ReactNode
-}) {
-  const [open, setOpen] = useState(false)
-  return (
-    <Collapsible open={open} onOpenChange={setOpen}>
-      <CollapsibleTrigger className="flex items-center gap-1 rounded-md text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring">
-        <ChevronRightIcon
-          className={cn("size-4 transition-transform", open && "rotate-90")}
-        />
-        {title}
-      </CollapsibleTrigger>
-      <CollapsibleContent>{children}</CollapsibleContent>
-    </Collapsible>
-  )
 }
 
 /** A command to paste into Terminal, with a button that copies it. */

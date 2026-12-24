@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react"
 import type { BackgroundApi } from "@/background/api"
 import { useAppearance } from "@/components/keyward/appearance"
+import { Details } from "@/components/keyward/details"
 import {
   errorCodeOf,
   errorMessage,
@@ -105,6 +106,8 @@ export function App() {
   const folders = useVaultFolders(selection.folderVaultId)
   const passkeyUnlock = usePasskeyUnlock(selection.lockedBitwardenId)
   const lockedBitwarden = selection.lockedBitwardenId !== null
+  const offersName = selection.namesLogin && folders.supportsNameAndFolder
+  const offersFolder = folders.folders.length > 0
 
   const shown = state !== null && language !== null
   const selectOpen = vaultSelectOpen || folderSelectOpen
@@ -271,20 +274,26 @@ export function App() {
                   onTargetChange={prompt.setTarget}
                   onSelectOpenChange={setVaultSelectOpen}
                 />
-                {selection.namesLogin && folders.supportsNameAndFolder && (
-                  <LoginNameField
-                    host={state.host}
-                    value={name}
-                    onChange={setName}
-                  />
-                )}
-                {folders.folders.length > 0 && (
-                  <FolderField
-                    folders={folders.folders}
-                    folderId={folders.folderId}
-                    onChange={folders.setFolderId}
-                    onOpenChange={setFolderSelectOpen}
-                  />
+                {(offersName || offersFolder) && (
+                  <Details title={t("overlay.prompt.more")}>
+                    <div className="flex flex-col gap-3 pt-3">
+                      {offersName && (
+                        <LoginNameField
+                          host={state.host}
+                          value={name}
+                          onChange={setName}
+                        />
+                      )}
+                      {offersFolder && (
+                        <FolderField
+                          folders={folders.folders}
+                          folderId={folders.folderId}
+                          onChange={folders.setFolderId}
+                          onOpenChange={setFolderSelectOpen}
+                        />
+                      )}
+                    </div>
+                  </Details>
                 )}
               </div>
             )}

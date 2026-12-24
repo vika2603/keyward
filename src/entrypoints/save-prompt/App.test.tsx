@@ -157,9 +157,15 @@ describe("save prompt", () => {
     fireEvent.change(screen.getByLabelText("Username"), {
       target: { value: "edited@example.com" },
     })
-    fireEvent.change(screen.getByLabelText("Name"), {
+    expect(screen.queryByLabelText("Name")).toBeNull()
+    const more = screen.getByRole("button", { name: "More options" })
+    fireEvent.click(more)
+    fireEvent.change(await screen.findByLabelText("Name"), {
       target: { value: "Work login" },
     })
+    // What was typed counts after the section is folded again.
+    fireEvent.click(more)
+    await waitFor(() => expect(screen.queryByLabelText("Name")).toBeNull())
     fireEvent.click(screen.getByRole("button", { name: "Save" }))
     await waitFor(() => expect(requested("prompt.confirm")).toHaveLength(1))
     expect(requested("prompt.confirm")[0]).toEqual({

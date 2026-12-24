@@ -1,13 +1,10 @@
 import { LoaderCircleIcon, RotateCwIcon } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
+import { Details } from "@/components/keyward/details"
 import { errorMessage } from "@/components/keyward/errors"
 import { FormError } from "@/components/keyward/form-field"
-import {
-  CommandBox,
-  Details,
-  runsOnMac,
-} from "@/components/keyward/passwords-setup"
+import { CommandBox, runsOnMac } from "@/components/keyward/passwords-setup"
 import { Button } from "@/components/ui/button"
 import { t } from "@/lib/i18n"
 import type { HelperCheck } from "@/lib/providers/apple/helper-port"
