@@ -250,7 +250,10 @@ function StepCard({
         {side}
       </div>
       {children && (
-        <div className="flex flex-col gap-3 border-t pt-4">{children}</div>
+        // Unfolds in one piece once the form in it has loaded.
+        <div className="hidden flex-col gap-3 border-t pt-4 has-[form]:flex">
+          {children}
+        </div>
       )}
     </section>
   )

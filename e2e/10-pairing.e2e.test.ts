@@ -326,7 +326,7 @@ describe("Passwords through its helper", () => {
   })
 })
 
-it("uses an exact Passwords choice for Bitwarden sign-in, clearing it on a server change", async () => {
+it("signs in to Bitwarden with an account Passwords keeps for the server, and offers none on another", async () => {
   const extension = await launchExtension()
   try {
     await extension.clearStorage({ appleEnabled: true })
@@ -390,28 +390,24 @@ it("uses an exact Passwords choice for Bitwarden sign-in, clearing it on a serve
     })
     const page = await extension.openExtensionPage("options.html#onboard")
     page.setDefaultTimeout(5000)
-    const password = page.getByLabel("Master password", { exact: true })
-    const choice = page.getByRole("button", { name: /user@example.test/ })
-    await password.click()
-    await choice.waitFor()
-    await password.press("Escape")
-    await choice.waitFor({ state: "detached" })
+    const fromPasswords = page.getByRole("button", {
+      name: "Sign in with Passwords",
+    })
+    await fromPasswords.waitFor()
     await page.getByRole("button", { name: "Server: bitwarden.com" }).click()
     await page.getByRole("menuitemradio", { name: "bitwarden.eu" }).click()
-    await password.click()
-    await page.getByRole("button", { name: "Server: bitwarden.eu" }).waitFor()
-    expect(await choice.count()).toBe(0)
+    await fromPasswords.waitFor({ state: "detached" })
     await page.getByRole("button", { name: "Server: bitwarden.eu" }).click()
     await page.getByRole("menuitemradio", { name: "bitwarden.com" }).click()
-    await page.getByLabel("Email", { exact: true }).fill("user@")
-    await choice.waitFor()
-    expect(await page.getByText("other@example.test").count()).toBe(0)
-    expect(await password.inputValue()).toBe("")
-    await password.press("ArrowDown")
-    await expect
-      .poll(() => choice.evaluate((node) => document.activeElement === node))
-      .toBe(true)
-    await page.keyboard.press("Enter")
+    await page.getByRole("menu").waitFor({ state: "detached" })
+    await fromPasswords.click()
+    const accounts = page.getByRole("menuitem")
+    await accounts.first().waitFor()
+    expect(await accounts.allTextContents()).toEqual([
+      "user@example.test",
+      "other@example.test",
+    ])
+    await page.getByRole("menuitem", { name: "user@example.test" }).click()
     await page.getByRole("button", { name: "Verify and sign in" }).waitFor()
   } finally {
     await extension.close()

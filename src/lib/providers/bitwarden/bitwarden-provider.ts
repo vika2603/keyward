@@ -282,6 +282,11 @@ export class BitwardenProvider implements VaultProvider {
     return this.signInFlow.signIn(server, credentials, endpoints)
   }
 
+  /** See {@link SignInFlow.overtakenCheck}. */
+  signInOvertakenCheck(): () => void {
+    return this.signInFlow.overtakenCheck()
+  }
+
   passkeyChallenge(
     ...request: Parameters<SignInFlow["passkeyChallenge"]>
   ): Promise<PasskeyChallenge> {

@@ -343,11 +343,15 @@ describe("E2E 07 — UI layout in each language and theme", () => {
       await compact.getByText("alice@example.test").first().waitFor()
       await check(compact, "popup-compact")
       await compact.close()
-      for (const pagePath of ["welcome.html", "connect-passwords.html"]) {
+      for (const [view, pagePath] of [
+        ["welcome", "welcome.html"],
+        ["connect-passwords", "connect-passwords.html"],
+        ["sign-in", "options.html#onboard"],
+      ] as const) {
         const opened = await extension.openExtensionPage(pagePath)
         await opened.setViewportSize({ width: 1100, height: 900 })
         await opened.getByRole("heading", { level: 1 }).waitFor()
-        await check(opened, pagePath.replace(".html", ""))
+        await check(opened, view)
         await opened.close()
       }
     } finally {

@@ -82,11 +82,28 @@ export class SignInFlow {
     ) => Promise<string>,
   ) {}
 
+  /** Counts the sign-ins started and completed. */
+  private turns = 0
+
+  /**
+   * A check for a sign-in that waits for the user or the server: it throws once another one has
+   * started or completed since, whose second step the late one would otherwise discard.
+   */
+  overtakenCheck(): () => void {
+    const turn = this.turns
+    return () => {
+      if (this.turns !== turn)
+        throw new VaultError("Another sign-in took over", "cancelled")
+    }
+  }
+
   async signIn(
     server: string,
     credentials: { email: string; password: string },
     endpoints?: CustomEndpoints,
   ): Promise<SignInOutcome> {
+    this.turns++
+    const throwIfOvertaken = this.overtakenCheck()
     await pendingItem.removeValue()
     const step = await signIn(
       new BitwardenApi(serverUrls(server, endpoints)),
@@ -94,6 +111,8 @@ export class SignInFlow {
       await device(),
       credentials,
     )
+    throwIfOvertaken()
+    this.turns++
     if (step.kind === "secondStep") {
       const pending: PendingSignIn = { server, endpoints, login: step.pending }
       await pendingItem.setValue(pending)
@@ -122,6 +141,8 @@ export class SignInFlow {
     endpoints: CustomEndpoints | undefined,
     attempt: PasskeyAttempt,
   ): Promise<string> {
+    this.turns++
+    const throwIfOvertaken = this.overtakenCheck()
     await pendingItem.removeValue()
     const signedIn = await signInWithPasskey(
       new BitwardenApi(serverUrls(server, endpoints)),
@@ -129,6 +150,8 @@ export class SignInFlow {
       await device(),
       attempt,
     )
+    throwIfOvertaken()
+    this.turns++
     return this.finish(server, endpoints, signedIn)
   }
 

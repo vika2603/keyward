@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { AccountSummary } from "@/lib/providers/bitwarden/bitwarden-provider"
-import type { LoginSummary } from "@/lib/providers/types"
+import { type LoginSummary, VaultError } from "@/lib/providers/types"
 import {
   masterPasswordLogins,
   passwordsLogins,
@@ -154,7 +154,9 @@ describe("first sign-in from Passwords", () => {
       kind: "signedIn" as const,
       accountId: "a",
     }))
-    return { providers, calls, list, signIn }
+    const throwIfOvertaken = vi.fn()
+    const bitwarden = { signIn, signInOvertakenCheck: () => throwIfOvertaken }
+    return { providers, calls, list, signIn, bitwarden, throwIfOvertaken }
   }
   it("lists only an exact saved host and reads no secret before selection", async () => {
     const { providers, calls, list } = setup()
@@ -184,7 +186,7 @@ describe("first sign-in from Passwords", () => {
     expect(
       await signInFromPasswords(
         providers,
-        { signIn },
+        { signIn, signInOvertakenCheck: () => () => {} },
         server,
         undefined,
         "exact",
@@ -198,7 +200,7 @@ describe("first sign-in from Passwords", () => {
     )
   })
   it("rejects stale choices, a different region, HTTP, and cross-origin endpoint overrides before reading", async () => {
-    const { providers, calls, signIn } = setup()
+    const { providers, calls, signIn, bitwarden } = setup()
     for (const [destination, endpoints, id] of [
       [server, undefined, "parent"],
       ["", undefined, "exact"],
@@ -208,16 +210,34 @@ describe("first sign-in from Passwords", () => {
       [server, { identity: "https://other.example.net/identity" }, "exact"],
     ] as const) {
       await expect(
-        signInFromPasswords(providers, { signIn }, destination, endpoints, id),
+        signInFromPasswords(providers, bitwarden, destination, endpoints, id),
       ).rejects.toMatchObject({ code: "notFound" })
     }
     expect(calls.credential).not.toHaveBeenCalled()
     expect(signIn).not.toHaveBeenCalled()
   })
-  it("rechecks vault availability and the selected account", async () => {
-    const { providers, calls, signIn } = setup()
+  it("signs in no more when another sign-in took over while Passwords asked", async () => {
+    const { providers, calls, list, signIn, bitwarden, throwIfOvertaken } =
+      setup()
+    list.mockResolvedValue([
+      {
+        ...login("exact", passwords.credential.username),
+        host: "vault.example.net",
+      },
+    ])
+    throwIfOvertaken.mockImplementation(() => {
+      throw new VaultError("Overtaken", "cancelled")
+    })
     await expect(
-      signInFromPasswords(providers, { signIn }, server, undefined, "exact"),
+      signInFromPasswords(providers, bitwarden, server, undefined, "exact"),
+    ).rejects.toMatchObject({ code: "cancelled" })
+    expect(calls.credential).toHaveBeenCalledTimes(1)
+    expect(signIn).not.toHaveBeenCalled()
+  })
+  it("rechecks vault availability and the selected account", async () => {
+    const { providers, calls, signIn, bitwarden } = setup()
+    await expect(
+      signInFromPasswords(providers, bitwarden, server, undefined, "exact"),
     ).rejects.toMatchObject({ code: "notFound" })
     expect(calls.credential).toHaveBeenCalledTimes(1)
     vi.spyOn(providers, "vaultsForPage").mockResolvedValue([

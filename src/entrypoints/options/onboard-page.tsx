@@ -3,6 +3,8 @@ import { useEffect, useId, useRef, useState } from "react"
 import { callBackground, VAULTS_CHANGED_KEY } from "@/background/api"
 import { BrandIcon } from "@/components/keyward/brand-icon"
 import { BusyButton } from "@/components/keyward/busy-button"
+import { errorCodeOf } from "@/components/keyward/errors"
+import { HeldContent } from "@/components/keyward/held-content"
 import { notifyError } from "@/components/keyward/notify"
 import { SecretInput } from "@/components/keyward/secret-input"
 import { Button } from "@/components/ui/button"
@@ -18,24 +20,16 @@ import type {
   PendingSignInView,
   SignInOutcome,
 } from "@/lib/providers/bitwarden/bitwarden-provider"
-import {
-  isCloudServer,
-  tryNormalizeServerAddress,
-} from "@/lib/providers/bitwarden/server"
 import { navigate } from "./navigation"
 import { ChoiceSelect } from "./parts"
+import { type PasswordsAccount, PasswordsSignIn } from "./passwords-sign-in"
 import {
   lastServerItem,
   selfHostedEndpointsItem,
   selfHostedServerItem,
 } from "./remembered-server"
-import {
-  type SelfHostedServer,
-  type ServerChoice,
-  ServerPicker,
-  serverAddressOf,
-  serverChoiceOf,
-} from "./server-picker"
+import { ServerPicker, signInTarget } from "./server-picker"
+import { EMPTY_START, loadSignInStart, type SignInStart } from "./sign-in-start"
 
 function methodTexts(): Record<
   SecondStepMethod,
@@ -71,7 +65,8 @@ export function OnboardPage() {
 
   return (
     <div className="flex min-h-screen flex-col items-center bg-canvas px-4 pt-8 pb-16">
-      <main className="flex w-full max-w-[420px] flex-col gap-4">
+      {/* Shows in one piece once its form has loaded. */}
+      <main className="invisible flex w-full max-w-[420px] flex-col gap-4 has-[form]:visible">
         <div>
           <Button
             variant="ghost"
@@ -84,9 +79,7 @@ export function OnboardPage() {
           </Button>
         </div>
         <header className="flex flex-col items-center gap-1.5 pb-2 text-center">
-          <div className="mb-2 flex size-12 items-center justify-center rounded-xl border border-border/80 bg-card shadow-2xs">
-            <BrandIcon kind="bitwarden" className="size-6" />
-          </div>
+          <BrandIcon kind="bitwarden" className="mb-2 size-12" />
           <h1 className="text-2xl leading-8 font-semibold tracking-tight">
             {t("options.onboard.title")}
           </h1>
@@ -99,25 +92,31 @@ export function OnboardPage() {
   )
 }
 
-/** An address as saved by an earlier version, normalized; empty when it is not an address. */
-function savedAddress(address: string): string {
-  return tryNormalizeServerAddress(address) ?? ""
-}
-
 /** The sign-in form of a Bitwarden account with its second step; the welcome page shows it too. */
 export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
-  const [serverReady, setServerReady] = useState(false)
-  const [serverChoice, setServerChoice] = useState<ServerChoice>("us")
-  const [selfHosted, setSelfHosted] = useState<SelfHostedServer>({
-    address: "",
-    endpoints: {},
-  })
-  /** The self-hosted servers of the signed-in accounts, offered as choices. */
-  const [knownServers, setKnownServers] = useState<SelfHostedServer[]>([])
-  const [email, setEmail] = useState("")
+  const [start, setStart] = useState<SignInStart | null>(null)
+  useEffect(() => {
+    loadSignInStart().then(setStart, (error) => {
+      notifyError(error)
+      setStart(EMPTY_START)
+    })
+  }, [])
+  return start && <SignInForm start={start} onSignedIn={onSignedIn} />
+}
+
+function SignInForm({
+  start,
+  onSignedIn,
+}: {
+  start: SignInStart
+  onSignedIn: () => void
+}) {
+  const [serverChoice, setServerChoice] = useState(start.serverChoice)
+  const [selfHosted, setSelfHosted] = useState(start.selfHosted)
+  const [email, setEmail] = useState(start.pending?.email ?? "")
   const [password, setPassword] = useState("")
-  const [pending, setPending] = useState<PendingSignInView | null>(null)
-  const [method, setMethod] = useState<SecondStepMethod | null>(null)
+  const [pending, setPending] = useState(start.pending)
+  const [method, setMethod] = useState(start.pending?.methods[0] ?? null)
   const [code, setCode] = useState("")
   const { busy, run: runAction } = useAction()
   /** Whether the running step is the passkey sign-in, whose button then shows the run. */
@@ -140,50 +139,6 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
     if (first) choose(first)
   }
 
-  useEffect(() => {
-    callBackground("bitwarden.accounts", null).then(
-      (accounts) => {
-        const servers = new Map<string, SelfHostedServer>()
-        for (const account of accounts)
-          if (!isCloudServer(account.server) && !servers.has(account.server))
-            servers.set(account.server, {
-              address: account.server,
-              endpoints: account.endpoints ?? {},
-            })
-        setKnownServers([...servers.values()])
-      },
-      () => {
-        // Without the accounts, only the last server set up is offered.
-      },
-    )
-    Promise.all([
-      callBackground("bitwarden.pendingSignIn", null),
-      lastServerItem.getValue(),
-      selfHostedServerItem.getValue(),
-      selfHostedEndpointsItem.getValue(),
-    ])
-      .then(([view, lastServer, savedUrl, savedEndpoints]) => {
-        const server = view ? view.server : savedAddress(lastServer)
-        const choice = serverChoiceOf(server)
-        setServerChoice(choice)
-        setServerReady(true)
-        setSelfHosted(
-          choice === "selfHosted"
-            ? {
-                address: server,
-                endpoints: view ? (view.endpoints ?? {}) : savedEndpoints,
-              }
-            : { address: savedAddress(savedUrl), endpoints: savedEndpoints },
-        )
-        if (view) {
-          setEmail(view.email)
-          setPending(view)
-          setMethod(view.methods[0] ?? null)
-        }
-      })
-      .catch(notifyError)
-  }, [])
-
   /** Runs a sign-in step; a failure shows as a toast and selects `onErrorField` to type again. */
   const run = (
     task: () => Promise<void>,
@@ -199,28 +154,23 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
       }
     })
 
-  const server = serverAddressOf(serverChoice, selfHosted)
-  const endpoints =
-    serverChoice === "selfHosted" ? selfHosted.endpoints : undefined
-  const missingServer = serverChoice === "selfHosted" && !server
-  const [showAccounts, setShowAccounts] = useState(false)
-  const accountsRef = useRef<HTMLFieldSetElement>(null)
-  const {
-    data: saved,
-    reload,
-    update,
-  } = useBackgroundQuery(
+  const target = signInTarget(serverChoice, selfHosted)
+  const passwordsAccounts = useBackgroundQuery(
     "bitwarden.passwordsLogins",
-    { server, endpoints },
-    { enabled: serverReady && !missingServer && !pending },
+    target ?? { server: "" },
+    { enabled: target !== null, initial: start.passwordsAccounts },
   )
+  const passwordsAnswered =
+    target === null ||
+    passwordsAccounts.data !== null ||
+    passwordsAccounts.error !== null
+  const { reload, update } = passwordsAccounts
   useEffect(() => {
     const changed = (changes: Record<string, unknown>, area: string) => {
       if (area === "local" && VAULTS_CHANGED_KEY in changes) reload()
     }
     browser.storage.onChanged.addListener(changed)
     const stop = onVaultLock(() => {
-      setShowAccounts(false)
       update(() => [])
       reload()
     })
@@ -325,32 +275,40 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
     )
   }
 
-  const finish = async (outcome: SignInOutcome) => {
+  const finish = async (server: string, outcome: SignInOutcome) => {
     setPassword("")
     await lastServerItem.setValue(server)
     if (outcome.kind === "signedIn") onSignedIn()
     else showSecondStep(outcome.pending)
   }
-  const matches =
-    saved?.filter((account) =>
-      account.email.toLowerCase().includes(email.trim().toLowerCase()),
-    ) ?? []
-  const accountsVisible =
-    showAccounts && matches.length > 0 && !busy && !password
-  const chooseAccount = (loginId: string, address: string) => {
-    setShowAccounts(false)
-    setEmail(address)
-    void run(async () => {
-      await finish(
-        await callBackground("bitwarden.signInFromPasswords", {
-          server,
-          endpoints,
-          loginId,
-        }),
-      )
-    }, passwordRef.current)
+  /** The password goes from Passwords to the server and never comes to this page. */
+  const signInFromPasswords = async (account: PasswordsAccount) => {
+    if (!target) return
+    setEmail(account.email)
+    try {
+      const outcome = await callBackground("bitwarden.signInFromPasswords", {
+        ...target,
+        loginId: account.loginId,
+      })
+      await finish(target.server, outcome)
+    } catch (error) {
+      notifyError(error)
+      const wasAskedAgain = errorCodeOf(error) === "cancelled"
+      if (!wasAskedAgain) passwordRef.current?.focus()
+    }
   }
-  const offerAccounts = () => setShowAccounts(true)
+  const signInWithPasskey = () =>
+    run(async () => {
+      if (!target) return
+      setPasskeyRunning(true)
+      try {
+        await callBackground("bitwarden.signInWithPasskey", target)
+        await lastServerItem.setValue(target.server)
+        onSignedIn()
+      } finally {
+        setPasskeyRunning(false)
+      }
+    })
   const signingInWithPassword = busy && !passkeyRunning
   return (
     <form
@@ -358,188 +316,83 @@ export function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
       onSubmit={(event) => {
         event.preventDefault()
         void run(async () => {
+          if (!target) return
           const outcome = await callBackground("bitwarden.signIn", {
-            server,
-            endpoints,
+            ...target,
             email,
             password,
           })
-          await finish(outcome)
+          await finish(target.server, outcome)
         }, passwordRef.current)
       }}
     >
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: arrows move between the inputs and account buttons. */}
-      <div
-        className="relative flex flex-col gap-4"
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget))
-            setShowAccounts(false)
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Escape" && accountsVisible) {
-            event.preventDefault()
-            if (accountsRef.current?.contains(event.target as Node))
-              passwordRef.current?.focus()
-            setShowAccounts(false)
-          }
-          if (
-            (event.key !== "ArrowDown" && event.key !== "ArrowUp") ||
-            !matches.length ||
-            busy ||
-            password ||
-            event.nativeEvent.isComposing
-          )
-            return
-          event.preventDefault()
-          setShowAccounts(true)
-          const step = event.key === "ArrowDown" ? 1 : -1
-          requestAnimationFrame(() => {
-            const buttons = [
-              ...(accountsRef.current?.querySelectorAll("button") ?? []),
-            ]
-            const index = buttons.indexOf(
-              document.activeElement as HTMLButtonElement,
-            )
-            const first = step > 0 ? 0 : buttons.length - 1
-            const next =
-              index < 0
-                ? first
-                : (index + step + buttons.length) % buttons.length
-            buttons[next]?.focus()
-          })
-        }}
-      >
-        <Field>
-          <Label htmlFor={`${ids}-email`}>
-            {t("options.onboard.signIn.email")}
-          </Label>
-          <Input
-            id={`${ids}-email`}
-            type="email"
-            value={email}
-            readOnly={busy}
-            onClick={offerAccounts}
-            onChange={(event) => {
-              setEmail(event.target.value)
-              offerAccounts()
-            }}
-            autoComplete="username"
-            autoFocus={!email}
-            required
+      <Field>
+        <Label htmlFor={`${ids}-email`}>
+          {t("options.onboard.signIn.email")}
+        </Label>
+        <Input
+          id={`${ids}-email`}
+          type="email"
+          value={email}
+          readOnly={busy}
+          onChange={(event) => setEmail(event.target.value)}
+          autoComplete="username"
+          autoFocus={!email}
+          required
+        />
+      </Field>
+      <Field>
+        <Label htmlFor={`${ids}-password`}>
+          {t("options.onboard.signIn.masterPassword")}
+        </Label>
+        <SecretInput
+          id={`${ids}-password`}
+          ref={passwordRef}
+          value={password}
+          readOnly={busy}
+          onChange={(event) => setPassword(event.target.value)}
+          autoComplete="current-password"
+          autoFocus={Boolean(email)}
+          required
+        />
+      </Field>
+      <div className="flex flex-col gap-2">
+        <BusyButton
+          type="submit"
+          className="w-full"
+          busy={signingInWithPassword}
+          disabled={busy || !email || !password || !target}
+        >
+          {signingInWithPassword
+            ? t("options.onboard.signIn.busy")
+            : t("options.onboard.signIn.submit")}
+        </BusyButton>
+        <HeldContent ready={passwordsAnswered}>
+          <PasswordsSignIn
+            accounts={passwordsAccounts.data ?? []}
+            disabled={busy}
+            onChoose={signInFromPasswords}
           />
-        </Field>
-        <Field>
-          <Label htmlFor={`${ids}-password`}>
-            {t("options.onboard.signIn.masterPassword")}
-          </Label>
-          <SecretInput
-            id={`${ids}-password`}
-            ref={passwordRef}
-            value={password}
-            readOnly={busy}
-            onClick={offerAccounts}
-            onChange={(event) => {
-              setPassword(event.target.value)
-              setShowAccounts(false)
-            }}
-            action={
-              !password &&
-              matches.length > 0 && (
-                <Button
-                  variant="ghost"
-                  type="button"
-                  size="icon-sm"
-                  aria-label={t("options.onboard.signIn.passwords")}
-                  aria-expanded={accountsVisible}
-                  disabled={busy}
-                  onClick={() => setShowAccounts(!accountsVisible)}
-                >
-                  <BrandIcon kind="apple" />
-                </Button>
-              )
-            }
-            autoComplete="current-password"
-            autoFocus={Boolean(email)}
-            required
-          />
-        </Field>
-        {accountsVisible && (
-          <fieldset
-            ref={accountsRef}
-            aria-label={t("options.onboard.signIn.passwords")}
-            className="absolute top-full z-10 mt-1.5 max-h-52 w-full overflow-y-auto rounded-lg border bg-popover p-1.5 text-popover-foreground shadow-md"
-          >
-            <div className="flex items-center gap-2 px-2.5 py-1.5 text-sm font-medium text-muted-foreground">
-              <BrandIcon kind="apple" />
-              {t("options.onboard.signIn.passwords")}
-            </div>
-            {matches.map((account) => (
-              <button
-                type="button"
-                key={account.loginId}
-                onClick={() => chooseAccount(account.loginId, account.email)}
-                className="flex w-full flex-col gap-0.5 rounded-sm px-2.5 py-2 text-left text-sm outline-none hover:bg-accent focus-visible:bg-accent-pressed focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-ink/25"
-              >
-                <span
-                  className="max-w-full truncate font-medium"
-                  title={account.email}
-                >
-                  {account.email}
-                </span>
-                <span className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
-                  {account.host}
-                </span>
-              </button>
-            ))}
-          </fieldset>
-        )}
+        </HeldContent>
+        <BusyButton
+          type="button"
+          variant="outline"
+          className="w-full"
+          busy={passkeyRunning}
+          disabled={busy || !target}
+          icon={<KeyRoundIcon />}
+          onClick={() => void signInWithPasskey()}
+        >
+          {t("options.onboard.signIn.passkey")}
+        </BusyButton>
       </div>
-      <BusyButton
-        type="submit"
-        className="w-full"
-        busy={signingInWithPassword}
-        disabled={busy || !email || !password || missingServer}
-      >
-        {signingInWithPassword
-          ? t("options.onboard.signIn.busy")
-          : t("options.onboard.signIn.submit")}
-      </BusyButton>
-      <BusyButton
-        type="button"
-        variant="outline"
-        className="w-full"
-        busy={passkeyRunning}
-        disabled={busy || missingServer}
-        icon={<KeyRoundIcon />}
-        onClick={() =>
-          void run(async () => {
-            setPasskeyRunning(true)
-            try {
-              await callBackground("bitwarden.signInWithPasskey", {
-                server,
-                endpoints,
-              })
-              await lastServerItem.setValue(server)
-              onSignedIn()
-            } finally {
-              setPasskeyRunning(false)
-            }
-          })
-        }
-      >
-        {t("options.onboard.signIn.passkey")}
-      </BusyButton>
       <ServerPicker
         choice={serverChoice}
         selfHosted={selfHosted}
-        known={knownServers}
+        known={start.knownServers}
         disabled={busy}
-        onChoose={(choice) => {
-          setShowAccounts(false)
-          setServerChoice(choice)
-        }}
+        onChoose={setServerChoice}
         onSelfHosted={(next) => {
-          setShowAccounts(false)
           setSelfHosted(next)
           setServerChoice("selfHosted")
           void selfHostedServerItem.setValue(next.address)

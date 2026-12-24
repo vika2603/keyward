@@ -137,11 +137,12 @@ export async function passwordsLogins(
 /** Recheck the selected ID and destination immediately before asking macOS for a password. */
 export async function signInFromPasswords(
   providers: Providers,
-  bitwarden: Pick<BitwardenProvider, "signIn">,
+  bitwarden: Pick<BitwardenProvider, "signIn" | "signInOvertakenCheck">,
   server: string,
   endpoints: CustomEndpoints | undefined,
   loginId: string,
 ) {
+  const throwIfOvertaken = bitwarden.signInOvertakenCheck()
   const page = passwordsTarget(server, endpoints)
   const choices = await passwordsLogins(providers, server, endpoints)
   const selected = choices.find((choice) => choice.loginId === loginId)
@@ -154,6 +155,7 @@ export async function signInFromPasswords(
     throw new VaultError("The account changed", "notFound")
   if (!credential.password)
     throw new VaultError("The login has no password", "noPassword")
+  throwIfOvertaken()
   return bitwarden.signIn(
     server,
     { email: selected.email, password: credential.password },

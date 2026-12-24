@@ -46,13 +46,24 @@ export interface SelfHostedServer {
 }
 
 /** The address a sign-in goes to for a choice; empty for bitwarden.com. */
-export function serverAddressOf(
+function serverAddressOf(
   choice: ServerChoice,
   selfHosted: SelfHostedServer,
 ): string {
   if (choice === "us") return ""
   if (choice === "eu") return EU_SERVER
   return selfHosted.address
+}
+
+/** Where a sign-in goes for a choice; null until the self-hosted server is set up. */
+export function signInTarget(
+  choice: ServerChoice,
+  selfHosted: SelfHostedServer,
+): { server: string; endpoints?: CustomEndpoints } | null {
+  if (choice !== "selfHosted")
+    return { server: serverAddressOf(choice, selfHosted) }
+  if (!selfHosted.address) return null
+  return { server: selfHosted.address, endpoints: selfHosted.endpoints }
 }
 
 /** The choice an address stands for. */
@@ -98,7 +109,8 @@ export function ServerPicker({
       : serverHost(serverAddressOf(choice, selfHosted))
 
   return (
-    <div className="flex items-center justify-center gap-1 text-sm text-muted-foreground">
+    // A full-width colon brings its own space.
+    <div className="flex items-center justify-center gap-1 text-sm text-muted-foreground [&:lang(zh)]:gap-0">
       <span>{t("options.onboard.server.accessing")}</span>
       <DropdownMenu>
         <DropdownMenuTrigger
