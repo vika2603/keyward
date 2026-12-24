@@ -605,6 +605,24 @@ describe("fillFirst", () => {
     )
   })
 
+  it.each([
+    { reason: "used on the step before", login: { ...second } },
+    { reason: "pinned on the site", login: { ...second, pinned: true } },
+  ])("goes to a login $reason even in a later vault", async (chosen) => {
+    const { providers, calls } = fakeProviders([
+      { info: appleVault, credential, logins: [login] },
+      { info: accountVault, credential, logins: [login, chosen.login] },
+    ])
+    if (!("pinned" in chosen.login))
+      await rememberUsername(TAB, "example.com", "another")
+    await fillFirst(providers)
+    expect(calls.credential).toHaveBeenCalledWith(
+      accountVault.id,
+      "item-2",
+      expect.any(URL),
+    )
+  })
+
   it("continues the chosen account on a password step at the same URL, then cycles", async () => {
     const { providers, calls } = fakeProviders([
       { info: accountVault, credential, logins: [login, second] },
@@ -872,15 +890,15 @@ describe("markRecent", () => {
     logins: [login("b1", "first"), login("b2", "Someone@Example.com")],
   }
 
-  it("puts the login signed in with first, in its vault and among the vaults", () => {
+  it("puts the login signed in with first in its vault, which keeps its place", () => {
     const vaults = markRecent([apple, account], {
       username: "someone@example.com",
     })
     expect(vaults.map((vault) => vault.id)).toEqual([
-      accountVault.id,
       appleVault.id,
+      accountVault.id,
     ])
-    expect(vaults[0]?.logins.map((l) => [l.id, l.recent ?? false])).toEqual([
+    expect(vaults[1]?.logins.map((l) => [l.id, l.recent ?? false])).toEqual([
       ["b2", true],
       ["b1", false],
     ])

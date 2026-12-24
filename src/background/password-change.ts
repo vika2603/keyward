@@ -39,7 +39,10 @@ export async function activeChange(tabId: number, page: URL) {
   return change
 }
 
-/** Only promote an existing page match. A redirect never grants a new fill destination. */
+/**
+ * Marks the login whose password is being changed and puts it first in its vault. Only promote an
+ * existing page match. A redirect never grants a new fill destination.
+ */
 export async function changeFirst(
   views: VaultView[],
   tabId: number,
@@ -47,17 +50,11 @@ export async function changeFirst(
 ) {
   const change = await activeChange(tabId, page)
   if (!change) return views
-  const vault = views.find((view) => view.id === change.vaultId)
-  const login = vault?.logins.find((item) => item.id === change.loginId)
-  if (!vault || !login) return views
-  return [
-    {
-      ...vault,
-      logins: [
-        { ...login, changing: true },
-        ...vault.logins.filter((item) => item !== login),
-      ],
-    },
-    ...views.filter((view) => view !== vault),
-  ]
+  return views.map((view) => {
+    if (view.id !== change.vaultId) return view
+    const login = view.logins.find((item) => item.id === change.loginId)
+    if (!login) return view
+    const others = view.logins.filter((item) => item !== login)
+    return { ...view, logins: [{ ...login, changing: true }, ...others] }
+  })
 }

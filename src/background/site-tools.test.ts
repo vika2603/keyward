@@ -82,6 +82,21 @@ it("isolates pins by hostname and vault and keeps identifiers off disk", async (
   await pin(false)
   expect((await withSitePins(views, host))[0]?.logins[0]?.id).toBe("first")
 })
+it("puts a pinned login first in its vault, which keeps its place among the vaults", async () => {
+  const host = "a.example.com"
+  const logins = ["first", "second"].map((id) => ({
+    id,
+    username: id,
+    title: "Test",
+  }))
+  const views = [appleVault, accountVault].map((v) => ({ ...v, logins }))
+  await setPinned(host, accountVault.id, "second", true)
+  const result = await withSitePins(views, host)
+  expect(result.map((v) => [v.id, v.logins.map(({ id }) => id)])).toEqual([
+    [appleVault.id, ["first", "second"]],
+    [accountVault.id, ["second", "first"]],
+  ])
+})
 it("pauses only the selected tab and its embedded frames, or a host until expiry", async () => {
   vi.useFakeTimers()
   const host = "a.example.com"

@@ -64,15 +64,11 @@ export function loginMenuGroups(
   const ready = vaults.filter(
     (vault) => vault.status === "ready" && !vault.error && vault.logins.length,
   )
-  const ranked = markRecent(ready, recent)
-  const groups = ready.map((vault) => {
-    const logins = ranked.find((group) => group.id === vault.id)?.logins ?? []
-    return {
-      vault,
-      logins: [...logins].sort((a, b) => rank(a, host) - rank(b, host)),
-      count: 0,
-    }
-  })
+  const groups = markRecent(ready, recent).map((vault) => ({
+    vault,
+    logins: [...vault.logins].sort((a, b) => rank(a, host) - rank(b, host)),
+    count: 0,
+  }))
   const total = groups.reduce((sum, group) => sum + group.logins.length, 0)
   let remaining = Math.min(total, MAX_LOGINS)
   while (remaining) {

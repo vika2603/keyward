@@ -110,9 +110,13 @@ it("offers a change only for an existing match, then targets the selected vault"
     await activeChange(tabId, new URL("https://different.test/")),
   ).toBeNull()
   const views = await providers.loginsForPage(page)
-  expect((await changeFirst(views, tabId, page))[0]?.logins[0]?.changing).toBe(
-    true,
-  )
+  const marked = await changeFirst(views, tabId, page)
+  expect(
+    marked.map((view) => [view.id, view.logins[0]?.changing ?? false]),
+  ).toEqual([
+    [appleVault.id, false],
+    [accountVault.id, true],
+  ])
   expect(await changeFirst(views.slice(0, 1), tabId, page)).toEqual(
     views.slice(0, 1),
   )

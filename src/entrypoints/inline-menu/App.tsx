@@ -84,6 +84,7 @@ export function App() {
     card,
     state !== null && language !== null,
     slow && language !== null,
+    state?.likeliest,
   )
 
   /** Runs a fill after a click the page could not have faked; `id` marks the row as busy. */
@@ -465,6 +466,7 @@ function useMenuInteraction(
   card: RefObject<HTMLDivElement | null>,
   ready: boolean,
   slow: boolean,
+  likeliest: string | undefined,
 ) {
   const [visibility, setVisibility] = useState<OverlayVisibility>("hidden")
   // Give the host a paint after its resize acknowledgement. Observing before
@@ -484,7 +486,7 @@ function useMenuInteraction(
     setVisibility,
     MENU_SETTLE_MS,
   )
-  useMenuKeyboard(card, ready && visibility !== "hidden")
+  useMenuKeyboard(card, ready && visibility !== "hidden", likeliest)
   return { guardClick, visibility }
 }
 

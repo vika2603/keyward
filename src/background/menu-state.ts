@@ -8,6 +8,7 @@ import {
 } from "@/lib/password-profile"
 import { siteDomainOf } from "@/lib/site"
 import type { BackgroundApi } from "./api"
+import { likeliestLogin } from "./likeliest-login"
 import { type MenuSession, menuSessions } from "./overlays"
 import { frameUrl } from "./page"
 import { changeFirst } from "./password-change"
@@ -171,6 +172,15 @@ export async function menuState(
     localOnly ? [] : accounts(),
     localOnly || kind !== "login" ? [] : menuPasskeys(providers, session, page),
   ])
+  const marked = markRecent(vaults, recent)
+  const listed =
+    kind === "login" && !localOnly && session.frameId === 0
+      ? await changeFirst(marked, session.tabId, page)
+      : marked
+  // In a field for a new password the suggested one stands first.
+  const likeliest = session.newPassword
+    ? undefined
+    : likeliestLogin(listed, recent)
   const embeddedInHost =
     top &&
     session.frameId !== 0 &&
@@ -181,10 +191,8 @@ export async function menuState(
     host: page.hostname,
     kind,
     ...(embeddedInHost ? { embeddedInHost } : {}),
-    vaults:
-      kind === "login" && !localOnly && session.frameId === 0
-        ? await changeFirst(markRecent(vaults, recent), session.tabId, page)
-        : markRecent(vaults, recent),
+    vaults: listed,
+    ...(likeliest !== undefined ? { likeliest } : {}),
     ...suggestion,
     ...(restore ? { restore } : {}),
     ...(localOnly && part === "initial" ? { pendingAccounts: true } : {}),

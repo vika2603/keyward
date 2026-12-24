@@ -100,10 +100,10 @@ const NAMESAKE = 1
 const OTHER = 2
 
 /**
- * Puts the account this tab used on the site moments ago first, in its vault and among the vaults,
- * so it is the first one offered for the next step. Only a login known to be that account is
- * marked as just used: the one Keyward filled, or else the only login with the username. Logins
- * that share the username come next, unmarked, since any of them may be the one typed.
+ * Puts the account this tab used on the site moments ago first in its vault; the vaults keep their
+ * places. Only a login known to be that account is marked as just used: the one Keyward filled, or
+ * else the only login with the username. Logins that share the username come next, unmarked, since
+ * any of them may be the one typed.
  */
 export function markRecent(
   vaults: VaultView[],
@@ -128,18 +128,12 @@ export function markRecent(
     return sharesName(login) ? NAMESAKE : OTHER
   }
 
-  const ranked = vaults.map((vault) => {
-    const logins = vault.logins.map((login) => {
+  return vaults.map((vault) => {
+    const ranked = vault.logins.map((login) => {
       const rank = rankOf(vault.id, login)
       return { login: rank === USED ? { ...login, recent: true } : login, rank }
     })
-    const sorted = [...logins].sort((first, second) => first.rank - second.rank)
-    return {
-      vault: { ...vault, logins: sorted.map((entry) => entry.login) },
-      rank: Math.min(OTHER, ...logins.map((entry) => entry.rank)),
-    }
+    ranked.sort((first, second) => first.rank - second.rank)
+    return { ...vault, logins: ranked.map((entry) => entry.login) }
   })
-  return [...ranked]
-    .sort((first, second) => first.rank - second.rank)
-    .map((entry) => entry.vault)
 }

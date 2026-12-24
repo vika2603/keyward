@@ -72,40 +72,54 @@ function handleMenuKey(event: KeyboardEvent, card: HTMLElement | null): void {
   void callOverlay("menu.focusField", {}).catch(() => {})
 }
 
+/** The row the keyboard enters the menu on: the likeliest login while it is listed, else the top one. */
+function entryRow(
+  card: HTMLElement | null,
+  likeliest: string | undefined,
+): HTMLButtonElement | undefined {
+  const rows = menuRows(card)
+  const known =
+    likeliest !== undefined &&
+    rows.find((row) => row.dataset.loginId === likeliest)
+  return known || rows[0]
+}
+
 /**
- * Focuses the first row when the content script hands focus here on ArrowDown (proven by the
- * session token, so a page calling `iframe.focus()` selects nothing), moves between the rows with
- * the arrow keys, Home and End, and returns focus to the field on Escape or ArrowUp from the top
- * row. Tab and Shift+Tab from a row or the filter close the menu and return focus to the field:
- * the rows take no Tab stops, and Tab would otherwise leave the menu open behind the focus.
+ * Focuses a row when the content script hands focus here on ArrowDown (proven by the session token,
+ * so a page calling `iframe.focus()` selects nothing), moves between the rows with the arrow keys,
+ * Home and End, and returns focus to the field on Escape or ArrowUp from the top row. The row is
+ * the one of the login `likeliest` names, which can stand further down, or the top one. Tab and
+ * Shift+Tab from a row or the filter close the menu and return focus to the field: the rows take no
+ * Tab stops, and Tab would otherwise leave the menu open behind the focus.
  */
 export function useMenuKeyboard(
   card: RefObject<HTMLElement | null>,
   ready: boolean,
+  likeliest: string | undefined,
 ): void {
   const pendingFocus = useRef(false)
 
   useEffect(() => {
     if (!ready || !pendingFocus.current) return
     pendingFocus.current = false
-    const first = menuRows(card.current)[0]
-    if (first) first.focus()
+    const entry = entryRow(card.current, likeliest)
+    if (entry) entry.focus()
     else void callOverlay("menu.focusField", {}).catch(() => {})
-  }, [card, ready])
+  }, [card, ready, likeliest])
 
   useEffect(() => {
     return onOverlayFocus(() => {
       // The rows already exist for layout before the browser reports visibility.
       // Moving focus then would make a fast Enter look actionable but reject it.
-      const first = ready && menuRows(card.current)[0]
-      if (first) {
+      const entry = ready && entryRow(card.current, likeliest)
+      if (entry) {
         pendingFocus.current = false
-        first.focus()
+        entry.focus()
       } else {
         pendingFocus.current = true
       }
     })
-  }, [card, ready])
+  }, [card, ready, likeliest])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => handleMenuKey(event, card.current)

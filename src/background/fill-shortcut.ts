@@ -3,6 +3,7 @@ import { serialQueue } from "@/lib/serial-queue"
 import { siteDomainOf } from "@/lib/site"
 import type { FieldInfo } from "./api"
 import { fillLogin } from "./autofill"
+import { likeliestFirst } from "./likeliest-login"
 import { activeTab, frameDocument, sendToDocument, sendToFrame } from "./page"
 import { changeFirst } from "./password-change"
 import type { Providers } from "./providers"
@@ -121,16 +122,11 @@ export async function fillFirst(
   if (!document) return "noField"
   const { page, documentId } = document
   // On the password step of a two-step login, the account typed on the first step is the one.
-  const views = await changeFirst(
-    markRecent(
-      await providers.loginsForPage(page, { withoutCodes: true }),
-      await recallSignIn(tabId, siteDomainOf(page.hostname)),
-    ),
-    tabId,
-    page,
-  )
-  const available = views.flatMap((view) =>
-    view.logins.map((login) => ({ vaultId: view.id, loginId: login.id })),
+  const recent = await recallSignIn(tabId, siteDomainOf(page.hostname))
+  const views = await providers.loginsForPage(page, { withoutCodes: true })
+  const available = likeliestFirst(
+    await changeFirst(markRecent(views, recent), tabId, page),
+    recent,
   )
   const pageKey = JSON.stringify([
     documentId,

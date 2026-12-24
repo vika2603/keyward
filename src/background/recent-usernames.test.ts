@@ -59,15 +59,15 @@ describe("markRecent", () => {
     ])
   })
 
-  it("puts the vault of the login used first", () => {
+  it("keeps the vaults in place whichever holds the login used", () => {
     const other = vault("apple", ["mine", "me"])
     const marked = markRecent([sameName, other], {
       username: "me",
       login: { vaultId: "apple", loginId: "mine" },
     })
     expect(order(marked)).toEqual([
-      ["mine*"],
       ["admin", "qnap", "home", "gitea"],
+      ["mine*"],
     ])
   })
 

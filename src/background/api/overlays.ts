@@ -44,6 +44,8 @@ export type OverlayApi = {
       host: string
       kind: FieldKind
       vaults: VaultView[]
+      /** The ID of the login the keyboard enters the menu on, when one is likelier than the rest. */
+      likeliest?: string
       /** The preview shown for a new password or a registration username. */
       signupField?: "email" | "username"
       emailAction?: "setup" | ForwardingService

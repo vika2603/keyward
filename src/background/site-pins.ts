@@ -60,7 +60,10 @@ export function recordSiteUse(host: string, vaultId: string, loginId: string) {
   })
 }
 
-/** Rank existing matches within each vault. Whole-vault browsing and search keep their own order. */
+/**
+ * Rank existing matches within each vault. The vaults keep their places, and whole-vault browsing
+ * and search their own order.
+ */
 export async function withSitePins(
   views: VaultView[],
   host: string,
@@ -77,7 +80,7 @@ export async function withSitePins(
       .filter((entry) => now - entry.last < 90 * DAY)
       .map((entry) => [entry.key, weight(entry, now)]),
   )
-  const rankedViews = await Promise.all(
+  return Promise.all(
     views.map(async (vault) => {
       if (!vault.logins.length) return vault
       if (!keys.size && !scores.size)
@@ -100,9 +103,5 @@ export async function withSitePins(
       )
       return { ...vault, logins: ranked.map((entry) => entry.login) }
     }),
-  )
-  const hasPin = (view: VaultView) => view.logins.some((login) => login.pinned)
-  return rankedViews.sort(
-    (left, right) => Number(hasPin(right)) - Number(hasPin(left)),
   )
 }

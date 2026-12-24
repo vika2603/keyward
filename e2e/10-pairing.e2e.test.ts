@@ -112,6 +112,75 @@ describe("Passwords through its helper", () => {
       .waitFor({ state: "detached", timeout: 5000 })
   })
 
+  it("keeps Passwords in front of Bitwarden once Bitwarden opens with a login pinned on the site", async () => {
+    const server = await startMockBitwarden({ email: "me@example.test" })
+    try {
+      server.reset({
+        ciphers: [
+          {
+            Id: "pinned",
+            Type: 1,
+            Edit: true,
+            Reprompt: 0,
+            Name: server.encrypt("Pinned"),
+            Login: {
+              Username: server.encrypt("pinned@example.test"),
+              Password: server.encrypt("Pinned-1"),
+              Uris: [{ Uri: server.encrypt(site.origin), Match: null }],
+            },
+          },
+        ],
+      })
+      const accountId = await extension.seedBitwarden({
+        server,
+        settings: { appleEnabled: true },
+      })
+      await pairPasswords(extension)
+      // The popup opens behind the site, which stays the active tab as it is for the toolbar popup.
+      const popup = await extension.context.newPage()
+      const page = await extension.context.newPage()
+      await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+      await popup.goto(extension.extensionUrl("popup.html"))
+      const tabs = popup.getByRole("tab")
+      const inOrder = ["This site", "Passwords", "Bitwarden"]
+      const account = popup.getByRole("button", { name: /pinned@example/ })
+      await account.first().waitFor()
+      expect(await tabs.allTextContents()).toEqual(inOrder)
+
+      const pinned = await popup.evaluate(
+        (payload) =>
+          (globalThis as unknown as RuntimeGlobal).chrome.runtime.sendMessage({
+            keyward: 1,
+            type: "popup.pin",
+            payload,
+          }),
+        {
+          host: "localhost",
+          vaultId: `bitwarden:${accountId}`,
+          loginId: "pinned",
+          pinned: true,
+        },
+      )
+      expect(pinned).toMatchObject({ ok: true })
+      await popup.getByLabel("Pinned on this site").first().waitFor()
+      expect(await tabs.allTextContents()).toEqual(inOrder)
+
+      // The menu keeps the order too, and the keyboard still goes to the pinned login.
+      const field = page.locator("#username")
+      await field.click()
+      const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
+      const rows = menu.getByRole("menuitem")
+      await rows.filter({ hasText: "pinned@example" }).waitFor()
+      expect(await rows.first().textContent()).toContain("me@example.test")
+      await field.press("ArrowDown")
+      await expect
+        .poll(() => menu.locator('[role="menuitem"]:focus').textContent())
+        .toContain("pinned@example.test")
+    } finally {
+      await server.close()
+    }
+  })
+
   it("fills the user name before the Mac confirms the password, and asks for nothing else", async () => {
     await pairPasswords(extension)
     const confirm = passwords.holdReads()
