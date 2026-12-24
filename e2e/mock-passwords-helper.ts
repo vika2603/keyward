@@ -32,6 +32,8 @@ const LENGTH_BYTES = 4
 export interface SavedLogin {
   username: string
   site: string
+  /** The further websites the login is saved for. */
+  alsoFor?: string[]
   password: string
   code?: string
 }
@@ -41,7 +43,9 @@ const codec = new BinaryCodec(true)
 function isForSite(login: SavedLogin, host: unknown): boolean {
   return (
     typeof host === "string" &&
-    (host === login.site || host.endsWith(`.${login.site}`))
+    [login.site, ...(login.alsoFor ?? [])].some(
+      (site) => host === site || host.endsWith(`.${site}`),
+    )
   )
 }
 
@@ -208,10 +212,10 @@ socket.on("error", () => process.exit())
           isForSite(login, query.URL) &&
           (!readsPassword || login.username === query.USR),
       )
-      .map(({ username, site, password }) => ({
+      .map(({ username, site, alsoFor = [], password }) => ({
         USR: username,
         PWD: readsPassword ? password : "Not Included",
-        sites: [site],
+        sites: [site, ...alsoFor],
       }))
   }
 

@@ -58,6 +58,11 @@ export const APPLE_TRAITS: VaultTraits = {
   confirmsWithSystem: true,
 }
 
+/** The hosts a login is saved for, the one it is listed under first. */
+function hostsOf(entry: Entry): string[] {
+  return entry.sites.flatMap((site) => passwordHost(site) ?? [])
+}
+
 /** Failures a new listing can put right when the Passwords app has changed since the last one. */
 const OUTDATED_FINDINGS: ReadonlySet<ErrorCode> = new Set<ErrorCode>([
   "notFound",
@@ -135,6 +140,7 @@ export class AppleProvider implements VaultProvider {
       username: entry.username,
       title: entry.customTitle || entry.site,
       host: entry.site,
+      ...(entry.sites.length > 1 ? { hosts: hostsOf(entry) } : {}),
       canUpdatePassword: this.canUpdateEntry(entry),
       hasCode: codes.some((code) =>
         isCodeFor(code, entry.username, entry.site),
@@ -198,7 +204,14 @@ export class AppleProvider implements VaultProvider {
     site: string,
     options?: ListingOptions,
   ): Promise<Entry | undefined> {
-    if (host === null) return this.uniqueLoginForHost(site, username, options)
+    if (host === null) {
+      const { logins } = await this.api.listLogins(site, options)
+      const [listed, other] = logins.filter(
+        (entry) => entry.username === username && entry.site === site,
+      )
+      if (listed && !other) return listed
+      return this.uniqueLoginForHost(site, username, options)
+    }
     return (await this.listForPage(host, options)).find(
       (entry) => entry.username === username && entry.site === site,
     )

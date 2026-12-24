@@ -112,6 +112,37 @@ describe("Passwords through its helper", () => {
       .waitFor({ state: "detached", timeout: 5000 })
   })
 
+  it("offers to sign in to Bitwarden with a login saved under another of its websites, and reads it", async () => {
+    const username = "me@example.test"
+    const server = "vault.example.test"
+    passwords.logins = [
+      { username, site: "bitwarden.com", password: "Cloud-1" },
+      {
+        username,
+        site: "example.org",
+        alsoFor: [server],
+        password: "Master-1",
+      },
+      { username, site: server, password: "Outdated-1" },
+    ]
+    await pairPasswords(extension)
+    const page = await extension.openExtensionPage("options.html#onboard")
+    page.setDefaultTimeout(5000)
+    const fromPasswords = page.getByRole("button", {
+      name: "Sign in with Passwords",
+    })
+    await fromPasswords.waitFor()
+    await page.getByRole("button", { name: "Server: bitwarden.com" }).click()
+    await page.getByRole("menuitem", { name: "Self-hosted" }).click()
+    await page.getByLabel("Server URL").fill(`https://${server}`)
+    await page.getByRole("button", { name: "Save" }).click()
+    await page.getByRole("button", { name: `Server: ${server}` }).waitFor()
+    await fromPasswords.click()
+    // The password was read, so the sign-in goes on to the server, which does not exist.
+    await page.getByText("Can't reach the server.").waitFor()
+    expect(passwords.queries).toContain(Cmd.GetPasswordForLoginName)
+  })
+
   it("keeps Passwords in front of Bitwarden once Bitwarden opens with a login pinned on the site", async () => {
     const server = await startMockBitwarden({ email: "me@example.test" })
     try {

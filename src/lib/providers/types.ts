@@ -120,6 +120,8 @@ export interface LoginSummary {
   title: string
   /** The matched saved host on a page, or the first saved host in the vault browser. */
   host?: string
+  /** Every host the login is saved for, from a provider that lists them, when there are several. */
+  hosts?: string[]
   /** Whether the limited credential editor is available for this login. */
   canUpdatePassword?: boolean
   /** Whether the login is known to give one-time codes. */

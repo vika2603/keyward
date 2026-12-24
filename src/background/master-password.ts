@@ -5,10 +5,17 @@ import type {
 } from "@/lib/providers/bitwarden/bitwarden-provider"
 import {
   type CustomEndpoints,
+  isCloudServer,
+  serverHost,
   serverUrls,
   webVaultUrl,
 } from "@/lib/providers/bitwarden/server"
-import { type ProviderKind, VaultError } from "@/lib/providers/types"
+import {
+  type LoginSummary,
+  type ProviderKind,
+  VaultError,
+} from "@/lib/providers/types"
+import { isHostOrSubdomain } from "@/lib/site"
 import type { Providers } from "./providers"
 
 /**
@@ -105,6 +112,24 @@ function passwordsTarget(server: string, endpoints?: CustomEndpoints) {
   return page
 }
 
+/**
+ * Whether a login is saved for the server: for its web vault's own host, since Passwords also lists
+ * logins of other hosts that share its parent domain, or anywhere on the domain of a cloud region,
+ * which is Bitwarden's alone.
+ */
+function isSavedForServer(login: LoginSummary, server: string, page: URL) {
+  const hosts = login.hosts ?? [login.host ?? ""]
+  return hosts.some(
+    (host) =>
+      host.toLowerCase() === page.hostname ||
+      (isCloudServer(server) && isHostOrSubdomain(host, serverHost(server))),
+  )
+}
+
+/**
+ * The accounts Passwords keeps for signing in to a server, one for each email address. Of several
+ * logins with one address the first is taken, as when it unlocks an account.
+ */
 export async function passwordsLogins(
   providers: Providers,
   server: string,
@@ -121,17 +146,19 @@ export async function passwordsLogins(
     return []
   const apple = providers.providerOf(APPLE_VAULT_ID)
   const matches = await apple.logins(APPLE_VAULT_ID, page, { passive: true })
-  return matches
-    .filter(
-      (login) =>
-        login.host?.toLowerCase() === page.hostname &&
-        login.username.trim().includes("@"),
-    )
-    .map((login) => ({
-      loginId: login.id,
-      email: login.username.trim(),
-      host: page.host,
-    }))
+  const accounts = new Map<
+    string,
+    { loginId: string; email: string; host: string }
+  >()
+  for (const login of matches) {
+    const email = login.username.trim()
+    const key = email.toLowerCase()
+    const isAccount =
+      email.includes("@") && isSavedForServer(login, server, page)
+    if (isAccount && !accounts.has(key))
+      accounts.set(key, { loginId: login.id, email, host: page.host })
+  }
+  return [...accounts.values()]
 }
 
 /** Recheck the selected ID and destination immediately before asking macOS for a password. */

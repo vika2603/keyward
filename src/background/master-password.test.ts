@@ -1,12 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { AppleProvider } from "@/lib/providers/apple/apple-provider"
+import { Cmd } from "@/lib/providers/apple/protocol"
 import type { AccountSummary } from "@/lib/providers/bitwarden/bitwarden-provider"
 import { type LoginSummary, VaultError } from "@/lib/providers/types"
+import { siteDomainOf } from "@/lib/site"
 import {
   masterPasswordLogins,
   passwordsLogins,
   signInFromPasswords,
   unlockFromVault,
 } from "./master-password"
+import { Providers } from "./providers"
 import {
   accountVault,
   appleVault,
@@ -36,6 +40,29 @@ const passwords = {
   info: appleVault,
   logins: [login("admin", "admin"), login("own", " someone@example.com")],
   credential: { username: "someone@example.com", password: "kept-master" },
+}
+
+/**
+ * Passwords as its helper answers for these records: a listing or a read for a host gives every
+ * record with a site on the same registrable domain.
+ */
+function passwordsApp(saved: { USR: string; PWD: string; sites: string[] }[]) {
+  const apple = new AppleProvider()
+  vi.spyOn(apple, "vaults").mockResolvedValue([appleVault])
+  vi.spyOn(apple.helper, "ensureConnected").mockResolvedValue()
+  vi.spyOn(apple.helper, "query").mockImplementation(async (request, query) => {
+    const asked: { URL?: unknown; USR?: unknown } = query
+    const reads = request.cmd === Cmd.GetPasswordForLoginName
+    const domain = siteDomainOf(String(asked.URL))
+    const Entries = saved
+      .filter(({ sites }) =>
+        sites.some((site) => siteDomainOf(site) === domain),
+      )
+      .filter(({ USR }) => !reads || USR === asked.USR)
+      .map((entry) => (reads ? entry : { ...entry, PWD: "Not Included" }))
+    return { STATUS: 0, Entries }
+  })
+  return new Providers([apple])
 }
 
 beforeEach(resetBackground)
@@ -165,6 +192,43 @@ describe("first sign-in from Passwords", () => {
     ])
     expect(list).toHaveBeenCalledWith("apple", WEB_VAULT, { passive: true })
     expect(calls.credential).not.toHaveBeenCalled()
+  })
+  it("signs in with the login the unlock reads when several are saved for the server", async () => {
+    const email = "someone@example.com"
+    const saved = [
+      { USR: email, PWD: "master", sites: ["example.org", WEB_VAULT.hostname] },
+      { USR: email, PWD: "outdated", sites: [WEB_VAULT.hostname] },
+      { USR: email, PWD: "files", sites: ["files.example.net"] },
+      { USR: "admin", PWD: "admin", sites: [WEB_VAULT.hostname] },
+      { USR: email, PWD: "cloud", sites: ["bitwarden.com"] },
+    ]
+    const { signIn, bitwarden } = setup()
+    const providers = passwordsApp(saved)
+    const [kept] = await masterPasswordLogins(providers, account)
+    expect(await passwordsLogins(providers, server)).toEqual([
+      { loginId: kept?.loginId, email, host: WEB_VAULT.host },
+    ])
+    for (const [address, password] of [
+      [server, "master"],
+      ["", "cloud"],
+    ] as const) {
+      const [choice] = await passwordsLogins(providers, address)
+      await signInFromPasswords(
+        providers,
+        bitwarden,
+        address,
+        undefined,
+        choice?.loginId ?? "",
+      )
+      expect(signIn).toHaveBeenLastCalledWith(
+        address,
+        { email, password },
+        undefined,
+      )
+    }
+    expect(
+      await passwordsLogins(providers, "https://vault.bitwarden.eu"),
+    ).toEqual([])
   })
   it("passes the chosen secret only to signIn and preserves second step", async () => {
     const { providers, calls, list } = setup()

@@ -261,6 +261,32 @@ describe("AppleProvider reading what a menu offered", () => {
     })
   })
 
+  it("reads the login picked in the popup though one listed elsewhere is saved for its site too", async () => {
+    const { apple } = providerListing(() => ({
+      logins: [
+        {
+          username: "me",
+          site: "example.org",
+          sites: ["example.org", "vault.example.com"],
+        },
+        {
+          username: "me",
+          site: "vault.example.com",
+          sites: ["vault.example.com"],
+        },
+      ],
+      neverSaved: false,
+    }))
+    vi.spyOn(apple.api, "readPassword").mockImplementation(
+      async (site) => `password of ${site}`,
+    )
+    const id = loginId("me", "vault.example.com")
+    expect(await apple.credential("apple", id, null)).toEqual({
+      username: "me",
+      password: "password of vault.example.com",
+    })
+  })
+
   it("asks a helper that does not answer only once", async () => {
     const { apple, listLogins, codeEntries } = providerListing(() => listing())
     const silent = new VaultError("No answer", "apple.unavailable")

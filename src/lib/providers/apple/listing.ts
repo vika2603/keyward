@@ -123,7 +123,8 @@ export function passwordHost(address: unknown): string | null {
  * What a reply to a password read says about one login: its password, `null` when the helper has
  * none for it, as for a login with only a passkey, or `undefined` without a unique match.
  * The requested site is the saved login's own host, not the page that offered it. Other
- * logins on related hosts can share the same (often empty) username.
+ * logins on related hosts can share the same (often empty) username, and one listed under another
+ * site can be saved for this one too, so a login listed under the site comes first.
  */
 export function passwordIn(
   reply: Record<string, unknown>,
@@ -133,15 +134,22 @@ export function passwordIn(
   const entries = entriesOf(reply)
   if (!entries.length) return null
   const host = site.toLowerCase()
-  const candidates = entries.filter((entry) => {
-    if ((entry.USR ?? "") !== username) return false
-    const sites: unknown[] =
-      Array.isArray(entry.sites) && entry.sites.length
-        ? entry.sites
-        : [entry.URL]
-    return sites.some((address) => passwordHost(address) === host)
-  })
-  const [match, ...others] = candidates
-  if (!match || others.length) return undefined
-  return typeof match.PWD === "string" && match.PWD ? match.PWD : null
+  const saved = entries
+    .filter((entry) => (entry.USR ?? "") === username)
+    .map((entry) => {
+      const sites: unknown[] =
+        Array.isArray(entry.sites) && entry.sites.length
+          ? entry.sites
+          : [entry.URL]
+      return { hosts: sites.map(passwordHost), password: textOf(entry.PWD) }
+    })
+    .filter(({ hosts }) => hosts.includes(host))
+  if (!saved.length) return undefined
+  const listedUnderSite = saved.filter(({ hosts }) => hosts[0] === host)
+  const candidates = listedUnderSite.length ? listedUnderSite : saved
+  const passwords = new Set(
+    candidates.flatMap(({ password }) => password || []),
+  )
+  const [known = null, ...others] = passwords
+  return others.length ? undefined : known
 }
