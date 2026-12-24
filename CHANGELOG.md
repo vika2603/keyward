@@ -1,5 +1,37 @@
 # Keyward changelog
 
+## [1.12.0](https://github.com/vika2603/keyward/releases/tag/v1.12.0) · 2026-12-25
+
+### Sign in to Bitwarden with Passwords
+
+- **Sign in with Passwords** on the Bitwarden sign-in page signs in with the account that Passwords keeps for the chosen server: bitwarden.com, bitwarden.eu or a self-hosted one. Several accounts open a list to choose from.
+- Click the email or master password field to list those accounts under it. Choosing one signs in.
+- Reading a login from Passwords no longer fails when it is saved for several websites. A login saved anywhere on a Bitwarden cloud region is offered for that region.
+- The server stands below the form as **Server:**, with **Self-hosted** beside it until a self-hosted server is set up. The sign-in button stands apart from the other ways to sign in.
+
+### Filling on websites
+
+- The field menu fills on the first click and says what it waits for when a fill takes time.
+- The field icon and the menu stay with a field that the page renders again, moves or reveals, and move with a page pulled past its edge.
+- The menu no longer shifts off its field when a scrollbar appears. Account names get a full row.
+- From the menu's filter, ↓ goes to the likeliest login and Enter chooses it.
+- Passwords codes show sooner after pairing, and filling one asks for Touch ID without listing the logins again.
+- The save prompt appears once the next page is ready, and not when a site asks for the password again. Its name and folder sit under **More options**, and its lists open in place.
+
+### Popup and settings
+
+- Vaults and their tabs keep one order, Passwords first, whichever was unlocked first or holds a pinned or recently used login.
+- After an unlock the popup lists its logins at once, and open pages and the toolbar follow.
+- The popup opens without a selected card, keeps the last list in view while the next one loads, and lines up on one grid.
+- Lists open flush with their field, and a long account name no longer runs under the check mark.
+- Settings unfold in one motion and draw each page at once.
+
+### Performance
+
+- The background starts faster: the public suffix list is bundled once, and interface texts and the QR reader load only where they are used.
+- Pages that poll in the background no longer keep Keyward's worker running. It watches script requests only around a sign-in.
+- Scanning a page for fields does less work on pages with page-wide forms and many pictures.
+
 ## [1.11.1](https://github.com/vika2603/keyward/releases/tag/v1.11.1) · 2026-12-22
 
 ### Memory and responsiveness
