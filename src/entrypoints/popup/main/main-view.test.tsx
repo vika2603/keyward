@@ -383,15 +383,15 @@ describe("popup main view", () => {
     expect(screen.queryByText("Intranet")).toBeNull()
   })
 
-  it("focuses the first unlock card and offers no Add while nothing is unlocked", async () => {
+  it("picks out no unlock card and offers no Add while nothing is unlocked", async () => {
     answerWith([
       vault("bw-work", "Work", "locked"),
       vault("bw-home", "Home", "locked"),
     ])
     render(<Popup place={newListPlace()} />)
 
-    const firstCard = await screen.findByRole("button", { name: /Work/ })
-    expect(document.activeElement).toBe(firstCard)
+    await screen.findByRole("button", { name: /Work/ })
+    expect(document.activeElement).toBe(document.body)
     expect(screen.queryByRole("button", { name: "Add item" })).toBeNull()
     expect(screen.queryByRole("button", { name: "Lock all" })).toBeNull()
   })

@@ -1,4 +1,4 @@
-import { PencilIcon, RotateCcwIcon } from "lucide-react"
+import { RotateCcwIcon } from "lucide-react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import {
@@ -49,7 +49,6 @@ export function DefaultPassword({ saved }: { saved: GeneratorOptions }) {
           aria-label={`${label}: ${summary}`}
         >
           {summary}
-          <PencilIcon />
         </DialogTrigger>
         <DialogContent className="flex max-h-[calc(100svh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
           <DialogHeader className="shrink-0 border-b px-5 py-4 pr-12">

@@ -12,7 +12,6 @@ export function ConnectCard({
   details = [],
   detailsIdentify = false,
   action,
-  autoFocus = false,
   onClick,
 }: {
   kind: ProviderKind
@@ -25,7 +24,6 @@ export function ConnectCard({
    */
   detailsIdentify?: boolean
   action?: string
-  autoFocus?: boolean
   onClick: () => void
 }) {
   const titleId = useId()
@@ -34,8 +32,6 @@ export function ConnectCard({
   return (
     <button
       type="button"
-      // biome-ignore lint/a11y/noAutofocus: the first card is the view's only way on when nothing is unlocked.
-      autoFocus={autoFocus}
       aria-label={action ? [action, title, ...details].join(" ") : undefined}
       aria-labelledby={describedByDetails ? titleId : undefined}
       aria-describedby={describedByDetails ? detailsId : undefined}
@@ -80,12 +76,10 @@ export function ConnectCard({
 export function LockedVaultCard({
   vault,
   choosing = false,
-  autoFocus = false,
   onClick,
 }: {
   vault: VaultInfo
   choosing?: boolean
-  autoFocus?: boolean
   onClick: () => void
 }) {
   const { title, details } = connectTexts(vault)
@@ -98,7 +92,6 @@ export function LockedVaultCard({
         title={server || account || vault.label}
         details={[server && account ? account : providerName(vault.kind)]}
         detailsIdentify
-        autoFocus={autoFocus}
         onClick={onClick}
       />
     )
@@ -109,7 +102,6 @@ export function LockedVaultCard({
         kind="apple"
         title={providerName(vault.kind)}
         details={[t("popup.main.pairMac")]}
-        autoFocus={autoFocus}
         onClick={onClick}
       />
     )
@@ -119,7 +111,6 @@ export function LockedVaultCard({
       title={title}
       details={details}
       detailsIdentify={vault.kind === "bitwarden"}
-      autoFocus={autoFocus}
       onClick={onClick}
     />
   )
