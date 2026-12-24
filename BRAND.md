@@ -18,8 +18,7 @@ Keep the tile charcoal (`#17181B`), the dots white and the asterisk orange (`#FF
 | --- | --- | --- | --- |
 | Signal orange · `brand` | `#FF642C` | `#FF713D` | Brand details and small indicators |
 | Active ink · `brand-ink` | `#A83F16` | `#F9A07B` | Labels and icons on tinted controls |
-| Tint · `accent` | `#FFF3EC` | `#382923` | Selected tabs and highlighted items |
-| Main action · `primary` | `#17181B` | `#FFFFFF` | The one main action of a view |
+| Tint · `accent` | `#FFF3EC` | `#382923` | Primary actions, selected tabs and highlighted items |
 | Tint border · `accent-border` | `#F2CDBB` | `#734631` | Selected segments and enabled switch tracks |
 | Focus · `ring` | `#C4663E` | `#E8916A` | Keyboard focus and enabled switch thumbs |
 | Surface · `background` | `#FFFFFF` | `#17181B` | The reading surface |
@@ -28,7 +27,7 @@ Keep the tile charcoal (`#17181B`), the dots white and the asterisk orange (`#FF
 | Secondary text · `muted-foreground` | `#66686F` | `#AFAFB6` | Site names, counts and hints |
 | Hairline · `border` | `#E3E4E7` | `#35363B` | Separation inside a group |
 
-Fill the main action, such as **Save** in a form or **Copy** in the generator, with `primary`, so that it does not read as a selected item. A list has no filled button: its logins come first, so **Add item** is outlined. Fade the fill on hover and press. Outline the other actions or leave them without a surface. Keep the tint for selections and highlighted rows, and deepen it on hover and press with `accent-hover` and `accent-pressed`.
+Use a warm tint and contrasting orange text for the main action, such as **Add item** in the list or **Copy** in the generator. Deepen the tint on hover and press with `accent-hover` and `accent-pressed`. Keep the other actions neutral.
 
 Show the selected tab as a rounded, tinted segment on a neutral track. Keep the selection border visible when keyboard focus moves away. Use the same tint for checked boxes and enabled switches. The check mark and thumb position make the state visible without relying on color. Preserve each provider's own logo colors.
 

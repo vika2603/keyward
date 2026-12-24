@@ -463,7 +463,6 @@ export function MainView({
         )}
         {anyVaultReady && (
           <Button
-            variant="outline"
             className="ml-auto text-[13px]"
             disabled={Boolean(
               lists.account && lists.account.status !== "ready",

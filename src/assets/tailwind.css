@@ -106,9 +106,8 @@
 
 :root {
   --radius: 0.5625rem;
-  /* Reserve solid orange for the mark and small indicators. Selections have a tinted
-     surface, with stronger ink for their labels and icons; main actions fill with
-     --primary, so that the two do not look alike. */
+  /* Reserve solid orange for the mark and small indicators. Actions and selections
+     share a tinted surface, with stronger ink for their labels and icons. */
   --brand: #ff642c;
   --brand-ink: #a83f16;
   --background: #ffffff;
