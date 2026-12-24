@@ -22,6 +22,7 @@ import {
   canAskForPasskey,
 } from "@/components/keyward/passkey-unlock"
 import { PROMPT_WIDTH } from "@/content/overlay-size"
+import { useDelayedNotice } from "@/hooks/use-delayed-notice"
 import { t } from "@/lib/i18n"
 import type { PasskeyUnlockRequest } from "@/lib/providers/types"
 import {
@@ -36,6 +37,7 @@ import {
   UpdateVaultChoice,
 } from "./prompt-sections"
 import { type PromptSelection, promptSelection } from "./selection"
+import { useFrameRoom } from "./use-frame-room"
 import {
   closePrompt,
   usePasskeyUnlock,
@@ -46,8 +48,8 @@ import {
 type UnlockAndSavePayload = BackgroundApi["prompt.unlockAndSave"]["payload"]
 type ConfirmPayload = BackgroundApi["prompt.confirm"]["payload"]
 
-/** Frame height while a dropdown is open, so a folder list is not clipped to the card's height. */
-const OPEN_SELECT_MIN_HEIGHT = 480
+/** Pairing hands over to the popup sooner than this, without a confirmation on the Mac. */
+const CONFIRM_NOTICE_MS = 350
 
 function submitLabelOf(selection: PromptSelection): string {
   if (selection.update) return t("overlay.prompt.update")
@@ -71,8 +73,7 @@ export function App() {
   >(null)
   /** The new login's name; empty names it after the site. */
   const [name, setName] = useState("")
-  const [vaultSelectOpen, setVaultSelectOpen] = useState(false)
-  const [folderSelectOpen, setFolderSelectOpen] = useState(false)
+  const { minHeight, selectProps, optionsProps } = useFrameRoom()
   const [busy, setBusy] = useState(false)
   // `busy` reaches the buttons only once the prompt renders again, after a second press may be in.
   const running = useRef(false)
@@ -104,18 +105,21 @@ export function App() {
     prompt.selectedUpdateIds,
   )
   const folders = useVaultFolders(selection.folderVaultId)
+  const confirmsOnMac = useDelayedNotice(
+    busy && selection.confirmsWithSystem,
+    CONFIRM_NOTICE_MS,
+  )
   const passkeyUnlock = usePasskeyUnlock(selection.lockedBitwardenId)
   const lockedBitwarden = selection.lockedBitwardenId !== null
   const offersName = selection.namesLogin && folders.supportsNameAndFolder
   const offersFolder = folders.folders.length > 0
 
   const shown = state !== null && language !== null
-  const selectOpen = vaultSelectOpen || folderSelectOpen
   useReportHeight(
     card,
     shown,
     (height) => void callOverlay("prompt.resize", { height }).catch(() => {}),
-    selectOpen ? OPEN_SELECT_MIN_HEIGHT : 0,
+    minHeight,
   )
   const guardClick = useClickGuard(card, shown)
   // The shortcut that moves the focus into the prompt starts at its first field.
@@ -248,7 +252,7 @@ export function App() {
                 vaults={selection.vaultChoices}
                 target={target}
                 onTargetChange={prompt.setTarget}
-                onSelectOpenChange={setVaultSelectOpen}
+                selectProps={selectProps("vault")}
                 asksMasterPassword={lockedBitwarden}
                 masterPassword={masterPassword}
                 masterPasswordRefused={refusedMasterPassword === masterPassword}
@@ -272,10 +276,14 @@ export function App() {
                   disabled={busy}
                   onToggle={prompt.toggleSaveVault}
                   onTargetChange={prompt.setTarget}
-                  onSelectOpenChange={setVaultSelectOpen}
+                  selectProps={selectProps("vault")}
                 />
                 {(offersName || offersFolder) && (
-                  <Details title={t("overlay.prompt.more")}>
+                  <Details
+                    size="sm"
+                    title={t("overlay.prompt.more")}
+                    {...optionsProps}
+                  >
                     <div className="flex flex-col gap-3 pt-3">
                       {offersName && (
                         <LoginNameField
@@ -289,7 +297,7 @@ export function App() {
                           folders={folders.folders}
                           folderId={folders.folderId}
                           onChange={folders.setFolderId}
-                          onOpenChange={setFolderSelectOpen}
+                          selectProps={selectProps("folder")}
                         />
                       )}
                     </div>
@@ -297,15 +305,13 @@ export function App() {
                 )}
               </div>
             )}
-            {busy && selection.confirmsWithSystem && (
-              <p className="text-xs text-muted-foreground">
-                {t("overlay.prompt.confirmOnMac")}
-              </p>
-            )}
             <PromptActions
               submitLabel={submitLabelOf(selection)}
               readyToSubmit={readyToSubmit}
               busy={busy}
+              waitingFor={
+                confirmsOnMac ? t("overlay.prompt.confirmOnMac") : null
+              }
               onNever={guarded(
                 () => void callOverlay("prompt.never", {}).catch(() => {}),
               )}

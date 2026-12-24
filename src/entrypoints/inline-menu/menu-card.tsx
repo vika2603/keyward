@@ -7,11 +7,12 @@ import { cn } from "@/lib/utils"
  * their own, so the filter and a notice stay in view in a long list. Only the rows form the menu
  * that assistive technology announces. The scroll area draws its own scrollbar inside the card, so
  * the card looks the same whether the system shows scrollbars always or only while scrolling. The
- * padding around the card leaves room for its shadow. While `settling`, a shield catches clicks
- * and dims the rows, which stay readable; the keyboard may already move through them undimmed.
+ * padding around the card leaves room for its shadow. While `settling`, an invisible shield catches
+ * clicks, so the rows look the same before and after it; the keyboard may already move through them.
  */
 export function MenuCard({
   cardRef,
+  compact,
   hidden,
   settling,
   onShieldClick,
@@ -20,6 +21,8 @@ export function MenuCard({
   children,
 }: {
   cardRef: RefObject<HTMLDivElement | null>
+  /** Sets `--menu-icon`, the width of the column of icons in every row. */
+  compact: boolean
   hidden: boolean
   settling: boolean
   onShieldClick: () => void
@@ -33,7 +36,8 @@ export function MenuCard({
         ref={cardRef}
         aria-busy={settling}
         className={cn(
-          "group/card relative flex max-h-(--menu-max-height) w-full flex-col overflow-x-hidden overflow-y-auto rounded-lg border border-border/80 bg-popover text-popover-foreground shadow-md outline-none",
+          "relative flex max-h-(--menu-max-height) w-full flex-col overflow-x-hidden overflow-y-auto rounded-lg border border-border/80 bg-popover text-popover-foreground shadow-md outline-none",
+          compact ? "[--menu-icon:20px]" : "[--menu-icon:26px]",
           hidden && "hidden",
         )}
       >
@@ -50,7 +54,7 @@ export function MenuCard({
         {settling && (
           <div
             aria-hidden="true"
-            className="absolute inset-0 z-10 cursor-wait bg-popover/50 group-focus-within/card:opacity-0"
+            className="absolute inset-0 z-10"
             onClick={onShieldClick}
           />
         )}

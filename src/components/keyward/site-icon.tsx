@@ -57,11 +57,14 @@ function useFavicon(host: string | undefined): string | null | undefined {
 export function SiteIcon({
   host,
   text,
+  flush = false,
   className,
 }: {
   host?: string
   /** Item initials stand in for a missing favicon. A site heading uses a globe. */
   text?: string
+  /** Draws a favicon out to the edges, for an icon that starts a column of text and fields. */
+  flush?: boolean
   className?: string
 }) {
   const icon = useFavicon(host)
@@ -83,7 +86,8 @@ export function SiteIcon({
       aria-hidden="true"
       className={cn(
         "inline-flex size-8 shrink-0 items-center justify-center text-sm font-medium text-muted-foreground",
-        !favicon && text !== undefined && "rounded-full bg-muted",
+        // Tinted rather than a color of its own, so the disc shows on every surface.
+        !favicon && text !== undefined && "rounded-full bg-foreground/6",
         tileTone && "rounded-md",
         className,
         // A dark icon on a light tile and a light one on a dark tile, hovered or not.
@@ -95,7 +99,10 @@ export function SiteIcon({
         <img
           draggable={false}
           alt=""
-          className={cn("size-[70%]", recolored && "brightness-0 dark:invert")}
+          className={cn(
+            flush && !tileTone ? "size-full" : "size-[70%]",
+            recolored && "brightness-0 dark:invert",
+          )}
           src={icon ?? undefined}
           onLoad={(event) => setLook(lookOf(event.currentTarget))}
           onError={() => setFailed(true)}

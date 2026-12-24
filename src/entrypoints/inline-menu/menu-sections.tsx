@@ -9,7 +9,13 @@ import {
   UserRoundIcon,
   XIcon,
 } from "lucide-react"
-import { type ReactNode, useEffect, useId, useRef } from "react"
+import {
+  type ComponentProps,
+  type ReactNode,
+  useEffect,
+  useId,
+  useRef,
+} from "react"
 import type { FieldKind } from "@/background/api"
 import { BusyButton } from "@/components/keyward/busy-button"
 import { LoginLabel, rowDetailClass } from "@/components/keyward/login-label"
@@ -63,6 +69,52 @@ export function MenuRow({
   )
 }
 
+/** An icon centered in the column of the logins' site icons, so the text of every row lines up. */
+export function RowIcon({ children }: { children?: ReactNode }) {
+  return (
+    <span className="flex w-(--menu-icon) shrink-0 justify-center [&_svg]:size-4 [&_svg]:shrink-0">
+      {children}
+    </span>
+  )
+}
+
+/** A row that ends in a button of its own, highlighted as one. */
+export function RowWithAction({
+  action,
+  children,
+}: {
+  action: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <div className="flex items-center rounded-md pr-0.5 hover:bg-accent has-focus-visible:bg-accent">
+      <div className="min-w-0 flex-1">{children}</div>
+      {action}
+    </div>
+  )
+}
+
+/** The look of a button at the end of a row, on the row's own highlight. */
+const rowActionClass =
+  "text-muted-foreground hover:bg-accent-pressed hover:text-brand-ink focus-visible:bg-accent-pressed focus-visible:text-brand-ink"
+
+/** The button at the end of a row; the menu's keyboard moves to it as to a row. */
+export function RowAction({
+  className,
+  ...props
+}: Omit<ComponentProps<typeof Button>, "className"> & { className?: string }) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      role="menuitem"
+      tabIndex={-1}
+      className={cn(rowActionClass, className)}
+      {...props}
+    />
+  )
+}
+
 /** A line of text in place of rows, such as why the menu lists nothing. */
 export function MenuMessage({ children }: { children: ReactNode }) {
   return <p className="px-3 py-3 text-sm text-muted-foreground">{children}</p>
@@ -85,7 +137,9 @@ export function EmbeddedFrameNotice({ host }: { host: string | undefined }) {
 function NewLoginRow({ onClick }: { onClick: () => void }) {
   return (
     <MenuRow compact disabled={false} busy={false} onClick={onClick}>
-      <PlusIcon className="size-4 shrink-0 text-brand-ink" />
+      <RowIcon>
+        <PlusIcon className="text-brand-ink" />
+      </RowIcon>
       <span className="truncate text-sm">{t("overlay.menu.newLogin")}</span>
     </MenuRow>
   )
@@ -277,51 +331,49 @@ export function GeneratorSuggestionRow({
   else if (sitePassword)
     label = t("overlay.menu.suggestSite", { length: [...suggestion].length })
   return (
-    <div className="flex items-center gap-1">
-      <div className="min-w-0 flex-1">
-        <MenuRow
-          compact={compact}
+    <RowWithAction
+      action={
+        <RowAction
           disabled={disabled}
-          busy={busy}
-          onClick={onFill}
+          aria-label={refresh}
+          title={refresh}
+          onClick={onRegenerate}
         >
-          <Icon className="size-4 shrink-0" />
-          <span className="flex min-w-0 flex-1 flex-col">
-            <span
-              className={field && compact ? "sr-only" : "text-sm font-medium"}
-            >
-              {label}
-            </span>
-            {(!compact || field) && !reuse && (
-              <span
-                className={cn(
-                  "font-mono",
-                  field === "email"
-                    ? "wrap-anywhere whitespace-normal"
-                    : "truncate",
-                  compact ? "text-sm" : ["text-xs", rowDetailClass],
-                )}
-              >
-                {reveal ? suggestion : "••••••••"}
-              </span>
-            )}
-          </span>
-        </MenuRow>
-      </div>
-      <Button
-        variant="ghost"
-        size="icon"
-        role="menuitem"
-        tabIndex={-1}
+          <RefreshCwIcon />
+        </RowAction>
+      }
+    >
+      <MenuRow
+        compact={compact}
         disabled={disabled}
-        aria-label={refresh}
-        title={refresh}
-        onClick={onRegenerate}
-        className="text-muted-foreground hover:bg-accent hover:text-brand-ink focus-visible:bg-accent-pressed focus-visible:text-brand-ink"
+        busy={busy}
+        onClick={onFill}
       >
-        <RefreshCwIcon />
-      </Button>
-    </div>
+        <RowIcon>
+          <Icon />
+        </RowIcon>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span
+            className={field && compact ? "sr-only" : "text-sm font-medium"}
+          >
+            {label}
+          </span>
+          {(!compact || field) && !reuse && (
+            <span
+              className={cn(
+                "font-mono",
+                field === "email"
+                  ? "wrap-anywhere whitespace-normal"
+                  : "truncate",
+                compact ? "text-sm" : ["text-xs", rowDetailClass],
+              )}
+            >
+              {reveal ? suggestion : "••••••••"}
+            </span>
+          )}
+        </span>
+      </MenuRow>
+    </RowWithAction>
   )
 }
 
@@ -353,7 +405,9 @@ export function PasskeyMenuSection({
           busy={busyId === `passkey:${option.credentialId}`}
           onClick={() => onSignPasskey(option)}
         >
-          <FingerprintPatternIcon className="size-4 shrink-0" />
+          <RowIcon>
+            <FingerprintPatternIcon />
+          </RowIcon>
           <LoginLabel
             primary={
               option.userName || option.userDisplayName || option.itemName
@@ -371,7 +425,9 @@ export function PasskeyMenuSection({
         busy={nativeBusy}
         onClick={onUseNative}
       >
-        <FingerprintPatternIcon className="size-4 shrink-0" />
+        <RowIcon>
+          <FingerprintPatternIcon />
+        </RowIcon>
         <span className="truncate text-sm font-medium">
           {passkeys.length > 0
             ? t("overlay.menu.systemPasskey")

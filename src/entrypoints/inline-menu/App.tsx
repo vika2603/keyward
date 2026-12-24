@@ -23,7 +23,6 @@ import {
   useOverlayNotice,
 } from "@/components/keyward/overlay-notice"
 import { useReplaceableRequest } from "@/components/keyward/replaceable-request"
-import { Button } from "@/components/ui/button"
 import { useDelayedNotice } from "@/hooks/use-delayed-notice"
 import type { AliasMethod } from "@/lib/email-forwarding"
 import { t } from "@/lib/i18n"
@@ -40,6 +39,9 @@ import {
   MenuMessage,
   MenuRow,
   PasskeyMenuSection,
+  RowAction,
+  RowIcon,
+  RowWithAction,
 } from "./menu-sections"
 import { menuView } from "./menu-view"
 import { useMenuSession } from "./use-menu-session"
@@ -219,6 +221,7 @@ export function App() {
   return (
     <MenuCard
       cardRef={card}
+      compact={compact}
       hidden={hidden}
       settling={settling}
       onShieldClick={() => {
@@ -240,37 +243,35 @@ export function App() {
             <>
               <EmbeddedFrameNotice host={state.embeddedInHost} />
               {state.restore && (
-                <div
-                  role="menu"
-                  className="mx-1.5 flex items-center gap-1 border-b py-1"
-                >
-                  <div className="min-w-0 flex-1">
+                <div role="menu" className="mx-1.5 border-b py-1.5">
+                  <RowWithAction
+                    action={
+                      <RowAction
+                        disabled={busy !== null}
+                        aria-label={t("assist.discard")}
+                        title={t("assist.discard")}
+                        onClick={() => registration("discard")}
+                      >
+                        <XIcon />
+                      </RowAction>
+                    }
+                  >
                     <MenuRow
                       compact
                       disabled={busy !== null}
                       busy={busy === "restore"}
                       onClick={() => registration("restore")}
                     >
-                      <HistoryIcon className="size-4 shrink-0" />
-                      <span className="truncate">
+                      <RowIcon>
+                        <HistoryIcon />
+                      </RowIcon>
+                      <span className="truncate text-sm">
                         {state.restore.label
                           ? t("assist.restore", { value: state.restore.label })
                           : t("assist.restorePassword")}
                       </span>
                     </MenuRow>
-                  </div>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    role="menuitem"
-                    tabIndex={-1}
-                    disabled={busy !== null}
-                    aria-label={t("assist.discard")}
-                    title={t("assist.discard")}
-                    onClick={() => registration("discard")}
-                  >
-                    <XIcon />
-                  </Button>
+                  </RowWithAction>
                 </div>
               )}
               {state.signupField === "email" &&
@@ -309,7 +310,9 @@ export function App() {
                       busy={busy === SUGGESTION_ID}
                       onClick={() => void regenerateSuggestion()}
                     >
-                      <RefreshCwIcon className="size-4 shrink-0" />
+                      <RowIcon>
+                        <RefreshCwIcon />
+                      </RowIcon>
                       <span className="text-sm">
                         {t("overlay.menu.newPassword")}
                       </span>
@@ -326,7 +329,9 @@ export function App() {
                         )
                       }
                     >
-                      <BookmarkPlusIcon className="size-4 shrink-0 text-muted-foreground" />
+                      <RowIcon>
+                        <BookmarkPlusIcon className="text-muted-foreground" />
+                      </RowIcon>
                       <span className="text-sm text-muted-foreground">
                         {t(
                           state.rememberRule.symbols
@@ -358,9 +363,11 @@ export function App() {
                     }}
                     className="group flex min-h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-sm text-muted-foreground outline-hidden hover:bg-accent hover:text-foreground focus-visible:bg-accent-pressed focus-visible:text-brand-ink"
                   >
-                    <UsersIcon className="size-4" />
+                    <RowIcon>
+                      <UsersIcon />
+                    </RowIcon>
                     {t("overlay.menu.savedLogins")}
-                    <ChevronDownIcon className="ml-auto size-3.5 group-aria-expanded:rotate-180" />
+                    <ChevronDownIcon className="ml-auto size-4 transition-transform group-aria-expanded:rotate-180" />
                   </button>
                 </div>
               )}

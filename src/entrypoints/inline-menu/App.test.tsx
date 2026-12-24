@@ -294,7 +294,9 @@ describe("inline menu", () => {
       // The mocked guard never reports the frame as settled.
       showMenu({ vaults: [vault(["home", "cuiko", "home assistant"])] })
       await act(() => vi.advanceTimersByTimeAsync(100))
-      const shield = document.querySelector('[aria-busy="true"] > .cursor-wait')
+      const shield = document.querySelector(
+        '[aria-busy="true"] > [aria-hidden="true"]',
+      )
       if (!shield) throw new Error("The menu has no click shield")
       fireEvent.click(shield)
       expect(screen.queryByRole("alert")).toBeNull()
@@ -630,9 +632,8 @@ describe("inline menu", () => {
     const rows = await screen.findAllByRole("menuitem")
     expect(screen.getByText("A").getAttribute("aria-hidden")).toBe("true")
     expect(screen.getByText("B").getAttribute("aria-hidden")).toBe("true")
-    expect(rows[0]?.textContent).toContain("a.example.com")
-    expect(rows[1]?.textContent).toContain("b.example.com")
-    expect(screen.getAllByText("Work")).toHaveLength(2)
+    expect(rows[0]?.textContent).toContain("a.example.com · Work")
+    expect(rows[1]?.textContent).toContain("b.example.com · Work")
     expect(rows[2]?.textContent?.match(/example\.com/gi)).toHaveLength(1)
   })
 

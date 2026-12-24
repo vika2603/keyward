@@ -7,8 +7,10 @@ import {
   promptHeading,
   savePromptClosed,
 } from "./harness"
+import { startMockBitwarden } from "./mock-bitwarden"
 import { MockPasswordsHelper, PAIRING_CODE } from "./mock-passwords-helper"
 import { startTestSite, type TestSiteServer } from "./test-site"
+import { seedTwoVaults } from "./two-vaults"
 
 interface RuntimeGlobal {
   chrome: { runtime: { sendMessage(message: object): Promise<unknown> } }
@@ -161,6 +163,97 @@ describe("Passwords through its helper", () => {
       username: "new@example.test",
       password: "New-Pass!2026",
     })
+  })
+
+  it("keeps the list of locked vaults in one place while it opens and closes", async () => {
+    const first = await startMockBitwarden()
+    const second = await startMockBitwarden({
+      email: "second-account-with-a-long-name@keyward.test",
+      userId: "user-e2e-second",
+    })
+    try {
+      await seedTwoVaults(
+        extension,
+        { server: first, name: "First Vault", unlocked: false },
+        {
+          server: second,
+          name: "A second vault whose name is wider than the list",
+          unlocked: false,
+        },
+        () => ({ appleEnabled: true }),
+      )
+      const page = await extension.context.newPage()
+      await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+      await page.locator("#username").fill("new@example.test")
+      await page.locator("#password").fill("New-Pass!2026")
+      await page.locator("#submit-ok").click()
+      const prompt = page.frameLocator('iframe[src*="save-prompt.html"]')
+      const select = prompt.getByRole("combobox", { name: "Save to" })
+      await select.filter({ hasText: "Passwords" }).waitFor({ timeout: 5000 })
+
+      const places = await prompt.locator("body").evaluateHandle((body) => {
+        const seen: string[] = []
+        const record = () => {
+          const list = body.querySelector('[data-slot="select-content"]')
+          const positioner = list?.parentElement
+          if (list instanceof HTMLElement && positioner && !positioner.hidden) {
+            const top = Math.round(positioner.getBoundingClientRect().top)
+            const isCut = top + list.offsetHeight > innerHeight
+            const place = `${list.dataset.side} at ${top}, ${list.offsetHeight} high${isCut ? ", cut off" : ""}`
+            if (seen.at(-1) !== place) seen.push(place)
+          }
+          requestAnimationFrame(record)
+        }
+        record()
+        return seen
+      })
+      const option = prompt.getByRole("option", { name: "First Vault" })
+      for (let round = 0; round < 3; round++) {
+        await select.click()
+        await option.waitFor()
+        await select.click()
+        await option.waitFor({ state: "hidden" })
+      }
+      expect(await places.jsonValue()).toEqual([
+        expect.stringMatching(/^bottom at \d+, \d+ high$/),
+      ])
+      // The page gets the space under the prompt back.
+      await expect
+        .poll(() =>
+          prompt
+            .locator("form")
+            .evaluate(
+              (card) => innerHeight - card.getBoundingClientRect().height,
+            ),
+        )
+        .toBe(16)
+
+      // Too short a window for the whole list below the select. Headless Chrome loses clicks on a
+      // frame in the lowest 85 px or so of a small window, which the select stays clear of.
+      const windowHeight = 365
+      await page.setViewportSize({ width: 1280, height: windowHeight })
+      await select.click()
+      await option.waitFor()
+      await prompt
+        .getByRole("listbox")
+        .evaluate(() =>
+          Promise.all(document.getAnimations().map(({ finished }) => finished)),
+        )
+      const lastOption = await prompt.getByRole("option").last().boundingBox()
+      expect(
+        lastOption && lastOption.y + lastOption.height,
+      ).toBeLessThanOrEqual(windowHeight)
+      await select.click()
+      await option.waitFor({ state: "hidden" })
+      await page.setViewportSize({ width: 1280, height: 720 })
+
+      await select.click()
+      await option.click()
+      await prompt.getByLabel("Master password").waitFor()
+    } finally {
+      await first.close()
+      await second.close()
+    }
   })
 })
 

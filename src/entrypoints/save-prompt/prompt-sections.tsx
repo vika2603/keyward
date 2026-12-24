@@ -6,6 +6,7 @@ import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
 import { BusyButton } from "@/components/keyward/busy-button"
 import { nestedFolderChoices } from "@/components/keyward/folder-tree"
 import { FormField } from "@/components/keyward/form-field"
+import { InlineButton } from "@/components/keyward/inline-button"
 import { SecretInput } from "@/components/keyward/secret-input"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { VaultSelect } from "@/components/keyward/vault-select"
@@ -22,6 +23,7 @@ import {
 } from "@/components/ui/select"
 import { t } from "@/lib/i18n"
 import type { Folder, VaultInfo } from "@/lib/providers/types"
+import type { SelectRoomProps } from "./use-frame-room"
 
 const NO_FOLDER = "none"
 
@@ -54,6 +56,8 @@ export function PromptHeading({
         type="button"
         variant="ghost"
         size="icon-sm"
+        // In line with the icons inside the fields below.
+        className="mr-0.5"
         aria-label={t("overlay.prompt.close")}
         onClick={onClose}
       >
@@ -66,8 +70,8 @@ export function PromptHeading({
 /** The site the login is for. */
 export function PromptSite({ host }: { host: string }) {
   return (
-    <div className="flex items-center gap-2.5">
-      <SiteIcon host={host} text={host} />
+    <div className="flex items-center gap-2">
+      <SiteIcon host={host} text={host} flush className="size-6 text-xs" />
       <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
         {host}
       </span>
@@ -190,7 +194,7 @@ export function LockedVaultUnlock({
   vaults,
   target,
   onTargetChange,
-  onSelectOpenChange,
+  selectProps,
   asksMasterPassword,
   masterPassword,
   masterPasswordRefused,
@@ -202,7 +206,7 @@ export function LockedVaultUnlock({
   vaults: VaultInfo[]
   target: string | null
   onTargetChange: (vaultId: string) => void
-  onSelectOpenChange: (open: boolean) => void
+  selectProps: SelectRoomProps
   asksMasterPassword: boolean
   masterPassword: string
   /** The vault refused this master password; the field shows it as invalid. */
@@ -223,7 +227,7 @@ export function LockedVaultUnlock({
             onChange={onTargetChange}
             label={t("overlay.prompt.saveTo")}
             alignItemWithTrigger={false}
-            onOpenChange={onSelectOpenChange}
+            {...selectProps}
           />
         </FormField>
       )}
@@ -268,7 +272,7 @@ export function SaveTargetChoice({
   disabled,
   onToggle,
   onTargetChange,
-  onSelectOpenChange,
+  selectProps,
 }: {
   vaults: VaultInfo[]
   multiSave: boolean
@@ -277,7 +281,7 @@ export function SaveTargetChoice({
   disabled: boolean
   onToggle: (vaultId: string) => void
   onTargetChange: (vaultId: string) => void
-  onSelectOpenChange: (open: boolean) => void
+  selectProps: SelectRoomProps
 }) {
   return (
     <FormField size="sm" label={t("overlay.prompt.saveTo")}>
@@ -295,7 +299,7 @@ export function SaveTargetChoice({
           onChange={onTargetChange}
           label={t("overlay.prompt.saveTo")}
           alignItemWithTrigger={false}
-          onOpenChange={onSelectOpenChange}
+          {...selectProps}
         />
       )}
     </FormField>
@@ -331,12 +335,12 @@ export function FolderField({
   folders,
   folderId,
   onChange,
-  onOpenChange,
+  selectProps,
 }: {
   folders: readonly Folder[]
   folderId: string | null
   onChange: (folderId: string | null) => void
-  onOpenChange: (open: boolean) => void
+  selectProps: SelectRoomProps
 }) {
   const folderChoices = [
     { value: NO_FOLDER, label: t("overlay.prompt.noFolder") },
@@ -349,7 +353,7 @@ export function FolderField({
     <FormField size="sm" label={t("overlay.prompt.folder")}>
       <Select
         value={folderId ?? NO_FOLDER}
-        onOpenChange={onOpenChange}
+        {...selectProps}
         onValueChange={(value) => onChange(value === NO_FOLDER ? null : value)}
         items={folderChoices}
       >
@@ -363,7 +367,7 @@ export function FolderField({
           <SelectGroup>
             {folderChoices.map((choice) => (
               <SelectItem key={choice.value} value={choice.value}>
-                {choice.label}
+                <span className="truncate">{choice.label}</span>
               </SelectItem>
             ))}
           </SelectGroup>
@@ -378,26 +382,28 @@ export function PromptActions({
   submitLabel,
   readyToSubmit,
   busy,
+  waitingFor,
   onNever,
 }: {
   submitLabel: string
   /** Whether the prompt holds all it needs to submit, whether or not a submit is running. */
   readyToSubmit: boolean
   busy: boolean
+  /** What the user has to do for the running submit; it takes the place of "Never". */
+  waitingFor: string | null
   onNever: () => void
 }) {
   return (
-    <div className="flex items-center gap-1.5">
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="-ml-2.5 text-xs text-muted-foreground"
-        disabled={busy}
-        onClick={onNever}
-      >
-        {t("overlay.prompt.never")}
-      </Button>
+    <div className="flex items-center gap-3">
+      {waitingFor ? (
+        <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+          {waitingFor}
+        </p>
+      ) : (
+        <InlineButton className="text-xs" disabled={busy} onClick={onNever}>
+          {t("overlay.prompt.never")}
+        </InlineButton>
+      )}
       <BusyButton
         type="submit"
         className="ml-auto"

@@ -261,6 +261,38 @@ describe("save prompt", () => {
     expect(master).toHaveProperty("readOnly", true)
   })
 
+  it("speaks of a confirmation on the Mac only once a save waits for one", async () => {
+    const locked: VaultInfo = { ...PASSWORDS, status: "locked" }
+    let handOver = (_answer: { completed: boolean }) => {}
+    const state = promptStateOf({
+      mode: "locked",
+      lockedVaults: [locked],
+      defaultTarget: "apple",
+    })
+    overlay.answer = (type) => {
+      if (type === "prompt.state") return state
+      if (type === "prompt.unlockAndSave")
+        return new Promise((resolve) => {
+          handOver = resolve
+        })
+      return null
+    }
+    const notice = "Confirm saving in the window on your Mac."
+    render(<App />)
+    const pair = await screen.findByRole("button", { name: "Pair and save" })
+
+    fireEvent.click(pair)
+    await waitFor(() => expect(pair.getAttribute("aria-busy")).toBe("true"))
+    expect(screen.queryByText(notice)).toBeNull()
+    // Pairing goes on in the popup, which frees the prompt at once.
+    await act(async () => handOver({ completed: false }))
+    expect(pair.getAttribute("aria-busy")).toBeNull()
+    expect(screen.queryByText(notice)).toBeNull()
+
+    fireEvent.click(pair)
+    await screen.findByText(notice)
+  })
+
   it("marks the master password the vault refused until it is changed", async () => {
     const state = promptStateOf({
       mode: "locked",

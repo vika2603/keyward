@@ -14,7 +14,7 @@ import { waitsForUser } from "@/lib/offered-vaults"
 import type { LoginSummary } from "@/lib/providers/types"
 import { siteDomainOf } from "@/lib/site"
 import { cn } from "@/lib/utils"
-import { MenuRow, menuSectionDivider } from "./menu-sections"
+import { MenuRow, menuSectionDivider, RowIcon } from "./menu-sections"
 
 /** Keep the saved host directly under the account even when the item has a custom name. */
 function LoginChoice({
@@ -39,53 +39,20 @@ function LoginChoice({
   const alias = host && title.toLowerCase() !== host.toLowerCase() ? title : ""
   const site = host || title
   const detail = recent ? t("overlay.menu.recent", { site }) : site
-  if (compact || !host) {
-    return (
-      <LoginLabel
-        primary={username}
-        detail={alias ? `${detail} · ${alias}` : detail}
-        compact={compact}
-      />
-    )
-  }
-  const domain = siteDomainOf(host)
-  const prefix = host.endsWith(`.${domain}`)
-    ? host.slice(0, -domain.length - 1)
-    : ""
-  // Site and name share the second line, so that the account gets the full width; they are cut
-  // short only when the line cannot hold both.
   return (
-    <span className="flex min-w-0 flex-1 flex-col gap-y-0.5">
-      <span
-        className="truncate text-sm font-medium"
-        title={username || undefined}
-      >
-        {username || t("common.noUsername")}
-      </span>
-      <span
-        className={cn(
-          "grid grid-cols-[repeat(2,minmax(0,max-content))] justify-between gap-x-2 text-xs",
-          rowDetailClass,
-        )}
-      >
-        <span className="truncate" title={detail}>
-          {prefix && !recent ? (
-            <>
-              <span className="font-semibold text-foreground">{prefix}</span>
-              {host.slice(prefix.length)}
-            </>
-          ) : (
-            detail
-          )}
-        </span>
-        {alias && (
-          <span className="truncate" title={alias}>
-            {alias}
-          </span>
-        )}
-      </span>
-    </span>
+    <LoginLabel
+      primary={username}
+      detail={alias ? `${detail} · ${alias}` : detail}
+      emphasized={host && !recent && !compact ? subdomainOf(host) : ""}
+      compact={compact}
+    />
   )
+}
+
+/** What comes before the site's own domain in a host, as `vault` in vault.example.com. */
+function subdomainOf(host: string): string {
+  const domain = siteDomainOf(host)
+  return host.endsWith(`.${domain}`) ? host.slice(0, -domain.length - 1) : ""
 }
 
 /**
@@ -193,7 +160,10 @@ export function VaultSection({
           <SiteIcon
             host={login.host}
             text={login.host || login.title}
-            className={compact ? "size-5 text-xs" : "size-[26px] text-[13px]"}
+            className={cn(
+              "size-(--menu-icon)",
+              compact ? "text-xs" : "text-[13px]",
+            )}
           />
           {login.color && (
             <span
@@ -241,7 +211,9 @@ function ConnectRow({
       busy={loading}
       onClick={onClick}
     >
-      <BrandIcon kind={vault.kind} />
+      <RowIcon>
+        <BrandIcon kind={vault.kind} />
+      </RowIcon>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-medium">{title}</span>
         {lines.map((line) => (

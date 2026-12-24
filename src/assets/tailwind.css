@@ -213,7 +213,7 @@
 }
 
 /*
- * Base UI waits for a layer's animation to end before it removes the layer, so the motion is
+ * Base UI waits for an animation to end before it removes what left the screen, so the motion is
  * shortened rather than turned off. Outside any layer, so it wins over the components' utilities.
  */
 @media (prefers-reduced-motion: reduce) {
@@ -224,7 +224,8 @@
   [data-slot="alert-dialog-content"],
   [data-slot="select-content"],
   [data-slot="dropdown-menu-content"],
-  [data-slot="dropdown-menu-sub-content"] {
+  [data-slot="dropdown-menu-sub-content"],
+  [data-slot="collapsible-content"] {
     animation-duration: 1ms;
     transition-duration: 1ms;
   }

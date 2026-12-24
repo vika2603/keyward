@@ -12,6 +12,7 @@ export interface TwoVaults {
 interface SeededAccount {
   server: MockBitwardenServer
   name: string
+  unlocked?: boolean
 }
 
 interface ExtensionStorageArea {
@@ -26,10 +27,10 @@ interface ExtensionStorageGlobal {
 }
 
 /**
- * Seeds two unlocked accounts, one on each mock server, listed first and second, with the vault
- * each server holds. The harness seeds one account and clears storage first, so the second
- * account's storage is read back after seeding it and added beside the first one's. The settings
- * `settingsFor` returns are written over the harness's defaults.
+ * Seeds two accounts, unlocked unless they say otherwise, one on each mock server, listed first and
+ * second, with the vault each server holds. The harness seeds one account and clears storage first,
+ * so the second account's storage is read back after seeding it and added beside the first one's.
+ * The settings `settingsFor` returns are written over the harness's defaults.
  */
 export async function seedTwoVaults(
   extension: ExtensionHarness,

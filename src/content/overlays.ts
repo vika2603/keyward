@@ -302,9 +302,12 @@ class Overlay {
   }
 
   placeTopRight(): void {
+    const inset = PROMPT_INSET - SHADOW_MARGIN
     this.setWrapper({
-      top: `${PROMPT_INSET - SHADOW_MARGIN}px`,
-      right: `${PROMPT_INSET - SHADOW_MARGIN}px`,
+      top: `${inset}px`,
+      right: `${inset}px`,
+      // In a short window the prompt scrolls, and its lists open where all of them can be seen.
+      "max-height": `calc(100vh - ${inset}px)`,
     })
   }
 
