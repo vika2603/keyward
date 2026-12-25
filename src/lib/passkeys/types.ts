@@ -133,9 +133,6 @@ export interface PasskeyPromptView {
   saveTargets: PasskeySaveTarget[]
   /** Locked Bitwarden vaults the user can unlock right from the passkey view. */
   lockedVaults: VaultInfo[]
-  /**
-   * For `get`: whether to offer Passwords. Only the browser's own dialog can use its passkeys, so
-   * choosing it hands the request to native WebAuthn.
-   */
+  /** Show the Passwords icon and device choices on the single native handoff button. */
   offersPasswords: boolean
 }

@@ -1,12 +1,17 @@
+import { isLoginMethod } from "@/lib/login-method"
 import type { Handlers } from "@/lib/messaging"
 import { fieldRulesFrom } from "@/lib/password-rules"
+import { getSettings, siteSettingsFor } from "@/lib/settings"
 import type { BackgroundApi } from "../api"
 import { contentConfig, hasCodes } from "../autofill"
 import { forgetCandidate, offerCandidate } from "../code-setup"
 import { MAX_PASSWORD_LENGTH } from "../limits"
+import { rememberLoginChoice } from "../login-method"
 import { menuSessions } from "../overlays"
+import { sendToFrame, webPage } from "../page"
 import type { Providers } from "../providers"
 import { onSubmitted, showPrompt } from "../save-prompt"
+import { isPaused } from "../site-pause"
 import type { SubmissionGate } from "../submission-gate"
 import { parsePasskeyGetRequest } from "./passkeys"
 import { closeMenu, tabFrame } from "./request-context"
@@ -22,6 +27,24 @@ export function contentHandlers(
       handle: (candidate, sender) => {
         const { tabId, frameId } = tabFrame(sender)
         return offerCandidate(tabId, frameId, candidate)
+      },
+    },
+    "content.loginChoice": {
+      allow: ["contentScript"],
+      handle: async ({ method }, sender) => {
+        const { tabId, frameId } = tabFrame(sender)
+        const page = webPage(sender.url)
+        if (frameId !== 0 || !page || !isLoginMethod(method)) return null
+        if (
+          !siteSettingsFor(await getSettings(), page.hostname).enabled ||
+          (await isPaused(tabId, page.hostname, frameId))
+        )
+          return null
+        if (await rememberLoginChoice(page.origin, method))
+          await sendToFrame(tabId, 0, { type: "config.changed" }).catch(
+            () => {},
+          )
+        return null
       },
     },
     "content.init": {

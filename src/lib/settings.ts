@@ -8,6 +8,7 @@ import {
   passwordPreferences,
 } from "./generator"
 import { isRecord } from "./guards"
+import type { HintPosition } from "./login-method"
 import {
   fieldRules,
   isSavedFields,
@@ -555,7 +556,17 @@ export function importedSettings(
   return result
 }
 
-// Kept local to the device, outside settings imports. Writes also clear history on opt-out.
+// Kept local to the device, outside settings imports. Disabling hints preserves choices.
+export const rememberLoginMethods = storage.defineItem<boolean>(
+  "local:rememberLoginMethods",
+  { fallback: false },
+)
+export const loginHintPosition = storage.defineItem<HintPosition>(
+  "local:loginHintPosition",
+  { fallback: "top-right" },
+)
+
+// Ranking and recent fills clear their history on opt-out.
 export const rankSiteLogins = storage.defineItem<boolean>(
   "local:rankSiteLogins",
   { fallback: false },

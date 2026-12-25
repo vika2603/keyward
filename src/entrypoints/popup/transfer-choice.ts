@@ -11,6 +11,7 @@ import type { VaultInfo } from "@/lib/providers/types"
 export type TransferConflict = "create" | "update"
 
 const OMITTED_FIELD_KEYS: Record<TransferOmittedField, MessageKey> = {
+  attachments: "popup.detail.attachments",
   notes: "popup.transfer.omitted.notes",
   customFields: "popup.transfer.omitted.customFields",
   extraUris: "popup.transfer.omitted.extraUris",

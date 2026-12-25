@@ -3,6 +3,7 @@ import {
   ChevronDownIcon,
   FolderCogIcon,
   FolderIcon,
+  FolderPlusIcon,
   LayersIcon,
   ListFilterIcon,
   LockIcon,
@@ -29,8 +30,10 @@ import {
 import { Toggle } from "@/components/ui/toggle"
 import { t } from "@/lib/i18n"
 import type { ItemGrouping } from "@/lib/providers/types"
+import { FolderForm } from "../folder-form"
 import { FolderManagerDialog } from "../folder-manager-dialog"
 import { FolderPath } from "../folder-path"
+import { FolderCreatedContext } from "../navigation-context"
 
 /** The account's own vault, as an owner beside its organizations. */
 export const MY_VAULT = "mine"
@@ -436,6 +439,8 @@ export function GroupFilterBar({ vaultId }: { vaultId: string }) {
 /** A direct route to one account's folders, independent of item kind or organization. */
 function FolderMenu({ vaultId }: { vaultId: string }) {
   const context = useContext(GroupFilterContext)
+  const [creating, setCreating] = useState(false)
+  const created = useContext(FolderCreatedContext)
   const [manage, setManage] = useState(false)
   const [open, setOpen] = useState(false)
   const vault = context?.vaults.find((candidate) => candidate.id === vaultId)
@@ -497,15 +502,28 @@ function FolderMenu({ vaultId }: { vaultId: string }) {
             </DropdownMenuRadioItem>
           </DropdownMenuRadioGroup>
           <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => setCreating(true)}>
+            <FolderPlusIcon />
+            {t("popup.folders.create")}
+          </DropdownMenuItem>
           <DropdownMenuItem onClick={() => setManage(true)}>
             <FolderCogIcon />
             {t("popup.folders.manage")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {creating && (
+        <FolderForm
+          vaultId={vaultId}
+          folders={folders}
+          close={() => setCreating(false)}
+          onSaved={() => onChanged?.()}
+        />
+      )}
       <FolderManagerDialog
         open={manage}
         onOpenChange={setManage}
+        onCreated={(id) => created?.(vaultId, id)}
         vaultId={vaultId}
         folders={folders}
         onChanged={() => onChanged?.()}

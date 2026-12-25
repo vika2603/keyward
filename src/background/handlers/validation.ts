@@ -16,6 +16,7 @@ import {
 } from "@/lib/providers/types"
 import { MatchType } from "@/lib/settings"
 import { normalizeSiteInput } from "@/lib/site"
+import { RECORD_FIELDS, type VaultRecord } from "@/lib/vault-record"
 import type { FieldKind } from "../api"
 import {
   MAX_CUSTOM_FIELD_VALUE_LENGTH,
@@ -184,6 +185,23 @@ function itemOptions(input: Record<string, unknown>) {
   }
 }
 
+function structuredInput(value: unknown): VaultRecord {
+  const input = requireRecord(value, "record")
+  const kind = input.kind
+  if (kind !== "card" && kind !== "identity" && kind !== "sshKey")
+    throw new VaultError("Unknown item type", "invalidInput")
+  const raw = requireRecord(input.values, "values")
+  const allowed: readonly string[] = RECORD_FIELDS[kind]
+  if (Object.keys(raw).some((k) => !allowed.includes(k)))
+    throw new VaultError("Unknown item field", "invalidInput")
+  const values = Object.fromEntries(
+    allowed.map((k) => [k, requireText(raw[k] ?? "", k, MAX_NOTE_LENGTH)]),
+  )
+  if (kind === "sshKey" && !values.privateKey?.trim())
+    throw new VaultError("Missing private key", "invalidInput")
+  return { kind, values }
+}
+
 export function noteInput(value: unknown): EditableNote {
   const input = requireRecord(value, "note")
   const name = requireText(input.name, "name").trim()
@@ -191,6 +209,9 @@ export function noteInput(value: unknown): EditableNote {
   return {
     name,
     text: requireText(input.text, "text", MAX_NOTE_LENGTH),
+    ...(input.record === undefined
+      ? {}
+      : { record: structuredInput(input.record) }),
     customFields: customFieldsInput(input.customFields),
     ...(input.folderId !== undefined
       ? { folderId: optionalFolderId(input.folderId) }

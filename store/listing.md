@@ -105,11 +105,12 @@ No, I am not using remote code. The Bitwarden SDK's WebAssembly module is includ
 
 Check these types of data:
 
-- Personally identifiable information: the email address of a Bitwarden account.
-- Authentication information: the logins in the user's vaults, and a login the user submits.
+- Personally identifiable information: Bitwarden account email addresses and identity fields stored in the user's vault.
+- Financial and payment information: cards the user saves in Bitwarden.
+- Authentication information: saved logins, SSH keys and sign-in credentials submitted by the user.
 - Website content: the form fields of a page, and a QR code the user chooses.
 
-Check all three certifications. The data is used only to fill, generate and save passwords, and goes nowhere but the vault the user connects.
+Check all three certifications. Keyward uses this data to manage vault items and fill, generate and save credentials. Bitwarden items are encrypted on the device before syncing to the chosen server.
 
 ### Privacy policy URL
 

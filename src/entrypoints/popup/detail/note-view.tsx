@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { t } from "@/lib/i18n"
 import type { NoteSummary, VaultInfo } from "@/lib/providers/types"
+import { recordDetails } from "../record-fields"
 import type { ArchiveInfo, TrashInfo } from "../views"
 import {
   CopyButton,
@@ -22,6 +23,7 @@ import {
   Section,
 } from "./detail-parts"
 import {
+  AttachmentsSection,
   CustomFieldsSection,
   ItemDetailHeader,
   ItemInfoSection,
@@ -90,7 +92,11 @@ export function NoteView({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <ItemDetailHeader
-        title={t("popup.note.title")}
+        title={
+          note.recordKind
+            ? t(`popup.record.${note.recordKind}`)
+            : t("popup.note.title")
+        }
         vaultId={vault.id}
         itemId={note.id}
         details={details}
@@ -105,7 +111,11 @@ export function NoteView({
         onTransfer={canTransfer ? onTransfer : undefined}
       />
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4">
-        <ItemTitle icon={<NoteIcon />} name={name} vault={vault} />
+        <ItemTitle
+          icon={<NoteIcon kind={note.recordKind} />}
+          name={name}
+          vault={vault}
+        />
         {!details && !loadError && (
           <div role="status" className="flex flex-col gap-1.5">
             <span className="sr-only">{t("common.loading")}</span>
@@ -115,15 +125,26 @@ export function NoteView({
         )}
         {details && (
           <div className="flex flex-col gap-3">
-            {details.withheld && (
+            {details.restricted && (
+              <p className="text-sm text-muted-foreground">
+                {t("popup.record.restricted")}
+              </p>
+            )}
+            {details.withheld && !details.restricted && (
               <Section>
                 <RepromptForm
                   vaultId={vault.id}
                   itemId={note.id}
-                  hint={t("popup.note.withheld")}
+                  hint={t("popup.detail.withheld")}
                   onPassed={reload}
                 />
               </Section>
+            )}
+            {details.record && (
+              <CustomFieldsSection
+                fields={recordDetails(details.record)}
+                title={t(`popup.record.${details.record.kind}`)}
+              />
             )}
             {text && (
               <Section title={t("popup.note.content")} hideTitle>
@@ -142,6 +163,7 @@ export function NoteView({
               </Section>
             )}
             <CustomFieldsSection fields={details.customFields ?? []} />
+            <AttachmentsSection files={details.attachments} />
             <ItemInfoSection
               location={details.location}
               modified={details.modified}

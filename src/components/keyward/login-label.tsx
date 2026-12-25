@@ -1,3 +1,4 @@
+import { HistoryIcon } from "lucide-react"
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
@@ -16,11 +17,13 @@ export function LoginLabel({
   primary,
   detail,
   compact,
+  lastUsed = false,
 }: {
   /** The first line; empty shows that the login has no username. */
   primary: string
   detail: string
   compact: boolean
+  lastUsed?: boolean
 }) {
   return (
     <span
@@ -29,11 +32,14 @@ export function LoginLabel({
         compact ? "items-baseline gap-2" : "flex-col",
       )}
     >
-      <span
-        className="truncate text-sm font-medium"
-        title={primary || undefined}
-      >
-        {primary || t("common.noUsername")}
+      <span className="flex min-w-0 items-center gap-1.5">
+        <span
+          className="truncate text-sm font-medium"
+          title={primary || undefined}
+        >
+          {primary || t("common.noUsername")}
+        </span>
+        {lastUsed && <LastUsedIcon />}
       </span>
       <span
         title={detail || undefined}
@@ -45,6 +51,20 @@ export function LoginLabel({
       >
         {detail}
       </span>
+    </span>
+  )
+}
+
+export function LastUsedIcon() {
+  const label = t("common.lastUsed")
+  return (
+    <span
+      role="img"
+      title={label}
+      aria-label={label}
+      className="inline-flex shrink-0 text-brand-ink/80"
+    >
+      <HistoryIcon aria-hidden="true" className="size-[13px]" />
     </span>
   )
 }

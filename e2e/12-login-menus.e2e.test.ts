@@ -332,7 +332,25 @@ it("targets a single field and round-trips field corrections independently of th
     const shared = await downloadRules("Export sites and rules")
     const backup = await downloadRules("Export with field corrections")
     await field.click()
-    await settings.getByRole("option", { name: "Detect Automatically" }).click()
+    // The short selected label must not squeeze longer options into the checkmark gutter.
+    const auto = settings.getByRole("option", { name: "Detect Automatically" })
+    const layout = await auto.evaluate((item) => {
+      const label = document
+        .createTreeWalker(item, NodeFilter.SHOW_TEXT)
+        .nextNode()
+      if (!label) throw new Error("Missing option text")
+      const range = document.createRange()
+      range.selectNodeContents(label)
+      const text = range.getBoundingClientRect()
+      const gutter = Number.parseFloat(getComputedStyle(item).paddingRight)
+      return {
+        lines: range.getClientRects().length,
+        overflow: text.right + gutter - item.getBoundingClientRect().right,
+      }
+    })
+    expect(layout.lines).toBe(1)
+    expect(layout.overflow).toBeLessThanOrEqual(1)
+    await auto.click()
     await corrections.waitFor({ state: "detached", timeout: 5000 })
     const dialog = settings.getByRole("alertdialog")
     for (const file of [shared, backup]) {

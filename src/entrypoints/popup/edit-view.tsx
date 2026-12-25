@@ -141,7 +141,7 @@ export function EditView({
    * matching does until the extension reloads; it takes them back the same way.
    */
   const [bareAddresses, setBareAddresses] = useState(false)
-  const { data: folders } = useBackgroundQuery("popup.folders", {
+  const { data: folders, reload } = useBackgroundQuery("popup.folders", {
     vaultId: vault.id,
   })
 
@@ -346,6 +346,8 @@ export function EditView({
             </FormField>
             {folders && (
               <FolderSelectField
+                vaultId={vault.id}
+                onCreated={reload}
                 folders={folders}
                 value={form.folderId ?? null}
                 onChange={(folderId) => update({ folderId })}

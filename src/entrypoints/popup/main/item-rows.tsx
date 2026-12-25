@@ -181,7 +181,7 @@ function ItemRowLink({
           className={rowIconClass(compact)}
         />
       ) : (
-        <NoteIcon className={rowIconClass(compact)} />
+        <NoteIcon kind={item.recordKind} className={rowIconClass(compact)} />
       )}
       <LoginLabel primary={item.name} detail={detail} compact={compact} />
     </OpenItemButton>
@@ -333,7 +333,7 @@ export async function copyNoteText(vaultId: string, noteId: string) {
     noteId,
   })
   if (details.withheld) {
-    notify(t("popup.note.withheld"))
+    notify(t("popup.detail.withheld"))
     return false
   }
   if (!details.text) return false
@@ -374,20 +374,26 @@ export function NoteRow({
         itemKey={listedItemKey(vault.id, note.id)}
         onOpen={onOpen}
       >
-        <NoteIcon className={rowIconClass(compact)} />
+        <NoteIcon kind={note.recordKind} className={rowIconClass(compact)} />
         <span className="truncate text-sm font-medium" title={note.name}>
           {note.name}
         </span>
-        <span className="sr-only">{t("popup.note.title")}</span>
+        <span className="sr-only">
+          {note.recordKind
+            ? t(`popup.record.${note.recordKind}`)
+            : t("popup.note.title")}
+        </span>
       </OpenItemButton>
-      <RowActions quickCopy>
-        <RowActionButton
-          label={t("popup.note.copy")}
-          onClick={() => void copy()}
-        >
-          {copied ? <CheckIcon className="text-success" /> : <CopyIcon />}
-        </RowActionButton>
-      </RowActions>
+      {!note.recordKind && (
+        <RowActions quickCopy>
+          <RowActionButton
+            label={t("popup.note.copy")}
+            onClick={() => void copy()}
+          >
+            {copied ? <CheckIcon className="text-success" /> : <CopyIcon />}
+          </RowActionButton>
+        </RowActions>
+      )}
     </RowShell>
   )
 }
@@ -475,6 +481,7 @@ export function LoginRow({
           />
         )}
         <LoginLabel
+          lastUsed={!nameFirst && !confirming && login.lastUsed}
           primary={login.nickname || (nameFirst ? login.title : login.username)}
           detail={
             confirming
@@ -538,9 +545,12 @@ export function LoginRow({
  * username or kind, which truncation and the row's actions cut first.
  */
 function trashDetail(item: TrashedItem): string {
+  const noteLabel = item.recordKind
+    ? t(`popup.record.${item.recordKind}`)
+    : t("popup.note.title")
   const lead =
     item.kind === "note"
-      ? t("popup.note.title")
+      ? noteLabel
       : item.username || (item.host !== item.name ? item.host : "") || ""
   let status = ""
   if (!item.editable) status = t("popup.trash.readOnlyStatus")

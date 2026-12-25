@@ -6,6 +6,7 @@ import type {
   NoteSummary,
   TrashedItem,
 } from "@/lib/providers/types"
+import { RECORD_KINDS, type RecordKind } from "@/lib/vault-record"
 import { type FolderRow, folderRows } from "./folder-rows"
 
 export type ItemKind =
@@ -13,6 +14,7 @@ export type ItemKind =
   | "favorites"
   | "logins"
   | "notes"
+  | RecordKind
   | "archive"
   | "trash"
 /** What the list shows: the site's items, or every item of a kind. */
@@ -61,8 +63,11 @@ function itemsOf(vault: VaultView, kind: ItemKind) {
           .map((item) => ({ type: "archived", vault, item, name: item.name })),
     }
   }
-  let logins = kind === "notes" ? [] : vault.logins
+  const onlyNonLogin = kind === "notes" || RECORD_KINDS.some((k) => k === kind)
+  let logins = onlyNonLogin ? [] : vault.logins
   let notes = kind === "logins" ? [] : (vault.notes ?? [])
+  if (onlyNonLogin)
+    notes = notes.filter((note) => (note.recordKind ?? "notes") === kind)
   if (kind === "favorites") {
     logins = logins.filter((login) => login.favorite)
     notes = notes.filter((note) => note.favorite)
@@ -97,8 +102,8 @@ function liveRows(
 interface ListOptions {
   kind: ItemKind
   foldedVaults?: ReadonlySet<string>
-  /** Omit to show a flat list. An empty set expands every folder. */
-  foldedFolders?: ReadonlySet<string>
+  /** Omit for flat results. Use "all" to enumerate even the branches under collapsed parents. */
+  branchOverrides?: ReadonlySet<string> | "all"
   byCollection?: boolean
   showHeadings?: boolean
 }
@@ -109,7 +114,7 @@ export function rowsOf(
   {
     kind,
     foldedVaults,
-    foldedFolders,
+    branchOverrides,
     byCollection = false,
     showHeadings = vaults.length > 1,
   }: ListOptions,
@@ -126,12 +131,12 @@ export function rowsOf(
     if (!open) continue
     const items = section.rows()
     const listed =
-      foldedFolders && vault.kind === "bitwarden"
+      branchOverrides && vault.kind === "bitwarden"
         ? folderRows(items, {
             vaultId: vault.id,
             groups: vault.groups,
             groupingOf: itemGrouping,
-            folded: foldedFolders,
+            overrides: branchOverrides,
             collections: byCollection,
             allowMoves: kind !== "archive" && kind !== "trash",
           })
@@ -209,7 +214,12 @@ export function offeredFilters(
     ...(offersSite ? (["site"] as const) : []),
     "all",
     ...(hasFavorites ? (["favorites"] as const) : []),
-    ...(hasNotes ? (["logins", "notes"] as const) : []),
+    ...(hasNotes ? (["logins"] as const) : []),
+    ...(["notes", ...RECORD_KINDS] as const).filter((kind) =>
+      vaults.some((v) =>
+        v.notes?.some((n) => (n.recordKind ?? "notes") === kind),
+      ),
+    ),
     ...(hasArchived ? (["archive"] as const) : []),
     ...(hasTrash ? (["trash"] as const) : []),
   ]

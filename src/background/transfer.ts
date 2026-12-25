@@ -22,6 +22,7 @@ export type TransferOmittedField =
   | "extraUris"
   | "totp"
   | "passkeys"
+  | "attachments"
 
 /**
  * What a transfer does with the target's login for the same site and user name: replaces it, lets
@@ -76,6 +77,7 @@ export interface TransferLoginResult {
 }
 
 export interface NoteTransferTarget {
+  omitsAttachments?: boolean
   vault: VaultInfo
   canMove: boolean
 }
@@ -159,6 +161,7 @@ function omittedFieldsFor(
   const passkeysTravel =
     target.keepsPasskeys && typeof source.passkeys === "function"
   if (details.hasPasskey && !passkeysTravel) omitted.push("passkeys")
+  if (details.attachments?.length) omitted.push("attachments")
   return omitted
 }
 
@@ -243,7 +246,10 @@ export async function transferTargets(
   const source: TransferSource = {
     provider,
     details,
-    canDelete: details.editable && typeof provider.remove === "function",
+    canDelete:
+      !details.attachments?.length &&
+      details.editable &&
+      typeof provider.remove === "function",
   }
   const savableVaults = (await providers.savable()).filter(
     (vault) => vault.id !== sourceVaultId,
@@ -323,7 +329,7 @@ async function prepareLoginTransfer(
     login.username,
   )
 
-  if (input.move && !(read.editable && source.remove)) {
+  if (input.move && (read.hasAttachments || !read.editable || !source.remove)) {
     throw new VaultError("This login cannot be deleted", "notEditable")
   }
   const overwrites =
@@ -432,14 +438,20 @@ export async function transferNoteTargets(
     return { targets: [], sourceEditable: details.editable }
   }
   const sourceCanDelete =
-    details.editable && typeof sourceProvider.remove === "function"
+    !details.attachments?.length &&
+    details.editable &&
+    typeof sourceProvider.remove === "function"
   const targets: NoteTransferTarget[] = (await providers.savable())
     .filter(
       (vault) =>
         vault.id !== sourceVaultId &&
         typeof providers.providerOf(vault.id).saveNote === "function",
     )
-    .map((vault) => ({ vault, canMove: sourceCanDelete }))
+    .map((vault) => ({
+      vault,
+      canMove: sourceCanDelete,
+      ...(details.attachments?.length ? { omitsAttachments: true } : {}),
+    }))
   return { targets, sourceEditable: details.editable }
 }
 
@@ -471,7 +483,10 @@ export async function transferNote(
       "bitwarden.reprompt",
     )
   }
-  if (move && (!read.editable || !sourceProvider.remove)) {
+  if (
+    move &&
+    (read.hasAttachments || !read.editable || !sourceProvider.remove)
+  ) {
     throw new VaultError("This note cannot be deleted", "notEditable")
   }
 

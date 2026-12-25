@@ -16,6 +16,7 @@ import type { ContentConfig, ContentMessage } from "./api"
 import { rememberFill } from "./filled-logins"
 import { forwardedEmail } from "./forwarding"
 import { addHistory } from "./history"
+import { loginHintConfig } from "./login-method"
 import type { MenuSession } from "./overlays"
 import {
   type FrameDocument,
@@ -109,9 +110,10 @@ export async function contentConfig(
   const page = await allowedPage(tabId, frameId, settings)
   if (!page) return off
   const site = siteSettingsFor(settings, page.hostname)
-  const [available, fieldRoles, disabled] = await Promise.all([
+  const [available, fieldRoles, hint, disabled] = await Promise.all([
     providers.vaults(),
     rolesFor(page.origin),
+    frameId === 0 ? loginHintConfig(page.origin) : {},
     matchingFixes(page.hostname).some(hasFieldFix)
       ? disabledFieldFixes.getValue()
       : null,
@@ -131,6 +133,7 @@ export async function contentConfig(
     vaults.some((vault) => providers.providerOf(vault.id).traits.keepsPasskeys)
   return {
     ...off,
+    ...hint,
     ...(fieldRoles.length ? { fieldRoles } : {}),
     ...(disabled?.includes(page.hostname) ? { disableFieldFixes: true } : {}),
     active: true,

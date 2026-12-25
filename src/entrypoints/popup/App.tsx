@@ -28,6 +28,7 @@ import { type ListPlace, newListPlace } from "./main/list-place"
 import { MainView } from "./main/main-view"
 import {
   BrowseLocationContext,
+  FolderCreatedContext,
   type GeneratorPreview,
   PreviewContext,
 } from "./navigation-context"
@@ -213,13 +214,20 @@ function CurrentView({
       )
     default:
       return (
-        <ItemAndToolPage
-          view={view}
-          back={back}
-          onChanged={forgetLists}
-          onNavigate={onNavigate}
-          onOpenPasswords={onOpenPasswords}
-        />
+        <FolderCreatedContext
+          value={(vaultId, id) => {
+            listPlace.createdFolder = { vaultId, id }
+            forgetLists()
+          }}
+        >
+          <ItemAndToolPage
+            view={view}
+            back={back}
+            onChanged={forgetLists}
+            onNavigate={onNavigate}
+            onOpenPasswords={onOpenPasswords}
+          />
+        </FolderCreatedContext>
       )
   }
 }
@@ -266,8 +274,9 @@ export function App() {
         listPlace.current = deserializeListPlace(state.place)
         if ("preview" in state) {
           preview.current = state.preview ?? null
-          if (state.foldedFolders)
-            listPlace.current.foldedFolders = new Set(state.foldedFolders)
+
+          if (state.branchOverrides)
+            listPlace.current.branchOverrides = new Set(state.branchOverrides)
           listPlace.current.openedItem = state.openedItem ?? null
           listPlace.current.openedBranch = state.openedBranch
         }

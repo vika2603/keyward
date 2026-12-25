@@ -5,6 +5,12 @@ import {
   VaultError,
   type Website,
 } from "@/lib/providers/types"
+import {
+  RECORD_FIELDS,
+  RECORD_TYPES,
+  recordKindOf,
+  type VaultRecord,
+} from "@/lib/vault-record"
 import { listOf, objectAt, valueAt } from "./api"
 import {
   CIPHER_TYPE_LOGIN,
@@ -42,6 +48,7 @@ interface NewLoginFields {
 
 /** What an update changes in a login item; fields left out stay as they are, empty ones are cleared. */
 export interface ItemChange {
+  record?: VaultRecord
   name?: string
   username?: string
   password?: string
@@ -188,7 +195,9 @@ export function newNoteRequest(
   const organizationId = note.organizationId ?? null
   const key = keyForOwner(keys, organizationId)
   return {
-    type: CIPHER_TYPE_SECURE_NOTE,
+    type: note.record
+      ? RECORD_TYPES[note.record.kind]
+      : CIPHER_TYPE_SECURE_NOTE,
     encryptedFor: userId,
     folderId: note.folderId ?? null,
     organizationId,
@@ -200,7 +209,16 @@ export function newNoteRequest(
     fields: note.customFields.map((field) =>
       encryptCustomField(field, keys, key),
     ),
-    secureNote: { type: SECURE_NOTE_TYPE_GENERIC },
+    ...(note.record
+      ? {
+          [note.record.kind]: Object.fromEntries(
+            RECORD_FIELDS[note.record.kind].map((field) => [
+              field,
+              keys.encrypt(note.record?.values[field] ?? "", key),
+            ]),
+          ),
+        }
+      : { secureNote: { type: SECURE_NOTE_TYPE_GENERIC } }),
   }
 }
 
@@ -432,6 +450,23 @@ export async function itemUpdateRequest(
       now,
     ),
   }
+  const kind = recordKindOf(valueAt(cipher, "Type"))
+  if (kind) {
+    const saved = objectAt(cipher, kind)
+    if (!saved || (change.record && change.record.kind !== kind))
+      throw new VaultError("Invalid item", "invalidInput")
+    const data = { ...saved }
+    if (change.record) {
+      for (const field of RECORD_FIELDS[kind]) {
+        const old = Object.keys(data).find(
+          (k) => k.toLowerCase() === field.toLowerCase(),
+        )
+        if (old) delete data[old]
+        data[field] = keys.encrypt(change.record.values[field] ?? "", key)
+      }
+    }
+    return { type: RECORD_TYPES[kind], ...common, [kind]: data }
+  }
   if (valueAt(cipher, "Type") === CIPHER_TYPE_SECURE_NOTE) {
     return {
       type: CIPHER_TYPE_SECURE_NOTE,
@@ -486,6 +521,22 @@ export function cloneCipherRequest(
     fields,
   }
 
+  const kind = recordKindOf(valueAt(cipher, "Type"))
+  if (kind) {
+    const saved = objectAt(cipher, kind)
+    if (!saved || valueAt(cipher, "ViewPassword") === false)
+      throw new VaultError("Cannot clone item", "notEditable")
+    return {
+      type: RECORD_TYPES[kind],
+      ...common,
+      [kind]: Object.fromEntries(
+        RECORD_FIELDS[kind].map((field) => [
+          field,
+          reencrypt(valueAt(saved, field)),
+        ]),
+      ),
+    }
+  }
   if (valueAt(cipher, "Type") === CIPHER_TYPE_SECURE_NOTE) {
     return {
       type: CIPHER_TYPE_SECURE_NOTE,

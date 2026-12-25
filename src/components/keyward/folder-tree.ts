@@ -19,6 +19,27 @@ function segmentsOf(name: string): string[] {
     .filter(Boolean)
 }
 
+/** Validate against the paths as the tree displays them, including whitespace around slashes. */
+export function folderPathInput(
+  folders: readonly Folder[],
+  input: string,
+  editingId?: string,
+) {
+  const parts = input.split("/").map((part) => part.trim())
+  const path = parts.join("/")
+  const duplicate =
+    Boolean(path) &&
+    folders.some(
+      (folder) =>
+        folder.id !== editingId && segmentsOf(folder.name).join("/") === path,
+    )
+  const valid =
+    !duplicate &&
+    parts.every(Boolean) &&
+    !folders.some((folder) => folder.id === editingId && folder.name === path)
+  return { path, valid, duplicate }
+}
+
 /**
  * Formats Bitwarden's slash-delimited folders (`Parent/Child/Leaf`) in hierarchical order with
  * visual indentation for dropdowns and folder lists.

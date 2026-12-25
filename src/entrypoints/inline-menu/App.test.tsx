@@ -638,7 +638,7 @@ describe("inline menu", () => {
     expect(rows[2]?.textContent?.match(/example\.com/gi)).toHaveLength(1)
   })
 
-  it("reads as just used on the login marked so only", async () => {
+  it("shows only one last-used badge on the current login", async () => {
     const used = vault(["qnap", "cuiko", "QNAP"])
     used.logins.unshift({
       id: "home",
@@ -648,8 +648,10 @@ describe("inline menu", () => {
     })
     showMenu({ vaults: [used] })
     const [first, second] = await screen.findAllByRole("menuitem")
-    expect(first?.textContent).toContain("Just used · home assistant")
-    expect(second?.textContent).not.toContain("Just used")
+    expect(first?.textContent).toContain("home assistant")
+    expect(first?.textContent).not.toContain("Last used")
+    expect(first?.querySelector('[title="Last used"]')).toBeTruthy()
+    expect(second?.querySelector('[title="Last used"]')).toBeNull()
   })
 
   it("narrows the rows to the filter and says when nothing matches", async () => {

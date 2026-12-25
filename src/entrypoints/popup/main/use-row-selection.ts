@@ -8,6 +8,7 @@ export type Entry = {
   vaultId: string
   itemId: string
   name: string
+  favorite: boolean
   grouping?: ItemGrouping
 }
 
@@ -17,6 +18,7 @@ export function entryOf(row: EntryRow): Entry {
     vaultId: row.vault.id,
     itemId: item.id,
     name: row.name,
+    favorite: Boolean(item.favorite),
     grouping: item.grouping,
   }
 }
@@ -105,5 +107,5 @@ export function useRowSelection(rows: readonly ListRow[]) {
     return { checked, items, select }
   }
 
-  return { forRow, clear: () => setSelection(null) }
+  return { selected, forRow, clear: () => setSelection(null) }
 }

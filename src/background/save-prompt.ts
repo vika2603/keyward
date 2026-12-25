@@ -486,7 +486,7 @@ async function updateFromPrompt(
 async function saveFromPrompt(
   providers: Providers,
   session: PromptSession,
-  login: NewLogin,
+  login: NewLogin & { url: URL },
   targetId: string | null,
   choices: PromptChoices,
 ): Promise<void> {
@@ -559,7 +559,7 @@ export async function confirmPrompt(
   },
 ): Promise<void> {
   const { username, password } = editedCredentials(session, choices)
-  const login: NewLogin = {
+  const login = {
     url: new URL(session.url),
     username,
     password,

@@ -19,6 +19,7 @@ import { FieldTracker } from "@/content/field-tracker"
 import { elementIdentifierOf } from "@/content/fill-dom"
 import { FillHandlers } from "@/content/fill-handlers"
 import { FieldIcons } from "@/content/icons"
+import { LoginHint } from "@/content/login-hint"
 import { MenuController } from "@/content/menu-controller"
 import { InlineMenu, SavePrompt } from "@/content/overlays"
 import { PageEvents } from "@/content/page-events"
@@ -73,6 +74,7 @@ export default defineContentScript({
           callBackground("content.hasCodes", null).catch(() => false),
         ),
       onScan: (found) => {
+        hint?.fieldsChanged()
         const all = allFoundFields(found)
         events.watchFields(all)
         updateIcons(configuration.current.menuTrigger === "off" ? [] : all)
@@ -80,6 +82,7 @@ export default defineContentScript({
         controller.afterScan()
       },
     })
+    const hint = isTop ? new LoginHint(ctx, () => fields.login) : null
     const passkeys = new PasskeySteering(ctx, {
       // An open menu learned about the request when it opened, so it opens again to match.
       onWaitingChange: () => controller.reopen(),
@@ -125,6 +128,7 @@ export default defineContentScript({
       icons?.setLanguage(config.language)
       if (config.menuTrigger === "off" || changed) menu.close()
       updateFields(config, previous)
+      hint?.configure(config)
       steerPasskeys()
     }
 
@@ -220,9 +224,11 @@ export default defineContentScript({
         case "elementIdentifier":
           return elementIdentifierOf(lastContextTarget ?? deepActiveElement())
         case "usePasskey":
+          hint?.choose("passkey")
           passkeys.use()
           return
         case "resolvePasskey":
+          hint?.choose("passkey")
           passkeys.resolveConditional(message.credential)
           return
         case "menu.resize":

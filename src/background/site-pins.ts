@@ -3,6 +3,7 @@ import { sha256, utf8 } from "@/lib/bytes"
 import { serialQueue } from "@/lib/serial-queue"
 import { rankSiteLogins } from "@/lib/settings"
 import type { VaultView } from "./api"
+import { recentFills } from "./recent-fills"
 
 export const pins = storage.defineItem<string[]>("local:sitePins", {
   fallback: [],
@@ -29,7 +30,12 @@ export function setPinned(
   })
 }
 
-type Usage = { key: string; score: number; last: number }
+// Find the most recent fill even if its vault is locked or the login is no longer listed.
+async function siteKey(host: string) {
+  return (await sha256(utf8(host))).toBase64()
+}
+
+type Usage = { site: string; key: string; score: number; last: number }
 const usage = storage.defineItem<Usage[]>("local:siteUsage", { fallback: [] })
 const DAY = 86_400_000
 
@@ -56,7 +62,10 @@ export function recordSiteUse(host: string, vaultId: string, loginId: string) {
     const others = entries.filter(
       (entry) => entry.key !== key && last - entry.last < 90 * DAY,
     )
-    await usage.setValue([{ key, score, last }, ...others.slice(0, 255)])
+    await usage.setValue([
+      { site: await siteKey(host), key, score, last },
+      ...others.slice(0, 255),
+    ])
   })
 }
 
@@ -75,6 +84,19 @@ export async function withSitePins(
   const keys = new Set(pinned)
   const entries = enabled ? await usage.getValue() : []
   const now = Date.now()
+  let lastKey: string | undefined
+  if (entries.length) {
+    const site = await siteKey(host)
+    lastKey = entries.find(
+      (entry) => entry.site === site && now - entry.last < 90 * DAY,
+    )?.key
+  }
+  if (!lastKey) {
+    const last = (await recentFills("list")).entries.find(
+      (entry) => entry.host === host,
+    )
+    if (last) lastKey = await pinKey(host, last.vaultId, last.loginId)
+  }
   const scores = new Map(
     entries
       .filter((entry) => now - entry.last < 90 * DAY)
@@ -83,7 +105,7 @@ export async function withSitePins(
   return Promise.all(
     views.map(async (vault) => {
       if (!vault.logins.length) return vault
-      if (!keys.size && !scores.size)
+      if (!keys.size && !scores.size && !lastKey)
         return {
           ...vault,
           logins: vault.logins.map((login) => ({ ...login, pinnedFor: host })),
@@ -92,7 +114,12 @@ export async function withSitePins(
         vault.logins.map(async (login) => {
           const key = await pinKey(host, vault.id, login.id)
           return {
-            login: { ...login, pinnedFor: host, pinned: keys.has(key) },
+            login: {
+              ...login,
+              pinnedFor: host,
+              pinned: keys.has(key),
+              ...(key === lastKey ? { lastUsed: true } : {}),
+            },
             score: scores.get(key) ?? 0,
           }
         }),

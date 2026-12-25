@@ -128,10 +128,15 @@ export function markRecent(
     return sharesName(login) ? NAMESAKE : OTHER
   }
 
+  // The current tab's next step and the site history share one badge.
+  const hasCurrent = filledListed || namesakes.length === 1
   return vaults.map((vault) => {
     const ranked = vault.logins.map((login) => {
       const rank = rankOf(vault.id, login)
-      return { login: rank === USED ? { ...login, recent: true } : login, rank }
+      if (rank === USED) return { login: { ...login, recent: true }, rank }
+      if (hasCurrent && login.lastUsed)
+        return { login: { ...login, lastUsed: false }, rank }
+      return { login, rank }
     })
     ranked.sort((first, second) => first.rank - second.rank)
     return { ...vault, logins: ranked.map((entry) => entry.login) }

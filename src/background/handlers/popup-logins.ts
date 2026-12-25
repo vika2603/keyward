@@ -229,10 +229,8 @@ export function popupLoginHandlers(providers: Providers) {
           checkedTargetId,
           null,
         )
-        const targetUrl =
-          firstSiteUrl(targetDetails.uris) ?? new URL("https://localhost/")
         await target.provider.update(target.vaultId, checkedTargetId, {
-          url: targetUrl,
+          url: firstSiteUrl(targetDetails.uris) ?? null,
           username: targetDetails.username || credential.username,
           password: credential.password,
         })

@@ -1,4 +1,5 @@
 export const en = {
+  "common.lastUsed": "Last used",
   "common.applePasswords": "Passwords",
   "common.bitwarden": "Bitwarden",
   "common.noUsername": "(no username)",
@@ -101,6 +102,7 @@ export const en = {
 } as const
 
 export const zhCN: Record<keyof typeof en, string> = {
+  "common.lastUsed": "上次使用",
   "common.applePasswords": "Passwords",
   "common.bitwarden": "Bitwarden",
   "common.noUsername": "（无用户名）",

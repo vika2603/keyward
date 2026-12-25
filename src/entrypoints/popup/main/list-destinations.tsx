@@ -1,6 +1,5 @@
-import { FolderIcon, LayersIcon } from "lucide-react"
-import { useContext, useState } from "react"
-import { callBackground } from "@/background/api"
+import { FolderIcon, FolderPlusIcon, LayersIcon } from "lucide-react"
+import { useState } from "react"
 import { nestedFolderChoices } from "@/components/keyward/folder-tree"
 import { Button } from "@/components/ui/button"
 import {
@@ -10,48 +9,53 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { useAction } from "@/hooks/use-action"
 import { t } from "@/lib/i18n"
 import type { VaultGroups } from "@/lib/providers/types"
-import type { FolderRow } from "./folder-rows"
-import { GroupFilterContext } from "./group-filter"
+import { FolderForm } from "../folder-form"
 import type { useFolderDrag } from "./use-folder-drag"
-import { type EntryRow, entryOf } from "./use-row-selection"
+import { type Entry, type EntryRow, entryOf } from "./use-row-selection"
 
 type Choice = { id: string | null; name: string }
 export type Picker = {
   title: string
   kind: "folder" | "collection"
+  createIn?: { vaultId: string; folders: VaultGroups["folders"] }
   choices: Choice[]
   choose: (choice: Choice) => void
 }
 export type DestinationActions = Pick<
   ReturnType<typeof useFolderDrag>,
-  "move" | "askCollection"
+  "move" | "askCollection" | "setFavorites"
 >
 
 export function destinations(
   row: EntryRow,
   folders: DestinationActions,
   groups: VaultGroups | null,
+  selected?: Entry[],
 ): Picker[] {
   if (!groups) return []
   const entry = entryOf(row)
   const { grouping } = entry
+  const items = selected ?? [entry]
+  const origins = new Set(items.map((item) => item.grouping?.folderId ?? null))
   const result: Picker[] = []
   const choices: Choice[] = nestedFolderChoices(groups.folders).filter(
-    (folder) => folder.id !== grouping?.folderId,
+    (folder) => origins.size > 1 || !origins.has(folder.id),
   )
-  if (grouping?.folderId)
+  if (origins.size > 1 || !origins.has(null))
     choices.unshift({ id: null, name: t("popup.main.filter.noFolder") })
-  if (choices.length)
-    result.push({
-      title: t("popup.folders.move"),
-      kind: "folder",
-      choices,
-      choose: ({ id, name }) => void folders.move([entry], id, name),
-    })
-  if (!grouping?.organizationId || grouping.collectionReadOnly) return result
+  result.push({
+    title: selected
+      ? t("popup.folders.moveMany", { count: items.length })
+      : t("popup.folders.move"),
+    kind: "folder",
+    createIn: { vaultId: entry.vaultId, folders: groups.folders },
+    choices,
+    choose: ({ id, name }) => void folders.move(items, id, name),
+  })
+  if (selected || !grouping?.organizationId || grouping.collectionReadOnly)
+    return result
   const organization = groups.organizations.find(
     (candidate) => candidate.id === grouping.organizationId,
   )
@@ -99,6 +103,18 @@ export function DestinationPicker({
   close: () => void
 }) {
   const [search, setSearch] = useState("")
+  const [creating, setCreating] = useState(false)
+  if (creating && picker.createIn)
+    return (
+      <FolderForm
+        {...picker.createIn}
+        close={() => setCreating(false)}
+        onSaved={(folder) => {
+          close()
+          picker.choose(folder)
+        }}
+      />
+    )
   const Icon = picker.kind === "folder" ? FolderIcon : LayersIcon
   const query = search.trim().toLocaleLowerCase()
   const options = picker.choices.filter((choice) =>
@@ -139,110 +155,22 @@ export function DestinationPicker({
               {choice.name}
             </button>
           ))}
-          {!options.length && (
+          {!options.length && query && (
             <p className="px-2 text-muted-foreground [overflow-wrap:anywhere]">
               {t("popup.main.noMatches")}
             </p>
           )}
         </div>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-export function FolderForm({
-  row,
-  create,
-  close,
-  onChanged,
-}: {
-  row: FolderRow & { folderId: string }
-  create: boolean
-  close: () => void
-  onChanged?: () => void
-}) {
-  const [name, setName] = useState(create ? "" : row.path)
-  const { busy, run } = useAction()
-  const title = t(create ? "popup.folders.sub" : "popup.folders.rename")
-  const folders = useContext(GroupFilterContext)?.vaults.find(
-    (vault) => vault.id === row.vaultId,
-  )?.groups?.folders
-  const path = create ? `${row.path}/${name.trim()}` : name.trim()
-  const duplicate = folders?.some(
-    (folder) => folder.name === path && (create || folder.id !== row.folderId),
-  )
-  const valid =
-    !duplicate &&
-    path !== row.path &&
-    path.split("/").every((part) => part.trim())
-  return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !busy) close()
-      }}
-    >
-      <DialogContent className="max-w-[330px] gap-3">
-        <DialogHeader>
-          <DialogTitle className="pr-6 text-sm [overflow-wrap:anywhere]">
-            {title}
-          </DialogTitle>
-        </DialogHeader>
-        <form
-          className="grid min-w-0 gap-3"
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (!valid) return
-            void run(async () => {
-              const { vaultId, folderId } = row
-              if (create)
-                await callBackground("popup.createFolder", {
-                  vaultId,
-                  name: path,
-                })
-              else
-                await callBackground("popup.renameFolder", {
-                  vaultId,
-                  folderId,
-                  name: path,
-                })
-              close()
-              onChanged?.()
-            })
-          }}
-        >
-          {create && (
-            <div className="truncate" title={row.path}>
-              {row.path}/
-            </div>
-          )}
-          <Input
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            aria-label={title}
-            autoComplete="off"
-            readOnly={busy}
-          />
-          {duplicate && (
-            <p className="text-destructive">{t("popup.folders.duplicate")}</p>
-          )}
-          {!create && row.hasSubfolders && (
-            <p>{t("popup.folders.parentRename")}</p>
-          )}
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={busy}
-              onClick={close}
-            >
-              {t("popup.cancel")}
-            </Button>
-            <Button type="submit" disabled={!valid || busy}>
-              {t(create ? "popup.folders.create" : "popup.folders.save")}
-            </Button>
-          </div>
-        </form>
+        {picker.createIn && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setCreating(true)}
+          >
+            <FolderPlusIcon />
+            {t("popup.folders.create")}
+          </Button>
+        )}
       </DialogContent>
     </Dialog>
   )

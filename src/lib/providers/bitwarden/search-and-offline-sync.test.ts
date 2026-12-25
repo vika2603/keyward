@@ -69,6 +69,7 @@ const syncData = {
       FolderId: "folder-travel",
       Name: enc("Café Portal"),
       Notes: enc("Loyalty membership #8842"),
+      Attachments: [{ FileName: enc("booking.pdf") }],
       Fields: [
         { Type: 0, Name: enc("Company Code"), Value: enc("Zürich-HQ") },
         { Type: 1, Name: enc("Secret PIN"), Value: enc("999111") },
@@ -98,6 +99,7 @@ const syncData = {
       Reprompt: 1,
       Name: enc("Bank"),
       Notes: enc("sensitive-reprompt-note"),
+      Attachments: [{ FileName: enc("private.pdf") }],
       Login: {
         Username: enc("banker"),
         Password: enc("pw-3"),
@@ -178,6 +180,47 @@ describe("search, equivalent domains, revision-date sync, and offline storage", 
     for (const query of ["montreal", "voyage canada"]) {
       const found = await provider.search(VAULT, query)
       expect(found.notes?.map((note) => note.id)).toEqual(["note-1"])
+    }
+  })
+
+  it("supports scoped Lunr searches without indexing secrets or reprompt content", async () => {
+    await seedAccount()
+    await saveSync(ACCOUNT_ID, { syncedAt: Date.now(), data: syncData })
+    const provider = new BitwardenProvider(async () => testVaultCrypto)
+    const ids = async (query: string) => {
+      const result = await provider.search(VAULT, query)
+      return [...result.logins, ...(result.notes ?? [])].map((item) => item.id)
+    }
+    expect(
+      (await provider.details(VAULT, "login-cafe", null)).attachments,
+    ).toEqual(["booking.pdf"])
+    expect(
+      (await provider.details(VAULT, "login-reprompt", null)).attachments,
+    ).toBeUndefined()
+    expect(await ids(">attachments:private.pdf")).toEqual([])
+    expect(await ids("login-cafe")).toEqual(["login-cafe"])
+    for (const query of [
+      ">name:portal",
+      ">+login.username:traveller +notes:membership",
+      ">login.uris:corp.example",
+      ">attachments:booking.pdf",
+      ">folder:*flights +fields:*hq",
+      ">name:portel~1",
+    ]) {
+      expect(await ids(query)).toEqual(["login-cafe"])
+    }
+    expect(await ids(">login.username:*@icloud.com")).toEqual(["login-apple"])
+    expect(await ids(">+fields:canada -name:bank")).toEqual(["note-1"])
+    for (const query of [
+      ">fields:999111",
+      ">notes:sensitive",
+      ">login.uris:login",
+      ">login.password:*",
+      ">name:",
+      ">name:portal~99",
+      ">notes:canada",
+    ]) {
+      expect(await ids(query)).toEqual([])
     }
   })
 

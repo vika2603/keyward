@@ -1,7 +1,7 @@
 import { VaultError } from "../types"
 import { valueAt } from "./api"
 import { CIPHER_TYPE_LOGIN, CIPHER_TYPE_SECURE_NOTE } from "./cipher-types"
-import { decryptLogin, decryptNote } from "./decrypt"
+import { decryptLogin, decryptNote, isNonLogin } from "./decrypt"
 import type { Vault } from "./vault-cache"
 
 /** Indexes raw Bitwarden ciphers by their string `Id` for O(1) lookups. */
@@ -20,7 +20,10 @@ function inactiveCipher(
   type: typeof CIPHER_TYPE_LOGIN | typeof CIPHER_TYPE_SECURE_NOTE,
 ) {
   const matches = (cipher: Record<string, unknown>) =>
-    valueAt(cipher, "Id") === id && valueAt(cipher, "Type") === type
+    valueAt(cipher, "Id") === id &&
+    (type === CIPHER_TYPE_LOGIN
+      ? valueAt(cipher, "Type") === type
+      : isNonLogin(valueAt(cipher, "Type")))
   return (
     vault.trashedCiphers.find(matches) ?? vault.archivedCiphers.find(matches)
   )

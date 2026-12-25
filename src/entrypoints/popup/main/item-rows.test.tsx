@@ -72,6 +72,23 @@ afterEach(() => {
 })
 
 describe("popup list rows", () => {
+  it("shows the last fill on the account in the site list", () => {
+    render(
+      <LoginRow
+        vault={PERSONAL}
+        login={{
+          id: "entry",
+          username: "alice",
+          title: "Example",
+          lastUsed: true,
+        }}
+        density="standard"
+        onOpen={() => {}}
+      />,
+    )
+    expect(screen.getByRole("img", { name: "Last used" })).toBeTruthy()
+  })
+
   it("shows a site avatar in the site-ordered row layout", () => {
     render(
       <LoginRow

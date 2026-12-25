@@ -3,6 +3,7 @@ import {
   type ReactNode,
   type RefObject,
   useContext,
+  useLayoutEffect,
   useMemo,
   useState,
 } from "react"
@@ -25,8 +26,9 @@ import type {
   TrashedItem,
 } from "@/lib/providers/types"
 import type { Settings } from "@/lib/settings"
+import { RECORD_KINDS } from "@/lib/vault-record"
 import type { View } from "../views"
-import { type FolderView, ViewSwitch } from "./folder-view"
+import { FolderActions, type FolderView } from "./folder-view"
 import {
   GroupFilterBar,
   GroupFilterButton,
@@ -45,6 +47,9 @@ const KIND_LABELS: Record<ItemKind, MessageKey> = {
   favorites: "popup.main.itemKind.favorites",
   logins: "popup.main.itemKind.logins",
   notes: "popup.main.itemKind.notes",
+  card: "popup.record.card",
+  identity: "popup.record.identity",
+  sshKey: "popup.record.sshKey",
   archive: "popup.main.itemKind.archive",
   trash: "popup.main.itemKind.trash",
 }
@@ -150,12 +155,10 @@ export function ItemBrowser({
       isFiltering(validFilter(vault, groupFilters?.choices[vault.id])),
     )
   const canShowTree =
-    filter !== "site" && !search && !filtered && (folders || collections)
-  const byCollection = collections && folderView.layout === "collections"
-  const foldedFolders =
-    canShowTree && (byCollection || (folders && folderView.layout === "tree"))
-      ? folderView.folded
-      : undefined
+    filter === "all" && !search && !filtered && (folders || collections)
+  const byCollection = collections && folderView.byCollection
+  const branchOverrides =
+    canShowTree && (byCollection || folders) ? folderView.overrides : undefined
   const { rows, itemCount } = useMemo(
     () =>
       filter === "site"
@@ -163,7 +166,7 @@ export function ItemBrowser({
         : rowsOf(vaults, {
             kind: filter,
             foldedVaults,
-            foldedFolders,
+            branchOverrides,
             byCollection,
             showHeadings: headings,
           }),
@@ -173,10 +176,45 @@ export function ItemBrowser({
       foldedVaults,
       siteItemCount,
       headings,
-      foldedFolders,
+      branchOverrides,
       byCollection,
     ],
   )
+  // Open the account and any ancestors only after the refreshed snapshot includes the new ID.
+  useLayoutEffect(() => {
+    const target = folderView.created
+    if (!target || !branchOverrides || byCollection) return
+    const vault = vaults.find((v) => v.id === target.vaultId)
+    if (!vault?.groups?.folders.some((f) => f.id === target.id)) return
+    if (headings && foldedVaults.has(vault.id)) {
+      toggleVault(vault.id)
+      return
+    }
+    const branches = rowsOf([vault], {
+      kind: "all",
+      branchOverrides: "all",
+    }).rows.filter((row) => row.type === "folder")
+    const created = branches.find((row) => row.folderId === target.id)
+    if (!created) return
+    const path = branches.filter(
+      (row) =>
+        (created.key === row.key || created.key.startsWith(`${row.key}/`)) &&
+        !branchOverrides.has(row.key),
+    )
+    if (path.length)
+      folderView.setBranches(
+        path.map((row) => row.key),
+        false,
+      )
+  }, [
+    folderView,
+    branchOverrides,
+    byCollection,
+    vaults,
+    headings,
+    foldedVaults,
+    toggleVault,
+  ])
   useResultAnnouncement(search, itemCount)
   // One account's list has no heading of its own, so its group filter sits in the list's header.
   // The site's few logins need none.
@@ -189,7 +227,12 @@ export function ItemBrowser({
         run: () =>
           filterContext?.onChange(scopedFilters(groupFilters?.accountId)),
       }
-    if (filter === "notes" || filter === "favorites" || filter === "logins")
+    if (
+      RECORD_KINDS.some((k) => k === filter) ||
+      filter === "notes" ||
+      filter === "favorites" ||
+      filter === "logins"
+    )
       return {
         label: t("popup.main.filter.showAllItems"),
         run: () => onChoose("all"),
@@ -203,7 +246,7 @@ export function ItemBrowser({
   }
   const recovery = itemCount === 0 ? widen() : undefined
   const listedItems =
-    itemCount === 0 ? (
+    itemCount === 0 && !rows.some((row) => row.type === "folder") ? (
       <div className="flex flex-col items-center gap-3 px-6 py-16 text-center text-sm text-muted-foreground">
         <SearchXIcon aria-hidden="true" className="size-6" />
         <p className="[overflow-wrap:anywhere]">
@@ -237,15 +280,15 @@ export function ItemBrowser({
     <section>
       <ItemFilterHeader
         accountPicker={accountPicker}
-        viewSwitch={
+        folderActions={
           canShowTree && (
-            <ViewSwitch
+            <FolderActions
               view={folderView}
               setCollapsed={(collapse) => {
                 const all = rowsOf(vaults, {
                   kind: filter,
                   foldedVaults,
-                  foldedFolders: new Set(),
+                  branchOverrides: "all",
                   byCollection,
                   showHeadings: headings,
                 })
@@ -257,7 +300,7 @@ export function ItemBrowser({
                 )
                 if (scrollElement.current) scrollElement.current.scrollTop = 0
               }}
-              folders={folders}
+              canFold={branchOverrides !== undefined}
               collections={collections}
             />
           )
@@ -284,7 +327,7 @@ export function ItemBrowser({
 
 function ItemFilterHeader({
   accountPicker,
-  viewSwitch,
+  folderActions,
   filters,
   filter,
   host,
@@ -296,7 +339,7 @@ function ItemFilterHeader({
   onChanged,
 }: {
   accountPicker?: ReactNode
-  viewSwitch?: ReactNode
+  folderActions?: ReactNode
   filters: readonly ItemFilter[]
   filter: ItemFilter
   host: string | null
@@ -393,7 +436,7 @@ function ItemFilterHeader({
             {onSite && <ArrowRightIcon />}
           </Button>
         )}
-        {viewSwitch}
+        {folderActions}
         {onlyVault && lockEach && !accountPicker && (
           <LockVaultButton
             size="icon-sm"

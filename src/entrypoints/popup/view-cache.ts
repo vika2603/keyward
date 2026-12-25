@@ -188,6 +188,8 @@ export function saveNoteDraft(
   vaultId?: string | null,
   initialVault?: string,
 ): Promise<void> {
+  // Structured fields (including private keys) must never enter session storage.
+  if (draft?.record) return Promise.resolve()
   return changeCache(
     (cache) => {
       cache.noteDrafts = setDraft(cache.noteDrafts, key, draft)

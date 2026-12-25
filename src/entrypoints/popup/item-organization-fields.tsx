@@ -1,6 +1,7 @@
-import { useId } from "react"
-import { menuPaths } from "@/components/keyward/folder-tree"
+import { FolderPlusIcon } from "lucide-react"
+import { useId, useState } from "react"
 import { FormField } from "@/components/keyward/form-field"
+import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
   Select,
@@ -13,72 +14,59 @@ import {
 import { Switch } from "@/components/ui/switch"
 import { t } from "@/lib/i18n"
 import type { Folder, VaultGroups } from "@/lib/providers/types"
-import { FolderPath } from "./folder-path"
-import { NO_FOLDER } from "./main/group-filter"
+import { FolderForm } from "./folder-form"
+import { FolderPicker } from "./folder-picker"
 
 const PERSONAL_OWNER = "personal"
 
 /** Folder picker using Bitwarden's slash-delimited nested tree formatting. */
 export function FolderSelectField({
+  vaultId,
+  onCreated,
   folders,
   value,
   onChange,
 }: {
+  vaultId: string
+  onCreated: () => void
   folders: readonly Folder[]
   value: string | null
   onChange: (folderId: string | null) => void
 }) {
-  if (!folders.length) return null
-  const folderChoices = [
-    {
-      value: NO_FOLDER,
-      label: t("popup.main.filter.noFolder"),
-      depth: 0,
-      displayName: t("popup.main.filter.noFolder"),
-    },
-    ...menuPaths(folders).map((folder) => ({
-      value: folder.id,
-      label: folder.name,
-      depth: folder.depth,
-      displayName: folder.displayName,
-    })),
-  ]
-  const selected = folderChoices.find(
-    (choice) => choice.value === (value ?? NO_FOLDER),
-  )
+  const [creating, setCreating] = useState(false)
+  const title = t("popup.folders.create")
   return (
     <FormField label={t("popup.add.folder")}>
-      <Select
-        value={value ?? NO_FOLDER}
-        onValueChange={(next) => onChange(next === NO_FOLDER ? null : next)}
-        items={folderChoices}
-      >
-        <SelectTrigger className="w-full" aria-label={t("popup.add.folder")}>
-          <SelectValue className="min-w-0">
-            {selected && <FolderPath label={selected.label} />}
-          </SelectValue>
-        </SelectTrigger>
-        <SelectContent>
-          <SelectGroup>
-            {folderChoices.map((choice) => (
-              <SelectItem
-                key={choice.value}
-                value={choice.value}
-                aria-label={choice.label}
-                title={choice.label}
-                className="[&>span]:min-w-0"
-              >
-                <span
-                  className="min-w-0 whitespace-normal [overflow-wrap:anywhere]"
-                  style={{ paddingLeft: Math.min(choice.depth, 6) * 14 }}
-                >
-                  {choice.displayName}
-                </span>
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        </SelectContent>
-      </Select>
+      <div className="flex items-center gap-2">
+        <FolderPicker
+          folders={folders}
+          value={value}
+          onChange={onChange}
+          label={t("popup.add.folder")}
+          empty={t("popup.main.filter.noFolder")}
+        />
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          title={title}
+          aria-label={title}
+          onClick={() => setCreating(true)}
+        >
+          <FolderPlusIcon />
+        </Button>
+      </div>
+      {creating && (
+        <FolderForm
+          vaultId={vaultId}
+          folders={folders}
+          close={() => setCreating(false)}
+          onSaved={(folder) => {
+            onCreated()
+            onChange(folder.id)
+          }}
+        />
+      )}
     </FormField>
   )
 }

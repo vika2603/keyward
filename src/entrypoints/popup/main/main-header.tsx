@@ -8,10 +8,11 @@ import {
   GlobeIcon,
   HistoryIcon,
   LockIcon,
+  LogInIcon,
   RefreshCwIcon,
   SettingsIcon,
 } from "lucide-react"
-import { useContext } from "react"
+import { useCallback, useContext, useState } from "react"
 import keywardMark from "@/assets/mark.svg"
 import { callBackground, type VaultView } from "@/background/api"
 import { notify, notifyError } from "@/components/keyward/notify"
@@ -26,111 +27,131 @@ import {
 import { useSavedValue } from "@/hooks/use-saved-value"
 import { secretCopied } from "@/lib/clipboard-message"
 import { t } from "@/lib/i18n"
+import { rememberLoginMethods } from "@/lib/settings"
 import { cn } from "@/lib/utils"
 import { openOptions } from "../header"
 import { closeIfPopup, usePopOut } from "../pop-out"
 import { OpenPasswordsContext } from "./entry-actions"
 import { LockVaultButton } from "./lock-vault"
+import { LoginHintDialog } from "./login-hint-dialog"
 
 type MenuActions = {
   account?: VaultView
   onLocked: () => void
   onRecent: () => void
   host?: string
+  siteUrl?: string
 }
 
 function MainMenu({
   account,
   onLocked,
   host,
+  siteUrl,
   ready,
   onRecent,
 }: MenuActions & { ready: readonly VaultView[] }) {
+  const [origin, setOrigin] = useState("")
+  const close = useCallback(() => setOrigin(""), [])
+  const rememberMethods = useSavedValue(rememberLoginMethods)
   const copied = useSavedValue(secretCopied)
   const popOut = usePopOut()
   const openPasswords = useContext(OpenPasswordsContext)
   const apple = ready.some((vault) => vault.kind === "apple")
   const label = t("popup.main.menu")
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label={label}
-        title={label}
-        render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="text-muted-foreground hover:text-foreground"
-          />
-        }
-      >
-        <EllipsisIcon />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        className="w-auto min-w-40 max-w-[min(20rem,var(--available-width))] [&_[role=menuitem]]:min-h-8 [&_[role=menuitem]]:gap-2 [&_[role=menuitem]]:px-2 [&_svg]:text-muted-foreground"
-      >
-        {ready.length > 0 && (
-          <>
-            <DropdownMenuItem onClick={onRecent}>
-              <HistoryIcon />
-              {t("popup.recent.title")}
-            </DropdownMenuItem>
-            {host && (
-              <DropdownMenuItem
-                title={t("options.sites.forHost", { host })}
-                onClick={() =>
-                  openOptions(`sites?host=${encodeURIComponent(host)}`)
-                }
-              >
-                <GlobeIcon />
-                {t("popup.main.siteRules")}
-              </DropdownMenuItem>
-            )}
-            {account?.status === "ready" && ready.length > 1 && (
-              <LockVaultButton menu vault={account} onLocked={onLocked} />
-            )}
-            <DropdownMenuSeparator className="mx-2" />
-          </>
-        )}
-        {copied && (
-          <DropdownMenuItem
-            onClick={() =>
-              void callBackground("popup.clearClipboard", null).then(
-                () => notify(t("assist.cleared"), "success"),
-                notifyError,
-              )
-            }
-          >
-            <ClipboardXIcon />
-            {t("assist.clear")}
-          </DropdownMenuItem>
-        )}
-        {popOut && (
-          <DropdownMenuItem onClick={popOut}>
-            <AppWindowIcon />
-            {t("popup.popOut")}
-          </DropdownMenuItem>
-        )}
-        {apple && (
-          <DropdownMenuItem
-            onClick={() => void openPasswords().catch(notifyError)}
-          >
-            <ExternalLinkIcon />
-            {t("popup.main.openPasswordsApp")}
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuItem
-          onClick={() => {
-            void browser.runtime.openOptionsPage()
-            closeIfPopup()
-          }}
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          aria-label={label}
+          title={label}
+          render={
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="text-muted-foreground hover:text-foreground"
+            />
+          }
         >
-          <SettingsIcon />
-          {t("popup.settings")}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          <EllipsisIcon />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          align="end"
+          className="w-auto min-w-40 max-w-[min(20rem,var(--available-width))] [&_[role=menuitem]]:min-h-8 [&_[role=menuitem]]:gap-2 [&_[role=menuitem]]:px-2 [&_svg]:text-muted-foreground"
+        >
+          {ready.length > 0 && (
+            <>
+              <DropdownMenuItem onClick={onRecent}>
+                <HistoryIcon />
+                {t("popup.recent.title")}
+              </DropdownMenuItem>
+              {host && (
+                <DropdownMenuItem
+                  title={t("options.sites.forHost", { host })}
+                  onClick={() =>
+                    openOptions(`sites?host=${encodeURIComponent(host)}`)
+                  }
+                >
+                  <GlobeIcon />
+                  {t("popup.main.siteRules")}
+                </DropdownMenuItem>
+              )}
+              {account?.status === "ready" && ready.length > 1 && (
+                <LockVaultButton menu vault={account} onLocked={onLocked} />
+              )}
+              <DropdownMenuSeparator className="mx-2" />
+            </>
+          )}
+          {rememberMethods && siteUrl && (
+            <DropdownMenuItem
+              onClick={() => setOrigin(new URL(siteUrl).origin)}
+            >
+              <LogInIcon />
+              {t("popup.method.title")}
+            </DropdownMenuItem>
+          )}
+          {copied && (
+            <DropdownMenuItem
+              onClick={() =>
+                void callBackground("popup.clearClipboard", null).then(
+                  () => notify(t("assist.cleared"), "success"),
+                  notifyError,
+                )
+              }
+            >
+              <ClipboardXIcon />
+              {t("assist.clear")}
+            </DropdownMenuItem>
+          )}
+          {popOut && (
+            <DropdownMenuItem onClick={popOut}>
+              <AppWindowIcon />
+              {t("popup.popOut")}
+            </DropdownMenuItem>
+          )}
+          {apple && (
+            <DropdownMenuItem
+              onClick={() => void openPasswords().catch(notifyError)}
+            >
+              <ExternalLinkIcon />
+              {t("popup.main.openPasswordsApp")}
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem
+            onClick={() => {
+              void browser.runtime.openOptionsPage()
+              closeIfPopup()
+            }}
+          >
+            <SettingsIcon />
+            {t("popup.settings")}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {rememberMethods && origin && (
+        <LoginHintDialog origin={origin} close={close} />
+      )}
+    </>
   )
 }
 

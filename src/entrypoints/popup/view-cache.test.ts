@@ -25,6 +25,15 @@ afterEach(() => {
 })
 
 describe("popup view cache", () => {
+  it("does not write structured fields or overwrite a secure note draft", async () => {
+    const draft = { name: "Memo", text: "existing", customFields: [] }
+    await saveNoteDraft("new", draft)
+    await saveNoteDraft("new", {
+      ...draft,
+      record: { kind: "sshKey", values: { privateKey: "test-only" } },
+    })
+    expect(await loadNoteDraft("new")).toEqual(draft)
+  })
   it("persists and restores navigation state, query, and scroll position within TTL", async () => {
     const place = newListPlace()
     place.tab = "bitwarden"

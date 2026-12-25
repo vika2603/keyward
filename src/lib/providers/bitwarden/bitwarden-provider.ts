@@ -19,6 +19,7 @@ import {
 import { serialQueue } from "@/lib/serial-queue"
 import { getSettings, MatchType, siteSettingsFor } from "@/lib/settings"
 import { oneTimeCode } from "@/lib/totp"
+import { RECORD_FIELDS, type VaultRecord } from "@/lib/vault-record"
 import type { SecurityAuditReport } from "../audit"
 import type {
   IdleLock,
@@ -59,6 +60,7 @@ import {
   type StoredAccount,
   updateAccount,
 } from "./account-store"
+import { advancedSearch } from "./advanced-search"
 import { type BitwardenApi, NetworkError, valueAt } from "./api"
 import { runSecurityAudit } from "./audit"
 import type { VaultCrypto } from "./crypto"
@@ -67,6 +69,7 @@ import {
   decryptFido2Credentials,
   decryptPassword,
   decryptPasswordHistory,
+  decryptRecord,
   decryptTotp,
   type LoginItem,
 } from "./decrypt"
@@ -169,13 +172,27 @@ function hasPassword(vault: Vault, itemId: string, password: string): boolean {
   )
 }
 
-/** Whether the vault's note with this ID has this text. */
-function hasNoteText(vault: Vault, noteId: string, text: string): boolean {
+function sameRecord(a?: VaultRecord, b?: VaultRecord) {
+  return (
+    a?.kind === b?.kind &&
+    (!a ||
+      RECORD_FIELDS[a.kind].every(
+        (field) => (a.values[field] ?? "") === (b?.values[field] ?? ""),
+      ))
+  )
+}
+function matchesNote(
+  vault: Vault,
+  noteId: string,
+  note: EditableNote,
+): boolean {
   const cipher = vault.noteCiphers.find(
     (saved) => valueAt(saved, "Id") === noteId,
   )
   return (
-    cipher !== undefined && decryptDetails(cipher, vault.keys).notes === text
+    cipher !== undefined &&
+    decryptDetails(cipher, vault.keys).notes === note.text &&
+    sameRecord(decryptRecord(cipher, vault.keys), note.record)
   )
 }
 
@@ -525,7 +542,10 @@ export class BitwardenProvider implements VaultProvider {
   }
 
   async search(vaultId: string, query: string): Promise<SearchResults> {
-    const { items, notes, groups } = await this.vaultOf(vaultId)
+    const vault = await this.vaultOf(vaultId)
+    if (query.startsWith(">"))
+      return advancedSearch(vault, query.slice(1).trim())
+    const { items, notes, groups } = vault
     const search = itemSearch(groups.folders, query)
     const logins = search(items).map(summaryOf)
     try {
@@ -606,7 +626,8 @@ export class BitwardenProvider implements VaultProvider {
       .filter(
         (candidate) =>
           candidate.name === note.name &&
-          hasNoteText(vault, candidate.id, note.text),
+          candidate.recordKind === note.record?.kind &&
+          matchesNote(vault, candidate.id, note),
       )
       .map((candidate) => candidate.id)
   }
@@ -1058,6 +1079,8 @@ export class BitwardenProvider implements VaultProvider {
   ): Promise<void> {
     const { keys, groups } = await this.vaultOf(vaultId)
     const details = login.details
+    const name = details?.name.trim() || login.url?.hostname
+    if (!name) throw new VaultError("Missing login name", "invalidInput")
     const totp = details?.totp.trim() ?? ""
     if (totp) requireCodeKey(totp)
     const target = newItemTarget(groups, details)
@@ -1066,10 +1089,10 @@ export class BitwardenProvider implements VaultProvider {
       request: (userId) =>
         newLoginRequest(
           {
-            name: details?.name.trim() || login.url.hostname,
+            name,
             username: login.username,
             password: login.password,
-            uri: login.url.origin,
+            uri: login.url?.origin ?? "",
             uris: details?.uris,
             notes: details?.notes,
             totp,
@@ -1122,12 +1145,18 @@ export class BitwardenProvider implements VaultProvider {
     )
   }
 
-  /** IDs of the vault's logins for the login's site with its username and password. */
+  /** Match retries by site, or by name among logins with no website. */
   private async storedCopies(
     vaultId: string,
     login: NewLogin,
   ): Promise<string[]> {
-    const { vault, items } = await this.matching(vaultId, login.url)
+    const { vault, items: matches } = login.url
+      ? await this.matching(vaultId, login.url)
+      : { vault: await this.vaultOf(vaultId), items: null }
+    const name = login.details?.name.trim()
+    const items =
+      matches ??
+      vault.items.filter((item) => !item.uris.length && item.name === name)
     return items
       .filter(
         (item) =>

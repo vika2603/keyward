@@ -42,6 +42,24 @@ describe("markRecent", () => {
     ["gitea", "cuiko"],
   )
 
+  it("gives the current step priority over another vault's last fill without losing history", () => {
+    const previous = vault("one", ["old", "alex"])
+    previous.logins = previous.logins.map((login) => ({
+      ...login,
+      lastUsed: true,
+    }))
+    const steps = markRecent([previous, vault("two", ["new", "alex"])], {
+      username: "alex",
+      login: { vaultId: "two", loginId: "new" },
+    })
+    expect(
+      steps.flatMap((v) =>
+        v.logins.filter((l) => l.recent || l.lastUsed).map((l) => l.id),
+      ),
+    ).toEqual(["new"])
+    expect(previous.logins[0]?.lastUsed).toBe(true)
+  })
+
   it("marks only the login Keyward filled, then its namesakes", () => {
     const marked = markRecent([sameName], {
       username: "cuiko",

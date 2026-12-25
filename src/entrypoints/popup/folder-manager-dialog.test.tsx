@@ -46,6 +46,39 @@ afterEach(() => {
 })
 
 describe("folder manager", () => {
+  it("starts a subfolder at the selected path and rejects empty or duplicate segments", async () => {
+    render(
+      <FolderManagerDialog
+        open
+        onOpenChange={() => {}}
+        vaultId="test"
+        folders={[
+          { id: "work", name: "Work" },
+          { id: "lab", name: "Work/Lab" },
+        ]}
+        onChanged={() => {}}
+      />,
+    )
+    const input = (await screen.findByRole("textbox")) as HTMLInputElement
+    fireEvent.click(
+      within(screen.getByText("Work").parentElement as HTMLElement).getByRole(
+        "button",
+        { name: "New subfolder" },
+      ),
+    )
+    expect(input.value).toBe("Work/")
+    expect(document.activeElement).toBe(input)
+    const create = screen.getByRole("button", { name: "Create folder" })
+    expect(create.hasAttribute("disabled")).toBe(true)
+    fireEvent.change(input, { target: { value: "Work/ Lab " } })
+    expect(create.hasAttribute("disabled")).toBe(true)
+    fireEvent.change(input, { target: { value: "Work/Servers" } })
+    fireEvent.click(create)
+    await waitFor(() =>
+      expect(background.requests).toEqual(["popup.createFolder"]),
+    )
+  })
+
   it("asks before it deletes a folder, where Escape closes only the question", async () => {
     const onChanged = vi.fn()
     const onOpenChange = vi.fn()

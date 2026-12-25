@@ -67,6 +67,19 @@ export const en = {
   "options.vaults.saveTarget.name": "Save new logins to",
 
   "options.general.title": "General",
+  "options.loginMethods.title": "Remember sign-in methods",
+  "options.loginMethods.detail":
+    "Show the most recently selected sign-in method on each site. Stored on this device only.",
+  "options.loginMethods.clear": "Clear all choices",
+  "options.loginMethods.position": "Badge position",
+  "options.loginMethods.preview": "Sign in",
+  "options.loginMethods.tl": "Top left",
+  "options.loginMethods.tr": "Top right",
+  "options.loginMethods.bl": "Bottom left",
+  "options.loginMethods.br": "Bottom right",
+  "options.loginMethods.confirm": "Clear all sign-in choices?",
+  "options.loginMethods.confirmDetail":
+    "This removes recent choices and preferred methods. Sites where you turned this off stay excluded.",
   "options.general.websites": "Website defaults",
   "options.fill.enabled": "Enable Keyward by default",
   "options.fill.browser": "Browser and clipboard",
@@ -287,7 +300,7 @@ export const en = {
   "options.vaults.tools.title": "Vault migration",
   "options.vaults.migrate.name": "Batch migrate folders",
   "options.vaults.migrate.description":
-    "Copy or move an entire folder (including passkeys, verification codes and notes) between unlocked Bitwarden accounts.",
+    "Copy or move folders between unlocked Bitwarden accounts. Items with attachments are skipped.",
   "options.vaults.migrate.button": "Migrate",
   "options.vaults.migrate.title": "Batch migrate between Bitwarden vaults",
   "options.vaults.migrate.source": "Source vault",
@@ -516,6 +529,19 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.vaults.saveTarget.name": "新登录默认保存到",
 
   "options.general.title": "通用设置",
+  "options.loginMethods.title": "记住登录方式",
+  "options.loginMethods.detail":
+    "在各网站标记上次使用的登录方式，仅保存在本机。",
+  "options.loginMethods.clear": "清除所有记录",
+  "options.loginMethods.position": "标记位置",
+  "options.loginMethods.preview": "登录",
+  "options.loginMethods.tl": "左上",
+  "options.loginMethods.tr": "右上",
+  "options.loginMethods.bl": "左下",
+  "options.loginMethods.br": "右下",
+  "options.loginMethods.confirm": "清除所有登录方式记录？",
+  "options.loginMethods.confirmDetail":
+    "将清除所有网站的登录方式记录和手动指定的首选方式。已停用的网站仍会保持停用。",
   "options.general.websites": "网站默认设置",
   "options.fill.enabled": "默认启用 Keyward",
   "options.fill.browser": "浏览器与剪贴板",
@@ -725,7 +751,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.vaults.tools.title": "密码库迁移",
   "options.vaults.migrate.name": "按文件夹批量迁移",
   "options.vaults.migrate.description":
-    "在多个已解锁的 Bitwarden 账号间整文件夹复制或移动（含通行密钥、验证码与安全笔记）。",
+    "在已解锁的 Bitwarden 账号间复制或移动文件夹。带附件的条目会跳过。",
   "options.vaults.migrate.button": "批量迁移",
   "options.vaults.migrate.title": "Bitwarden 账号间批量迁移",
   "options.vaults.migrate.source": "源密码库",

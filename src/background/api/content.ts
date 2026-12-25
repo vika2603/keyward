@@ -1,5 +1,6 @@
 import type { FieldChoice, FieldRule } from "@/lib/field-roles"
 import type { Language } from "@/lib/i18n/language"
+import type { HintPosition, LoginMethod, MethodHint } from "@/lib/login-method"
 import type {
   PasskeyBridgeOutcome,
   PasskeyCreateRequest,
@@ -14,6 +15,8 @@ import type { MenuTrigger } from "@/lib/settings"
 export type FieldKind = "login" | "code"
 
 export interface ContentConfig {
+  loginHintPosition?: HintPosition
+  loginHint?: MethodHint
   fieldRoles?: FieldRule[]
   disableFieldFixes?: boolean
   active: boolean
@@ -102,6 +105,7 @@ export interface FieldInfo {
 }
 
 export type ContentApi = {
+  "content.loginChoice": { payload: { method: LoginMethod }; result: null }
   "content.init": { payload: null; result: ContentConfig }
   /** What is under the pointer: a link's URI or a picture as a PNG; empty when it is neither. */
   "content.codeCandidate": {

@@ -147,8 +147,10 @@ describe("E2E 09 — Vault Data Across Accounts, the Popup and the In-Page Menu"
       popup.getByRole("button", { name, exact: true })
     const home = popup.getByText("Home Portal", { exact: true })
     const work = popup.getByText("Work Portal", { exact: true })
+    await button("Folder options").click()
+    await popup.getByRole("menuitem", { name: "Expand all" }).click()
+    await popup.getByRole("menu").waitFor({ state: "detached" })
     await work.waitFor()
-    await button("Tree view").click()
     const parents = button("Projects")
     await parents.first().waitFor()
     await parents.first().click({ button: "right" })
@@ -257,8 +259,6 @@ describe("E2E 09 — Vault Data Across Accounts, the Popup and the In-Page Menu"
     await popup.getByRole("menuitemradio", { name: "All accounts" }).click()
     await home.waitFor()
     await work.waitFor()
-    await button("View as").click()
-    await popup.getByRole("menuitemradio", { name: "List view" }).click()
     await button("Bitwarden account").click()
     await popup.getByRole("menuitemradio", { name: studio }).click()
     await search.fill("Home Portal")
@@ -400,6 +400,46 @@ describe("E2E 09 — Vault Data Across Accounts, the Popup and the In-Page Menu"
     expect(await rows.textContent()).not.toContain("Old Name")
     expect(first.state.syncCount).toBe(syncsBefore)
     await page.close()
+  })
+
+  it("finds a login by attachment name and offers only a copy across vaults", async () => {
+    first.reset({
+      ciphers: [
+        {
+          ...siteLogin(first, "attached", "Attached login", "alex"),
+          Attachments: [{ FileName: first.encrypt("invoice.pdf") }],
+        },
+      ],
+    })
+    second.reset({ ciphers: [] })
+    await seedTwoVaults(
+      extension,
+      { server: first, name: "First Vault" },
+      { server: second, name: "Second Vault" },
+    )
+    const popup = await extension.openExtensionPage("popup.html")
+    popup.setDefaultTimeout(5000)
+    try {
+      await popup.getByPlaceholder("Search").fill(">attachments:invoice.pdf")
+      await popup.getByText("Attached login", { exact: true }).click()
+      await popup.getByText("invoice.pdf", { exact: true }).waitFor()
+      await popup.getByRole("button", { name: "More actions" }).click()
+      await popup
+        .getByRole("menuitem", { name: "Transfer to another vault" })
+        .click()
+      await popup.getByText("Not transferred: Attachments.").waitFor()
+      expect(
+        await popup
+          .getByRole("switch", { name: "Remove original after transfer" })
+          .count(),
+      ).toBe(0)
+      await popup.getByRole("button", { name: "Copy to Second Vault" }).click()
+      await expect.poll(() => second.state.ciphers.length).toBe(1)
+      expect(first.state.ciphers[0]?.DeletedDate).toBeFalsy()
+      expect(first.state.ciphers[0]?.Attachments).toHaveLength(1)
+    } finally {
+      await popup.close()
+    }
   })
 
   it("moves a login to the other account through the Transfer view, storing one copy and trashing the original", async () => {

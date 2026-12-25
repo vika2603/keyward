@@ -434,6 +434,36 @@ describe("request checks", () => {
     ])
   })
 
+  it("allows only named Bitwarden logins to omit the website", async () => {
+    const { providers, calls } = fakeProviders([
+      { info: accountVault },
+      { info: appleVault },
+    ])
+    const save = (vaultId: string, site: string, name: string) =>
+      request(
+        "popup.saveLogin",
+        { vaultId, site, username: "", password: "secret", details: { name } },
+        popup,
+        providers,
+      )
+    await expect(save(appleVault.id, "", "Server")).rejects.toMatchObject({
+      code: "invalidSite",
+    })
+    await expect(
+      save(accountVault.id, "bad host", "Server"),
+    ).rejects.toMatchObject({ code: "invalidSite" })
+    await expect(save(accountVault.id, " ", " ")).rejects.toMatchObject({
+      code: "invalidInput",
+    })
+    await save(accountVault.id, " ", "Server")
+    expect(calls.save).toHaveBeenCalledOnce()
+    expect(calls.save).toHaveBeenCalledWith(
+      accountVault.id,
+      expect.objectContaining({ url: null }),
+      undefined,
+    )
+  })
+
   it("saves a login with a username and no password, but not one with neither", async () => {
     const site = "https://example.com/"
     const { providers, calls } = fakeProviders([{ info: accountVault }])
@@ -678,7 +708,7 @@ describe("request checks", () => {
     expect(calls.update).toHaveBeenCalledWith(accountVault.id, "target", {
       username: "alice",
       password: "newest",
-      url: new URL("https://localhost/"),
+      url: null,
     })
   })
 

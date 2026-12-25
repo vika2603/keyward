@@ -14,8 +14,9 @@ export interface ListPlace {
   itemFilter: ItemFilter | null
   /** Vaults whose logins for the site were folded. */
   foldedSiteVaults: ReadonlySet<string>
-  /** Folder paths stay in memory only, including while viewing an item. */
-  foldedFolders?: ReadonlySet<string>
+  /** Expanded personal folders and collapsed collections. Collection paths stay in memory. */
+  branchOverrides?: ReadonlySet<string>
+  createdFolder?: { vaultId: string; id: string }
   groupFilters: AccountFilters
   scrollTop: number
   /** Unsearched positions in other tabs, for this popup only. */

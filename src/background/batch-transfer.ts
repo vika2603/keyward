@@ -195,7 +195,7 @@ async function transferOneLogin(
 ): Promise<void> {
   const { source, target, result } = batch
   const read = await readFullLogin(source, batch.sourceVaultId, summary.id)
-  if (read.withheld) {
+  if (read.withheld || read.hasAttachments) {
     result.skipped++
     return
   }
@@ -240,11 +240,11 @@ async function transferOneNote(
   if (!target.saveNote)
     throw new VaultError("This vault does not keep secure notes", "unsupported")
   const read = await readFullNote(source, batch.sourceVaultId, summary.id)
-  if (read.withheld) {
+  if (read.withheld || read.hasAttachments) {
     result.skipped++
     return
   }
-  const noteName = normalizedName(read.item.name)
+  const noteName = `${read.item.record?.kind ?? "note"}:${normalizedName(read.item.name)}`
   if (batch.conflict === "skip" && existingNoteNames.has(noteName)) {
     result.skipped++
     return
@@ -285,7 +285,9 @@ async function targetNoteNames(
     ? await target.allItems(targetVaultId)
     : null
   return new Set(
-    (targetContents?.notes ?? []).map((note) => normalizedName(note.name)),
+    (targetContents?.notes ?? []).map(
+      (note) => `${note.recordKind ?? "note"}:${normalizedName(note.name)}`,
+    ),
   )
 }
 

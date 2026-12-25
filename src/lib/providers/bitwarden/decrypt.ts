@@ -11,6 +11,13 @@ import type {
 } from "@/lib/providers/types"
 import { MatchType } from "@/lib/settings"
 import { hostOfSavedUri } from "@/lib/site"
+import {
+  RECORD_FIELDS,
+  type RecordKind,
+  recordKindOf,
+  type VaultRecord,
+} from "@/lib/vault-record"
+import { VaultError } from "../types"
 import { listOf, objectAt, valueAt } from "./api"
 import {
   CIPHER_TYPE_LOGIN,
@@ -37,11 +44,13 @@ export interface LoginItem {
   /** Whether the item asks for the master password before its secrets are shown. */
   reprompt: boolean
   /** Non-secret decrypted text (notes and non-hidden custom fields) indexed for in-memory search. */
-  searchableText?: string
+  searchNotes?: string
+  searchFields?: string
 }
 
 /** A secure note as lists show it; its text stays encrypted until it is opened. */
 export interface NoteItem {
+  recordKind?: RecordKind
   id: string
   name: string
   /** Whether the note asks for the master password before its text is shown. */
@@ -49,7 +58,8 @@ export interface NoteItem {
   grouping: ItemGrouping
   favorite: boolean
   /** Non-reprompt note body and non-hidden custom fields indexed for in-memory search. */
-  searchableText?: string
+  searchNotes?: string
+  searchFields?: string
 }
 
 interface ItemDetails {
@@ -103,8 +113,7 @@ export function loginCiphers(sync: unknown): Record<string, unknown>[] {
 export function noteCiphers(sync: unknown): Record<string, unknown>[] {
   return ciphersOf(
     sync,
-    (cipher) =>
-      valueAt(cipher, "Type") === CIPHER_TYPE_SECURE_NOTE && isListed(cipher),
+    (cipher) => isNonLogin(valueAt(cipher, "Type")) && isListed(cipher),
   )
 }
 
@@ -113,7 +122,7 @@ export function trashedCiphers(sync: unknown): Record<string, unknown>[] {
   return ciphersOf(sync, (cipher) => {
     const type = valueAt(cipher, "Type")
     return (
-      (type === CIPHER_TYPE_LOGIN || type === CIPHER_TYPE_SECURE_NOTE) &&
+      (type === CIPHER_TYPE_LOGIN || isNonLogin(type)) &&
       Boolean(valueAt(cipher, "DeletedDate"))
     )
   })
@@ -124,7 +133,7 @@ export function archivedCiphers(sync: unknown): Record<string, unknown>[] {
   return ciphersOf(sync, (cipher) => {
     const type = valueAt(cipher, "Type")
     return (
-      (type === CIPHER_TYPE_LOGIN || type === CIPHER_TYPE_SECURE_NOTE) &&
+      (type === CIPHER_TYPE_LOGIN || isNonLogin(type)) &&
       !valueAt(cipher, "DeletedDate") &&
       Boolean(valueAt(cipher, "ArchivedDate"))
     )
@@ -149,16 +158,15 @@ function groupingOf(cipher: Record<string, unknown>): ItemGrouping {
 }
 
 /** Non-secret notes and custom field names/values for in-memory search; omitted on reprompt items. */
-function searchableTextOf(
+function searchFieldsOf(
   cipher: Record<string, unknown>,
   keys: VaultKeys,
   key: Uint8Array,
   reprompt: boolean,
-): string {
-  if (reprompt) return ""
+) {
+  if (reprompt) return {}
   const parts: string[] = []
   const notes = keys.decrypt(valueAt(cipher, "Notes"), key)
-  if (notes) parts.push(notes)
   for (const raw of listOf(valueAt(cipher, "Fields"))) {
     try {
       const field = decryptCustomField(raw, keys, key)
@@ -169,7 +177,24 @@ function searchableTextOf(
       // Skip unreadable custom field.
     }
   }
-  return parts.join("\n")
+  return { searchNotes: notes, searchFields: parts.join("\n") }
+}
+
+/** Preserve even an unreadable attachment in the count so a transfer cannot discard it. */
+export function attachmentNamesOf(
+  cipher: Record<string, unknown>,
+  keys: VaultKeys,
+) {
+  const files = listOf(valueAt(cipher, "Attachments"))
+  if (!files.length) return undefined
+  const key = keys.forCipher(cipher)
+  return files.map((file) => {
+    try {
+      return keys.decrypt(valueAt(file, "FileName"), key)
+    } catch {
+      return ""
+    }
+  })
 }
 
 /** A login's saved addresses, which is all matching a page needs. */
@@ -205,7 +230,32 @@ export function decryptLogin(
     uris: decryptLoginUris(cipher, keys, key),
     hasTotp: isNonEmptyString(valueAt(login, "Totp")),
     reprompt,
-    searchableText: searchableTextOf(cipher, keys, key, reprompt),
+    ...searchFieldsOf(cipher, keys, key, reprompt),
+  }
+}
+
+export function isNonLogin(type: unknown) {
+  return type === CIPHER_TYPE_SECURE_NOTE || recordKindOf(type) !== undefined
+}
+
+export function decryptRecord(
+  cipher: Record<string, unknown>,
+  keys: VaultKeys,
+): VaultRecord | undefined {
+  const kind = recordKindOf(valueAt(cipher, "Type"))
+  if (!kind) return
+  const key = keys.forCipher(cipher)
+  const data = objectAt(cipher, kind)
+  if (!data || Array.isArray(data))
+    throw new VaultError("Missing item data", "bitwarden.noData")
+  return {
+    kind,
+    values: Object.fromEntries(
+      RECORD_FIELDS[kind].map((field) => [
+        field,
+        keys.decrypt(valueAt(data, field), key),
+      ]),
+    ),
   }
 }
 
@@ -213,15 +263,23 @@ export function decryptNote(
   cipher: Record<string, unknown>,
   keys: VaultKeys,
 ): NoteItem {
+  const recordKind = recordKindOf(valueAt(cipher, "Type"))
   const key = keys.forCipher(cipher)
   const reprompt = valueAt(cipher, "Reprompt") === REPROMPT_PASSWORD
   return {
     id: String(valueAt(cipher, "Id")),
     name: keys.decrypt(valueAt(cipher, "Name"), key),
+    ...(recordKind ? { recordKind } : {}),
     reprompt,
     grouping: groupingOf(cipher),
     favorite: valueAt(cipher, "Favorite") === true,
-    searchableText: searchableTextOf(cipher, keys, key, reprompt),
+    ...searchFieldsOf(
+      cipher,
+      keys,
+      key,
+      reprompt ||
+        Boolean(recordKind && valueAt(cipher, "ViewPassword") === false),
+    ),
   }
 }
 
@@ -244,8 +302,13 @@ function decryptInactiveBase(
     editable: valueAt(cipher, "Edit") !== false,
     grouping: groupingOf(cipher),
   }
-  if (valueAt(cipher, "Type") === CIPHER_TYPE_SECURE_NOTE)
-    return { ...common, kind: "note", name: decryptNote(cipher, keys).name }
+  if (isNonLogin(valueAt(cipher, "Type")))
+    return {
+      ...common,
+      kind: "note",
+      recordKind: recordKindOf(valueAt(cipher, "Type")),
+      name: decryptNote(cipher, keys).name,
+    }
   const login = decryptLogin(cipher, keys)
   return {
     ...common,

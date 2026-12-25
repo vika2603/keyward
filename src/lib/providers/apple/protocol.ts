@@ -15,7 +15,6 @@ export const Cmd = {
   GetLoginNamesForUrl: 4,
   GetPasswordForLoginName: 5,
   SetPasswordForLoginNameAndUrl: 6,
-  TabEvent: 8,
   PasswordsDisabled: 9,
   ReloginNeeded: 10,
   LaunchPasswordsApp: 13,
@@ -48,14 +47,7 @@ export type QueryCmd = keyof typeof QUERY_IDS
 
 export const QueryStatus = {
   Success: 0,
-  GenericError: 1,
-  InvalidParam: 2,
   NoResults: 3,
-  FailedToDelete: 4,
-  FailedToUpdate: 5,
-  InvalidMessageFormat: 6,
-  DuplicateItem: 7,
-  UnknownAction: 8,
   InvalidSession: 9,
 } as const
 
@@ -67,11 +59,6 @@ export interface HelperCapabilities {
   canFillOneTimeCodes?: boolean
   /** The Passwords app can set up a verification code from an `otpauth://` URI. */
   scanForOTPURI?: boolean
-  operatingSystem?: {
-    name?: string
-    majorVersion?: number
-    minorVersion?: number
-  }
 }
 
 /** The capabilities a helper's hello names; a reply without them names none. */

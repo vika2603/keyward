@@ -4,6 +4,8 @@ import type { ItemGrouping, VaultGroups } from "@/lib/providers/types"
 
 export interface FolderRow {
   vaultId: string
+  count?: number
+  canCreate?: boolean
   folderId?: string | null
   empty: boolean
   filterId?: string
@@ -19,14 +21,21 @@ export interface FolderRow {
   open: boolean
 }
 
+/** Personal folders start collapsed, collections start expanded. */
+export function branchOpen(key: string, overrides: ReadonlySet<string>) {
+  return key.startsWith("f:") === overrides.has(key)
+}
+
 interface Branch<T> {
+  anchor?: string
   name: string
   children: Map<string, Branch<T>>
+  count: number
   items: Set<T>
 }
 
 function branch<T>(name: string): Branch<T> {
-  return { name, children: new Map(), items: new Set() }
+  return { name, count: 0, children: new Map(), items: new Set() }
 }
 
 function child<T>(parent: Branch<T>, key: string, name: string) {
@@ -65,14 +74,14 @@ export function folderRows<T extends object>(
     vaultId,
     groups,
     groupingOf,
-    folded,
+    overrides,
     collections,
     allowMoves,
   }: {
     vaultId: string
     groups: VaultGroups | undefined
     groupingOf: (item: T) => ItemGrouping | undefined
-    folded: ReadonlySet<string>
+    overrides: ReadonlySet<string> | "all"
     collections: boolean
     allowMoves: boolean
   },
@@ -130,9 +139,21 @@ export function folderRows<T extends object>(
     for (const [id, path] of paths) {
       const node = descend(root, path, movable)
       if (!node) continue
+      node.anchor ??= id
       destinations.set(node, destinations.has(node) ? undefined : id)
     }
   }
+
+  function countItems(node: Branch<T>): number {
+    node.count = node.items.size
+    // Inferred parents have no ID. Use a descendant ID so no folder names enter storage.
+    for (const branchNode of node.children.values()) {
+      node.count += countItems(branchNode)
+      node.anchor ??= branchNode.anchor
+    }
+    return node.count
+  }
+  if (!collections) countItems(root)
 
   const rows: (
     | FolderRow
@@ -148,8 +169,8 @@ export function folderRows<T extends object>(
       compareNames(a[1].name, b[1].name),
     )) {
       const nextPath = [...path, next.name]
-      const nextKey = `${key}/${JSON.stringify(id)}`
-      const open = !folded.has(nextKey)
+      const nextKey = `${key}/${JSON.stringify(collections ? id : next.anchor)}`
+      const open = overrides === "all" || branchOpen(nextKey, overrides)
       const organizationId = collections && depth === 0 ? id : org
       const sharedIcon = depth === 0 ? "organization" : "collection"
       const filterId = destinations.get(next)
@@ -158,6 +179,8 @@ export function folderRows<T extends object>(
         type: "folder",
         filterId,
         vaultId,
+        count: collections ? undefined : next.count,
+        canCreate: !collections && movable,
         folderId: !collections && movable ? filterId : undefined,
         organizationId,
         collectionId: collections && movable && writable ? filterId : undefined,
@@ -181,6 +204,6 @@ export function folderRows<T extends object>(
       rows.push({ ...item, depth, branchKey: key, dragKind })
     }
   }
-  visit(root, [], JSON.stringify([vaultId, collections]))
+  visit(root, [], `${collections ? "c" : "f"}:${JSON.stringify(vaultId)}`)
   return rows
 }

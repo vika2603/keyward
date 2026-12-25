@@ -43,7 +43,18 @@ export function popupSaveHandlers(providers: Providers) {
         attempt,
       }) => {
         const url = siteInput(site)
-        if (!url) throw new VaultError("Not a web address", "invalidSite")
+        const vault = namedVault(providers, vaultId)
+        const checkedDetails = newLoginDetailsInput(details)
+        if (!url) {
+          if (
+            typeof site !== "string" ||
+            site.trim() ||
+            vault.provider.kind !== "bitwarden"
+          )
+            throw new VaultError("Not a web address", "invalidSite")
+          if (!checkedDetails?.name.trim())
+            throw new VaultError("Missing login name", "invalidInput")
+        }
         const checkedUsername = requireText(username, "username").trim()
         const checkedPassword = requireText(
           password,
@@ -52,8 +63,9 @@ export function popupSaveHandlers(providers: Providers) {
         )
         if (!checkedUsername && !checkedPassword)
           throw new VaultError("No username or password", "invalidInput")
-        const vault = namedVault(providers, vaultId)
-        const targets = await saveTargets(providers, url)
+        const targets = url
+          ? await saveTargets(providers, url)
+          : await providers.savable()
         if (!targets.some((target) => target.id === vault.vaultId)) {
           throw new VaultError(
             "The chosen place is not available",
@@ -66,7 +78,7 @@ export function popupSaveHandlers(providers: Providers) {
             url,
             username: checkedUsername,
             password: checkedPassword,
-            details: newLoginDetailsInput(details),
+            details: checkedDetails,
           },
           optionalText(attempt, "attempt") ?? undefined,
         )

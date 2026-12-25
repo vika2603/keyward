@@ -1,4 +1,5 @@
 import { oneTimeCode } from "@/lib/totp"
+import { RECORD_FIELDS, recordKindOf } from "@/lib/vault-record"
 import {
   type EditableLogin,
   type EditableNote,
@@ -15,6 +16,7 @@ import { REPROMPT_PASSWORD } from "./cipher-types"
 import {
   decryptDetails,
   decryptPassword,
+  decryptRecord,
   decryptTotp,
   firstHostOf,
   type LoginItem,
@@ -82,6 +84,7 @@ export function summaryOf(item: LoginItem): LoginSummary {
 export function noteSummaryOf(note: NoteItem): NoteSummary {
   return {
     id: note.id,
+    recordKind: note.recordKind,
     name: note.name,
     grouping: note.grouping,
     favorite: note.favorite,
@@ -118,6 +121,7 @@ export function editableNoteOf(
   return {
     name: note.name,
     text: notes,
+    record: decryptRecord(cipher, keys),
     customFields,
     folderId: note.grouping.folderId,
     reprompt: valueAt(cipher, "Reprompt") === REPROMPT_PASSWORD,
@@ -170,6 +174,16 @@ export function noteChanges(
   groups: VaultGroups,
 ): ItemChange {
   const changed: ItemChange = {}
+  if (current.record?.kind !== next.record?.kind)
+    throw new VaultError("Cannot change item type", "invalidInput")
+  if (
+    next.record &&
+    RECORD_FIELDS[next.record.kind].some(
+      (k) =>
+        (next.record?.values[k] ?? "") !== (current.record?.values[k] ?? ""),
+    )
+  )
+    changed.record = next.record
   if (next.name !== current.name) changed.name = next.name
   if (next.text !== current.text) changed.notes = next.text
   if (!sameValues(next.customFields, current.customFields))
@@ -246,6 +260,8 @@ export function isEditable(
 ): boolean {
   return (
     !item.reprompt &&
+    (!recordKindOf(valueAt(cipher, "Type")) ||
+      valueAt(cipher, "ViewPassword") !== false) &&
     !valueAt(cipher, "DeletedDate") &&
     valueAt(cipher, "Edit") !== false
   )

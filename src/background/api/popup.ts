@@ -1,4 +1,5 @@
 import type { ErrorCode } from "@/lib/error-codes"
+import type { LoginMethod, MethodHint } from "@/lib/login-method"
 import type { PasskeyPromptView } from "@/lib/passkeys/types"
 import type { SecurityAuditReport } from "@/lib/providers/audit"
 import type {
@@ -84,6 +85,10 @@ interface PageInfo {
 }
 
 export type PopupApi = {
+  "popup.loginHint": {
+    payload: { origin: string; choice?: LoginMethod | "off" | "clear" }
+    result: MethodHint | null
+  }
   "popup.state": {
     /**
      * A lock check asks only for vault status, without reading items or resetting idle timers. A
@@ -97,6 +102,7 @@ export type PopupApi = {
     payload: { host: string; vaultId: string; loginId: string; pinned: boolean }
     result: null
   }
+  "options.clearLoginChoices": { payload: null; result: null }
   "options.rankLogins": { payload: { enabled: boolean }; result: null }
   "options.rememberRecent": {
     payload: { enabled: boolean }

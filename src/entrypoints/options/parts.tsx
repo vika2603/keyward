@@ -278,11 +278,13 @@ export function ChoiceSelect<T extends string | number>({
       <SelectTrigger id={id} aria-label={label} className={className}>
         <SelectValue />
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent className="w-max min-w-[calc(var(--anchor-width)-2px)] max-w-[calc(100vw-2rem)]">
         <SelectGroup>
           {names.map(([candidate, text]) => (
             <SelectItem key={String(candidate)} value={String(candidate)}>
-              {text}
+              <span className="whitespace-normal [overflow-wrap:anywhere]">
+                {text}
+              </span>
             </SelectItem>
           ))}
         </SelectGroup>

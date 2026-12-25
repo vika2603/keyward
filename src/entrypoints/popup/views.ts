@@ -6,6 +6,7 @@ import type {
   TrashedItem,
   VaultInfo,
 } from "@/lib/providers/types"
+import type { RecordKind } from "@/lib/vault-record"
 
 /** Present when the opened item lives in the trash rather than the active vault. */
 export interface TrashInfo {
@@ -46,6 +47,7 @@ export type View =
       vaultId?: string
       folderId?: string
       startWithNote?: boolean
+      startRecord?: RecordKind
     }
   | { name: "history" }
   | { name: "recent" }
@@ -138,7 +140,7 @@ export function storedItemView(
     return {
       name: "note",
       vault,
-      note: { id: item.id, name: item.name },
+      note: { id: item.id, name: item.name, recordKind: item.recordKind },
       ...state,
     }
   return {

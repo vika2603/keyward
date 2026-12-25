@@ -19,6 +19,7 @@ import type { Settings } from "@/lib/settings"
 import { cn } from "@/lib/utils"
 import { ConnectCard, LockedVaultCard } from "../connect-card"
 import { openConnectPage, openOptions } from "../header"
+import { FolderCreatedContext } from "../navigation-context"
 import { RetryLoad } from "../retry-load"
 import { storedItemView, type View } from "../views"
 import { ItemBrowser } from "./all-items"
@@ -331,63 +332,65 @@ function ReadyList({
         {lockedCards.length > 0 && (
           <LockedCards className="pt-2">{lockedCards}</LockedCards>
         )}
-        <GroupFilterContext value={groupFilterContext}>
-          <ItemBrowser
-            accountPicker={accountPicker}
-            vaults={lists.browsed}
-            folderView={folderView}
-            filters={lists.filters}
-            search={search}
-            host={lists.browserHost}
-            siteItemCount={lists.siteItemCount}
-            filter={lists.filter}
-            onChoose={onChooseItemFilter}
-            onChanged={lists.load}
-            site={
-              lists.listed.length ? (
-                <SiteAccounts
-                  views={lists.listed}
-                  host={search ? undefined : lists.page?.host}
-                  render={vaultGroup}
-                />
-              ) : (
-                <p className="px-6 py-1.5 text-xs text-muted-foreground">
-                  {t("popup.main.noLoginsHere")}
-                </p>
-              )
-            }
-            density={density}
-            scrollElement={scrollElement}
-            lockEach={lockEach}
-            onNavigate={onNavigate}
-            onOpenLogin={(vault, login) =>
-              onNavigate({ name: "detail", vault, login })
-            }
-            onOpenNote={(vault, note) =>
-              onNavigate({ name: "note", vault, note })
-            }
-            onOpenTrashed={(vault, item) =>
-              onNavigate(
-                storedItemView(vault, item, {
-                  trashed: {
-                    editable: item.editable,
-                    deletedAt: item.deletedAt,
-                  },
-                }),
-              )
-            }
-            onOpenArchived={(vault, item) =>
-              onNavigate(
-                storedItemView(vault, item, {
-                  archived: {
-                    editable: item.editable,
-                    archivedAt: item.archivedAt,
-                  },
-                }),
-              )
-            }
-          />
-        </GroupFilterContext>
+        <FolderCreatedContext value={folderView.onCreated}>
+          <GroupFilterContext value={groupFilterContext}>
+            <ItemBrowser
+              accountPicker={accountPicker}
+              vaults={lists.browsed}
+              folderView={folderView}
+              filters={lists.filters}
+              search={search}
+              host={lists.browserHost}
+              siteItemCount={lists.siteItemCount}
+              filter={lists.filter}
+              onChoose={onChooseItemFilter}
+              onChanged={lists.load}
+              site={
+                lists.listed.length ? (
+                  <SiteAccounts
+                    views={lists.listed}
+                    host={search ? undefined : lists.page?.host}
+                    render={vaultGroup}
+                  />
+                ) : (
+                  <p className="px-6 py-1.5 text-xs text-muted-foreground">
+                    {t("popup.main.noLoginsHere")}
+                  </p>
+                )
+              }
+              density={density}
+              scrollElement={scrollElement}
+              lockEach={lockEach}
+              onNavigate={onNavigate}
+              onOpenLogin={(vault, login) =>
+                onNavigate({ name: "detail", vault, login })
+              }
+              onOpenNote={(vault, note) =>
+                onNavigate({ name: "note", vault, note })
+              }
+              onOpenTrashed={(vault, item) =>
+                onNavigate(
+                  storedItemView(vault, item, {
+                    trashed: {
+                      editable: item.editable,
+                      deletedAt: item.deletedAt,
+                    },
+                  }),
+                )
+              }
+              onOpenArchived={(vault, item) =>
+                onNavigate(
+                  storedItemView(vault, item, {
+                    archived: {
+                      editable: item.editable,
+                      archivedAt: item.archivedAt,
+                    },
+                  }),
+                )
+              }
+            />
+          </GroupFilterContext>
+        </FolderCreatedContext>
       </div>
     )
   }

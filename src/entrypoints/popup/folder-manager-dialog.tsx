@@ -1,5 +1,6 @@
 import {
   CheckIcon,
+  FolderPlusIcon,
   PencilIcon,
   PlusIcon,
   Trash2Icon,
@@ -9,7 +10,10 @@ import { useEffect, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
 import { BusyButton } from "@/components/keyward/busy-button"
 import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
-import { nestedFolderChoices } from "@/components/keyward/folder-tree"
+import {
+  folderPathInput,
+  nestedFolderChoices,
+} from "@/components/keyward/folder-tree"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -29,13 +33,16 @@ export function FolderManagerDialog({
   vaultId,
   folders,
   onChanged,
+  onCreated,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   vaultId: string
   folders: readonly Folder[]
+  onCreated?: (id: string) => void
   onChanged: () => void
 }) {
+  const lastCreated = useRef<string | null>(null)
   const [newName, setNewName] = useState("")
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editingName, setEditingName] = useState("")
@@ -56,6 +63,8 @@ export function FolderManagerDialog({
     if (open) nameRef.current?.focus()
   }, [busy, open])
 
+  const creating = folderPathInput(folders, newName)
+  const editing = folderPathInput(folders, editingName, editingId ?? undefined)
   const choices = open ? nestedFolderChoices(folders) : []
 
   const runAction = (key: string, task: () => Promise<void>) =>
@@ -70,23 +79,25 @@ export function FolderManagerDialog({
     })
 
   const create = () => {
-    const trimmed = newName.trim()
-    if (!trimmed) return
+    if (!creating.valid) return
     void runAction("create", async () => {
-      await callBackground("popup.createFolder", { vaultId, name: trimmed })
+      const created = await callBackground("popup.createFolder", {
+        vaultId,
+        name: creating.path,
+      })
+      lastCreated.current = created?.id ?? null
       setNewName("")
       focusNameWhenDone.current = true
     })
   }
 
   const rename = (folderId: string) => {
-    const trimmed = editingName.trim()
-    if (!trimmed) return
+    if (!editing.valid) return
     void runAction(`rename:${folderId}`, async () => {
       await callBackground("popup.renameFolder", {
         vaultId,
         folderId,
-        name: trimmed,
+        name: editing.path,
       })
       setEditingId(null)
     })
@@ -101,7 +112,17 @@ export function FolderManagerDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        onOpenChange(next)
+        if (!next) {
+          const id = lastCreated.current
+          lastCreated.current = null
+          if (id && folders.some((folder) => folder.id === id)) onCreated?.(id)
+        }
+      }}
+    >
       <DialogContent className="max-w-[330px] gap-3 p-4">
         <DialogHeader>
           <DialogTitle className="text-sm">
@@ -128,12 +149,17 @@ export function FolderManagerDialog({
             type="submit"
             size="icon"
             busy={runningKey === "create"}
-            disabled={busy || !newName.trim()}
+            disabled={busy || !creating.valid}
             icon={<PlusIcon />}
             aria-label={t("popup.folders.create")}
             title={t("popup.folders.create")}
           />
         </form>
+        {(creating.duplicate || (editingId && editing.duplicate)) && (
+          <p className="text-xs text-destructive">
+            {t("popup.folders.duplicate")}
+          </p>
+        )}
         <div className="flex max-h-56 flex-col gap-1 overflow-y-auto">
           {choices.length === 0 ? (
             <p className="py-2 text-xs text-muted-foreground">
@@ -162,7 +188,7 @@ export function FolderManagerDialog({
                     variant="ghost"
                     size="icon-xs"
                     busy={runningKey === `rename:${folder.id}`}
-                    disabled={busy || !editingName.trim()}
+                    disabled={busy || !editing.valid}
                     icon={<CheckIcon />}
                     aria-label={t("popup.folders.save")}
                   />
@@ -188,6 +214,20 @@ export function FolderManagerDialog({
                   >
                     {folder.label}
                   </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    disabled={busy}
+                    aria-label={t("popup.folders.sub")}
+                    title={t("popup.folders.sub")}
+                    onClick={() => {
+                      setNewName(`${folder.name}/`)
+                      nameRef.current?.focus()
+                    }}
+                  >
+                    <FolderPlusIcon />
+                  </Button>
                   <Button
                     type="button"
                     variant="ghost"

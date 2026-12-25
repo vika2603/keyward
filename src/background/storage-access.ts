@@ -10,6 +10,8 @@ export function protectLocalStorage(): void {
   browser.storage.local.onChanged.addListener((changes) => {
     if (
       changes.settings ||
+      changes.rememberLoginMethods ||
+      changes.loginHintPosition ||
       changes.fieldRoles ||
       changes.disabledFieldFixes ||
       changes[ACCOUNTS_KEY]

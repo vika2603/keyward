@@ -178,6 +178,16 @@ it("learns only by opt-in, ranks frequent fills inside one host and vault, and c
   await Promise.all([used(), used()])
   vi.advanceTimersByTime(1000)
   await recordSiteUse(host, appleVault.id, "recent")
+  const marked = async () =>
+    (await withSitePins(views, host)).flatMap((v) =>
+      v.logins.filter((l) => l.lastUsed).map((l) => [v.id, l.id]),
+    )
+  expect(await marked()).toEqual([[appleVault.id, "recent"]])
+  expect(
+    (await withSitePins(views.slice(1), host))[0]?.logins.some(
+      (l) => l.lastUsed,
+    ),
+  ).toBe(false)
   expect((await order())[0]).toEqual([
     "frequent@example.org",
     "recent",
@@ -192,9 +202,33 @@ it("learns only by opt-in, ranks frequent fills inside one host and vault, and c
   expect((await order())[0]?.[0]).toBe("first")
   await setPinned(host, appleVault.id, "first", false)
   vi.advanceTimersByTime(91 * 86400000)
+  expect(await marked()).toEqual([])
   expect((await order())[0]?.[0]).toBe("first")
   await used()
   await setSiteRanking(false)
   await setSiteRanking(true)
   expect((await order())[0]?.[0]).toBe("first")
+})
+
+it("marks the last session fill by exact host, vault and login without ranking", async () => {
+  const host = "login.example.com"
+  const views = [appleVault, accountVault].map((v) => ({
+    ...v,
+    logins: [{ id: "same", username: "alex", title: "Test" }],
+  }))
+  const marked = async (domain = host) =>
+    (await withSitePins(views, domain))
+      .filter((v) => v.logins.some((l) => l.lastUsed))
+      .map((v) => v.id)
+  await recentFills("enable")
+  await recordFill({
+    host,
+    vaultId: accountVault.id,
+    loginId: "same",
+    username: "alex",
+  })
+  expect(await marked()).toEqual([accountVault.id])
+  expect(await marked("other.example.com")).toEqual([])
+  await recentFills("clear")
+  expect(await marked()).toEqual([])
 })

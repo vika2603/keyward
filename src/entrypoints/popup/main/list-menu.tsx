@@ -8,6 +8,7 @@ import {
   InfoIcon,
   ListFilterIcon,
   PencilIcon,
+  PlusIcon,
   Trash2Icon,
   UsersIcon,
 } from "lucide-react"
@@ -21,6 +22,7 @@ import {
 import { callBackground } from "@/background/api"
 import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
 import { notify } from "@/components/keyward/notify"
+import { keepsFolders } from "@/components/keyward/vault-traits"
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -29,19 +31,20 @@ import {
 import { useAction } from "@/hooks/use-action"
 import { t } from "@/lib/i18n"
 import { useTrashActions } from "../detail/trash-actions"
+import { FolderForm } from "../folder-form"
 import type { View } from "../views"
 import { EntryActions } from "./entry-actions"
 import type { FolderRow } from "./folder-rows"
+import { NewSubfolderContext } from "./folder-view"
 import { GroupFilterContext, MY_VAULT, scopedFilters } from "./group-filter"
 import type { ListRow } from "./item-list"
 import { useUnarchive } from "./item-rows"
 import {
   type DestinationActions,
   DestinationPicker,
-  FolderForm,
   type Picker,
 } from "./list-destinations"
-import { type EntryRow, entryOf } from "./use-row-selection"
+import { type Entry, type EntryRow, entryOf } from "./use-row-selection"
 
 type Target = EntryRow | (FolderRow & { folderId: string })
 
@@ -170,6 +173,7 @@ function BranchActions({
 /** One menu per virtual list. Resolve the row once, before scrolling can recycle its element. */
 export function ListMenu({
   rows,
+  selected,
   folders,
   open,
   onNavigate,
@@ -181,6 +185,7 @@ export function ListMenu({
   children,
 }: {
   rows: readonly ListRow[]
+  selected: Entry[]
   folders: DestinationActions
   open: boolean
   onNavigate?: (view: View) => void
@@ -240,6 +245,20 @@ export function ListMenu({
     row?.type === "folder" && row.folderId
       ? { ...row, folderId: row.folderId }
       : null
+  const context = useContext(GroupFilterContext)
+  const branch =
+    row?.type === "folder" && row.icon === "folder" && row.canCreate
+      ? row
+      : null
+  const account =
+    row?.type === "vault" &&
+    row.vault.status === "ready" &&
+    keepsFolders(row.vault)
+      ? row.vault
+      : null
+  const folderVault =
+    account ??
+    (branch && context?.vaults.find((vault) => vault.id === branch.vaultId))
   const folder = deleting?.target.type === "folder" ? deleting.target : null
   return (
     <>
@@ -271,7 +290,14 @@ export function ListMenu({
           onHighlight(item)
         }}
       >
-        <ContextMenu.Trigger render={children} />
+        <NewSubfolderContext
+          value={(parent) => {
+            setRow(parent)
+            setForm("create")
+          }}
+        >
+          <ContextMenu.Trigger render={children} />
+        </NewSubfolderContext>
         <DropdownMenuContent
           className="w-auto min-w-44"
           finalFocus={() => keyboardMenu.current}
@@ -298,13 +324,31 @@ export function ListMenu({
               )}
             </>
           )}
-          {editableFolder && (
+          {folderVault && (
             <>
               <DropdownMenuSeparator />
+              {onNavigate && (editableFolder || account) && (
+                <DropdownMenuItem
+                  onClick={() =>
+                    onNavigate({
+                      name: "add",
+                      vaultId: folderVault.id,
+                      folderId: editableFolder?.folderId,
+                    })
+                  }
+                >
+                  <PlusIcon />
+                  {t("popup.main.add")}
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem onClick={() => setForm("create")}>
                 <FolderPlusIcon />
-                {t("popup.folders.sub")}
+                {t(branch ? "popup.folders.sub" : "popup.folders.create")}
               </DropdownMenuItem>
+            </>
+          )}
+          {editableFolder && (
+            <>
               <DropdownMenuItem onClick={() => setForm("rename")}>
                 <PencilIcon />
                 {t("popup.folders.rename")}
@@ -323,6 +367,7 @@ export function ListMenu({
           )}
           {(row?.type === "login" || row?.type === "note") && (
             <EntryActions
+              selected={selected}
               row={row}
               folders={folders}
               onNavigate={onNavigate}
@@ -336,16 +381,22 @@ export function ListMenu({
       {picker && (
         <DestinationPicker picker={picker} close={() => setPicker(null)} />
       )}
-      {form && editableFolder && (
+      {form && folderVault && (
         <FolderForm
-          row={editableFolder}
-          create={form === "create"}
+          vaultId={folderVault.id}
+          folders={folderVault.groups?.folders ?? []}
+          parent={form === "create" ? branch?.path : undefined}
+          rename={
+            form === "rename" && editableFolder
+              ? {
+                  id: editableFolder.folderId,
+                  name: editableFolder.path,
+                  hasSubfolders: editableFolder.hasSubfolders,
+                }
+              : undefined
+          }
           close={() => setForm(null)}
-          onChanged={() => {
-            if (form === "create" && !editableFolder.open)
-              onToggleFolder?.(editableFolder.key)
-            onChanged?.()
-          }}
+          onSaved={() => onChanged?.()}
         />
       )}
       {deleting && (

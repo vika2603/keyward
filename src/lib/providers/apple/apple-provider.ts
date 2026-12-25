@@ -358,11 +358,11 @@ export class AppleProvider implements VaultProvider {
    * store are refused before the confirmation is shown.
    */
   save(_vaultId: string, login: NewLogin): Promise<void> {
+    if (!login.url || !this.canSave(login.url))
+      return Promise.reject(new VaultError("Not a host name", "invalidSite"))
     const host = login.url.hostname
     const username = login.username.trim()
     const { password } = login
-    if (!this.canSave(login.url))
-      return Promise.reject(new VaultError("Not a host name", "invalidSite"))
     // The helper stores a login only for a bare host name. Given a port or a scheme, macOS still
     // asks to save it but stores nothing (macOS 27.0), so a login for an address with a port is
     // saved for its host.

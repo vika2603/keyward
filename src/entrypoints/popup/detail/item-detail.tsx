@@ -1,4 +1,4 @@
-import { ChevronRightIcon, PencilIcon } from "lucide-react"
+import { ChevronRightIcon, PaperclipIcon, PencilIcon } from "lucide-react"
 import { Children, type ReactNode, useContext, useState } from "react"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
 import { formatDate } from "@/components/keyward/format"
@@ -112,14 +112,20 @@ export function ItemTitle({
 }
 
 /** The item's custom fields, each hidden one masked until it is shown. */
-export function CustomFieldsSection({ fields }: { fields: CustomField[] }) {
+export function CustomFieldsSection({
+  fields,
+  title,
+}: {
+  fields: CustomField[]
+  title?: string
+}) {
   /** Indexes of the hidden fields the user revealed. */
   const [shownFields, setShownFields] = useState<ReadonlySet<number>>(
     () => new Set(),
   )
   if (!fields.length) return null
   return (
-    <Section title={t("popup.detail.customFields")}>
+    <Section title={title ?? t("popup.detail.customFields")}>
       {fields.map((field, index) => (
         <CustomFieldRow
           // biome-ignore lint/suspicious/noArrayIndexKey: field names may repeat; their position is their identity.
@@ -318,5 +324,27 @@ export function TrashedFallbackSection({
         onDone={onDone}
       />
     </div>
+  )
+}
+
+export function AttachmentsSection({ files }: { files?: string[] }) {
+  if (!files?.length) return null
+  return (
+    <Section title={t("popup.detail.attachments")}>
+      <ul className="mt-1 space-y-1 text-sm">
+        {files.map((name, index) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: attachment names can repeat and rows have no state.
+          <li key={index} className="flex items-start gap-2">
+            <PaperclipIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+            <bdi className="min-w-0 [overflow-wrap:anywhere]">
+              {name || t("popup.detail.unnamedAttachment")}
+            </bdi>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-1 text-xs text-muted-foreground">
+        {t("popup.detail.attachmentHint")}
+      </p>
+    </Section>
   )
 }

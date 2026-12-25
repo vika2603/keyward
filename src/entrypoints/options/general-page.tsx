@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react"
 import { callBackground } from "@/background/api"
+import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
 import { matchNames } from "@/components/keyward/match-names"
 import { notifyError } from "@/components/keyward/notify"
 import { VaultSelect } from "@/components/keyward/vault-select"
+import { Button } from "@/components/ui/button"
 import { useSavedValue } from "@/hooks/use-saved-value"
 import { useSettings } from "@/hooks/use-settings"
 import {
@@ -10,12 +12,16 @@ import {
   browserSavingControl,
 } from "@/lib/browser-saving"
 import { t } from "@/lib/i18n"
+import type { HintPosition } from "@/lib/login-method"
 import {
   CLIPBOARD_CLEAR_SECONDS,
   type ClipboardClearSeconds,
+  loginHintPosition,
   rankSiteLogins,
+  rememberLoginMethods,
   rememberRecentFills,
 } from "@/lib/settings"
+import { cn } from "@/lib/utils"
 import { DefaultPassword } from "./default-password"
 import {
   Card,
@@ -116,17 +122,108 @@ function LoginPreferences({
   )
 }
 
+function LoginMethodPreferences({
+  enabled,
+  position,
+}: {
+  enabled: boolean
+  position: HintPosition
+}) {
+  const [confirm, setConfirm] = useState(false)
+  return (
+    <>
+      <SwitchOption
+        name={t("options.loginMethods.title")}
+        description={
+          <>
+            {t("options.loginMethods.detail")}{" "}
+            <Button
+              variant="link"
+              size="xs"
+              className="h-auto px-0 text-xs"
+              onClick={() => setConfirm(true)}
+            >
+              {t("options.loginMethods.clear")}
+            </Button>
+          </>
+        }
+        checked={enabled}
+        onCheckedChange={(value) =>
+          void rememberLoginMethods.setValue(value).catch(notifyError)
+        }
+      />
+      {enabled && (
+        <Option
+          name={t("options.loginMethods.position")}
+          description={
+            <span
+              aria-hidden="true"
+              className="relative mt-3 mb-2 flex h-9 w-52 items-center justify-center rounded-lg border bg-muted/40 text-sm text-foreground"
+            >
+              {t("options.loginMethods.preview")}
+              <span
+                className={cn(
+                  "absolute rounded-full border border-accent-border bg-accent px-1.5 text-[11px] leading-[15px] font-semibold whitespace-nowrap text-brand-ink",
+                  position.startsWith("top") ? "-top-2" : "-bottom-2",
+                  position.endsWith("left") ? "left-1.5" : "right-1.5",
+                )}
+              >
+                {t("common.lastUsed")}
+              </span>
+            </span>
+          }
+        >
+          <Segmented
+            label={t("options.loginMethods.position")}
+            value={position}
+            options={[
+              ["top-left", t("options.loginMethods.tl")],
+              ["top-right", t("options.loginMethods.tr")],
+              ["bottom-left", t("options.loginMethods.bl")],
+              ["bottom-right", t("options.loginMethods.br")],
+            ]}
+            onChange={(next) =>
+              void loginHintPosition.setValue(next).catch(notifyError)
+            }
+          />
+        </Option>
+      )}
+      <ConfirmDialog
+        open={confirm}
+        title={t("options.loginMethods.confirm")}
+        description={t("options.loginMethods.confirmDetail")}
+        confirmLabel={t("options.loginMethods.clear")}
+        onClose={() => setConfirm(false)}
+        onConfirm={() =>
+          void callBackground("options.clearLoginChoices", null).catch(
+            notifyError,
+          )
+        }
+      />
+    </>
+  )
+}
+
 export function GeneralPage() {
   const [settings, update] = useSettings()
   const { vaults, vaultNames, looked } = useConfiguredVaults(
     settings?.appleEnabled,
   )
   const control = useBrowserSavingControl(!!settings?.takeOverSaving)
+  const methods = useSavedValue(rememberLoginMethods)
+  const position = useSavedValue(loginHintPosition)
   const ranked = useSavedValue(rankSiteLogins)
   const remembered = useSavedValue(rememberRecentFills)
   const password = useDefaultPassword()
   // The page draws once all of it is known, so no row pushes the others down after the fact.
-  if (!settings || ranked === null || remembered === null) return null
+  if (
+    methods === null ||
+    !position ||
+    !settings ||
+    ranked === null ||
+    remembered === null
+  )
+    return null
   if (!password || !looked) return null
 
   const target = settings.defaultSaveTarget
@@ -295,6 +392,7 @@ export function GeneralPage() {
       <Section title={t("options.fill.browser")}>
         <Card className="[&>div]:py-3">
           <LoginPreferences ranked={ranked} remembered={remembered} />
+          <LoginMethodPreferences enabled={methods} position={position} />
           <SwitchOption
             name={t("options.fill.contextMenu.name")}
             checked={settings.contextMenu}

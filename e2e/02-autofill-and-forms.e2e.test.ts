@@ -392,7 +392,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await page.close()
   })
 
-  it("keeps the filter in view over a scrolling list, and marks only the filled login as just used", async () => {
+  it("keeps the filter in view over a scrolling list, and marks only the filled login as last used", async () => {
     const sharedName = ["home assistant", "QNAP", "alist", "gitea", "New API"]
     const ciphers = [
       ...sharedName.map((name, index) => ["cuiko", name, `shared-${index}`]),
@@ -414,6 +414,11 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     }))
     bitwarden.reset({ ciphers })
     await extension.seedBitwarden({ server: bitwarden })
+    await extension.serviceWorker.evaluate(() =>
+      (globalThis as unknown as ChromeStorageGlobal).chrome.storage.local.set({
+        rankSiteLogins: true,
+      }),
+    )
     const page = await extension.context.newPage()
     await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
     const frameSelector = `iframe[src*="chrome-extension://${extension.extensionId}/inline-menu.html"]`
@@ -436,10 +441,10 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await filterInput.waitFor({ state: "visible", timeout: 10_000 })
     await expect.poll(() => rows.count()).toBe(ciphers.length)
     expect(await rows.first().textContent()).toContain(
-      `Just used · ${new URL(site.origin).hostname}`,
+      new URL(site.origin).hostname,
     )
     expect(await rows.first().textContent()).toContain("home assistant")
-    expect(await rows.filter({ hasText: "Just used" }).count()).toBe(1)
+    expect(await rows.getByTitle("Last used").count()).toBe(1)
 
     const filterBefore = await filterInput.boundingBox()
     await menuFrame
@@ -458,6 +463,20 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       })
       .toBe(true)
     expect(await filterInput.boundingBox()).toEqual(filterBefore)
+    expect(await rows.getByText("Last used", { exact: true }).count()).toBe(0)
+    const other = await extension.context.newPage()
+    await other.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    await other.locator("#username").click()
+    const marked = other
+      .frameLocator(frameSelector)
+      .locator('[role="menuitem"]:has([title="Last used"])')
+    await expect.poll(() => marked.count()).toBe(1)
+    expect(await marked.textContent()).toContain("home assistant")
+    if (process.env.KEYWARD_UI_SHOTS_DIR)
+      await other.locator(frameSelector).screenshot({
+        path: `${process.env.KEYWARD_UI_SHOTS_DIR}/last-account.png`,
+      })
+    await other.close()
     await page.close()
   })
 
@@ -712,7 +731,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await page.locator("#two-step-pass").click()
     await row.waitFor({ state: "visible", timeout: 10_000 })
     expect(await fillsPassword(page)).toBe(true)
-    expect(await row.textContent()).toContain("Just used")
+    expect(await row.getByTitle("Last used").count()).toBe(1)
     await clickOverlay(menu.contentFrame(), row)
     await expect
       .poll(() => page.locator("#two-step-pass").inputValue())
@@ -720,7 +739,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await page.close()
   })
 
-  it("keeps Just used on the selected phone login when the first step inserts spaces", async () => {
+  it("keeps Last used on the selected phone login when the first step inserts spaces", async () => {
     const phone = "+12025550123"
     await seedAutofillVault(site.origin, phone)
     const page = await extension.context.newPage()
@@ -756,8 +775,8 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await page.locator('[type="password"]').click()
     await rows.filter({ hasText: phone }).waitFor({ timeout: 5000 })
     expect(await rows.first().textContent()).toContain(phone)
-    expect(await rows.first().textContent()).toContain("Just used")
-    expect(await rows.filter({ hasText: "Just used" }).count()).toBe(1)
+    expect(await rows.first().getByTitle("Last used").count()).toBe(1)
+    expect(await rows.getByTitle("Last used").count()).toBe(1)
   })
 
   it("takes a login in two fills, as a vault that asks the user before it gives a password sends it", async () => {

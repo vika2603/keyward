@@ -14,13 +14,14 @@ import {
 import { t } from "@/lib/i18n"
 import type { Settings } from "@/lib/settings"
 import { cn } from "@/lib/utils"
+import { RECORD_KINDS } from "@/lib/vault-record"
 import { loadItemScreens } from "../item-screens"
 import { hasOpenPopupLayer } from "../open-layer"
 import { isPoppedOut } from "../pop-out"
 import { clearViewCache, saveNavigationState } from "../view-cache"
 import type { View } from "../views"
 import { useFolderView } from "./folder-view"
-import { NO_FOLDER, validFilter } from "./group-filter"
+import { NO_FOLDER, scopedFilters, validFilter } from "./group-filter"
 import { ListArea } from "./list-area"
 import { type ListPlace, listedItemKey, usePlaceState } from "./list-place"
 import type { ProviderTab } from "./lists"
@@ -92,7 +93,12 @@ export function MainView({
     place,
     "groupFilters",
   )
-  const folderView = useFolderView(place)
+  const folderView = useFolderView(place, () => {
+    chooseItemFilter("all")
+    if (query) changeQuery("")
+    if (groupFilters.shown.length || Object.keys(groupFilters.choices).length)
+      changeGroupFilters(scopedFilters(groupFilters.accountId))
+  })
   const lists = useMainLists({ query, tab, groupFilters, itemFilter, place })
   const { loading, anyVaultReady, hasReadyBitwarden } = lists
   // The rows measure the element that scrolls them as they mount, so it has to be there first.
@@ -114,6 +120,9 @@ export function MainView({
       name: "add",
       vaultId: lists.account?.id ?? (folderId ? vault?.id : undefined),
       folderId,
+      startRecord: browsing
+        ? RECORD_KINDS.find((kind) => kind === lists.filter)
+        : undefined,
       startWithNote: browsing && lists.filter === "notes",
     })
   }
@@ -352,6 +361,7 @@ export function MainView({
         account={lists.account}
         onRecent={() => onNavigate({ name: "recent" })}
         host={lists.page?.host}
+        siteUrl={lists.page?.url}
         vaults={lists.vaults}
         onLocked={lists.load}
         syncShown={hasReadyBitwarden}

@@ -115,6 +115,27 @@ export function useFolderDrag(
     return done
   }
 
+  async function setFavorites(items: Entry[], favorite: boolean) {
+    const requests = items
+      .filter((item) => item.favorite !== favorite)
+      .map(({ vaultId, itemId }) => ({ vaultId, itemId, favorite }))
+    const write = (request: BackgroundApi["popup.setFavorite"]["payload"]) =>
+      callBackground("popup.setFavorite", request)
+    const done = await batch(requests, write)
+    if (!done.length) return
+    notifyWithUndo(
+      t(favorite ? "popup.folders.favorited" : "popup.folders.unfavorited", {
+        count: done.length,
+      }),
+      () => {
+        void batch(
+          done.map((request) => ({ ...request, favorite: !favorite })),
+          write,
+        )
+      },
+    )
+  }
+
   async function move(items: Entry[], folderId: string | null, folder: string) {
     const requests = items
       .map(({ vaultId, itemId, grouping }) => ({
@@ -330,6 +351,7 @@ export function useFolderDrag(
     hoverAt,
     unfile,
     move,
+    setFavorites,
     askCollection,
     confirmation: pending && prompt(pending),
     dropArea: source?.dropArea,
@@ -338,5 +360,7 @@ export function useFolderDrag(
   }
 }
 
-export type ItemDrag = ReturnType<ReturnType<typeof useFolderDrag>["drag"]>
+export type ItemDrag = Partial<
+  ReturnType<ReturnType<typeof useFolderDrag>["drag"]>
+>
 export type FolderDrop = ReturnType<ReturnType<typeof useFolderDrag>["target"]>

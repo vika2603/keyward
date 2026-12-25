@@ -15,3 +15,8 @@ export const PreviewContext =
 export const BrowseLocationContext = createContext<
   ((filter: Partial<GroupFilter>) => void) | null
 >(null)
+
+/** Reveal a saved folder in the library, or remember it until the editor closes. */
+export const FolderCreatedContext = createContext<
+  ((vaultId: string, id: string) => void) | null
+>(null)

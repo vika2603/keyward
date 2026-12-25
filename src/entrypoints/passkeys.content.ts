@@ -29,6 +29,8 @@ const UNDECIDED_CONDITIONAL_MS = 2000
 /** How long a modal request waits for initial content script config before native passthrough. */
 const UNDECIDED_MODAL_MS = 800
 
+type ModalRequest = Exclude<PasskeyBridgeRequestDetail, { kind: "cancel" }>
+
 interface HeldConditional {
   options: CredentialRequestOptions
   serialized: PasskeyGetRequest
@@ -153,21 +155,9 @@ export default defineContentScript({
     }
 
     const sendBridge = (
-      detail: PasskeyBridgeRequestDetail,
-      signal?: AbortSignal,
+      detail: ModalRequest,
+      signal: AbortSignal,
     ): Promise<PasskeyBridgeOutcome> => {
-      if (detail.kind === "cancel") {
-        document.dispatchEvent(
-          new CustomEvent(PASSKEY_BRIDGE_REQUEST_EVENT, { detail }),
-        )
-        return Promise.resolve({ kind: "cancel" })
-      }
-      if (signal?.aborted) {
-        return Promise.reject(
-          signal.reason ??
-            new DOMException("The operation was aborted.", "AbortError"),
-        )
-      }
       return new Promise((resolve, reject) => {
         const onAbort = () => {
           if (!bridgePending.delete(detail.requestId)) return
@@ -180,15 +170,15 @@ export default defineContentScript({
             }),
           )
           reject(
-            signal?.reason ??
+            signal.reason ??
               new DOMException("The operation was aborted.", "AbortError"),
           )
         }
         bridgePending.set(detail.requestId, (outcome) => {
-          signal?.removeEventListener("abort", onAbort)
+          signal.removeEventListener("abort", onAbort)
           resolve(outcome)
         })
-        signal?.addEventListener("abort", onAbort, { once: true })
+        signal.addEventListener("abort", onAbort, { once: true })
         document.dispatchEvent(
           new CustomEvent(PASSKEY_BRIDGE_REQUEST_EVENT, { detail }),
         )
@@ -196,7 +186,7 @@ export default defineContentScript({
     }
 
     const handleModalBridge = async (
-      detail: PasskeyBridgeRequestDetail,
+      detail: ModalRequest,
       signal: AbortSignal | undefined,
       fallback: () => Promise<Credential | null>,
       timeout?: number,
@@ -254,7 +244,7 @@ export default defineContentScript({
         const signal = options.signal
           ? AbortSignal.any([page.signal, options.signal])
           : page.signal
-        if (signal?.aborted) return Promise.reject(signal.reason)
+        if (signal.aborted) return Promise.reject(signal.reason)
         if (held) {
           return Promise.reject(
             new DOMException(

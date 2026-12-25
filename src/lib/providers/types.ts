@@ -1,3 +1,4 @@
+import type { RecordKind, VaultRecord } from "@/lib/vault-record"
 /**
  * The contract every password provider implements. The popup, the in-page menu and the save prompt
  * only use this interface, so adding a password manager means adding one implementation and its
@@ -128,6 +129,8 @@ export interface LoginSummary {
   hasCode?: boolean
   /** The login this tab signed in with on the site moments ago, listed first for its code. */
   recent?: boolean
+  /** Last account filled on this host, independent of the active tab’s multi-step flow. */
+  lastUsed?: boolean
   pinnedFor?: string
   pinned?: boolean
   grouping?: ItemGrouping
@@ -155,6 +158,7 @@ export interface ItemLocation {
 
 /** What the detail view shows of a login. The password and one-time code are read on request. */
 export interface LoginDetails {
+  attachments?: string[]
   location?: ItemLocation
   username: string
   /** The item name, when the provider keeps one apart from the site. */
@@ -194,6 +198,7 @@ export type CustomField =
 
 /** A secure note as lists show it: a named text kept apart from logins. */
 export interface NoteSummary {
+  recordKind?: RecordKind
   id: string
   name: string
   grouping?: ItemGrouping
@@ -201,6 +206,9 @@ export interface NoteSummary {
 }
 
 export interface NoteDetails {
+  restricted?: boolean
+  record?: VaultRecord
+  attachments?: string[]
   location?: ItemLocation
   name: string
   /** Left out when the note's contents are withheld. */
@@ -217,6 +225,7 @@ export interface NoteDetails {
 
 /** A note's fields for a new note or an edit form. */
 export interface EditableNote {
+  record?: VaultRecord
   name: string
   text: string
   customFields: CustomField[]
@@ -264,7 +273,8 @@ export interface FrameRef {
 }
 
 export interface NewLogin {
-  url: URL
+  /** Null for a named Bitwarden login without a website. */
+  url: URL | null
   username: string
   password: string
   /** The rest of a new login, for providers that keep it; others store the fields above only. */
@@ -290,6 +300,7 @@ export interface NewLoginDetails {
 
 /** The fields shared by entries in the archive and trash. */
 export interface InactiveItem {
+  recordKind?: RecordKind
   id: string
   kind: "login" | "note"
   name: string

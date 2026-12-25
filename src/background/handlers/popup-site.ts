@@ -1,3 +1,4 @@
+import { isLoginMethod, type MethodHint } from "@/lib/login-method"
 import type { Handlers } from "@/lib/messaging"
 import { VaultError } from "@/lib/providers/types"
 import { updateSettings } from "@/lib/settings"
@@ -8,9 +9,11 @@ import {
   siteDomainOf,
 } from "@/lib/site"
 import type { BackgroundApi } from "../api"
+import { clearLoginChoices, loginHint, setLoginHint } from "../login-method"
 import type { Providers } from "../providers"
 import { isPaused, pauseSite } from "../site-pause"
 import { setPinned, setSiteRanking } from "../site-pins"
+import { refreshFrames } from "../storage-access"
 import { namedVault } from "./capabilities"
 import { activePage, popupOnly } from "./request-context"
 import { requireBoolean, requireText } from "./validation"
@@ -52,6 +55,23 @@ export function popupSiteHandlers(providers: Providers) {
   }
 
   return {
+    "popup.loginHint": {
+      allow: popupOnly,
+      handle: async ({ origin, choice }) => {
+        const { page } = await activePage()
+        if (!page || origin !== page.origin)
+          throw new VaultError("Page changed", "pageChanged")
+        if (choice === undefined) return loginHint(origin)
+        if (choice !== "off" && choice !== "clear" && !isLoginMethod(choice))
+          throw new VaultError("Invalid login method", "invalidInput")
+        let hint: MethodHint | null = null
+        if (choice === "off") hint = "off"
+        else if (choice !== "clear") hint = { method: choice, pinned: true }
+        await setLoginHint(origin, hint)
+        await refreshFrames()
+        return hint
+      },
+    },
     "popup.state": {
       allow: popupOnly,
       handle: async (request) => {
@@ -103,6 +123,14 @@ export function popupSiteHandlers(providers: Providers) {
           loginId,
           requireBoolean(pinned, "pinned"),
         )
+        return null
+      },
+    },
+    "options.clearLoginChoices": {
+      allow: ["options"],
+      handle: async () => {
+        await clearLoginChoices()
+        await refreshFrames()
         return null
       },
     },

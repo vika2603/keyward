@@ -17,6 +17,7 @@ import {
   vaultLabel,
 } from "@/components/keyward/brand-icon"
 import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
+import { useTransientValue } from "@/hooks/use-transient-value"
 import type {
   ArchivedItem,
   LoginSummary,
@@ -175,6 +176,22 @@ export function VirtualRows({
     scrollMargin,
   })
 
+  const [recent, showRecent] = useTransientValue<string>(1800)
+  useLayoutEffect(() => {
+    const target = folderView?.created
+    if (!target) return
+    const index = rows.findIndex(
+      (row) =>
+        row.type === "folder" &&
+        row.vaultId === target.vaultId &&
+        row.folderId === target.id,
+    )
+    const createdRow = rows[index]
+    if (createdRow?.type !== "folder") return
+    virtualizer.scrollToIndex(index, { align: "auto" })
+    showRecent(createdRow.key)
+    folderView.setCreated(undefined)
+  }, [folderView, rows, virtualizer, showRecent])
   // A large branch's parent may already be outside the mounted rows.
   const pendingParent = useRef<{
     index: number
@@ -202,6 +219,7 @@ export function VirtualRows({
     <ListMenu
       rows={rows}
       folders={folders}
+      selected={selection.selected}
       open={highlight !== null}
       onToggleFolder={folderView?.toggle}
       onToggleVault={onToggleVault}
@@ -267,22 +285,32 @@ export function VirtualRows({
           const row = rows[item.index]
           if (!row) return null
           const choice =
-            (row.type === "login" || row.type === "note") && row.dragKind
+            (row.type === "login" || row.type === "note") &&
+            (row.dragKind ||
+              (row.vault.kind === "bitwarden" &&
+                !row.branchKey &&
+                row.vault.groups))
               ? selection.forRow(row, item.index)
               : undefined
-          const drag =
-            choice && "dragKind" in row && row.dragKind
-              ? {
-                  ...folders.drag(rowKey(row), row.dragKind, choice.items),
-                  onClickCapture: choice.select,
-                  "aria-pressed": choice.checked,
-                }
-              : undefined
+          const drag = choice
+            ? {
+                ...("dragKind" in row && row.dragKind
+                  ? folders.drag(rowKey(row), row.dragKind, choice.items)
+                  : {}),
+                onClickCapture: choice.select,
+                "aria-pressed": choice.checked,
+              }
+            : undefined
           return (
             <div
               key={item.key}
               data-index={item.index}
-              data-selected={row === highlight || choice?.checked || undefined}
+              data-selected={
+                row === highlight ||
+                choice?.checked ||
+                (row.type === "folder" && row.key === recent) ||
+                undefined
+              }
               data-dragging={
                 item.index === draggedIndex ||
                 (folders.dragCount > 1 && choice?.checked) ||

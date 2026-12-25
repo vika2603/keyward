@@ -32,6 +32,7 @@ import {
   parseUrl,
   siteDomainOf,
 } from "@/lib/site"
+import { RECORD_KINDS, type RecordKind } from "@/lib/vault-record"
 import { CodeKeyInput } from "./code-key-input"
 import { CustomFieldsEditor } from "./custom-fields-editor"
 import { EditablePasswordField } from "./editable-password-field"
@@ -71,7 +72,11 @@ function LoginDetailsFields({
   details: NewLoginDetails
   onChange: (change: Partial<NewLoginDetails>) => void
 }) {
-  const { data: groups, error } = useBackgroundQuery("popup.groups", {
+  const {
+    data: groups,
+    error,
+    reload,
+  } = useBackgroundQuery("popup.groups", {
     vaultId,
   })
   const detailsSupported = !isUnsupportedRequest(error)
@@ -85,6 +90,7 @@ function LoginDetailsFields({
           id="add-name"
           value={details.name}
           placeholder={site}
+          required={!site.trim()}
           onChange={(event) => onChange({ name: event.target.value })}
           autoComplete="off"
         />
@@ -92,6 +98,8 @@ function LoginDetailsFields({
       {groups && (
         <>
           <FolderSelectField
+            vaultId={vaultId}
+            onCreated={reload}
             folders={groups.folders}
             value={details.folderId}
             onChange={(folderId) => onChange({ folderId })}
@@ -192,8 +200,11 @@ function AddLoginForm({
   vaultId?: string
   folderId?: string
 }) {
-  const [site, setSite] = useState("")
-  const [siteEdited, setSiteEdited] = useState(false)
+  // An explicitly cleared website must stay empty when the page or draft loads.
+  const [editedSite, setSite] = useState<string | null>(null)
+  const [pageSite, setPageSite] = useState<string | null>(null)
+  const site = editedSite ?? pageSite ?? ""
+  const siteEdited = editedSite !== null
   const [username, setUsername] = useState("")
   const [password, setPassword] = useState("")
   const [revealed, setRevealed] = useState(false)
@@ -225,7 +236,6 @@ function AddLoginForm({
   )
   const { details } = destination
   const [draftLoaded, setDraftLoaded] = useState(false)
-  const [pageKnown, setPageKnown] = useState(false)
   const siteRef = useRef<HTMLInputElement>(null)
   const usernameRef = useRef<HTMLInputElement>(null)
   const initialFocusDone = useRef(false)
@@ -241,7 +251,6 @@ function AddLoginForm({
         (!initialVault ||
           (draft.initialVault ?? draft.vaultId) === initialVault)
       ) {
-        setSiteEdited(true)
         setSite(draft.site)
         setUsername(draft.username)
         setPassword(draft.password)
@@ -301,13 +310,12 @@ function AddLoginForm({
     }
     callBackground("popup.state", { pageOnly: true }).then(
       (state) => {
-        const pageSite = siteFieldOf(state.page?.url)
-        if (pageSite) setSite((current) => current || pageSite)
-        setPageKnown(true)
-        focusInitial(Boolean(pageSite))
+        const prefill = siteFieldOf(state.page?.url)
+        setPageSite(prefill)
+        focusInitial(Boolean(prefill))
       },
       (error) => {
-        setPageKnown(true)
+        setPageSite("")
         focusInitial(false)
         notifyError(error)
       },
@@ -315,7 +323,7 @@ function AddLoginForm({
   }, [])
 
   const { targets, unsupported, looked } = useSaveTargets(
-    draftLoaded && pageKnown ? site : null,
+    draftLoaded && pageSite !== null ? site : null,
     chooseTarget,
   )
 
@@ -355,8 +363,12 @@ function AddLoginForm({
     keepsDetails &&
     Boolean(details.organizationId) &&
     !details.collectionIds?.length
+  const optionalSite = targetVault?.kind === "bitwarden" && keepsDetails
   const canSave = Boolean(
-    target && site.trim() && hasCredential && !needsCollection,
+    targetVault &&
+      (site.trim() || (optionalSite && details.name.trim())) &&
+      hasCredential &&
+      !needsCollection,
   )
   // The Passwords app's own form also takes a title and notes, which Keyward cannot save there.
   const openNewPasswordSheet = () =>
@@ -378,11 +390,9 @@ function AddLoginForm({
             id="add-site"
             ref={siteRef}
             value={site}
-            onChange={(event) => {
-              setSiteEdited(true)
-              setSite(event.target.value)
-            }}
-            required
+            onChange={(event) => setSite(event.target.value)}
+            placeholder={optionalSite ? t("popup.add.siteOptional") : undefined}
+            required={!optionalSite}
           />
           {reservedSite && (
             <p className="text-xs text-muted-foreground">
@@ -454,7 +464,7 @@ function AddLoginForm({
             noTarget={targets?.length === 0}
           />
         </FormField>
-        {keepsDetails && target && (
+        {!hidden && keepsDetails && target && (
           <LoginDetailsFields
             vaultId={target}
             site={site}
@@ -489,7 +499,7 @@ function AddLoginForm({
   )
 }
 
-type AddKind = "login" | "note"
+type AddKind = "login" | "note" | RecordKind
 
 /** Adds a login, or a secure note when a ready vault keeps notes. */
 export function AddView({
@@ -498,14 +508,18 @@ export function AddView({
   vaultId,
   folderId,
   startWithNote,
+  startRecord,
 }: {
   onBack: () => void
   onDone: () => void
   vaultId?: string
   folderId?: string
   startWithNote?: boolean
+  startRecord?: RecordKind
 }) {
-  const [kind, setKind] = useState<AddKind>(startWithNote ? "note" : "login")
+  const [kind, setKind] = useState<AddKind>(
+    startRecord ?? (startWithNote ? "note" : "login"),
+  )
   // Without targets, as when the request fails, the view offers logins only.
   const { data: noteTargets, error: noteError } = useBackgroundQuery(
     "popup.noteTargets",
@@ -515,7 +529,12 @@ export function AddView({
   // The tabs sit above the form, which waits to learn whether there are any.
   const settled = noteTargets !== null || noteError !== null
   const notesPossible = noteTargets !== null && noteTargets.length > 0
-  const showNote = kind === "note" && notesPossible
+  const recordKind = kind === "note" || kind === "login" ? undefined : kind
+  const standardTitle =
+    kind === "note" && (notesPossible || !settled)
+      ? t("popup.note.addTitle")
+      : t("popup.add.title")
+  const showNote = kind !== "login" && notesPossible
   /** Whether the login form has been in view; it drops a draft that is not for its account. */
   const [loginShown, setLoginShown] = useState(false)
   if (settled && !showNote && !loginShown) setLoginShown(true)
@@ -528,9 +547,9 @@ export function AddView({
     <div className="flex min-h-0 flex-1 flex-col">
       <BackHeader
         title={
-          showNote || (kind === "note" && !settled)
-            ? t("popup.note.addTitle")
-            : t("popup.add.title")
+          recordKind && notesPossible
+            ? t(`popup.record.${recordKind}`)
+            : standardTitle
         }
         bordered={settled && !notesPossible}
         onBack={onBack}
@@ -541,16 +560,28 @@ export function AddView({
             value={kind}
             onValueChange={(value) => setKind(value as AddKind)}
           >
-            <TabsList className="w-full">
+            <TabsList className="w-full [&_button]:text-xs [&_button]:px-1">
               <TabsTrigger value="login">{t("popup.add.login")}</TabsTrigger>
               <TabsTrigger value="note">{t("popup.add.note")}</TabsTrigger>
+              {RECORD_KINDS.map((type) => (
+                <TabsTrigger key={type} value={type}>
+                  {t(`popup.record.${type}`)}
+                </TabsTrigger>
+              ))}
             </TabsList>
           </Tabs>
         </div>
       )}
       {showNote && (
         <NoteForm
-          target={{ mode: "create", targets: noteTargets, vaultId, folderId }}
+          key={kind}
+          target={{
+            mode: "create",
+            recordKind,
+            targets: noteTargets,
+            vaultId,
+            folderId,
+          }}
           onDone={onDone}
         />
       )}

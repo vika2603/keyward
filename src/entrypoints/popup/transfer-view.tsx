@@ -308,7 +308,7 @@ export function TransferView({
   const { selected } = choice
   const { busy, run } = useAction()
   const [transferId] = useState(() => crypto.randomUUID())
-  const { data: targetGroups } = useBackgroundQuery(
+  const { data: targetGroups, reload } = useBackgroundQuery(
     "popup.groups",
     { vaultId: selected?.vault.id ?? "" },
     { enabled: choice.showsFolders },
@@ -394,6 +394,8 @@ export function TransferView({
 
           {choice.showsFolders && targetGroups && (
             <FolderSelectField
+              vaultId={selected.vault.id}
+              onCreated={reload}
               folders={targetGroups.folders}
               value={choice.folderId}
               onChange={choice.setFolderId}
@@ -470,7 +472,7 @@ export function TransferNoteView({
     setFolderId(null)
   }, [selected])
 
-  const { data: targetGroups } = useBackgroundQuery(
+  const { data: targetGroups, reload } = useBackgroundQuery(
     "popup.groups",
     { vaultId: selected?.vault.id ?? "" },
     { enabled: selected !== null },
@@ -497,7 +499,9 @@ export function TransferNoteView({
       source={
         <SourceCard
           vault={vault}
-          icon={<NoteIcon className="size-9 rounded-lg" />}
+          icon={
+            <NoteIcon kind={note.recordKind} className="size-9 rounded-lg" />
+          }
         >
           <div className="min-w-0 flex-1 truncate text-sm font-medium">
             {note.name}
@@ -529,12 +533,21 @@ export function TransferNoteView({
 
           {targetGroups && (
             <FolderSelectField
+              vaultId={selected.vault.id}
+              onCreated={reload}
               folders={targetGroups.folders}
               value={folderId}
               onChange={setFolderId}
             />
           )}
 
+          {selected.omitsAttachments && (
+            <p className="text-sm text-muted-foreground">
+              {t("popup.transfer.omittedNotice", {
+                fields: t("popup.detail.attachments"),
+              })}
+            </p>
+          )}
           {selected.canMove && (
             <SwitchCard
               label={t("popup.transfer.moveLabel")}

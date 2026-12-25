@@ -79,7 +79,7 @@ describe("rowsOf", () => {
       collections: [],
     }
     const items = [{ ...WORK, groups }]
-    const tree = rowsOf(items, { kind: "all", foldedFolders: new Set() })
+    const tree = rowsOf(items, { kind: "all", branchOverrides: "all" })
     expect(
       tree.rows
         .filter((row) => row.type === "folder")
@@ -92,7 +92,7 @@ describe("rowsOf", () => {
     expect(tree.itemCount).toBe(3)
     for (const kind of ["archive", "trash"] as const) {
       expect(
-        rowsOf(items, { kind, foldedFolders: new Set() }).rows.some(
+        rowsOf(items, { kind, branchOverrides: "all" }).rows.some(
           (row) => row.type === "folder",
         ),
       ).toBe(false)
@@ -121,12 +121,23 @@ describe("rowsOf", () => {
         ],
       })
     const items = [make("a"), make("b")]
-    const tree = (folded: string[]) =>
-      rowsOf(items, { kind: "all", foldedFolders: new Set(folded) })
-    const first = tree([]).rows.find((row) => row.type === "folder")
+    const tree = (branchOverrides: ReadonlySet<string> | "all") =>
+      rowsOf(items, { kind: "all", branchOverrides })
+    const initial = tree(new Set())
+    expect(described(initial.rows)).toEqual([
+      "[a 2]",
+      "Work",
+      "Old",
+      "[b 2]",
+      "Work",
+      "Old",
+    ])
+    const branches = tree("all").rows.filter((row) => row.type === "folder")
+    const first = branches[0]
     if (!first) throw new Error("Missing parent")
     expect(first.name).toBe("Work")
-    const result = tree([first.key])
+    expect(first.key).not.toContain("Work")
+    const result = tree(new Set(branches.slice(1).map((row) => row.key)))
     expect(described(result.rows)).toEqual([
       "[a 2]",
       "Work",
@@ -168,7 +179,7 @@ describe("rowsOf", () => {
     })
     const { rows } = rowsOf([bw], {
       kind: "all",
-      foldedFolders: new Set(),
+      branchOverrides: "all",
       byCollection: true,
     })
     expect(
@@ -225,7 +236,7 @@ describe("rowsOf", () => {
     const tree = (folded: string[]) =>
       rowsOf([shared], {
         kind: "all",
-        foldedFolders: new Set(folded),
+        branchOverrides: new Set(folded),
         byCollection: true,
       })
     const result = tree([])
@@ -296,6 +307,36 @@ it("keeps available filters and falls back when a kind disappears", () => {
 })
 
 describe("offeredFilters", () => {
+  it("keeps structured items separate from secure notes and login suggestions", () => {
+    const kinds = ["card", "identity", "sshKey"] as const
+    const accounts = [
+      vault("work", {
+        logins: HOME.logins,
+        notes: [
+          { id: "memo", name: "Memo" },
+          ...kinds.map((recordKind) => ({
+            recordKind,
+            name: recordKind,
+            id: recordKind,
+          })),
+        ],
+      }),
+    ]
+    expect(offeredFilters(accounts, false)).toEqual([
+      "all",
+      "logins",
+      "notes",
+      ...kinds,
+    ])
+    expect(described(rowsOf(accounts, { kind: "notes" }).rows)).toEqual([
+      "Memo",
+    ])
+    expect(described(rowsOf(accounts, { kind: "logins" }).rows)).toEqual([
+      "Bank",
+    ])
+    for (const kind of kinds)
+      expect(described(rowsOf(accounts, { kind }).rows)).toEqual([kind])
+  })
   it("offers each kind only when a vault has it, and the site's items when asked", () => {
     expect(offeredFilters([HOME], false)).toEqual(["all"])
     expect(offeredFilters([HOME, WORK], true)).toEqual([

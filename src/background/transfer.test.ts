@@ -147,6 +147,52 @@ const workBw: VaultInfo = {
   status: "ready",
 }
 
+it("warns about attachments and blocks moves even when the popup requests one", async () => {
+  const { providers, calls } = makeProviders([
+    {
+      info: personalBw,
+      details: {
+        username: "alice",
+        uris: ["https://example.com"],
+        editable: true,
+        hasCode: false,
+        secretsWithheld: false,
+        attachments: ["invoice.pdf"],
+      },
+      noteDetails: {
+        name: "Notes",
+        text: "example",
+        editable: true,
+        withheld: false,
+        attachments: [""],
+      },
+    },
+    { info: workBw },
+  ])
+  const sourceVaultId = personalBw.id
+  const args = {
+    sourceVaultId,
+    targetVaultId: workBw.id,
+    move: true,
+    folderId: null,
+  }
+  expect(
+    (await transferTargets(providers, sourceVaultId, "login")).targets[0],
+  ).toMatchObject({ canMove: false, omittedFields: ["attachments"] })
+  expect(
+    (await transferNoteTargets(providers, sourceVaultId, "note")).targets[0],
+  ).toMatchObject({ canMove: false, omitsAttachments: true })
+  await expect(
+    transferLogin(providers, { ...args, loginId: "login", conflict: "create" }),
+  ).rejects.toMatchObject({ code: "notEditable" })
+  await expect(
+    transferNote(providers, { ...args, noteId: "note" }),
+  ).rejects.toMatchObject({ code: "notEditable" })
+  expect(calls.save).not.toHaveBeenCalled()
+  expect(calls.saveNote).not.toHaveBeenCalled()
+  expect(calls.remove).not.toHaveBeenCalled()
+})
+
 describe("transferTargets", () => {
   it("reports omitted fields and blocks moving when overwriting an existing Apple entry", async () => {
     const { providers } = makeProviders([

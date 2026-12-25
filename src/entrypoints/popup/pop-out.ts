@@ -10,7 +10,7 @@ interface WindowState {
   query: string
   place: SerializedListPlace
   preview?: GeneratorPreview | null
-  foldedFolders?: string[]
+  branchOverrides?: string[]
   openedItem?: string | null
   openedBranch?: string
 }
@@ -57,7 +57,7 @@ export async function popOut(
     query,
     place: serializeListPlace(place),
     preview,
-    foldedFolders: place.foldedFolders && [...place.foldedFolders],
+    branchOverrides: place.branchOverrides && [...place.branchOverrides],
     openedItem: place.openedItem,
     openedBranch: place.openedBranch,
   }

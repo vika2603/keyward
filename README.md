@@ -43,11 +43,26 @@ After a reload, focus the same field in the same tab to reuse a generated userna
 
 ## Working with logins
 
+In an unlocked Bitwarden account, choose **Add item** to save a card, identity or existing SSH key. Supply the public key and fingerprint separately if needed. The popup keeps unsaved structured fields in memory only. Save before switching item types or closing the popup.
+
+See [Bitwarden folders, advanced search and feature coverage](BITWARDEN.md) for examples and current limits.
+
+The **Last used** history icon beside a username identifies the account for the current tab’s multi-step sign-in for up to five minutes. Otherwise it shows the last fill for that hostname from per-site ranking or, if available, the recent fills list. Both history settings are optional. This badge does not confirm a successful sign-in.
+
+
 - Press **Ctrl+Shift+Y** (Control on Mac) to search across vaults. Search Passwords by website.
 - In **This site**, when the same username appears once in each of several vaults, choose **Compare passwords**. Matching copies collapse until you expand them. Different passwords stay visible. Right-click a login to pin it.
 - Open login details to add a local nickname, color or up to three shortcut URLs. Shortcuts leave matching unchanged. Google and GitHub logins can also link to passkey setup.
 - Choose **Change password** in login details. In the tab that opens, select the current login, generate a password in the new-password field and submit the form. Confirm the update in Keyward after the site accepts it.
 - After copying a secret, open the popup menu and choose **Clear clipboard now** to overwrite the current clipboard.
+
+## Remembering a sign-in method
+
+Turn on **Settings → General → Remember sign-in methods** to enable this feature. It is off by default. Choose a preferred badge corner in the same section. If Keyward detects a matching “Last used” label on the button, it leaves the site’s label alone. When nearby text or controls occupy that corner, Keyward tries another corner and hides the badge if none is clear. Turning it off hides badges and stops recording. **Clear all choices** removes remembered and preferred methods while keeping site exclusions.
+
+Keyward marks the last sign-in method you selected on a site when it recognizes a single matching button. It recognizes common English and Chinese labels for passwords, passkeys, Google, Apple, Microsoft, GitHub, Facebook, Discord, WeChat and SSO. A selection can be remembered even if you cancel sign-in.
+
+In the popup, open **Keyward menu → Sign-in method** to choose a fixed preference, clear the selection and resume automatic learning, or turn this feature off for the current origin. Keyward never clicks a sign-in button for you.
 
 ## Passkeys
 

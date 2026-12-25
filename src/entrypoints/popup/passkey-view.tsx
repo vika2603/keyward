@@ -1,12 +1,14 @@
 import {
+  ChevronRightIcon,
   FingerprintPatternIcon,
   KeyRoundIcon,
   LoaderCircleIcon,
+  MonitorIcon,
   PlusIcon,
 } from "lucide-react"
 import { useEffect, useState } from "react"
 import { callBackground, PASSKEY_PORT } from "@/background/api"
-import { BrandIcon, providerName } from "@/components/keyward/brand-icon"
+import { BrandIcon } from "@/components/keyward/brand-icon"
 import { BreakAfterDots } from "@/components/keyward/break-after-dots"
 import { busyRowState } from "@/components/keyward/busy-button"
 import { rowDetailClass } from "@/components/keyward/login-label"
@@ -17,8 +19,21 @@ import { t } from "@/lib/i18n"
 import type { PasskeyOption, PasskeyPromptView } from "@/lib/passkeys/types"
 import type { VaultInfo } from "@/lib/providers/types"
 import { cn } from "@/lib/utils"
-import { ConnectCard, LockedVaultCard } from "./connect-card"
+import { LockedVaultCard } from "./connect-card"
 import { closeIfPopup, holdPopupPort } from "./pop-out"
+
+function accountName(option: PasskeyOption) {
+  const { userName, userDisplayName, itemName } = option
+  // Some sites use an opaque account ID as the WebAuthn username.
+  if (
+    userDisplayName &&
+    /^(?:[a-f0-9]{24,64}|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/i.test(
+      userName,
+    )
+  )
+    return userDisplayName
+  return userName || userDisplayName || itemName
+}
 
 /**
  * Modal WebAuthn passkey chooser (`get`) and saver (`create`) for Bitwarden vaults,
@@ -93,12 +108,10 @@ export function PasskeyView({
 
   const isCreate = prompt.kind === "create"
   const accountLabel = prompt.userName || prompt.userDisplayName || ""
-  let subtitle = t("popup.passkey.getDesc")
-  if (isCreate) {
-    subtitle = accountLabel
-      ? t("popup.passkey.createAccountDesc", { account: accountLabel })
-      : t("popup.passkey.createDesc")
-  }
+  const subtitle = accountLabel
+    ? t("popup.passkey.createAccountDesc", { account: accountLabel })
+    : t("popup.passkey.createDesc")
+  const heading = "px-2 text-xs font-medium text-muted-foreground"
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -115,12 +128,20 @@ export function PasskeyView({
             />
           </h1>
         </div>
-        <p className="text-sm text-muted-foreground">{subtitle}</p>
+        {isCreate && (
+          <p className="text-sm text-muted-foreground">{subtitle}</p>
+        )}
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 pb-3">
         {!isCreate && prompt.passkeys.length > 0 && (
-          <div className="flex flex-col gap-0.5">
+          <section
+            aria-labelledby="saved-passkeys"
+            className="flex flex-col gap-0.5"
+          >
+            <h2 id="saved-passkeys" className={cn(heading, "mb-1")}>
+              {t("popup.passkey.saved")}
+            </h2>
             {prompt.passkeys.map((option) => (
               <button
                 key={`${option.vaultId}:${option.credentialId}`}
@@ -131,10 +152,11 @@ export function PasskeyView({
               >
                 <SiteIcon host={option.rpId} text={option.itemName} />
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-sm font-medium">
-                    {option.userName ||
-                      option.userDisplayName ||
-                      option.itemName}
+                  <span
+                    title={option.userName}
+                    className="truncate text-sm font-medium"
+                  >
+                    {accountName(option)}
                   </span>
                   <span className={cn("truncate text-xs", rowDetailClass)}>
                     {option.itemName} · {option.vaultName}
@@ -147,7 +169,7 @@ export function PasskeyView({
                 )}
               </button>
             ))}
-          </div>
+          </section>
         )}
 
         {isCreate &&
@@ -217,15 +239,17 @@ export function PasskeyView({
             )
           })}
 
-        {!isCreate && prompt.offersPasswords && (
-          <ConnectCard
-            kind="apple"
-            title={providerName("apple")}
-            details={[t("popup.passkey.passwordsDetail")]}
-            onClick={fallbackToSystem}
-          />
+        {prompt.lockedVaults.length > 0 && (
+          <h2
+            className={cn(
+              heading,
+              (prompt.passkeys.length > 0 || prompt.saveTargets.length > 0) &&
+                "mt-2 border-t border-border/70 pt-3",
+            )}
+          >
+            {t("popup.passkey.locked")}
+          </h2>
         )}
-
         {prompt.lockedVaults.map((vault) => (
           <LockedVaultCard
             key={vault.id}
@@ -238,11 +262,24 @@ export function PasskeyView({
       <footer className="border-t border-border/70 px-4 py-3">
         <Button
           variant="outline"
-          className="w-full"
+          className="h-auto w-full justify-start gap-2.5 py-2 text-left"
           disabled={busy !== null}
           onClick={fallbackToSystem}
         >
-          {t("popup.passkey.useSystem")}
+          {prompt.offersPasswords ? (
+            <BrandIcon kind="apple" className="size-5" />
+          ) : (
+            <MonitorIcon className="size-4 text-muted-foreground" />
+          )}
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span>{t("popup.passkey.useSystem")}</span>
+            {prompt.offersPasswords && (
+              <span className="text-xs font-normal text-muted-foreground">
+                {t("popup.passkey.systemOptions")}
+              </span>
+            )}
+          </span>
+          <ChevronRightIcon className="size-4 text-muted-foreground" />
         </Button>
       </footer>
     </div>

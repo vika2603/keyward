@@ -7,6 +7,7 @@ import {
   type Website,
 } from "@/lib/providers/types"
 import { normalizeSiteInput } from "@/lib/site"
+import type { VaultRecord } from "@/lib/vault-record"
 
 /**
  * A login's fields as another vault takes them. The folder is left out: where the copy
@@ -27,6 +28,7 @@ export interface FullLogin {
 
 /** A note's fields as another vault takes them; the folder is left out as for logins. */
 interface FullNote {
+  record?: VaultRecord
   name: string
   text: string
   customFields: CustomField[]
@@ -39,7 +41,7 @@ interface FullNote {
  */
 type FullRead<Item> =
   | { withheld: true; editable: boolean }
-  | { withheld: false; editable: boolean; item: Item }
+  | { withheld: false; editable: boolean; hasAttachments: boolean; item: Item }
 
 /** The first saved address that reads as a web address, or null when the login has none. */
 export function primaryUrlOf(uris: readonly string[]): URL | null {
@@ -60,7 +62,7 @@ export function loginCopyOf(
   },
 ): NewLogin {
   return {
-    url: destination.url ?? new URL("https://localhost/"),
+    url: destination.url,
     username: login.username,
     password: login.password,
     details: {
@@ -107,6 +109,7 @@ export async function readFullLogin(
     const editable = await provider.editable(vaultId, loginId)
     return {
       withheld: false,
+      hasAttachments: Boolean(details.attachments?.length),
       editable: true,
       item: {
         name: editable.name,
@@ -124,6 +127,7 @@ export async function readFullLogin(
   const credential = await provider.credential(vaultId, loginId, null)
   return {
     withheld: false,
+    hasAttachments: Boolean(details.attachments?.length),
     editable: details.editable,
     item: {
       name: details.name ?? "",
@@ -156,10 +160,12 @@ export async function readFullNote(
     const editable = await provider.editableNote(vaultId, noteId)
     return {
       withheld: false,
+      hasAttachments: Boolean(details.attachments?.length),
       editable: true,
       item: {
         name: editable.name,
         text: editable.text,
+        record: editable.record,
         customFields: editable.customFields,
         reprompt: editable.reprompt === true,
       },
@@ -167,10 +173,12 @@ export async function readFullNote(
   }
   return {
     withheld: false,
+    hasAttachments: Boolean(details.attachments?.length),
     editable: details.editable,
     item: {
       name: details.name,
       text: details.text ?? "",
+      record: details.record,
       customFields: details.customFields ?? [],
       reprompt: false,
     },

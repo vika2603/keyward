@@ -533,6 +533,20 @@ describe("a batch run against what the target already holds", () => {
       move,
     })
 
+  it("skips attached items instead of trashing originals without transferring files", async () => {
+    const login = loginFixture("router", "Router")
+    login.details.attachments = [""]
+    const src = makeBitwardenVault({ info: sourceInfo, logins: [login] })
+    const dst = makeBitwardenVault({ info: targetInfo })
+    const result = await runSkip(
+      new Providers([src.provider, dst.provider]),
+      true,
+    )
+    expect(result).toMatchObject({ skipped: 1, created: 0, moved: 0 })
+    expect(src.calls.remove).not.toHaveBeenCalled()
+    expect(dst.calls.save).not.toHaveBeenCalled()
+  })
+
   it("keeps originals on failed lookups and continues with the rest of a move", async () => {
     const src = makeBitwardenVault({
       info: sourceInfo,

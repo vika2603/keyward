@@ -7,7 +7,11 @@ import {
 } from "@/components/keyward/brand-icon"
 import { connectTexts } from "@/components/keyward/connect-texts"
 import { loadFailureMessage } from "@/components/keyward/errors"
-import { LoginLabel, rowDetailClass } from "@/components/keyward/login-label"
+import {
+  LastUsedIcon,
+  LoginLabel,
+  rowDetailClass,
+} from "@/components/keyward/login-label"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { t } from "@/lib/i18n"
 import { waitsForUser } from "@/lib/offered-vaults"
@@ -24,7 +28,8 @@ function LoginChoice({
   login: LoginSummary
   compact: boolean
 }) {
-  const { host, username, recent } = login
+  const { host, username } = login
+  const lastUsed = !login.changing && (login.lastUsed || login.recent)
   if (login.nickname || login.changing)
     return (
       <LoginLabel
@@ -33,18 +38,19 @@ function LoginChoice({
           login.changing ? t("assist.current", { name: username }) : username
         }
         compact={compact}
+        lastUsed={lastUsed}
       />
     )
   const title = login.title.trim()
   const alias = host && title.toLowerCase() !== host.toLowerCase() ? title : ""
-  const site = host || title
-  const detail = recent ? t("overlay.menu.recent", { site }) : site
+  const detail = host || title
   if (compact || !host) {
     return (
       <LoginLabel
         primary={username}
         detail={alias ? `${detail} · ${alias}` : detail}
         compact={compact}
+        lastUsed={lastUsed}
       />
     )
   }
@@ -55,11 +61,14 @@ function LoginChoice({
   // On narrow menus the name shares the second line so the account gets the full width.
   return (
     <span className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_fit-content(40%)] items-center gap-y-0.5">
-      <span
-        className="col-span-2 truncate text-sm font-medium min-[336px]:col-span-1"
-        title={username || undefined}
-      >
-        {username || t("common.noUsername")}
+      <span className="col-span-2 flex min-w-0 items-center gap-1.5 min-[336px]:col-span-1">
+        <span
+          className="truncate text-sm font-medium"
+          title={username || undefined}
+        >
+          {username || t("common.noUsername")}
+        </span>
+        {lastUsed && <LastUsedIcon />}
       </span>
       <span
         className={cn(
@@ -68,7 +77,7 @@ function LoginChoice({
         )}
         title={detail}
       >
-        {prefix && !recent ? (
+        {prefix ? (
           <>
             <span className="font-semibold text-foreground">{prefix}</span>
             {host.slice(prefix.length)}
@@ -80,7 +89,8 @@ function LoginChoice({
       {alias && (
         <span
           className={cn(
-            "col-start-2 row-start-2 ml-2 truncate text-xs min-[336px]:row-span-2 min-[336px]:row-start-1",
+            "col-start-2 row-start-2 ml-2 truncate text-xs",
+            "min-[336px]:row-span-2 min-[336px]:row-start-1",
             rowDetailClass,
           )}
           title={alias}
@@ -94,7 +104,7 @@ function LoginChoice({
 
 /**
  * One vault's part of the menu: a row to connect it while it waits for the user, what keeps it
- * from listing logins, or its logins. Only the login the tab used moments ago reads as just used.
+ * from listing logins, or its logins. The current sign-in takes precedence over an earlier fill.
  */
 export function VaultSection({
   vault,

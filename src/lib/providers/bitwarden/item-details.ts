@@ -11,9 +11,11 @@ import type {
 } from "../types"
 import { valueAt } from "./api"
 import {
+  attachmentNamesOf,
   decryptDetails,
   decryptFido2Credentials,
   decryptPassword,
+  decryptRecord,
   type LoginItem,
   type NoteItem,
 } from "./decrypt"
@@ -57,7 +59,7 @@ function itemLocation(
 
 /** Only disclose note contents after the provider has resolved any master password prompt. */
 export function noteDetailsOf(
-  vault: Vault,
+  vault: Pick<Vault, "keys" | "groups">,
   note: NoteItem,
   cipher: Record<string, unknown>,
 ): NoteDetails {
@@ -65,12 +67,18 @@ export function noteDetailsOf(
   const inactive =
     Boolean(valueAt(cipher, "DeletedDate")) ||
     Boolean(valueAt(cipher, "ArchivedDate"))
+  const restricted =
+    !!note.recordKind && valueAt(cipher, "ViewPassword") === false
+  const withheld = note.reprompt || restricted
   return {
+    record: withheld ? undefined : decryptRecord(cipher, vault.keys),
     name: note.name,
     location: itemLocation(vault.groups, note.grouping),
-    text: note.reprompt ? undefined : details.notes,
-    customFields: note.reprompt ? undefined : details.customFields,
-    withheld: note.reprompt,
+    text: withheld ? undefined : details.notes,
+    attachments: withheld ? undefined : attachmentNamesOf(cipher, vault.keys),
+    customFields: withheld ? undefined : details.customFields,
+    withheld,
+    ...(restricted ? { restricted } : {}),
     editable: isEditable(note, cipher),
     favorite: inactive ? undefined : note.favorite,
     created: details.created,
@@ -91,6 +99,9 @@ export function loginDetailsOf(
     uris: item.uris.map(({ uri }) => uri).filter((uri) => uri !== ""),
     // Notes, fields and earlier passwords may hold secrets too, so a re-prompted item keeps them back.
     notes: item.reprompt ? undefined : details.notes || undefined,
+    attachments: item.reprompt
+      ? undefined
+      : attachmentNamesOf(cipher, vault.keys),
     customFields: item.reprompt ? undefined : details.customFields,
     pastPasswordCount: item.reprompt ? undefined : details.pastPasswordCount,
     hasCode: item.hasTotp,

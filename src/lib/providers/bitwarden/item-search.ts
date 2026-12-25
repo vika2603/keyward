@@ -11,7 +11,13 @@ export function itemSearch(folders: readonly Folder[], query: string) {
   function matchesItem(item: LoginItem | NoteItem): boolean {
     const { folderId } = item.grouping
     const folder = folderId ? folderNames.get(folderId) : ""
-    const fields = [item.name, folder, item.searchableText]
+    const fields = [
+      item.id,
+      item.name,
+      folder,
+      item.searchNotes,
+      item.searchFields,
+    ]
     if ("username" in item) {
       fields.push(item.username)
       for (const { uri } of item.uris) fields.push(uri)

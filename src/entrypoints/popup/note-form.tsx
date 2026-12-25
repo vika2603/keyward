@@ -19,12 +19,14 @@ import type {
   VaultGroups,
   VaultInfo,
 } from "@/lib/providers/types"
+import type { RecordKind } from "@/lib/vault-record"
 import { CustomFieldsEditor } from "./custom-fields-editor"
 import {
   FolderSelectField,
   OwnerAndCollectionsField,
   RepromptSwitchField,
 } from "./item-organization-fields"
+import { RecordFields } from "./record-fields"
 import { useDraftLock } from "./use-draft-lock"
 import {
   itemDraftKey,
@@ -46,6 +48,7 @@ type NoteFormTarget =
   | { mode: "edit"; vault: VaultInfo; note: NoteSummary }
   | {
       mode: "create"
+      recordKind?: RecordKind
       targets: VaultInfo[]
       vaultId?: string
       folderId?: string
@@ -64,11 +67,15 @@ function useNoteDraft(
   onUnloaded: (error: unknown) => void,
 ) {
   const initialVault = creating?.vaultId
+  const recordKind = creating?.recordKind ?? editing?.note.recordKind
   const [form, setForm] = useState<EditableNote | null>(() => {
     if (editing) return null
+    const empty: EditableNote = recordKind
+      ? { ...EMPTY_NOTE, record: { kind: recordKind, values: {} } }
+      : EMPTY_NOTE
     if (creating?.folderId && initialVault === vaultId)
-      return { ...EMPTY_NOTE, folderId: creating.folderId }
-    return EMPTY_NOTE
+      return { ...empty, folderId: creating.folderId }
+    return empty
   })
   const editedVaultId = editing?.vault.id
   const editedNoteId = editing?.note.id
@@ -82,6 +89,7 @@ function useNoteDraft(
   useEffect(() => {
     let active = true
     if (!editedVaultId || !editedNoteId) {
+      if (recordKind) return
       void loadViewCache().then((cache) => {
         const draft = cache?.noteDrafts?.new
         if (!active || touched.current || !draft) return
@@ -102,21 +110,23 @@ function useNoteDraft(
         vaultId: editedVaultId,
         noteId: editedNoteId,
       }),
-      loadNoteDraft(draftKey),
+      recordKind ? null : loadNoteDraft(draftKey),
     ]).then(
-      ([loaded, draft]) => active && setForm(draft ?? loaded),
+      ([loaded, draft]) =>
+        active && setForm(loaded.record ? loaded : (draft ?? loaded)),
       (error) => active && leaveUnloaded(error),
     )
     return () => {
       active = false
     }
-  }, [editedVaultId, editedNoteId, draftKey, initialVault])
+  }, [editedVaultId, editedNoteId, draftKey, initialVault, recordKind])
 
   const update = (change: Partial<EditableNote>, destination = vaultId) => {
     if (!form) return
     touched.current = true
     const next = { ...form, ...change }
     setForm(next)
+    if (next.record) return
     // Changing the account alone must not redirect the next new note.
     const hasContent =
       editing || next.name || next.text || next.customFields.length
@@ -132,11 +142,15 @@ function useNoteDraft(
 
 /** The note's folder, and for a new note its owner and collections. */
 function NoteGroupFields({
+  vaultId,
+  onCreated,
   groups,
   form,
   withOwner,
   onChange,
 }: {
+  vaultId: string
+  onCreated: () => void
   groups: VaultGroups
   form: EditableNote
   withOwner: boolean
@@ -145,6 +159,8 @@ function NoteGroupFields({
   return (
     <>
       <FolderSelectField
+        vaultId={vaultId}
+        onCreated={onCreated}
         folders={groups.folders}
         value={form.folderId ?? null}
         onChange={(folderId) => onChange({ folderId })}
@@ -226,20 +242,24 @@ export function NoteForm({
         })
         notify(t("popup.add.saved", { name: form.name.trim() }), "success")
       }
-      await saveNoteDraft(draftKey, null)
+      if (!form?.record) await saveNoteDraft(draftKey, null)
       onDone()
     })
   }
 
   /** Leaves without saving: the change is dropped, so the form opens on the saved note again. */
   const cancel = async () => {
-    await saveNoteDraft(draftKey, null)
+    if (!form?.record) await saveNoteDraft(draftKey, null)
     onCancel?.()
   }
 
   const activeVaultId = editing ? editing.vault.id : vaultId
   useDraftLock(activeVaultId, onDone)
-  const { data: groups, error: groupsError } = useBackgroundQuery(
+  const {
+    data: groups,
+    error: groupsError,
+    reload,
+  } = useBackgroundQuery(
     "popup.groups",
     { vaultId: activeVaultId ?? "" },
     { enabled: Boolean(activeVaultId) },
@@ -252,6 +272,8 @@ export function NoteForm({
     (form?.collectionIds?.length ?? 0) === 0
   const canSave =
     Boolean(form?.name.trim()) &&
+    (form?.record?.kind !== "sshKey" ||
+      Boolean(form.record.values.privateKey?.trim())) &&
     !needsCollection &&
     Boolean(editing || vaultId)
 
@@ -283,7 +305,18 @@ export function NoteForm({
                 required
               />
             </FormField>
-            <FormField label={t("popup.note.content")} htmlFor="note-text">
+            {form.record && (
+              <RecordFields
+                record={form.record}
+                onChange={(record) => update({ record })}
+              />
+            )}
+            <FormField
+              label={
+                form.record ? t("popup.detail.notes") : t("popup.note.content")
+              }
+              htmlFor="note-text"
+            >
               <Textarea
                 id="note-text"
                 rows={3}
@@ -320,8 +353,10 @@ export function NoteForm({
             )}
             {/* Drawn together, as the folders would push the switch down. */}
             <HeldContent ready={groupsKnown}>
-              {groups && (
+              {groups && activeVaultId && (
                 <NoteGroupFields
+                  vaultId={activeVaultId}
+                  onCreated={reload}
                   groups={groups}
                   form={form}
                   withOwner={target.mode === "create"}

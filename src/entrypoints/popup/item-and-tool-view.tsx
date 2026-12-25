@@ -38,7 +38,11 @@ function EditNoteView({
     <div className="flex min-h-0 flex-1 flex-col">
       <BackHeader
         focusTitle
-        title={t("popup.note.editTitle")}
+        title={
+          note.recordKind
+            ? t(`popup.record.${note.recordKind}`)
+            : t("popup.note.editTitle")
+        }
         onBack={() => void leave()}
       />
       <NoteForm

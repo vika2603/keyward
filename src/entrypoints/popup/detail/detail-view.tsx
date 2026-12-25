@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils"
 import type { ArchiveInfo, TrashInfo } from "../views"
 import { IconButton, Section } from "./detail-parts"
 import {
+  AttachmentsSection,
   CustomFieldsSection,
   ItemDetailHeader,
   ItemLifecycleActions,
@@ -302,6 +303,7 @@ export function DetailView({
             )}
             <NotesSection notes={details.notes} />
             <CustomFieldsSection fields={details.customFields ?? []} />
+            <AttachmentsSection files={details.attachments} />
             <PasskeysSection
               passkeys={details.passkeys}
               editable={details.editable && !trashed && !archived}

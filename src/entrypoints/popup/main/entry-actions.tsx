@@ -32,7 +32,7 @@ import {
   destinations,
   type Picker,
 } from "./list-destinations"
-import { type EntryRow, entryOf } from "./use-row-selection"
+import { type Entry, type EntryRow, entryOf } from "./use-row-selection"
 
 export const OpenPasswordsContext = createContext<
   (site?: string) => Promise<void>
@@ -42,6 +42,7 @@ export const OpenPasswordsContext = createContext<
 
 export function EntryActions({
   row,
+  selected,
   folders,
   onNavigate,
   onChanged,
@@ -49,6 +50,7 @@ export function EntryActions({
   pick,
 }: {
   row: EntryRow
+  selected: Entry[]
   folders: DestinationActions
   onNavigate?: (view: View) => void
   onChanged?: () => void
@@ -74,9 +76,46 @@ export function EntryActions({
       },
     },
   )
+  const batch =
+    selected.length > 1 &&
+    selected.some((item) => item.vaultId === vaultId && item.itemId === itemId)
   const choices = apple
     ? []
-    : destinations(row, folders, vault.groups ?? groups)
+    : destinations(
+        row,
+        folders,
+        vault.groups ?? groups,
+        batch ? selected : undefined,
+      )
+  if (batch) {
+    const move = choices.find((choice) => choice.kind === "folder")
+    return (
+      <>
+        {move && (
+          <DropdownMenuItem onClick={() => pick(move)}>
+            <FolderInputIcon />
+            {move.title}
+          </DropdownMenuItem>
+        )}
+        {selected.some((item) => !item.favorite) && (
+          <DropdownMenuItem
+            onClick={() => void folders.setFavorites(selected, true)}
+          >
+            <StarIcon />
+            {t("popup.detail.favorite")}
+          </DropdownMenuItem>
+        )}
+        {selected.some((item) => item.favorite) && (
+          <DropdownMenuItem
+            onClick={() => void folders.setFavorites(selected, false)}
+          >
+            <StarOffIcon />
+            {t("popup.detail.unfavorite")}
+          </DropdownMenuItem>
+        )}
+      </>
+    )
+  }
   const detail = () =>
     onNavigate?.(
       row.type === "login"
@@ -119,10 +158,12 @@ export function EntryActions({
           )}
         </>
       ) : (
-        <DropdownMenuItem onClick={() => copy("note")}>
-          <CopyIcon />
-          {t("popup.note.copy")}
-        </DropdownMenuItem>
+        !row.note.recordKind && (
+          <DropdownMenuItem onClick={() => copy("note")}>
+            <CopyIcon />
+            {t("popup.note.copy")}
+          </DropdownMenuItem>
+        )
       )}
       <DropdownMenuSeparator />
       {onNavigate && (

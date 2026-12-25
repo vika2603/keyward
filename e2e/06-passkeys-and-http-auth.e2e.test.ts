@@ -186,7 +186,10 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
 
   it("creates a modal WebAuthn passkey into Bitwarden and signs a modal assertion with it", async () => {
     bitwarden.reset({ ciphers: [] })
-    await extension.seedBitwarden({ server: bitwarden })
+    await extension.seedBitwarden({
+      server: bitwarden,
+      settings: { appleEnabled: true },
+    })
 
     const page = await extension.context.newPage()
     await openConfiguredPage(page, `${site.origin}/passkey?noConditional=1`)
@@ -240,6 +243,15 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
     await getPopup
       .getByText("Sign in to localhost")
       .waitFor({ state: "visible", timeout: 10_000 })
+    await getPopup
+      .getByRole("heading", { name: "Saved passkeys" })
+      .waitFor({ timeout: 5000 })
+    if (process.env.KEYWARD_UI_SHOTS_DIR) {
+      await getPopup.setViewportSize({ width: 380, height: 600 })
+      await getPopup.screenshot({
+        path: `${process.env.KEYWARD_UI_SHOTS_DIR}/passkey-chooser.png`,
+      })
+    }
     await clickToClose(
       getPopup.getByRole("button", { name: /modal-alice@localhost/ }),
     )
@@ -370,7 +382,7 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
     await page.close()
   })
 
-  it("lists Passwords in the modal chooser and hands the request to the browser's own passkeys", async () => {
+  it("shows one system action below locked vaults and hands the request to the browser's own passkeys", async () => {
     bitwarden.reset({ ciphers: [] })
     // A locked account keeps the chooser open although it has no passkey for the site.
     await extension.seedBitwarden({
@@ -437,8 +449,16 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
     }, toBase64Url(credentialId))
 
     const popup = await extension.openRequestedPopup("passkey")
+    await popup
+      .getByRole("heading", { name: "Locked vaults" })
+      .waitFor({ timeout: 5000 })
+    expect(await popup.getByRole("button", { name: /Passwords/ }).count()).toBe(
+      1,
+    )
     await clickToClose(
-      popup.getByRole("button", { name: "Passwords", exact: true }),
+      popup
+        .locator("footer")
+        .getByRole("button", { name: /Open system passkey dialog/ }),
     )
 
     expect(await getPromise).toBe(toBase64Url(credentialId))
