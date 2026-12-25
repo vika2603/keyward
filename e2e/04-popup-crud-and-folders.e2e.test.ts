@@ -1095,6 +1095,7 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
         const input = popup.getByRole("dialog").getByRole("textbox")
         await input.fill(name)
         await input.press("Enter")
+        await popup.getByRole("dialog").waitFor({ state: "detached" })
         const row = popup.getByRole("button", { name, exact: true })
         await row.waitFor()
         await expect
@@ -1122,10 +1123,20 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
       })
       expect(await parent.getAttribute("aria-expanded")).toBe("true")
       const search = popup.getByPlaceholder("Search")
+      const scrollPosition = () =>
+        popup
+          .locator("div.overflow-y-auto")
+          .filter({ has: popup.locator("[data-row]") })
+          .evaluate((el) => el.scrollTop)
+      const before = await scrollPosition()
+      expect(before).toBeGreaterThan(0)
       await search.fill("no-match-for-folders")
+      await popup.getByText("No matches", { exact: true }).first().waitFor()
       await parent.waitFor({ state: "detached" })
       await expect.poll(savedPopupState).toContain("no-match-for-folders")
       await search.press("Escape")
+      expect(await search.inputValue()).toBe("")
+      await expect.poll(scrollPosition).toBe(before)
       await parent.waitFor()
       expect(await parent.getAttribute("aria-expanded")).toBe("true")
       // A reload can interrupt the session write that clears the old search.

@@ -8,6 +8,8 @@ it("remembers a sign-in choice, preserves manual choices, clears and disables th
   const server = await startMockBitwarden()
   const extension = await launchExtension()
   try {
+    // Report which interaction stalled instead of exhausting the whole test timeout.
+    extension.context.setDefaultTimeout(4000)
     await extension.seedBitwarden({ server })
     const popup = await extension.context.newPage()
     await popup.setViewportSize({ width: 380, height: 600 })
@@ -38,6 +40,7 @@ it("remembers a sign-in choice, preserves manual choices, clears and disables th
       expect(box?.y).toBeCloseTo((button?.y ?? 0) - 8, 0)
     }
     const settings = await extension.openExtensionPage("options.html#general")
+    await settings.setViewportSize({ width: 1280, height: 1100 })
     const toggle = settings.getByRole("switch", {
       name: "Remember sign-in methods",
     })
@@ -47,9 +50,11 @@ it("remembers a sign-in choice, preserves manual choices, clears and disables th
     await page.locator("span").click()
     await reload()
     expect(await hint.count()).toBe(0)
+    await settings.bringToFront()
     await toggle.click({ timeout: 3000 })
     const corners = settings.getByLabel("Badge position")
     await corners.waitFor({ timeout: 3000 })
+    await page.bringToFront()
     await reload()
     expect(await hint.count()).toBe(0)
     await page.locator("span").click()
@@ -216,12 +221,19 @@ it("remembers a sign-in choice, preserves manual choices, clears and disables th
       for (const icon of node.querySelectorAll("i")) icon.remove()
     })
     await check("Continue with Google")
+    await settings.bringToFront()
     await toggle.click()
+    await corners.waitFor({ state: "hidden" })
     await hint.waitFor({ state: "detached", timeout: 3000 })
+    await page.bringToFront()
     await page.getByText("Continue with Apple").click()
+    await settings.bringToFront()
     await toggle.click()
+    await corners.waitFor()
     await check("Continue with Google")
-    await settings.getByRole("button", { name: "Clear all choices" }).click()
+    await settings
+      .getByRole("button", { name: "Clear all choices" })
+      .press("Enter")
     await settings
       .getByRole("alertdialog")
       .getByRole("button", { name: "Clear all choices" })
@@ -241,7 +253,10 @@ it("remembers a sign-in choice, preserves manual choices, clears and disables th
     const set = async (value: string) => {
       await open()
       await popup.locator("select:enabled").selectOption(value)
-      await popup.getByRole("button", { name: "Save", exact: true }).click()
+      await popup
+        .getByRole("dialog")
+        .getByRole("button", { name: "Save", exact: true })
+        .press("Enter")
       await popup
         .getByRole("dialog")
         .waitFor({ state: "hidden", timeout: 3000 })
@@ -252,7 +267,10 @@ it("remembers a sign-in choice, preserves manual choices, clears and disables th
     await reload()
     await check("Continue with Apple")
     await open()
-    await popup.getByRole("button", { name: "Clear", exact: true }).click()
+    await popup
+      .getByRole("dialog")
+      .getByRole("button", { name: "Clear", exact: true })
+      .press("Enter")
     await hint.waitFor({ state: "detached", timeout: 3000 })
     await page.getByText("Continue with passkey").click()
     await reload()
