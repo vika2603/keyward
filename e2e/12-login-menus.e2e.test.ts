@@ -16,7 +16,10 @@ interface MenuBrowser {
         set(value: Record<string, unknown>): Promise<void>
       }
     }
-    contextMenus: { update(id: string, changes: object): Promise<void> }
+    contextMenus: {
+      create(properties: object): void
+      update(id: string, changes: object): Promise<void>
+    }
   }
 }
 
@@ -184,6 +187,15 @@ it("registers native menu children and resolves the requested login in the popup
       const key = "loginMenus.listing"
       return ((await storage.session.get(key))[key] as { tabId: number }).tabId
     })
+    // Simulate a native row left behind when a previous worker stopped during rendering.
+    await extension.serviceWorker.evaluate(() => {
+      const { contextMenus } = (globalThis as unknown as MenuBrowser).chrome
+      contextMenus.create({
+        id: "loginMenus.unlock.abcd.0",
+        title: "Stale vault",
+        contexts: ["page"],
+      })
+    })
     await extension.serviceWorker.evaluate(
       ({ tabId, host }) =>
         (globalThis as unknown as MenuBrowser).chrome.storage.session.set({
@@ -193,6 +205,22 @@ it("registers native menu children and resolves the requested login in the popup
     )
     const resume = popup.getByRole("button", { name: "Resume" })
     await resume.waitFor()
+    await expect
+      .poll(
+        () =>
+          extension.serviceWorker.evaluate(async () => {
+            const { contextMenus } = (globalThis as unknown as MenuBrowser)
+              .chrome
+            await contextMenus.update("loginMenus.pause.resume", {})
+            await contextMenus.update("setUpCode", {})
+            return contextMenus.update("loginMenus.unlock.abcd.0", {}).then(
+              () => true,
+              () => false,
+            )
+          }),
+        { timeout: 5000 },
+      )
+      .toBe(false)
     await capture("site-pause")
     await resume.click()
     await resume.waitFor({ state: "detached" })
@@ -271,6 +299,14 @@ it("targets a single field and round-trips field corrections independently of th
       { key: fieldKey, origin: site.origin },
     )
     await expect.poll(() => send({ type: "inspectField" })).toBe(false)
+    await page.reload({ waitUntil: "networkidle" })
+    await page.evaluate(() => {
+      document.addEventListener("contextmenu", (event) =>
+        event.preventDefault(),
+      )
+    })
+    await rightClick()
+    expect(await send({ type: "inspectField" })).toBe(false)
     const settings = await extension.openExtensionPage("options.html#sites")
     settings.setDefaultTimeout(4000)
     const corrections = settings.getByRole("group", {
@@ -323,6 +359,92 @@ it("targets a single field and round-trips field corrections independently of th
     await expect
       .poll(() => send({ type: "inspectField" }))
       .toMatchObject({ kind: "username" })
+  } finally {
+    await extension.close()
+    await server.close()
+    await site.close()
+  }
+})
+
+it("keeps the icon off an ignored password field after a reload changes its ID", async () => {
+  const site = await startTestSite()
+  const server = await startMockBitwarden()
+  const extension = await launchExtension()
+  try {
+    await extension.seedBitwarden({
+      server,
+      settings: { contextMenu: true, menuTrigger: "click" },
+    })
+    const page = await extension.context.newPage()
+    const url = `${site.origin}/keys`
+    let version = 0
+    await page.route(url, (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: `<style>input {display: block; margin: 50px; width: 320px; height: 40px}</style>
+        <form><input id="input-${++version}" type="password" placeholder="API key"></form>
+        <form><input id="control" type="password" placeholder="Password"></form>
+        <script>document.addEventListener("contextmenu", event => event.preventDefault())</script>`,
+      }),
+    )
+    await page.goto(url, { waitUntil: "networkidle" })
+    await page.bringToFront()
+    const field = page.getByPlaceholder("API key")
+    const control = page.locator("#control")
+    const hasIcon = (locator: typeof field) =>
+      locator.evaluate((node) => {
+        const { right, top, height } = node.getBoundingClientRect()
+        return (
+          document.elementFromPoint(right - 18, top + height / 2)?.localName ===
+          "keyward-field-icons"
+        )
+      })
+    await field.focus()
+    await expect.poll(() => hasIcon(field)).toBe(true)
+    const before = await field.getAttribute("id")
+    await field.click({ button: "right" })
+    await page.keyboard.press("Escape")
+    await extension.serviceWorker.evaluate(async (origin) => {
+      const { tabs, storage } = (globalThis as unknown as MenuBrowser).chrome
+      const [tab] = await tabs.query({ active: true, currentWindow: true })
+      if (!tab?.id) throw new Error("No test tab")
+      const key = await tabs.sendMessage(tab.id, {
+        keywardContent: 1,
+        origin,
+        type: "setFieldRole",
+        role: "unknown",
+      })
+      if (typeof key !== "string") throw new Error("No persistent field key")
+      await storage.local.set({
+        fieldRoles: [{ key, origin, role: "unknown" }],
+      })
+    }, site.origin)
+    await expect.poll(() => hasIcon(field)).toBe(false)
+    await page.reload({ waitUntil: "networkidle" })
+    expect(await field.getAttribute("id")).not.toBe(before)
+    await control.focus()
+    await expect.poll(() => hasIcon(control)).toBe(true)
+    await field.click()
+    await expect.poll(() => hasIcon(control)).toBe(false)
+    expect(await hasIcon(field)).toBe(false)
+    await control.focus()
+    await expect.poll(() => hasIcon(control)).toBe(true)
+    const box = await control.boundingBox()
+    if (!box) throw new Error("Missing control field")
+    await page.mouse.click(box.x + box.width - 18, box.y + box.height / 2)
+    await page
+      .locator('iframe[src*="inline-menu.html"]')
+      .waitFor({ timeout: 4000 })
+    await field.click()
+    await page
+      .locator('iframe[src*="inline-menu.html"]')
+      .waitFor({ state: "hidden", timeout: 4000 })
+    await extension.serviceWorker.evaluate(() =>
+      (globalThis as unknown as MenuBrowser).chrome.storage.local.set({
+        fieldRoles: [],
+      }),
+    )
+    await expect.poll(() => hasIcon(field)).toBe(true)
   } finally {
     await extension.close()
     await server.close()

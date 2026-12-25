@@ -191,6 +191,7 @@ export class BitwardenApi {
         headers,
         cache: "no-store",
         credentials: "omit",
+        redirect: "error",
         signal: request.signal,
       })
     } catch (error) {

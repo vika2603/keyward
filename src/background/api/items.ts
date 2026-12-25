@@ -19,7 +19,6 @@ import type {
   TransferNoteResult,
   TransferTargetsResult,
 } from "../transfer"
-import type { EncryptedBackupResult } from "../vault-backup-export"
 
 type LoginRef = { vaultId: string; loginId: string }
 type NoteRef = { vaultId: string; noteId: string }
@@ -205,11 +204,6 @@ export type ItemApi = {
   "options.batchTransfer": {
     payload: BatchTransferInput
     result: BatchTransferResult
-  }
-  /** Exports an unlocked Bitwarden vault as a passphrase-encrypted JSON backup. */
-  "options.exportEncryptedBackup": {
-    payload: { vaultId: string; passphrase: string }
-    result: EncryptedBackupResult
   }
   /** Where a login for the typed site can be saved; `unsupported` cannot store that site. */
   "popup.saveTargets": {

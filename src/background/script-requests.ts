@@ -16,7 +16,7 @@ const FILTER: Browser.webRequest.RequestFilter = {
   types: ["xmlhttprequest"],
 }
 
-export interface ScriptRequestHandlers {
+interface ScriptRequestHandlers {
   onBeforeRequest: (
     details: Browser.webRequest.OnBeforeRequestDetails,
   ) => undefined

@@ -4,27 +4,21 @@ import type {
   PasskeyGetRequest,
   PasskeyPromptView,
 } from "@/lib/passkeys/types"
-import { isValidRpId } from "@/lib/passkeys/webauthn"
-import { VaultError } from "@/lib/providers/types"
+import { COSE_ALG_ES256, isValidRpId } from "@/lib/passkeys/webauthn"
+import { type FrameRef, VaultError } from "@/lib/providers/types"
 import { getSettings, siteSettingsFor } from "@/lib/settings"
 import { frameUrl } from "./page"
 import { PopupPromptGate, type PopupPromptLifecycle } from "./popup-prompt"
 import type { Providers } from "./providers"
 import { isPaused } from "./site-pause"
 
-type PendingPasskey =
-  | {
-      kind: "get"
-      requestId: string
-      page: URL
-      request: PasskeyGetRequest
-    }
-  | {
-      kind: "create"
-      requestId: string
-      page: URL
-      request: PasskeyCreateRequest
-    }
+type PendingPasskey = FrameRef & {
+  requestId: string
+  page: URL
+} & (
+    | { kind: "get"; request: PasskeyGetRequest }
+    | { kind: "create"; request: PasskeyCreateRequest }
+  )
 
 /**
  * Coordinates modal WebAuthn `create` and `get` requests between a web frame and Keyward's popup.
@@ -50,84 +44,107 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
     )
   }
 
-  async handleGet(
+  // Cancellation can arrive while account discovery is still running, before gate.ask.
+  private readonly preparing = new Set<FrameRef & { requestId: string }>()
+
+  handleGet(
     tabId: number,
     frameId: number,
     requestId: string,
     raw: PasskeyGetRequest,
-  ): Promise<PasskeyBridgeOutcome> {
-    const checked = await this.preflight(tabId, frameId, raw.rpId)
-    if ("outcome" in checked) return checked.outcome
-    const request: PasskeyGetRequest = {
-      ...raw,
-      rpId: checked.rpId,
-      origin: checked.page.origin,
-      crossOrigin: checked.crossOrigin,
-    }
-
-    const { passkeys, lockedVaults } = await this.providers.passkeysForPage(
-      checked.page,
-      request.rpId,
-      request.allowCredentials,
-    )
-    if (passkeys.length === 0 && lockedVaults.length === 0)
-      return { kind: "fallback" }
-
-    return this.promptUser({
-      kind: "get",
-      requestId,
-      page: checked.page,
-      request,
-    })
+  ) {
+    return this.prepare({ tabId, frameId, requestId }, raw)
   }
 
-  async handleCreate(
+  handleCreate(
     tabId: number,
     frameId: number,
     requestId: string,
     raw: PasskeyCreateRequest,
-  ): Promise<PasskeyBridgeOutcome> {
-    const checked = await this.preflight(tabId, frameId, raw.rpId)
-    if ("outcome" in checked) return checked.outcome
-    const request: PasskeyCreateRequest = {
-      ...raw,
-      rpId: checked.rpId,
-      origin: checked.page.origin,
-      crossOrigin: checked.crossOrigin,
-    }
+  ) {
+    return this.prepare({ tabId, frameId, requestId }, raw)
+  }
 
-    // If an unlocked vault already contains one of `excludeCredentials`, fail with InvalidStateError.
-    if (request.excludeCredentials.length > 0) {
-      const { passkeys } = await this.providers.passkeysForPage(
-        checked.page,
-        request.rpId,
-        request.excludeCredentials,
-      )
-      if (passkeys.length > 0) {
-        return {
-          kind: "error",
-          name: "InvalidStateError",
-          message: "A passkey for this account already exists in a vault.",
+  private async prepare(
+    ref: FrameRef & { requestId: string },
+    raw: PasskeyGetRequest | PasskeyCreateRequest,
+  ): Promise<PasskeyBridgeOutcome> {
+    if (
+      raw.userVerification === "required" ||
+      ("pubKeyCredParams" in raw &&
+        raw.pubKeyCredParams.length > 0 &&
+        !raw.pubKeyCredParams.includes(COSE_ALG_ES256))
+    )
+      return { kind: "fallback" }
+    this.preparing.add(ref)
+    try {
+      const checked = await this.preflight(ref.tabId, ref.frameId, raw.rpId)
+      if (!this.preparing.has(ref)) return { kind: "cancel" }
+      if ("outcome" in checked) return checked.outcome
+      const { page, rpId, crossOrigin } = checked
+      if (crossOrigin || page.origin !== raw.origin) return { kind: "fallback" }
+      const common = { rpId, origin: page.origin, crossOrigin }
+      if ("allowCredentials" in raw) {
+        const { passkeys, lockedVaults } = await this.providers.passkeysForPage(
+          page,
+          rpId,
+          raw.allowCredentials,
+        )
+        if (!this.preparing.has(ref)) return { kind: "cancel" }
+        if (!passkeys.length && !lockedVaults.length)
+          return { kind: "fallback" }
+        return this.promptUser({
+          ...ref,
+          kind: "get",
+          page,
+          request: { ...raw, ...common },
+        })
+      }
+      const request = { ...raw, ...common }
+      // If an unlocked vault already contains one of `excludeCredentials`, fail with InvalidStateError.
+      if (request.excludeCredentials.length > 0) {
+        const { passkeys } = await this.providers.passkeysForPage(
+          page,
+          request.rpId,
+          request.excludeCredentials,
+        )
+        if (passkeys.length > 0) {
+          return {
+            kind: "error",
+            name: "InvalidStateError",
+            message: "A passkey for this account already exists in a vault.",
+          }
         }
       }
+
+      const { saveTargets, lockedVaults } =
+        await this.providers.passkeySaveTargets(page)
+      if (!this.preparing.has(ref)) return { kind: "cancel" }
+      if (saveTargets.length === 0 && lockedVaults.length === 0)
+        return { kind: "fallback" }
+
+      return this.promptUser({ ...ref, kind: "create", page, request })
+    } finally {
+      this.preparing.delete(ref)
     }
-
-    const { saveTargets, lockedVaults } =
-      await this.providers.passkeySaveTargets(checked.page)
-    if (saveTargets.length === 0 && lockedVaults.length === 0)
-      return { kind: "fallback" }
-
-    return this.promptUser({
-      kind: "create",
-      requestId,
-      page: checked.page,
-      request,
-    })
   }
 
   /** Cancels a pending request if the page aborted it via `AbortSignal`. */
-  cancelRequest(requestId: string): void {
-    if (this.gate.current?.requestId === requestId)
+  cancelRequest(frame: FrameRef, requestId: string): void {
+    for (const ref of this.preparing) {
+      if (
+        ref.tabId === frame.tabId &&
+        ref.frameId === frame.frameId &&
+        ref.requestId === requestId
+      )
+        this.preparing.delete(ref)
+    }
+    const pending = this.gate.current
+    if (
+      pending?.requestId === requestId &&
+      pending.tabId === frame.tabId &&
+      pending.frameId === frame.frameId
+    )
       this.gate.settle({ kind: "cancel" })
   }
 
@@ -178,6 +195,12 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
     }
   }
 
+  private async checkPage(pending: PendingPasskey) {
+    const page = await frameUrl(pending.tabId, pending.frameId)
+    if (this.gate.current !== pending || page?.origin !== pending.page.origin)
+      throw new VaultError("The site stopped asking", "pageChanged")
+  }
+
   /** Signs the pending `get` request with the selected passkey. */
   async choosePasskey(
     vaultId: string,
@@ -187,6 +210,7 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
     await this.gate.answer(async (pending) => {
       if (pending.kind !== "get")
         throw new VaultError("The site stopped asking", "pageChanged")
+      await this.checkPage(pending)
       const credential = await this.providers.signPasskey(
         pending.page,
         vaultId,
@@ -194,6 +218,7 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
         credentialId,
         pending.request,
       )
+      await this.checkPage(pending)
       return { kind: "asserted", credential }
     })
   }
@@ -203,12 +228,14 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
     await this.gate.answer(async (pending) => {
       if (pending.kind !== "create")
         throw new VaultError("The site stopped asking", "pageChanged")
+      await this.checkPage(pending)
       const credential = await this.providers.createPasskey(
         pending.page,
         vaultId,
         loginId,
         pending.request,
       )
+      await this.checkPage(pending)
       return { kind: "created", credential }
     })
   }
@@ -216,11 +243,6 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
   /** Hands the pending request off to the browser's native WebAuthn (Apple Passwords / hardware key). */
   fallback(): void {
     this.gate.settle({ kind: "fallback" })
-  }
-
-  /** Cancels the pending request (rejects with NotAllowedError in the page). */
-  cancel(): void {
-    this.gate.settle({ kind: "cancel" })
   }
 
   private async preflight(
@@ -261,7 +283,7 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
       }
     }
     const top = frameId !== 0 ? await frameUrl(tabId, 0) : page
-    const crossOrigin = top !== null && top.origin !== page.origin
+    const crossOrigin = top?.origin !== page.origin
     return { page, rpId, crossOrigin }
   }
 

@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from "vitest"
 import {
   filled,
+  focusByUser,
   input,
   login,
   menuIsOpen,
@@ -11,7 +12,7 @@ import {
   setupContentScript,
   TWO_SIGN_INS,
 } from "./content-script-fixture"
-import { fieldKey } from "./field-roles"
+import { chooseRole, fieldKey } from "./field-roles"
 import { credentialsAround } from "./submitted-login"
 import { trusted } from "./test-support"
 
@@ -510,6 +511,36 @@ describe("filling a generated password", () => {
 })
 
 describe("native field actions", () => {
+  it("keeps an ignored API key out of the menu, fill and save after the form is rebuilt", async () => {
+    const form = (id: string) =>
+      `<form><input name="username"><input type="password" id="${id}" placeholder="API key"></form>`
+    document.body.innerHTML = form("input-34")
+    const key = chooseRole(input("[type=password]"), "unknown")
+    if (typeof key !== "string") throw new Error("Expected a saved correction")
+    document.body.innerHTML = form("input-59")
+    const page = await startContentScript({
+      config: { fieldRoles: [{ key, role: "unknown" }] },
+    })
+    const token = input("[type=password]")
+    token.value = "keep-this-value"
+    focusByUser(token)
+    await vi.advanceTimersByTimeAsync(50)
+    expect(menuIsOpen()).toBe(false)
+    expect(
+      page.requests.some((request) => request.type === "content.openMenu"),
+    ).toBe(false)
+    await page.send({
+      type: "fill",
+      origin: location.origin,
+      username: "alice",
+      password: "new",
+      fields: [{ name: "id=input-59", text: "custom" }],
+      autoSubmit: false,
+    })
+    expect(token.value).toBe("keep-this-value")
+    expect(credentialsAround(token)?.password ?? "").toBe("")
+  })
+
   it("uses the chosen username for both filling and saving, and excludes ignored passwords", async () => {
     document.body.innerHTML =
       '<form><input id="uid"><input type="email" name="email"><input type="password" name="password"></form>'

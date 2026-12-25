@@ -72,7 +72,7 @@ describe("E2E 09 — Vault Data Across Accounts, the Popup and the In-Page Menu"
     }
   }
 
-  it("exports and verifies a backup, then copies a folder between unlocked test vaults", async () => {
+  it("copies a folder between unlocked test vaults", async () => {
     first.reset({
       folders: [{ Id: "team", Name: first.encrypt("Team") ?? "" }],
       ciphers: [
@@ -91,33 +91,6 @@ describe("E2E 09 — Vault Data Across Accounts, the Popup and the In-Page Menu"
     const settings = await extension.openExtensionPage("options.html#vaults")
     settings.setDefaultTimeout(6000)
     const dialog = settings.locator('[data-slot="dialog-content"]')
-    const password = "Local backup test"
-    await settings.getByRole("button", { name: "Export backup" }).click()
-    await dialog.getByLabel("Backup passphrase", { exact: true }).fill(password)
-    const confirm = dialog.getByLabel("Confirm passphrase", { exact: true })
-    await confirm.fill("wrong")
-    const exportButton = dialog.getByRole("button", { name: "Export backup" })
-    expect(await exportButton.isDisabled()).toBe(true)
-    await confirm.fill(password)
-    const download = settings.waitForEvent("download")
-    await exportButton.click()
-    const file = await download
-    await dialog.waitFor({ state: "hidden" })
-    await settings.getByRole("button", { name: "Verify backup" }).click()
-    await dialog.locator("input[type=file]").setInputFiles(await file.path())
-    const pass = dialog.getByLabel("Backup passphrase", { exact: true })
-    await pass.fill(password)
-    const verify = dialog.getByRole("button", { name: "Verify backup" })
-    await verify.click()
-    const success = dialog.getByText(/^Verified/)
-    await success.waitFor()
-    expect(await success.textContent()).toContain("Source")
-    await pass.fill("wrong passphrase")
-    expect.soft(await success.count()).toBe(0)
-    await verify.click()
-    await settings.getByText(/Verification failed/).waitFor()
-    await settings.keyboard.press("Escape")
-    await dialog.waitFor({ state: "hidden" })
     await settings.getByRole("button", { name: "Migrate", exact: true }).click()
     await dialog.getByRole("combobox", { name: "Folder" }).click()
     await settings.getByRole("option", { name: "Team" }).click()
@@ -136,7 +109,9 @@ describe("E2E 09 — Vault Data Across Accounts, the Popup and the In-Page Menu"
     await extension.lockFromElsewhere()
     await expect
       .poll(() =>
-        settings.getByRole("button", { name: "Export backup" }).isDisabled(),
+        settings
+          .getByRole("button", { name: "Migrate", exact: true })
+          .isDisabled(),
       )
       .toBe(true)
     await settings.close()

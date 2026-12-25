@@ -31,7 +31,6 @@ export type {
   TransferTarget,
   TransferTargetsResult,
 } from "./transfer"
-export type { EncryptedBackupResult } from "./vault-backup-export"
 
 /** Requests the background answers; `messaging.ts` checks which senders may use each one. */
 export type BackgroundApi = AccountApi &

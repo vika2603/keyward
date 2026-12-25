@@ -304,7 +304,7 @@ export function VaultsPage({
           />
         )}
       </Card>
-      {/* Never silently switch the destination of an open export or migration after a lock. */}
+      {/* Never silently switch the destination of an open migration after a lock. */}
       <VaultToolsSection
         key={JSON.stringify(
           accounts

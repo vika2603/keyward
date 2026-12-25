@@ -21,6 +21,17 @@ function replyWith(body: string, status: number): void {
 }
 
 describe("BitwardenApi", () => {
+  it("keeps sign-in and sync requests on their configured endpoints", async () => {
+    replyWith(JSON.stringify({ options: {}, token: "token" }), 200)
+    const api = new BitwardenApi(serverUrls("https://vault.example.test"))
+    await api.passkeyAssertionOptions()
+    await api.sync("access-token")
+    expect(fetch).toHaveBeenCalledTimes(2)
+    for (const [, init] of vi.mocked(fetch).mock.calls) {
+      expect(init).toMatchObject({ credentials: "omit", redirect: "error" })
+    }
+  })
+
   it("reports a request that never reached the server as a network failure", async () => {
     vi.stubGlobal(
       "fetch",

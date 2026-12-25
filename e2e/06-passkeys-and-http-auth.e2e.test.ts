@@ -196,6 +196,7 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
       const cred = (await navigator.credentials.create({
         publicKey: {
           rp: { id: "localhost", name: "Localhost Modal" },
+          extensions: { credProps: true },
           user: {
             id: new Uint8Array([42, 43, 44, 45]),
             name: "modal-alice@localhost",
@@ -251,7 +252,15 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
         signature: string
       }
     } | null
+    expect(createdJson).toMatchObject({
+      clientExtensionResults: { credProps: { rk: true } },
+    })
     expect(assertedJson?.id).toBe(createdJson?.id)
+    expect(
+      Uint8Array.fromBase64(assertedJson?.response.authenticatorData ?? "", {
+        alphabet: "base64url",
+      })[32],
+    ).toBe(0x19)
     expect(
       await verifyDerAssertion(
         createdJson?.response.publicKey ?? "",
@@ -262,6 +271,102 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
         },
       ),
     ).toBe(true)
+    await page.close()
+  })
+
+  it("uses the native authenticator for required verification even with Bitwarden enabled", async () => {
+    await extension.seedBitwarden({ server: bitwarden })
+    const page = await extension.context.newPage()
+    await openConfiguredPage(page, `${site.origin}/passkey?noConditional=1`)
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send("WebAuthn.enable")
+    await cdp.send("WebAuthn.addVirtualAuthenticator", {
+      options: {
+        protocol: "ctap2",
+        transport: "internal",
+        hasResidentKey: true,
+        hasUserVerification: true,
+        isUserVerified: true,
+        automaticPresenceSimulation: true,
+      },
+    })
+    const result = await page.evaluate(async () => {
+      let bridged = 0
+      document.addEventListener(
+        "keyward:passkey-bridge-request",
+        () => bridged++,
+      )
+      const created = (await navigator.credentials.create({
+        publicKey: {
+          rp: { name: "Localhost", id: "localhost" },
+          user: {
+            id: new Uint8Array([1]),
+            name: "native",
+            displayName: "Native",
+          },
+          challenge: crypto.getRandomValues(new Uint8Array(32)),
+          pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+          authenticatorSelection: {
+            userVerification: "required",
+            residentKey: "required",
+          },
+          timeout: 5000,
+        },
+      })) as PublicKeyCredential
+      const signed = (await navigator.credentials.get({
+        publicKey: {
+          challenge: crypto.getRandomValues(new Uint8Array(32)),
+          allowCredentials: [{ type: "public-key", id: created.rawId }],
+          userVerification: "required",
+          timeout: 5000,
+        },
+      })) as PublicKeyCredential
+      const flags =
+        new Uint8Array(
+          (signed.response as AuthenticatorAssertionResponse).authenticatorData,
+        )[32] ?? 0
+      return { same: created.id === signed.id, uv: !!(flags & 4), bridged }
+    })
+    expect(result).toEqual({ same: true, uv: true, bridged: 0 })
+    await page.close()
+  })
+
+  it("cancels a pending request and times out its retry without leaking the first response", async () => {
+    bitwarden.reset({ ciphers: [] })
+    await extension.seedBitwarden({ server: bitwarden, unlocked: false })
+    const page = await extension.context.newPage()
+    await openConfiguredPage(page, `${site.origin}/passkey?noConditional=1`)
+    const result = await page.evaluate(async () => {
+      const requests: string[] = []
+      const controller = new AbortController()
+      document.addEventListener("keyward:passkey-bridge-request", (event) => {
+        const { kind } = (event as CustomEvent).detail
+        requests.push(kind)
+        if (requests.length === 1) queueMicrotask(() => controller.abort())
+      })
+      async function get(signal?: AbortSignal) {
+        try {
+          await navigator.credentials.get({
+            signal,
+            publicKey: {
+              challenge: crypto.getRandomValues(new Uint8Array(32)),
+              timeout: 300,
+            },
+          })
+          return "unexpected"
+        } catch (error) {
+          return (error as Error).name
+        }
+      }
+      const first = await get(controller.signal)
+      const second = await get()
+      return { first, second, requests }
+    })
+    expect(result).toEqual({
+      first: "AbortError",
+      second: "NotAllowedError",
+      requests: ["get", "cancel", "get", "cancel"],
+    })
     await page.close()
   })
 

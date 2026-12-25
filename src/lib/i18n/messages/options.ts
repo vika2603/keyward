@@ -284,30 +284,7 @@ export const en = {
   "options.sites.dialog.cancel": "Cancel",
   "options.sites.dialog.add": "Add",
   "options.sites.dialog.save": "Save",
-  "options.vaults.tools.title": "Backup and migration",
-  "options.vaults.backup.name": "Encrypted offline backup",
-  "options.vaults.backup.description":
-    "Export an unlocked Bitwarden vault encrypted with PBKDF2 and AES-256-GCM, without writing plaintext to disk.",
-  "options.vaults.backup.export": "Export backup",
-  "options.vaults.backup.verify": "Verify backup",
-  "options.vaults.backup.dialogTitle": "Export encrypted backup",
-  "options.vaults.backup.dialogDescription":
-    "Choose an unlocked Bitwarden vault and a backup passphrase (at least 8 characters).",
-  "options.vaults.backup.vault": "Vault",
-  "options.vaults.backup.passphrase": "Backup passphrase",
-  "options.vaults.backup.confirmPassphrase": "Confirm passphrase",
-  "options.vaults.backup.mismatch": "Passphrases do not match.",
-  "options.vaults.backup.tooShort": "Use at least 8 characters.",
-  "options.vaults.backup.exported":
-    "Exported {logins} logins and {notes} notes.",
-  "options.vaults.backup.verifyTitle": "Verify encrypted backup",
-  "options.vaults.backup.verifyDescription":
-    "Check passphrase and integrity in memory without saving plaintext.",
-  "options.vaults.backup.chooseFile": "Choose backup JSON",
-  "options.vaults.backup.verified":
-    "Verified ({vault}): {logins} logins, {notes} notes, {folders} folders.",
-  "options.vaults.backup.verifyFailed":
-    "Verification failed: wrong passphrase or invalid backup file.",
+  "options.vaults.tools.title": "Vault migration",
   "options.vaults.migrate.name": "Batch migrate folders",
   "options.vaults.migrate.description":
     "Copy or move an entire folder (including passkeys, verification codes and notes) between unlocked Bitwarden accounts.",
@@ -336,8 +313,6 @@ export const en = {
     "Done: {created} created, {updated} updated, {skipped} skipped, {failed} failed.",
   "options.vaults.migrate.doneMove":
     "Done: {created} created, {updated} updated, {skipped} skipped, {failed} failed; originals: {moved} moved to the trash, {kept} not moved.",
-  "options.vaults.tools.needUnlocked":
-    "Exporting a backup needs an unlocked Bitwarden account.",
   "options.vaults.tools.needTwoUnlocked":
     "Migrating needs two unlocked Bitwarden accounts.",
 
@@ -747,29 +722,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "options.sites.dialog.cancel": "取消",
   "options.sites.dialog.add": "添加",
   "options.sites.dialog.save": "保存",
-  "options.vaults.tools.title": "备份与迁移",
-  "options.vaults.backup.name": "加密离线备份",
-  "options.vaults.backup.description":
-    "用自定义口令（PBKDF2 + AES-256-GCM）导出已解锁的 Bitwarden 密码库，全程不落明文。",
-  "options.vaults.backup.export": "导出备份",
-  "options.vaults.backup.verify": "验证备份",
-  "options.vaults.backup.dialogTitle": "导出加密离线备份",
-  "options.vaults.backup.dialogDescription":
-    "选择已解锁的 Bitwarden 账号，并设置至少 8 位的备份口令。",
-  "options.vaults.backup.vault": "密码库",
-  "options.vaults.backup.passphrase": "备份口令",
-  "options.vaults.backup.confirmPassphrase": "确认口令",
-  "options.vaults.backup.mismatch": "两次输入的口令不一致。",
-  "options.vaults.backup.tooShort": "口令至少需要 8 位字符。",
-  "options.vaults.backup.exported":
-    "已加密导出 {logins} 条登录和 {notes} 条笔记。",
-  "options.vaults.backup.verifyTitle": "验证加密备份文件",
-  "options.vaults.backup.verifyDescription":
-    "在内存中校验备份口令与数据完整性，不写出明文。",
-  "options.vaults.backup.chooseFile": "选择备份 JSON 文件",
-  "options.vaults.backup.verified":
-    "验证通过（{vault}）：{logins} 条登录、{notes} 条笔记、{folders} 个文件夹。",
-  "options.vaults.backup.verifyFailed": "验证失败：口令错误或备份文件无效。",
+  "options.vaults.tools.title": "密码库迁移",
   "options.vaults.migrate.name": "按文件夹批量迁移",
   "options.vaults.migrate.description":
     "在多个已解锁的 Bitwarden 账号间整文件夹复制或移动（含通行密钥、验证码与安全笔记）。",
@@ -797,8 +750,6 @@ export const zhCN: Record<keyof typeof en, string> = {
     "迁移完成：新建 {created}、更新 {updated}、跳过 {skipped}、失败 {failed}。",
   "options.vaults.migrate.doneMove":
     "迁移完成：新建 {created}、更新 {updated}、跳过 {skipped}、失败 {failed}；原条目：已移到回收站 {moved}、未能移动 {kept}。",
-  "options.vaults.tools.needUnlocked":
-    "导出备份需要一个已解锁的 Bitwarden 账号。",
   "options.vaults.tools.needTwoUnlocked":
     "需要同时解锁两个 Bitwarden 账号才能批量迁移。",
 

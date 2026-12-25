@@ -30,6 +30,7 @@ describe("security checks", () => {
       "https://api.pwnedpasswords.com/range/5BAA6",
       expect.objectContaining({
         headers: { "Add-Padding": "true" },
+        redirect: "error",
       }),
     )
 

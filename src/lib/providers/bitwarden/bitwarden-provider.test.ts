@@ -11,6 +11,7 @@ import { fakeBrowser } from "wxt/testing/fake-browser"
 import {
   accountIdOf,
   loadAccounts,
+  loadSession,
   loadSync,
   saveAccount,
   saveSession,
@@ -473,7 +474,7 @@ describe("a save whose outcome the reply does not tell", () => {
   })
 })
 
-describe("passReprompt", () => {
+describe("master password checks and session changes", () => {
   const masterPassword = "test master password"
 
   beforeEach(async () => {
@@ -492,7 +493,32 @@ describe("passReprompt", () => {
         "someone@example.com",
         { pBKDF2: { iterations: 5000 } },
       ),
-      encryptedRefreshToken: "unused",
+      encryptedRefreshToken: enc("test-refresh-token"),
+    })
+  })
+
+  it.each(["lock", "signOut"] as const)(
+    "does not reopen a session after %s during unlock",
+    async (action) => {
+      const bw = new BitwardenProvider(async () => {
+        if (action === "lock") await bw.lock(VAULT)
+        else await bw.signOut(ACCOUNT_ID)
+        return testVaultCrypto
+      })
+      await expect(bw.unlock(ACCOUNT_ID, masterPassword)).rejects.toMatchObject(
+        { code: "locked" },
+      )
+      expect(await loadSession(ACCOUNT_ID)).toBeNull()
+    },
+  )
+
+  it("does not return credentials if the vault locks while opening its cache", async () => {
+    const bw = new BitwardenProvider(async () => {
+      await bw.lock(VAULT)
+      return testVaultCrypto
+    })
+    await expect(bw.credential(VAULT, "item-1", null)).rejects.toMatchObject({
+      code: "locked",
     })
   })
 
@@ -821,6 +847,28 @@ describe("several accounts used at once", () => {
       "user-1": "rotated-refresh-user-1",
       "user-2": "rotated-refresh-user-2",
     })
+  })
+
+  it("does not write an old refresh into a newly opened session", async () => {
+    await twoAccountsDueForRefresh()
+    const bw = provider()
+    const replacement = {
+      userKey: userKey.toBase64(),
+      accessToken: "new-access",
+      accessTokenExpiresAt: Date.now() + 3_600_000,
+      refreshToken: "new-refresh",
+    }
+    vi.mocked(fetch).mockImplementationOnce(async () => {
+      await bw.lock(VAULT)
+      await saveSession(ACCOUNT_ID, replacement)
+      return Response.json({
+        access_token: "old-access",
+        refresh_token: "old-refresh",
+        expires_in: 3600,
+      })
+    })
+    await expect(bw.sync(ACCOUNT_ID)).rejects.toMatchObject({ code: "locked" })
+    expect(await loadSession(ACCOUNT_ID)).toEqual(replacement)
   })
 
   it("counts both accounts as used, so neither locks as idle", async () => {

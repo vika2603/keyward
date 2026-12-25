@@ -14,7 +14,7 @@ interface NamedVault<Provider> {
   provider: Provider
 }
 
-export function notEditable(): VaultError {
+function notEditable(): VaultError {
   return new VaultError("The login cannot be changed", "notEditable")
 }
 

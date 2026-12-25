@@ -86,7 +86,7 @@ export interface SignedIn {
 }
 
 /** What unlocking the account with its master password needs. */
-export interface MasterPasswordUnlock {
+interface MasterPasswordUnlock {
   kdf: KdfConfig
   salt: string
   /** The user key wrapped with the stretched master key. */

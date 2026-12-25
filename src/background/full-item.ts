@@ -9,7 +9,7 @@ import {
 import { normalizeSiteInput } from "@/lib/site"
 
 /**
- * A login's fields as another vault or a backup takes them. The folder is left out: where the copy
+ * A login's fields as another vault takes them. The folder is left out: where the copy
  * goes is the caller's choice.
  */
 export interface FullLogin {
@@ -25,7 +25,7 @@ export interface FullLogin {
   fido2Credentials?: StoredPasskey[]
 }
 
-/** A note's fields as another vault or a backup takes them; the folder is left out as for logins. */
+/** A note's fields as another vault takes them; the folder is left out as for logins. */
 interface FullNote {
   name: string
   text: string

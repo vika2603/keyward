@@ -79,6 +79,9 @@ export function fakeContextMenus(): {
     const updated = created.findLast((menu) => menu.id === id)
     if (updated) Object.assign(updated, changes)
   })
+  menus.removeAll = vi.fn(async () => {
+    created.length = 0
+  })
   menus.remove = vi.fn(async () => {})
   menus.onClicked = {
     addListener: (added: MenuClick) => {

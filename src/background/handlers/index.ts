@@ -19,7 +19,6 @@ import { popupNoteHandlers } from "./popup-notes"
 import { popupSaveHandlers } from "./popup-save"
 import { promptHandlers } from "./prompt"
 import { transferHandlers } from "./transfer"
-import { vaultToolHandlers } from "./vault-tools"
 import { welcomeHandlers } from "./welcome"
 
 /** The providers whose own requests, such as pairing or signing in, name them directly. */
@@ -49,7 +48,6 @@ export function createHandlers(
     ...popupSaveHandlers(providers),
     ...transferHandlers(providers),
     ...codeSetupHandlers(providers),
-    ...vaultToolHandlers(providers),
     ...appleHandlers(named.apple),
     ...bitwardenHandlers(named.bitwarden, providers),
     ...generatorHandlers(),

@@ -119,8 +119,8 @@ describe("WebAuthn ECDSA P-256 authenticator", () => {
     ) as Map<string, unknown>
     expect(attestation.get("fmt")).toBe("none")
     const authDataCreate = attestation.get("authData") as Uint8Array
-    // UP | UV | BE | BS | AT = 0x5d
-    expect(authDataCreate[32]).toBe(0x5d)
+    // Presence without user verification.
+    expect(authDataCreate[32]).toBe(0x59)
 
     // Verify clientDataJSON for create.
     const createClientData = JSON.parse(
@@ -154,6 +154,7 @@ describe("WebAuthn ECDSA P-256 authenticator", () => {
       ["verify"],
     )
     const authDataGet = fromBase64Url(asserted.response.authenticatorData)
+    expect(authDataGet[32]).toBe(0x19)
     const clientDataGet = fromBase64Url(asserted.response.clientDataJSON)
     const clientDataHash = new Uint8Array(
       await crypto.subtle.digest("SHA-256", clientDataGet),

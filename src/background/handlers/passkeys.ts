@@ -114,8 +114,11 @@ export function passkeyHandlers(passkeyPrompt: PasskeyPrompt) {
     },
     "content.passkeyCancel": {
       allow: ["contentScript"],
-      handle: ({ requestId }) => {
-        passkeyPrompt.cancelRequest(requireText(requestId, "requestId"))
+      handle: ({ requestId }, sender) => {
+        passkeyPrompt.cancelRequest(
+          tabFrame(sender),
+          requireText(requestId, "requestId"),
+        )
         return null
       },
     },
@@ -148,13 +151,6 @@ export function passkeyHandlers(passkeyPrompt: PasskeyPrompt) {
       allow: ["popup"],
       handle: () => {
         passkeyPrompt.fallback()
-        return null
-      },
-    },
-    "popup.cancelPasskey": {
-      allow: ["popup"],
-      handle: () => {
-        passkeyPrompt.cancel()
         return null
       },
     },

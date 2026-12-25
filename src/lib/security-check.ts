@@ -29,6 +29,7 @@ export async function checkPasswordBreach(password: string): Promise<number> {
       headers: { "Add-Padding": "true" },
       cache: "no-store",
       credentials: "omit",
+      redirect: "error",
     })
   } catch (error) {
     throw new VaultError(

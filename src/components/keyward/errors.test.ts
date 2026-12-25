@@ -35,7 +35,7 @@ describe("errorMessage", () => {
   })
 
   it("shows no developer text for an unexpected error, in either language", () => {
-    vi.spyOn(console, "warn").mockImplementation(() => {})
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
     const unexpected = [
       new Error("TypeError in the view"),
       new RequestError("TypeError in the background", "internal"),
@@ -49,6 +49,7 @@ describe("errorMessage", () => {
         expect(message).not.toContain("TypeError")
       }
     }
+    expect(warn).not.toHaveBeenCalled()
   })
 
   it("says the server failed without quoting anything when the server wrote no message", () => {

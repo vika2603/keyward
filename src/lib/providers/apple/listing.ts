@@ -120,6 +120,14 @@ export function passwordHost(address: unknown): string | null {
 }
 
 /**
+ * The host macOS keeps a login under: it drops a leading `www.` from the one it is asked to save, so
+ * a login saved on `www.example.com` is listed under `example.com` (macOS 27.0).
+ */
+export function storedHostOf(host: string): string {
+  return host.toLowerCase().replace(/^www\./, "")
+}
+
+/**
  * What a reply to a password read says about one login: its password, `null` when the helper has
  * none for it, as for a login with only a passkey, or `undefined` without a unique match.
  * The requested site is the saved login's own host, not the page that offered it. Other

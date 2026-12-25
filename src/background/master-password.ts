@@ -69,13 +69,18 @@ export async function masterPasswordLogins(
 ): Promise<MasterPasswordLogin[]> {
   const email = account.email.trim().toLowerCase()
   if (!email) return []
-  const views = await providers.loginsForPage(webVaultOf(account), {
+  const page = webVaultOf(account)
+  const views = await providers.loginsForPage(page, {
     passive: true,
   })
   return views.flatMap((view) => {
     if (view.id === account.vaultId || view.status !== "ready") return []
     const login = view.logins.find(
-      (candidate) => candidate.username.trim().toLowerCase() === email,
+      (candidate) =>
+        candidate.username.trim().toLowerCase() === email &&
+        // Passwords also lists sibling sites. Apply the same scope as first sign-in.
+        (view.kind !== "apple" ||
+          isSavedForServer(candidate, account.server, page)),
     )
     if (!login) return []
     return [
@@ -116,6 +121,9 @@ export async function unlockFromVault(
   vaultId: string,
   loginId: string,
 ): Promise<void> {
+  const target = providers.providerOf(account.vaultId)
+  if (!target.unlockVault) throw new VaultError("Unknown vault", "unknownVault")
+  const check = target.unlockCheck?.(account.vaultId)
   const logins = await masterPasswordLogins(providers, account)
   const isKept = logins.some(
     (login) => login.vaultId === vaultId && login.loginId === loginId,
@@ -125,12 +133,14 @@ export async function unlockFromVault(
       "The vault keeps no login for this account",
       "notFound",
     )
-  const { password } = await providers
+  check?.()
+  const { username, password } = await providers
     .providerOf(vaultId)
     .credential(vaultId, loginId, webVaultOf(account))
+  if (username.trim().toLowerCase() !== account.email.trim().toLowerCase())
+    throw new VaultError("The account changed", "notFound")
   if (!password) throw new VaultError("The login has no password", "noPassword")
-  const target = providers.providerOf(account.vaultId)
-  if (!target.unlockVault) throw new VaultError("Unknown vault", "unknownVault")
+  check?.()
   await target.unlockVault(account.vaultId, { masterPassword: password })
 }
 

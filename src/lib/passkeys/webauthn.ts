@@ -18,7 +18,7 @@ const COSE_CRV_P256 = 1
 
 /** Authenticator data flags. */
 const FLAG_USER_PRESENT = 0x01
-const FLAG_USER_VERIFIED = 0x04
+// Choosing an unlocked vault item confirms presence only, never user verification.
 const FLAG_BACKUP_ELIGIBLE = 0x08
 const FLAG_BACKUP_STATE = 0x10
 const FLAG_ATTESTED_CREDENTIAL_DATA = 0x40
@@ -187,6 +187,11 @@ function encodeClientData(
 export async function createPasskeyCredential(
   request: PasskeyCreateRequest,
 ): Promise<{ stored: StoredPasskey; credential: SerializedCreateResult }> {
+  if (request.userVerification === "required")
+    throw new DOMException(
+      "User verification requires a native authenticator",
+      "NotSupportedError",
+    )
   const rpId = request.rpId.trim().toLowerCase()
   if (!isValidRpId(rpId, request.origin)) {
     throw new DOMException(
@@ -236,7 +241,6 @@ export async function createPasskeyCredential(
   const rpIdHash = await sha256Bytes(new TextEncoder().encode(rpId))
   const flags = new Uint8Array([
     FLAG_USER_PRESENT |
-      FLAG_USER_VERIFIED |
       FLAG_BACKUP_ELIGIBLE |
       FLAG_BACKUP_STATE |
       FLAG_ATTESTED_CREDENTIAL_DATA,
@@ -305,6 +309,11 @@ export async function assertPasskeyCredential(
   passkey: StoredPasskey,
   request: PasskeyGetRequest,
 ): Promise<{ credential: SerializedGetResult; nextCounter: number }> {
+  if (request.userVerification === "required")
+    throw new DOMException(
+      "User verification requires a native authenticator",
+      "NotSupportedError",
+    )
   const rpId = request.rpId.trim().toLowerCase()
   if (!isValidRpId(rpId, request.origin)) {
     throw new DOMException(
@@ -339,10 +348,7 @@ export async function assertPasskeyCredential(
   const clientDataHash = await sha256Bytes(clientData)
   const rpIdHash = await sha256Bytes(new TextEncoder().encode(rpId))
   const flags = new Uint8Array([
-    FLAG_USER_PRESENT |
-      FLAG_USER_VERIFIED |
-      FLAG_BACKUP_ELIGIBLE |
-      FLAG_BACKUP_STATE,
+    FLAG_USER_PRESENT | FLAG_BACKUP_ELIGIBLE | FLAG_BACKUP_STATE,
   ])
   const authData = concatBytes(rpIdHash, flags, uint32BE(nextCounter))
   const signedPayload = concatBytes(authData, clientDataHash)

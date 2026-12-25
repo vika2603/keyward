@@ -28,7 +28,7 @@ const candidates = sessionMap<{ uri: string; frameId: number }>(
   "session:codeSetup.candidates",
 )
 /** Settles once this worker has made the menu item, which it can only show after that. */
-let menuMade: Promise<void> = Promise.resolve()
+let menuMade: Promise<void> | undefined
 
 /** An authenticator key picked from a page, waiting for the popup to say where it goes. */
 interface PendingSetup {
@@ -131,26 +131,37 @@ export async function finishSetup(): Promise<void> {
   await pendingItem.removeValue()
 }
 
+async function makeCodeMenu(cleared: boolean) {
+  const { language } = await getSettings()
+  const visible = !(await candidates.isEmpty())
+  if (!cleared) await browser.contextMenus.remove(MENU_ID).catch(() => {})
+  browser.contextMenus.create({
+    id: MENU_ID,
+    title: MENU_TITLES[resolveLanguage(language)],
+    contexts: ["all"],
+    visible,
+  })
+}
+
+/** Chrome keeps native menus across workers. Remove even untracked rows from interrupted
+ * renders, then restore the independent QR action before processing pointer updates. */
+export function resetContextMenus(): Promise<void> {
+  if (!menuMade) return browser.contextMenus.removeAll()
+  const reset = menuMade.then(async () => {
+    await browser.contextMenus.removeAll()
+    await makeCodeMenu(true)
+  })
+  menuMade = reset.catch(() => {})
+  return reset
+}
+
 /**
  * Adds the "set up verification code" item to the page's context menu. It is shown only while the
  * pointer is on a QR code or link with an authenticator key; choosing it opens the popup, which
  * asks where the key goes.
  */
 export function watchCodeSetup(openPopup: (view: PopupView) => void): void {
-  const create = async () => {
-    const { language } = await getSettings()
-    // The pointer may have rested on a key since before this worker started.
-    const visible = !(await candidates.isEmpty())
-    // Menus outlive the service worker; this one is made again, and the extension's others stay.
-    await browser.contextMenus.remove(MENU_ID).catch(() => {})
-    browser.contextMenus.create({
-      id: MENU_ID,
-      title: MENU_TITLES[resolveLanguage(language)],
-      contexts: ["all"],
-      visible,
-    })
-  }
-  menuMade = create().catch(() => {})
+  menuMade = makeCodeMenu(false).catch(() => {})
   settingsItem.watch((next, previous) => {
     if (next?.language !== previous?.language)
       void browser.contextMenus

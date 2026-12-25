@@ -82,18 +82,14 @@ function isMessagedCode(code: string): code is MessagedCode {
 
 /**
  * A message for the user, or null when the error needs none. The only text of an error that shows
- * is a message the Bitwarden server wrote for users; an unexpected error shows a general message
- * and goes to the console.
+ * is a message the Bitwarden server wrote for users. Unexpected errors can contain sensitive
+ * data and stay out of logs.
  */
 export function errorMessage(error: unknown): string | null {
   const code = errorCodeOf(error)
   const text = error instanceof Error ? error.message : String(error)
   const quotesServer = code === "bitwarden.api" && text !== ""
   if (quotesServer) return t("error.bitwarden.api", { message: text })
-  const isExpected =
-    code !== null &&
-    (SILENT_CODES.has(code) || isMessagedCode(code) || code === "bitwarden.api")
-  if (!isExpected) console.warn("Keyward: an action failed", error)
   return failureMessage(code)
 }
 

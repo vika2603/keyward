@@ -35,6 +35,7 @@ const OBSERVE_OPTIONS: MutationObserverInit = {
     "name",
     "id",
     "aria-label",
+    "data-testid",
     "placeholder",
     "can-field",
     "style",

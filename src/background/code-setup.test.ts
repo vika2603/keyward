@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { Sender } from "@/lib/messaging"
-import { offerCandidate, pendingSetup, watchCodeSetup } from "./code-setup"
+import {
+  offerCandidate,
+  pendingSetup,
+  resetContextMenus,
+  watchCodeSetup,
+} from "./code-setup"
 import { contentHandlers } from "./handlers/content"
 import {
   fakeContextMenus,
@@ -48,6 +53,14 @@ describe("watchCodeSetup", () => {
     expect(pending.page.hostname).toBe("widget.example.net")
     expect(pending.uri).toBe(KEY)
     expect(openPopup).toHaveBeenCalledWith({ name: "codeSetup" })
+  })
+
+  it("restores the QR action when the login menu is rebuilt", async () => {
+    await offerCandidate(TAB, 0, { uri: KEY })
+    await resetContextMenus()
+    expect(itemShows()).toBe(true)
+    await offerCandidate(TAB, 0, {})
+    expect(itemShows()).toBe(false)
   })
 
   it("shows the item only while the pointer is on a key", async () => {

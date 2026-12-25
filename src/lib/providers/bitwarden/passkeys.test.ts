@@ -195,5 +195,22 @@ describe("Bitwarden passkey storage and signing", () => {
     expect(await listedCount("other.example", [])).toBe(0)
     expect(await listedCount("example.com", ["AAAA"])).toBe(0)
     expect(await listedCount("example.com", ["AAAA", created.id])).toBe(1)
+    const within = await provider.vaults()
+    const signing = provider.signPasskey(
+      VAULT,
+      "login-1",
+      created.id,
+      {
+        rpId: "example.com",
+        challenge: "AQID",
+        allowCredentials: [],
+        origin: "https://example.com",
+        crossOrigin: false,
+      },
+      within,
+    )
+    const rejected = expect(signing).rejects.toMatchObject({ code: "locked" })
+    await provider.lock(VAULT)
+    await rejected
   })
 })

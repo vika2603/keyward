@@ -1,5 +1,5 @@
 import { KeyRoundIcon } from "lucide-react"
-import { useId, useRef, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
 import type { PairableVault } from "@/background/master-password"
 import { Button } from "@/components/ui/button"
@@ -7,6 +7,7 @@ import { useAction } from "@/hooks/use-action"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
 import type { ErrorCode } from "@/lib/error-codes"
 import { t } from "@/lib/i18n"
+import { onVaultLock } from "@/lib/popup-session"
 import { serverHost } from "@/lib/providers/bitwarden/server"
 import { BrandIcon, vaultLabel } from "./brand-icon"
 import { BusyButton } from "./busy-button"
@@ -86,6 +87,13 @@ function VaultUnlockButtons({
     { accountId },
     { enabled: Boolean(onPair) },
   )
+  // Passwords can lock while the account is still on screen. Offer pairing again in that case.
+  useEffect(() => {
+    return onVaultLock(() => {
+      reloadLogins()
+      reloadPairable()
+    })
+  }, [reloadLogins, reloadPairable])
   const requests = useReplaceableRequest()
   const unlock = async (vaultId: string, loginId: string) => {
     const request = requests.begin()

@@ -448,6 +448,8 @@ export interface VaultProvider {
   readonly idleLock?: IdleLock
   syncAll?(): Promise<void>
   securityAudit?(): Promise<SecurityAuditReport>
+  /** Cancel an unlock if the target locked while another vault was reading its password. */
+  unlockCheck?(vaultId: string): () => void
   unlockVault?(vaultId: string, unlock: VaultUnlock): Promise<void>
   vaultUnlockRequest?(vaultId: string): Promise<PasskeyUnlockRequest | null>
   readonly kind: ProviderKind
@@ -528,7 +530,7 @@ export interface VaultProvider {
   edit?(vaultId: string, loginId: string, change: LoginEdit): Promise<void>
   /** Moves a login or note to the trash, where the provider's own apps can restore it. */
   remove?(vaultId: string, itemId: string): Promise<void>
-  /** Decrypted passkeys on a login item, kept inside the background for transfer and backup. */
+  /** Decrypted passkeys on a login item, kept inside the background for transfer. */
   passkeys?(vaultId: string, loginId: string): Promise<StoredPasskey[]>
   /** Removes one saved passkey from a login item by credential ID. */
   removePasskey?(

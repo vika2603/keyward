@@ -12,8 +12,11 @@ import {
   buildAssertionCredential,
   buildAttestationCredential,
   isWebAuthnFeatureAllowed,
+  matchesRequest,
   serializeCreateRequest,
   serializeGetRequest,
+  supportsCreate,
+  supportsGet,
 } from "@/content/passkey-wire"
 import type {
   PasskeyBridgeOutcome,
@@ -31,6 +34,7 @@ interface HeldConditional {
   serialized: PasskeyGetRequest
   resolve: (credential: Credential | null) => void
   reject: (reason: unknown) => void
+  cleanup: () => void
   attempt: { controller: AbortController; conditional: boolean } | null
 }
 
@@ -53,7 +57,12 @@ export default defineContentScript({
     /** Null until the content script sends its initial config. */
     let holdConditional: boolean | null = null
     let interceptModal: boolean | null = null
-    const configWaiters: (() => void)[] = []
+    const configWaiters = new Set<() => void>()
+    let page = new AbortController()
+    window.addEventListener("pagehide", () => {
+      page.abort()
+      page = new AbortController()
+    })
 
     let held: HeldConditional | null = null
     const bridgePending = new Map<
@@ -75,6 +84,7 @@ export default defineContentScript({
     ) => {
       if (held !== request) return
       held = null
+      request.cleanup()
       settle()
       reportState()
     }
@@ -127,16 +137,18 @@ export default defineContentScript({
       reportState()
     }
 
-    const waitForModalConfig = (): Promise<boolean> => {
+    const waitForModalConfig = (signal: AbortSignal): Promise<boolean> => {
       if (interceptModal !== null) return Promise.resolve(interceptModal)
       return new Promise((resolve) => {
-        const timer = setTimeout(() => {
-          resolve(interceptModal === true)
-        }, UNDECIDED_MODAL_MS)
-        configWaiters.push(() => {
+        const finish = () => {
           clearTimeout(timer)
+          configWaiters.delete(finish)
+          signal.removeEventListener("abort", finish)
           resolve(interceptModal === true)
-        })
+        }
+        const timer = setTimeout(finish, UNDECIDED_MODAL_MS)
+        signal.addEventListener("abort", finish, { once: true })
+        configWaiters.add(finish)
       })
     }
 
@@ -187,13 +199,37 @@ export default defineContentScript({
       detail: PasskeyBridgeRequestDetail,
       signal: AbortSignal | undefined,
       fallback: () => Promise<Credential | null>,
+      timeout?: number,
+      resident?: boolean,
     ): Promise<Credential | null> => {
-      if (!(await waitForModalConfig())) return fallback()
-      const outcome = await sendBridge(detail, signal)
+      const expiry = new AbortController()
+      const combined = AbortSignal.any([
+        page.signal,
+        expiry.signal,
+        ...(signal ? [signal] : []),
+      ])
+      combined.throwIfAborted()
+      const timer = setTimeout(
+        () =>
+          expiry.abort(
+            new DOMException("Passkey request timed out", "NotAllowedError"),
+          ),
+        timeout && timeout > 0 ? Math.min(timeout, 300000) : 300000,
+      )
+      let outcome: PasskeyBridgeOutcome
+      try {
+        const intercept = await waitForModalConfig(combined)
+        combined.throwIfAborted()
+        if (!intercept) return fallback()
+        outcome = await sendBridge(detail, combined)
+        combined.throwIfAborted()
+      } finally {
+        clearTimeout(timer)
+      }
       if (outcome.kind === "asserted")
         return buildAssertionCredential(outcome.credential)
       if (outcome.kind === "created")
-        return buildAttestationCredential(outcome.credential)
+        return buildAttestationCredential(outcome.credential, resident)
       if (outcome.kind === "fallback") return fallback()
       if (outcome.kind === "error")
         throw new DOMException(outcome.message, outcome.name)
@@ -210,11 +246,14 @@ export default defineContentScript({
       const canIntercept =
         window.isSecureContext &&
         isWebAuthnFeatureAllowed("publickey-credentials-get")
-      if (!canIntercept) return browserGet(options)
+      if (!canIntercept || !supportsGet(options, options.publicKey))
+        return browserGet(options)
 
       // Conditional UI request: held for Keyward's inline menu (Bitwarden + native fallback).
       if (options.mediation === "conditional") {
         const signal = options.signal
+          ? AbortSignal.any([page.signal, options.signal])
+          : page.signal
         if (signal?.aborted) return Promise.reject(signal.reason)
         if (held) {
           return Promise.reject(
@@ -232,18 +271,16 @@ export default defineContentScript({
             resolve,
             reject,
             attempt: null,
+            cleanup: () => signal.removeEventListener("abort", abort),
           }
           held = request
-          signal?.addEventListener(
-            "abort",
-            () => {
-              const controller = request.attempt?.controller
-              request.attempt = null
-              controller?.abort()
-              finishConditional(request, () => reject(signal.reason))
-            },
-            { once: true },
-          )
+          const abort = () => {
+            const controller = request.attempt?.controller
+            request.attempt = null
+            controller?.abort()
+            finishConditional(request, () => reject(signal.reason))
+          }
+          signal.addEventListener("abort", abort, { once: true })
           if (holdConditional === null) {
             setTimeout(() => {
               if (holdConditional !== null) return
@@ -264,6 +301,7 @@ export default defineContentScript({
         },
         options.signal,
         () => browserGet(options),
+        publicKey.timeout,
       )
     }
 
@@ -274,7 +312,8 @@ export default defineContentScript({
       const canIntercept =
         window.isSecureContext &&
         isWebAuthnFeatureAllowed("publickey-credentials-create")
-      if (!canIntercept) return browserCreate(options)
+      if (!canIntercept || !supportsCreate(options, options.publicKey))
+        return browserCreate(options)
 
       const publicKey = options.publicKey
       return handleModalBridge(
@@ -285,6 +324,10 @@ export default defineContentScript({
         },
         options.signal,
         () => browserCreate(options),
+        publicKey.timeout,
+        publicKey.extensions?.credProps
+          ? publicKey.authenticatorSelection?.residentKey !== "discouraged"
+          : undefined,
       )
     }
 
@@ -293,7 +336,7 @@ export default defineContentScript({
     ) => {
       holdConditional = config.holdConditional
       interceptModal = config.interceptModal
-      while (configWaiters.length) configWaiters.shift()?.()
+      for (const finish of configWaiters) finish()
       applyConditionalMode()
     }
 
@@ -304,7 +347,7 @@ export default defineContentScript({
     }
 
     const resolveHeld = (credential: SerializedGetResult) => {
-      if (!held) return
+      if (!held || !matchesRequest(credential, held.serialized)) return
       const target = held
       const controller = target.attempt?.controller
       target.attempt = null

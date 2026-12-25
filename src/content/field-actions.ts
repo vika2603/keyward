@@ -44,7 +44,8 @@ export class FieldActions {
             input: element,
             key: fieldKey(element),
             type: element.type,
-            token: crypto.randomUUID(),
+            // randomUUID is unavailable on ordinary HTTP pages.
+            token: crypto.getRandomValues(new Uint8Array(16)).toBase64(),
             path: location.pathname,
           }
         : null
@@ -108,7 +109,11 @@ export class FieldActions {
         this.menu.close()
         if (key === null) {
           this.fields.scan()
-          this.hint("仅对当前页面生效", "Applied to this page only")
+          this.hint(
+            "无法唯一识别此字段，仅对当前页面生效",
+            "No unique field identifier. Applied to this page only.",
+            3500,
+          )
         }
       }
       return key

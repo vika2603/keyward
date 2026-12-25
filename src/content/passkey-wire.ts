@@ -56,6 +56,44 @@ function isCrossOriginFrame(): boolean {
   }
 }
 
+// Keep requests that need capabilities we do not implement intact for the browser.
+export function supportsGet(
+  options: CredentialRequestOptions,
+  key: PublicKeyCredentialRequestOptions,
+) {
+  return (
+    !isCrossOriginFrame() &&
+    options.mediation !== "silent" &&
+    key.userVerification !== "required" &&
+    !Object.keys(key.extensions ?? {}).length &&
+    !("hints" in key && Array.isArray(key.hints) && key.hints.length) &&
+    (!key.allowCredentials?.length ||
+      key.allowCredentials.some(
+        (d) => !d.transports?.length || d.transports.includes("internal"),
+      ))
+  )
+}
+
+export function supportsCreate(
+  options: CredentialCreationOptions,
+  key: PublicKeyCredentialCreationOptions,
+) {
+  const selection = key.authenticatorSelection
+  return (
+    !isCrossOriginFrame() &&
+    !("mediation" in options && options.mediation === "conditional") &&
+    selection?.userVerification !== "required" &&
+    selection?.authenticatorAttachment !== "cross-platform" &&
+    (!key.attestation || key.attestation === "none") &&
+    Object.keys(key.extensions ?? {}).every((name) => name === "credProps") &&
+    !("hints" in key && Array.isArray(key.hints) && key.hints.length) &&
+    (key.pubKeyCredParams?.length === 0 ||
+      key.pubKeyCredParams?.some(
+        (p) => p.type === "public-key" && p.alg === -7,
+      ))
+  )
+}
+
 export function isWebAuthnFeatureAllowed(feature: string): boolean {
   const policyDocument = document as Document & {
     permissionsPolicy?: { allowsFeature?: (name: string) => boolean }
@@ -113,7 +151,10 @@ function wrapPublicKeyCredential(
   },
   response: object,
   responseJson: Record<string, unknown>,
+  resident?: boolean,
 ): Credential {
+  const extensions = () =>
+    resident === undefined ? {} : { credProps: { rk: resident } }
   const credentialPrototype =
     typeof PublicKeyCredential !== "undefined"
       ? PublicKeyCredential.prototype
@@ -128,7 +169,7 @@ function wrapPublicKeyCredential(
       enumerable: true,
     },
     response: { value: response, enumerable: true },
-    getClientExtensionResults: { value: () => ({}) },
+    getClientExtensionResults: { value: extensions },
     toJSON: {
       value: () => ({
         id: metadata.id,
@@ -136,11 +177,32 @@ function wrapPublicKeyCredential(
         type: "public-key",
         authenticatorAttachment: metadata.authenticatorAttachment,
         response: responseJson,
-        clientExtensionResults: {},
+        clientExtensionResults: extensions(),
       }),
     },
   })
   return credential as Credential
+}
+
+/** Ignore late assertions after a conditional request was cancelled and replaced. */
+export function matchesRequest(
+  result: SerializedGetResult,
+  request: PasskeyGetRequest,
+) {
+  try {
+    const data = JSON.parse(
+      new TextDecoder().decode(
+        base64UrlToBuffer(result.response.clientDataJSON),
+      ),
+    )
+    return (
+      data.type === "webauthn.get" &&
+      data.challenge === request.challenge &&
+      data.origin === request.origin
+    )
+  } catch {
+    return false
+  }
 }
 
 export function buildAssertionCredential(
@@ -183,6 +245,7 @@ export function buildAssertionCredential(
 
 export function buildAttestationCredential(
   result: SerializedCreateResult,
+  resident?: boolean,
 ): Credential {
   const authenticatorData = base64UrlToBuffer(result.response.authenticatorData)
   const publicKey = base64UrlToBuffer(result.response.publicKey)
@@ -206,12 +269,17 @@ export function buildAttestationCredential(
     getPublicKey: { value: () => publicKey.slice(0) },
     getPublicKeyAlgorithm: { value: () => result.response.publicKeyAlgorithm },
   })
-  return wrapPublicKeyCredential(result, response, {
-    clientDataJSON: result.response.clientDataJSON,
-    attestationObject: result.response.attestationObject,
-    authenticatorData: result.response.authenticatorData,
-    publicKey: result.response.publicKey,
-    publicKeyAlgorithm: result.response.publicKeyAlgorithm,
-    transports,
-  })
+  return wrapPublicKeyCredential(
+    result,
+    response,
+    {
+      clientDataJSON: result.response.clientDataJSON,
+      attestationObject: result.response.attestationObject,
+      authenticatorData: result.response.authenticatorData,
+      publicKey: result.response.publicKey,
+      publicKeyAlgorithm: result.response.publicKeyAlgorithm,
+      transports,
+    },
+    resident,
+  )
 }

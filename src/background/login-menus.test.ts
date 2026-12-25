@@ -180,10 +180,6 @@ describe("LoginMenus", () => {
     }
     const { menus, vaults } = setUp()
     await menus.show(vaults, tab)
-    const earlier = contextMenus.created
-      .filter((item) => item.parentId === undefined)
-      .map((item) => item.id)
-    contextMenus.created.length = 0
     await menus.show([apple, ...vaults], tab)
     expect(
       contextMenus.created
@@ -191,10 +187,6 @@ describe("LoginMenus", () => {
         .map((item) => (item.type === "separator" ? "---" : item.title))
         .slice(0, 5),
     ).toEqual(["Passwords", "someone", "---", "Bitwarden", "someone"])
-    const removed = vi
-      .mocked(fakeBrowser.contextMenus.remove)
-      .mock.calls.map(([menuId]) => menuId)
-    expect(removed).toEqual(expect.arrayContaining(earlier))
   })
 
   it("leaves the menus as they are while they would list the same, also in a worker started again", async () => {
@@ -202,14 +194,14 @@ describe("LoginMenus", () => {
     await menus.show(vaults, tab)
     const copyUsername = id("copyUsername", "someone")
     contextMenus.created.length = 0
-    vi.mocked(fakeBrowser.contextMenus.remove).mockClear()
+    vi.mocked(fakeBrowser.contextMenus.removeAll).mockClear()
     const changed = localChanges()
 
     const nextStep = { id: TAB, url: `${PAGE_URL}?step=2` }
     await menus.show(vaults, nextStep)
     await setUp().menus.show(vaults, nextStep)
     expect(contextMenus.created).toEqual([])
-    expect(fakeBrowser.contextMenus.remove).not.toHaveBeenCalled()
+    expect(fakeBrowser.contextMenus.removeAll).not.toHaveBeenCalled()
     expect(changed).toEqual([])
 
     contextMenus.click({ menuItemId: copyUsername, frameId: 0 }, nextStep)
@@ -249,7 +241,7 @@ describe("LoginMenus", () => {
     expect(loginMenu("example.com · someone")).toBeDefined()
   })
 
-  it("stores the top-level menus only when it made others", async () => {
+  it("does not write menu IDs to local storage", async () => {
     const { menus } = setUp()
     await menus.show([], tab)
     await updateSettings({ language: "zh-CN" })
@@ -266,16 +258,15 @@ describe("LoginMenus", () => {
   it("removes the menus of the browser session before, whose storage.session is gone", async () => {
     const { menus, vaults } = setUp()
     await menus.show(vaults, tab)
-    const earlier = contextMenus.created
-      .filter((item) => item.parentId === undefined)
-      .map((item) => item.id)
+    const count = contextMenus.created.length
+    contextMenus.created.push({
+      id: "loginMenus.unlock.old.0",
+      title: "Old vault",
+    })
     await fakeBrowser.storage.session.clear()
-    vi.mocked(fakeBrowser.contextMenus.remove).mockClear()
     await setUp().menus.show(vaults, tab)
-    const removed = vi
-      .mocked(fakeBrowser.contextMenus.remove)
-      .mock.calls.map(([menuId]) => menuId)
-    expect(removed).toEqual(expect.arrayContaining(earlier))
+    expect(contextMenus.created).toHaveLength(count)
+    expect(loginMenu("Old vault")).toBeUndefined()
   })
 
   it("fills into the frame that was right-clicked, and copies a password as a secret", async () => {

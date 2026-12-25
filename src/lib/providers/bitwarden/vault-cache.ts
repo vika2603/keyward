@@ -60,11 +60,10 @@ export interface Vault {
 interface EncryptedVault {
   stored: LoadedSync
   keys: VaultKeys
-  /** The account's lock count when it was read; a lock since then keeps the result out of memory. */
-  accessEndsBefore: number
+  check: () => void
 }
 
-type Opened = { cached: Vault } | EncryptedVault
+type Opened = { cached: Vault; check: () => void } | EncryptedVault
 
 type SavedAddress = LoginItem["uris"][number]
 
@@ -303,14 +302,14 @@ export class VaultCache {
    * refreshed in the background. `passive` reads do not count as using the account.
    */
   private async open(accountId: string, passive: boolean): Promise<Opened> {
-    const accessEndsBefore = this.sessions.accessEndsOf(accountId)
+    const check = this.sessions.accessCheck(accountId)
     const session = await this.sessions.unlockedSession(accountId)
     if (!passive) await touchAccount(accountId)
     const state = await loadSyncState(accountId)
     const cached = this.decrypted.get(accountId)
     if (cached && state && cached.version === state.version) {
       this.refreshWhenOld(accountId, state.syncedAt)
-      return { cached }
+      return { cached, check }
     }
     let stored = await loadSync(accountId)
     if (!stored) {
@@ -325,12 +324,13 @@ export class VaultCache {
       Uint8Array.fromBase64(session.userKey),
       valueAt(stored.data, "Profile"),
     )
-    return { stored, keys, accessEndsBefore }
+    return { stored, keys, check }
   }
 
   /** The account's decrypted items, decrypted from the stored sync when memory has none current. */
   async vault(accountId: string, passive = false): Promise<Vault> {
     const opened = await this.open(accountId, passive)
+    opened.check()
     return "cached" in opened
       ? opened.cached
       : this.decryptStored(accountId, opened)
@@ -351,6 +351,7 @@ export class VaultCache {
     matcherFor: UriMatcherFactory,
   ): Promise<{ item: LoginItem; address: SavedAddress }[]> {
     const opened = await this.open(accountId, passive)
+    opened.check()
     if ("cached" in opened) {
       const findMatch = matcherFor(opened.cached.equivalentDomains)
       return opened.cached.items.flatMap((item) => {
@@ -401,8 +402,10 @@ export class VaultCache {
 
   private async decryptAll(
     accountId: string,
-    { stored, keys, accessEndsBefore }: EncryptedVault,
+    { stored, keys, check }: EncryptedVault,
   ): Promise<Vault> {
+    // A delayed decryption may have been scheduled before the account locked.
+    check()
     const ciphers = loginCiphers(stored.data)
     const noteCiphersOfVault = noteCiphers(stored.data)
     const trashedCiphersOfVault = trashedCiphers(stored.data)
@@ -427,9 +430,7 @@ export class VaultCache {
       ),
       noteCiphers: noteCiphersOfVault,
     }
-    // A lock while decrypting must not leave the keys and items in memory.
-    if (this.sessions.accessEndsOf(accountId) === accessEndsBefore)
-      this.decrypted.set(accountId, vault)
+    this.decrypted.set(accountId, vault)
     return vault
   }
 }

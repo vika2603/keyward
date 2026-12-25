@@ -1,6 +1,5 @@
 import { storage } from "wxt/utils/storage"
 import { generatePassword } from "@/lib/generator"
-import { isStringArray } from "@/lib/guards"
 import { type Language, resolveLanguage } from "@/lib/i18n/language"
 import { passwordProfileFor } from "@/lib/password-profile"
 import type { FrameRef } from "@/lib/providers/types"
@@ -15,6 +14,7 @@ import {
   passwordForFrame,
 } from "./autofill"
 import { copyText } from "./clipboard"
+import { resetContextMenus } from "./code-setup"
 import { addHistory } from "./history"
 import {
   loginMenuGroups,
@@ -49,17 +49,6 @@ type Action = (typeof ACTIONS)[number]
 const GENERATE_ID = "loginMenus.generate"
 const GENERATE_FILL_ID = "loginMenus.generateFill"
 const COPY_IDENTIFIER_ID = "loginMenus.copyIdentifier"
-/**
- * The IDs of the top-level menus the last rendering made; removing them removes their submenus.
- * Kept in storage.local, which a browser restart does not clear, so menus Chrome keeps from an
- * earlier session can still be found and removed. They hold no logins.
- */
-const madeMenusItem = storage.defineItem<string[]>(
-  "local:loginMenus.topLevel",
-  {
-    fallback: [],
-  },
-)
 /**
  * The logins the submenus list and the page they were listed for. Kept in storage.session rather
  * than in memory: the menus outlive the service worker, and a click can start a new one.
@@ -322,7 +311,7 @@ async function render(
   await renderedItem.removeValue()
   const renderId = crypto.randomUUID().slice(0, 8)
 
-  const removed = await removeOwn()
+  await resetContextMenus()
   if (listing && hasListing) {
     await listingItem.setValue({
       renderId,
@@ -334,33 +323,24 @@ async function render(
   } else {
     await listingItem.removeValue()
   }
-  const made = settings.contextMenu
-    ? await createMenus(menu, renderId, language, paused)
-    : []
-  const madeOthers =
-    made.length !== removed.length ||
-    made.some((menuId, index) => menuId !== removed[index])
-  if (madeOthers) await madeMenusItem.setValue(made)
+  if (settings.contextMenu) await createMenus(menu, renderId, language, paused)
   await renderedItem.setValue(rendering)
 }
 
 /**
- * Makes the menus: each listed vault's heading and logins, then the generator's entries. Returns
- * the IDs of the top-level menus it made.
+ * Makes each listed vault's heading and logins, then the generator's entries.
  */
 async function createMenus(
   menu: MenuGroups,
   renderId: string,
   language: Language,
   paused: boolean,
-): Promise<string[]> {
+): Promise<void> {
   const titles = menuTitles[language]
-  const made: string[] = []
   const pending: Promise<void>[] = []
   // Chrome registers these in call order. Do not wait a round trip per menu item.
   const add: AddMenu = (properties) => {
     pending.push(create({ contexts: CONTEXTS, ...properties }))
-    if (properties.parentId === undefined) made.push(properties.id)
   }
   const separator = (key: string, parentId?: string) =>
     add({
@@ -444,32 +424,17 @@ async function createMenus(
     contexts: ["editable"],
   })
   await Promise.all(pending)
-  return made
 }
 
 function create(
   properties: Browser.contextMenus.CreateProperties,
 ): Promise<void> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     browser.contextMenus.create(properties, () => {
-      // Reading the error marks it as handled; a menu that could not be made is left out.
-      void browser.runtime.lastError
-      resolve()
+      // A partial menu must not be cached as a complete rendering.
+      const error = browser.runtime.lastError
+      if (error) reject(new Error(error.message))
+      else resolve()
     })
   })
-}
-
-/**
- * Takes away the menus made here, which removes their submenus too; the extension's others stay.
- * Returns the top-level IDs the last rendering stored.
- */
-async function removeOwn(): Promise<string[]> {
-  const stored: unknown = await madeMenusItem.getValue()
-  const made = isStringArray(stored) ? stored : []
-  await Promise.all(
-    [
-      ...new Set([GENERATE_ID, GENERATE_FILL_ID, COPY_IDENTIFIER_ID, ...made]),
-    ].map((id) => browser.contextMenus.remove(id).catch(() => {})),
-  )
-  return made
 }

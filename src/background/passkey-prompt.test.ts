@@ -67,6 +67,49 @@ describe("PasskeyPrompt with Bitwarden and Passwords side by side", () => {
     })
   }
 
+  it("cancels during discovery and allows a retry without a stale chooser", async () => {
+    await seedUnlockedBitwarden()
+    const open = vi.fn(async () => {})
+    const prompt = new PasskeyPrompt(new Providers([provider]), open)
+    const request = {
+      rpId: "example.com",
+      rpName: "Example",
+      challenge: "AAAA",
+      userId: "BBBB",
+      userName: "a",
+      userDisplayName: "A",
+      pubKeyCredParams: [COSE_ALG_ES256],
+      excludeCredentials: [],
+      origin: "https://example.com",
+      crossOrigin: false,
+    }
+    const first = prompt.handleCreate(1, 0, "first", request)
+    prompt.cancelRequest({ tabId: 1, frameId: 0 }, "first")
+    expect(await first).toEqual({ kind: "cancel" })
+    expect(open).not.toHaveBeenCalled()
+    const second = prompt.handleCreate(1, 0, "second", request)
+    await vi.waitFor(() => expect(open).toHaveBeenCalledOnce())
+    expect(await prompt.handleCreate(1, 0, "third", request)).toMatchObject({
+      name: "NotAllowedError",
+    })
+    prompt.cancelRequest({ tabId: 1, frameId: 0 }, "second")
+    expect(await second).toEqual({ kind: "cancel" })
+    expect(prompt.active).toBe(false)
+    expect(
+      await prompt.handleCreate(1, 0, "native", {
+        ...request,
+        userVerification: "required",
+      }),
+    ).toEqual({ kind: "fallback" })
+    expect(
+      await prompt.handleCreate(1, 0, "rsa", {
+        ...request,
+        pubKeyCredParams: [-257],
+      }),
+    ).toEqual({ kind: "fallback" })
+    expect(open).toHaveBeenCalledOnce()
+  })
+
   it("passes pure Apple Passwords users straight through to native WebAuthn without opening popup", async () => {
     const openChooser = vi.fn(async () => {})
     const prompt = new PasskeyPrompt(new Providers([provider]), openChooser)
@@ -140,6 +183,8 @@ describe("PasskeyPrompt with Bitwarden and Passwords side by side", () => {
     await new Promise((resolve) => setTimeout(resolve, 10))
     expect(openChooser).toHaveBeenCalledTimes(1)
     prompt.showing()
+    prompt.cancelRequest({ tabId: 2, frameId: 0 }, "req-create")
+    prompt.cancelRequest({ tabId: 1, frameId: 2 }, "req-create")
     const view = await prompt.view()
     expect(view?.kind).toBe("create")
     expect(view?.saveTargets).toHaveLength(1)

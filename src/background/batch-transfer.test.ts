@@ -14,11 +14,9 @@ import type {
   VaultInfo,
   VaultProvider,
 } from "@/lib/providers/types"
-import { decryptVaultBackup } from "@/lib/vault-backup"
 import { batchTransferVault } from "./batch-transfer"
 import { Providers } from "./providers"
 import { transferLogin, transferTargets } from "./transfer"
-import { exportEncryptedVaultBackup } from "./vault-backup-export"
 
 const SAMPLE_PASSKEY: StoredPasskey = {
   credentialId: "cred-abc",
@@ -722,84 +720,6 @@ describe("batch reading a login Keyward may not edit", () => {
       expect.any(String),
     )
     expect(src.calls.remove).not.toHaveBeenCalled()
-  })
-})
-
-describe("exportEncryptedVaultBackup", () => {
-  it("exports logins (with passkeys), notes, and folders encrypted with the passphrase", async () => {
-    const src = makeBitwardenVault({
-      info: sourceInfo,
-      folders: [{ id: "f-1", name: "Dev" }],
-      logins: [
-        {
-          summary: {
-            id: "l-1",
-            title: "GitHub",
-            username: "alice",
-            host: "github.com",
-          },
-          details: {
-            username: "alice",
-            name: "GitHub",
-            uris: ["https://github.com"],
-            hasCode: false,
-            hasPasskey: true,
-            secretsWithheld: false,
-            editable: true,
-          },
-          editable: {
-            name: "GitHub",
-            username: "alice",
-            password: "pw-1",
-            uris: [{ uri: "https://github.com", match: null }],
-            notes: "",
-            totp: "",
-            customFields: [],
-            folderId: "f-1",
-          },
-          passkeys: [SAMPLE_PASSKEY],
-        },
-      ],
-      notes: [
-        {
-          summary: { id: "n-1", name: "Keys" },
-          details: {
-            name: "Keys",
-            text: "secret note",
-            customFields: [],
-            withheld: false,
-            editable: true,
-          },
-          editable: {
-            name: "Keys",
-            text: "secret note",
-            customFields: [],
-          },
-        },
-      ],
-    })
-    const providers = new Providers([src.provider])
-
-    await expect(
-      exportEncryptedVaultBackup(providers, sourceInfo.id, "short"),
-    ).rejects.toThrow(/at least 8/)
-
-    const exported = await exportEncryptedVaultBackup(
-      providers,
-      sourceInfo.id,
-      "long-passphrase-2026",
-    )
-    expect(exported.loginCount).toBe(1)
-    expect(exported.noteCount).toBe(1)
-    expect(exported.folderCount).toBe(1)
-    expect(exported.content).not.toContain("private-key-pkcs8")
-
-    const decrypted = await decryptVaultBackup(
-      JSON.parse(exported.content),
-      "long-passphrase-2026",
-    )
-    expect(decrypted.logins[0]?.fido2Credentials).toEqual([SAMPLE_PASSKEY])
-    expect(decrypted.notes[0]?.text).toBe("secret note")
   })
 })
 

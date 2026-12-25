@@ -65,6 +65,15 @@ export class AccountSessions {
     return this.accessEnds.get(accountId) ?? 0
   }
 
+  /** Work started before a lock or sign-out must not restore access, even after another unlock. */
+  accessCheck(accountId: string): () => void {
+    const before = this.accessEndsOf(accountId)
+    return () => {
+      if (this.accessEndsOf(accountId) !== before)
+        throw new VaultError("The account is locked", "locked")
+    }
+  }
+
   private endAccess(accountId: string): void {
     this.accessEnds.set(accountId, this.accessEndsOf(accountId) + 1)
     this.onAccessEnd(accountId)
@@ -147,11 +156,13 @@ export class AccountSessions {
 
   /** Unlocks one account with its master password; other accounts keep their state. */
   async unlock(accountId: string, password: string): Promise<void> {
+    const check = this.accessCheck(accountId)
     const account = await this.account(accountId)
     const { vaultCrypto, userKey } = await this.verifyMasterPassword(
       account,
       password,
     )
+    check()
     await this.openSession(account, vaultCrypto, userKey)
   }
 
@@ -164,6 +175,7 @@ export class AccountSessions {
     credentialId: string,
     prfOutput: Uint8Array<ArrayBuffer> | null,
   ): Promise<void> {
+    const check = this.accessCheck(accountId)
     const account = await this.account(accountId)
     const option = (await this.unlockPasskeys(accountId)).find(
       (candidate) => candidate.credentialId === credentialId,
@@ -175,6 +187,7 @@ export class AccountSessions {
       option.prfOption,
       prfOutput,
     )
+    check()
     await this.openSession(account, vaultCrypto, userKey)
   }
 
@@ -259,7 +272,9 @@ export class AccountSessions {
    * since a server that rotates refresh tokens rejects the second use of the old one.
    */
   private async refreshAccessToken(account: StoredAccount): Promise<string> {
+    const check = this.accessCheck(account.id)
     const session = await this.unlockedSession(account.id)
+    check()
     if (
       session.accessToken &&
       session.accessTokenExpiresAt - TOKEN_MARGIN_MS > Date.now()
@@ -285,6 +300,7 @@ export class AccountSessions {
     // The account may have been locked or signed out while the request was under way; writing
     // the session back would undo that.
     const current = await this.unlockedSession(account.id)
+    check()
     await saveSession(account.id, {
       ...current,
       accessToken,

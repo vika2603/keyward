@@ -34,7 +34,7 @@ const account: AccountSummary = {
 const WEB_VAULT = new URL("https://vault.example.net")
 
 function login(id: string, username: string): LoginSummary {
-  return { id, username, title: "vault.example.net" }
+  return { id, username, title: "vault.example.net", host: "vault.example.net" }
 }
 
 /** Passwords keeping the account's own login beside another one of the same site. */
@@ -82,6 +82,15 @@ describe("masterPasswordLogins", () => {
       },
     ])
     expect(listed).toHaveBeenCalledWith(WEB_VAULT, { passive: true })
+  })
+
+  it("ignores a same-email login saved only for another self-hosted service", async () => {
+    const sibling = {
+      ...login("files", account.email),
+      host: "files.example.net",
+    }
+    const { providers } = fakeProviders([{ ...passwords, logins: [sibling] }])
+    expect(await masterPasswordLogins(providers, account)).toEqual([])
   })
 
   it("looks an account of bitwarden.com up under its web vault", async () => {
@@ -186,6 +195,37 @@ describe("unlockFromVault", () => {
       unlockFromVault(providers, account, appleVault.id, "admin"),
     ).rejects.toMatchObject({ code: "notFound" })
     expect(calls.credential).not.toHaveBeenCalled()
+    expect(unlockVault).not.toHaveBeenCalled()
+  })
+
+  it("honors a lock while Passwords waits for the user", async () => {
+    const { providers } = setup()
+    let locked = false
+    const target = providers.providerOf(account.vaultId)
+    target.unlockCheck = () => () => {
+      if (locked) throw new VaultError("Locked", "locked")
+    }
+    vi.spyOn(
+      providers.providerOf(appleVault.id),
+      "credential",
+    ).mockImplementation(async () => {
+      locked = true
+      return passwords.credential
+    })
+    await expect(
+      unlockFromVault(providers, account, appleVault.id, "own"),
+    ).rejects.toMatchObject({ code: "locked" })
+    expect(unlockVault).not.toHaveBeenCalled()
+  })
+
+  it("stops if the login changes users before the password is read", async () => {
+    const { providers } = setup({
+      ...passwords,
+      credential: { username: "other@example.com", password: "other" },
+    })
+    await expect(
+      unlockFromVault(providers, account, appleVault.id, "own"),
+    ).rejects.toMatchObject({ code: "notFound" })
     expect(unlockVault).not.toHaveBeenCalled()
   })
 

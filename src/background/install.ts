@@ -107,9 +107,12 @@ export async function whenInstalled(
   if (reason === "install" || reason === "update")
     work.push(injectIntoOpenTabs())
   if (reason === "install") work.push(welcome(checkPasswords))
-  // Earlier versions kept the sites of passkey sign-ins under this key; nothing reads it now.
+  // Neither the old passkey site list nor the native menu ID list is used anymore.
   if (reason === "update") {
-    work.push(storage.removeItem("local:passkeySites"))
+    work.push(
+      storage.removeItem("local:passkeySites"),
+      storage.removeItem("local:loginMenus.topLevel"),
+    )
   }
   await Promise.allSettled(work)
 }

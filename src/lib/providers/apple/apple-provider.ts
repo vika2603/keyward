@@ -29,6 +29,7 @@ import {
   loginId,
   parseLoginId,
   passwordHost,
+  storedHostOf,
 } from "./listing"
 import { APPLE_VAULT_ID } from "./vault-id"
 
@@ -394,6 +395,7 @@ export class AppleProvider implements VaultProvider {
     const renamed = username !== current.username
     await this.offer({
       host: current.site,
+      updating: true,
       username,
       password,
       send: () => this.api.changeLogin(current, { username, password }),
@@ -417,21 +419,33 @@ export class AppleProvider implements VaultProvider {
     options?: ListingOptions,
   ): Promise<Entry[]> {
     const { logins } = await this.api.listLogins(host, options)
+    // Only the requested host can lose www. A saved www site stays distinct from its parent.
+    const requestedHost = host.toLowerCase()
+    const storedHost = storedHostOf(host)
     return logins.filter((entry) =>
-      entry.sites.some((site) => passwordHost(site) === host.toLowerCase()),
+      entry.sites.some((site) => {
+        const savedHost = passwordHost(site)
+        return savedHost === requestedHost || savedHost === storedHost
+      }),
     )
   }
 
-  /** Check before deduplicating for display, since the helper cannot select between duplicates. */
+  /**
+   * Check before deduplicating for display, since the helper cannot select between duplicates. A
+   * login saved for `host` exactly comes before one that differs by a leading `www.`.
+   */
   private async uniqueLoginForHost(
     host: string,
     username: string,
     options?: ListingOptions,
   ): Promise<Entry | undefined> {
-    const logins = await this.savedForHost(host, options)
-    const [entry, other] = logins.filter(
+    const candidates = (await this.savedForHost(host, options)).filter(
       (candidate) => candidate.username === username,
     )
+    const exact = candidates.filter((candidate) =>
+      candidate.sites.some((site) => passwordHost(site) === host.toLowerCase()),
+    )
+    const [entry, other] = exact.length ? exact : candidates
     if (other)
       throw new VaultError(
         "Several Apple logins match the username and site",
@@ -443,12 +457,14 @@ export class AppleProvider implements VaultProvider {
   /** Sends a login with `send`, then checks the listing of `host` for it. */
   private offer({
     host,
+    updating = false,
     username,
     password,
     send,
     notStored,
   }: {
     host: string
+    updating?: boolean
     username: string
     password: string
     send: () => Promise<void>
@@ -484,11 +500,13 @@ export class AppleProvider implements VaultProvider {
       for (const delay of SAVE_CHECK_DELAYS_MS) {
         await new Promise((resolve) => setTimeout(resolve, delay))
         const saved = await this.savedForHost(host)
-        const stored = saved.some((entry) =>
-          username
+        const stored = saved.some((entry) => {
+          // A change keeps the site named by the login ID, even when a new save would drop www.
+          if (updating && entry.site !== host) return false
+          return username
             ? entry.username === username
-            : !entriesBefore.has(entryKey(entry)),
-        )
+            : !entriesBefore.has(entryKey(entry))
+        })
         if (stored) return
       }
       if (!username) {

@@ -43,10 +43,18 @@ describe("installing and updating", () => {
     expect((await getSettings()).appleEnabled).toBe(false)
   })
 
-  it("drops the passkey sites that earlier versions kept, on an update", async () => {
-    await fakeBrowser.storage.local.set({ passkeySites: ["example.com"] })
+  it("drops obsolete passkey sites and menu IDs on an update", async () => {
+    await fakeBrowser.storage.local.set({
+      passkeySites: ["example.com"],
+      "loginMenus.topLevel": ["old"],
+    })
     await whenInstalled("update", notSetUp)
-    expect(await fakeBrowser.storage.local.get("passkeySites")).toEqual({})
+    expect(
+      await fakeBrowser.storage.local.get([
+        "passkeySites",
+        "loginMenus.topLevel",
+      ]),
+    ).toEqual({})
   })
 
   it("clears only legacy forwarding data across accounts and leaves new device settings intact", async () => {

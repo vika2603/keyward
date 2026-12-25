@@ -25,3 +25,14 @@ it("downloads formatted JSON and releases its URL after the click", async () => 
   expect(blob.type).toBe("application/json")
   expect(await blob.text()).toBe('{\n  "language": "zh"\n}')
 })
+
+it("releases the URL when clicking the download link fails", () => {
+  vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:failed")
+  const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
+  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {
+    throw new Error("Click failed")
+  })
+
+  expect(() => downloadJson("settings.json", {})).toThrow("Click failed")
+  expect(revoke).toHaveBeenCalledWith("blob:failed")
+})

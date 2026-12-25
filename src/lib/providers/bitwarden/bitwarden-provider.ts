@@ -330,6 +330,10 @@ export class BitwardenProvider implements VaultProvider {
     return accountId
   }
 
+  unlockCheck(vaultId: string): () => void {
+    return this.sessions.accessCheck(accountIdOfVault(vaultId))
+  }
+
   unlockVault(vaultId: string, unlock: VaultUnlock): Promise<void> {
     const accountId = accountIdOfVault(vaultId)
     if ("masterPassword" in unlock)
@@ -1258,7 +1262,9 @@ export class BitwardenProvider implements VaultProvider {
     within: readonly VaultInfo[],
   ): Promise<SerializedGetResult> {
     requireWithin(vaultId, within)
+    const check = this.unlockCheck(vaultId)
     const { vault, item, cipher } = await this.pageItem(vaultId, loginId, null)
+    check()
     refuseReprompt(item)
     const storedCredentials = decryptFido2Credentials(cipher, vault.keys)
     const target = storedCredentials.find(
@@ -1271,6 +1277,7 @@ export class BitwardenProvider implements VaultProvider {
       target,
       request,
     )
+    check()
     if (nextCounter > 0 && isEditable(item, cipher)) {
       const updated = storedCredentials.map((stored) =>
         stored === target
@@ -1281,6 +1288,7 @@ export class BitwardenProvider implements VaultProvider {
         fido2Credentials: updated,
       }).catch(() => {})
     }
+    check()
     return credential
   }
 
@@ -1295,7 +1303,9 @@ export class BitwardenProvider implements VaultProvider {
     within: readonly VaultInfo[],
   ): Promise<SerializedCreateResult> {
     requireWithin(vaultId, within)
+    const check = this.unlockCheck(vaultId)
     const vault = await this.vaultOf(vaultId)
+    check()
     if (hasExcludedPasskey(vault, request.rpId, request.excludeCredentials)) {
       throw new VaultError(
         "A passkey for this account already exists in this vault",
@@ -1304,9 +1314,11 @@ export class BitwardenProvider implements VaultProvider {
     }
 
     const { stored, credential } = await createPasskeyCredential(request)
+    check()
 
     if (loginId) {
       const { item, cipher } = await this.pageItem(vaultId, loginId, null)
+      check()
       refuseEdit(item, cipher)
       const existing = decryptFido2Credentials(cipher, vault.keys)
       await this.change(vaultId, vault.keys, cipher, {
@@ -1333,6 +1345,7 @@ export class BitwardenProvider implements VaultProvider {
       )
     }
 
+    check()
     return credential
   }
 }

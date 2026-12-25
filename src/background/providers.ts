@@ -33,7 +33,7 @@ export function vaultsAllowed(
 }
 
 /** The vaults of `vaults` that a page may use, after the vaults its site rules name. */
-export async function siteVaults(
+async function siteVaults(
   vaults: VaultInfo[],
   page: URL,
 ): Promise<VaultInfo[]> {

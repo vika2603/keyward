@@ -135,8 +135,6 @@ export type PopupApi = {
   }
   /** Hands the pending WebAuthn request off to native browser / Apple Passwords. */
   "popup.fallbackPasskey": { payload: null; result: null }
-  /** Cancels the pending WebAuthn request (rejects with NotAllowedError). */
-  "popup.cancelPasskey": { payload: null; result: null }
   /** Every login and note of each vault that can list itself whole, for browsing in the popup. */
   "popup.allItems": { payload: null; result: VaultView[] }
   /** Logins of the whole vault matching the query, per vault. */

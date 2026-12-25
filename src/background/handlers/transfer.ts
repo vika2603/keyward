@@ -94,6 +94,15 @@ export function transferHandlers(providers: Providers) {
         })
       },
     },
+    "options.vaultFolders": {
+      allow: connectPages,
+      handle: async ({ vaultId }) => {
+        const vault = namedVault(providers, vaultId)
+        return vault.provider.folders
+          ? vault.provider.folders(vault.vaultId)
+          : []
+      },
+    },
     "options.batchTransfer": {
       allow: connectPages,
       handle: async ({

@@ -88,6 +88,8 @@ export class PopupPromptGate<TState, TOutcome> implements PopupPromptLifecycle {
   async answer(compute: (state: TState) => Promise<TOutcome>): Promise<void> {
     const entry = this.active
     if (!entry) throw new VaultError("The site stopped asking", "pageChanged")
+    if (entry.answering)
+      throw new VaultError("Already answering", "invalidInput")
     entry.answering = true
     try {
       const outcome = await compute(entry.state)

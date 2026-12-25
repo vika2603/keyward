@@ -388,6 +388,34 @@ describe("AppleProvider.findExisting", () => {
     })
   })
 
+  it("finds a login of a www page under the bare domain macOS keeps it for", async () => {
+    const { apple } = providerListing(() => listing(["me", "example.com"]))
+    const wwwPage = new URL("https://www.example.com/")
+    expect(await apple.findExisting("apple", wwwPage, "me")).toMatchObject({
+      loginId: loginId("me", "example.com"),
+    })
+  })
+
+  it("does not look up a bare domain under www", async () => {
+    const { apple } = providerListing(() => listing(["me", "www.example.com"]))
+    const barePage = new URL("https://example.com/")
+    expect(await apple.findExisting("apple", barePage, "me")).toBeNull()
+  })
+
+  it("prefers the login saved for the exact host over one that differs by www", async () => {
+    const { apple } = providerListing(() =>
+      listing(["me", "example.com"], ["me", "www.example.com"]),
+    )
+    for (const host of ["example.com", "www.example.com"]) {
+      const existing = await apple.findExisting(
+        "apple",
+        new URL(`https://${host}/`),
+        "me",
+      )
+      expect(existing?.loginId).toBe(loginId("me", host))
+    }
+  })
+
   it("does not choose between two logins for the same account and website", async () => {
     const { apple } = providerListing(() =>
       listing(["me", page.hostname], ["me", page.hostname]),
@@ -458,6 +486,17 @@ describe("AppleProvider.save", () => {
     expect(listLogins.mock.calls.map(([host]) => host)).toEqual(["192.168.1.1"])
   })
 
+  it("confirms a save on a www page, which macOS lists under the bare domain", async () => {
+    const { apple } = saving([], ["me"], "example.com")
+    const page = new URL("https://www.example.com/login")
+    expect(await saveOutcome(apple, "me", page)).toBe("stored")
+  })
+
+  it("does not confirm a bare domain save from a login under www", async () => {
+    const { apple } = saving(["me"], ["me"], "www.example.com")
+    expect(await saveOutcome(apple, "me")).toBe("apple.notSaved")
+  })
+
   it("does not confirm a save from a matching username at the parent site", async () => {
     const { apple } = saving(["me"], ["me"])
     const page = new URL("https://panel.example.com/")
@@ -516,11 +555,12 @@ describe("AppleProvider.update", () => {
   async function updateOutcome(
     apple: AppleProvider,
     username: string,
+    site = "parent.example.com",
   ): Promise<string> {
     vi.useFakeTimers()
     try {
       const outcome = apple
-        .update("apple", loginId("old", "parent.example.com"), {
+        .update("apple", loginId("old", site), {
           url: new URL("https://accounts.example.com/"),
           username,
           password: "new-pw",
@@ -559,6 +599,22 @@ describe("AppleProvider.update", () => {
     expect(changeLogin).toHaveBeenCalledWith(
       { username: "old", site: "parent.example.com" },
       { username: "old", password: "new-pw" },
+    )
+  })
+
+  it("does not confirm a cancelled rename from a login on the www host", async () => {
+    const { apple } = providerListing(() =>
+      listing(["old", "parent.example.com"], ["new", "www.parent.example.com"]),
+    )
+    expect(await updateOutcome(apple, "new")).toBe("apple.usernameUnchanged")
+  })
+
+  it("requires the original www host when confirming a rename", async () => {
+    const { apple } = providerListing(() =>
+      listing(["old", "www.example.com"], ["new", "example.com"]),
+    )
+    expect(await updateOutcome(apple, "new", "www.example.com")).toBe(
+      "apple.usernameUnchanged",
     )
   })
 

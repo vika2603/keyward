@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import { Toaster } from "@/components/ui/toast"
 import { t } from "@/lib/i18n"
 import { RequestError } from "@/lib/messaging"
+import { announceVaultLock } from "@/lib/popup-session"
 import type { AccountSummary } from "@/lib/providers/bitwarden/bitwarden-provider"
 import { BitwardenUnlock } from "./bitwarden-unlock"
 
@@ -184,6 +185,21 @@ describe("unlocking with the master password another vault keeps", () => {
       vaultId: "apple",
       loginId: "own",
     })
+  })
+
+  it("offers pairing again when Passwords locks while the unlock view stays open", async () => {
+    const { passwords, unlockFromVault } = answerPasswords({ keeps: true })
+    passwords.paired = true
+    const { onUnlocked, onPair } = await renderUnlock(passwords)
+    await screen.findByText("Unlock with Passwords")
+
+    passwords.paired = false
+    await act(async () => announceVaultLock("apple"))
+    fireEvent.click(await screen.findByText("Unlock with Passwords"))
+
+    await waitFor(() => expect(onUnlocked).toHaveBeenCalledOnce())
+    expect(onPair).toHaveBeenCalledOnce()
+    expect(unlockFromVault).toHaveBeenCalledOnce()
   })
 
   it("says that the paired vault keeps no login for the account, and offers it no longer", async () => {

@@ -57,20 +57,30 @@ export function setFieldFixes(host: string, enabled: boolean) {
   })
 }
 
-/** Decode just the stable identity written by fieldKey. Never import a value or selector. */
+/** Decode just the stable identity written by chooseRole. Never import a value or selector. */
 export function fieldIdentity(key: string) {
   if (key.length > 4096) return null
   try {
     const parts: unknown = JSON.parse(key)
     if (
       !isStringArray(parts) ||
-      parts.length !== 5 ||
+      (parts.length !== 5 && parts.length !== 6) ||
       parts.some((part) => part.length > 128) ||
       JSON.stringify(parts) !== key
     )
       return null
     const [type, id, name, formId, formName] = parts
-    if (!type || !(id || name)) return null
+    if (!type) return null
+    if (parts.length === 6) {
+      const fingerprint = parts[5] ?? ""
+      if (id || name || !/^[a-f0-9]{16}$/.test(fingerprint)) return null
+      return {
+        type,
+        name: `${type} #${fingerprint.slice(0, 6)}`,
+        form: formId || formName,
+      }
+    }
+    if (!(id || name)) return null
     return { type, name: id || name, form: formId || formName }
   } catch {
     return null

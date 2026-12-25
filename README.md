@@ -49,6 +49,12 @@ After a reload, focus the same field in the same tab to reuse a generated userna
 - Choose **Change password** in login details. In the tab that opens, select the current login, generate a password in the new-password field and submit the form. Confirm the update in Keyward after the site accepts it.
 - After copying a secret, open the popup menu and choose **Clear clipboard now** to overwrite the current clipboard.
 
+## Passkeys
+
+Keyward can save ES256 passkeys to Bitwarden and offer them in the popup or inline menu. Choosing a passkey confirms user presence. Keyward leaves requests that require user verification to the browser, so a credential available only inside Keyward cannot be used for those requests. Keep another sign-in method available for sites that require verification.
+
+The browser also handles cross-origin frames, automatic passkey upgrades, hardware-key requests, and unsupported extensions such as PRF and largeBlob. This applies to website passkeys. Signing into Bitwarden with a passkey uses the browser separately.
+
 ## Website compatibility
 
 Right-click a field to correct its type or ignore it. In **Settings → Site rules**, change the field under its website or choose **Detect Automatically** to remove the correction. The same hostname can have separate corrections for different protocols and ports.
