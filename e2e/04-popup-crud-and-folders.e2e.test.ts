@@ -1139,6 +1139,22 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
       await expect.poll(scrollPosition).toBe(before)
       await parent.waitFor()
       expect(await parent.getAttribute("aria-expanded")).toBe("true")
+      // Chromium can coalesce scroll events when a list disappears and
+      // returns to the same position within one frame. Exercise that path
+      // independently of how quickly the CI browser paints.
+      await search.fill("no-match-for-folders")
+      await popup.getByText("No matches", { exact: true }).first().waitFor()
+      await parent.waitFor({ state: "detached" })
+      await popup.evaluate(() => {
+        window.addEventListener(
+          "scroll",
+          (event) => event.stopImmediatePropagation(),
+          { capture: true, once: true },
+        )
+      })
+      await search.press("Escape")
+      await expect.poll(scrollPosition).toBe(before)
+      await parent.waitFor()
       // A reload can interrupt the session write that clears the old search.
       await expect.poll(savedPopupState).not.toContain("no-match-for-folders")
       await popup.reload()

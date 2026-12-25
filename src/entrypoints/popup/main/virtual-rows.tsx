@@ -157,8 +157,14 @@ export function VirtualRows({
     }),
     [rows, density],
   )
+  const savedOffset = folderView?.initialOffset ?? 0
   const virtualizer = useVirtualizer({
     count: rows.length,
+    // A remount after empty results can restore the same scrollTop without
+    // a new native scroll event. Render the saved range on the first frame.
+    // Discard offsets beyond the estimated list height after a sync.
+    initialOffset:
+      savedOffset < rows.length * ITEM_ROW_HEIGHT[density] ? savedOffset : 0,
     // Folding a vault can resize both the rows and the shared viewport.
     useAnimationFrameWithResizeObserver: true,
     getScrollElement: () => scrollElement.current,

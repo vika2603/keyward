@@ -87,6 +87,7 @@ export function useFolderView(place: ListPlace, showAll: () => void) {
   }
   return {
     dropArea,
+    initialOffset: place.scrollTop,
     byCollection,
     setByCollection,
     created,

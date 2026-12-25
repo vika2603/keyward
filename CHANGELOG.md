@@ -1,5 +1,11 @@
 # Keyward changelog
 
+## [1.13.1](https://github.com/vika2603/keyward/releases/tag/v1.13.1) · 2026-12-25
+
+### Folder browsing
+
+- Clearing a search with no matches restores the visible folders and items at your previous scroll position, even when Chrome skips a scroll event.
+
 ## [1.13.0](https://github.com/vika2603/keyward/releases/tag/v1.13.0) · 2026-12-25
 
 ### Organize Bitwarden vaults
