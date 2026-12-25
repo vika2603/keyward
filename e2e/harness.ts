@@ -447,3 +447,34 @@ export async function launchExtension({
     close,
   }
 }
+
+interface ChromeWindowsGlobal {
+  chrome: {
+    windows: {
+      create(options: {
+        url: string
+        type: "popup"
+        width: number
+        height: number
+      }): Promise<unknown>
+    }
+  }
+}
+
+/** Keep the site active in its normal window while the popup receives input and animation frames. */
+export async function openPopupWindow(
+  extension: ExtensionHarness,
+  pagePath: string,
+  width: number,
+  height: number,
+) {
+  const opened = extension.context.waitForEvent("page", { timeout: 5000 })
+  await extension.serviceWorker.evaluate(
+    async (options) => {
+      const { windows } = (globalThis as unknown as ChromeWindowsGlobal).chrome
+      await windows.create({ ...options, type: "popup" })
+    },
+    { url: extension.extensionUrl(pagePath), width, height },
+  )
+  return opened
+}

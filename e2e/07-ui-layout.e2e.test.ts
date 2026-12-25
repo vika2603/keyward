@@ -11,6 +11,7 @@ import {
   clickOverlay,
   type ExtensionHarness,
   launchExtension,
+  openPopupWindow,
   promptHeading,
 } from "./harness"
 import { documentLayoutFaults } from "./layout-faults"
@@ -44,19 +45,6 @@ const catalogs = {
 }
 type MessageKey = keyof typeof catalogs.en
 type Language = keyof typeof catalogs
-
-interface ChromeWindowsGlobal {
-  chrome: {
-    windows: {
-      create(options: {
-        url: string
-        type: "popup"
-        width: number
-        height: number
-      }): Promise<unknown>
-    }
-  }
-}
 
 /**
  * Resolves in a document once it has drawn its latest changes, its fonts have loaded and its
@@ -475,22 +463,12 @@ describe("E2E 07 — UI layout in each language and theme", () => {
     text: Text,
     narrow: boolean,
   ) {
-    const opened = extension.context.waitForEvent("page")
-    await extension.serviceWorker.evaluate(
-      async ({ url, width, height }) => {
-        const { windows } = (globalThis as unknown as ChromeWindowsGlobal)
-          .chrome
-        await windows.create({ url, type: "popup", width, height })
-      },
-      {
-        url: extension.extensionUrl(
-          narrow ? "popup.html?window=1" : "popup.html",
-        ),
-        width: POPUP_WIDTH,
-        height: POPUP_HEIGHT,
-      },
+    let popup = await openPopupWindow(
+      extension,
+      narrow ? "popup.html?window=1" : "popup.html",
+      POPUP_WIDTH,
+      POPUP_HEIGHT,
     )
-    let popup = await opened
     popup.setDefaultTimeout(10_000)
     await popup.setViewportSize(
       narrow

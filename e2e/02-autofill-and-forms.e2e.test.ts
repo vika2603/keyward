@@ -1477,6 +1477,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await setSignupAlias()
     const page = await extension.context.newPage()
     page.setDefaultTimeout(5000)
+    await page.bringToFront()
     await page.goto(`${site.origin}/signup`, { waitUntil: "networkidle" })
     const password = page.locator("#new-pass")
     const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
@@ -1485,8 +1486,9 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       menu,
       menu.getByRole("menuitem", { name: /Use a strong password/ }),
     )
+    await expect.poll(() => password.inputValue()).not.toBe("")
+    await menu.owner().waitFor({ state: "hidden" })
     const old = await password.inputValue()
-    expect(old).not.toBe("")
     await password.press("ArrowDown")
     const replacement = menu.getByRole("menuitem", {
       name: "Generate a new password",
@@ -1508,6 +1510,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     expect(await page.locator("#signup-user").inputValue()).toBe("")
     expect(await password.inputValue()).toBe(old)
     await page.keyboard.press("Escape")
+    await menu.owner().waitFor({ state: "hidden" })
     await confirmation.fill("")
     await clickOverlay(
       menu,

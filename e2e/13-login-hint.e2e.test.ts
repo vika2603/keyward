@@ -1,5 +1,5 @@
 import { expect, it } from "vitest"
-import { launchExtension } from "./harness"
+import { launchExtension, openPopupWindow } from "./harness"
 import { startMockBitwarden } from "./mock-bitwarden"
 import { startTestSite } from "./test-site"
 
@@ -11,8 +11,6 @@ it("remembers a sign-in choice, preserves manual choices, clears and disables th
     // Report which interaction stalled instead of exhausting the whole test timeout.
     extension.context.setDefaultTimeout(4000)
     await extension.seedBitwarden({ server })
-    const popup = await extension.context.newPage()
-    await popup.setViewportSize({ width: 380, height: 600 })
     const page = await extension.context.newPage()
     await page.setViewportSize({ width: 480, height: 540 })
     await page.emulateMedia({ colorScheme: "light" })
@@ -240,8 +238,10 @@ it("remembers a sign-in choice, preserves manual choices, clears and disables th
       .press("Enter", { timeout: 3000 })
     await hint.waitFor({ state: "detached", timeout: 3000 })
     await page.bringToFront()
-    await popup.goto(extension.extensionUrl("popup.html"))
+    const popup = await openPopupWindow(extension, "popup.html", 380, 600)
+    await popup.setViewportSize({ width: 380, height: 600 })
     const open = async () => {
+      await popup.bringToFront()
       await popup
         .getByRole("button", { name: "Keyward menu" })
         .click({ timeout: 3000 })
@@ -262,15 +262,18 @@ it("remembers a sign-in choice, preserves manual choices, clears and disables th
         .waitFor({ state: "hidden", timeout: 3000 })
     }
     await set("Apple")
+    await page.bringToFront()
     await check("Continue with Apple")
     await page.getByText("Continue with passkey").click()
     await reload()
+    await page.bringToFront()
     await check("Continue with Apple")
     await open()
     await popup
       .getByRole("dialog")
       .getByRole("button", { name: "Clear", exact: true })
       .press("Enter")
+    await page.bringToFront()
     await hint.waitFor({ state: "detached", timeout: 3000 })
     await page.getByText("Continue with passkey").click()
     await reload()
@@ -279,6 +282,7 @@ it("remembers a sign-in choice, preserves manual choices, clears and disables th
     await reload()
     await check("Sign in")
     await set("off")
+    await page.bringToFront()
     await hint.waitFor({ state: "detached", timeout: 3000 })
     await page.locator("span").click()
     await reload()
