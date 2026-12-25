@@ -1,5 +1,24 @@
 # Keyward changelog
 
+## [1.13.0](https://github.com/vika2603/keyward/releases/tag/v1.13.0) · 2026-12-25
+
+### Organize Bitwarden vaults
+
+- **All items** now shows folders above unfiled items, including empty folders. Create a folder or subfolder and Keyward opens its parents and highlights it. Search across folders, then clear the search to return to your place.
+- Create folders while saving items, drag items between folders and undo moves. Use **Folder options** to expand or collapse all folders or group shared items by collection.
+- Add, view and edit cards, identities and existing SSH keys. Sensitive fields are hidden by default. Card and identity autofill and SSH key generation are not included in this release.
+- Save named logins without a website. Search by item ID or use scoped queries such as `>notes:invoice`. Attachment names are searchable. Cross-vault moves are blocked for items with attachments to avoid losing files.
+
+### Signing in
+
+- Choose Passwords when signing in to or unlocking Bitwarden. If pairing is needed, finish it and return to the pending sign-in.
+- Optionally remember the last sign-in method for a site. Enable **Remember sign-in methods** in General settings to see the hint. The feature is off by default.
+- Improved passkey selection, field corrections and context menus. The account list uses a small history icon for the last used login.
+
+### Removed
+
+- Removed the encrypted offline backup export and verification tools. Keyward had no restore workflow for these files. Encrypted vault caching for offline unlock remains available.
+
 ## [1.12.0](https://github.com/vika2603/keyward/releases/tag/v1.12.0) · 2026-12-25
 
 ### Sign in to Bitwarden with Passwords
