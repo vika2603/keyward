@@ -175,6 +175,27 @@ afterEach(() => {
 })
 
 describe("VaultCache sync", () => {
+  it("marks cached data after a failed download and clears the warning on recovery", async () => {
+    const { accountId, vaultId } = await seedTwentyLogins()
+    const provider = new BitwardenProvider(async () => testVaultCrypto)
+    const [before] = await provider.vaults()
+    vi.stubGlobal("fetch", async () => {
+      throw new TypeError("Offline")
+    })
+    await expect(provider.sync(accountId)).rejects.toMatchObject({
+      code: "network",
+    })
+    expect(await provider.vaults()).toMatchObject([
+      { syncFailed: true, syncVersion: before?.syncVersion },
+    ])
+    expect((await provider.allItems(vaultId)).logins).toHaveLength(20)
+    itemServer(twentyLogins)
+    await provider.sync(accountId)
+    const [after] = await provider.vaults()
+    expect(after?.syncFailed).toBe(false)
+    expect(after?.syncVersion).not.toBe(before?.syncVersion)
+  })
+
   it("keeps the worker running while a slow link brings the vault", async () => {
     const { accountId } = await seedUnlockedAccount({
       server: SERVER,

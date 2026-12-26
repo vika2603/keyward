@@ -268,6 +268,36 @@ describe("nested folders, folder CRUD, organizations, reprompt, clone, and archi
     expect(folderSubtreeIds(folders, "4")).toEqual(new Set(["4", "3"]))
   })
 
+  it("refreshes the folder tree after a delete overlaps an older sync", async () => {
+    const provider = new BitwardenProvider(async () => testVaultCrypto)
+    const started = Promise.withResolvers<void>()
+    const deleted = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    let removed = false
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
+      if (init.method === "DELETE") {
+        removed = true
+        deleted.resolve()
+        return new Response(null)
+      }
+      if (!url.includes("/sync")) return Response.json({})
+      if (removed)
+        return Response.json({ ...syncData, Folders: [syncData.Folders[0]] })
+      started.resolve()
+      await release.promise
+      return Response.json(syncData)
+    })
+    const sync = provider.sync(ACCOUNT_ID)
+    await started.promise
+    const deletion = provider.deleteFolder(VAULT, "f-child")
+    await deleted.promise
+    release.resolve()
+    await Promise.all([sync, deletion])
+    expect(
+      (await provider.groups(VAULT)).folders.map((folder) => folder.id),
+    ).toEqual(["f-root"])
+  })
+
   it("supports folder create, rename, and delete with user-key encryption", async () => {
     const provider = new BitwardenProvider(async () => testVaultCrypto)
     const created = await provider.createFolder(VAULT, "Work/Finance")

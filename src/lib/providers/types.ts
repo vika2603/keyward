@@ -47,6 +47,9 @@ export interface VaultInfo {
    */
   labelLines?: string[]
   status: VaultStatus
+  /** The local snapshot shown by the list, independent of lock state. */
+  syncVersion?: string
+  syncFailed?: boolean
   error?: string
   /** The user is part way through connecting it, as while the Mac shows a pairing code. */
   awaitingUser?: boolean

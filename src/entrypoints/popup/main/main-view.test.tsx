@@ -554,6 +554,72 @@ describe("popup main view", () => {
     expect(screen.queryByRole("button", { name: /Folders/ })).toBeNull()
   })
 
+  it("replaces cached notes with empty folders when unlock sync finishes", async () => {
+    const personal = {
+      ...vault("bw", "Personal", "ready"),
+      syncVersion: "cached",
+      groups: {
+        folders: [{ id: "folder", name: "abc" }],
+        organizations: [],
+        collections: [],
+      },
+      notes: [
+        {
+          id: "note",
+          name: "abc",
+          grouping: {
+            folderId: "folder",
+            organizationId: null,
+            collectionIds: [],
+          },
+        },
+      ],
+    }
+    answerWith([personal])
+    const place = newListPlace()
+    place.itemFilter = "all"
+    render(<Popup place={place} />)
+    fireEvent.click(await screen.findByText("abc"))
+    await waitFor(() => expect(screen.getAllByText("abc")).toHaveLength(2))
+    answerWith([
+      {
+        ...personal,
+        syncVersion: "fresh",
+        notes: [],
+        groups: {
+          ...personal.groups,
+          folders: [...personal.groups.folders, { id: "new", name: "Empty" }],
+        },
+      },
+    ])
+    await act(async () => {
+      await fakeBrowser.storage.local.set({ [VAULTS_CHANGED_KEY]: 2 })
+    })
+    await screen.findByText("Empty")
+    expect(screen.getAllByText("abc")).toHaveLength(1)
+  })
+
+  it("drops stale trash rows when the unlocked vault changes", async () => {
+    const personal = vault("bw", "Personal", "ready")
+    const item = {
+      id: "old",
+      name: "Old note",
+      kind: "note" as const,
+      editable: true,
+      deletedAt: 1,
+    }
+    answerWith([{ ...personal, syncVersion: "cached", trashed: [item] }])
+    const place = newListPlace()
+    place.itemFilter = "trash"
+    render(<Popup place={place} />)
+    await screen.findByText("Old note")
+    answerWith([{ ...personal, syncVersion: "fresh", trashed: [] }])
+    await act(async () => {
+      await fakeBrowser.storage.local.set({ [VAULTS_CHANGED_KEY]: 3 })
+    })
+    await waitFor(() => expect(screen.queryByText("Old note")).toBeNull())
+  })
+
   it("checks status without re-reading an idle vault on a sync signal", async () => {
     answerWith([vault("bw", "Personal", "ready", "Alpha")])
     const answer = vi.fn(background.answer)

@@ -695,8 +695,19 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     await popup.reload({ waitUntil: "networkidle" })
     await storedLogin.waitFor({ state: "visible", timeout: 10_000 })
 
-    await sync.click()
+    const warning = popup.getByText(/Showing saved data/)
+    await warning.waitFor()
+    // A background sync does not run this popup's manual refresh handler.
+    bitwarden.state.folders.push({
+      Id: "empty",
+      Name: bitwarden.encrypt("Empty") ?? "",
+    })
+    const other = await extension.openExtensionPage("popup.html")
+    await other.getByRole("button", { name: "Sync vaults" }).click()
     await storedLogin.waitFor({ state: "detached", timeout: 10_000 })
+    await warning.waitFor({ state: "detached" })
+    await popup.getByRole("button", { name: "Empty", exact: true }).waitFor()
+    await other.close()
     await popup.close()
   })
 

@@ -146,8 +146,9 @@ export function useMainLists({
   // A background sync sends the same signal as a lock. Reading every item on each
   // signal would keep idle accounts unlocked while the popped-out window is open.
   const checkVaults = useEffectEvent((vaults: VaultView[]) => {
-    const status = new Map(vaults.map((vault) => [vault.id, vault.status]))
-    const changed = (vault: VaultView) => status.get(vault.id) !== vault.status
+    const snapshots = new Map(vaults.map((vault) => [vault.id, vault]))
+    const changed = (vault: VaultView) =>
+      snapshots.get(vault.id)?.status !== vault.status
     if (
       !popupState ||
       popupState.vaults.length !== vaults.length ||
@@ -156,6 +157,19 @@ export function useMainLists({
       results?.some(changed)
     )
       return load()
+    // Unlock can return cached rows before the server download finishes.
+    // An unfocused standalone window reloads on focus without extending idle time.
+    const stale = (vault: VaultView) => {
+      const latest = snapshots.get(vault.id)
+      return (
+        latest?.syncVersion !== vault.syncVersion ||
+        Boolean(latest?.syncFailed) !== Boolean(vault.syncFailed)
+      )
+    }
+    if (popupState.vaults.some(stale) || allItems?.some(stale)) {
+      if (!isPoppedOut || document.hasFocus()) load()
+      return
+    }
     // The popup dropped them at the signal, not knowing yet that every vault is as it was.
     keepLoaded()
   })

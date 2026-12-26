@@ -154,6 +154,8 @@ function withItem(
  */
 export class VaultCache {
   private readonly decrypted = new Map<string, Vault>()
+  private readonly failedSyncs = new Set<string>()
+
   private readonly syncing = new Map<string, Promise<void>>()
   private readonly decrypting = new Map<
     string,
@@ -167,9 +169,13 @@ export class VaultCache {
   constructor(
     private readonly sessions: AccountSessions,
     private readonly loadCrypto: () => Promise<VaultCrypto>,
-    /** Called after an account's stored items changed. */
-    private readonly onSynced: () => void,
+    /** Called when stored items or sync status change. */
+    private readonly onChanged: () => void,
   ) {}
+
+  syncFailed(accountId: string): boolean {
+    return this.failedSyncs.has(accountId)
+  }
 
   forget(accountId: string): void {
     this.decrypted.delete(accountId)
@@ -183,9 +189,19 @@ export class VaultCache {
   sync(accountId: string, revisionDate?: number | null): Promise<void> {
     let running = this.syncing.get(accountId)
     if (!running) {
-      running = keepWorkerRunning(this.fetch(accountId, revisionDate)).finally(
-        () => this.syncing.delete(accountId),
-      )
+      const access = this.sessions.accessEndsOf(accountId)
+      running = keepWorkerRunning(this.fetch(accountId, revisionDate))
+        .catch((error: unknown) => {
+          if (
+            this.sessions.accessEndsOf(accountId) === access &&
+            !this.failedSyncs.has(accountId)
+          ) {
+            this.failedSyncs.add(accountId)
+            this.onChanged()
+          }
+          throw error
+        })
+        .finally(() => this.syncing.delete(accountId))
       this.syncing.set(accountId, running)
     }
     return running
@@ -217,6 +233,7 @@ export class VaultCache {
     }
     if (revisionDate !== null && revisionDate === stored.revisionDate) {
       await markSynced(accountId, Date.now())
+      if (this.failedSyncs.delete(accountId)) this.onChanged()
       return false
     }
     await this.sync(accountId, revisionDate)
@@ -256,7 +273,8 @@ export class VaultCache {
       data,
     })
     this.forget(accountId)
-    this.onSynced()
+    this.failedSyncs.delete(accountId)
+    this.onChanged()
   }
 
   /**
@@ -269,7 +287,12 @@ export class VaultCache {
     accountId: string,
     outcome: ItemOutcome | null,
   ): Promise<void> {
-    if (!outcome) return this.sync(accountId)
+    if (!outcome) {
+      // A download started before a folder write may still contain the old tree.
+      const earlier = this.syncing.get(accountId)
+      if (earlier !== undefined) await earlier.catch(() => {})
+      return this.sync(accountId)
+    }
     const accessEndsBefore = this.sessions.accessEndsOf(accountId)
     this.itemChanges.set(accountId, this.itemChangesOf(accountId) + 1)
     const updated = await updateSync(accountId, (data) =>
@@ -288,7 +311,7 @@ export class VaultCache {
     } else {
       this.forget(accountId)
     }
-    this.onSynced()
+    this.onChanged()
   }
 
   private refreshWhenOld(accountId: string, syncedAt: number): void {

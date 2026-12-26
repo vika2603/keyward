@@ -332,6 +332,17 @@ function ReadyList({
         {lockedCards.length > 0 && (
           <LockedCards className="pt-2">{lockedCards}</LockedCards>
         )}
+        {lists.browsed
+          .filter((vault) => vault.syncFailed)
+          .map((vault) => (
+            <p
+              key={vault.id}
+              role="status"
+              className="px-6 py-1.5 text-xs text-muted-foreground [overflow-wrap:anywhere]"
+            >
+              {t("popup.main.cached", { account: vaultLabel(vault) })}
+            </p>
+          ))}
         <FolderCreatedContext value={folderView.onCreated}>
           <GroupFilterContext value={groupFilterContext}>
             <ItemBrowser

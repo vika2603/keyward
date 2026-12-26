@@ -1,5 +1,13 @@
 # Keyward changelog
 
+## [1.13.2](https://github.com/vika2603/keyward/releases/tag/v1.13.2) · 2026-12-27
+
+### Bitwarden sync and folders
+
+- The popup now refreshes after the background sync that follows unlock. Deleted items disappear from the list and trash, and new empty folders appear in All items without a manual refresh.
+- Creating, renaming or deleting a folder during a sync now refreshes the folder tree after the change.
+- If a sync fails, the popup tells you when it is showing cached data.
+
 ## [1.13.1](https://github.com/vika2603/keyward/releases/tag/v1.13.1) · 2026-12-25
 
 ### Folder browsing

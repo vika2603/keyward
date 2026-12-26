@@ -56,7 +56,7 @@ import { AccountSessions, apiOf } from "./account-session"
 import {
   loadAccounts,
   loadSession,
-  loadSyncedAt,
+  loadSyncState,
   type StoredAccount,
   updateAccount,
 } from "./account-store"
@@ -149,6 +149,7 @@ export interface AccountSummary {
   unlocked: boolean
   /** When the account's items were last fetched from its server, while it is unlocked. */
   syncedAt?: number
+  syncVersion?: string
 }
 
 /** What a request that changes the vault gets: the account's API, a fresh token and the account. */
@@ -257,6 +258,7 @@ export class BitwardenProvider implements VaultProvider {
     return Promise.all(
       accounts.map(async (account) => {
         const labelLines = accountLabelLines(account, accounts)
+        const sync = await loadSyncState(account.id)
         return {
           id: account.id,
           vaultId: vaultIdOf(account.id),
@@ -267,7 +269,8 @@ export class BitwardenProvider implements VaultProvider {
           label: labelLines.join(" · "),
           labelLines,
           unlocked: (await loadSession(account.id)) !== null,
-          syncedAt: (await loadSyncedAt(account.id)) ?? undefined,
+          syncedAt: sync?.syncedAt,
+          syncVersion: sync?.version,
         }
       }),
     )
@@ -280,6 +283,8 @@ export class BitwardenProvider implements VaultProvider {
       label: account.label,
       labelLines: account.labelLines,
       status: account.unlocked ? "ready" : "locked",
+      syncVersion: account.unlocked ? account.syncVersion : undefined,
+      syncFailed: account.unlocked && this.cache.syncFailed(account.id),
       confirmsWithSystem: this.traits.confirmsWithSystem,
     }))
   }
