@@ -1,4 +1,4 @@
-import { diagnostics } from "@/lib/diagnostics"
+import type { LookupTrace } from "@/lib/diagnostics"
 import { loginTools, toolKey } from "@/lib/login-tools"
 import type {
   PasskeyCreateRequest,
@@ -17,8 +17,9 @@ import {
 } from "@/lib/providers/types"
 import { getSettings, siteSettingsFor } from "@/lib/settings"
 import type { VaultView } from "./api"
-import { MatchTrace, SearchTrace } from "./match-trace"
+import { matchPage, VaultQueries } from "./match-trace"
 import { withSitePins } from "./site-pins"
+import { instrument } from "./trace-method"
 
 /**
  * The vaults a site may use: those its rules name, by ID or by their provider's kind, or all of
@@ -38,11 +39,18 @@ export function vaultsAllowed(
 async function siteVaults(
   vaults: VaultInfo[],
   page: URL,
-  trace?: MatchTrace,
+  trace?: LookupTrace,
 ): Promise<VaultInfo[]> {
   const settings = siteSettingsFor(await getSettings(), page.hostname)
   const selected = vaultsAllowed(vaults, settings.vaults)
-  trace?.selection(settings, vaults.length, selected)
+  if (trace) {
+    trace.result.siteEnabled = settings.enabled
+    trace.result.configured = vaults.length
+    trace.result.excluded = vaults.length - selected.length
+    trace.result.queried = selected.filter(
+      (vault) => vault.status === "ready",
+    ).length
+  }
   return selected
 }
 
@@ -81,7 +89,7 @@ export class Providers {
   }
 
   /** Vaults a page may use, after the vaults its site rules name. */
-  async vaultsForPage(page: URL, trace?: MatchTrace): Promise<VaultInfo[]> {
+  async vaultsForPage(page: URL, trace?: LookupTrace): Promise<VaultInfo[]> {
     return siteVaults(await this.vaults(), page, trace)
   }
 
@@ -94,37 +102,27 @@ export class Providers {
   }
 
   /** Every vault with the logins it has for the page; a vault that fails is shown without logins. */
+  @instrument(matchPage)
   async loginsForPage(
     page: URL | null,
     options?: ListOptions,
-    parentId?: number,
+    _parentId?: number,
+    trace?: LookupTrace,
   ): Promise<VaultView[]> {
-    const trace =
-      page && diagnostics.enabled
-        ? new MatchTrace(diagnostics, page, options, parentId)
-        : undefined
-    try {
-      const views = await this.listForPage(
-        page,
-        (provider, vaultId, url) =>
-          trace
-            ? trace.lookup(provider, vaultId, url, options)
-            : provider.logins(vaultId, url, options),
-        trace,
-      )
-      if (!page) return views
-      const matched = await withSitePins(
-        await Promise.all(
-          views.map((view) => this.withLockedLogins(view, page, trace?.id)),
-        ),
-        page.hostname,
-      )
-      trace?.finish(matched)
-      return matched
-    } catch (error) {
-      trace?.fail(error)
-      throw error
-    }
+    const queries = new VaultQueries(trace?.id)
+    const views = await this.listForPage(
+      page,
+      (provider, vaultId, url) =>
+        queries.lookup(provider, vaultId, url, options),
+      trace,
+    )
+    if (!page) return views
+    return withSitePins(
+      await Promise.all(
+        views.map((view) => this.withLockedLogins(view, page, trace?.id)),
+      ),
+      page.hostname,
+    )
   }
 
   /** A vault that is not open, marked when it can tell that it keeps logins for the page. */
@@ -161,16 +159,10 @@ export class Providers {
     scope: string | null = null,
     parentId?: number,
   ): Promise<VaultView[]> {
-    const trace =
-      diagnostics.enabled && parentId !== undefined
-        ? new SearchTrace(diagnostics, parentId)
-        : undefined
+    const queries = new VaultQueries(parentId)
     return this.listEach(
       vaultsAllowed(await this.vaults(), scope === null ? null : [scope]),
-      (provider, vaultId) =>
-        trace
-          ? trace.search(provider, vaultId, query)
-          : provider.search(vaultId, query),
+      (provider, vaultId) => queries.search(provider, vaultId, query),
     )
   }
 
@@ -218,7 +210,7 @@ export class Providers {
       vaultId: string,
       page: URL,
     ) => Promise<LoginSummary[]>,
-    trace?: MatchTrace,
+    trace?: LookupTrace,
   ): Promise<VaultView[]> {
     if (!page)
       return (await this.vaults()).map((vault) => ({ ...vault, logins: [] }))

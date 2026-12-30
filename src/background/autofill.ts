@@ -23,6 +23,7 @@ import { rememberFill } from "./filled-logins"
 import { forwardedEmail } from "./forwarding"
 import { addHistory } from "./history"
 import { loginHintConfig } from "./login-method"
+import { VaultQueries } from "./match-trace"
 import type { MenuSession } from "./overlays"
 import {
   type FrameDocument,
@@ -41,7 +42,7 @@ import { registrationPreview, rememberAlias } from "./signup"
 import { isPaused } from "./site-pause"
 import { recordSiteUse } from "./site-pins"
 import { panelButtonState } from "./toolbar-mode"
-import { vaultStep } from "./vault-step"
+import { VaultSteps } from "./vault-step"
 
 /**
  * Whether a frame may show the field icon and receive logins, given its URL and the settings. A
@@ -337,15 +338,10 @@ export async function fillLogin(
     rememberUsername(tabId, site, username, { vaultId, loginId })
 
   let credential: Credential | null = null
-  const readUsername = provider.username?.bind(provider)
-  if (readUsername) {
+  const vault = new VaultSteps(provider, vaultId, parentId)
+  if (provider.username) {
     const usernameOnly: Credential = {
-      username: await vaultStep(
-        "vault.readUsername",
-        provider,
-        parentId,
-        (...lookup) => readUsername(vaultId, loginId, page, ...lookup),
-      ),
+      username: await vault.readUsername(loginId, page),
       password: "",
     }
     if (await hasNoPasswordField(tabId, target, parentId)) {
@@ -357,12 +353,7 @@ export async function fillLogin(
       if (usernameOnly.username) await rememberSignIn(usernameOnly.username)
     }
   }
-  credential ??= await vaultStep(
-    "vault.readCredential",
-    provider,
-    parentId,
-    (...lookup) => provider.credential(vaultId, loginId, page, ...lookup),
-  )
+  credential ??= await vault.readCredential(loginId, page)
   checkTransport(page, credential, options?.allowInsecureHttp, parentId)
   const submitEnabled =
     !options?.cycling && siteSettingsFor(settings, page.hostname).autoSubmit
@@ -453,25 +444,16 @@ export async function fillOneField(
   if (!field) return trace?.log("fill.noTarget")
   const { kind, token } = field
   const provider = providers.providerOf(vaultId)
+  const vault = new VaultSteps(provider, vaultId)
   let value: string
   let username = ""
   if (kind === "code") {
     value = (
-      await freshCode(() =>
-        vaultStep("vault.readCode", provider, undefined, (...lookup) =>
-          provider.oneTimeCode(
-            vaultId,
-            loginId,
-            page,
-            { tabId, frameId },
-            ...lookup,
-          ),
-        ),
-      )
+      await freshCode(() => vault.readCode(loginId, page, { tabId, frameId }))
     ).code
   } else if (kind === "username") {
     const match = (
-      await provider.logins(vaultId, page, {
+      await new VaultQueries().lookup(provider, vaultId, page, {
         passive: true,
         withoutCodes: true,
       })
@@ -480,12 +462,7 @@ export async function fillOneField(
     username = match.username
     value = username
   } else if (kind === "password") {
-    const credential = await vaultStep(
-      "vault.readCredential",
-      provider,
-      undefined,
-      (...lookup) => provider.credential(vaultId, loginId, page, ...lookup),
-    )
+    const credential = await vault.readCredential(loginId, page)
     checkTransport(page, credential)
     username = credential.username
     value = credential.password
@@ -525,16 +502,9 @@ export async function fillCode(
     parentId,
   )
   const provider = providers.providerOf(vaultId)
+  const vault = new VaultSteps(provider, vaultId, parentId)
   const { code } = await freshCode(() =>
-    vaultStep("vault.readCode", provider, parentId, (...lookup) =>
-      provider.oneTimeCode(
-        vaultId,
-        loginId,
-        target.page,
-        { tabId, frameId },
-        ...lookup,
-      ),
-    ),
+    vault.readCode(loginId, target.page, { tabId, frameId }),
   )
   if (await isPaused(tabId, target.page.hostname, frameId))
     return diagnostics.log("fill.paused", {

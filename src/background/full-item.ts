@@ -8,6 +8,7 @@ import {
 } from "@/lib/providers/types"
 import { normalizeSiteInput } from "@/lib/site"
 import type { VaultRecord } from "@/lib/vault-record"
+import { VaultSteps } from "./vault-step"
 
 /**
  * A login's fields as another vault takes them. The folder is left out: where the copy
@@ -97,6 +98,7 @@ export async function readFullLogin(
   provider: VaultProvider,
   vaultId: string,
   loginId: string,
+  parentId?: number,
 ): Promise<FullRead<FullLogin>> {
   const details = await provider.details(vaultId, loginId, null)
   if (details.secretsWithheld)
@@ -124,7 +126,11 @@ export async function readFullLogin(
       },
     }
   }
-  const credential = await provider.credential(vaultId, loginId, null)
+  const credential = await new VaultSteps(
+    provider,
+    vaultId,
+    parentId,
+  ).readCredential(loginId, null)
   return {
     withheld: false,
     hasAttachments: Boolean(details.attachments?.length),

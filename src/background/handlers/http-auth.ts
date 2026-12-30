@@ -10,15 +10,16 @@ export function httpAuthHandlers(httpAuth: HttpAuth) {
   return {
     "popup.httpAuth": {
       allow: popupOnly,
-      handle: () => httpAuth.view(),
+      handle: (_, sender) => httpAuth.view(sender.activityId),
     },
     "popup.answerHttpAuth": {
       allow: popupOnly,
-      handle: async ({ requestId, vaultId, loginId }) => {
+      handle: async ({ requestId, vaultId, loginId }, sender) => {
         await httpAuth.answer(
           requireText(requestId, "requestId"),
           requireText(vaultId, "vaultId"),
           requireText(loginId, "loginId"),
+          sender.activityId,
         )
         return null
       },

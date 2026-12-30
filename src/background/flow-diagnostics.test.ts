@@ -7,7 +7,9 @@ import { diagnostics } from "@/lib/diagnostics"
 import { VaultError } from "@/lib/providers/types"
 import { updateSettings } from "@/lib/settings"
 import { contentConfig, fillLogin } from "./autofill"
+import { popupLoginHandlers } from "./handlers/popup-logins"
 import { promptSessions } from "./overlays"
+import { Providers } from "./providers"
 import { confirmPrompt, onSubmitted } from "./save-prompt"
 import { NO_REQUEST_TIMEOUT_MS, SubmissionGate } from "./submission-gate"
 import {
@@ -31,8 +33,110 @@ beforeEach(() => {
 })
 afterEach(() => {
   diagnostics.setRecording(false)
+  diagnostics.configure("TRACE")
   diagnostics.clear()
   vi.useRealTimers()
+})
+
+it("links parallel lookups to a single page match even if one provider fails", async () => {
+  const { providers } = fakeProviders([
+    { info: accountVault },
+    { info: appleVault },
+  ])
+  const account = providers.providerOf(accountVault.id)
+  vi.spyOn(account, "logins").mockRejectedValueOnce(
+    new VaultError("private-reason", "network"),
+  )
+  const live = new Providers([account, providers.providerOf(appleVault.id)])
+  await expect(live.loginsForPage(page, undefined, 81)).resolves.toMatchObject([
+    { errorCode: "network" },
+    { kind: "apple", logins: [] },
+  ])
+  const entries = diagnostics.snapshot.entries
+  expect(entries).toHaveLength(3)
+  const parent = entries.find((entry) => entry.operation === "vault.match")
+  expect(parent).toMatchObject({
+    parentId: 81,
+    status: "error",
+    traceId: expect.any(String),
+    result: { queried: 2, failed: 1 },
+  })
+  expect(new Set(entries.map((entry) => entry.spanId)).size).toBe(3)
+  for (const child of entries.filter((entry) => entry !== parent)) {
+    expect(child).toMatchObject({
+      operation: "vault.lookup",
+      parentId: parent?.id,
+      traceId: parent?.traceId,
+      status: child.source === "bitwarden" ? "error" : "ok",
+    })
+  }
+  expect(JSON.stringify(entries)).not.toContain("private-")
+})
+
+it.each(["INFO", "TRACE"] as const)(
+  "keeps popup values out of %s and limits read summaries to TRACE",
+  async (level) => {
+    diagnostics.configure(level)
+    const code = { code: "private-code" }
+    const { providers, calls } = fakeProviders([
+      { info: accountVault, credential: login, code },
+    ])
+    const handlers = popupLoginHandlers(providers)
+    const input = { vaultId: accountVault.id, loginId: "private-login" }
+    const sender = { kind: "popup", activityId: 42 } as const
+    await expect(
+      handlers["popup.revealPassword"].handle(input, sender),
+    ).resolves.toEqual({ password: login.password })
+    await expect(
+      handlers["popup.oneTimeCode"].handle(input, sender),
+    ).resolves.toBe(code)
+    for (const read of [calls.credential, calls.oneTimeCode])
+      expect(read.mock.calls).toStrictEqual([
+        [input.vaultId, input.loginId, null],
+      ])
+    const entries = diagnostics.snapshot.entries
+    expect(entries).toMatchObject([
+      { operation: "vault.readCode", parentId: 42 },
+      { operation: "vault.readCredential", parentId: 42 },
+    ])
+    expect(entries.map((row) => row.result)).toEqual(
+      level === "TRACE"
+        ? [
+            { hasCode: true },
+            { hasUsername: true, hasPassword: true, customFields: 0 },
+          ]
+        : [undefined, undefined],
+    )
+    expect(JSON.stringify(entries)).not.toContain("private-")
+  },
+)
+
+it("passes the Apple helper a per-read TRACE context without shifting the optional frame", async () => {
+  const { providers, calls } = fakeProviders([
+    { info: appleVault, code: { code: "private-code" } },
+  ])
+  const read = popupLoginHandlers(providers)["popup.oneTimeCode"].handle
+  const input = { vaultId: appleVault.id, loginId: "private-item" }
+  diagnostics.configure("INFO")
+  await read(input, { kind: "popup", activityId: 42 })
+  diagnostics.configure("TRACE")
+  await read(input, { kind: "popup", activityId: 43 })
+  const [latest] = diagnostics.snapshot.entries
+  expect(latest).toMatchObject({ operation: "vault.readCode", parentId: 43 })
+  expect(calls.oneTimeCode.mock.calls).toStrictEqual([
+    [input.vaultId, input.loginId, null],
+    [
+      input.vaultId,
+      input.loginId,
+      null,
+      undefined,
+      expect.objectContaining({
+        id: latest?.id,
+        detail: expect.any(Object),
+      }),
+    ],
+  ])
+  expect(JSON.stringify(diagnostics.snapshot)).not.toContain("private-")
 })
 
 it("distinguishes disabled frame rules, an excluded vault and an unsuccessful delivery", async () => {

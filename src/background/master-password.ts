@@ -17,8 +17,10 @@ import {
   type VaultInfo,
 } from "@/lib/providers/types"
 import { isHostOrSubdomain } from "@/lib/site"
+import { VaultQueries } from "./match-trace"
 import type { Providers } from "./providers"
 import { withSitePins } from "./site-pins"
+import { VaultSteps } from "./vault-step"
 
 /**
  * A login another vault keeps for a Bitwarden account's own sign-in: saved for the account's web
@@ -99,13 +101,16 @@ function signInChoices(
 export async function masterPasswordLogins(
   providers: Providers,
   account: AccountSummary,
+  parentId?: number,
 ): Promise<MasterPasswordLogin[]> {
   const email = account.email.trim().toLowerCase()
   if (!email) return []
   const page = webVaultOf(account)
-  const views = await providers.loginsForPage(page, {
-    passive: true,
-  })
+  const views = await providers.loginsForPage(
+    page,
+    { passive: true },
+    ...(parentId === undefined ? [] : [parentId]),
+  )
   return views.flatMap((view) => {
     if (view.id === account.vaultId || view.status !== "ready") return []
     return signInChoices(view.logins, view.kind, account.server, page)
@@ -146,11 +151,12 @@ export async function unlockFromVault(
   account: AccountSummary,
   vaultId: string,
   loginId: string,
+  parentId?: number,
 ): Promise<void> {
   const target = providers.providerOf(account.vaultId)
   if (!target.unlockVault) throw new VaultError("Unknown vault", "unknownVault")
   const check = target.unlockCheck?.(account.vaultId)
-  const logins = await masterPasswordLogins(providers, account)
+  const logins = await masterPasswordLogins(providers, account, parentId)
   const isKept = logins.some(
     (login) => login.vaultId === vaultId && login.loginId === loginId,
   )
@@ -160,9 +166,11 @@ export async function unlockFromVault(
       "notFound",
     )
   check?.()
-  const { username, password } = await providers
-    .providerOf(vaultId)
-    .credential(vaultId, loginId, webVaultOf(account))
+  const { username, password } = await new VaultSteps(
+    providers.providerOf(vaultId),
+    vaultId,
+    parentId,
+  ).readCredential(loginId, webVaultOf(account))
   if (username.trim().toLowerCase() !== account.email.trim().toLowerCase())
     throw new VaultError("The account changed", "notFound")
   if (!password) throw new VaultError("The login has no password", "noPassword")
@@ -220,6 +228,7 @@ export async function passwordsLogins(
   providers: Providers,
   server: string,
   endpoints?: CustomEndpoints,
+  parentId?: number,
 ) {
   const page = passwordsTarget(server, endpoints)
   if (!page) return []
@@ -227,10 +236,15 @@ export async function passwordsLogins(
   const vault = vaults.find((candidate) => candidate.id === APPLE_VAULT_ID)
   if (vault?.status !== "ready") return []
   const apple = providers.providerOf(APPLE_VAULT_ID)
-  const matches = await apple.logins(APPLE_VAULT_ID, page, {
-    passive: true,
-    withoutCodes: true,
-  })
+  const matches = await new VaultQueries(parentId).lookup(
+    apple,
+    APPLE_VAULT_ID,
+    page,
+    {
+      passive: true,
+      withoutCodes: true,
+    },
+  )
   const [ranked] = await withSitePins(
     [{ ...vault, logins: matches }],
     page.hostname,
@@ -245,16 +259,19 @@ export async function signInFromPasswords(
   server: string,
   endpoints: CustomEndpoints | undefined,
   loginId: string,
+  parentId?: number,
 ) {
   const throwIfOvertaken = bitwarden.signInOvertakenCheck()
   const page = passwordsTarget(server, endpoints)
-  const choices = await passwordsLogins(providers, server, endpoints)
+  const choices = await passwordsLogins(providers, server, endpoints, parentId)
   const selected = choices.find((choice) => choice.loginId === loginId)
   if (!page || !selected)
     throw new VaultError("No matching Passwords account", "notFound")
-  const credential = await providers
-    .providerOf(APPLE_VAULT_ID)
-    .credential(APPLE_VAULT_ID, loginId, page)
+  const credential = await new VaultSteps(
+    providers.providerOf(APPLE_VAULT_ID),
+    APPLE_VAULT_ID,
+    parentId,
+  ).readCredential(loginId, page)
   if (credential.username.trim() !== selected.email)
     throw new VaultError("The account changed", "notFound")
   if (!credential.password)

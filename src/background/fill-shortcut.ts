@@ -3,12 +3,12 @@ import { diagnostics } from "@/lib/diagnostics"
 import { serialQueue } from "@/lib/serial-queue"
 import { siteDomainOf } from "@/lib/site"
 import { fillLogin } from "./autofill"
-import { errorCode } from "./error-code"
 import { likeliestFirst } from "./likeliest-login"
 import { activeTab, frameDocument, sendToDocument, sendToFrame } from "./page"
 import { changeFirst } from "./password-change"
 import type { Providers } from "./providers"
 import { type LoginRef, markRecent, recallSignIn } from "./recent-usernames"
+import { traced } from "./trace-method"
 
 /** The fill shortcut's last press, so the next press on the same page fills the next login. */
 const fillCycleItem = storage.defineItem<FillCycle>("session:autofill.cycle")
@@ -127,33 +127,15 @@ async function targetFrame(tabId: number, parentId?: number) {
  * first one, and on each further press soon after, the next. "noLogin" means the page has a login
  * field but no ready vault has a login for it.
  */
-export async function fillFirst(
-  providers: Providers,
-): Promise<"filled" | "noField" | "noLogin"> {
-  const span = diagnostics.enabled
-    ? diagnostics.begin({
-        channel: "worker",
-        source: "background",
-        operation: "shortcut.fill",
-      })
-    : undefined
-  if (!span) return runShortcut(providers)
-  try {
-    const outcome = await runShortcut(providers, span.id)
-    span.finish({
-      status: "ok",
-      result: { booleanResult: outcome === "filled" },
-    })
-    return outcome
-  } catch (error) {
-    const code = errorCode(error)
-    span.finish({
-      status: code === "cancelled" ? "cancelled" : "error",
-      error: code,
-    })
-    throw error
-  }
-}
+export const fillFirst = traced(runShortcut, (providers) => ({
+  activity: {
+    channel: "worker",
+    source: "background",
+    operation: "shortcut.fill",
+  },
+  withTrace: ({ id }) => [providers, id],
+  summarize: (outcome) => ({ result: { booleanResult: outcome === "filled" } }),
+}))
 
 async function runShortcut(
   providers: Providers,

@@ -393,14 +393,14 @@ function codeLocation({ operation, channel, source, result }: LogEntry) {
       return "lib/security-check.ts · checkPasswordBreach"
   }
   if (operation === "vault.lookup")
-    return "background/match-trace.ts · MatchTrace.lookup"
+    return "background/match-trace.ts · VaultQueries.lookup"
   if (operation === "vault.search")
-    return "background/match-trace.ts · SearchTrace.search"
+    return "background/match-trace.ts · VaultQueries.search"
   if (operation === "vault.match")
     return "background/providers.ts · Providers.loginsForPage"
   if (operation === "shortcut.fill")
     return "background/fill-shortcut.ts · fillFirst"
   if (operation.startsWith("vault."))
-    return "background/vault-step.ts · vaultStep"
+    return `background/vault-step.ts · VaultSteps.${operation.slice(6)}`
   return undefined
 }

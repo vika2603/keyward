@@ -7,6 +7,7 @@ import {
   Diagnostics,
   MAX_ENTRIES,
   MEBIBYTE,
+  requestActivity,
   summarizeReply,
 } from "./diagnostics"
 
@@ -88,7 +89,7 @@ describe("Diagnostics", () => {
     const journal = new Diagnostics()
     expect(journal.begin(activity)).toBeUndefined()
     journal.event(activity)
-    journal.request("search", "popup", { query: "sample" })
+    journal.begin(requestActivity("search", "popup", { query: "sample" }))
     await expect(journal.track(activity, async () => 42)).resolves.toBe(42)
     expect(journal.snapshot).toEqual({
       recording: false,
@@ -262,8 +263,8 @@ describe("Diagnostics", () => {
       body: { "private-field": "private-body" },
       url: "https://private-id:private-secret@local.test:8443/login?private-query#private-anchor",
     }
-    journal.request("search", "popup", payload)
-    journal.request("options.appleProtocol", "options", payload)
+    journal.begin(requestActivity("search", "popup", payload))
+    journal.begin(requestActivity("options.appleProtocol", "options", payload))
     const flags = {
       query: "[REDACTED]",
       scope: "",
@@ -291,31 +292,35 @@ it("retains local web addresses only while recording and strips all of them from
   const journal = new Diagnostics()
   const url =
     "https://private-user:private-password@signin.example.test:8443/account/visible-path?private-query#private-fragment"
-  journal.request("content.ready", "contentScript", {}, url, 0)
+  journal.begin(requestActivity("content.ready", "contentScript", {}, url, 0))
   expect(journal.snapshot.entries).toEqual([])
   journal.setRecording(true)
   journal
-    .request("content.ready", "contentScript", {}, url, 0)
+    .begin(requestActivity("content.ready", "contentScript", {}, url, 0))
     ?.finish({ status: "ok" })
   journal
-    .request(
-      "popup.state",
-      "popup",
-      {},
-      "chrome-extension://private-id/popup.html",
+    .begin(
+      requestActivity(
+        "popup.state",
+        "popup",
+        {},
+        "chrome-extension://private-id/popup.html",
+      ),
     )
     ?.finish({
       status: "ok",
       ...summarizeReply("popup.state", { page: { url }, vaults: [] }),
     })
   journal
-    .request("options.appleProtocol", "options", {
-      url: "outer.example.test",
-      body: { URL: url, NURL: "other.example.test:443/visible-path" },
-    })
+    .begin(
+      requestActivity("options.appleProtocol", "options", {
+        url: "outer.example.test",
+        body: { URL: url, NURL: "other.example.test:443/visible-path" },
+      }),
+    )
     ?.finish({ status: "ok" })
   journal
-    .request("popup.loginHint", "popup", { origin: url })
+    .begin(requestActivity("popup.loginHint", "popup", { origin: url }))
     ?.finish({ status: "ok" })
   const { entries } = journal.snapshot
   expect(entries).toMatchObject([

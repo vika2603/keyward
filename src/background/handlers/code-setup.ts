@@ -12,9 +12,13 @@ export function codeSetupHandlers(providers: Providers) {
   return {
     "popup.codeSetup": {
       allow: popupOnly,
-      handle: async () => {
+      handle: async (_request, sender) => {
         const { uri, page } = await pendingSetup()
-        const vaults = await providers.loginsForPage(page)
+        const vaults = await providers.loginsForPage(
+          page,
+          undefined,
+          sender.activityId,
+        )
         const setupOf = (vault: VaultInfo) =>
           providers.providerOf(vault.id).codeSetup?.(vault.id, page) ?? null
         const ready = vaults.filter((vault) => vault.status === "ready")

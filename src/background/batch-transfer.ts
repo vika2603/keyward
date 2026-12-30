@@ -14,6 +14,7 @@ import {
   readFullNote,
 } from "./full-item"
 import type { Providers } from "./providers"
+import { VaultSteps } from "./vault-step"
 
 export type BatchConflictMode = "skip" | "update" | "create"
 
@@ -105,6 +106,8 @@ class TargetFolders {
 
 /** One batch migration between two vaults and the counts it reports. */
 interface Batch {
+  targetSteps: VaultSteps
+  parentId?: number
   source: VaultProvider
   sourceVaultId: string
   target: VaultProvider
@@ -138,8 +141,7 @@ async function sameLoginByName(
       candidate.host === summary.host,
   )
   for (const candidate of candidates) {
-    const credential = await target.credential(
-      targetVaultId,
+    const credential = await batch.targetSteps.readCredential(
       candidate.id,
       null,
     )
@@ -194,7 +196,12 @@ async function transferOneLogin(
   summary: LoginSummary,
 ): Promise<void> {
   const { source, target, result } = batch
-  const read = await readFullLogin(source, batch.sourceVaultId, summary.id)
+  const read = await readFullLogin(
+    source,
+    batch.sourceVaultId,
+    summary.id,
+    batch.parentId,
+  )
   if (read.withheld || read.hasAttachments) {
     result.skipped++
     return
@@ -221,12 +228,12 @@ async function transferOneLogin(
     batch.conflict === "update" &&
     existing.editable !== false
   if (updatesExisting) {
-    await target.update(batch.targetVaultId, existing.loginId, newLogin)
+    await batch.targetSteps.updateLogin(existing.loginId, newLogin)
     result.updated++
     // Only trash the source when a full copy was created; password-only updates keep source metadata safe.
     return
   }
-  await target.save(batch.targetVaultId, newLogin, attemptOf(batch, summary.id))
+  await batch.targetSteps.saveLogin(newLogin, attemptOf(batch, summary.id))
   result.created++
   await trashMovedOriginal(batch, summary.id, read.editable)
 }
@@ -314,6 +321,7 @@ async function transferNoteBatch(
 export async function batchTransferVault(
   providers: Providers,
   input: BatchTransferInput,
+  parentId?: number,
 ): Promise<BatchTransferResult> {
   const { sourceVaultId, targetVaultId, folderId, includeSubfolders } = input
   if (sourceVaultId === targetVaultId) {
@@ -355,6 +363,8 @@ export async function batchTransferVault(
     matchesFolderSelection(item.grouping?.folderId, folderId, matchingFolderIds)
 
   const batch: Batch = {
+    parentId,
+    targetSteps: new VaultSteps(target, targetVaultId, parentId),
     source,
     sourceVaultId,
     target,

@@ -46,7 +46,7 @@ describe("offscreen clipboard messages", () => {
 describe("copyText", () => {
   it("reports one debug outcome per offscreen write without clipboard or error text", async () => {
     diagnostics.setRecording(true)
-    const begin = vi.spyOn(Diagnostics.prototype, "begin")
+    const withSpan = vi.spyOn(Diagnostics.prototype, "withSpan")
     vi.spyOn(fakeBrowser.runtime, "getContexts").mockResolvedValue([
       {},
     ] as never)
@@ -62,7 +62,10 @@ describe("copyText", () => {
       source: "background",
       operation: "write",
     }
-    expect(begin.mock.calls).toStrictEqual([[meta], [meta]])
+    expect(withSpan.mock.calls.map(([activity]) => activity)).toEqual([
+      meta,
+      meta,
+    ])
     const entries = diagnostics.snapshot.entries
     expect(entries).toMatchObject([
       { status: "error", error: "clipboard" },
@@ -96,7 +99,7 @@ describe("copyText", () => {
   })
 
   it("closes each document before the next copy or timed clear", async () => {
-    const begin = vi.spyOn(Diagnostics.prototype, "begin")
+    const withSpan = vi.spyOn(Diagnostics.prototype, "withSpan")
     const actions: string[] = []
     vi.spyOn(fakeBrowser.runtime, "getContexts").mockResolvedValue([] as never)
     vi.spyOn(fakeBrowser.offscreen, "createDocument").mockImplementation(
@@ -120,7 +123,7 @@ describe("copyText", () => {
     if (!alarm) throw new Error("Missing clear alarm")
     await clearClipboard(alarm.scheduledTime)
     expect(actions).toEqual(Array(3).fill(["open", "write", "close"]).flat())
-    expect(begin).not.toHaveBeenCalled()
+    expect(withSpan).not.toHaveBeenCalled()
   })
 
   it("keeps the clear alarm when the document has already closed", async () => {

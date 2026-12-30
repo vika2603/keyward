@@ -35,7 +35,7 @@ import {
   promptTargets,
 } from "./save-targets"
 import { isPaused } from "./site-pause"
-import { vaultStep } from "./vault-step"
+import { VaultSteps } from "./vault-step"
 
 /**
  * The save running from each tab's prompt. Kept in memory only: a worker that stops during a save
@@ -505,12 +505,8 @@ async function updateFromPrompt(
   try {
     for (const { vaultId, loginId } of chosen) {
       const provider = providers.providerOf(vaultId)
-      const update = await vaultStep(
-        "vault.updateLogin",
-        provider,
-        trace?.parentId,
-        () => provider.update(vaultId, loginId, login),
-      )
+      const vault = new VaultSteps(provider, vaultId, trace?.parentId)
+      const update = await vault.updateLogin(loginId, login)
       if (update.confirmed) succeeded.add(vaultId)
       else trace?.log("save.unconfirmed", { kind: provider.kind })
     }
@@ -588,9 +584,8 @@ async function saveFromPrompt(
           }
         : login
       const provider = providers.providerOf(vaultId)
-      await vaultStep("vault.saveLogin", provider, trace?.parentId, () =>
-        provider.save(vaultId, targetLogin, session.saveAttempt),
-      )
+      const vault = new VaultSteps(provider, vaultId, trace?.parentId)
+      await vault.saveLogin(targetLogin, session.saveAttempt)
       succeeded.push(vaultId)
     }
   } catch (error) {

@@ -59,8 +59,12 @@ export function bitwardenHandlers(
     },
     "bitwarden.masterPasswordLogins": {
       allow: connectPages,
-      handle: async ({ accountId }) =>
-        masterPasswordLogins(providers, await knownAccount(accountId)),
+      handle: async ({ accountId }, sender) =>
+        masterPasswordLogins(
+          providers,
+          await knownAccount(accountId),
+          sender.activityId,
+        ),
     },
     "bitwarden.pairableMasterPasswordVaults": {
       allow: connectPages,
@@ -69,12 +73,13 @@ export function bitwardenHandlers(
     },
     "bitwarden.unlockFromVault": {
       allow: connectPages,
-      handle: async ({ accountId, vaultId, loginId }) => {
+      handle: async ({ accountId, vaultId, loginId }, sender) => {
         await unlockFromVault(
           providers,
           await knownAccount(accountId),
           requireText(vaultId, "vaultId"),
           requireText(loginId, "loginId"),
+          sender.activityId,
         )
         return null
       },
@@ -124,11 +129,12 @@ export function bitwardenHandlers(
     },
     "bitwarden.passwordsLogins": {
       allow: signInPages,
-      handle: ({ server, endpoints }) =>
+      handle: ({ server, endpoints }, sender) =>
         passwordsLogins(
           providers,
           normalizeServerAddress(requireText(server, "server")),
           customEndpointsOf(endpoints),
+          sender.activityId,
         ),
     },
     "bitwarden.passwordsAvailability": {
@@ -142,13 +148,14 @@ export function bitwardenHandlers(
     },
     "bitwarden.signInFromPasswords": {
       allow: signInPages,
-      handle: ({ server, endpoints, loginId }) =>
+      handle: ({ server, endpoints, loginId }, sender) =>
         signInFromPasswords(
           providers,
           bitwarden,
           normalizeServerAddress(requireText(server, "server")),
           customEndpointsOf(endpoints),
           requireText(loginId, "loginId"),
+          sender.activityId,
         ),
     },
     "bitwarden.signIn": {

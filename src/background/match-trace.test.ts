@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest"
 import { Diagnostics } from "@/lib/diagnostics"
 import { type LoginSummary, VaultError } from "@/lib/providers/types"
-import { MatchTrace, SearchTrace } from "./match-trace"
+import { VaultQueries } from "./match-trace"
 import { accountVault, fakeProviders } from "./test-support"
 
 const page = new URL(
@@ -10,7 +10,7 @@ const page = new URL(
 function setup(recording = true) {
   const journal = new Diagnostics()
   journal.setRecording(recording)
-  const trace = new MatchTrace(journal, page, undefined, 81)
+  const trace = new VaultQueries(81, journal)
   const { providers } = fakeProviders([{ info: accountVault }])
   const provider = providers.providerOf(accountVault.id)
   const logins = vi.spyOn(provider, "logins")
@@ -46,31 +46,24 @@ it("keeps overlapping lookups independent and limits local labels to active resu
   expect(journal.snapshot.entries.map((entry) => entry.status)).toEqual([
     "ok",
     "pending",
-    "pending",
   ])
   pending.resolve(rows)
   await expect(first).resolves.toBe(rows)
-  trace.finish([{ ...accountVault, logins: rows }])
-  const [later, earlier, parent] = journal.snapshot.entries
-  expect(parent).toMatchObject({
-    operation: "vault.match",
-    parentId: 81,
-    status: "ok",
-  })
+  const [later, earlier] = journal.snapshot.entries
   expect(later).toMatchObject({
     id: passive.id,
-    parentId: parent?.id,
+    parentId: 81,
     result: { candidates: 3, matches: 1 },
   })
   expect(later).not.toHaveProperty("matchedLogins")
   expect(earlier).toMatchObject({
     id: active.id,
-    parentId: parent?.id,
+    parentId: 81,
     operation: "vault.lookup",
     durationMs: expect.any(Number),
     result: { candidates: 30, matches: 27 },
   })
-  for (const row of [parent, earlier, later]) {
+  for (const row of [earlier, later]) {
     expect(row?.host).toBe("example.test")
     expect(row?.params?.url).toBe("https://example.test:8443/forms/login")
   }
@@ -101,7 +94,6 @@ it("returns the original failure and records only its code and accumulated count
       result: { candidates: 9 },
       durationMs: expect.any(Number),
     },
-    { status: "pending" },
   ])
   expect(JSON.stringify(journal.snapshot)).not.toContain("private-")
 })
@@ -117,7 +109,7 @@ it("forwards the original options with no trace when recording is off", async ()
 
 it("keeps each provider search independent and reports only totals or the stable failure code", async () => {
   const journal = new Diagnostics()
-  const trace = new SearchTrace(journal, 90)
+  const trace = new VaultQueries(90, journal)
   const { providers } = fakeProviders([{ info: accountVault }])
   const provider = providers.providerOf(accountVault.id)
   const search = vi.spyOn(provider, "search")

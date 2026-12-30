@@ -34,6 +34,7 @@ import {
 } from "./site-menu"
 import { isPaused } from "./site-pause"
 import { setPinned } from "./site-pins"
+import { VaultSteps } from "./vault-step"
 
 const ACTIONS = [
   "fill",
@@ -264,13 +265,20 @@ export class LoginMenus {
         await copyText(entry.username, false)
         return
       case "copyPassword": {
-        const credential = await provider.credential(vaultId, loginId, page)
+        const credential = await new VaultSteps(
+          provider,
+          vaultId,
+        ).readCredential(loginId, page)
         // An empty copy would clear what the clipboard holds.
         if (credential.password) await copyText(credential.password, true)
         return
       }
       case "copyCode": {
-        const { code } = await provider.oneTimeCode(vaultId, loginId, page, tab)
+        const { code } = await new VaultSteps(provider, vaultId).readCode(
+          loginId,
+          page,
+          tab,
+        )
         await copyText(code, true)
         return
       }

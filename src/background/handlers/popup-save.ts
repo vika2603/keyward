@@ -4,6 +4,7 @@ import type { BackgroundApi } from "../api"
 import { MAX_PASSWORD_LENGTH } from "../limits"
 import type { Providers } from "../providers"
 import { defaultTarget, saveTargetOf, saveTargets } from "../save-targets"
+import { VaultSteps } from "../vault-step"
 import { namedVault } from "./capabilities"
 import { popupOnly } from "./request-context"
 import {
@@ -34,14 +35,10 @@ export function popupSaveHandlers(providers: Providers) {
     },
     "popup.saveLogin": {
       allow: popupOnly,
-      handle: async ({
-        vaultId,
-        site,
-        username,
-        password,
-        details,
-        attempt,
-      }) => {
+      handle: async (
+        { vaultId, site, username, password, details, attempt },
+        sender,
+      ) => {
         const url = siteInput(site)
         const vault = namedVault(providers, vaultId)
         const checkedDetails = newLoginDetailsInput(details)
@@ -72,8 +69,11 @@ export function popupSaveHandlers(providers: Providers) {
             "unknownVault",
           )
         }
-        await vault.provider.save(
+        await new VaultSteps(
+          vault.provider,
           vault.vaultId,
+          sender.activityId,
+        ).saveLogin(
           {
             url,
             username: checkedUsername,

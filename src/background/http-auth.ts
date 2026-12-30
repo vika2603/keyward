@@ -7,6 +7,7 @@ import { webPage } from "./page"
 import { PopupPromptGate, type PopupPromptLifecycle } from "./popup-prompt"
 import type { Providers } from "./providers"
 import { isPaused } from "./site-pause"
+import { VaultSteps } from "./vault-step"
 
 /**
  * The schemes answered with a login. NTLM and Negotiate sign in with the computer's own account
@@ -163,7 +164,7 @@ export class HttpAuth implements PopupPromptLifecycle {
   }
 
   /** The site that waits for a login and its logins in each vault; null once it stopped waiting. */
-  async view(): Promise<HttpAuthView | null> {
+  async view(parentId?: number): Promise<HttpAuthView | null> {
     const pending = this.gate.current
     if (!pending) return null
     return {
@@ -171,9 +172,11 @@ export class HttpAuth implements PopupPromptLifecycle {
       host: pending.page.host,
       encrypted: pending.page.protocol === "https:",
       vaults: vaultsToOffer(
-        await this.providers.loginsForPage(pending.page, {
-          withoutCodes: true,
-        }),
+        await this.providers.loginsForPage(
+          pending.page,
+          { withoutCodes: true },
+          parentId,
+        ),
       ),
       refusedUsername: pending.refusedUsername,
     }
@@ -184,6 +187,7 @@ export class HttpAuth implements PopupPromptLifecycle {
     requestId: string,
     vaultId: string,
     loginId: string,
+    parentId?: number,
   ): Promise<void> {
     await this.gate.answer(async (pending) => {
       requireShown(pending, requestId)
@@ -193,9 +197,11 @@ export class HttpAuth implements PopupPromptLifecycle {
           "The vault does not serve this site",
           "unknownVault",
         )
-      const credential = await this.providers
-        .providerOf(vaultId)
-        .credential(vaultId, loginId, pending.page)
+      const credential = await new VaultSteps(
+        this.providers.providerOf(vaultId),
+        vaultId,
+        parentId,
+      ).readCredential(loginId, pending.page)
       if (!credential.password)
         throw new VaultError("The login has no password", "noPassword")
       this.answered = {

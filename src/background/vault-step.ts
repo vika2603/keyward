@@ -4,45 +4,126 @@ import {
   diagnostics,
   type LookupTrace,
 } from "@/lib/diagnostics"
-import { isRecord } from "@/lib/guards"
-import type { VaultProvider } from "@/lib/providers/types"
-import { errorCode } from "./error-code"
+import type {
+  FrameRef,
+  NewLogin,
+  VaultProvider,
+  VaultUnlock,
+} from "@/lib/providers/types"
+import { instrument } from "./trace-method"
 
-/** Project only availability and counts, even when a provider returns additional fields. */
-function readStats(
-  operation: VaultStep,
-  value: unknown,
-): ActivityStats | undefined {
-  if (operation === "vault.readUsername") return { hasUsername: !!value }
-  if (!isRecord(value)) return
-  if (operation === "vault.readCredential")
-    return {
-      hasUsername: !!value.username,
-      hasPassword: !!value.password,
-      customFields: Array.isArray(value.fields) ? value.fields.length : 0,
-    }
-  if (operation === "vault.readCode") return { hasCode: !!value.code }
-  if (operation === "vault.updateLogin")
-    return { confirmed: value.confirmed === true }
-  return undefined
+type ReadArgs<Page extends URL | null> = [
+  loginId: string,
+  page: Page,
+  trace?: LookupTrace,
+]
+
+function attachRead<Page extends URL | null>(
+  [loginId, page]: ReadArgs<Page>,
+  trace: LookupTrace,
+): ReadArgs<Page> {
+  return [loginId, page, trace]
 }
 
-export function vaultStep<T>(
-  operation: VaultStep,
-  provider: VaultProvider,
-  parentId: number | undefined,
-  run: (...trace: [] | [LookupTrace]) => Promise<T>,
-): Promise<T> {
-  if (!diagnostics.enabled) return run()
-  const tracing = diagnostics.tracing
-  return diagnostics.withSpan(
-    { channel: "worker", source: provider.kind, operation, parentId },
-    (trace) =>
-      trace?.detail && provider.kind === "apple" ? run(trace) : run(),
-    (value) =>
-      tracing && diagnostics.tracing
-        ? { result: readStats(operation, value) }
-        : {},
-    errorCode,
+/** The operation name selects both the report label and the method signature. */
+type StepName = VaultStep extends `vault.${infer Name}` ? Name : never
+function vaultStep<K extends StepName>(
+  operation: `vault.${K}`,
+  project?: (value: Awaited<ReturnType<VaultSteps[K]>>) => ActivityStats,
+  attach?: (
+    args: Parameters<VaultSteps[K]>,
+    trace: LookupTrace,
+  ) => Parameters<VaultSteps[K]>,
+) {
+  type Args = Parameters<VaultSteps[K]>
+  type Value = Awaited<ReturnType<VaultSteps[K]>>
+  return instrument<VaultSteps, Args, Value>(function (...args) {
+    const source = this.provider.kind
+    const tracing = diagnostics.tracing
+    return {
+      activity: {
+        channel: "worker",
+        source,
+        operation,
+        parentId: this.parentId,
+      },
+      // Only native helper reads consume TRACE context.
+      withTrace: (trace) =>
+        source === "apple" && trace.detail && attach
+          ? attach(args, trace)
+          : args,
+      summarize: (value) =>
+        tracing && diagnostics.tracing && project
+          ? { result: project(value) }
+          : {},
+    }
+  })
+}
+
+/** Each call keeps its own context. No credential or unlock material is stored on the instance. */
+export class VaultSteps {
+  constructor(
+    readonly provider: VaultProvider,
+    private readonly vaultId: string,
+    readonly parentId?: number,
+  ) {}
+
+  @vaultStep(
+    "vault.readUsername",
+    (value) => ({ hasUsername: !!value }),
+    attachRead,
   )
+  readUsername(...args: ReadArgs<URL>) {
+    const { provider } = this
+    if (!provider.username) throw new TypeError("Username lookup unavailable")
+    return provider.username(this.vaultId, ...args)
+  }
+
+  @vaultStep(
+    "vault.readCredential",
+    (value) => ({
+      hasUsername: !!value.username,
+      hasPassword: !!value.password,
+      customFields: value.fields?.length ?? 0,
+    }),
+    attachRead,
+  )
+  readCredential(...args: ReadArgs<URL | null>) {
+    return this.provider.credential(this.vaultId, ...args)
+  }
+
+  @vaultStep(
+    "vault.readCode",
+    (value) => ({ hasCode: !!value.code }),
+    ([loginId, page, frame], trace) => [loginId, page, frame, trace],
+  )
+  readCode(
+    ...args: [
+      loginId: string,
+      page: URL | null,
+      frame?: FrameRef,
+      trace?: LookupTrace,
+    ]
+  ) {
+    return this.provider.oneTimeCode(this.vaultId, ...args)
+  }
+
+  @vaultStep("vault.saveLogin")
+  saveLogin(login: NewLogin, attempt?: string) {
+    return this.provider.save(this.vaultId, login, attempt)
+  }
+
+  @vaultStep("vault.updateLogin", (value) => ({
+    confirmed: value.confirmed === true,
+  }))
+  updateLogin(loginId: string, login: NewLogin) {
+    return this.provider.update(this.vaultId, loginId, login)
+  }
+
+  @vaultStep("vault.unlockForSave")
+  unlockForSave(answer: VaultUnlock) {
+    const { provider } = this
+    if (!provider.unlockVault) throw new TypeError("Unlock unavailable")
+    return provider.unlockVault(this.vaultId, answer)
+  }
 }

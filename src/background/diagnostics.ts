@@ -5,6 +5,8 @@ import {
   type Diagnostics,
   isLogCapacity,
   type LogEntry,
+  type LookupTrace,
+  requestActivity,
   summarizeReply,
 } from "@/lib/diagnostics"
 import { isRecord } from "@/lib/guards"
@@ -18,7 +20,7 @@ import {
 import type { Handlers, RequestMiddleware } from "@/lib/messaging"
 import { serialQueue } from "@/lib/serial-queue"
 import { ActivityStore } from "./activity-store"
-import { errorCode } from "./error-code"
+import { instrument, type MethodTrace } from "./trace-method"
 
 const PREFERENCES = "local:logging.preferences"
 const STOP_ALARM = "logging.stop"
@@ -27,6 +29,33 @@ type LogChange = Partial<
 > & {
   recording?: boolean
   expire?: boolean
+}
+
+type RuntimeArgs = [...Parameters<RequestMiddleware>, LookupTrace?]
+
+function runtimeRequest(
+  ...[request, next]: RuntimeArgs
+): MethodTrace<RuntimeArgs, unknown> {
+  const { type, sender, fields } = request
+  return {
+    activity: requestActivity(
+      type,
+      sender.kind,
+      fields,
+      sender.url,
+      sender.frameId,
+    ),
+    withTrace: (trace) => [request, next, trace],
+    summarize: (value) => {
+      const summary = summarizeReply(type, value, fields)
+      if (
+        type === "content.closeMenu" &&
+        typeof sender.menuDismissed === "boolean"
+      )
+        summary.result = { ...summary.result, dismissed: sender.menuDismissed }
+      return summary
+    },
+  }
 }
 
 /** A single worker owns the recording. Options pages may leave and return while reproducing a bug. */
@@ -74,42 +103,10 @@ export class ActivityMonitor {
     return this.journal.enabled ? this.record(request, next) : next()
   }
 
-  private readonly record: RequestMiddleware = async (
-    { type, sender, fields },
-    next,
-  ) => {
-    const span = this.journal.request(
-      type,
-      sender.kind,
-      fields,
-      sender.url,
-      sender.frameId,
-    )
-    if (!span) return next()
-    sender.activityId = span.id
-    try {
-      const value = await next()
-      span.finish({ status: "ok" }, () => {
-        const summary = summarizeReply(type, value, fields)
-        if (
-          type === "content.closeMenu" &&
-          typeof sender.menuDismissed === "boolean"
-        )
-          summary.result = {
-            ...summary.result,
-            dismissed: sender.menuDismissed,
-          }
-        return summary
-      })
-      return value
-    } catch (error) {
-      const code = errorCode(error)
-      span.finish({
-        status: code === "cancelled" ? "cancelled" : "error",
-        error: code,
-      })
-      throw error
-    }
+  @instrument(runtimeRequest, (monitor: ActivityMonitor) => monitor.journal)
+  private async record(...[{ sender }, next, trace]: RuntimeArgs) {
+    if (trace) sender.activityId = trace.id
+    return next()
   }
 
   private async restore() {

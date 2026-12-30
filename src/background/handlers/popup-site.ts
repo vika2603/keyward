@@ -15,6 +15,7 @@ import type { Providers } from "../providers"
 import { isPaused, pauseSite } from "../site-pause"
 import { setPinned, setSiteRanking } from "../site-pins"
 import { refreshFrames } from "../storage-access"
+import { VaultSteps } from "../vault-step"
 import { namedVault } from "./capabilities"
 import { activePage, popupOnly } from "./request-context"
 import { requireBoolean, requireText } from "./validation"
@@ -22,8 +23,13 @@ import { requireBoolean, requireText } from "./validation"
 /** Current page, its matching logins, and the site rules that affect them. */
 export function popupSiteHandlers(providers: Providers) {
   /** Whether the page's listing offers the login. */
-  const offeredOn = async (page: URL, vaultId: string, loginId: string) =>
-    (await providers.loginsForPage(page)).some(
+  const offeredOn = async (
+    page: URL,
+    vaultId: string,
+    loginId: string,
+    parentId?: number,
+  ) =>
+    (await providers.loginsForPage(page, undefined, parentId)).some(
       (view) =>
         view.id === vaultId &&
         view.logins.some((login) => login.id === loginId),
@@ -45,7 +51,7 @@ export function popupSiteHandlers(providers: Providers) {
     const id = requireText(loginId, "loginId")
     const usable = await providers.vaultsForPage(page)
     if (!usable.some((candidate) => candidate.id === vault.vaultId)) return null
-    if (await offeredOn(page, vault.vaultId, id)) return null
+    if (await offeredOn(page, vault.vaultId, id, sender.activityId)) return null
     const details = await vault.provider.details(vault.vaultId, id, null)
     const loginHost = details.uris
       .filter(isWebAddress)
@@ -139,7 +145,7 @@ export function popupSiteHandlers(providers: Providers) {
         if (
           !page ||
           page.hostname !== host ||
-          !(await offeredOn(page, vaultId, loginId))
+          !(await offeredOn(page, vaultId, loginId, sender.activityId))
         )
           throw new VaultError("The page changed", "pageChanged")
         await setPinned(
@@ -180,7 +186,11 @@ export function popupSiteHandlers(providers: Providers) {
           entries.length > 20
         )
           throw changed()
-        const views = await providers.loginsForPage(page)
+        const views = await providers.loginsForPage(
+          page,
+          undefined,
+          sender.activityId,
+        )
         const vaults = new Set<string>()
         for (const entry of entries) {
           const vault = views.find(
@@ -199,9 +209,11 @@ export function popupSiteHandlers(providers: Providers) {
         }
         let previous: string | undefined
         for (const { vaultId, loginId } of entries) {
-          const credential = await providers
-            .providerOf(vaultId)
-            .credential(vaultId, loginId, page)
+          const credential = await new VaultSteps(
+            providers.providerOf(vaultId),
+            vaultId,
+            sender.activityId,
+          ).readCredential(loginId, page)
           if (credential.username !== username) throw changed()
           if (!credential.password) return "missing" as const
           if (previous !== undefined && credential.password !== previous)
@@ -247,7 +259,15 @@ export function popupSiteHandlers(providers: Providers) {
         try {
           const checkedId = requireText(loginId, "loginId")
           const vault = namedVault(providers, vaultId)
-          if (await offeredOn(link.page, vault.vaultId, checkedId)) return null
+          if (
+            await offeredOn(
+              link.page,
+              vault.vaultId,
+              checkedId,
+              sender.activityId,
+            )
+          )
+            return null
           throw ineffective
         } catch (error) {
           await updateSettings(({ equivalentDomains }) => ({

@@ -156,7 +156,9 @@ interface Completion {
   host?: string
 }
 
-type Summary = Pick<Completion, "host" | "result" | "matchedLogins">
+export type Summary = Pick<Completion, "host" | "result" | "matchedLogins"> & {
+  status?: "error"
+}
 export type LogEntry = Activity &
   Omit<Completion, "status"> & {
     id: number
@@ -480,7 +482,7 @@ export class Diagnostics {
   withSpan<T>(
     activity: Activity,
     run: (trace?: LookupTrace) => Promise<T>,
-    summarize: (value: T, stats: ActivityStats) => Summary,
+    summarize?: (value: T, stats: ActivityStats) => Summary,
     failure: (error: unknown) => Completion["error"] = () => "failed",
   ): Promise<T> {
     if (!this.enabled) return run()
@@ -490,11 +492,16 @@ export class Diagnostics {
       activity.operation,
       {
         onException(error, span) {
-          const code = failure(error)
+          let code: Completion["error"] = "failed"
+          try {
+            code = failure(error)
+          } catch {
+            // A failed error projection must not replace the original rejection.
+          }
           outcome = {
             status: code === "cancelled" ? "cancelled" : "error",
             error: code,
-            result,
+            ...(Object.keys(result).length && { result }),
           }
           if (code !== "cancelled")
             span.setStatus({ code: SpanStatusCode.ERROR })
@@ -507,7 +514,7 @@ export class Diagnostics {
           activity,
           span,
           () => outcome,
-          () => summarize(value, result),
+          summarize && (() => summarize(value, result)),
         )
         value = await run({
           id,
@@ -526,56 +533,55 @@ export class Diagnostics {
       (result) => summarizeReply(activity.operation, result),
     )
   }
+}
 
-  /** Project known request fields before journaling. Passwords and codes never enter a span. */
-  request(
-    operation: string,
-    source: string,
-    payload: unknown,
-    senderUrl?: string,
-    frameId?: number,
-  ) {
-    if (!this.enabled) return
-    const page =
-      source === "contentScript" ? localActivity.page(senderUrl) : undefined
-    const params: ActivityStats = {
-      ...(operation === "popup.state" && {
-        pageOnly: false,
-        statusOnly: false,
-      }),
-      ...localActivity.parameters(operation, payload),
-      ...(page && { url: page.url }),
-      ...(source === "contentScript" &&
-        frameId !== undefined && { isTopFrame: frameId === 0 }),
-    }
-    if (isRecord(payload)) {
-      if (typeof payload.query === "string") params.hasQuery = !!payload.query
-      if (typeof payload.scope === "string") params.hasScope = !!payload.scope
-      if (
-        operation === "options.appleProtocol" &&
-        typeof payload.timeoutMs === "number"
-      )
-        params.timeoutMs = payload.timeoutMs
-    }
-    let host = page?.host
+/** Project known request fields before journaling. Passwords and codes never enter a span. */
+export function requestActivity(
+  operation: string,
+  source: string,
+  payload: unknown,
+  senderUrl?: string,
+  frameId?: number,
+): Activity {
+  const page =
+    source === "contentScript" ? localActivity.page(senderUrl) : undefined
+  const params: ActivityStats = {
+    ...(operation === "popup.state" && {
+      pageOnly: false,
+      statusOnly: false,
+    }),
+    ...localActivity.parameters(operation, payload),
+    ...(page && { url: page.url }),
+    ...(source === "contentScript" &&
+      frameId !== undefined && { isTopFrame: frameId === 0 }),
+  }
+  if (isRecord(payload)) {
+    if (typeof payload.query === "string") params.hasQuery = !!payload.query
+    if (typeof payload.scope === "string") params.hasScope = !!payload.scope
     if (
-      source === "popup" &&
-      isRecord(payload) &&
-      [
-        "popup.pin",
-        "popup.resume",
-        "popup.changePassword",
-        "popup.compareSite",
-      ].includes(operation)
+      operation === "options.appleProtocol" &&
+      typeof payload.timeoutMs === "number"
     )
-      host = localActivity.host(payload.host)
-    return this.begin({
-      channel: "runtime",
-      operation,
-      source,
-      params,
-      ...(host ? { host } : {}),
-    })
+      params.timeoutMs = payload.timeoutMs
+  }
+  let host = page?.host
+  if (
+    source === "popup" &&
+    isRecord(payload) &&
+    [
+      "popup.pin",
+      "popup.resume",
+      "popup.changePassword",
+      "popup.compareSite",
+    ].includes(operation)
+  )
+    host = localActivity.host(payload.host)
+  return {
+    channel: "runtime",
+    operation,
+    source,
+    params,
+    ...(host ? { host } : {}),
   }
 }
 

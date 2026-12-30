@@ -8,6 +8,7 @@ import { copyText } from "../clipboard"
 import { MAX_PASSWORD_LENGTH } from "../limits"
 import { beginChange } from "../password-change"
 import type { Providers } from "../providers"
+import { VaultSteps } from "../vault-step"
 import { namedVault, namedVaultWith } from "./capabilities"
 import { popupOnly } from "./request-context"
 import { loginEdit, optionalText, requireText, siteInput } from "./validation"
@@ -29,13 +30,14 @@ export function popupLoginHandlers(providers: Providers) {
   const popupCredential = async (
     vaultId: unknown,
     loginId: unknown,
+    parentId?: number,
   ): Promise<Credential> => {
     const vault = namedVault(providers, vaultId)
-    return vault.provider.credential(
+    return new VaultSteps(
+      vault.provider,
       vault.vaultId,
-      requireText(loginId, "loginId"),
-      null,
-    )
+      parentId,
+    ).readCredential(requireText(loginId, "loginId"), null)
   }
 
   return {
@@ -54,7 +56,11 @@ export function popupLoginHandlers(providers: Providers) {
     "popup.copyPassword": {
       allow: popupOnly,
       handle: async ({ vaultId, loginId }, sender) => {
-        const { password } = await popupCredential(vaultId, loginId)
+        const { password } = await popupCredential(
+          vaultId,
+          loginId,
+          sender.activityId,
+        )
         if (!password)
           throw new VaultError("The login has no password", "noPassword")
         await copyText(password, true, sender.activityId)
@@ -74,20 +80,24 @@ export function popupLoginHandlers(providers: Providers) {
     },
     "popup.revealPassword": {
       allow: popupOnly,
-      handle: async ({ vaultId, loginId }) => {
-        const { password } = await popupCredential(vaultId, loginId)
+      handle: async ({ vaultId, loginId }, sender) => {
+        const { password } = await popupCredential(
+          vaultId,
+          loginId,
+          sender.activityId,
+        )
         return { password }
       },
     },
     "popup.oneTimeCode": {
       allow: popupOnly,
-      handle: async ({ vaultId, loginId }) => {
+      handle: async ({ vaultId, loginId }, sender) => {
         const vault = namedVault(providers, vaultId)
-        return vault.provider.oneTimeCode(
+        return new VaultSteps(
+          vault.provider,
           vault.vaultId,
-          requireText(loginId, "loginId"),
-          null,
-        )
+          sender.activityId,
+        ).readCode(requireText(loginId, "loginId"), null)
       },
     },
     "popup.passwordHistory": {
@@ -130,7 +140,7 @@ export function popupLoginHandlers(providers: Providers) {
     },
     "popup.updatePassword": {
       allow: popupOnly,
-      handle: async ({ vaultId, loginId, password, username }) => {
+      handle: async ({ vaultId, loginId, password, username }, sender) => {
         const vault = namedVault(providers, vaultId)
         const checkedId = requireText(loginId, "loginId")
         const checkedPassword = requireText(
@@ -147,7 +157,11 @@ export function popupLoginHandlers(providers: Providers) {
         )
         const siteUrl = requireSiteUrl(details.uris)
         const newUsername = optionalText(username, "username")?.trim()
-        return vault.provider.update(vault.vaultId, checkedId, {
+        return new VaultSteps(
+          vault.provider,
+          vault.vaultId,
+          sender.activityId,
+        ).updateLogin(checkedId, {
           url: siteUrl,
           username: newUsername || details.username,
           password: checkedPassword,
@@ -197,12 +211,10 @@ export function popupLoginHandlers(providers: Providers) {
     },
     "popup.syncConflict": {
       allow: popupOnly,
-      handle: async ({
-        sourceVaultId,
-        sourceLoginId,
-        targetVaultId,
-        targetLoginId,
-      }) => {
+      handle: async (
+        { sourceVaultId, sourceLoginId, targetVaultId, targetLoginId },
+        sender,
+      ) => {
         const source = namedVault(providers, sourceVaultId)
         const target = namedVault(providers, targetVaultId)
         const checkedSourceId = requireText(sourceLoginId, "sourceLoginId")
@@ -212,11 +224,11 @@ export function popupLoginHandlers(providers: Providers) {
           checkedSourceId === checkedTargetId
         if (sameLogin)
           throw new VaultError("Choose two different logins", "invalidInput")
-        const credential = await source.provider.credential(
+        const credential = await new VaultSteps(
+          source.provider,
           source.vaultId,
-          checkedSourceId,
-          null,
-        )
+          sender.activityId,
+        ).readCredential(checkedSourceId, null)
         if (!credential.password)
           throw new VaultError("The login has no password", "noPassword")
         const targetDetails = await target.provider.details(
@@ -224,15 +236,15 @@ export function popupLoginHandlers(providers: Providers) {
           checkedTargetId,
           null,
         )
-        const update = await target.provider.update(
+        const update = await new VaultSteps(
+          target.provider,
           target.vaultId,
-          checkedTargetId,
-          {
-            url: firstSiteUrl(targetDetails.uris) ?? null,
-            username: targetDetails.username || credential.username,
-            password: credential.password,
-          },
-        )
+          sender.activityId,
+        ).updateLogin(checkedTargetId, {
+          url: firstSiteUrl(targetDetails.uris) ?? null,
+          username: targetDetails.username || credential.username,
+          password: credential.password,
+        })
         if (!update.confirmed)
           throw new VaultError("Update unconfirmed", "apple.saveUnconfirmed")
         return null
@@ -266,7 +278,8 @@ export function popupLoginHandlers(providers: Providers) {
       handle: async ({ vaultId, loginId, password: known }, sender) => {
         const password =
           known === undefined
-            ? (await popupCredential(vaultId, loginId)).password
+            ? (await popupCredential(vaultId, loginId, sender.activityId))
+                .password
             : requireText(known, "password", MAX_PASSWORD_LENGTH)
         if (!password)
           throw new VaultError("The login has no password", "noPassword")

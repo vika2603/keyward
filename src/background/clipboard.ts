@@ -1,9 +1,9 @@
 import { clipboardMessage } from "@/lib/clipboard-message"
 import { secretCopied } from "@/lib/clipboard-state"
-import { diagnostics } from "@/lib/diagnostics"
 import { VaultError } from "@/lib/providers/types"
 import { serialQueue } from "@/lib/serial-queue"
 import { getSettings } from "@/lib/settings"
+import { traced } from "./trace-method"
 
 const OFFSCREEN_PATH = "/offscreen.html"
 export const CLEAR_CLIPBOARD_ALARM = "clearClipboard"
@@ -27,15 +27,17 @@ async function ensureOffscreen(): Promise<void> {
   })
 }
 
-async function write(text: string, parentId?: number): Promise<void> {
-  const span = diagnostics.enabled
-    ? diagnostics.begin({
-        channel: "clipboard",
-        source: "background",
-        operation: "write",
-        ...(parentId !== undefined && { parentId }),
-      })
-    : undefined
+const write = traced(writeOffscreen, (_text, parentId) => ({
+  activity: {
+    channel: "clipboard",
+    source: "background",
+    operation: "write",
+    parentId,
+  },
+  failure: () => "clipboard",
+}))
+
+async function writeOffscreen(text: string, _parentId?: number) {
   let ready = false
   try {
     await ensureOffscreen()
@@ -45,10 +47,6 @@ async function write(text: string, parentId?: number): Promise<void> {
       .catch(() => null)
     if (!clipboardMessage.succeeded(reply))
       throw new VaultError("Could not write to the clipboard", "clipboard")
-    span?.finish({ status: "ok" })
-  } catch (error) {
-    span?.finish({ status: "error", error: "clipboard" })
-    throw error
   } finally {
     // The queue keeps the next write from racing teardown. A failed close must
     // not prevent a successful copy from getting its clear alarm.

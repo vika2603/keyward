@@ -5,6 +5,7 @@ import { copyText } from "../clipboard"
 import type { HttpAuth } from "../http-auth"
 import { MAX_COPIED_TEXT_LENGTH, MAX_SEARCH_LENGTH } from "../limits"
 import { canEditLogin } from "../login-menu-items"
+import { VaultQueries } from "../match-trace"
 import type { PasskeyPrompt } from "../passkey-prompt"
 import { takeRequestedView } from "../popup-window"
 import type { Providers } from "../providers"
@@ -68,7 +69,7 @@ export function popupItemHandlers(
     },
     "popup.takeView": {
       allow: popupOnly,
-      handle: async () => {
+      handle: async (_, sender) => {
         const requested = await takeRequestedView()
         if (requested?.name === "menuLogin") {
           const { tabId, page } = await activePage()
@@ -83,9 +84,10 @@ export function popupItemHandlers(
           const vaults = await providers.vaultsForPage(page)
           const vault = vaults.find((item) => item.id === requested.vaultId)
           if (vault?.status !== "ready" || vault.error) return fallback
-          const logins = await providers
-            .providerOf(vault.id)
-            .logins(vault.id, page, { passive: true })
+          const logins = await new VaultQueries(sender.activityId)
+            .lookup(providers.providerOf(vault.id), vault.id, page, {
+              passive: true,
+            })
             .catch(() => [])
           const login = logins.find((item) => item.id === requested.loginId)
           if (!login) return fallback

@@ -21,7 +21,7 @@ import {
   showPrompt,
 } from "./save-prompt"
 import { promptTargets } from "./save-targets"
-import { vaultStep } from "./vault-step"
+import { VaultSteps } from "./vault-step"
 
 async function readyVaultsFor(
   providers: Providers,
@@ -68,6 +68,7 @@ async function completeDeferredSave(
     details: { name, folderId: null, notes: "", totp: "", customFields: [] },
   }
   const target = providers.providerOf(vaultId)
+  const steps = new VaultSteps(target, vaultId, parentId)
   // Only the chosen vault was compared, so at most its own login is to be updated.
   const [update] = decision.updates
   let confirmed = true
@@ -77,20 +78,14 @@ async function completeDeferredSave(
         "The selected vault does not hold that login",
         "unknownLogin",
       )
-    confirmed = (
-      await vaultStep("vault.updateLogin", target, parentId, () =>
-        target.update(vaultId, update.loginId, login),
-      )
-    ).confirmed
+    confirmed = (await steps.updateLogin(update.loginId, login)).confirmed
     if (!confirmed)
       diagnostics.log("save.unconfirmed", { parentId, kind: target.kind })
   } else {
     const targets = await promptTargets(providers, page)
     if (!targets.some((candidate) => candidate.id === vaultId))
       throw new VaultError("The chosen place is not available", "unknownVault")
-    await vaultStep("vault.saveLogin", target, parentId, () =>
-      target.save(vaultId, login, session.saveAttempt),
-    )
+    await steps.saveLogin(login, session.saveAttempt)
   }
   if (confirmed) await forgetGenerated(session.tabId)
   await closePrompt(session.tabId)
@@ -173,18 +168,17 @@ export async function unlockAndSavePrompt(
 
   const isReady = vault.status === "ready"
   const provider = providers.providerOf(vault.id)
-  const unlock = provider.unlockVault?.bind(provider)
   let answer: VaultUnlock | undefined
   if (options.passkey) answer = { passkey: options.passkey }
   else if (options.masterPassword)
     answer = { masterPassword: options.masterPassword }
-  if (isReady || (unlock && answer)) {
+  if (isReady || (provider.unlockVault && answer)) {
     await saveOnce(
       session.tabId,
       async () => {
-        if (!isReady && unlock && answer)
-          await vaultStep("vault.unlockForSave", provider, parentId, () =>
-            unlock(vault.id, answer),
+        if (!isReady && answer)
+          await new VaultSteps(provider, vault.id, parentId).unlockForSave(
+            answer,
           )
         try {
           await completeDeferredSave(

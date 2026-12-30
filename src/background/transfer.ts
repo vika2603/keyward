@@ -15,6 +15,7 @@ import {
   readFullNote,
 } from "./full-item"
 import type { Providers } from "./providers"
+import { VaultSteps } from "./vault-step"
 
 export type TransferOmittedField =
   | "notes"
@@ -282,6 +283,7 @@ interface LoginTransfer {
 async function prepareLoginTransfer(
   providers: Providers,
   input: TransferLoginInput,
+  parentId?: number,
 ): Promise<LoginTransfer> {
   const { sourceVaultId, loginId, targetVaultId } = input
   if (sourceVaultId === targetVaultId) {
@@ -298,7 +300,7 @@ async function prepareLoginTransfer(
   }
   const source = providers.providerOf(sourceVaultId)
   const target = providers.providerOf(targetVaultId)
-  const read = await readFullLogin(source, sourceVaultId, loginId)
+  const read = await readFullLogin(source, sourceVaultId, loginId, parentId)
   if (read.withheld) {
     throw new VaultError(
       "Confirm the master password before transferring this login",
@@ -347,9 +349,10 @@ async function prepareLoginTransfer(
 /** Saves the login in the target, over its existing login when asked to or when it must. */
 async function writeLogin(
   transfer: LoginTransfer,
+  parentId?: number,
 ): Promise<TransferLoginResult["outcome"]> {
   const { existing, target, input } = transfer
-  const targetVaultId = input.targetVaultId
+  const steps = new VaultSteps(target, input.targetVaultId, parentId)
   const newLogin = loginCopyOf(transfer.login, {
     url: transfer.url,
     folderId: target.folders ? input.folderId : null,
@@ -359,11 +362,11 @@ async function writeLogin(
     existing !== null &&
     (input.conflict === "update" || target.traits.replacesExisting)
   if (!updates) {
-    await target.save(targetVaultId, newLogin, input.attempt)
+    await steps.saveLogin(newLogin, input.attempt)
     return "created"
   }
   if (!existing.editable) throw new VaultError("Read-only item", "notEditable")
-  const update = await target.update(targetVaultId, existing.loginId, newLogin)
+  const update = await steps.updateLogin(existing.loginId, newLogin)
   return update.confirmed ? "updated" : "unconfirmed"
 }
 
@@ -403,9 +406,10 @@ async function trashOriginal(
 export async function transferLogin(
   providers: Providers,
   input: TransferLoginInput,
+  parentId?: number,
 ): Promise<TransferLoginResult> {
-  const transfer = await prepareLoginTransfer(providers, input)
-  const outcome = await writeLogin(transfer)
+  const transfer = await prepareLoginTransfer(providers, input, parentId)
+  const outcome = await writeLogin(transfer, parentId)
   if (input.importTotp) {
     // Passwords does not confirm the code was set up or which login received it.
     const requested = await importCodeKey(transfer)
