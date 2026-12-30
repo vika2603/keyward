@@ -12,6 +12,19 @@ export interface Entry {
   customTitle?: string
 }
 
+/** Extra evidence needed when the helper lists several logins for one account. */
+export interface LoginChoice {
+  port: string
+  title: string
+  uniquePort: boolean
+  uniqueTitle: boolean
+}
+
+export interface ListedLogin extends Entry {
+  id: string
+  choice?: LoginChoice
+}
+
 /** An authenticator entry the helper offers codes for. */
 export interface CodeEntry {
   username: string
@@ -21,12 +34,16 @@ export interface CodeEntry {
 /** The source of a code entry that comes from an authenticator key. */
 export const TOTP_SOURCE = "totp"
 
-/** A login's ID within the vault: its username and the site it is listed under. */
+/** The original ID stays valid for accounts with just one service. */
 export function loginId(username: string, site: string): string {
   return JSON.stringify([username, site])
 }
 
-export function parseLoginId(id: string): { username: string; site: string } {
+export function parseLoginId(id: string): {
+  username: string
+  site: string
+  qualified: boolean
+} {
   let parsed: unknown = null
   try {
     parsed = JSON.parse(id)
@@ -40,7 +57,13 @@ export function parseLoginId(id: string): { username: string; site: string } {
   ) {
     throw new VaultError("Unknown login", "unknownLogin")
   }
-  return { username: parsed[0], site: parsed[1] }
+  const qualified =
+    parsed.length === 4 &&
+    typeof parsed[2] === "string" &&
+    typeof parsed[3] === "string"
+  if (parsed.length !== 2 && !qualified)
+    throw new VaultError("Unknown login", "unknownLogin")
+  return { username: parsed[0], site: parsed[1], qualified }
 }
 
 function textOf(value: unknown): string {
@@ -112,11 +135,84 @@ export function codeEntryFor(
 }
 
 /** A password reply can name a saved website by its host or by its web address. */
-export function passwordHost(address: unknown): string | null {
+function passwordUrl(address: unknown): URL | null {
   if (typeof address !== "string" || !address.trim()) return null
   const url = parseUrl(withScheme(address.trim(), "https"))
   if (!url || !isWebUrl(url.href) || url.username || url.password) return null
-  return url.hostname
+  return url
+}
+
+export function passwordHost(address: unknown): string | null {
+  return passwordUrl(address)?.hostname ?? null
+}
+
+function listedPort(entry: Entry): string {
+  return passwordUrl(entry.sites[0])?.port ?? ""
+}
+
+/** Preserve old IDs for unique accounts. Repeated listings of the same service share one ID. */
+export function distinctLogins(
+  entries: readonly Entry[],
+  onDuplicate?: (first: Entry, next: Entry) => void,
+): ListedLogin[] {
+  const accounts = Map.groupBy(entries, (entry) =>
+    loginId(entry.username, entry.site),
+  )
+  const logins: ListedLogin[] = []
+  for (const [account, group] of accounts) {
+    const first = group[0]
+    if (!first) continue
+    if (group.length === 1) {
+      logins.push({ ...first, id: account })
+      continue
+    }
+    const { username, site } = first
+    const services = new Map<string, Entry>()
+    for (const entry of group) {
+      const id = JSON.stringify([
+        username,
+        site,
+        listedPort(entry),
+        entry.customTitle ?? "",
+      ])
+      const previous = services.get(id)
+      if (previous) onDuplicate?.(previous, entry)
+      else services.set(id, entry)
+    }
+    if (services.size === 1) {
+      logins.push({ ...first, id: account })
+      continue
+    }
+    // The helper can omit ports. Without any titles keep one unresolved row.
+    const siblings = [...services.values()]
+    if (siblings.every((entry) => !entry.customTitle)) {
+      for (const other of siblings.slice(1)) onDuplicate?.(first, other)
+      logins.push({
+        ...first,
+        sites: [site, ...first.sites.slice(1)],
+        id: JSON.stringify([username, site, "", ""]),
+        choice: { port: "", title: "", uniquePort: false, uniqueTitle: false },
+      })
+      continue
+    }
+    const ports = Map.groupBy(siblings, listedPort)
+    const titles = Map.groupBy(siblings, (entry) => entry.customTitle ?? "")
+    for (const [id, entry] of services) {
+      const port = listedPort(entry)
+      const title = entry.customTitle ?? ""
+      logins.push({
+        ...entry,
+        id,
+        choice: {
+          port,
+          title,
+          uniquePort: ports.get(port)?.length === 1,
+          uniqueTitle: titles.get(title)?.length === 1,
+        },
+      })
+    }
+  }
+  return logins
 }
 
 /**
@@ -127,11 +223,31 @@ export function storedHostOf(host: string): string {
   return host.toLowerCase().replace(/^www\./, "")
 }
 
+/** A partial read must identify the chosen service even if it returns a single password. */
+function matchesChoice(
+  choice: LoginChoice,
+  address: unknown,
+  customTitle: unknown,
+) {
+  const port = passwordUrl(address)?.port ?? ""
+  const title = textOf(customTitle)
+  if (choice.port && port && port !== choice.port) return false
+  if (choice.title && title && title !== choice.title) return false
+  const samePort = Boolean(port) && port === choice.port
+  const sameTitle = Boolean(title) && title === choice.title
+  return (
+    (samePort && choice.uniquePort) ||
+    (sameTitle && choice.uniqueTitle) ||
+    (samePort && sameTitle)
+  )
+}
+
 /** A login listed under the requested host takes precedence over one shared with it. */
 function matchingLogins(
   entries: readonly Record<string, unknown>[],
   username: string,
   host: string,
+  choice?: LoginChoice,
 ) {
   const primary = []
   const shared = []
@@ -142,6 +258,11 @@ function matchingLogins(
         ? entry.sites
         : [entry.URL]
     const index = sites.findIndex((site) => passwordHost(site) === host)
+    if (
+      choice &&
+      (index !== 0 || !matchesChoice(choice, sites[0], entry.customTitle))
+    )
+      continue
     if (index === 0) primary.push(entry)
     if (index > 0) shared.push(entry)
   }
@@ -153,11 +274,18 @@ export function passwordIn(
   reply: Record<string, unknown>,
   username: string,
   site: string,
+  choice?: LoginChoice,
 ): string | null | undefined {
   const entries = entriesOf(reply)
-  if (!entries.length) return null
-  const candidates = matchingLogins(entries, username, site.toLowerCase())
-  if (!candidates.length) return undefined
+  if (!entries.length && !choice) return null
+  const candidates = matchingLogins(
+    entries,
+    username,
+    site.toLowerCase(),
+    choice,
+  )
+  if (!candidates.length || (choice && candidates.length !== 1))
+    return undefined
   let password: string | null = null
   // A password read may literally contain the listing placeholder "Not Included".
   for (const { PWD } of candidates) {

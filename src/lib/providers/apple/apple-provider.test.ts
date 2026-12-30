@@ -494,6 +494,109 @@ describe("AppleProvider.search", () => {
   })
 })
 
+describe("Apple logins sharing a host and username", () => {
+  const page = new URL("http://192.0.2.1:8081/")
+  const first = { USR: "me", sites: [page.hostname], customTitle: "Service A" }
+  const second = { ...first, customTitle: "Service B" }
+
+  beforeEach(() => fakeBrowser.reset())
+
+  function withServices(entries = [first, second]) {
+    const apple = new AppleProvider()
+    let passwords: Record<string, unknown>[] = []
+    vi.spyOn(apple.helper, "query").mockImplementation(async ({ cmd }) => {
+      if (cmd === Cmd.GetLoginNamesForUrl)
+        return { STATUS: 0, Entries: entries }
+      if (cmd === Cmd.GetPasswordForLoginName)
+        return { STATUS: 0, Entries: passwords }
+      return { STATUS: 0, Entries: [] }
+    })
+    vi.spyOn(apple.api, "listCodes").mockResolvedValue([])
+    return {
+      apple,
+      passwords: (reply: Record<string, unknown>[]) => {
+        passwords = reply
+      },
+    }
+  }
+
+  it("keeps each title when ports are absent and checks the selection after reordering", async () => {
+    const entries = [first, second]
+    const { apple, passwords } = withServices(entries)
+    const logins = await apple.logins("apple", page)
+    expect(logins.map((login) => login.title)).toEqual([
+      first.customTitle,
+      second.customTitle,
+    ])
+    const selected = logins[1]
+    if (!selected) throw new Error("Missing second service")
+    expect(selected.id).not.toBe(logins[0]?.id)
+    expect(selected.canUpdatePassword).toBe(false)
+    entries.reverse()
+    expect((await apple.details("apple", selected.id, null)).name).toBe(
+      second.customTitle,
+    )
+    passwords([
+      { ...first, PWD: "wrong" },
+      { ...second, PWD: "selected" },
+    ])
+    expect((await apple.credential("apple", selected.id, page)).password).toBe(
+      "selected",
+    )
+    expect((await apple.credential("apple", selected.id, null)).password).toBe(
+      "selected",
+    )
+    await expect(
+      apple.credential("apple", loginId("me", page.hostname), page),
+    ).rejects.toMatchObject({ code: "notFound" })
+    await expect(
+      apple.update("apple", selected.id, {
+        username: "me",
+        password: "new",
+        url: page,
+      }),
+    ).rejects.toMatchObject({ code: "apple.passwordMismatch" })
+  })
+
+  it("requires the selected service even when the reply is empty", async () => {
+    const { apple, passwords } = withServices()
+    const selected = (await apple.logins("apple", page))[1]
+    if (!selected) throw new Error("Missing second service")
+    for (const reply of [
+      [],
+      [{ ...first, PWD: "wrong" }],
+      [{ USR: "me", sites: [page.hostname], PWD: "wrong" }],
+    ]) {
+      passwords(reply)
+      await expect(
+        apple.credential("apple", selected.id, page),
+      ).rejects.toMatchObject({ code: "apple.passwordMismatch" })
+    }
+  })
+
+  it("accepts URLs and host:port, prioritizes the port and verifies it on read", async () => {
+    const { apple, passwords } = withServices([
+      { ...first, sites: [`${page.hostname}:8080`] },
+      { ...first, sites: [page.host] },
+    ])
+    for (const query of [page.host, page.href]) {
+      const { logins } = await apple.search("apple", query)
+      expect(logins).toHaveLength(2)
+      const selected = logins[0]
+      if (!selected) throw new Error("Missing port match")
+      expect(selected.title).toContain(":8081")
+      passwords([{ USR: "me", sites: [`${page.hostname}:8080`], PWD: "wrong" }])
+      await expect(
+        apple.credential("apple", selected.id, page),
+      ).rejects.toMatchObject({ code: "apple.passwordMismatch" })
+      passwords([{ USR: "me", sites: [page.host], PWD: "selected" }])
+      expect(
+        (await apple.credential("apple", selected.id, page)).password,
+      ).toBe("selected")
+    }
+  })
+})
+
 describe("AppleProvider reading what a menu offered", () => {
   it("asks for the password and the code without listing them again", async () => {
     const apple = new AppleProvider()
