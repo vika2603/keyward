@@ -1,4 +1,5 @@
 import { type ActivityContext, diagnostics } from "@/lib/diagnostics"
+import { errorCode } from "@/lib/error-code"
 import type { ErrorCode } from "@/lib/error-codes"
 import {
   type Folder,
@@ -9,8 +10,8 @@ import {
 import { getSettings, siteSettingsFor, updateSettings } from "@/lib/settings"
 import { siteDomainOf } from "@/lib/site"
 import { withoutSavePrompt } from "@/lib/site-rules"
+import { parentArg } from "@/lib/trace-method"
 import type { PromptState } from "./api"
-import { errorCode } from "./error-code"
 import { appendedToFill, isFilledPassword } from "./filled-logins"
 import { MAX_PASSWORD_LENGTH, MAX_TEXT_LENGTH } from "./limits"
 import { type PromptSession, promptSessions } from "./overlays"
@@ -343,7 +344,7 @@ export async function showPrompt(
     tabId,
     0,
     { type: "prompt.show", token },
-    ...(parentId === undefined ? [] : [parentId]),
+    ...parentArg(parentId),
   ).catch((error) =>
     trace?.log("prompt.deliveryFailed", { error: errorCode(error) }),
   )

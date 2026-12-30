@@ -1,6 +1,7 @@
 import { diagnostics } from "@/lib/diagnostics"
 import { isRecord } from "@/lib/guards"
 import { serialQueue } from "@/lib/serial-queue"
+import { traceStep } from "@/lib/trace-method"
 import { VaultError } from "../types"
 import { HelperCapabilities } from "./helper-capabilities"
 import { querySummary } from "./helper-diagnostics"
@@ -175,11 +176,15 @@ export class HelperSession {
   }
 
   /** Whether the browser reaches the helper now, checked apart from this session. */
-  checkSetup(): Promise<HelperCheck> {
+  @traceStep("helper.checkSetup", {
+    parent: 0,
+    result: (check: HelperCheck) => ({ hasError: !check.reached }),
+  })
+  checkSetup(_parentId?: number): Promise<HelperCheck> {
     return checkHelper(HELLO_TIMEOUT_MS)
   }
 
-  async setEnabled(enabled: boolean): Promise<void> {
+  async setEnabled(enabled: boolean, parentId?: number): Promise<void> {
     if (!enabled) {
       this.port.disconnect()
       this.forgetHelper()
@@ -187,28 +192,29 @@ export class HelperSession {
       return
     }
     if (this.state.phase === "disabled") this.setState({ phase: "connecting" })
-    await this.ensureConnected().catch(() => {})
+    await this.ensureConnected(parentId).catch(() => {})
   }
 
-  ensureConnected(): Promise<void> {
+  ensureConnected(parentId?: number): Promise<void> {
     if (!this.enabled)
       return Promise.reject(
         new VaultError("Apple Passwords is turned off", "apple.disabled"),
       )
     if (this.port.connected && this.helperCapabilities) return Promise.resolve()
-    this.connecting ??= this.connect().finally(() => {
+    this.connecting ??= this.connect(parentId).finally(() => {
       this.connecting = null
     })
     return this.connecting
   }
 
-  private async connect(): Promise<void> {
+  @traceStep("helper.connect", { parent: 0 })
+  private async connect(parentId?: number): Promise<void> {
     this.setState({ phase: "connecting" })
     try {
       this.port.connect()
       const hello = await this.port.request(
         { cmd: Cmd.Hello },
-        { timeoutMs: HELLO_TIMEOUT_MS },
+        { timeoutMs: HELLO_TIMEOUT_MS, parentId },
       )
       this.helperCapabilities = new HelperCapabilities(hello.capabilities)
     } catch (error) {
@@ -237,11 +243,12 @@ export class HelperSession {
    * every handshake, so asking again, as when the pairing page opens again, shows the code already
    * given; one the user just read stays valid. `restart` starts a new helper process for a new code.
    */
+  @traceStep("helper.startPairing", { parent: 1 })
   startPairing(restart: boolean, parentId?: number): Promise<void> {
     return this.pairingSteps(async () => {
       if (this.state.phase === "paired" && this.session) return
       if (restart) this.endHelperProcess()
-      await this.ensureConnected()
+      await this.ensureConnected(parentId)
       const version = this.helperCapabilities?.sessionVersion
       if (version !== undefined && version !== SRP_WITH_RFC_VERIFICATION) {
         throw new VaultError(
@@ -270,6 +277,7 @@ export class HelperSession {
   }
 
   /** Completes pairing with the six-digit code. A wrong code ends this attempt; the user starts a new one. */
+  @traceStep("helper.submitCode", { parent: 1 })
   submitCode(code: string, parentId?: number): Promise<void> {
     return this.pairingSteps(async () => {
       const pairing = this.pairing
@@ -338,7 +346,7 @@ export class HelperSession {
     message: HelperMessage,
     options: QueryOptions,
   ): Promise<HelperMessage> {
-    await this.ensureConnected()
+    await this.ensureConnected(options.parentId)
     return this.port.request(message, { ...options, tagged: true })
   }
 
@@ -348,7 +356,7 @@ export class HelperSession {
     body: object,
     options: QueryOptions,
   ): Promise<Record<string, unknown>> {
-    await this.ensureConnected()
+    await this.ensureConnected(options.parentId)
     const session = this.session
     if (!session)
       throw new VaultError("Apple Passwords needs pairing", "locked")

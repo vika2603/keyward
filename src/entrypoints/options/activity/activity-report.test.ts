@@ -307,3 +307,47 @@ it("pages a frozen report and copies all rows in the selected format", async ({
   await screen.findByRole("dialog")
   expect(JSON.parse(content()).entries).toHaveLength(100)
 })
+
+it("preserves internal span names and numeric results but excludes local account data", () => {
+  const entries: LogEntry[] = [
+    {
+      ...row,
+      channel: "worker",
+      source: "bitwarden",
+      operation: "auth.signIn",
+      result: {
+        requiresSecondStep: true,
+        password: "private-master",
+        username: "private-user",
+      },
+    },
+    {
+      ...row,
+      id: 8,
+      parentId: row.id,
+      channel: "worker",
+      source: "bitwarden",
+      operation: "cache.open",
+      result: { cacheHit: false },
+    },
+  ]
+  const report = activityReport(entries, "1.2.3")
+  expect(JSON.parse(report).entries).toMatchObject([
+    {
+      operation: "auth.signIn",
+      level: "TRACE",
+      result: { requiresSecondStep: true },
+    },
+    {
+      operation: "cache.open",
+      level: "TRACE",
+      parentId: row.id,
+      result: { cacheHit: false },
+    },
+  ])
+  expect(report).not.toContain("private-")
+  const text = activityText(entries, "1.2.3", "zh-CN")
+  expect(text).toContain("主密码登录")
+  expect(text).toContain("打开密码库快照")
+  expect(text).not.toContain("private-")
+})

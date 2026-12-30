@@ -2,13 +2,13 @@ import { storage } from "wxt/utils/storage"
 import { diagnostics } from "@/lib/diagnostics"
 import { serialQueue } from "@/lib/serial-queue"
 import { siteDomainOf } from "@/lib/site"
+import { parentArg, traced } from "@/lib/trace-method"
 import { fillLogin } from "./autofill"
 import { likeliestFirst } from "./likeliest-login"
 import { activeTab, frameDocument, sendToDocument, sendToFrame } from "./page"
 import { changeFirst } from "./password-change"
 import type { Providers } from "./providers"
 import { type LoginRef, markRecent, recallSignIn } from "./recent-usernames"
-import { traced } from "./trace-method"
 
 /** The fill shortcut's last press, so the next press on the same page fills the next login. */
 const fillCycleItem = storage.defineItem<FillCycle>("session:autofill.cycle")
@@ -211,7 +211,7 @@ async function runShortcut(
           index: reservation.index + 1,
           total: available.length,
         },
-        ...(parentId === undefined ? [] : [parentId]),
+        ...parentArg(parentId),
       ).catch(() => {})
   } catch (error) {
     await reservation.undo()

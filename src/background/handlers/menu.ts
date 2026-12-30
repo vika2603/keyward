@@ -291,6 +291,7 @@ export function menuHandlers(providers: Providers) {
           requireText(loginId, "loginId"),
           requireText(credentialId, "credentialId"),
           verifiedRequest,
+          sender.activityId,
         )
         await sendToFrame(session.tabId, session.frameId, {
           type: "resolvePasskey",

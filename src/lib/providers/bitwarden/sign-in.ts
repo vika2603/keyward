@@ -1,5 +1,6 @@
 import { storage } from "wxt/utils/storage"
 import type { PasskeyAssertionRequest } from "@/lib/passkeys/passkey-assertion"
+import { traceStep } from "@/lib/trace-method"
 import { VaultError } from "../types"
 import { deviceIdentifier } from "./account-store"
 import { BitwardenApi, type Device } from "./api"
@@ -79,6 +80,7 @@ export class SignInFlow {
       server: string,
       endpoints: CustomEndpoints | undefined,
       signedIn: SignedIn,
+      parentId?: number,
     ) => Promise<string>,
   ) {}
 
@@ -97,16 +99,23 @@ export class SignInFlow {
     }
   }
 
+  @traceStep("auth.signIn", {
+    parent: 3,
+    result: (outcome: SignInOutcome) => ({
+      requiresSecondStep: outcome.kind === "secondStep",
+    }),
+  })
   async signIn(
     server: string,
     credentials: { email: string; password: string },
     endpoints?: CustomEndpoints,
+    parentId?: number,
   ): Promise<SignInOutcome> {
     this.turns++
     const throwIfOvertaken = this.overtakenCheck()
     await pendingItem.removeValue()
     const step = await signIn(
-      new BitwardenApi(serverUrls(server, endpoints)),
+      new BitwardenApi(serverUrls(server, endpoints), parentId),
       await this.loadCrypto(),
       await device(),
       credentials,
@@ -120,39 +129,44 @@ export class SignInFlow {
     }
     return {
       kind: "signedIn",
-      accountId: await this.finish(server, endpoints, step.result),
+      accountId: await this.finish(server, endpoints, step.result, parentId),
     }
   }
 
   /** A challenge from the server for signing in with a passkey; the page asks the browser for it. */
+  @traceStep("auth.passkeyChallenge", { parent: 2 })
   async passkeyChallenge(
     server: string,
     endpoints?: CustomEndpoints,
+    parentId?: number,
   ): Promise<PasskeyChallenge> {
     const { options, token } = await new BitwardenApi(
       serverUrls(server, endpoints),
+      parentId,
     ).passkeyAssertionOptions()
     return { token, request: passkeyRequestOf(options, webVaultUrl(server)) }
   }
 
   /** Signs in with the passkey assertion a page got for {@link passkeyChallenge}. */
+  @traceStep("auth.signInWithPasskey", { parent: 3 })
   async signInWithPasskey(
     server: string,
     endpoints: CustomEndpoints | undefined,
     attempt: PasskeyAttempt,
+    parentId?: number,
   ): Promise<string> {
     this.turns++
     const throwIfOvertaken = this.overtakenCheck()
     await pendingItem.removeValue()
     const signedIn = await signInWithPasskey(
-      new BitwardenApi(serverUrls(server, endpoints)),
+      new BitwardenApi(serverUrls(server, endpoints), parentId),
       await this.loadCrypto(),
       await device(),
       attempt,
     )
     throwIfOvertaken()
     this.turns++
-    return this.finish(server, endpoints, signedIn)
+    return this.finish(server, endpoints, signedIn, parentId)
   }
 
   async pendingSignIn(): Promise<PendingSignInView | null> {
@@ -174,21 +188,26 @@ export class SignInFlow {
     return pending
   }
 
-  async sendEmailCode(): Promise<void> {
+  @traceStep("auth.sendEmailCode", { parent: 0 })
+  async sendEmailCode(parentId?: number): Promise<void> {
     const { server, endpoints, login } = await this.requirePending()
-    await new BitwardenApi(serverUrls(server, endpoints)).sendEmailCode(
+    await new BitwardenApi(
+      serverUrls(server, endpoints),
+      parentId,
+    ).sendEmailCode(
       { email: login.email, passwordHash: login.passwordHash },
       await device(),
     )
   }
 
   /** A fresh challenge for the waiting sign-in, to complete its second step with a security key. */
-  async securityKeyChallenge(): Promise<SecurityKeyChallenge> {
+  @traceStep("auth.securityKeyChallenge", { parent: 0 })
+  async securityKeyChallenge(parentId?: number): Promise<SecurityKeyChallenge> {
     const pending = await this.requirePending()
     if (!pending.login.methods.includes("securityKey"))
       throw new VaultError("Unsupported method", "bitwarden.method")
     const options = await securityKeyChallenge(
-      new BitwardenApi(serverUrls(pending.server, pending.endpoints)),
+      new BitwardenApi(serverUrls(pending.server, pending.endpoints), parentId),
       await device(),
       pending.login,
     )
@@ -196,15 +215,17 @@ export class SignInFlow {
     return { webVault, request: securityKeyRequestOf(options, webVault) }
   }
 
+  @traceStep("auth.submitSecondStep", { parent: 2 })
   async submitSecondStep(
     method: SecondStepMethod,
     code: string,
+    parentId?: number,
   ): Promise<string> {
     const pending = await this.requirePending()
     if (!pending.login.methods.includes(method))
       throw new VaultError("Unsupported method", "bitwarden.method")
     const signedIn = await completeSecondStep(
-      new BitwardenApi(serverUrls(pending.server, pending.endpoints)),
+      new BitwardenApi(serverUrls(pending.server, pending.endpoints), parentId),
       await this.loadCrypto(),
       await device(),
       pending.login,
@@ -212,6 +233,6 @@ export class SignInFlow {
       code,
     )
     await pendingItem.removeValue()
-    return this.finish(pending.server, pending.endpoints, signedIn)
+    return this.finish(pending.server, pending.endpoints, signedIn, parentId)
   }
 }

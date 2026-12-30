@@ -3,6 +3,7 @@ import { type Credential, VaultError } from "@/lib/providers/types"
 import { checkPasswordBreach } from "@/lib/security-check"
 import { hostOfSavedUri } from "@/lib/site"
 import { otpauthUriOf } from "@/lib/totp"
+import { parentArg } from "@/lib/trace-method"
 import type { BackgroundApi } from "../api"
 import { copyText } from "../clipboard"
 import { MAX_PASSWORD_LENGTH } from "../limits"
@@ -43,10 +44,15 @@ export function popupLoginHandlers(providers: Providers) {
   return {
     "popup.changePassword": {
       allow: popupOnly,
-      handle: async ({ vaultId, loginId, host }) => {
+      handle: async ({ vaultId, loginId, host }, sender) => {
         const vault = namedVault(providers, vaultId)
         const id = requireText(loginId, "loginId")
-        const details = await vault.provider.details(vault.vaultId, id, null)
+        const details = await vault.provider.details(
+          vault.vaultId,
+          id,
+          null,
+          ...parentArg(sender.activityId),
+        )
         const matched = details.uris.some((uri) => hostOfSavedUri(uri) === host)
         if (!matched) throw new VaultError("The login changed", "pageChanged")
         await beginChange(vault.vaultId, id, requireText(host, "host"))
@@ -69,12 +75,13 @@ export function popupLoginHandlers(providers: Providers) {
     },
     "popup.details": {
       allow: popupOnly,
-      handle: ({ vaultId, loginId }) => {
+      handle: ({ vaultId, loginId }, sender) => {
         const vault = namedVault(providers, vaultId)
         return vault.provider.details(
           vault.vaultId,
           requireText(loginId, "loginId"),
           null,
+          ...parentArg(sender.activityId),
         )
       },
     },
@@ -102,7 +109,7 @@ export function popupLoginHandlers(providers: Providers) {
     },
     "popup.passwordHistory": {
       allow: popupOnly,
-      handle: ({ vaultId, loginId }) => {
+      handle: ({ vaultId, loginId }, sender) => {
         const vault = namedVaultWith(
           providers,
           vaultId,
@@ -113,27 +120,30 @@ export function popupLoginHandlers(providers: Providers) {
         return vault.provider.passwordHistory(
           vault.vaultId,
           requireText(loginId, "loginId"),
+          ...parentArg(sender.activityId),
         )
       },
     },
     "popup.editable": {
       allow: popupOnly,
-      handle: ({ vaultId, loginId }) => {
+      handle: ({ vaultId, loginId }, sender) => {
         const vault = namedVaultWith(providers, vaultId, "editable")
         return vault.provider.editable(
           vault.vaultId,
           requireText(loginId, "loginId"),
+          ...parentArg(sender.activityId),
         )
       },
     },
     "popup.editLogin": {
       allow: popupOnly,
-      handle: async ({ vaultId, loginId, change }) => {
+      handle: async ({ vaultId, loginId, change }, sender) => {
         const vault = namedVaultWith(providers, vaultId, "edit")
         await vault.provider.edit(
           vault.vaultId,
           requireText(loginId, "loginId"),
           loginEdit(change),
+          sender.activityId,
         )
         return null
       },
@@ -154,6 +164,7 @@ export function popupLoginHandlers(providers: Providers) {
           vault.vaultId,
           checkedId,
           null,
+          ...parentArg(sender.activityId),
         )
         const siteUrl = requireSiteUrl(details.uris)
         const newUsername = optionalText(username, "username")?.trim()
@@ -170,13 +181,14 @@ export function popupLoginHandlers(providers: Providers) {
     },
     "popup.setUpLoginCode": {
       allow: popupOnly,
-      handle: async ({ vaultId, loginId, key }) => {
+      handle: async ({ vaultId, loginId, key }, sender) => {
         const vault = namedVaultWith(providers, vaultId, "setUpCode")
         const checkedId = requireText(loginId, "loginId")
         const details = await vault.provider.details(
           vault.vaultId,
           checkedId,
           null,
+          ...parentArg(sender.activityId),
         )
         const siteUrl = requireSiteUrl(details.uris)
         const keyUri = otpauthUriOf(requireText(key, "key"), {
@@ -193,18 +205,20 @@ export function popupLoginHandlers(providers: Providers) {
           checkedId,
           siteUrl,
           keyUri,
+          ...parentArg(sender.activityId),
         )
         return null
       },
     },
     "popup.removePasskey": {
       allow: popupOnly,
-      handle: async ({ vaultId, loginId, credentialId }) => {
+      handle: async ({ vaultId, loginId, credentialId }, sender) => {
         const vault = namedVaultWith(providers, vaultId, "removePasskey")
         await vault.provider.removePasskey(
           vault.vaultId,
           requireText(loginId, "loginId"),
           requireText(credentialId, "credentialId"),
+          ...parentArg(sender.activityId),
         )
         return null
       },
@@ -235,6 +249,7 @@ export function popupLoginHandlers(providers: Providers) {
           target.vaultId,
           checkedTargetId,
           null,
+          ...parentArg(sender.activityId),
         )
         const update = await new VaultSteps(
           target.provider,
@@ -252,23 +267,25 @@ export function popupLoginHandlers(providers: Providers) {
     },
     "popup.passReprompt": {
       allow: popupOnly,
-      handle: async ({ vaultId, itemId, password }) => {
+      handle: async ({ vaultId, itemId, password }, sender) => {
         const vault = namedVaultWith(providers, vaultId, "passReprompt")
         await vault.provider.passReprompt(
           vault.vaultId,
           requireText(itemId, "itemId"),
           requireText(password, "password"),
+          ...parentArg(sender.activityId),
         )
         return null
       },
     },
     "popup.removeLogin": {
       allow: popupOnly,
-      handle: async ({ vaultId, loginId }) => {
+      handle: async ({ vaultId, loginId }, sender) => {
         const vault = namedVaultWith(providers, vaultId, "remove")
         await vault.provider.remove(
           vault.vaultId,
           requireText(loginId, "loginId"),
+          ...parentArg(sender.activityId),
         )
         return null
       },

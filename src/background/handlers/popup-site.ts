@@ -8,6 +8,7 @@ import {
   isWebAddress,
   siteDomainOf,
 } from "@/lib/site"
+import { parentArg } from "@/lib/trace-method"
 import type { BackgroundApi } from "../api"
 import { clearLoginChoices, loginHint, setLoginHint } from "../login-method"
 import { clearPopupSearch } from "../popup-session"
@@ -52,7 +53,12 @@ export function popupSiteHandlers(providers: Providers) {
     const usable = await providers.vaultsForPage(page)
     if (!usable.some((candidate) => candidate.id === vault.vaultId)) return null
     if (await offeredOn(page, vault.vaultId, id, sender.activityId)) return null
-    const details = await vault.provider.details(vault.vaultId, id, null)
+    const details = await vault.provider.details(
+      vault.vaultId,
+      id,
+      null,
+      ...parentArg(sender.activityId),
+    )
     const loginHost = details.uris
       .filter(isWebAddress)
       .map(hostOfSavedUri)

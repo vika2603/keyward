@@ -49,10 +49,11 @@ export function bitwardenHandlers(
     },
     "bitwarden.unlock": {
       allow: connectPages,
-      handle: async ({ accountId, password }) => {
+      handle: async ({ accountId, password }, sender) => {
         await bitwarden.unlock(
           requireText(accountId, "accountId"),
           requireText(password, "password"),
+          sender.activityId,
         )
         return null
       },
@@ -91,19 +92,23 @@ export function bitwardenHandlers(
     },
     "bitwarden.unlockWithPasskey": {
       allow: connectPages,
-      handle: async ({ accountId, credentialId, prfOutput }) => {
+      handle: async ({ accountId, credentialId, prfOutput }, sender) => {
         await bitwarden.unlockWithPasskey(
           (await knownAccount(accountId)).id,
           requireText(credentialId, "credentialId", MAX_PASSKEY_PART_LENGTH),
           prfOutputOf(prfOutput),
+          sender.activityId,
         )
         return null
       },
     },
     "bitwarden.signOut": {
       allow: ["options"],
-      handle: async ({ accountId }) => {
-        await bitwarden.signOut(requireText(accountId, "accountId"))
+      handle: async ({ accountId }, sender) => {
+        await bitwarden.signOut(
+          requireText(accountId, "accountId"),
+          sender.activityId,
+        )
         return null
       },
     },
@@ -160,7 +165,7 @@ export function bitwardenHandlers(
     },
     "bitwarden.signIn": {
       allow: signInPages,
-      handle: ({ server, endpoints, email, password }) =>
+      handle: ({ server, endpoints, email, password }, sender) =>
         bitwarden.signIn(
           normalizeServerAddress(requireText(server, "server")),
           {
@@ -168,15 +173,17 @@ export function bitwardenHandlers(
             password: requireText(password, "password"),
           },
           customEndpointsOf(endpoints),
+          sender.activityId,
         ),
     },
     "bitwarden.signInWithPasskey": {
       allow: signInPages,
-      handle: async ({ server, endpoints }) => ({
+      handle: async ({ server, endpoints }, sender) => ({
         accountId: await signInWithPasskey(
           bitwarden,
           normalizeServerAddress(requireText(server, "server")),
           customEndpointsOf(endpoints),
+          sender.activityId,
         ),
       }),
     },
@@ -186,24 +193,25 @@ export function bitwardenHandlers(
     },
     "bitwarden.sendEmailCode": {
       allow: signInPages,
-      handle: async () => {
-        await bitwarden.sendEmailCode()
+      handle: async (_, sender) => {
+        await bitwarden.sendEmailCode(sender.activityId)
         return null
       },
     },
     "bitwarden.submitSecondStep": {
       allow: signInPages,
-      handle: async ({ method, code }) => ({
+      handle: async ({ method, code }, sender) => ({
         accountId: await bitwarden.submitSecondStep(
           codeSecondStepMethod(method),
           requireText(code, "code", MAX_SECOND_STEP_CODE_LENGTH),
+          sender.activityId,
         ),
       }),
     },
     "bitwarden.signInWithSecurityKey": {
       allow: signInPages,
-      handle: async () => ({
-        accountId: await signInWithSecurityKey(bitwarden),
+      handle: async (_, sender) => ({
+        accountId: await signInWithSecurityKey(bitwarden, sender.activityId),
       }),
     },
     "bitwarden.cancelSignIn": {

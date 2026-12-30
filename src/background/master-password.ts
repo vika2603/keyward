@@ -17,6 +17,7 @@ import {
   type VaultInfo,
 } from "@/lib/providers/types"
 import { isHostOrSubdomain } from "@/lib/site"
+import { parentArg } from "@/lib/trace-method"
 import { VaultQueries } from "./match-trace"
 import type { Providers } from "./providers"
 import { withSitePins } from "./site-pins"
@@ -109,7 +110,7 @@ export async function masterPasswordLogins(
   const views = await providers.loginsForPage(
     page,
     { passive: true },
-    ...(parentId === undefined ? [] : [parentId]),
+    ...parentArg(parentId),
   )
   return views.flatMap((view) => {
     if (view.id === account.vaultId || view.status !== "ready") return []
@@ -175,7 +176,11 @@ export async function unlockFromVault(
     throw new VaultError("The account changed", "notFound")
   if (!password) throw new VaultError("The login has no password", "noPassword")
   check?.()
-  await target.unlockVault(account.vaultId, { masterPassword: password })
+  await target.unlockVault(
+    account.vaultId,
+    { masterPassword: password },
+    ...parentArg(parentId),
+  )
 }
 
 /** A new account has no trusted server record yet. Only use the web vault's own
@@ -281,5 +286,6 @@ export async function signInFromPasswords(
     server,
     { email: selected.email, password: credential.password },
     endpoints,
+    ...parentArg(parentId),
   )
 }

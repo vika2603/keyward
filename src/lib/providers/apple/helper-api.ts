@@ -101,8 +101,12 @@ export class HelperApi {
     host: string,
     username: string,
     password: string,
+    parentId?: number,
   ): Promise<void> {
-    await this.offerLogin({ NURL: host, NUSR: username, NPWD: password })
+    await this.offerLogin(
+      { NURL: host, NUSR: username, NPWD: password },
+      parentId,
+    )
   }
 
   /**
@@ -114,14 +118,18 @@ export class HelperApi {
   async changeLogin(
     login: { site: string; username: string },
     change: { username: string; password: string },
+    parentId?: number,
   ): Promise<void> {
-    await this.offerLogin({
-      URL: login.site,
-      USR: login.username,
-      NURL: login.site,
-      NUSR: change.username,
-      NPWD: change.password,
-    })
+    await this.offerLogin(
+      {
+        URL: login.site,
+        USR: login.username,
+        NURL: login.site,
+        NUSR: change.username,
+        NPWD: change.password,
+      },
+      parentId,
+    )
   }
 
   /**
@@ -130,9 +138,12 @@ export class HelperApi {
    * a port or a scheme, and it does not compare `PWD` (macOS 27.0). The helper answers once the
    * user has chosen, and the answer does not say what was chosen.
    */
-  private async offerLogin(fields: LoginFields): Promise<void> {
+  private async offerLogin(
+    fields: LoginFields,
+    parentId?: number,
+  ): Promise<void> {
     try {
-      await this.commands.setPasswordForLogin(fields)
+      await this.commands.setPasswordForLogin(fields, parentId)
     } finally {
       // A listing sent before the user chose cannot tell whether the login was stored.
       this.listings.clear()
@@ -149,7 +160,7 @@ export class HelperApi {
     enclosingFrames: string[],
     options: ListingOptions = {},
   ): Promise<CodeEntry[]> {
-    await this.session.ensureConnected()
+    await this.session.ensureConnected(options.trace?.id)
     const canList =
       this.session.capabilities?.canFillCodes && isHostName(page.hostname)
     if (!canList) return []

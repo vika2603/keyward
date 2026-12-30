@@ -9,7 +9,12 @@ import {
 import { matchNames } from "@/components/keyward/match-names"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { knownMessage, LOG_EVENTS } from "@/lib/activity-log"
+import {
+  knownMessage,
+  knownStep,
+  LOG_EVENTS,
+  TRACE_STEPS,
+} from "@/lib/activity-log"
 import type { LogEntry } from "@/lib/diagnostics"
 import { currentLanguage } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
@@ -375,6 +380,8 @@ export function ActivityInspector({
 /** Static call sites stay out of the journal and shared reports. */
 function codeLocation({ operation, channel, source, result }: LogEntry) {
   if (knownMessage(operation)) return LOG_EVENTS[operation].location
+  if (knownStep(operation) && TRACE_STEPS[operation].location)
+    return `${TRACE_STEPS[operation].location}.${operation.split(".")[1]}`
   if (channel === "runtime")
     return "background/diagnostics.ts · ActivityMonitor.record"
   if (operation === "fill" && result?.fillOutcome)

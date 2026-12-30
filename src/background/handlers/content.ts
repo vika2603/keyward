@@ -119,7 +119,7 @@ export function contentHandlers(
       allow: ["contentScript"],
       handle: (_, sender) => {
         const { tabId, frameId } = tabFrame(sender)
-        return hasCodes(providers, tabId, frameId)
+        return hasCodes(providers, tabId, frameId, sender.activityId)
       },
     },
     "content.closeMenu": {

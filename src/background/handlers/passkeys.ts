@@ -97,6 +97,7 @@ export function passkeyHandlers(passkeyPrompt: PasskeyPrompt) {
           frameId,
           requireText(requestId, "requestId"),
           parsePasskeyGetRequest(request),
+          sender.activityId,
         )
       },
     },
@@ -109,6 +110,7 @@ export function passkeyHandlers(passkeyPrompt: PasskeyPrompt) {
           frameId,
           requireText(requestId, "requestId"),
           parsePasskeyCreateRequest(request),
+          sender.activityId,
         )
       },
     },
@@ -124,25 +126,27 @@ export function passkeyHandlers(passkeyPrompt: PasskeyPrompt) {
     },
     "popup.passkey": {
       allow: ["popup"],
-      handle: () => passkeyPrompt.view(),
+      handle: (_, sender) => passkeyPrompt.view(sender.activityId),
     },
     "popup.answerPasskeyGet": {
       allow: ["popup"],
-      handle: async ({ vaultId, loginId, credentialId }) => {
+      handle: async ({ vaultId, loginId, credentialId }, sender) => {
         await passkeyPrompt.choosePasskey(
           requireText(vaultId, "vaultId"),
           requireText(loginId, "loginId"),
           requireText(credentialId, "credentialId"),
+          sender.activityId,
         )
         return null
       },
     },
     "popup.answerPasskeyCreate": {
       allow: ["popup"],
-      handle: async ({ vaultId, loginId }) => {
+      handle: async ({ vaultId, loginId }, sender) => {
         await passkeyPrompt.savePasskey(
           requireText(vaultId, "vaultId"),
           optionalText(loginId, "loginId"),
+          sender.activityId,
         )
         return null
       },

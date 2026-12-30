@@ -840,6 +840,7 @@ export function logLevel(entry: LogEntry): LogLevel {
   )
     return "WARN"
   if (
+    knownStep(entry.operation) ||
     status === "pending" ||
     entry.params?.passive ||
     entry.params?.statusOnly ||
@@ -858,3 +859,153 @@ export const VAULT_STEPS = {
   "vault.unlockForSave": ["Unlocked vault for saving", "已解锁目标密码库"],
 } as const
 export type VaultStep = keyof typeof VAULT_STEPS
+
+/** Only these named internal operations can appear in a shared report. */
+function steps(
+  source: "apple" | "bitwarden" | "background",
+  location: string | undefined,
+) {
+  return (en: string, zh: string) => ({
+    source,
+    location,
+    en,
+    zh,
+  })
+}
+const passwordsStep = steps(
+  "apple",
+  __KEYWARD_DEBUG__
+    ? "lib/providers/apple/apple-provider.ts · AppleProvider"
+    : undefined,
+)
+const pairingStep = steps(
+  "apple",
+  __KEYWARD_DEBUG__
+    ? "lib/providers/apple/helper-session.ts · HelperSession"
+    : undefined,
+)
+const syncStep = steps(
+  "bitwarden",
+  __KEYWARD_DEBUG__
+    ? "lib/providers/bitwarden/vault-cache.ts · VaultCache"
+    : undefined,
+)
+const accountStep = steps(
+  "bitwarden",
+  __KEYWARD_DEBUG__
+    ? "lib/providers/bitwarden/bitwarden-provider.ts · BitwardenProvider"
+    : undefined,
+)
+const sessionStep = steps(
+  "bitwarden",
+  __KEYWARD_DEBUG__
+    ? "lib/providers/bitwarden/account-session.ts · AccountSessions"
+    : undefined,
+)
+const signInStep = steps(
+  "bitwarden",
+  __KEYWARD_DEBUG__
+    ? "lib/providers/bitwarden/sign-in.ts · SignInFlow"
+    : undefined,
+)
+const providerStep = steps(
+  "background",
+  __KEYWARD_DEBUG__ ? "background/providers.ts · Providers" : undefined,
+)
+const promptStep = steps(
+  "background",
+  __KEYWARD_DEBUG__
+    ? "background/passkey-prompt.ts · PasskeyPrompt"
+    : undefined,
+)
+
+export const TRACE_STEPS = {
+  "passwords.details": passwordsStep("Check login details", "核对登录项详情"),
+  "helper.checkSetup": pairingStep("Check helper setup", "检查助手配置"),
+  "passwords.offer": passwordsStep(
+    "Request and verify save",
+    "请求并核对保存结果",
+  ),
+  "helper.connect": pairingStep("Connect to Passwords", "连接 Passwords 助手"),
+  "helper.startPairing": pairingStep("Start pairing", "发起配对"),
+  "helper.submitCode": pairingStep("Verify pairing code", "校验配对码"),
+  "auth.signIn": signInStep("Password sign-in", "主密码登录"),
+  "auth.passkeyChallenge": signInStep(
+    "Request passkey challenge",
+    "请求通行密钥挑战",
+  ),
+  "auth.signInWithPasskey": signInStep("Passkey sign-in", "通行密钥登录"),
+  "auth.securityKeyChallenge": signInStep(
+    "Request security key challenge",
+    "请求安全密钥挑战",
+  ),
+  "auth.sendEmailCode": signInStep("Request email code", "请求邮箱验证码"),
+  "auth.submitSecondStep": signInStep("Verify second factor", "完成二次验证"),
+  "session.establish": sessionStep("Save account session", "保存账户会话"),
+  "session.refreshAccessToken": sessionStep(
+    "Check session token",
+    "检查会话令牌",
+  ),
+  "account.unlock": accountStep("Unlock with master password", "用主密码解锁"),
+  "account.unlockWithPasskey": accountStep(
+    "Unlock with passkey",
+    "用通行密钥解锁",
+  ),
+  "account.lock": accountStep("Lock account", "锁定账户"),
+  "account.lockAll": accountStep("Lock all accounts", "锁定所有账户"),
+  "account.signOut": accountStep("Sign out", "退出账户"),
+  "account.syncAll": accountStep("Sync unlocked accounts", "同步已解锁账户"),
+  "sync.fetch": syncStep("Download and store snapshot", "下载并保存密码库快照"),
+  "sync.refreshIfChanged": syncStep("Check remote revision", "检查远端版本"),
+  "sync.applyChange": syncStep("Apply item change", "更新本地快照"),
+  "cache.open": syncStep("Open vault snapshot", "打开密码库快照"),
+  "account.pageItem": accountStep(
+    "Resolve login and access",
+    "核对登录项及访问权限",
+  ),
+  "account.noteEntry": accountStep(
+    "Resolve secure note",
+    "核对安全笔记及访问权限",
+  ),
+  "account.passReprompt": accountStep(
+    "Recheck master password",
+    "重新验证主密码",
+  ),
+  "account.changeCollection": accountStep(
+    "Update collection membership",
+    "更新集合归属",
+  ),
+  "account.saveNewItem": accountStep(
+    "Check and create item",
+    "检查重复并创建项目",
+  ),
+  "account.changedOnServer": accountStep(
+    "Verify remote update",
+    "核对远端更新",
+  ),
+  "account.write": accountStep("Write vault changes", "提交密码库更改"),
+  "providers.allItems": providerStep("List vault contents", "加载密码库内容"),
+  "providers.codeLoginsForPage": providerStep(
+    "Match code accounts",
+    "匹配验证码账户",
+  ),
+  "providers.securityAudit": providerStep(
+    "Check vault items",
+    "检查密码库项目",
+  ),
+  "providers.passkeysForPage": providerStep("Match passkeys", "匹配通行密钥"),
+  "providers.passkeySaveTargets": providerStep(
+    "Find passkey destinations",
+    "查询通行密钥保存位置",
+  ),
+  "providers.signPasskey": providerStep(
+    "Sign with passkey",
+    "使用通行密钥签名",
+  ),
+  "providers.createPasskey": providerStep("Create passkey", "创建通行密钥"),
+  "passkey.prepare": promptStep("Resolve passkey request", "处理通行密钥请求"),
+} as const
+export type TraceStep = keyof typeof TRACE_STEPS
+export function knownStep(operation: string): operation is TraceStep {
+  return Object.hasOwn(TRACE_STEPS, operation)
+}

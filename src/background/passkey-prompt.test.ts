@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { PasskeyPrompt } from "@/background/passkey-prompt"
+import { diagnostics } from "@/lib/diagnostics"
 import { COSE_ALG_ES256 } from "@/lib/passkeys/webauthn"
 import { accountIdOf } from "@/lib/providers/bitwarden/account-store"
 import { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
@@ -67,6 +68,58 @@ describe("PasskeyPrompt with Bitwarden and Passwords side by side", () => {
     })
   }
 
+  it("traces cancellation and native fallback without logging WebAuthn request data", async ({
+    onTestFinished,
+  }) => {
+    await seedUnlockedBitwarden()
+    const prompt = new PasskeyPrompt(
+      new Providers([provider]),
+      vi.fn(async () => {}),
+    )
+    const request = {
+      rpId: "example.com",
+      challenge: "private-challenge",
+      allowCredentials: [
+        { id: "private-credential", type: "public-key" as const },
+      ],
+      origin: "https://example.com",
+      crossOrigin: false,
+    }
+    diagnostics.setRecording(true)
+    onTestFinished(() => {
+      diagnostics.setRecording(false)
+      diagnostics.clear()
+    })
+    const first = prompt.handleGet(1, 0, "private-request", request, 51)
+    prompt.cancelRequest({ tabId: 1, frameId: 0 }, "private-request")
+    await expect(first).resolves.toEqual({ kind: "cancel" })
+    await expect(
+      prompt.handleGet(
+        1,
+        0,
+        "private-fallback",
+        { ...request, userVerification: "required" },
+        52,
+      ),
+    ).resolves.toEqual({ kind: "fallback" })
+    expect(diagnostics.snapshot.entries).toMatchObject([
+      {
+        operation: "passkey.prepare",
+        parentId: 52,
+        status: "ok",
+        result: { fallback: true, cancelled: false },
+      },
+      {
+        operation: "passkey.prepare",
+        parentId: 51,
+        status: "cancelled",
+        result: { fallback: false, cancelled: true },
+      },
+    ])
+    expect(JSON.stringify(diagnostics.snapshot)).not.toMatch(
+      /private-|example\.com/,
+    )
+  })
   it("cancels during discovery and allows a retry without a stale chooser", async () => {
     await seedUnlockedBitwarden()
     const open = vi.fn(async () => {})

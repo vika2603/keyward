@@ -139,20 +139,20 @@ export function popupItemHandlers(
     },
     "popup.allItems": {
       allow: popupOnly,
-      handle: () => providers.allItems(),
+      handle: (_, sender) => providers.allItems(sender.activityId),
     },
     "popup.lock": {
       allow: popupOnly,
-      handle: async ({ vaultId }) => {
+      handle: async ({ vaultId }, sender) => {
         const vault = namedVault(providers, vaultId)
-        await vault.provider.lock(vault.vaultId)
+        await vault.provider.lock(vault.vaultId, sender.activityId)
         return null
       },
     },
     "popup.lockAll": {
       allow: popupOnly,
-      handle: async () => {
-        await providers.lockAll()
+      handle: async (_, sender) => {
+        await providers.lockAll(sender.activityId)
         return null
       },
     },
@@ -165,7 +165,7 @@ export function popupItemHandlers(
     },
     "popup.securityAudit": {
       allow: popupOnly,
-      handle: () => providers.securityAudit(),
+      handle: (_, sender) => providers.securityAudit(sender.activityId),
     },
   } satisfies Partial<Handlers<BackgroundApi>>
 }

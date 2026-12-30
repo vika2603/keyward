@@ -112,6 +112,7 @@ async function menuPasskeys(
   providers: Providers,
   session: MenuSession,
   page: URL,
+  parentId?: number,
 ): Promise<PasskeyOption[]> {
   const request = session.passkeyRequest
   if (!session.passkey || !request) return []
@@ -121,6 +122,7 @@ async function menuPasskeys(
     page,
     rpId,
     request.allowCredentials,
+    parentId,
   )
   return found.passkeys
 }
@@ -174,7 +176,9 @@ export async function menuState(
     suggest ? menuSuggestion(session, page) : undefined,
     localOnly ? null : recallSignIn(session.tabId, siteDomainOf(page.hostname)),
     localOnly ? [] : accounts(),
-    localOnly || kind !== "login" ? [] : menuPasskeys(providers, session, page),
+    localOnly || kind !== "login"
+      ? []
+      : menuPasskeys(providers, session, page, parentId),
   ])
   const marked = markRecent(vaults, recent)
   const listed =
@@ -227,9 +231,13 @@ export async function menuState(
     }
     if (kind === "login")
       return providers.loginsForPage(page, { withoutCodes: true }, parentId)
-    return providers.codeLoginsForPage(page, {
-      tabId: session.tabId,
-      frameId: session.frameId,
-    })
+    return providers.codeLoginsForPage(
+      page,
+      {
+        tabId: session.tabId,
+        frameId: session.frameId,
+      },
+      parentId,
+    )
   }
 }

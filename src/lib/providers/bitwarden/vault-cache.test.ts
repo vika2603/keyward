@@ -198,12 +198,37 @@ describe("VaultCache sync", () => {
         )
       await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce())
       reply.resolve(new Response(String(REVISION)))
-      await vi.waitFor(() =>
-        expect(diagnostics.snapshot.entries).toMatchObject([
-          { parentId: 73, operation: "sync.unchanged", level: "DEBUG" },
-          { parentId: 73, operation: "vault.revisionDate", status: "ok" },
-        ]),
-      )
+      await vi.waitFor(() => {
+        const entries = diagnostics.snapshot.entries.toReversed()
+        const [open, refresh] = entries
+        expect(entries).toMatchObject([
+          { parentId: 73, operation: "cache.open", status: "ok" },
+          {
+            parentId: open?.id,
+            operation: "sync.refreshIfChanged",
+            result: { refreshed: false },
+            status: "ok",
+          },
+          {
+            parentId: refresh?.id,
+            operation: "session.refreshAccessToken",
+            status: "ok",
+          },
+          {
+            parentId: refresh?.id,
+            operation: "vault.revisionDate",
+            status: "ok",
+          },
+          {
+            parentId: refresh?.id,
+            operation: "sync.unchanged",
+            level: "DEBUG",
+          },
+        ])
+        expect(entries.every((entry) => entry.traceId === open?.traceId)).toBe(
+          true,
+        )
+      })
       expect(JSON.stringify(diagnostics.snapshot)).not.toMatch(
         /private-query|example.test/,
       )
@@ -762,4 +787,33 @@ describe("VaultCache answering a page with no decrypted vault in memory", () => 
     expect(cold.decrypted()).toBe(decryptedForReads)
     expect(decryptedForReads).toBeGreaterThan(decryptedForVault)
   })
+})
+
+it("links a change, its API request and the local cache update without recording the item", async () => {
+  const { vaultId } = await seedTwentyLogins()
+  const server = itemServer(twentyLogins)
+  const provider = new BitwardenProvider(async () => testVaultCrypto)
+  diagnostics.setRecording(true)
+  await provider.setFavorite(vaultId, "login-3", true, 85)
+  const entries = diagnostics.snapshot.entries.toReversed()
+  const [, write] = entries
+  expect(entries).toMatchObject([
+    { operation: "cache.open", parentId: 85, result: { cacheHit: false } },
+    { operation: "account.write", parentId: 85, status: "ok" },
+    { operation: "session.refreshAccessToken", parentId: write?.id },
+    {
+      operation: "cipher.partial",
+      parentId: write?.id,
+      traceId: write?.traceId,
+    },
+    {
+      operation: "sync.applyChange",
+      parentId: write?.id,
+      traceId: write?.traceId,
+    },
+  ])
+  expect(server.syncs()).toBe(0)
+  expect(JSON.stringify(entries)).not.toMatch(
+    /login-3|example\.test|user-items|secret|Site 3/,
+  )
 })

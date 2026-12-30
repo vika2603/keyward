@@ -1,7 +1,9 @@
 import {
   knownMessage,
+  knownStep,
   LOG_EVENTS,
   logLevel,
+  TRACE_STEPS,
   VAULT_STEPS,
   type VaultStep,
 } from "@/lib/activity-log"
@@ -384,6 +386,7 @@ export function activitySummary(entry: LogEntry, language: Language): string {
     return zh ? "服务器返回错误" : "Server returned an error"
   if (entry.error || (entry.status === "error" && !result.failed))
     return zh ? "请求失败" : "Request failed"
+  if (knownStep(operation)) return TRACE_STEPS[operation][zh ? "zh" : "en"]
   if (Object.hasOwn(VAULT_STEPS, operation))
     return VAULT_STEPS[operation as VaultStep][zh ? 1 : 0]
   if (

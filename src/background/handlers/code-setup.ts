@@ -1,6 +1,7 @@
 import type { Handlers } from "@/lib/messaging"
 import type { VaultInfo } from "@/lib/providers/types"
 import { keyLabel } from "@/lib/totp"
+import { parentArg } from "@/lib/trace-method"
 import type { BackgroundApi } from "../api"
 import { finishSetup, pendingSetup } from "../code-setup"
 import type { Providers } from "../providers"
@@ -41,7 +42,7 @@ export function codeSetupHandlers(providers: Providers) {
     },
     "popup.setUpCode": {
       allow: popupOnly,
-      handle: async ({ vaultId, loginId }) => {
+      handle: async ({ vaultId, loginId }, sender) => {
         const { uri, page } = await pendingSetup()
         const vault = namedVaultWith(providers, vaultId, "setUpCode")
         await vault.provider.setUpCode(
@@ -49,6 +50,7 @@ export function codeSetupHandlers(providers: Providers) {
           optionalText(loginId, "loginId"),
           page,
           uri,
+          ...parentArg(sender.activityId),
         )
         await finishSetup()
         return null

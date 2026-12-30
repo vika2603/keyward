@@ -90,11 +90,19 @@ it.each(["INFO", "TRACE"] as const)(
     await expect(
       handlers["popup.oneTimeCode"].handle(input, sender),
     ).resolves.toBe(code)
-    for (const read of [calls.credential, calls.oneTimeCode])
-      expect(read.mock.calls).toStrictEqual([
-        [input.vaultId, input.loginId, null],
-      ])
     const entries = diagnostics.snapshot.entries
+    const args = [input.vaultId, input.loginId, null]
+    const traceOf = (index: number) =>
+      expect.objectContaining({
+        id: entries[index]?.id,
+        detail: expect.any(Object),
+      })
+    expect(calls.credential.mock.calls).toStrictEqual([
+      level === "TRACE" ? [...args, traceOf(1)] : args,
+    ])
+    expect(calls.oneTimeCode.mock.calls).toStrictEqual([
+      level === "TRACE" ? [...args, undefined, traceOf(0)] : args,
+    ])
     expect(entries).toMatchObject([
       { operation: "vault.readCode", parentId: 42 },
       { operation: "vault.readCredential", parentId: 42 },

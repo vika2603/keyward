@@ -167,7 +167,10 @@ function responseFailure(signal: AbortSignal, ok: boolean, error: unknown) {
 
 /** Shared HTTP policy for the identity and vault endpoints. */
 export class BitwardenTransport {
-  constructor(private readonly urls: ServerUrls) {}
+  constructor(
+    private readonly urls: ServerUrls,
+    private readonly parentId?: number,
+  ) {}
 
   private async send<T>(
     [service, path, init = {}, parentId]: EndpointRequest,
@@ -202,7 +205,7 @@ export class BitwardenTransport {
       headers.set(key, value)
     })
     if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`)
-    const span = traceHttp(parentId, () => ({
+    const span = traceHttp(parentId ?? this.parentId, () => ({
       source: "bitwarden",
       ...bitwardenHttpActivity(
         service,

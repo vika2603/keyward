@@ -99,8 +99,13 @@ export async function signInWithPasskey(
   bitwarden: BitwardenProvider,
   server: string,
   endpoints: CustomEndpoints | undefined,
+  parentId?: number,
 ): Promise<string> {
-  const { token, request } = await bitwarden.passkeyChallenge(server, endpoints)
+  const { token, request } = await bitwarden.passkeyChallenge(
+    server,
+    endpoints,
+    parentId,
+  )
   const webVault = webVaultUrl(server)
   const outcome = await passkeyFromVaultWindow(webVault, {
     ...request,
@@ -110,11 +115,16 @@ export async function signInWithPasskey(
   })
   if (outcome.kind === "cancelled") throw signInCancelled()
   if (outcome.kind === "failed") throw signInFailed(outcome.message)
-  return bitwarden.signInWithPasskey(server, endpoints, {
-    token,
-    assertion: passkeyAssertion(outcome.assertion),
-    prfOutput: prfOutputOf(outcome.prfOutput),
-  })
+  return bitwarden.signInWithPasskey(
+    server,
+    endpoints,
+    {
+      token,
+      assertion: passkeyAssertion(outcome.assertion),
+      prfOutput: prfOutputOf(outcome.prfOutput),
+    },
+    parentId,
+  )
 }
 
 /**
@@ -123,8 +133,9 @@ export async function signInWithPasskey(
  */
 export async function signInWithSecurityKey(
   bitwarden: BitwardenProvider,
+  parentId?: number,
 ): Promise<string> {
-  const { webVault, request } = await bitwarden.securityKeyChallenge()
+  const { webVault, request } = await bitwarden.securityKeyChallenge(parentId)
   const outcome = await passkeyFromVaultWindow(webVault, {
     ...request,
     expectedOrigin: new URL(webVault).origin,
@@ -134,5 +145,6 @@ export async function signInWithSecurityKey(
   return bitwarden.submitSecondStep(
     "securityKey",
     securityKeyTokenOf(passkeyAssertion(outcome.assertion), outcome.appidUsed),
+    parentId,
   )
 }

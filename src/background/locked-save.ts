@@ -1,4 +1,5 @@
 import { diagnostics } from "@/lib/diagnostics"
+import { errorCode } from "@/lib/error-code"
 import {
   type NewLogin,
   type PasskeyUnlockRequest,
@@ -7,7 +8,6 @@ import {
   type VaultUnlock,
 } from "@/lib/providers/types"
 import { getSettings } from "@/lib/settings"
-import { errorCode } from "./error-code"
 import { type PromptSession, promptSessions } from "./overlays"
 import { openPopup } from "./popup-window"
 import type { Providers } from "./providers"

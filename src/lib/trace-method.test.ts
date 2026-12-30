@@ -1,7 +1,12 @@
 import { expect, it, vi } from "vitest"
-import { type Activity, Diagnostics } from "@/lib/diagnostics"
+import {
+  type Activity,
+  activityCounts,
+  Diagnostics,
+  diagnostics,
+} from "@/lib/diagnostics"
 import { VaultError } from "@/lib/providers/types"
-import { traced } from "./trace-method"
+import { traced, traceStep } from "./trace-method"
 
 const activity: Activity = {
   channel: "worker",
@@ -90,4 +95,53 @@ it("preserves the rejection even when the error projection throws", async () => 
     { status: "cancelled", error: "cancelled" },
   ])
   expect(JSON.stringify(journal.snapshot)).not.toMatch(/private-|stack/)
+})
+
+it("keeps only finite counts and flags even when a projected object contains extra fields", () => {
+  const projected = {
+    items: 2,
+    cacheHit: false,
+    password: "private",
+    username: "private",
+    code: "123456",
+    url: "https://private.test",
+    failed: NaN,
+    matches: Infinity,
+  }
+  expect(activityCounts(projected)).toStrictEqual({ items: 2, cacheHit: false })
+})
+
+it("never promotes an in-flight INFO call to TRACE or projects its reply after a downgrade", async ({
+  onTestFinished,
+}) => {
+  diagnostics.setRecording(true)
+  onTestFinished(() => {
+    diagnostics.setRecording(false)
+    diagnostics.configure("TRACE")
+    diagnostics.clear()
+  })
+  const result = vi.fn((items: number) => ({ items }))
+  const pending = Promise.withResolvers<number>()
+  const ids: Array<number | undefined> = []
+  class Reader {
+    @traceStep("providers.allItems", { parent: 0, result })
+    allItems(parentId?: number) {
+      ids.push(parentId)
+      return pending.promise
+    }
+  }
+  const reader = new Reader()
+  diagnostics.configure("INFO")
+  expect(reader.allItems(345)).toBe(pending.promise)
+  diagnostics.configure("TRACE")
+  const running = reader.allItems(346)
+  const [span] = diagnostics.snapshot.entries
+  expect(span).toMatchObject({ parentId: 346, status: "pending" })
+  expect(ids).toEqual([345, span?.id])
+  diagnostics.configure("DEBUG")
+  pending.resolve(12)
+  await expect(running).resolves.toBe(12)
+  expect(result).not.toHaveBeenCalled()
+  expect(diagnostics.snapshot.entries).toHaveLength(1)
+  expect(diagnostics.snapshot.entries[0]?.result).toBeUndefined()
 })

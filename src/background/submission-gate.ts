@@ -1,7 +1,7 @@
 import { type ActivityContext, diagnostics } from "@/lib/diagnostics"
+import { errorCode } from "@/lib/error-code"
 import { siteDomainOf } from "@/lib/site"
 import type { FieldInfo } from "./api"
-import { errorCode } from "./error-code"
 import { frameUrl, sendToFrame } from "./page"
 import type { SubmittedLoginInput } from "./save-prompt"
 

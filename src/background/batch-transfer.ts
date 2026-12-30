@@ -6,6 +6,7 @@ import {
   VaultError,
   type VaultProvider,
 } from "@/lib/providers/types"
+import { parentArg } from "@/lib/trace-method"
 import {
   type FullLogin,
   loginCopyOf,
@@ -133,7 +134,7 @@ async function sameLoginByName(
 ): Promise<ExistingLogin | null> {
   const { target, targetVaultId } = batch
   if (!target.allItems) return null
-  const { logins } = await target.allItems(targetVaultId)
+  const { logins } = await target.allItems(targetVaultId, batch.parentId)
   const candidates = logins.filter(
     (candidate) =>
       normalizedName(candidate.title) === normalizedName(summary.title) &&
@@ -263,6 +264,7 @@ async function transferOneNote(
     batch.targetVaultId,
     { ...read.item, folderId: targetFolderId },
     attemptOf(batch, summary.id),
+    ...parentArg(batch.parentId),
   )
   existingNoteNames.add(noteName)
   result.created++
@@ -287,9 +289,10 @@ async function transferLoginBatch(
 async function targetNoteNames(
   target: VaultProvider,
   targetVaultId: string,
+  parentId?: number,
 ): Promise<Set<string>> {
   const targetContents = target.allItems
-    ? await target.allItems(targetVaultId)
+    ? await target.allItems(targetVaultId, parentId)
     : null
   return new Set(
     (targetContents?.notes ?? []).map(
@@ -352,7 +355,7 @@ export async function batchTransferVault(
     source.refresh?.(sourceVaultId),
     target.refresh?.(targetVaultId),
   ])
-  const sourceContents = await source.allItems(sourceVaultId)
+  const sourceContents = await source.allItems(sourceVaultId, parentId)
   const sourceFolders = sourceContents.groups?.folders ?? []
   const matchingFolderIds = selectedFolderIds(
     sourceFolders,
@@ -389,7 +392,11 @@ export async function batchTransferVault(
   }
   // Read before any item is transferred: a read that fails afterwards would report the whole
   // batch as failed although its logins are already in the target.
-  const existingNoteNames = await targetNoteNames(target, targetVaultId)
+  const existingNoteNames = await targetNoteNames(
+    target,
+    targetVaultId,
+    parentId,
+  )
   await transferLoginBatch(batch, sourceContents.logins.filter(isSelected))
   await transferNoteBatch(
     batch,

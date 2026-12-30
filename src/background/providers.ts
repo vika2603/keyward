@@ -1,4 +1,4 @@
-import type { LookupTrace } from "@/lib/diagnostics"
+import { type LookupTrace, summarizeVaults } from "@/lib/diagnostics"
 import { loginTools, toolKey } from "@/lib/login-tools"
 import type {
   PasskeyCreateRequest,
@@ -16,10 +16,10 @@ import {
   type VaultProvider,
 } from "@/lib/providers/types"
 import { getSettings, siteSettingsFor } from "@/lib/settings"
+import { instrument, parentArg, traceStep } from "@/lib/trace-method"
 import type { VaultView } from "./api"
 import { matchPage, VaultQueries } from "./match-trace"
 import { withSitePins } from "./site-pins"
-import { instrument } from "./trace-method"
 
 /**
  * The vaults a site may use: those its rules name, by ID or by their provider's kind, or all of
@@ -134,20 +134,24 @@ export class Providers {
     const provider = this.providerOf(view.id)
     if (view.status !== "locked" || !provider.keepsLoginsFor) return view
     const keeps = await provider
-      .keepsLoginsFor(
-        view.id,
-        page,
-        ...(parentId === undefined ? [] : [parentId]),
-      )
+      .keepsLoginsFor(view.id, page, ...parentArg(parentId))
       .catch(() => false)
     return keeps ? { ...view, keepsPageLogins: true } : view
   }
 
   /** Every vault with the logins that give one-time codes for the page. */
-  async codeLoginsForPage(page: URL, frame: FrameRef): Promise<VaultView[]> {
+  @traceStep("providers.codeLoginsForPage", {
+    parent: 2,
+    result: summarizeVaults,
+  })
+  async codeLoginsForPage(
+    page: URL,
+    frame: FrameRef,
+    parentId?: number,
+  ): Promise<VaultView[]> {
     return withSitePins(
       await this.listForPage(page, (provider, vaultId, url) =>
-        provider.codeLogins(vaultId, url, frame),
+        provider.codeLogins(vaultId, url, frame, ...parentArg(parentId)),
       ),
       page.hostname,
     )
@@ -167,7 +171,8 @@ export class Providers {
   }
 
   /** Every item of each ready vault whose provider can list a whole vault. */
-  async allItems(): Promise<VaultView[]> {
+  @traceStep("providers.allItems", { parent: 0, result: summarizeVaults })
+  async allItems(parentId?: number): Promise<VaultView[]> {
     const ready = (await this.vaults()).filter(
       (vault) => vault.status === "ready",
     )
@@ -180,7 +185,7 @@ export class Providers {
       await Promise.all(
         listed.map(async ({ vault, listAll }): Promise<VaultView> => {
           try {
-            const items = await listAll(vault.id)
+            const items = await listAll(vault.id, ...parentArg(parentId))
             return {
               ...vault,
               logins: items.logins,
@@ -258,9 +263,15 @@ export class Providers {
   }
 
   /** Combine findings without exchanging passwords or digests between providers. */
-  async securityAudit(): Promise<SecurityAuditReport> {
+  @traceStep("providers.securityAudit", {
+    parent: 0,
+    result: (report: SecurityAuditReport) => ({ checks: report.totalChecked }),
+  })
+  async securityAudit(parentId?: number): Promise<SecurityAuditReport> {
     const reports = await Promise.all(
-      this.all.flatMap((provider) => provider.securityAudit?.() ?? []),
+      this.all.flatMap(
+        (provider) => provider.securityAudit?.(...parentArg(parentId)) ?? [],
+      ),
     )
     return {
       weak: reports.flatMap((report) => report.weak),
@@ -296,15 +307,30 @@ export class Providers {
     )
   }
 
+  @traceStep("providers.passkeysForPage", {
+    parent: 3,
+    result: (found: { passkeys: unknown[]; lockedVaults: unknown[] }) => ({
+      passkeys: found.passkeys.length,
+      locked: found.lockedVaults.length,
+    }),
+  })
   async passkeysForPage(
     page: URL,
     rpId: string,
     allowed: readonly PasskeyDescriptor[],
+    parentId?: number,
   ) {
     const sources = await this.passkeySources(page)
     const results = await Promise.all(
       sources.flatMap(({ webAuthn, within }) =>
-        within.length ? webAuthn.passkeysForRp(rpId, allowed, within) : [],
+        within.length
+          ? webAuthn.passkeysForRp(
+              rpId,
+              allowed,
+              within,
+              ...parentArg(parentId),
+            )
+          : [],
       ),
     )
     return {
@@ -313,11 +339,20 @@ export class Providers {
     }
   }
 
-  async passkeySaveTargets(page: URL) {
+  @traceStep("providers.passkeySaveTargets", {
+    parent: 1,
+    result: (found: { saveTargets: unknown[]; lockedVaults: unknown[] }) => ({
+      saveTargets: found.saveTargets.length,
+      locked: found.lockedVaults.length,
+    }),
+  })
+  async passkeySaveTargets(page: URL, parentId?: number) {
     const sources = await this.passkeySources(page)
     const results = await Promise.all(
       sources.flatMap(({ webAuthn, within }) =>
-        within.length ? webAuthn.passkeySaveTargets(page, within) : [],
+        within.length
+          ? webAuthn.passkeySaveTargets(page, within, ...parentArg(parentId))
+          : [],
       ),
     )
     return {
@@ -337,29 +372,48 @@ export class Providers {
     return { webAuthn, within }
   }
 
+  @traceStep("providers.signPasskey", { parent: 5 })
   async signPasskey(
     page: URL,
     vaultId: string,
     loginId: string,
     credentialId: string,
     request: PasskeyGetRequest,
+    parentId?: number,
   ) {
     const { webAuthn, within } = await this.passkeyTarget(page, vaultId)
-    return webAuthn.signPasskey(vaultId, loginId, credentialId, request, within)
+    return webAuthn.signPasskey(
+      vaultId,
+      loginId,
+      credentialId,
+      request,
+      within,
+      ...parentArg(parentId),
+    )
   }
 
+  @traceStep("providers.createPasskey", { parent: 4 })
   async createPasskey(
     page: URL,
     vaultId: string,
     loginId: string | null,
     request: PasskeyCreateRequest,
+    parentId?: number,
   ) {
     const { webAuthn, within } = await this.passkeyTarget(page, vaultId)
-    return webAuthn.createPasskey(vaultId, loginId, request, within)
+    return webAuthn.createPasskey(
+      vaultId,
+      loginId,
+      request,
+      within,
+      ...parentArg(parentId),
+    )
   }
 
-  async lockAll(): Promise<void> {
-    await Promise.all(this.all.map((provider) => provider.lockAll()))
+  async lockAll(parentId?: number): Promise<void> {
+    await Promise.all(
+      this.all.map((provider) => provider.lockAll(...parentArg(parentId))),
+    )
   }
 }
 

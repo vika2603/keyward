@@ -18,6 +18,7 @@ import { localTracer, onSpanEnd, parentContext } from "./telemetry"
 export const ACTIVITY_FIELDS = [
   "action",
   "hasBody",
+  "hasCode",
   "isTopFrame",
   "hasUsername",
   "hasPassword",
@@ -71,6 +72,11 @@ export const ACTIVITY_FIELDS = [
   "defaultMatch",
   "equivalentGroups",
   "cacheHit",
+  "requiresSecondStep",
+  "refreshed",
+  "fallback",
+  "cancelled",
+  "saveTargets",
   "candidates",
   "checks",
   "unreadable",
@@ -110,6 +116,20 @@ export const ACTIVITY_FIELDS = [
 
 export type ActivityStats = ProtocolDetails &
   Partial<Record<(typeof ACTIVITY_FIELDS)[number], boolean | number>>
+
+// TypeScript permits extra properties on a projected object. Copy only known counts and flags.
+export function activityCounts(input: ActivityStats): ActivityStats {
+  const stats: Record<string, number | boolean> = {}
+  for (const key of ACTIVITY_FIELDS) {
+    const value = input[key]
+    if (
+      typeof value === "boolean" ||
+      (typeof value === "number" && Number.isFinite(value))
+    )
+      stats[key] = value
+  }
+  return stats
+}
 
 /** Scoped to one lookup, including when providers run concurrently. */
 export interface LookupTrace {
@@ -157,7 +177,7 @@ interface Completion {
 }
 
 export type Summary = Pick<Completion, "host" | "result" | "matchedLogins"> & {
-  status?: "error"
+  status?: "error" | "cancelled"
 }
 export type LogEntry = Activity &
   Omit<Completion, "status"> & {

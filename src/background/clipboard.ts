@@ -3,7 +3,7 @@ import { secretCopied } from "@/lib/clipboard-state"
 import { VaultError } from "@/lib/providers/types"
 import { serialQueue } from "@/lib/serial-queue"
 import { getSettings } from "@/lib/settings"
-import { traced } from "./trace-method"
+import { traced } from "@/lib/trace-method"
 
 const OFFSCREEN_PATH = "/offscreen.html"
 export const CLEAR_CLIPBOARD_ALARM = "clearClipboard"

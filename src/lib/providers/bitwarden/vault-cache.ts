@@ -1,4 +1,5 @@
 import { diagnostics } from "@/lib/diagnostics"
+import { traceStep } from "@/lib/trace-method"
 import { keepWorkerRunning } from "@/lib/worker-lifetime"
 import {
   type ArchivedItem,
@@ -222,6 +223,10 @@ export class VaultCache {
    * the server's revision timestamp matches what is already stored; falls back to a full sync if
    * the endpoint is unsupported or returns no timestamp.
    */
+  @traceStep("sync.refreshIfChanged", {
+    parent: 1,
+    result: (refreshed: boolean) => ({ refreshed }),
+  })
   async refreshIfChanged(
     accountId: string,
     parentId?: number,
@@ -259,6 +264,7 @@ export class VaultCache {
     return this.itemChanges.get(accountId) ?? 0
   }
 
+  @traceStep("sync.fetch", { parent: 2 })
   private async fetch(
     accountId: string,
     knownRevisionDate?: number | null,
@@ -301,22 +307,24 @@ export class VaultCache {
    * applied, the account is synced instead. A sync under way is not waited for; it downloads again
    * rather than store items that may predate the change.
    */
+  @traceStep("sync.applyChange", { parent: 2 })
   async applyChange(
     accountId: string,
     outcome: ItemOutcome | null,
+    parentId?: number,
   ): Promise<void> {
     if (!outcome) {
       // A download started before a folder write may still contain the old tree.
       const earlier = this.syncing.get(accountId)
       if (earlier !== undefined) await earlier.catch(() => {})
-      return this.sync(accountId)
+      return this.sync(accountId, undefined, parentId)
     }
     const accessEndsBefore = this.sessions.accessEndsOf(accountId)
     this.itemChanges.set(accountId, this.itemChangesOf(accountId) + 1)
     const updated = await updateSync(accountId, (data) =>
       applyOutcome(data, outcome, new Date()),
     )
-    if (!updated) return this.sync(accountId)
+    if (!updated) return this.sync(accountId, undefined, parentId)
     const cached = this.decrypted.get(accountId)
     const isCurrent =
       cached?.version === updated.previousVersion &&
@@ -348,6 +356,10 @@ export class VaultCache {
    * else the stored sync and its keys, after fetching it when there is none yet. Old data is
    * refreshed in the background. `passive` reads do not count as using the account.
    */
+  @traceStep("cache.open", {
+    parent: 2,
+    result: (opened: Opened) => ({ cacheHit: "cached" in opened }),
+  })
   private async open(
     accountId: string,
     passive: boolean,

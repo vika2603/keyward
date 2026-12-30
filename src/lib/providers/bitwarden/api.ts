@@ -41,8 +41,8 @@ function cipherPath(id: string, action = "") {
 export class BitwardenApi {
   private readonly http: BitwardenTransport
 
-  constructor(urls: ServerUrls) {
-    this.http = new BitwardenTransport(urls)
+  constructor(urls: ServerUrls, parentId?: number) {
+    this.http = new BitwardenTransport(urls, parentId)
   }
 
   /** KDF settings and salt of an account, asked before the password is sent. */

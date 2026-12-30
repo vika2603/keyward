@@ -13,6 +13,7 @@ import { disabledFieldFixes, rolesFor } from "@/lib/saved-fields"
 import { getSettings, type Settings, siteSettingsFor } from "@/lib/settings"
 import { siteDomainOf } from "@/lib/site"
 import { hasFieldFix, matchingFixes } from "@/lib/site-fixes"
+import { parentArg } from "@/lib/trace-method"
 import type {
   ContentConfig,
   ContentMessage,
@@ -238,7 +239,7 @@ async function sendToChecked<K extends ContentMethod>(
       tabId,
       target.documentId,
       message,
-      ...(parentId === undefined ? [] : [parentId]),
+      ...parentArg(parentId),
     )
     if (answer === false)
       diagnostics.log("fill.declined", { parentId, host: target.page.hostname })
@@ -272,7 +273,7 @@ async function hasNoPasswordField(
     {
       type: "fillsPassword",
     },
-    ...(parentId === undefined ? [] : [parentId]),
+    ...parentArg(parentId),
   ).catch(() => {
     diagnostics.log("fill.probeFailed", {
       parentId,
@@ -650,10 +651,15 @@ export async function hasCodes(
   providers: Providers,
   tabId: number,
   frameId: number,
+  parentId?: number,
 ): Promise<boolean> {
   const page = await allowedPage(tabId, frameId, await getSettings())
   if (!page) return false
-  const views = await providers.codeLoginsForPage(page, { tabId, frameId })
+  const views = await providers.codeLoginsForPage(
+    page,
+    { tabId, frameId },
+    parentId,
+  )
   if (!views.some((view) => view.status === "ready")) return views.length > 0
   return views.some((view) => view.logins.length > 0)
 }

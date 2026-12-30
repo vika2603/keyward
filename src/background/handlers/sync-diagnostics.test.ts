@@ -18,6 +18,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
   fakeBrowser.reset()
   diagnostics.setRecording(false)
+  diagnostics.configure("TRACE")
   diagnostics.clear()
 })
 
@@ -63,24 +64,37 @@ it("keeps each HTTP sync with its initiating request when Sync all joins an acco
     expect(new Headers(init.headers).has("parentId")).toBe(false)
   }
 
-  const entries = diagnostics.snapshot.entries.filter(
-    (entry) => entry.channel === "http",
+  const entries = diagnostics.snapshot.entries.toReversed()
+  const allAccounts = entries.find(
+    (entry) => entry.operation === "account.syncAll",
   )
-  expect(
-    entries?.map(({ operation, parentId }) => [operation, parentId]).reverse(),
-  ).toStrictEqual([
-    ["vault.sync", 101],
-    ["vault.sync", 202],
-    ["vault.revisionDate", 202],
-    ["vault.revisionDate", 101],
-    ["vault.sync", undefined],
-    ["vault.revisionDate", undefined],
+  expect(allAccounts).toMatchObject({ parentId: 202, status: "ok" })
+  const downloads = entries.filter((entry) => entry.operation === "sync.fetch")
+  expect(downloads.map((entry) => entry.parentId)).toEqual([
+    101,
+    allAccounts?.id,
+    undefined,
   ])
-  expect(diagnostics.snapshot.entries).toContainEqual(
+  const [slowDownload, fastDownload, automatic] = downloads
+  expect(new Set(downloads.map((entry) => entry.traceId)).size).toBe(3)
+  expect(
+    entries
+      .filter((entry) => entry.channel === "http")
+      .map(({ operation, parentId }) => [operation, parentId]),
+  ).toStrictEqual([
+    ["vault.sync", slowDownload?.id],
+    ["vault.sync", fastDownload?.id],
+    ["vault.revisionDate", fastDownload?.id],
+    ["vault.revisionDate", slowDownload?.id],
+    ["vault.sync", automatic?.id],
+    ["vault.revisionDate", automatic?.id],
+  ])
+  expect(entries).toContainEqual(
     expect.objectContaining({
       operation: "sync.joined",
       level: "DEBUG",
-      parentId: 202,
+      parentId: allAccounts?.id,
+      traceId: fastDownload?.traceId,
     }),
   )
   expect(JSON.stringify(entries)).not.toMatch(
@@ -114,13 +128,21 @@ it("links a cold search, token refresh and first sync without exporting request 
     operation: "vault.search",
     status: "ok",
   })
+  const [cache, download, sessionCheck] = requests
   expect(
     requests.map(({ operation, parentId }) => [operation, parentId]),
   ).toEqual([
-    ["identity.token", search?.id],
-    ["vault.sync", search?.id],
-    ["vault.revisionDate", search?.id],
+    ["cache.open", search?.id],
+    ["sync.fetch", cache?.id],
+    ["session.refreshAccessToken", download?.id],
+    ["identity.token", sessionCheck?.id],
+    ["vault.sync", download?.id],
+    ["vault.revisionDate", download?.id],
   ])
+  expect(cache?.result).toEqual({ cacheHit: false })
+  expect(requests.every((entry) => entry.traceId === search?.traceId)).toBe(
+    true,
+  )
   expect(JSON.stringify(diagnostics.snapshot)).not.toMatch(
     /fixture-|example\.test|refresh_token/,
   )
@@ -130,3 +152,58 @@ it("links a cold search, token refresh and first sync without exporting request 
     expect(new Headers(init.headers).has("parentId")).toBe(false)
   }
 })
+
+it.each(["TRACE", "INFO"] as const)(
+  "keeps a failed sign-in under its own request at %s and never sends trace fields",
+  async (level) => {
+    const request = vi.fn(
+      async (_url: string, _init: RequestInit): Promise<Response> => {
+        throw new TypeError("private-response")
+      },
+    )
+    vi.stubGlobal("fetch", request)
+    const bw = new BitwardenProvider(async () => testVaultCrypto)
+    const providers = new Providers([bw])
+    diagnostics.configure(level)
+    diagnostics.setRecording(true)
+
+    await expect(
+      bitwardenHandlers(bw, providers)["bitwarden.signIn"].handle(
+        {
+          server: "https://vault.example.test",
+          email: "private-user@example.test",
+          password: "private-master",
+        },
+        { kind: "options", activityId: 321 },
+      ),
+    ).rejects.toMatchObject({ code: "network" })
+    const entries = diagnostics.snapshot.entries
+    const [http, login] = entries
+    expect(entries).toHaveLength(level === "TRACE" ? 2 : 1)
+    if (level === "TRACE") {
+      expect(login).toMatchObject({
+        operation: "auth.signIn",
+        parentId: 321,
+        error: "network",
+        status: "error",
+      })
+      expect(http?.traceId).toBe(login?.traceId)
+    }
+    expect(http).toMatchObject({
+      operation: "identity.prelogin",
+      parentId: login?.id ?? 321,
+      status: "error",
+    })
+    expect(request).toHaveBeenCalledOnce()
+    const init = request.mock.calls[0]?.[1]
+    if (!init) throw new Error("Missing prelogin request")
+    expect(init).not.toHaveProperty("parentId")
+    expect(JSON.parse(String(init.body))).toEqual({
+      email: "private-user@example.test",
+    })
+    expect(Array.from(new Headers(init.headers).keys()).join()).not.toMatch(
+      /trace|parent/i,
+    )
+    expect(JSON.stringify(entries)).not.toMatch(/private-|example\.test/)
+  },
+)

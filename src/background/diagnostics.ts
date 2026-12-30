@@ -19,8 +19,8 @@ import {
 } from "@/lib/log-settings"
 import type { Handlers, RequestMiddleware } from "@/lib/messaging"
 import { serialQueue } from "@/lib/serial-queue"
+import { instrument, type MethodTrace } from "@/lib/trace-method"
 import { ActivityStore } from "./activity-store"
-import { instrument, type MethodTrace } from "./trace-method"
 
 const PREFERENCES = "local:logging.preferences"
 const STOP_ALARM = "logging.stop"

@@ -15,8 +15,8 @@ import { requireText, siteInput } from "./validation"
 
 export function appleHandlers(apple: AppleProvider) {
   /** Connects to the helper without pairing, so nothing shows on the Mac. */
-  const reach = async (): Promise<AppleState> => {
-    await apple.helper.setEnabled(true)
+  const reach = async (parentId?: number): Promise<AppleState> => {
+    await apple.helper.setEnabled(true, parentId)
     return apple.helper.getState()
   }
   /** Leaves the helper off again unless Passwords is on by now; the user may turn it on meanwhile. */
@@ -47,7 +47,7 @@ export function appleHandlers(apple: AppleProvider) {
     "apple.startPairing": {
       allow: popupOnly,
       handle: async ({ restart }, sender) => {
-        const state = await reach()
+        const state = await reach(sender.activityId)
         if (needsSetup(state)) {
           await followSwitch()
           return state
@@ -61,7 +61,7 @@ export function appleHandlers(apple: AppleProvider) {
     },
     "apple.checkSetup": {
       allow: [...connectPages, "connectPage", "welcomePage"],
-      handle: () => apple.helper.checkSetup(),
+      handle: (_, sender) => apple.helper.checkSetup(sender.activityId),
     },
     "apple.submitCode": {
       allow: popupOnly,

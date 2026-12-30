@@ -306,13 +306,19 @@ it("records activity away from settings and exports a frozen, redacted report", 
   expect(await operation("popup.state").count()).toBe(1)
   expect(await operation("vault.match").count()).toBe(1)
   const related = JSON.parse(await copyReport(page)).entries
-  expect(related).toHaveLength(5)
+  expect(related).toHaveLength(6)
   expect(related[3]).toMatchObject({
+    operation: "cache.open",
+    parentId: related[2].id,
+    level: "TRACE",
+    result: { cacheHit: expect.any(Boolean) },
+  })
+  expect(related[4]).toMatchObject({
     level: "TRACE",
     parentId: related[2].id,
     operation: expect.stringMatching(/^match\.(cache|snapshot)$/),
   })
-  expect(related[4]).toMatchObject({
+  expect(related[5]).toMatchObject({
     level: "TRACE",
     operation: "match.rule",
     parentId: related[2].id,
@@ -1273,8 +1279,27 @@ it("traces a menu fill through vault access, document delivery and menu dismissa
   await expect.poll(() => search.inputValue()).toBe(`#${id}`)
   await rows.filter({ hasText: "menu.close" }).first().waitFor()
   const report = await copyReport(log)
-  expect(JSON.parse(report).entries).toEqual(
+  const chain = JSON.parse(report).entries
+  const read = chain.find(
+    (entry: { operation: string }) =>
+      entry.operation === "vault.readCredential",
+  )
+  const item = chain.find(
+    (entry: { operation: string }) => entry.operation === "account.pageItem",
+  )
+  expect(item).toMatchObject({
+    parentId: read.id,
+    status: "ok",
+    level: "TRACE",
+  })
+  expect(chain).toEqual(
     expect.arrayContaining([
+      expect.objectContaining({
+        operation: "cache.open",
+        parentId: item.id,
+        status: "ok",
+        level: "TRACE",
+      }),
       expect.objectContaining({
         operation: "vault.readCredential",
         parentId: id,

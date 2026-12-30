@@ -1,4 +1,5 @@
 import type { Handlers } from "@/lib/messaging"
+import { parentArg } from "@/lib/trace-method"
 import type { BackgroundApi } from "../api"
 import { batchTransferVault } from "../batch-transfer"
 import type { Providers } from "../providers"
@@ -81,32 +82,35 @@ export function transferHandlers(providers: Providers) {
     },
     "popup.transferNote": {
       allow: popupOnly,
-      handle: async ({
-        sourceVaultId,
-        noteId,
-        targetVaultId,
-        move,
-        folderId,
-        attempt,
-      }) => {
+      handle: async (
+        { sourceVaultId, noteId, targetVaultId, move, folderId, attempt },
+        sender,
+      ) => {
         const source = namedVault(providers, sourceVaultId)
         const target = namedVault(providers, targetVaultId)
-        return transferNote(providers, {
-          sourceVaultId: source.vaultId,
-          noteId: requireText(noteId, "noteId"),
-          targetVaultId: target.vaultId,
-          move: requireBoolean(move, "move"),
-          folderId: optionalFolderId(folderId),
-          attempt: optionalText(attempt, "attempt") ?? undefined,
-        })
+        return transferNote(
+          providers,
+          {
+            sourceVaultId: source.vaultId,
+            noteId: requireText(noteId, "noteId"),
+            targetVaultId: target.vaultId,
+            move: requireBoolean(move, "move"),
+            folderId: optionalFolderId(folderId),
+            attempt: optionalText(attempt, "attempt") ?? undefined,
+          },
+          sender.activityId,
+        )
       },
     },
     "options.vaultFolders": {
       allow: connectPages,
-      handle: async ({ vaultId }) => {
+      handle: async ({ vaultId }, sender) => {
         const vault = namedVault(providers, vaultId)
         return vault.provider.folders
-          ? vault.provider.folders(vault.vaultId)
+          ? vault.provider.folders(
+              vault.vaultId,
+              ...parentArg(sender.activityId),
+            )
           : []
       },
     },

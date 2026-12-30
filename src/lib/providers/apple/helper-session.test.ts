@@ -354,3 +354,46 @@ describe("HelperSession raw requests", () => {
     )
   })
 })
+
+it("links a pairing restart and its reconnect, keeping codes and protocol messages out of the log", async ({
+  onTestFinished,
+}) => {
+  const { helper, port } = sessionWithFakeHelper()
+  await helper.setEnabled(true)
+  diagnostics.setRecording(true)
+  onTestFinished(() => {
+    diagnostics.setRecording(false)
+    diagnostics.clear()
+  })
+  await helper.startPairing(true, 94)
+  const [pair, connect, challenge] = diagnostics.snapshot.entries.toReversed()
+  expect(pair).toMatchObject({
+    operation: "helper.startPairing",
+    parentId: 94,
+    status: "ok",
+  })
+  expect(connect).toMatchObject({
+    operation: "helper.connect",
+    parentId: pair?.id,
+    traceId: pair?.traceId,
+  })
+  expect(challenge).toMatchObject({
+    operation: "apple.challenge",
+    parentId: pair?.id,
+  })
+  expect(port.request.mock.calls[1]?.[1].parentId).toBe(connect?.id)
+  expect(port.request.mock.calls[2]?.[1].parentId).toBe(pair?.id)
+  await helper.cancelPairing()
+  await expect(helper.submitCode("123456", 95)).rejects.toMatchObject({
+    code: "apple.noPairing",
+  })
+  expect(diagnostics.snapshot.entries[0]).toMatchObject({
+    operation: "helper.submitCode",
+    parentId: 95,
+    status: "error",
+    error: "apple.noPairing",
+  })
+  expect(JSON.stringify(diagnostics.snapshot)).not.toMatch(
+    /"123456"|PAKE|0x02|No pairing in progress/,
+  )
+})

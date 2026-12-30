@@ -1,5 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
+import { diagnostics } from "@/lib/diagnostics"
 import type { VaultCrypto } from "./crypto"
 import { SignInFlow } from "./sign-in"
 
@@ -71,4 +72,37 @@ it("keeps the second step of the newer sign-in when the older one is answered la
   expect(await signInFlow.pendingSignIn()).toMatchObject({
     email: "new@example.test",
   })
+})
+
+it("summarizes a second factor without collecting the pending sign-in or login details", async ({
+  onTestFinished,
+}) => {
+  const { flow: attempt } = flow()
+  diagnostics.setRecording(true)
+  onTestFinished(() => {
+    diagnostics.setRecording(false)
+    diagnostics.clear()
+  })
+  answers.push(Promise.resolve(secondStepFor("private-user@example.test")))
+  const reply = await attempt.signIn(
+    SERVER,
+    { email: "private-user@example.test", password: "private-master" },
+    undefined,
+    77,
+  )
+  expect(reply).toMatchObject({
+    kind: "secondStep",
+    pending: { email: "private-user@example.test" },
+  })
+  expect(diagnostics.snapshot.entries).toMatchObject([
+    {
+      operation: "auth.signIn",
+      parentId: 77,
+      status: "ok",
+      result: { requiresSecondStep: true },
+    },
+  ])
+  expect(JSON.stringify(diagnostics.snapshot)).not.toMatch(
+    /private-|example\.test|passwordHash|authenticator/,
+  )
 })

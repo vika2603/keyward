@@ -10,7 +10,7 @@ import type {
   VaultProvider,
   VaultUnlock,
 } from "@/lib/providers/types"
-import { instrument } from "./trace-method"
+import { instrument } from "@/lib/trace-method"
 
 type ReadArgs<Page extends URL | null> = [
   loginId: string,
@@ -47,11 +47,8 @@ function vaultStep<K extends StepName>(
         operation,
         parentId: this.parentId,
       },
-      // Only native helper reads consume TRACE context.
       withTrace: (trace) =>
-        source === "apple" && trace.detail && attach
-          ? attach(args, trace)
-          : args,
+        trace.detail && attach ? attach(args, trace) : args,
       summarize: (value) =>
         tracing && diagnostics.tracing && project
           ? { result: project(value) }
@@ -108,22 +105,33 @@ export class VaultSteps {
     return this.provider.oneTimeCode(this.vaultId, ...args)
   }
 
-  @vaultStep("vault.saveLogin")
-  saveLogin(login: NewLogin, attempt?: string) {
-    return this.provider.save(this.vaultId, login, attempt)
+  @vaultStep("vault.saveLogin", undefined, ([login, attempt], trace) => [
+    login,
+    attempt,
+    trace.id,
+  ])
+  saveLogin(...args: [login: NewLogin, attempt?: string, parentId?: number]) {
+    return this.provider.save(this.vaultId, ...args)
   }
 
-  @vaultStep("vault.updateLogin", (value) => ({
-    confirmed: value.confirmed === true,
-  }))
-  updateLogin(loginId: string, login: NewLogin) {
-    return this.provider.update(this.vaultId, loginId, login)
+  @vaultStep(
+    "vault.updateLogin",
+    (value) => ({
+      confirmed: value.confirmed === true,
+    }),
+    ([id, login], trace) => [id, login, trace.id],
+  )
+  updateLogin(...args: [loginId: string, login: NewLogin, parentId?: number]) {
+    return this.provider.update(this.vaultId, ...args)
   }
 
-  @vaultStep("vault.unlockForSave")
-  unlockForSave(answer: VaultUnlock) {
+  @vaultStep("vault.unlockForSave", undefined, ([answer], trace) => [
+    answer,
+    trace.id,
+  ])
+  unlockForSave(...args: [answer: VaultUnlock, parentId?: number]) {
     const { provider } = this
     if (!provider.unlockVault) throw new TypeError("Unlock unavailable")
-    return provider.unlockVault(this.vaultId, answer)
+    return provider.unlockVault(this.vaultId, ...args)
   }
 }

@@ -11,8 +11,8 @@ import type {
   SearchResults,
   VaultProvider,
 } from "@/lib/providers/types"
+import { instrument, type MethodTrace } from "@/lib/trace-method"
 import type { VaultView } from "./api"
-import { instrument, type MethodTrace } from "./trace-method"
 
 type PageArgs = [URL | null, ListOptions?, number?, LookupTrace?]
 

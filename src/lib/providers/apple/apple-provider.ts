@@ -11,6 +11,7 @@ import {
   searchSite,
   withScheme,
 } from "@/lib/site"
+import { parentArg, traceStep } from "@/lib/trace-method"
 import {
   type CodeSetup,
   type Credential,
@@ -406,17 +407,33 @@ export class AppleProvider implements VaultProvider {
     })
   }
 
+  @traceStep("passwords.details", {
+    parent: 3,
+    result: (details: LoginDetails) => ({
+      hasCode: !!details.hasCode,
+      items: details.uris.length,
+    }),
+  })
   async details(
     _vaultId: string,
     id: string,
     page: URL | null,
+    parentId?: number,
   ): Promise<LoginDetails> {
+    const options =
+      parentId === undefined
+        ? undefined
+        : { trace: { id: parentId, result: {} } }
     const key = siteLoginOf(id)
     const { username, site, service } = key
     const target = page ?? new URL(`https://${site}`)
     const [entry, codes] = await Promise.all([
-      this.listedLogin(page?.hostname ?? null, key),
-      service ? [] : this.api.listCodes(target, []).catch(() => []),
+      this.listedLogin(page?.hostname ?? null, key, options),
+      service
+        ? []
+        : this.api
+            .listCodes(target, [], ...(options ? [options] : []))
+            .catch(() => []),
     ])
     if (!entry)
       throw new VaultError("The login does not match this page", "notFound")
@@ -436,10 +453,14 @@ export class AppleProvider implements VaultProvider {
     _vaultId: string,
     page: URL,
     frame: FrameRef,
+    parentId?: number,
   ): Promise<LoginSummary[]> {
     const entries = await this.api.listCodes(
       page,
       await enclosingFrameURLs(frame),
+      ...(parentId === undefined
+        ? []
+        : [{ trace: { id: parentId, result: {} } }]),
     )
     return entries.map((entry) => ({
       id: loginId(entry.username, entry.domain),
@@ -500,17 +521,29 @@ export class AppleProvider implements VaultProvider {
     return isHostName(url.hostname)
   }
 
-  async save(_vaultId: string, login: NewLogin): Promise<void> {
+  async save(
+    _vaultId: string,
+    login: NewLogin,
+    _attempt?: string,
+    parentId?: number,
+  ): Promise<void> {
     if (!login.url || !this.canSave(login.url))
       throw new VaultError("Not a host name", "invalidSite")
     // macOS accepts only the bare hostname, even on pages with a port.
-    await this.offer(login.url.hostname, login.username.trim(), login.password)
+    await this.offer(
+      login.url.hostname,
+      login.username.trim(),
+      login.password,
+      undefined,
+      parentId,
+    )
   }
 
   async update(
     _vaultId: string,
     id: string,
     login: NewLogin,
+    parentId?: number,
   ): Promise<LoginUpdate> {
     const current = siteLoginOf(id)
     if (current.service)
@@ -524,6 +557,7 @@ export class AppleProvider implements VaultProvider {
       username,
       login.password,
       current.username,
+      parentId,
     )
     return { loginId: loginId(username, current.site), confirmed }
   }
@@ -565,11 +599,16 @@ export class AppleProvider implements VaultProvider {
    * macOS acknowledges the prompt even when cancelled. Only a new entry can confirm
    * a save or rename. A password-only edit cannot be verified from a listing.
    */
+  @traceStep("passwords.offer", {
+    parent: 4,
+    result: (confirmed: boolean) => ({ confirmed }),
+  })
   private async offer(
     host: string,
     username: string,
     password: string,
     previousUsername?: string,
+    parentId?: number,
   ): Promise<boolean> {
     if (!password)
       throw new VaultError(
@@ -586,7 +625,11 @@ export class AppleProvider implements VaultProvider {
       const updating = previousUsername !== undefined
       const passwordOnly = updating && previousUsername === username
       const entryKey = (entry: Entry) => loginId(entry.username, entry.site)
-      const before = await this.savedForHost(host)
+      const options =
+        parentId === undefined
+          ? undefined
+          : { trace: { id: parentId, result: {} } }
+      const before = await this.savedForHost(host, options)
       const target = previousUsername ?? username
       // A save can overwrite an existing login too. Recheck inside the queue,
       // including password-only updates submitted with a previously unique ID.
@@ -601,14 +644,20 @@ export class AppleProvider implements VaultProvider {
         await this.api.changeLogin(
           { site: host, username: previousUsername },
           { username, password },
+          ...parentArg(parentId),
         )
       } else {
-        await this.api.saveLogin(host, username, password)
+        await this.api.saveLogin(
+          host,
+          username,
+          password,
+          ...parentArg(parentId),
+        )
       }
 
       for (const delay of SAVE_CHECK_DELAYS_MS) {
         await new Promise((resolve) => setTimeout(resolve, delay))
-        const saved = await this.savedForHost(host)
+        const saved = await this.savedForHost(host, options)
         const matches = saved.filter((entry) =>
           updating
             ? entry.site === host && entry.username === username

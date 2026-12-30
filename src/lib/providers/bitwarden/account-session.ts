@@ -1,3 +1,4 @@
+import { traceStep } from "@/lib/trace-method"
 import { VaultError } from "../types"
 import {
   type AccountSession,
@@ -32,8 +33,11 @@ const TOKEN_MARGIN_MS = 60_000
 /** How long an access token lasts when the server does not say. */
 const DEFAULT_TOKEN_LIFETIME_SECONDS = 3600
 
-export function apiOf(account: StoredAccount): BitwardenApi {
-  return new BitwardenApi(serverUrls(account.server, account.endpoints))
+export function apiOf(account: StoredAccount, parentId?: number): BitwardenApi {
+  return new BitwardenApi(
+    serverUrls(account.server, account.endpoints),
+    parentId,
+  )
 }
 
 function expiryOf(token: Record<string, unknown>): number {
@@ -119,10 +123,12 @@ export class AccountSessions {
   }
 
   /** Stores a new sign-in's account and its session, keeping a name the account had; returns its ID. */
+  @traceStep("session.establish", { parent: 3 })
   async establish(
     server: string,
     endpoints: StoredAccount["endpoints"],
     signedIn: SignedIn,
+    _parentId?: number,
   ): Promise<string> {
     const vaultCrypto = await this.loadCrypto()
     const { token, userKey, unlock } = signedIn
@@ -271,6 +277,7 @@ export class AccountSessions {
    * Refreshes the access token when it is about to expire. One refresh runs per account at a time,
    * since a server that rotates refresh tokens rejects the second use of the old one.
    */
+  @traceStep("session.refreshAccessToken", { parent: 1 })
   private async refreshAccessToken(
     account: StoredAccount,
     parentId?: number,

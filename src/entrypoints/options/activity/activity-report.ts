@@ -5,11 +5,12 @@ import {
   LOG_EVENTS,
   LOG_LEVELS,
   logLevel,
+  TRACE_STEPS,
   VAULT_STEPS,
 } from "@/lib/activity-log"
 import {
-  ACTIVITY_FIELDS,
   type ActivityStats,
+  activityCounts,
   type LogEntry,
 } from "@/lib/diagnostics"
 import type { Language } from "@/lib/i18n/language"
@@ -19,6 +20,7 @@ import { activityLine } from "./activity-lines"
 const operations = new Set([
   ...Object.keys(LOG_EVENTS),
   ...Object.keys(VAULT_STEPS),
+  ...Object.keys(TRACE_STEPS),
   ...`
   apple.checkSetup apple.codeAccounts apple.openNewPasswordSheet apple.openPasswordsApp apple.pairInPopup
   apple.startPairing apple.state apple.submitCode bitwarden.accounts bitwarden.cancelSignIn
@@ -128,18 +130,7 @@ const statuses = new Set([
 const methods = new Set(["GET", "POST", "PUT", "DELETE"])
 function stats(input?: ActivityStats) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return
-  const result: Record<string, string | number | boolean> = {
-    ...sharedActivity.project(input),
-  }
-  for (const key of ACTIVITY_FIELDS) {
-    const value = input[key]
-    if (
-      typeof value === "boolean" ||
-      (typeof value === "number" && Number.isFinite(value))
-    )
-      result[key] = value
-  }
-  return result
+  return { ...sharedActivity.project(input), ...activityCounts(input) }
 }
 
 function finite(value?: number) {

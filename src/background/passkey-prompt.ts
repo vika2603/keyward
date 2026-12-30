@@ -7,6 +7,7 @@ import type {
 import { COSE_ALG_ES256, isValidRpId } from "@/lib/passkeys/webauthn"
 import { type FrameRef, VaultError } from "@/lib/providers/types"
 import { getSettings, siteSettingsFor } from "@/lib/settings"
+import { traceStep } from "@/lib/trace-method"
 import { frameUrl } from "./page"
 import { PopupPromptGate, type PopupPromptLifecycle } from "./popup-prompt"
 import type { Providers } from "./providers"
@@ -52,8 +53,9 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
     frameId: number,
     requestId: string,
     raw: PasskeyGetRequest,
+    parentId?: number,
   ) {
-    return this.prepare({ tabId, frameId, requestId }, raw)
+    return this.prepare({ tabId, frameId, requestId }, raw, parentId)
   }
 
   handleCreate(
@@ -61,13 +63,23 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
     frameId: number,
     requestId: string,
     raw: PasskeyCreateRequest,
+    parentId?: number,
   ) {
-    return this.prepare({ tabId, frameId, requestId }, raw)
+    return this.prepare({ tabId, frameId, requestId }, raw, parentId)
   }
 
+  @traceStep("passkey.prepare", {
+    parent: 2,
+    result: (outcome: PasskeyBridgeOutcome) => ({
+      fallback: outcome.kind === "fallback",
+      cancelled: outcome.kind === "cancel",
+      hasError: outcome.kind === "error",
+    }),
+  })
   private async prepare(
     ref: FrameRef & { requestId: string },
     raw: PasskeyGetRequest | PasskeyCreateRequest,
+    parentId?: number,
   ): Promise<PasskeyBridgeOutcome> {
     if (
       raw.userVerification === "required" ||
@@ -89,6 +101,7 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
           page,
           rpId,
           raw.allowCredentials,
+          parentId,
         )
         if (!this.preparing.has(ref)) return { kind: "cancel" }
         if (!passkeys.length && !lockedVaults.length)
@@ -107,6 +120,7 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
           page,
           request.rpId,
           request.excludeCredentials,
+          parentId,
         )
         if (passkeys.length > 0) {
           return {
@@ -118,7 +132,7 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
       }
 
       const { saveTargets, lockedVaults } =
-        await this.providers.passkeySaveTargets(page)
+        await this.providers.passkeySaveTargets(page, parentId)
       if (!this.preparing.has(ref)) return { kind: "cancel" }
       if (saveTargets.length === 0 && lockedVaults.length === 0)
         return { kind: "fallback" }
@@ -159,7 +173,7 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
   }
 
   /** Current passkey prompt state for the popup; null once settled. */
-  async view(): Promise<PasskeyPromptView | null> {
+  async view(parentId?: number): Promise<PasskeyPromptView | null> {
     const pending = this.gate.current
     if (!pending) return null
     if (pending.kind === "get") {
@@ -167,6 +181,7 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
         pending.page,
         pending.request.rpId,
         pending.request.allowCredentials,
+        parentId,
       )
       return {
         kind: "get",
@@ -180,7 +195,7 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
       }
     }
     const { saveTargets, lockedVaults } =
-      await this.providers.passkeySaveTargets(pending.page)
+      await this.providers.passkeySaveTargets(pending.page, parentId)
     return {
       kind: "create",
       rpId: pending.request.rpId,
@@ -206,6 +221,7 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
     vaultId: string,
     loginId: string,
     credentialId: string,
+    parentId?: number,
   ): Promise<void> {
     await this.gate.answer(async (pending) => {
       if (pending.kind !== "get")
@@ -217,6 +233,7 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
         loginId,
         credentialId,
         pending.request,
+        parentId,
       )
       await this.checkPage(pending)
       return { kind: "asserted", credential }
@@ -224,7 +241,11 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
   }
 
   /** Creates and saves a passkey for the pending `create` request. */
-  async savePasskey(vaultId: string, loginId: string | null): Promise<void> {
+  async savePasskey(
+    vaultId: string,
+    loginId: string | null,
+    parentId?: number,
+  ): Promise<void> {
     await this.gate.answer(async (pending) => {
       if (pending.kind !== "create")
         throw new VaultError("The site stopped asking", "pageChanged")
@@ -234,6 +255,7 @@ export class PasskeyPrompt implements PopupPromptLifecycle {
         vaultId,
         loginId,
         pending.request,
+        parentId,
       )
       await this.checkPage(pending)
       return { kind: "created", credential }

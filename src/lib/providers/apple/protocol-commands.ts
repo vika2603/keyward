@@ -79,9 +79,13 @@ export class HelperCommands {
     return this.session.query(request, body, listingOptions(parentId))
   }
 
-  setPasswordForLogin(fields: LoginFields) {
+  setPasswordForLogin(fields: LoginFields, parentId?: number) {
     const { body, ...request } = saveLoginQuery(fields)
-    return this.session.query(request, body, SAVE_OPTIONS)
+    return this.session.query(
+      request,
+      body,
+      parentId === undefined ? SAVE_OPTIONS : { ...SAVE_OPTIONS, parentId },
+    )
   }
 
   getOneTimeCode(frameURLs: string[], username: string, parentId?: number) {

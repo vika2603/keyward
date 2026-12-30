@@ -7,6 +7,7 @@ import {
 } from "@/lib/providers/types"
 import { normalizeSiteInput } from "@/lib/site"
 import { otpauthUriOf } from "@/lib/totp"
+import { parentArg } from "@/lib/trace-method"
 import {
   type FullLogin,
   loginCopyOf,
@@ -463,6 +464,7 @@ export async function transferNoteTargets(
 export async function transferNote(
   providers: Providers,
   input: TransferNoteInput,
+  parentId?: number,
 ): Promise<TransferNoteResult> {
   const { sourceVaultId, noteId, targetVaultId, move, folderId, attempt } =
     input
@@ -498,6 +500,7 @@ export async function transferNote(
     targetVaultId,
     { ...read.item, folderId },
     attempt,
+    ...parentArg(parentId),
   )
   if (!move) return { moved: false }
   const trashed = await trashOriginal(sourceProvider, sourceVaultId, noteId)
