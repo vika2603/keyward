@@ -33,7 +33,7 @@ const handlers = createHandlers(
   undefined,
   new PasskeyPrompt(providers, async () => {}),
 )
-const popup = { kind: "popup" } as Sender
+const popup = { kind: "popup", activityId: 17 } as Sender
 
 function request<Type extends keyof BackgroundApi>(
   type: Type,
@@ -167,7 +167,7 @@ describe("values the generator shows", () => {
     )
     await request("generator.shown", { value: passphrase, kind: "passphrase" })
     await request("generator.copy", { password: passphrase })
-    expect(copyText).toHaveBeenCalledWith(passphrase, true)
+    expect(copyText).toHaveBeenCalledWith(passphrase, true, 17)
     expect(await listHistory()).toMatchObject([
       { value: passphrase, kind: "passphrase" },
     ])
@@ -238,9 +238,9 @@ describe("the history", () => {
       await request("history.copy", { id: entry.id })
     }
     expect(vi.mocked(copyText).mock.calls).toEqual([
-      ["generated-password", true],
-      ["generated-passphrase", true],
-      ["generated-name", false],
+      ["generated-password", true, 17],
+      ["generated-passphrase", true, 17],
+      ["generated-name", false, 17],
     ])
   })
 })

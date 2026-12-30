@@ -1,6 +1,10 @@
 import { afterEach, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { diagnostics } from "@/lib/diagnostics"
+import {
+  loadSession,
+  saveSession,
+} from "@/lib/providers/bitwarden/account-store"
 import { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
 import {
   seedUnlockedAccount,
@@ -82,4 +86,47 @@ it("keeps each HTTP sync with its initiating request when Sync all joins an acco
   expect(JSON.stringify(entries)).not.toMatch(
     /example\.test|fixture|token|Ciphers/,
   )
+})
+
+it("links a cold search, token refresh and first sync without exporting request inputs", async () => {
+  const { accountId, vaultId } = await seedUnlockedAccount({
+    userId: "fixture-search",
+    userKey: new Uint8Array(64),
+  })
+  const session = await loadSession(accountId)
+  if (!session) throw new Error("Missing fixture session")
+  await saveSession(accountId, { ...session, accessTokenExpiresAt: 0 })
+  const fetchMock = vi.fn(async (url: string, _init: RequestInit) => {
+    if (url.endsWith("/connect/token"))
+      return Response.json({ access_token: "fixture-token", expires_in: 3600 })
+    if (url.endsWith("/accounts/revision-date")) return new Response("null")
+    return Response.json({ Ciphers: [], Profile: {} })
+  })
+  vi.stubGlobal("fetch", fetchMock)
+  const providers = new Providers([
+    new BitwardenProvider(async () => testVaultCrypto),
+  ])
+  diagnostics.setRecording(true)
+  await providers.search("fixture-query", vaultId, 101)
+  const [search, ...requests] = diagnostics.snapshot.entries.toReversed()
+  expect(search).toMatchObject({
+    parentId: 101,
+    operation: "vault.search",
+    status: "ok",
+  })
+  expect(
+    requests.map(({ operation, parentId }) => [operation, parentId]),
+  ).toEqual([
+    ["identity.token", search?.id],
+    ["vault.sync", search?.id],
+    ["vault.revisionDate", search?.id],
+  ])
+  expect(JSON.stringify(diagnostics.snapshot)).not.toMatch(
+    /fixture-|example\.test|refresh_token/,
+  )
+  for (const [, init] of fetchMock.mock.calls) {
+    expect(init).not.toHaveProperty("parentId")
+    expect(String(init.body)).not.toContain("parentId")
+    expect(new Headers(init.headers).has("parentId")).toBe(false)
+  }
 })

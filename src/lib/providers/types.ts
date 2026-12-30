@@ -56,7 +56,8 @@ export interface VaultInfo {
   status: VaultStatus
   /** The local snapshot shown by the list, independent of lock state. */
   syncVersion?: string
-  syncFailed?: boolean
+  /** A stable code only. Do not pass server error text to the vault list. */
+  syncError?: ErrorCode
   error?: string
   /** The user is part way through connecting it, as while the Mac shows a pairing code. */
   awaitingUser?: boolean
@@ -137,6 +138,8 @@ export interface LoginSummary {
   openUrls?: string[]
   /** Every host the login is saved for, from a provider that lists them, when there are several. */
   hosts?: string[]
+  /** False when the provider cannot select this entry for a password read. */
+  canReadPassword?: boolean
   /** Whether the limited credential editor is available for this login. */
   canUpdatePassword?: boolean
   /** Whether the login is known to give one-time codes. */
@@ -508,7 +511,11 @@ export interface VaultProvider {
    * Whether a vault that is not open keeps logins for the page; only providers that can tell
    * without opening the vault have it.
    */
-  keepsLoginsFor?(vaultId: string, page: URL): Promise<boolean>
+  keepsLoginsFor?(
+    vaultId: string,
+    page: URL,
+    parentId?: number,
+  ): Promise<boolean>
   /**
    * Reads one login's password; may ask the user to authenticate. `page` is the page the login is
    * read for, which it must match. Null is for a login the user picked in Keyward's own views from
@@ -518,13 +525,19 @@ export interface VaultProvider {
     vaultId: string,
     loginId: string,
     page: URL | null,
+    trace?: LookupTrace,
   ): Promise<Credential>
   /**
    * A login's user name alone, read without asking the user to authenticate: it is filled before
    * the password is asked for, and by itself where the page has no field for a password. Only
    * providers whose `credential` asks have it; the login must match `page` as for `credential`.
    */
-  username?(vaultId: string, loginId: string, page: URL): Promise<string>
+  username?(
+    vaultId: string,
+    loginId: string,
+    page: URL,
+    trace?: LookupTrace,
+  ): Promise<string>
   /** Describes one login; `page` as for `credential`. */
   details(
     vaultId: string,
@@ -546,6 +559,7 @@ export interface VaultProvider {
     loginId: string,
     page: URL | null,
     frame?: FrameRef,
+    trace?: LookupTrace,
   ): Promise<OneTimeCode>
   /** Earlier passwords of a login, newest first; only providers whose details count them have it. */
   passwordHistory?(vaultId: string, loginId: string): Promise<PastPassword[]>

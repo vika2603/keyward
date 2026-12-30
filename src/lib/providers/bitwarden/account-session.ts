@@ -256,10 +256,10 @@ export class AccountSessions {
   }
 
   /** A valid access token, refreshed when it is about to expire. */
-  accessToken(account: StoredAccount): Promise<string> {
+  accessToken(account: StoredAccount, parentId?: number): Promise<string> {
     let running = this.refreshing.get(account.id)
     if (!running) {
-      running = this.refreshAccessToken(account).finally(() =>
+      running = this.refreshAccessToken(account, parentId).finally(() =>
         this.refreshing.delete(account.id),
       )
       this.refreshing.set(account.id, running)
@@ -271,7 +271,10 @@ export class AccountSessions {
    * Refreshes the access token when it is about to expire. One refresh runs per account at a time,
    * since a server that rotates refresh tokens rejects the second use of the old one.
    */
-  private async refreshAccessToken(account: StoredAccount): Promise<string> {
+  private async refreshAccessToken(
+    account: StoredAccount,
+    parentId?: number,
+  ): Promise<string> {
     const check = this.accessCheck(account.id)
     const session = await this.unlockedSession(account.id)
     check()
@@ -283,7 +286,7 @@ export class AccountSessions {
     }
     let token: Record<string, unknown>
     try {
-      token = await apiOf(account).refreshToken(session.refreshToken)
+      token = await apiOf(account).refreshToken(session.refreshToken, parentId)
     } catch (error) {
       if (error instanceof ApiError && error.isAuthError) {
         throw new VaultError(

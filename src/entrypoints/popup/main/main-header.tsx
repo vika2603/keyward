@@ -1,8 +1,10 @@
 import { ContextMenu } from "@base-ui/react/context-menu"
+import { Tooltip } from "@base-ui/react/tooltip"
 import {
   AppWindowIcon,
   CheckIcon,
   ClipboardXIcon,
+  CloudAlertIcon,
   EllipsisIcon,
   ExternalLinkIcon,
   GlobeIcon,
@@ -16,8 +18,9 @@ import {
 } from "lucide-react"
 import { type ReactNode, useCallback, useContext, useState } from "react"
 import { callBackground, type VaultView } from "@/background/api"
+import { vaultLabel } from "@/components/keyward/brand-icon"
+import { loadFailureMessage } from "@/components/keyward/errors"
 import { notify, notifyError } from "@/components/keyward/notify"
-import { SiteIcon } from "@/components/keyward/site-icon"
 import { ViewHeader } from "@/components/keyward/view-header"
 import { Button } from "@/components/ui/button"
 import {
@@ -233,10 +236,90 @@ function LockAction({
   )
 }
 
+/** Use the sync button itself for recovery so a failure never displaces the list. */
+function SyncAction({
+  ready,
+  enabled,
+  syncing,
+  synced,
+  onSync,
+}: {
+  ready: readonly VaultView[]
+  enabled: boolean
+  syncing: boolean
+  synced: boolean
+  onSync: () => void
+}) {
+  const failures = ready.filter(
+    (vault) => vault.kind === "bitwarden" && vault.syncError,
+  )
+  const failed = failures.length > 0 && !syncing
+  const label = failed ? t("popup.main.retrySync") : t("popup.main.sync")
+  let icon = <RefreshCwIcon className={cn(syncing && "animate-spin")} />
+  if (failed) icon = <CloudAlertIcon />
+  else if (synced) icon = <CheckIcon className="text-success" />
+  return (
+    <Tooltip.Root disabled={!failed}>
+      <Tooltip.Trigger
+        delay={150}
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className={cn(
+              "text-muted-foreground hover:text-foreground data-disabled:pointer-events-none data-disabled:opacity-50",
+              failed &&
+                "bg-amber-500/15 text-amber-800 hover:bg-amber-500/25 hover:text-amber-900 dark:text-amber-300 dark:hover:text-amber-200",
+            )}
+            aria-label={label}
+            title={failed ? undefined : label}
+            disabled={!enabled || syncing}
+            focusableWhenDisabled={syncing}
+            aria-busy={syncing || undefined}
+            onClick={onSync}
+          />
+        }
+      >
+        {icon}
+      </Tooltip.Trigger>
+      {failed && (
+        <Tooltip.Portal>
+          <Tooltip.Positioner
+            side="bottom"
+            align="end"
+            sideOffset={6}
+            collisionPadding={12}
+            className="z-50"
+          >
+            <Tooltip.Popup
+              role="tooltip"
+              className="grid max-w-[min(20rem,var(--available-width))] gap-2 rounded-lg border bg-popover px-3 py-2 text-sm text-popover-foreground shadow-md [overflow-wrap:anywhere]"
+            >
+              <strong className="font-medium">{label}</strong>
+              {failures.map((vault) => (
+                <div key={vault.id}>
+                  <div>{vaultLabel(vault)}</div>
+                  <div className="text-muted-foreground">
+                    {vault.syncError === "bitwarden.api"
+                      ? t("error.bitwarden.apiWithoutMessage")
+                      : loadFailureMessage(vault.syncError)}
+                    {vault.syncVersion && <> {t("popup.main.cached")}</>}
+                  </div>
+                </div>
+              ))}
+            </Tooltip.Popup>
+          </Tooltip.Positioner>
+        </Tooltip.Portal>
+      )}
+    </Tooltip.Root>
+  )
+}
+
 /** Vault controls stay in the header while the item list scrolls. */
 export function MainHeader({
   tabs,
-  syncShown,
+  search,
+  syncEnabled,
   syncing,
   synced,
   vaults,
@@ -246,7 +329,8 @@ export function MainHeader({
   ...actions
 }: MenuActions & {
   tabs?: ReactNode
-  syncShown: boolean
+  search?: ReactNode
+  syncEnabled: boolean
   syncing: boolean
   synced: boolean
   vaults: readonly VaultView[]
@@ -256,31 +340,21 @@ export function MainHeader({
   const ready = vaults.filter((vault) => vault.status === "ready")
   return (
     <ViewHeader
-      icon={<SiteIcon host={actions.host} className="size-5" />}
-      title={actions.host ?? t("options.vaults.title")}
-      titleHint={actions.host}
+      icon={!search && <GlobeIcon className="size-5 text-muted-foreground" />}
+      title={t("options.vaults.title")}
       tabs={tabs}
+      search={search}
     >
-      {/* Focusable while it syncs, as a BusyButton is, but with its own icon turning. */}
-      {syncShown && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="text-muted-foreground hover:text-foreground data-disabled:pointer-events-none data-disabled:opacity-50"
-          aria-label={t("popup.main.sync")}
-          title={t("popup.main.sync")}
-          disabled={syncing}
-          focusableWhenDisabled={syncing}
-          aria-busy={syncing || undefined}
-          onClick={onSync}
-        >
-          {synced ? (
-            <CheckIcon className="text-success" />
-          ) : (
-            <RefreshCwIcon className={cn(syncing && "animate-spin")} />
-          )}
-        </Button>
-      )}
+      {ready.length > 0 &&
+        vaults.some((vault) => vault.kind === "bitwarden") && (
+          <SyncAction
+            ready={ready}
+            enabled={syncEnabled}
+            synced={synced}
+            syncing={syncing}
+            onSync={onSync}
+          />
+        )}
       <LockAction ready={ready} onLockAll={onLockAll} onLocked={onLocked} />
       <MainMenu ready={ready} onLocked={onLocked} {...actions} />
     </ViewHeader>

@@ -10,11 +10,13 @@ import { openConnectPasswords } from "@/components/keyward/connect-passwords"
 import { errorMessage } from "@/components/keyward/errors"
 import { callOverlay } from "@/components/keyward/overlay-frame"
 import { onCodeChange, onVaultLock } from "@/lib/popup-session"
+import { PAIR_IN_PANEL, SIDE_PANEL_PATH } from "@/lib/side-panel"
 import type { MenuState } from "./menu-view"
 
 /** Keeps the menu and its filter in place while the popup pairs or unlocks a vault. */
 export function useMenuSession(showNotice: (message: string | null) => void) {
   const [state, setState] = useState<MenuState | null>(null)
+  const pairingButton = useRef<HTMLButtonElement | null>(null)
   const connecting = useRef<VaultView | null>(null)
   /** The Bitwarden vault unlocked from here; its sync may bring logins the first list lacked. */
   const unlockedVaultId = useRef<string | null>(null)
@@ -55,6 +57,18 @@ export function useMenuSession(showNotice: (message: string | null) => void) {
         loader.emailChanged()
     }
     browser.storage.onChanged.addListener(refresh)
+    const onPairing = (port: Browser.runtime.Port) => {
+      if (
+        port.name !== PAIR_IN_PANEL ||
+        port.sender?.id !== browser.runtime.id ||
+        port.sender.url !== browser.runtime.getURL(SIDE_PANEL_PATH)
+      )
+        return
+      const button = pairingButton.current
+      if (!button || button !== document.activeElement) return port.disconnect()
+      pairFromButton(button, port)
+    }
+    browser.runtime.onConnect.addListener(onPairing)
     const stopCodes = onCodeChange(loader.codesChanged)
     const stop = onVaultLock(() => {
       loader.cancel()
@@ -63,6 +77,7 @@ export function useMenuSession(showNotice: (message: string | null) => void) {
     })
     return () => {
       loader.cancel()
+      browser.runtime.onConnect.removeListener(onPairing)
       stopCodes()
       stop()
       browser.storage.onChanged.removeListener(refresh)
@@ -75,6 +90,11 @@ export function useMenuSession(showNotice: (message: string | null) => void) {
       void callOverlay("menu.close", {}).catch(() => {})
       return
     }
+    const button = document.activeElement
+    pairingButton.current =
+      vault.kind === "apple" && button instanceof HTMLButtonElement
+        ? button
+        : null
     connecting.current = vault
     void callOverlay("menu.connect", { vaultId: vault.id }).catch((error) => {
       connecting.current = null
@@ -207,4 +227,35 @@ function suggestionOf({
     sitePassword,
     unfilledPreview,
   }
+}
+
+// Chrome can leave keyboard focus on the clicked extension button when a panel is already open.
+// Only that button participates, never the host page, another menu item or the search field.
+function pairFromButton(button: HTMLButtonElement, port: Browser.runtime.Port) {
+  const keys = (event: KeyboardEvent) => {
+    if (
+      !event.isTrusted ||
+      event.isComposing ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      !/^(?:[0-9]|Backspace|Escape)$/.test(event.key)
+    )
+      return
+    event.preventDefault()
+    event.stopPropagation()
+    port.postMessage(event.key)
+  }
+  const focus = () => port.postMessage("focus")
+  const blur = () => port.postMessage("blur")
+  button.addEventListener("keydown", keys)
+  button.addEventListener("focus", focus)
+  button.addEventListener("blur", blur)
+  port.onDisconnect.addListener(() => {
+    button.removeEventListener("keydown", keys)
+    button.removeEventListener("focus", focus)
+    button.removeEventListener("blur", blur)
+  })
+  if (document.hasFocus()) focus()
 }

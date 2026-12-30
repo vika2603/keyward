@@ -5,6 +5,10 @@ import { Button } from "@/components/ui/button"
 import { t } from "@/lib/i18n"
 import { PanelSelection } from "./navigation-context"
 
+const MIN_LIST_WIDTH = 240
+const MIN_DETAIL_WIDTH = 320
+export const SPLIT_WIDTH = MIN_LIST_WIDTH + MIN_DETAIL_WIDTH
+
 /** The pane controls stay mounted as the selected item changes. Dragging only updates the grid. */
 export function PanelLayout({
   width,
@@ -24,9 +28,9 @@ export function PanelLayout({
     controls: "item-list",
     className: "col-start-2 row-start-2 -ml-1.5",
     enabled: split,
-    initial: Math.max(360, Math.min(440, width * 0.38)),
-    min: 320,
-    max: width - 360,
+    initial: Math.min(width * 0.45, Math.max(360, width * 0.38), 440),
+    min: MIN_LIST_WIDTH,
+    max: width - MIN_DETAIL_WIDTH,
   })
   return (
     <div
@@ -45,7 +49,7 @@ export function PanelLayout({
       {detail && (
         <div
           data-panel-detail=""
-          className="col-start-2 row-start-2 flex min-h-0 min-w-0 flex-1 flex-col"
+          className="@container/detail col-start-2 row-start-2 flex min-h-0 min-w-0 flex-1 flex-col"
         >
           {split && (
             <Button

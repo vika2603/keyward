@@ -115,7 +115,7 @@ export class Providers {
       if (!page) return views
       const matched = await withSitePins(
         await Promise.all(
-          views.map((view) => this.withLockedLogins(view, page)),
+          views.map((view) => this.withLockedLogins(view, page, trace?.id)),
         ),
         page.hostname,
       )
@@ -131,11 +131,16 @@ export class Providers {
   private async withLockedLogins(
     view: VaultView,
     page: URL,
+    parentId?: number,
   ): Promise<VaultView> {
     const provider = this.providerOf(view.id)
     if (view.status !== "locked" || !provider.keepsLoginsFor) return view
     const keeps = await provider
-      .keepsLoginsFor(view.id, page)
+      .keepsLoginsFor(
+        view.id,
+        page,
+        ...(parentId === undefined ? [] : [parentId]),
+      )
       .catch(() => false)
     return keeps ? { ...view, keepsPageLogins: true } : view
   }

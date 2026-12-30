@@ -1,5 +1,6 @@
 import { storage } from "wxt/utils/storage"
 import {
+  type ActivitySnapshot,
   type ActivityUpdate,
   type Diagnostics,
   isLogCapacity,
@@ -34,7 +35,7 @@ export class ActivityMonitor {
   private readonly write = serialQueue()
   private readonly configure = serialQueue()
   private readonly store = new ActivityStore()
-  private previous = new Map<number, LogEntry>()
+  private sent = new WeakSet<LogEntry>()
   private memoryOnly = false
   private preferencesError = false
   private settings: LogSettings = {
@@ -60,11 +61,7 @@ export class ActivityMonitor {
         void this.change({ expire: true }).catch(() => {})
     })
     journal.subscribe(() => {
-      if (!this.loaded) return
-      this.timer ??= setTimeout(
-        () => this.publish(),
-        this.pages.size ? 120 : 1000,
-      )
+      if (this.loaded && !this.timer) this.schedulePublish()
     })
   }
 
@@ -92,13 +89,18 @@ export class ActivityMonitor {
     sender.activityId = span.id
     try {
       const value = await next()
-      const summary = summarizeReply(type, value, fields)
-      if (
-        type === "content.closeMenu" &&
-        typeof sender.menuDismissed === "boolean"
-      )
-        summary.result = { ...summary.result, dismissed: sender.menuDismissed }
-      span.finish({ status: "ok", ...summary })
+      span.finish({ status: "ok" }, () => {
+        const summary = summarizeReply(type, value, fields)
+        if (
+          type === "content.closeMenu" &&
+          typeof sender.menuDismissed === "boolean"
+        )
+          summary.result = {
+            ...summary.result,
+            dismissed: sender.menuDismissed,
+          }
+        return summary
+      })
       return value
     } catch (error) {
       const code = errorCode(error)
@@ -238,35 +240,52 @@ export class ActivityMonitor {
     }
   }
 
+  // Keep one timer outstanding until the writer is free. A slow save then
+  // batches subsequent changes without queuing full copies of the journal.
+  private schedulePublish() {
+    const timer = setTimeout(
+      () => {
+        void this.write(async () => {
+          if (this.timer !== timer) return
+          this.timer = undefined
+          await this.flush(this.journal.snapshot)
+        })
+      },
+      this.pages.size ? 120 : 1000,
+    )
+    this.timer = timer
+  }
+
+  // Explicit actions (especially clear) must publish their own snapshot even
+  // if more activity arrives while a previous write is in flight.
   private publish() {
     clearTimeout(this.timer)
     this.timer = undefined
     const snapshot = this.journal.snapshot
-    void this.write(async () => {
-      try {
-        await this.store.save(snapshot)
-        this.memoryOnly = false
-      } catch {
-        this.memoryOnly = true
-      }
-      if (!this.pages.size) {
-        this.previous.clear()
-        return
-      }
-      // Only ship changed rows. The oldest ID also invalidates evictions on the page.
-      const { entries } = snapshot
-      const update: ActivityUpdate = {
-        ...snapshot,
-        memoryOnly: this.memoryOnly,
-        preferencesError: this.preferencesError,
-        oldestId: entries.at(-1)?.id,
-        entries: entries.filter(
-          (entry) => this.previous.get(entry.id) !== entry,
-        ),
-      }
-      this.previous = new Map(entries.map((entry) => [entry.id, entry]))
-      for (const port of this.pages) this.send(port, update)
-    })
+    void this.write(() => this.flush(snapshot))
+  }
+
+  private async flush(snapshot: ActivitySnapshot) {
+    try {
+      await this.store.save(snapshot)
+      this.memoryOnly = false
+    } catch {
+      this.memoryOnly = true
+    }
+    if (!this.pages.size) return
+    // Each revision is a new object. Weak references let evicted rows go
+    // without rebuilding a full ID map for every batch.
+    const { entries } = snapshot
+    const changes = entries.filter((entry) => !this.sent.has(entry))
+    for (const entry of changes) this.sent.add(entry)
+    const update: ActivityUpdate = {
+      ...snapshot,
+      memoryOnly: this.memoryOnly,
+      preferencesError: this.preferencesError,
+      oldestId: entries.at(-1)?.id,
+      entries: changes,
+    }
+    for (const port of this.pages) this.send(port, update)
   }
 
   readonly connect = (port: Browser.runtime.Port) => {
@@ -279,16 +298,14 @@ export class ActivityMonitor {
           return
         }
         const snapshot = this.journal.snapshot
-        if (!this.pages.size) {
-          this.previous = new Map(
-            snapshot.entries.map((entry) => [entry.id, entry]),
-          )
+        this.pages.add(port)
+        if (this.pages.size === 1) {
+          this.sent = new WeakSet(snapshot.entries)
           if (this.timer) {
             clearTimeout(this.timer)
-            this.timer = setTimeout(() => this.publish(), 120)
+            this.schedulePublish()
           }
         }
-        this.pages.add(port)
         this.send(port, {
           ...snapshot,
           memoryOnly: this.memoryOnly,

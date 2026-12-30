@@ -324,12 +324,12 @@ export function VirtualRows({
               }
               data-branch={"branchKey" in row ? row.branchKey : undefined}
               ref={virtualizer.measureElement}
-              className="absolute top-0 left-0 w-full px-4 pb-0.5 data-selected:[&>*]:bg-accent-pressed data-dragging:opacity-45 data-dragging:[&>div]:bg-transparent!"
+              className="absolute top-0 left-0 w-full px-4 pb-0.5 @max-[320px]/items:px-2 data-selected:[&>*]:bg-accent-pressed data-dragging:opacity-45 data-dragging:[&>div]:bg-transparent!"
               style={{
                 transform: `translateY(${item.start - scrollMargin}px)`,
                 paddingInlineStart:
                   "depth" in row && row.depth
-                    ? 16 + Math.min(row.depth, 5) * 16
+                    ? `min(${16 + Math.min(row.depth, 5) * 16}px, 27%)`
                     : undefined,
               }}
             >

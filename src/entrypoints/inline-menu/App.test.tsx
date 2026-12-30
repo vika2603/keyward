@@ -38,7 +38,7 @@ vi.mock("@/components/keyward/overlay-frame", () => ({
   },
   onOverlayFocus: () => () => {},
   useClickGuard: () => (action: () => void) => action(),
-  useFieldQuery: () => overlay.fieldQuery,
+  useFieldQuery: () => ({ value: overlay.fieldQuery, requested: true }),
   useReportHeight: () => {},
 }))
 
@@ -81,6 +81,12 @@ const requested = (type: string) =>
     .map(([, payload]) => payload)
 
 beforeEach(() => {
+  vi.spyOn(fakeBrowser.runtime.onConnect, "addListener").mockImplementation(
+    () => {},
+  )
+  vi.spyOn(fakeBrowser.runtime.onConnect, "removeListener").mockImplementation(
+    () => {},
+  )
   vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("No favicons"))
   overlay.fieldQuery = ""
   overlay.requests = []
@@ -820,7 +826,6 @@ describe("inline menu", () => {
 
     describe("for a code that waits for Touch ID", () => {
       const PICKED_AT = 50_000
-      afterEach(() => vi.restoreAllMocks())
 
       it("keeps the rows active, so a login picked again is asked for again", async () => {
         const now = vi.spyOn(Date, "now").mockReturnValue(PICKED_AT)

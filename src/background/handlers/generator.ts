@@ -35,7 +35,7 @@ export function generatorHandlers() {
       allow: popupOnly,
       handle: async ({ password }, sender) => {
         const checkedPassword = requireText(password, "password")
-        await copyText(checkedPassword, true)
+        await copyText(checkedPassword, true, sender.activityId)
         await addHistory(checkedPassword, await activeHost(sender))
         return null
       },
@@ -70,13 +70,17 @@ export function generatorHandlers() {
     },
     "history.copy": {
       allow: popupOnly,
-      handle: async ({ id }) => {
+      handle: async ({ id }, sender) => {
         const entry = (await listHistory()).find(
           (candidate) => candidate.id === id,
         )
         if (!entry) throw new VaultError("Unknown entry", "notFound")
         // A username is not a secret, so it stays on the clipboard.
-        await copyText(entry.value, entry.kind !== "username")
+        await copyText(
+          entry.value,
+          entry.kind !== "username",
+          sender.activityId,
+        )
         return null
       },
     },
@@ -97,6 +101,7 @@ export function generatorHandlers() {
         const alias = await forwardedEmail(
           forwardingService(service),
           await activeHost(sender),
+          sender.activityId,
         )
         return { alias }
       },

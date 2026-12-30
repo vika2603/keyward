@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
+import { diagnostics } from "@/lib/diagnostics"
 import { MatchType, updateSettings } from "@/lib/settings"
 import { loadSyncedAt, saveSync } from "./account-store"
 import { BitwardenProvider } from "./bitwarden-provider"
@@ -171,11 +172,44 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  diagnostics.setRecording(false)
+  diagnostics.clear()
   vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
 describe("VaultCache sync", () => {
+  it.each(["search", "lookup"])(
+    "links a deferred refresh to its %s after the read returns",
+    async (kind) => {
+      const { vaultId, fetchMock } = await seedSyncedAtRevision()
+      const reply = Promise.withResolvers<Response>()
+      fetchMock.mockReturnValueOnce(reply.promise)
+      const provider = new BitwardenProvider(async () => testVaultCrypto)
+      diagnostics.setRecording(true)
+      const trace = { id: 73, result: {} }
+      if (kind === "search")
+        await provider.search(vaultId, "private-query", trace)
+      else
+        await provider.logins(
+          vaultId,
+          new URL("https://login-1.example.test"),
+          { trace },
+        )
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce())
+      reply.resolve(new Response(String(REVISION)))
+      await vi.waitFor(() =>
+        expect(diagnostics.snapshot.entries).toMatchObject([
+          { parentId: 73, operation: "sync.unchanged", level: "DEBUG" },
+          { parentId: 73, operation: "vault.revisionDate", status: "ok" },
+        ]),
+      )
+      expect(JSON.stringify(diagnostics.snapshot)).not.toMatch(
+        /private-query|example.test/,
+      )
+    },
+  )
+
   it("marks cached data after a failed download and clears the warning on recovery", async () => {
     const { accountId, vaultId } = await seedTwentyLogins()
     const provider = new BitwardenProvider(async () => testVaultCrypto)
@@ -187,13 +221,13 @@ describe("VaultCache sync", () => {
       code: "network",
     })
     expect(await provider.vaults()).toMatchObject([
-      { syncFailed: true, syncVersion: before?.syncVersion },
+      { syncError: "network", syncVersion: before?.syncVersion },
     ])
     expect((await provider.allItems(vaultId)).logins).toHaveLength(20)
     itemServer(twentyLogins)
     await provider.sync(accountId)
     const [after] = await provider.vaults()
-    expect(after?.syncFailed).toBe(false)
+    expect(after?.syncError).toBeUndefined()
     expect(after?.syncVersion).not.toBe(before?.syncVersion)
   })
 

@@ -17,6 +17,8 @@ export type MenuState = BackgroundApi["menu.state"]["result"]
 export interface MenuInput {
   /** What the background sent; null while it loads. */
   state: MenuState | null
+  /** The user explicitly opened the menu from the icon or keyboard. */
+  requested: boolean
   /** The menu's own filter, as typed. */
   filter: string
   expandedLogins: boolean
@@ -105,6 +107,7 @@ function codeVaultOf(
  */
 export function menuView({
   state,
+  requested,
   filter,
   fieldQuery,
   expandedLogins,
@@ -132,15 +135,18 @@ export function menuView({
   const activeFilter = showFilter ? filter.trim() : ""
   const shownVaults = shownVaultsOf(visibleVaults, fieldQuery, activeFilter)
   const nothingShown = shownVaults.length === 0
-  const hidden =
-    typed && !confirmingInsecure && (state === null || nothingShown)
   const isEmpty =
     !typed &&
     !activeFilter &&
     nothingShown &&
     !hasNotice &&
     !suggestion &&
-    !state?.emailAction
+    !state?.emailAction &&
+    !state?.restore &&
+    !state?.passkey
+  const hidden =
+    !confirmingInsecure &&
+    (typed ? state === null || nothingShown : !requested && isEmpty)
   const listing = state !== null && !confirmingInsecure && !hidden
   // A vault that failed to load lists no rows, whatever logins it still holds.
   const listedLogins = readyLoginCount(
@@ -157,7 +163,7 @@ export function menuView({
       Boolean(suggestion || state?.emailAction) ||
       offersPasskey ||
       confirmingInsecure,
-    loading: state === null && !typed,
+    loading: state === null && !typed && requested,
     anyReady: allVaults.some((vault) => vault.status === "ready"),
     showFilter,
     canExpandLogins,

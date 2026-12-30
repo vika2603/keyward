@@ -705,11 +705,13 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     bitwarden.state.ciphers = []
     bitwarden.failNext({ method: "GET", path: "/api/sync", kind: "500" })
     const popup = await extension.openExtensionPage("popup.html")
+    await popup.setViewportSize({ width: 380, height: 600 })
     await expandFolders(popup)
     const storedLogin = popup.getByText("Café Portal")
     await storedLogin.waitFor({ state: "visible", timeout: 10_000 })
 
     const sync = popup.getByRole("button", { name: "Sync vaults" })
+    const position = await sync.boundingBox()
     await sync.click()
     await popup
       .getByText(SERVER_ERROR_TOAST)
@@ -717,17 +719,38 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     await popup.reload({ waitUntil: "networkidle" })
     await storedLogin.waitFor({ state: "visible", timeout: 10_000 })
 
-    const warning = popup.getByText(/Showing saved data/)
-    await warning.waitFor()
+    const retry = { name: "Bitwarden sync failed. Retry sync" }
+    const warning = popup.getByRole("button", retry)
+    await warning.waitFor({ timeout: 5000 })
+    expect(await warning.boundingBox()).toEqual(position)
+    expect(await popup.locator("#item-list").textContent()).not.toContain(
+      "Showing saved data",
+    )
+    await warning.hover()
+    const tip = popup.getByRole("tooltip")
+    await tip.waitFor({ timeout: 5000 })
+    expect(await tip.textContent()).toContain("The server returned an error.")
+    expect(await tip.textContent()).toContain("Showing saved data.")
+    const bounds = await tip.boundingBox()
+    if (!bounds) throw new Error("Missing sync details")
+    expect(bounds.x).toBeGreaterThanOrEqual(0)
+    expect(bounds.x + bounds.width).toBeLessThanOrEqual(380)
+    if (process.env.KEYWARD_UI_SHOTS_DIR)
+      await popup.screenshot({
+        path: `${process.env.KEYWARD_UI_SHOTS_DIR}/sync-retry.png`,
+        clip: { x: 0, y: 0, width: 380, height: 190 },
+        animations: "disabled",
+      })
     // A background sync does not run this popup's manual refresh handler.
     bitwarden.state.folders.push({
       Id: "empty",
       Name: bitwarden.encrypt("Empty") ?? "",
     })
     const other = await extension.openExtensionPage("popup.html")
-    await other.getByRole("button", { name: "Sync vaults" }).click()
+    await other.getByRole("button", retry).click()
     await storedLogin.waitFor({ state: "detached", timeout: 10_000 })
     await warning.waitFor({ state: "detached" })
+    await sync.waitFor()
     await popup.getByRole("button", { name: "Empty", exact: true }).waitFor()
     await other.close()
     await popup.close()

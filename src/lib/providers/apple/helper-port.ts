@@ -1,8 +1,9 @@
 import { localActivity } from "@/lib/activity-details"
-import { diagnostics } from "@/lib/diagnostics"
+import { type ActivityContext, diagnostics } from "@/lib/diagnostics"
 import { isRecord } from "@/lib/guards"
 import { isHostName } from "@/lib/site"
 import { VaultError } from "../types"
+import { plainReplyStats, type QuerySummary } from "./helper-diagnostics"
 import {
   Cmd,
   type HelperNotification,
@@ -29,6 +30,7 @@ export interface HelperPortEvents {
 }
 
 interface Waiter {
+  detail?: ActivityContext
   replyCmd: number
   /** The frame ID the request carried for the helper to echo; none on requests sent without one. */
   tag: number | undefined
@@ -138,9 +140,13 @@ export class SupersededError extends Error {}
 export interface RequestOptions {
   /** Debug metadata only. Never included in a native message. */
   parentId?: number
+  includeLoginLabels?: boolean
   /** Per encrypted exchange. The session reports the outcome only after reading its reply. */
   queryActivity?: {
-    finish?: (queryStatus?: number, entries?: number) => void
+    finish?: (
+      queryStatus?: number,
+      summarize?: (trace: boolean) => QuerySummary,
+    ) => void
   }
   stats?: {
     action?: number
@@ -177,7 +183,7 @@ function appleOperation(cmd: number, source: "background" | "helper") {
   }
 }
 
-function queryOutcome(queryStatus?: number, entries?: number) {
+function queryOutcome(queryStatus?: number) {
   if (queryStatus === undefined || !Number.isSafeInteger(queryStatus))
     return { status: "error", error: "invalidResponse" } as const
   const result = { queryStatus }
@@ -190,7 +196,7 @@ function queryOutcome(queryStatus?: number, entries?: number) {
     return { status: "error", error: "apple.query", result } as const
   return {
     status: "ok",
-    result: { ...result, ...(entries !== undefined && { entries }) },
+    result,
   } as const
 }
 
@@ -329,13 +335,30 @@ export class HelperPort {
         timer: undefined,
       }
       if (span) {
+        if (diagnostics.tracing) waiter.detail = diagnostics.context(span.id)
         const query = options.queryActivity
         waiter.resolve = (reply) => {
           if (query) {
-            const listing = message.cmd === Cmd.GetLoginNamesForUrl
-            query.finish = (status, entries) =>
-              span.finish(queryOutcome(status, listing ? entries : undefined))
-          } else span.finish({ status: "ok" })
+            query.finish = (status, summarize) => {
+              const outcome = queryOutcome(status)
+              if (outcome.status !== "ok" || !summarize)
+                return span.finish(outcome)
+              span.finish(outcome, () => {
+                const { result, matchedLogins } = summarize(
+                  !!waiter.detail && diagnostics.tracing,
+                )
+                return {
+                  result: { ...outcome.result, ...result },
+                  ...(matchedLogins && { matchedLogins }),
+                }
+              })
+            }
+          } else
+            span.finish({ status: "ok" }, () =>
+              waiter.detail && diagnostics.tracing
+                ? { result: plainReplyStats(reply) }
+                : {},
+            )
           resolve(reply)
         }
         waiter.reject = (error) => {
@@ -367,6 +390,11 @@ export class HelperPort {
       }
       this.waiters.add(waiter)
       try {
+        waiter.detail?.log("apple.send", {
+          cmd: message.cmd,
+          tagged: tag !== undefined,
+          pendingRequests: this.waiters.size,
+        })
         // Apple's extension sends a tab ID with every frame ID, so this request carries one too.
         this.send(
           tag === undefined ? message : { ...message, tabId: 0, frameId: tag },
@@ -400,14 +428,32 @@ export class HelperPort {
     for (const waiter of this.waiters) {
       if (waiter.replyCmd !== cmd) continue
       if (typeof frameId !== "number" || waiter.tag === frameId) {
+        waiter.detail?.log("apple.reply", {
+          cmd,
+          replyMatch: typeof frameId === "number" ? "tag" : "oldest",
+          pendingRequests: this.waiters.size - 1,
+        })
         this.settle(waiter).resolve(message)
         return
       }
       // Prefer a matching frame ID over an untagged request for the same command.
       if (waiter.tag === undefined) fallback ??= waiter
     }
-    if (fallback) this.settle(fallback).resolve(message)
-    // A reply to a cancelled, timed-out or replaced request is discarded.
+    if (fallback) {
+      fallback.detail?.log("apple.reply", {
+        cmd,
+        replyMatch: "fallback",
+        pendingRequests: this.waiters.size - 1,
+      })
+      this.settle(fallback).resolve(message)
+    } else if (diagnostics.tracing && Number.isSafeInteger(cmd)) {
+      // A late reply to a cancelled, timed-out or replaced request has no known parent.
+      diagnostics.log("apple.unmatched", {
+        cmd,
+        tagged: typeof frameId === "number",
+        pendingRequests: this.waiters.size,
+      })
+    }
   }
 
   private failAll(error: Error): void {

@@ -1,5 +1,7 @@
+import { type ActivityContext, diagnostics } from "@/lib/diagnostics"
 import { siteDomainOf } from "@/lib/site"
 import type { FieldInfo } from "./api"
+import { errorCode } from "./error-code"
 import { frameUrl, sendToFrame } from "./page"
 import type { SubmittedLoginInput } from "./save-prompt"
 
@@ -26,6 +28,7 @@ interface RequestDetails {
 }
 
 interface PendingSubmission {
+  trace?: ActivityContext
   tabId: number
   frameId: number
   page: URL
@@ -53,6 +56,7 @@ type ReadySubmissionHandler = (
   frameId: number,
   submitted: SubmittedLoginInput,
   page: URL,
+  trace?: ActivityContext,
 ) => Promise<void> | void
 
 function hostOf(url: string): string | null {
@@ -67,12 +71,15 @@ function hostOf(url: string): string | null {
 async function signInFields(
   tabId: number,
   signInPage: URL,
+  parentId?: number,
 ): Promise<FieldInfo | null> {
   const page = await frameUrl(tabId, 0)
   const isSignInPage =
     page?.origin === signInPage.origin && page.pathname === signInPage.pathname
   if (!isSignInPage) return null
-  return sendToFrame(tabId, 0, { type: "fieldInfo" }).catch(() => null)
+  return sendToFrame(tabId, 0, { type: "fieldInfo" }, parentId).catch(
+    () => null,
+  )
 }
 
 /**
@@ -105,18 +112,22 @@ export class SubmissionGate {
     frameId: number,
     submitted: SubmittedLoginInput,
     knownPage?: URL,
+    parentId?: number,
   ): Promise<void> {
     this.watchRequests()
     const firstEvent = this.nextSequence
     const page = knownPage ?? (await frameUrl(tabId, frameId))
-    if (!page) return
+    if (!page) return diagnostics.log("submission.noPage", { parentId })
+    const trace = diagnostics.context(parentId, page.hostname)
     // Username-only steps never show a prompt and must be remembered before the next step loads.
     if (!submitted.password) {
-      await this.onReady(tabId, frameId, submitted, page)
+      await this.onReady(tabId, frameId, submitted, page, trace)
       return
     }
-    this.cancel(tabId)
+    this.cancel(tabId, "submission.replaced")
+    trace?.log("submission.wait", { timeoutMs: NO_REQUEST_TIMEOUT_MS })
     const entry: PendingSubmission = {
+      trace,
       tabId,
       frameId,
       page,
@@ -125,7 +136,10 @@ export class SubmissionGate {
       awaitingComplete: false,
       loadsDocument: false,
       refused: false,
-      timer: setTimeout(() => void this.flush(tabId), NO_REQUEST_TIMEOUT_MS),
+      timer: setTimeout(
+        () => void this.flush(tabId, NO_REQUEST_TIMEOUT_MS),
+        NO_REQUEST_TIMEOUT_MS,
+      ),
     }
     this.pending.set(tabId, entry)
     for (const event of this.recent) {
@@ -171,12 +185,13 @@ export class SubmissionGate {
     const { tabId, page, submitted } = entry
     const fields = submitted.newPassword
       ? null
-      : await signInFields(tabId, page)
+      : await signInFields(tabId, page, entry.trace?.parentId)
     if (this.pending.get(tabId) !== entry) return
     if (!fields?.asksForPassword) {
       await this.flush(tabId)
       return
     }
+    entry.trace?.log("submission.hold", { timeoutMs: REFUSAL_HOLD_MS })
     entry.refused = true
     clearTimeout(entry.timer)
     entry.timer = setTimeout(() => void this.endHold(entry), REFUSAL_HOLD_MS)
@@ -185,10 +200,10 @@ export class SubmissionGate {
   /** Drops a refused login, unless a script has taken the password field away in the meantime. */
   private async endHold(entry: PendingSubmission): Promise<void> {
     const { tabId, page } = entry
-    const fields = await signInFields(tabId, page)
+    const fields = await signInFields(tabId, page, entry.trace?.parentId)
     if (this.pending.get(tabId) !== entry || !entry.refused) return
     // The user may be typing the password again, so the field need not be empty any more.
-    if (fields?.fillsPassword) this.cancel(tabId)
+    if (fields?.fillsPassword) this.cancel(tabId, "submission.retry")
     else await this.flush(tabId)
   }
 
@@ -219,7 +234,7 @@ export class SubmissionGate {
     if (!entry || !this.isRelevant(entry, details)) return
     const status = details.statusCode ?? 0
     if (status >= 400) {
-      this.cancel(details.tabId)
+      this.cancel(details.tabId, "submission.http", status)
       return
     }
     if (status >= 200 && status < 400 && !entry.refused) {
@@ -234,7 +249,7 @@ export class SubmissionGate {
     if (!entry || !this.isRelevant(entry, details)) return
     // A redirect or page navigation frequently cancels in-flight requests with ERR_ABORTED.
     if (details.error === "net::ERR_ABORTED") return
-    this.cancel(details.tabId)
+    this.cancel(details.tabId, "submission.network")
   }
 
   private tabUpdated(tabId: number, status?: string): void {
@@ -259,26 +274,58 @@ export class SubmissionGate {
     this.reschedule(entry, NAV_MAX_WAIT_MS)
   }
 
-  cancel(tabId: number): void {
+  cancel(
+    tabId: number,
+    reason:
+      | "submission.replaced"
+      | "submission.http"
+      | "submission.network"
+      | "submission.retry"
+      | "submission.cancelled" = "submission.cancelled",
+    httpStatus?: number,
+  ): void {
     const entry = this.pending.get(tabId)
     if (!entry) return
     clearTimeout(entry.timer)
     this.pending.delete(tabId)
+    entry.trace?.log(reason, { httpStatus })
   }
 
   private reschedule(entry: PendingSubmission, delayMs: number): void {
     clearTimeout(entry.timer)
-    entry.timer = setTimeout(() => void this.flush(entry.tabId), delayMs)
+    entry.timer = setTimeout(
+      () => void this.flush(entry.tabId, delayMs),
+      delayMs,
+    )
   }
 
-  private async flush(tabId: number): Promise<void> {
+  private async flush(tabId: number, delayMs?: number): Promise<void> {
     const entry = this.pending.get(tabId)
     if (!entry) return
     clearTimeout(entry.timer)
     this.pending.delete(tabId)
-    await Promise.resolve(
-      this.onReady(entry.tabId, entry.frameId, entry.submitted, entry.page),
-    ).catch(() => {})
+    const { trace } = entry
+    if (delayMs === NO_REQUEST_TIMEOUT_MS)
+      trace?.log("submission.noRequest", { timeoutMs: delayMs })
+    else if (delayMs === NAV_MAX_WAIT_MS)
+      trace?.log("submission.timeout", { timeoutMs: delayMs })
+    else
+      trace?.log(
+        delayMs === SETTLE_AFTER_OK_MS
+          ? "submission.settled"
+          : "submission.navigation",
+      )
+    try {
+      await this.onReady(
+        entry.tabId,
+        entry.frameId,
+        entry.submitted,
+        entry.page,
+        trace,
+      )
+    } catch (error) {
+      trace?.log("submission.failed", { error: errorCode(error) })
+    }
   }
 
   private isRelevant(

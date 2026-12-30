@@ -1,4 +1,5 @@
 import type { ContentMessage as Message } from "@/background/api"
+import type { FillFeedback } from "@/background/api/content"
 import type { FieldRules } from "@/lib/password-rules"
 import { deepActiveElement } from "./deep-dom"
 import {
@@ -103,18 +104,24 @@ export class FillHandlers {
     return anchor && fillTargets(anchor).password
   }
 
-  fill(message: Message<"fill">): boolean {
+  fill(message: Message<"fill">, feedback?: FillFeedback): boolean {
+    const decline = (reason: NonNullable<FillFeedback["fillOutcome"]>) => {
+      if (feedback) feedback.fillOutcome = reason
+      return false
+    }
     // The background checked the login against this origin; the frame may have navigated since.
-    if (isSandboxedFrame() || location.origin !== message.origin) return false
+    if (isSandboxedFrame()) return decline("sandboxed")
+    if (location.origin !== message.origin) return decline("originChanged")
     const anchor = this.loginAnchor()
     this.menu.close()
-    if (!anchor) return false
+    if (!anchor) return decline("noAnchor")
     const { username, password } = fillTargets(anchor)
     const safeUsername =
       username && this.canFillField(username) ? username : null
     const safePassword =
       password && this.canFillField(password) ? password : null
-    if (!safeUsername && !safePassword) return false
+    if (!safeUsername && !safePassword)
+      return decline(username || password ? "blocked" : "noTargets")
     const filledFields = [safeUsername, safePassword].filter(
       (field) => field !== null,
     )
@@ -138,17 +145,24 @@ export class FillHandlers {
     // with a field still empty, such as a captcha or a code.
     const complete = Boolean(message.password) || !safePassword
     const submitField = safePassword ?? safeUsername
+    if (message.autoSubmit && submitField) {
+      if (!complete) {
+        if (feedback) feedback.fillOutcome = "missingPassword"
+      } else if (leavesFieldEmpty(submitField)) {
+        if (feedback) feedback.fillOutcome = "emptyFields"
+      } else {
+        submitFor(submitField)
+        if (feedback) feedback.fillOutcome = "submitAttempted"
+      }
+    }
     if (
-      message.autoSubmit &&
-      complete &&
-      submitField &&
-      !leavesFieldEmpty(submitField)
+      !(safeUsername && message.username) &&
+      !(safePassword && message.password)
     )
-      submitFor(submitField)
-    return !!(
-      (safeUsername && message.username) ||
-      (safePassword && message.password)
-    )
+      return decline("noValue")
+    if (feedback && password && !safePassword && message.password)
+      feedback.fillOutcome = "passwordUnavailable"
+    return true
   }
 
   /** Returns whether a field got the code; null for a fill the user or the page has since left. */

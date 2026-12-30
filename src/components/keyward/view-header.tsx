@@ -10,14 +10,19 @@ type ViewHeaderProps = {
   children?: ReactNode
 } & (
   | { onBack: () => void; focusTitle?: boolean }
-  | { icon: ReactNode; tabs?: ReactNode; titleHint?: string }
+  | {
+      icon: ReactNode
+      tabs?: ReactNode
+      search?: ReactNode
+    }
 )
 
-/** Keep the title and actions anchored when the site icon becomes a back button. */
+/** Keep the title and actions anchored when navigating between views. */
 export function ViewHeader(props: ViewHeaderProps) {
   const titleRef = useRef<HTMLHeadingElement>(null)
   const focusTitle = "onBack" in props && props.focusTitle
   const tabs = "icon" in props && props.tabs
+  const search = "icon" in props && props.search
   useEffect(() => {
     if (focusTitle) titleRef.current?.focus()
   }, [focusTitle])
@@ -26,11 +31,18 @@ export function ViewHeader(props: ViewHeaderProps) {
     <header
       className={cn(
         "grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center bg-background",
-        tabs && "min-[720px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]",
+        search &&
+          "@min-[520px]/toolbar:grid-cols-[minmax(148px,1fr)_minmax(0,32rem)_minmax(148px,1fr)]",
         props.className,
       )}
     >
-      <div className="flex h-view-header min-w-0 items-center gap-1 pr-4 pl-3">
+      <div
+        className={
+          search
+            ? "sr-only"
+            : "flex h-view-header min-w-0 items-center gap-1 pr-4 pl-3"
+        }
+      >
         {"onBack" in props ? (
           <Button
             variant="ghost"
@@ -42,29 +54,27 @@ export function ViewHeader(props: ViewHeaderProps) {
             <ChevronLeftIcon />
           </Button>
         ) : (
-          <span className="flex size-7 shrink-0 items-center justify-center">
-            {props.icon}
-          </span>
+          props.icon && (
+            <span className="flex size-7 shrink-0 items-center justify-center">
+              {props.icon}
+            </span>
+          )
         )}
         {props.title && (
           <h1
             ref={titleRef}
             tabIndex={focusTitle ? -1 : undefined}
-            title={"icon" in props ? props.titleHint : undefined}
             className="truncate text-[15px] font-semibold tracking-tight outline-none"
           >
             {props.title}
           </h1>
         )}
       </div>
-      {tabs && (
-        <div className="col-span-full row-start-2 min-w-0 px-4 pb-2 min-[720px]:w-[clamp(348px,38vw,420px)] min-[720px]:p-0 min-[720px]:col-span-1 min-[720px]:col-start-2 min-[720px]:row-start-1">
-          {tabs}
-        </div>
-      )}
-      <div className="flex items-center justify-end gap-0.5 pr-5">
+      {search}
+      <div className="flex shrink-0 items-center justify-end gap-0.5 pr-5">
         {props.children}
       </div>
+      {tabs && <div className="col-span-full min-w-0 px-4 pb-2">{tabs}</div>}
     </header>
   )
 }

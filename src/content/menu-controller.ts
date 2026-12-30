@@ -51,13 +51,12 @@ export class MenuController {
   private focusedEarly: HTMLInputElement | null = null
   /** The field the menu was last opened for. */
   private last: HTMLInputElement | null = null
-  /**
-   * Counts calls to open the menu. Only the latest may show it: the background keeps the token of
-   * the latest session only, and showing an earlier one would move the focus back to a field
-   * the user has left.
-   */
-  private openings = 0
-  private openingField: HTMLInputElement | null = null
+  /** Only the current request may show a menu. Edits can arrive before its token does. */
+  private opening: {
+    field: HTMLInputElement
+    filterByValue: boolean
+    requestedBy: "icon" | "keyboard" | null
+  } | null = null
   /** What the field of the menu was when its menu was asked for, by `kindOf`. */
   private openedKind = ""
 
@@ -72,25 +71,39 @@ export class MenuController {
 
   /** Cancels pending openings before hiding the menu, so delayed replies cannot show it again. */
   cancel(): void {
-    this.openings++
-    this.openingField = null
+    this.opening = null
     this.parts.menu.close()
   }
 
+  request(field: HTMLInputElement, source: "icon" | "keyboard"): void {
+    const { menu } = this.parts
+    if (menu.openFor === field) {
+      if (source === "icon" && menu.visible) this.cancel()
+      else menu.request(source === "keyboard")
+    } else if (this.opening?.field === field) {
+      this.opening.requestedBy = source
+      if (source === "icon") this.opening.filterByValue = false
+    } else {
+      void this.open(field, false, source)
+    }
+  }
+
   /**
-   * Opens the menu under `field`, or closes it when it is already there. With `filterByValue`,
+   * Opens the menu under `field`. With `filterByValue`,
    * as when the user types, it lists only the logins whose username matches what the field holds
    * once the menu shows.
    */
-  async open(field: HTMLInputElement, filterByValue = false): Promise<void> {
+  private async open(
+    field: HTMLInputElement,
+    filterByValue = false,
+    requestedBy: "icon" | "keyboard" | null = null,
+  ): Promise<void> {
     const { menu, fields, configuration } = this.parts
     if (!isContextAlive(this.ctx)) return
-    const wasOpen = menu.openFor === field
     this.cancel()
-    if (wasOpen) return
-    const opening = this.openings
+    const opening = { field, filterByValue, requestedBy }
+    this.opening = opening
     this.last = field
-    this.openingField = field
     this.openedKind = this.kindOf(field)
     const hadFocus = deepActiveElement() === field
     const request = this.requestFor(field)
@@ -98,13 +111,14 @@ export class MenuController {
     const session = await callBackground("content.openMenu", request).catch(
       () => null,
     )
-    if (opening !== this.openings) return
-    if (this.openingField === field) this.openingField = null
+    if (opening !== this.opening) return
+    this.opening = null
     if (!session || !isContextAlive(this.ctx)) return
     if (hadFocus && focusIsElsewhere(field)) return
     // The page may have stopped offering logins while the session was requested.
     if (!configuration.current.active || !fields.has(field)) return
-    this.show(field, session.token, filterByValue, registrationValue)
+    this.show(field, session.token, opening.filterByValue, registrationValue)
+    if (opening.requestedBy) menu.request(opening.requestedBy === "keyboard")
   }
 
   /** Opens a login's menu again, to match a passkey request that came or went since. */
@@ -115,10 +129,11 @@ export class MenuController {
   }
 
   private openAgain(field: HTMLInputElement): void {
-    const { menu } = this.parts
-    const wasFiltered = menu.filtered
-    menu.close()
-    void this.open(field, wasFiltered)
+    void this.open(
+      field,
+      this.opening?.filterByValue ?? this.parts.menu.filtered,
+      this.opening?.requestedBy,
+    )
   }
 
   /** Follows the open menu to the copy of its field a page put in its place; false if it cannot. */
@@ -127,7 +142,7 @@ export class MenuController {
     fields.scan()
     if (!fields.has(field)) return false
     this.last = field
-    this.parts.icons()?.setExpanded(field)
+    this.parts.icons()?.setExpanded(this.parts.menu.visible ? field : null)
     return true
   }
 
@@ -135,7 +150,7 @@ export class MenuController {
   afterScan(): void {
     this.openForEarlyFocus()
     const { menu, fields } = this.parts
-    const field = menu.openFor ?? this.openingField
+    const field = menu.openFor ?? this.opening?.field ?? null
     // A sign-up form rendered in steps can look like a sign-in's at first.
     const changedKind =
       field !== null &&
@@ -201,7 +216,7 @@ export class MenuController {
     this.parts.menu.show(
       field,
       token,
-      filterByValue ? field.value : "",
+      filterByValue && this.filtersByTyping(field) ? field.value : "",
       registrationValue,
     )
     // Keeps the keyboard path open: ArrowDown in the field moves into the menu.
@@ -209,7 +224,7 @@ export class MenuController {
   }
 
   private isOpenOrOpening(field: HTMLInputElement): boolean {
-    return this.parts.menu.openFor === field || this.openingField === field
+    return this.parts.menu.openFor === field || this.opening?.field === field
   }
 
   /**
@@ -285,18 +300,24 @@ export class MenuController {
     const { menu, fields, fills, configuration } = this.parts
     const target = eventOrigin(event)
     if (!(target instanceof HTMLInputElement)) return
+    if (
+      event.key === "Escape" &&
+      event.isTrusted &&
+      this.opening?.field === target
+    ) {
+      this.cancel()
+      return
+    }
     const { active, menuTrigger } = configuration.current
     const opens = opensMenuOnKey(event, {
       offersLogins: active && !fills.filling && fields.has(target),
-      menuOpen: this.isOpenOrOpening(target),
+      menuOpen: menu.openFor === target && (menu.visible || menu.filtered),
       menuTrigger,
       ownSuggestions: runsOwnSuggestions(target),
     })
     if (!opens) return
     event.preventDefault()
-    void this.open(target).then(() => {
-      if (menu.openFor === target) menu.focusFirst()
-    })
+    this.request(target, "keyboard")
   }
 
   private onInput(event: Event): void {
@@ -318,13 +339,16 @@ export class MenuController {
     const effect = inputEffect({
       trusted: event.isTrusted,
       filtersByTyping: this.filtersByTyping(target),
-      menuOpen: menu.openFor === target,
+      menuOpen: this.isOpenOrOpening(target),
       hasValue: target.value !== "",
       opensByItself: this.opensByItself(target),
     })
     switch (effect) {
       case "filter":
-        menu.filter(target.value)
+        if (this.opening?.field === target) {
+          this.opening.filterByValue = true
+          this.opening.requestedBy = null
+        } else menu.filter(target.value)
         return
       case "openFiltered":
         void this.open(target, true)

@@ -94,8 +94,7 @@ class Overlay {
   private pendingFocus = false
   /** What the frame filters its list by, posted with the token once the frame has loaded. */
   private query = ""
-  /** Whether the frame has reported its height at least once. */
-  private reported = false
+  private requested = false
   /** Every wrapper this overlay put in the page, including removed ones whose removal is still reported. */
   private readonly wrappers = new WeakSet<Node>()
 
@@ -134,7 +133,7 @@ class Overlay {
     this.loaded = false
     this.pendingFocus = false
     this.query = ""
-    this.reported = false
+    this.requested = false
     const wrapper = document.createElement("div")
     const iframe = document.createElement("iframe")
     iframe.src = browser.runtime.getURL(this.page)
@@ -166,7 +165,7 @@ class Overlay {
       if (this.ui?.iframe !== iframe) return
       this.loaded = true
       this.post(iframe, { keywardOverlay: token })
-      if (this.query) this.postQuery()
+      if (this.query || this.requested) this.postQuery()
       this.postMenuHeightLimit()
       this.handOverFocus()
     })
@@ -213,17 +212,26 @@ class Overlay {
 
   private postQuery(): void {
     this.post(this.iframe, {
-      keywardOverlayQuery: { token: this.token, query: this.query },
+      keywardOverlayQuery: {
+        token: this.token,
+        query: this.query,
+        requested: this.requested,
+      },
     })
+  }
+
+  requestMenu(): void {
+    this.requested = true
+    this.query = ""
+    if (this.loaded) this.postQuery()
   }
 
   get hasQuery(): boolean {
     return this.query !== ""
   }
 
-  /** Whether the frame has said it has nothing to show, as when nothing matches its query. */
-  get showsNothing(): boolean {
-    return this.reported && this.height === 0
+  get visible(): boolean {
+    return this.height > 0
   }
 
   /** Whether a node is the overlay's wrapper or inside it. */
@@ -246,7 +254,6 @@ class Overlay {
 
   /** Takes the height the frame reports; an overlay beside a field is placed for it first. */
   resize(height: number, field?: HTMLElement | null): void {
-    this.reported = true
     this.height = Math.max(0, Math.min(height, MAX_HEIGHT))
     // Grown where it was, it could lengthen the page, whose scrollbar then shifts the field.
     if (field) this.placeBelow(field)
@@ -365,6 +372,13 @@ class Overlay {
       }
       this.onFrame?.()
       if (this.ui !== ui) return
+      // A hidden menu can stay mounted while typing. Track removals, but leave
+      // geometry to resize() until the frame has rows to display again.
+      if (!this.visible) {
+        this.lastRect = ""
+        this.watchFrame = requestAnimationFrame(watch)
+        return
+      }
       const box = ui.iframe.getBoundingClientRect()
       // Height changes come only from the overlay's own resize; rounded position and width catch
       // real moves and zoom without resetting the click guard on sub-pixel layout jitter.
@@ -471,15 +485,17 @@ export class InlineMenu {
       (event) => {
         if (!this.field) return
         if (event.key === "Escape") {
-          event.preventDefault()
-          event.stopImmediatePropagation()
+          if (this.visible) {
+            event.preventDefault()
+            event.stopImmediatePropagation()
+          }
           this.close(true)
         } else if (
           event.key === "ArrowDown" &&
           event.isTrusted &&
           !event.isComposing &&
           eventOrigin(event) === this.field &&
-          !this.overlay.showsNothing
+          this.visible
         ) {
           event.preventDefault()
           this.overlay.focusFirst()
@@ -526,9 +542,15 @@ export class InlineMenu {
     return this.field
   }
 
-  /** Moves the focus to the menu's first row as soon as the menu shows. */
-  focusFirst(): void {
-    if (this.field) this.overlay.focusFirst()
+  get visible(): boolean {
+    return !!this.field && this.overlay.visible
+  }
+
+  /** Reuse the pending or hidden lookup on the first explicit request. */
+  request(focus: boolean): void {
+    if (!this.field) return
+    if (!this.visible && !(focus && this.filtered)) this.overlay.requestMenu()
+    if (focus) this.overlay.focusFirst()
   }
 
   owns(node: Node): boolean {
@@ -582,6 +604,7 @@ export class InlineMenu {
       if (!this.followReplacement()) this.close()
       return
     }
+    if (!this.visible) return
     const key = rectKeyOf(field)
     if (key !== this.lastFieldRect) {
       this.lastFieldRect = key
@@ -623,7 +646,7 @@ export class InlineMenu {
       this.field = replaced
       return false
     }
-    this.suppressAutocomplete(replacement)
+    if (this.visible) this.suppressAutocomplete(replacement)
     return true
   }
 
@@ -641,6 +664,9 @@ export class InlineMenu {
   }
 
   resize(height: number): void {
+    if (height === 0) this.restoreAutocomplete()
+    else if (this.field && !this.suppressedField)
+      this.suppressAutocomplete(this.field)
     this.overlay.resize(height, this.field)
   }
 

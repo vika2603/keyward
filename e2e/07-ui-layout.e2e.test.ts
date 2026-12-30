@@ -493,11 +493,16 @@ describe("E2E 07 — UI layout in each language and theme", () => {
             .size,
       )
     expect(toolbarRows).toBe(1)
-    // What has a background of its own shares one left and one right edge.
-    const [left, right] = await edgesOf(search)
-    expect(
-      await edgesOf(popup.locator("div:has(> [data-row])").first()),
-    ).toEqual([left, right])
+    // Search shares the list's left edge and leaves room for the header actions.
+    const [left, right] = await edgesOf(
+      popup.locator("div:has(> [data-row])").first(),
+    )
+    const [searchLeft, searchRight] = await edgesOf(search)
+    expect(searchLeft).toBe(left)
+    expect(searchRight).toBeLessThan(right ?? 0)
+    expect(searchRight).toBeLessThan(
+      (await edgesOf(popup.locator("header button").first()))[0] ?? 0,
+    )
     expect((await edgesOf(popup.locator("footer > button").last()))[1]).toBe(
       right,
     )

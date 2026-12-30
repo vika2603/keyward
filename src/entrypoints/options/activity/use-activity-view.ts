@@ -61,6 +61,7 @@ export function useActivityView(snapshot?: ActivitySnapshot) {
   const viewport = useRef<HTMLElement>(null)
   const restoreTop = useRef<number | "latest" | undefined>(undefined)
   const previousLimit = useRef(snapshot?.limitMb)
+  const hadEntries = useRef(false)
   const recording = !!snapshot?.recording
   const frozen = recording ? hold?.snapshot : undefined
   const paused = recording && !!hold?.manual
@@ -107,7 +108,10 @@ export function useActivityView(snapshot?: ActivitySnapshot) {
   useLayoutEffect(() => {
     const limit = previousLimit.current
     previousLimit.current = snapshot?.limitMb
-    if (!snapshot?.entries.length || (limit && snapshot.limitMb < limit)) {
+    // Settings updates can publish another empty snapshot while a filter is ready for the next request.
+    const cleared = hadEntries.current && !snapshot?.entries.length
+    hadEntries.current = !!snapshot?.entries.length
+    if (!snapshot || cleared || (limit && snapshot.limitMb < limit)) {
       setOrigin(undefined)
       setLocation(latest)
       setHold(undefined)

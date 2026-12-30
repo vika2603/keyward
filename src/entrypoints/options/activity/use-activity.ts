@@ -13,6 +13,8 @@ export function mergeActivity(
 ): ActivitySnapshot {
   const { oldestId, entries, ...state } = update
   if (!previous || oldestId === undefined) return { ...state, entries }
+  if (!entries.length && previous.entries.at(-1)?.id === oldestId)
+    return { ...state, entries: previous.entries }
   // A request first admitted on completion may predate rows already on screen.
   const next = []
   const changed = entries.values()

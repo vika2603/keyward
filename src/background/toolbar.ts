@@ -65,7 +65,6 @@ export function watchToolbar(
   void browser.action.setBadgeBackgroundColor({ color: BADGE_COLOR })
   void browser.action.setBadgeTextColor?.({ color: BADGE_TEXT_COLOR })
 
-  const log = diagnostics.logger("worker", "toolbar")
   let timer: ReturnType<typeof setTimeout> | undefined
   let ready: boolean | null = null
   /** Counts refreshes; one that finishes after a later one started is dropped. */
@@ -96,12 +95,12 @@ export function watchToolbar(
       previous.tabId === tab?.id &&
       previous.url === tab?.url
     if (readsSamePage && diagnostics.enabled)
-      log.debug("toolbar.reuse", { host: webPage(tab?.url)?.hostname })
+      diagnostics.log("toolbar.reuse", { host: webPage(tab?.url)?.hostname })
     const vaults = readsSamePage
       ? previous.vaults
       : await providers.loginsForPage(webPage(tab?.url), { passive: true })
     if (refreshId !== refreshes) {
-      log.debug("toolbar.superseded")
+      diagnostics.log("toolbar.superseded")
       return false
     }
     if (!readsSamePage) {

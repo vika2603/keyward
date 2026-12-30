@@ -1,7 +1,9 @@
 import { storage } from "wxt/utils/storage"
+import { diagnostics } from "@/lib/diagnostics"
 import { serialQueue } from "@/lib/serial-queue"
 import { siteDomainOf } from "@/lib/site"
 import { fillLogin } from "./autofill"
+import { errorCode } from "./error-code"
 import { likeliestFirst } from "./likeliest-login"
 import { activeTab, frameDocument, sendToDocument, sendToFrame } from "./page"
 import { changeFirst } from "./password-change"
@@ -79,11 +81,12 @@ async function advanceCycle(
 }
 
 /** The frame the fill shortcut fills: the one with a focused login field, else the top frame, else any with one. */
-async function targetFrame(tabId: number) {
+async function targetFrame(tabId: number, parentId?: number) {
+  let failed = 0
   const frames = (await browser.webNavigation.getAllFrames({ tabId })) ?? []
   const infos = await Promise.all(
     frames.map((frame) =>
-      sendToFrame(tabId, frame.frameId, { type: "fieldInfo" }).then(
+      sendToFrame(tabId, frame.frameId, { type: "fieldInfo" }, parentId).then(
         (info) =>
           info?.hasField
             ? {
@@ -92,7 +95,10 @@ async function targetFrame(tabId: number) {
                 fillsPassword: info.fillsPassword,
               }
             : null,
-        () => null,
+        () => {
+          failed++
+          return null
+        },
       ),
     ),
   )
@@ -101,6 +107,18 @@ async function targetFrame(tabId: number) {
     withField.find((frame) => frame.focused) ??
     withField.find((frame) => frame.frameId === 0) ??
     withField[0]
+  if (target)
+    diagnostics.log("shortcut.target", {
+      parentId,
+      frames: frames.length,
+      isTopFrame: target.frameId === 0,
+    })
+  else
+    diagnostics.log("shortcut.noField", {
+      parentId,
+      frames: frames.length,
+      failed,
+    })
   return target ?? null
 }
 
@@ -112,17 +130,56 @@ async function targetFrame(tabId: number) {
 export async function fillFirst(
   providers: Providers,
 ): Promise<"filled" | "noField" | "noLogin"> {
+  const span = diagnostics.enabled
+    ? diagnostics.begin({
+        channel: "worker",
+        source: "background",
+        operation: "shortcut.fill",
+      })
+    : undefined
+  if (!span) return runShortcut(providers)
+  try {
+    const outcome = await runShortcut(providers, span.id)
+    span.finish({
+      status: "ok",
+      result: { booleanResult: outcome === "filled" },
+    })
+    return outcome
+  } catch (error) {
+    const code = errorCode(error)
+    span.finish({
+      status: code === "cancelled" ? "cancelled" : "error",
+      error: code,
+    })
+    throw error
+  }
+}
+
+async function runShortcut(
+  providers: Providers,
+  parentId?: number,
+): Promise<"filled" | "noField" | "noLogin"> {
   const tab = await activeTab()
-  if (tab?.id === undefined) return "noField"
+  if (tab?.id === undefined) {
+    diagnostics.log("shortcut.noTab", { parentId })
+    return "noField"
+  }
   const tabId = tab.id
-  const target = await targetFrame(tabId)
+  const target = await targetFrame(tabId, parentId)
   if (target === null) return "noField"
   const document = await frameDocument(tabId, target.frameId)
-  if (!document) return "noField"
+  if (!document) {
+    diagnostics.log("shortcut.noDocument", { parentId })
+    return "noField"
+  }
   const { page, documentId } = document
   // On the password step of a two-step login, the account typed on the first step is the one.
   const recent = await recallSignIn(tabId, siteDomainOf(page.hostname))
-  const views = await providers.loginsForPage(page, { withoutCodes: true })
+  const views = await providers.loginsForPage(
+    page,
+    { withoutCodes: true },
+    parentId,
+  )
   const available = likeliestFirst(
     await changeFirst(markRecent(views, recent), tabId, page),
     recent,
@@ -137,29 +194,43 @@ export async function fillFirst(
   const reservation = await cycleTurn(() =>
     advanceCycle(tabId, pageKey, available),
   )
-  if (!reservation) return "noLogin"
+  if (!reservation) {
+    diagnostics.log("shortcut.noLogin", { parentId, host: page.hostname })
+    return "noLogin"
+  }
   const { vaultId, loginId } = reservation.next
   try {
     const cycling = available.length > 1
+    if (cycling)
+      diagnostics.log("shortcut.cycle", {
+        parentId,
+        host: page.hostname,
+        matches: available.length,
+      })
     const filled = await fillLogin(
       providers,
       tabId,
       target.frameId,
       vaultId,
       loginId,
-      { cycling },
+      { cycling, parentId },
     )
     if (!filled) {
       await reservation.undo()
       return "noField"
     }
     if (cycling)
-      await sendToDocument(tabId, documentId, {
-        type: "cycleHint",
-        origin: page.origin,
-        index: reservation.index + 1,
-        total: available.length,
-      }).catch(() => {})
+      await sendToDocument(
+        tabId,
+        documentId,
+        {
+          type: "cycleHint",
+          origin: page.origin,
+          index: reservation.index + 1,
+          total: available.length,
+        },
+        ...(parentId === undefined ? [] : [parentId]),
+      ).catch(() => {})
   } catch (error) {
     await reservation.undo()
     throw error

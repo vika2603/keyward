@@ -20,14 +20,20 @@ export function tabFrame(sender: Sender): { tabId: number; frameId: number } {
 export async function closeMenu(
   session: MenuSession,
   focusField = false,
+  parentId?: number,
 ): Promise<void> {
   const { tabId, frameId, token } = session
   await menuSessions.dismiss(tabId, frameId, token)
-  await sendToFrame(tabId, frameId, {
-    type: "menu.close",
-    token,
-    ...(focusField ? { focusField: true } : {}),
-  }).catch(() => {})
+  await sendToFrame(
+    tabId,
+    frameId,
+    {
+      type: "menu.close",
+      token,
+      ...(focusField ? { focusField: true } : {}),
+    },
+    parentId,
+  ).catch(() => {})
 }
 
 export async function activePage(sender?: Sender): Promise<{

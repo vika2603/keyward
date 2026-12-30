@@ -1,3 +1,4 @@
+import { diagnostics } from "@/lib/diagnostics"
 import {
   type NewLogin,
   type PasskeyUnlockRequest,
@@ -6,6 +7,7 @@ import {
   type VaultUnlock,
 } from "@/lib/providers/types"
 import { getSettings } from "@/lib/settings"
+import { errorCode } from "./error-code"
 import { type PromptSession, promptSessions } from "./overlays"
 import { openPopup } from "./popup-window"
 import type { Providers } from "./providers"
@@ -19,6 +21,7 @@ import {
   showPrompt,
 } from "./save-prompt"
 import { promptTargets } from "./save-targets"
+import { vaultStep } from "./vault-step"
 
 async function readyVaultsFor(
   providers: Providers,
@@ -35,6 +38,7 @@ async function completeDeferredSave(
   session: PromptSession,
   vaultId: string,
   name: string,
+  parentId?: number,
 ): Promise<void> {
   const page = new URL(session.url)
   // Unlocking one vault authorizes a write to that vault only, even when others unlock too.
@@ -50,6 +54,7 @@ async function completeDeferredSave(
     session.tabId,
     page,
     submissionOf(session),
+    diagnostics.context(parentId, page.hostname),
   )
   if (!decision) {
     await forgetGenerated(session.tabId)
@@ -72,12 +77,20 @@ async function completeDeferredSave(
         "The selected vault does not hold that login",
         "unknownLogin",
       )
-    confirmed = (await target.update(vaultId, update.loginId, login)).confirmed
+    confirmed = (
+      await vaultStep("vault.updateLogin", target, parentId, () =>
+        target.update(vaultId, update.loginId, login),
+      )
+    ).confirmed
+    if (!confirmed)
+      diagnostics.log("save.unconfirmed", { parentId, kind: target.kind })
   } else {
     const targets = await promptTargets(providers, page)
     if (!targets.some((candidate) => candidate.id === vaultId))
       throw new VaultError("The chosen place is not available", "unknownVault")
-    await target.save(vaultId, login, session.saveAttempt)
+    await vaultStep("vault.saveLogin", target, parentId, () =>
+      target.save(vaultId, login, session.saveAttempt),
+    )
   }
   if (confirmed) await forgetGenerated(session.tabId)
   await closePrompt(session.tabId)
@@ -142,6 +155,7 @@ export async function unlockAndSavePrompt(
     password?: string
     name?: string
   },
+  parentId?: number,
 ): Promise<{ completed: boolean }> {
   const page = new URL(session.url)
   const vault = (await providers.vaultsForPage(page)).find(
@@ -165,15 +179,28 @@ export async function unlockAndSavePrompt(
   else if (options.masterPassword)
     answer = { masterPassword: options.masterPassword }
   if (isReady || (unlock && answer)) {
-    await saveOnce(session.tabId, async () => {
-      if (!isReady && unlock && answer) await unlock(vault.id, answer)
-      try {
-        await completeDeferredSave(providers, updated, vault.id, name)
-      } catch (error) {
-        await offerReadySave(providers, updated)
-        throw error
-      }
-    })
+    await saveOnce(
+      session.tabId,
+      async () => {
+        if (!isReady && unlock && answer)
+          await vaultStep("vault.unlockForSave", provider, parentId, () =>
+            unlock(vault.id, answer),
+          )
+        try {
+          await completeDeferredSave(
+            providers,
+            updated,
+            vault.id,
+            name,
+            parentId,
+          )
+        } catch (error) {
+          await offerReadySave(providers, updated)
+          throw error
+        }
+      },
+      diagnostics.context(parentId, page.hostname),
+    )
     return { completed: true }
   }
 
@@ -185,6 +212,11 @@ export async function unlockAndSavePrompt(
     name: "connect",
     kind: vault.kind,
     vaultId: vault.id,
+  })
+  diagnostics.log("save.deferred", {
+    parentId,
+    host: page.hostname,
+    kind: vault.kind,
   })
   return { completed: false }
 }
@@ -254,6 +286,7 @@ async function finishPendingSave(
     return false
   try {
     await saveOnce(session.tabId, async () => {
+      diagnostics.log("save.resume", { host: new URL(session.url).hostname })
       await promptSessions.set({ ...session, pendingAutoSave: null })
       await completeDeferredSave(
         providers,
@@ -263,7 +296,8 @@ async function finishPendingSave(
       )
     })
     return true
-  } catch {
+  } catch (error) {
+    diagnostics.log("save.resumeFailed", { error: errorCode(error) })
     // The ready prompt lets the user choose a destination or fix the details.
     return false
   }

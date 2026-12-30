@@ -47,6 +47,7 @@ export function promptHandlers(providers: Providers) {
             folderId: optionalFolderId(folderId),
             targetIds: optionalStringList(targetIds, "targetIds"),
           },
+          sender.activityId,
         )
         return null
       },
@@ -72,6 +73,7 @@ export function promptHandlers(providers: Providers) {
               undefined,
             name: requireText(name ?? "", "name"),
           },
+          sender.activityId,
         ),
     },
     "prompt.passkeyUnlock": {

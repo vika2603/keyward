@@ -1,3 +1,4 @@
+import { diagnostics } from "@/lib/diagnostics"
 import type { AliasMethod } from "@/lib/email-forwarding"
 import { generatePassword, samePasswordOptions } from "@/lib/generator"
 import type { PasskeyOption } from "@/lib/passkeys/types"
@@ -165,6 +166,8 @@ export async function menuState(
   const suggest = kind === "login" && session.newPassword && part !== "accounts"
   // A new password is local. Never put a native vault lookup on its critical path.
   const localOnly = suggest && (part === "initial" || part === "suggestion")
+  if (localOnly)
+    diagnostics.log("menu.localOnly", { parentId, host: page.hostname })
   const topPage = session.frameId === 0 ? page : frameUrl(session.tabId, 0)
   const [top, suggestion, recent, vaults, passkeys] = await Promise.all([
     topPage,
@@ -182,6 +185,16 @@ export async function menuState(
   const likeliest = session.newPassword
     ? undefined
     : likeliestLogin(listed, recent, page)
+  if (diagnostics.tracing)
+    diagnostics.log("menu.ready", {
+      parentId,
+      host: page.hostname,
+      kind,
+      vaults: listed.length,
+      matches: listed.reduce((total, vault) => total + vault.logins.length, 0),
+      passkeys: passkeys.length,
+      hasPreferredLogin: !!likeliest,
+    })
   const embeddedInHost =
     top &&
     session.frameId !== 0 &&
@@ -208,6 +221,7 @@ export async function menuState(
       session.frameId !== 0 &&
       (await topPage)?.origin !== page.origin
     ) {
+      diagnostics.log("menu.otherOrigin", { parentId, host: page.hostname })
       const frameVaults = await providers.vaultsForPage(page)
       return frameVaults.map((vault) => ({ ...vault, logins: [] }))
     }

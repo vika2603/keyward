@@ -28,20 +28,49 @@ function searchable(entry: LogEntry, language: Language) {
   return text
 }
 
-/** Whitespace separates search terms. Quoted phrases stay together. */
-function conditions(query: string, language: Language) {
-  const tokens = query.toLowerCase().match(/"[^"]+"|\S+/g) ?? []
-  return tokens.map((term): ((entry: LogEntry) => boolean) => {
-    const duration = /^(>=|>)(\d+(?:\.\d+)?)ms$/.exec(term)
-    if (duration) {
-      const limit = Number(duration[2])
-      return ({ durationMs }) =>
-        durationMs !== undefined &&
-        (duration[1] === ">" ? durationMs > limit : durationMs >= limit)
+type Condition = (entry: LogEntry) => boolean
+
+function fieldCondition(term: string): Condition | undefined {
+  const duration = /^(>=|>)(\d+(?:\.\d+)?)ms$/.exec(term)
+  if (duration) {
+    const limit = Number(duration[2])
+    return ({ durationMs }) =>
+      durationMs !== undefined &&
+      (duration[1] === ">" ? durationMs > limit : durationMs >= limit)
+  }
+  const http = /^http:([1-5])(xx|\d{2})$/.exec(term)
+  if (http) {
+    const code = Number(http[1]) * 100
+    if (http[2] === "xx")
+      return ({ httpStatus }) =>
+        httpStatus !== undefined &&
+        httpStatus >= code &&
+        httpStatus < code + 100
+    const exact = code + Number(http[2])
+    return ({ httpStatus }) => httpStatus === exact
+  }
+  const [field, value, extra] = term.split(":", 3)
+  if (!value || extra !== undefined) return
+  switch (field) {
+    case "trace":
+      return (entry) => entry.traceId === value
+    case "span":
+      return (entry) => entry.spanId === value
+    case "source":
+      return (entry) => entry.source.toLowerCase() === value
+    case "op": {
+      const op = value.replace(/^"(.+)"$/, "$1")
+      return (entry) => entry.operation.toLowerCase() === op
     }
-    const phrase = term.replace(/^"(.+)"$/, "$1")
-    return (entry) => searchable(entry, language).includes(phrase)
-  })
+    case "method":
+      return (entry) => entry.method?.toLowerCase() === value
+    case "status":
+      return (entry) => entry.status === value
+    case "level":
+      return (entry) => logLevel(entry).toLowerCase() === value
+    default:
+      return undefined
+  }
 }
 
 /** IDs follow request start order, so a parent always precedes its children in a forward pass. */
@@ -88,18 +117,34 @@ export class ActivityIndex {
     { query, channel, severity }: ActivityFilter,
     language = currentLanguage(),
   ) {
-    const term = query.trim()
-    const id = /^#\d+$/.test(term) ? Number(term.slice(1)) : undefined
-    const source =
-      id === undefined
-        ? this.ordered
-        : (this.chain(id) ?? this.ordered.filter((item) => item.id === id))
-    const tests = id === undefined ? conditions(term, language) : []
+    // Narrow the request chain and check exact fields before formatting any
+    // rows for full-text search. Quoted terms always stay literal.
+    let source = this.ordered
+    const tests: Condition[] = []
+    const phrases: string[] = []
+    for (const term of query.toLowerCase().match(/(?:op:)?"[^"]+"|\S+/g) ??
+      []) {
+      if (/^#\d+$/.test(term)) {
+        const id = Number(term.slice(1))
+        const group = this.chain(id)
+        if (!group) tests.push((entry) => entry.id === id)
+        else if (source === this.ordered) source = group
+        else if (source !== group) source = []
+        continue
+      }
+      const test = fieldCondition(term)
+      if (test) tests.push(test)
+      else phrases.push(term.replace(/^"(.+)"$/, "$1"))
+    }
     let errors = 0
     let warnings = 0
     const matches = source.filter((entry) => {
       if (channel !== "all" && entry.channel !== channel) return false
-      if (!tests.every((test) => test(entry))) return false
+      for (const test of tests) if (!test(entry)) return false
+      if (phrases.length) {
+        const text = searchable(entry, language)
+        for (const phrase of phrases) if (!text.includes(phrase)) return false
+      }
       const level = logLevel(entry)
       if (level === "ERROR") errors++
       if (level === "WARN") warnings++

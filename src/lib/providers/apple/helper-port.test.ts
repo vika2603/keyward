@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { Diagnostics, diagnostics } from "@/lib/diagnostics"
 import {
@@ -43,7 +43,10 @@ function fakeNativePort() {
   }
 }
 
+// The normal journal has one row per request. TRACE adds transport steps.
+beforeEach(() => diagnostics.configure("DEBUG"))
 afterEach(() => {
+  diagnostics.configure("TRACE")
   vi.useRealTimers()
   diagnostics.setRecording(false)
   diagnostics.clear()
@@ -146,7 +149,6 @@ describe("HelperPort.request", () => {
     helper.reply({ cmd: 41, payload: "ignored" })
     expect(diagnostics.snapshot.entries.map(({ status }) => status)).toEqual([
       "event",
-      "pending",
     ])
     answer(request, { cmd: 7, payload: "reply" })
     await pending
@@ -417,6 +419,11 @@ describe("encrypted command activity", () => {
   }
 
   it("waits for each decoded response, including listings resolved out of order, without changing native messages", async () => {
+    diagnostics.configure("TRACE")
+    const commands = () =>
+      diagnostics.snapshot.entries.filter(
+        (entry) => entry.operation === "GetLoginNamesForUrl",
+      )
     const pending = Promise.withResolvers<Record<string, unknown>>()
     const decoding = Promise.withResolvers<void>()
     const open = vi
@@ -439,7 +446,7 @@ describe("encrypted command activity", () => {
       options,
     )
     await decoding.promise
-    expect(diagnostics.snapshot.entries).toMatchObject([
+    expect(commands()).toMatchObject([
       { status: "pending", parentId: 81, params: { url: "127.0.0.1" } },
     ])
     const next = await helper.query(
@@ -448,7 +455,7 @@ describe("encrypted command activity", () => {
       { ...options, parentId: 82 },
     )
     expect(next.STATUS).toBe(QueryStatus.NoResults)
-    expect(diagnostics.snapshot.entries).toMatchObject([
+    expect(commands()).toMatchObject([
       {
         status: "ok",
         parentId: 82,
@@ -465,10 +472,38 @@ describe("encrypted command activity", () => {
     }
     pending.resolve(reply)
     await expect(first).resolves.toBe(reply)
-    const entries = diagnostics.snapshot.entries
+    const entries = commands()
     expect(entries).toHaveLength(2)
-    expect(entries?.[1]?.result).toStrictEqual({ queryStatus: 0, entries: 2 })
-    expect(JSON.stringify(entries)).not.toContain("private-")
+    expect(entries[1]?.result).toStrictEqual({
+      queryStatus: 0,
+      entries: 2,
+      listed: 3,
+      logins: 2,
+      invalidEntries: 1,
+      emptyUsernames: 0,
+      neverSavedEntries: 0,
+    })
+    for (const entry of entries) {
+      expect(
+        diagnostics.snapshot.entries.filter(
+          (step) => step.parentId === entry.id,
+        ),
+      ).toMatchObject([
+        {
+          operation: "apple.reply",
+          level: "TRACE",
+          params: { cmd, replyMatch: "tag", pendingRequests: 0 },
+        },
+        {
+          operation: "apple.send",
+          level: "TRACE",
+          params: { cmd, tagged: true, pendingRequests: 1 },
+        },
+      ])
+    }
+    expect(JSON.stringify(diagnostics.snapshot.entries)).not.toContain(
+      "private-",
+    )
     expect(sent.mock.calls[0]?.[0]).toStrictEqual({
       cmd,
       url: "127.0.0.1",
@@ -533,6 +568,63 @@ describe("encrypted command activity", () => {
       { status: "error", error: "invalidResponse" },
     ])
     expect(JSON.stringify(diagnostics.snapshot)).not.toContain("private-")
+  })
+
+  it("keeps only bounded login labels for opted-in site listings and counts for secret reads", async () => {
+    diagnostics.configure("TRACE")
+    const entry = {
+      USR: "fixture-user",
+      sites: ["https://demo.test/private-path"],
+      PWD: "private-password",
+      code: "private-code",
+      source: "totp",
+    }
+    const { helper } = await recording(async () => ({
+      STATUS: QueryStatus.Success,
+      Entries: [
+        ...Array(26).fill(entry),
+        null,
+        { USR: "Passwords not saved" },
+        { USR: "" },
+      ],
+    }))
+    const request = { cmd: Cmd.GetLoginNamesForUrl, url: "demo.test" } as const
+    await helper.query(
+      request,
+      {},
+      { timeoutMs: 1000, includeLoginLabels: true },
+    )
+    const row = diagnostics.snapshot.entries.find((e) => e.cmd === request.cmd)
+    expect(row?.matchedLogins).toHaveLength(25)
+    expect(row?.matchedLogins?.[0]).toEqual({
+      username: "fixture-user",
+      host: "demo.test",
+    })
+    expect(row?.result).toMatchObject({
+      listed: 29,
+      logins: 27,
+      neverSavedEntries: 1,
+      invalidEntries: 1,
+      emptyUsernames: 1,
+    })
+    expect(JSON.stringify(diagnostics.snapshot)).not.toContain("private-")
+    diagnostics.clear()
+    for (const cmd of [
+      Cmd.GetPasswordForLoginName,
+      Cmd.GetOneTimeCodes,
+      Cmd.DidFillOneTimeCode,
+    ] as const)
+      await helper.query({ cmd }, {}, { timeoutMs: 1000 })
+    expect(
+      diagnostics.snapshot.entries.filter((e) => e.cmd).map((e) => e.result),
+    ).toMatchObject([
+      { authenticatorEntries: 26, codeEntries: 26 },
+      { authenticatorEntries: 26 },
+      { passwordEntries: 26 },
+    ])
+    expect(JSON.stringify(diagnostics.snapshot)).not.toMatch(
+      /private-|fixture-user|demo\.test/,
+    )
   })
 
   it("records only the numeric status for other commands and preserves raw exchange behavior", async () => {

@@ -126,6 +126,7 @@ it("rebuilds untrusted rows without payloads, arbitrary identifiers or nested da
     [
       {
         id: 7,
+        level: "INFO",
         startedAt: "1970-01-01T00:00:00.000Z",
         channel: "runtime",
         site: "site-1",

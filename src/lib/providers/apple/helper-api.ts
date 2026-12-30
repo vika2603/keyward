@@ -49,9 +49,9 @@ export class HelperApi {
    * Command 3, which needs no pairing: whether Passwords keeps logins for a host. Apple's extension
    * asks it to choose the icon it shows in a sign-in field.
    */
-  async keepsLogins(host: string): Promise<boolean> {
+  async keepsLogins(host: string, parentId?: number): Promise<boolean> {
     if (!isHostName(host)) return false
-    const reply = await this.commands.getSiteStatus(host)
+    const reply = await this.commands.getSiteStatus(host, parentId)
     return reply.payload === "RememberLoginAndPassword"
   }
 
@@ -70,17 +70,20 @@ export class HelperApi {
    * asks for Touch ID first; with the prompt dismissed the helper never answers, so this waits
    * without a timeout and a newer read replaces it.
    */
-  async readPassword({
-    site,
-    username,
-    service,
-  }: LoginKey): Promise<string | null> {
+  async readPassword(
+    { site, username, service }: LoginKey,
+    parentId?: number,
+  ): Promise<string | null> {
     if (service && !service.title)
       throw new VaultError(
         "No service title to confirm",
         "apple.passwordMismatch",
       )
-    const reply = await this.commands.getPasswordForLoginName(site, username)
+    const reply = await this.commands.getPasswordForLoginName(
+      site,
+      username,
+      parentId,
+    )
     const password = passwordIn(reply, username, site, service)
     if (password === undefined)
       throw new VaultError(
@@ -161,10 +164,12 @@ export class HelperApi {
     page: URL,
     enclosingFrames: string[],
     entry: CodeEntry,
+    parentId?: number,
   ): Promise<string> {
     const reply = await this.commands.getOneTimeCode(
       [page.href, ...enclosingFrames],
       entry.username,
+      parentId,
     )
     const match = entriesOf(reply).find((candidate) => {
       const listed = codeEntryOf(candidate, page.hostname)

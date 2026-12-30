@@ -18,7 +18,11 @@ const activity = {
 
 describe("Diagnostics", () => {
   it.each([
-    ["DEBUG", ["error", "warning", "ok", "passive", "debug"]],
+    [
+      "TRACE",
+      ["error", "warning", "ok", "passive", "debug", "submission.wait"],
+    ],
+    ["DEBUG", ["error", "warning", "ok", "debug"]],
     ["INFO", ["error", "warning", "ok"]],
     ["WARN", ["error", "warning"]],
     ["ERROR", ["error"]],
@@ -28,6 +32,7 @@ describe("Diagnostics", () => {
       const journal = new Diagnostics()
       journal.configure(level)
       journal.setRecording(true)
+      journal.log("submission.wait", { timeoutMs: 1200 })
       journal.event({ ...activity, operation: "debug", level: "DEBUG" })
       journal
         .begin({ ...activity, operation: "passive", params: { passive: true } })
@@ -39,7 +44,9 @@ describe("Diagnostics", () => {
         operation: "error",
         params: { passive: true },
       })
-      if (level !== "DEBUG") expect(journal.snapshot.entries).toEqual([])
+      expect(
+        journal.snapshot.entries.some((row) => row.status === "pending"),
+      ).toBe(level === "TRACE")
       failed?.finish({ status: "error", error: "network" })
       warning?.finish({ status: "ok", result: { invalidEntries: 1 } })
       ok?.finish({ status: "ok" })
@@ -161,6 +168,30 @@ describe("Diagnostics", () => {
       dropped: 0,
       entries: [{ id: current?.id, status: "pending" }],
     })
+  })
+
+  it("only evicts retained rows when an outcome qualifies at capacity", () => {
+    const journal = new Diagnostics()
+    journal.configure("ERROR")
+    journal.setRecording(true)
+    for (let i = 0; i < MAX_ENTRIES; i++)
+      journal.event({ ...activity, level: "ERROR" })
+    const full = journal.snapshot
+    const late = journal.begin(activity)
+    journal.begin(activity)?.finish({ status: "ok" })
+    const waiting = journal.snapshot
+    expect(waiting.entries).toHaveLength(MAX_ENTRIES)
+    expect(waiting.entries.at(-1)?.id).toBe(1)
+    expect(waiting.bytesUsed).toBe(full.bytesUsed)
+    expect(waiting.dropped).toBe(0)
+
+    journal.begin(activity)?.finish({ status: "error" })
+    late?.finish({ status: "error" })
+    const next = journal.snapshot
+    expect(next.dropped).toBe(2)
+    expect(next.entries).toHaveLength(MAX_ENTRIES)
+    expect(next.entries.at(-1)?.id).toBe(3)
+    expect(next.entries[1]?.id).toBe(late?.id)
   })
 
   it("measures UTF-8 on replacement, trims oldest first and ignores late replies", () => {
@@ -347,4 +378,106 @@ it("accepts host labels only for known site results and ignores path or credenti
       summarizeReply("menu.state", { host, vaults: [] }).host,
     ).toBeUndefined()
   }
+})
+
+it("projects only registered event fields when writing and exporting", () => {
+  const journal = new Diagnostics()
+  journal.setRecording(true)
+  const data = {
+    parentId: 10,
+    ready: 1,
+    vaults: 2,
+    password: "private-credential",
+    username: "private-name",
+  }
+  journal.log("save.vaults", data)
+  const entry = journal.snapshot.entries[0]
+  expect(entry?.params).toStrictEqual({ ready: 1, vaults: 2 })
+  if (!entry) throw new Error("Missing event")
+  expect(JSON.stringify(entry)).not.toContain("private-")
+  const report = activityReport(
+    [{ ...entry, params: { ...data, hasError: true } }],
+    "1",
+  )
+  expect(JSON.parse(report).entries[0].params).toStrictEqual({
+    ready: 1,
+    vaults: 2,
+  })
+  expect(report).not.toMatch(/private-|\.ts ·/)
+})
+
+it("limits diagnostic fill replies to known outcomes even with extra untrusted fields", () => {
+  expect(
+    summarizeReply("fill", {
+      filled: false,
+      fillOutcome: "noAnchor",
+      username: "private-user",
+      token: "private-token",
+    }),
+  ).toStrictEqual({ result: { booleanResult: false, fillOutcome: "noAnchor" } })
+  expect(
+    summarizeReply("fill", { filled: true, fillOutcome: "private-value" }),
+  ).toEqual({ result: { booleanResult: true } })
+})
+
+it("keeps probe failures at DEBUG and includes normal probes only at TRACE", () => {
+  const journal = new Diagnostics()
+  journal.setRecording(true)
+  journal.configure("DEBUG")
+  const probe = {
+    channel: "page",
+    source: "background",
+    operation: "fieldInfo",
+  } as const
+  journal.begin(probe)?.finish({ status: "ok" })
+  journal.begin(probe)?.finish({ status: "error", error: "failed" })
+  journal.log("submission.wait", { timeoutMs: 1200 })
+  journal.log("save.vaults", { vaults: 2, ready: 1 })
+  expect(journal.snapshot.entries.map((entry) => entry.operation)).toEqual([
+    "save.vaults",
+    "fieldInfo",
+  ])
+  journal.configure("TRACE")
+  journal.begin(probe)?.finish({ status: "ok" })
+  const report = JSON.parse(activityReport(journal.snapshot.entries, "1"))
+  expect(report.entries.map((entry: { level: string }) => entry.level)).toEqual(
+    ["TRACE", "DEBUG", "ERROR"],
+  )
+})
+
+it("links concurrent OpenTelemetry requests, methods and events without sharing their identifiers", async () => {
+  const journal = new Diagnostics()
+  journal.setRecording(true)
+  const first = journal.begin(activity)
+  const other = journal.begin(activity)
+  const child = async (parentId?: number) =>
+    journal.withSpan(
+      { ...activity, parentId },
+      async (context) => {
+        await Promise.resolve()
+        context?.detail?.log("apple.verify")
+        return "private-result"
+      },
+      () => ({ result: { items: 1 } }),
+    )
+  await Promise.all([child(first?.id), child(other?.id)])
+  first?.finish({ status: "ok" })
+  other?.finish({ status: "ok" })
+  const rows = journal.snapshot.entries
+  const [one, two] = [first, other].map((call) =>
+    rows.find((row) => row.id === call?.id),
+  )
+  expect(one?.traceId).toMatch(/^[a-f0-9]{32}$/)
+  expect(two?.traceId).not.toEqual(one?.traceId)
+  for (const row of [one, two]) {
+    const method = rows.find((item) => item.parentId === row?.id)
+    expect(row?.spanId).toMatch(/^[a-f0-9]{16}$/)
+    expect(method?.spanId).not.toEqual(row?.spanId)
+    expect(method?.traceId).toBe(row?.traceId)
+    expect(rows.find((item) => item.parentId === method?.id)?.traceId).toBe(
+      row?.traceId,
+    )
+  }
+  expect(JSON.stringify(rows)).not.toContain("private-result")
+  expect(activityReport(rows, "1")).not.toMatch(/traceId|spanId/)
 })

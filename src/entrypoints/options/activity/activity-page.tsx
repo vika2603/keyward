@@ -6,6 +6,7 @@ import {
   CopyIcon,
   DownloadIcon,
   EyeIcon,
+  LayersIcon,
   type LucideIcon,
   PauseIcon,
   PlayIcon,
@@ -18,6 +19,7 @@ import { notify, notifyError } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
 import { currentLanguage } from "@/lib/i18n"
 import { FieldHelp } from "../field-help"
+import { LogLevelSelect } from "../log-options"
 import { activityTitle } from "../navigation"
 import { PageHeader } from "../parts"
 import { downloadActivity } from "./activity-download"
@@ -28,6 +30,8 @@ import { ActivityPreview } from "./activity-preview"
 import { activityReport, activityText, prepareReport } from "./activity-report"
 import { ActivityRow } from "./activity-row"
 import { ActivitySettings } from "./activity-settings"
+import { foldRepeats } from "./activity-summary"
+import { ActivityTimings } from "./activity-timings"
 import { useActivity } from "./use-activity"
 import { type ActivityView, useActivityView } from "./use-activity-view"
 
@@ -46,7 +50,7 @@ function LogAction({
     <Button
       variant="ghost"
       size="sm"
-      className="px-2 @max-[64rem]/log:size-7 @max-[64rem]/log:p-0"
+      className="px-2 @max-[64rem]/log:size-7 @max-[64rem]/log:p-0 @max-[25rem]/log:size-6"
       disabled={disabled}
       aria-label={label}
       title={label}
@@ -128,6 +132,13 @@ export default function ActivityPage() {
   const { snapshot, send, disconnected, reconnect } = useActivity()
   const view = useActivityView(snapshot)
   const { matches, entries } = view
+  const [fold, setFold] = useState(false)
+  const foldLabel =
+    currentLanguage() === "zh-CN" ? "折叠连续重复日志" : "Fold repeated entries"
+  const display =
+    fold && !view.inChain
+      ? foldRepeats(view.visible, view.selected)
+      : view.visible.map((entry) => ({ entry, count: 1 }))
   const [verbose, setVerbose] = useState(false)
   const [preview, setPreview] = useState<{
     report: ReturnType<typeof prepareReport>
@@ -161,7 +172,7 @@ export default function ActivityPage() {
     <div className="@container/log flex min-w-0 flex-1 flex-col">
       <div className="flex flex-wrap items-center gap-1 px-2 py-1.5 @min-[40rem]/log:gap-3 @max-[24rem]/log:[&>header]:basis-full">
         <PageHeader title={activityTitle()} />
-        <div className="flex min-w-0 flex-1 items-center gap-1">
+        <div className="flex min-w-36 flex-1 items-center gap-1">
           {disconnected ? (
             <>
               <span role="status" className="text-sm text-muted-foreground">
@@ -187,10 +198,13 @@ export default function ActivityPage() {
               ) : (
                 <CircleIcon className="size-2.5 fill-current text-destructive" />
               )}
-              <span className="@max-[25rem]/log:hidden">
+              <span className="@max-[30rem]/log:hidden">
                 {recording ? text.stop : text.start}
               </span>
             </Button>
+          )}
+          {!disconnected && (
+            <LogLevelSelect className="h-7 shrink-0 gap-1 border-transparent px-1.5 font-mono text-xs hover:bg-muted data-[size=default]:h-7 dark:bg-transparent" />
           )}
           {!disconnected && (recording || view.showLatest) && (
             <ScrollControls view={view} recording={recording} />
@@ -288,10 +302,11 @@ export default function ActivityPage() {
           className="relative min-h-36 flex-1 overflow-auto py-1.5 [contain:size] [overflow-anchor:none] [scrollbar-gutter:stable]"
         >
           <div>
-            {view.visible.map((entry) => (
+            {display.map(({ entry, count }) => (
               <ActivityRow
                 key={entry.id}
                 entry={entry}
+                repeats={count}
                 verbose={verbose}
                 finding={view.finding(entry)}
                 chain={entry.id === view.selected ? view.chain : undefined}
@@ -340,6 +355,19 @@ export default function ActivityPage() {
               : text.retained(matches.length.toLocaleString(currentLanguage()))}
           </span>
         )}
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={foldLabel}
+          title={foldLabel}
+          aria-pressed={fold}
+          disabled={view.inChain}
+          className="aria-pressed:bg-accent aria-pressed:text-brand-ink"
+          onClick={() => setFold(!fold)}
+        >
+          <LayersIcon />
+        </Button>
+        {entries.length > 0 && <ActivityTimings view={view} />}
         <FieldHelp name={text.privacyTitle} hint={text.privacy} />
         {snapshot && (
           <ActivitySettings

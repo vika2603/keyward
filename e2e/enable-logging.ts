@@ -7,7 +7,7 @@ export async function enableLogging(extension: ExtensionHarness) {
     .getByRole("switch", { name: /^(Enable logging|启用日志)$/ })
     .click()
   await page.getByRole("combobox", { name: /^(Log level|日志级别)$/ }).click()
-  await page.getByRole("option", { name: "DEBUG", exact: true }).click()
+  await page.getByRole("option", { name: "TRACE", exact: true }).click()
   await page
     .getByRole("navigation")
     .getByRole("link", { name: /^(Logs|日志)$/ })

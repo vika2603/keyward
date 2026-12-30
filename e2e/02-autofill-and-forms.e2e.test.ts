@@ -933,15 +933,25 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       .toBe("kbd@example.test")
     await page.close()
 
-    // 2. Empty vault -> menu offers "No logins for localhost" + "New login".
+    // 2. An empty lookup leaves the field alone until an explicit request.
     bitwarden.reset({ ciphers: [] })
     await extension.seedBitwarden({ server: bitwarden })
     const emptyPage = await extension.context.newPage()
     await emptyPage.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
-    await emptyPage.locator("#username").click()
+    const username = emptyPage.locator("#username")
+    await username.click()
     const emptyMenu = emptyPage.frameLocator(
       `iframe[src*="chrome-extension://${extension.extensionId}/inline-menu.html"]`,
     )
+    await emptyMenu
+      .locator('[role="menu"]')
+      .first()
+      .waitFor({ state: "attached" })
+    await expect
+      .poll(() => username.getAttribute("autocomplete"))
+      .toBe("username")
+    expect(await emptyMenu.owner().isVisible()).toBe(false)
+    await emptyPage.keyboard.press("ArrowDown")
     await emptyMenu
       .getByRole("menu")
       .getByText("No logins for localhost")

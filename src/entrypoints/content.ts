@@ -6,6 +6,7 @@ import {
   handleContentMessage,
   isContentMessage,
 } from "@/background/api"
+import type { FillFeedback } from "@/background/api/content"
 import { watchCodeImages } from "@/content/code-scan"
 import { ContentConfiguration } from "@/content/content-config"
 import { deepActiveElement, eventOrigin } from "@/content/deep-dom"
@@ -62,7 +63,7 @@ export default defineContentScript({
     function updateIcons(inputs: HTMLInputElement[]) {
       if (!icons && inputs.length) {
         icons = new FieldIcons(ctx, events, (field) => {
-          void controller.open(field)
+          controller.request(field, "icon")
         })
         icons.setLanguage(language())
       }
@@ -183,11 +184,17 @@ export default defineContentScript({
       },
       fill(message) {
         expectSubmission()
-        return (
-          configuration.current.active &&
-          message.origin === location.origin &&
-          fieldActions.reportFill(fills.fill(message))
-        )
+        const feedback: FillFeedback | undefined = message.diagnose
+          ? {}
+          : undefined
+        if (!configuration.current.active)
+          return feedback ? { filled: false, fillOutcome: "inactive" } : false
+        if (message.origin !== location.origin)
+          return feedback
+            ? { filled: false, fillOutcome: "originChanged" }
+            : false
+        const filled = fieldActions.reportFill(fills.fill(message, feedback))
+        return feedback ? { filled, ...feedback } : filled
       },
       fillsPassword: () => fills.fillsPassword(),
       fillCode(message) {
@@ -217,7 +224,9 @@ export default defineContentScript({
         passkeys.resolveConditional(message.credential)
       },
       "menu.resize"(message) {
-        if (menu.matches(message.token)) menu.resize(message.height)
+        if (!menu.matches(message.token)) return
+        menu.resize(message.height)
+        icons?.setExpanded(menu.visible ? menu.openFor : null)
       },
       "menu.close"(message) {
         if (menu.matches(message.token)) menu.close(message.focusField)

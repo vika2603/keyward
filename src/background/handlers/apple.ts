@@ -46,7 +46,7 @@ export function appleHandlers(apple: AppleProvider) {
     },
     "apple.startPairing": {
       allow: popupOnly,
-      handle: async ({ restart }) => {
+      handle: async ({ restart }, sender) => {
         const state = await reach()
         if (needsSetup(state)) {
           await followSwitch()
@@ -55,7 +55,7 @@ export function appleHandlers(apple: AppleProvider) {
         // Pairing from a page is using Passwords, so it turns Passwords on.
         if (!(await getSettings()).appleEnabled)
           await updateSettings({ appleEnabled: true })
-        await apple.helper.startPairing(Boolean(restart))
+        await apple.helper.startPairing(Boolean(restart), sender.activityId)
         return apple.helper.getState()
       },
     },
@@ -65,11 +65,11 @@ export function appleHandlers(apple: AppleProvider) {
     },
     "apple.submitCode": {
       allow: popupOnly,
-      handle: async ({ code }) => {
+      handle: async ({ code }, sender) => {
         if (typeof code !== "string" || !/^\d{6}$/.test(code)) {
           throw new VaultError("The code has six digits", "invalidInput")
         }
-        await apple.helper.submitCode(code)
+        await apple.helper.submitCode(code, sender.activityId)
         return apple.helper.getState()
       },
     },

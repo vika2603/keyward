@@ -90,6 +90,62 @@ describe("opening the menu while an earlier opening waits for the background", (
     expect(menuIsOpen()).toBe(true)
   })
 
+  it("uses the latest username when typing overtakes the opening, without taking focus", async () => {
+    document.body.innerHTML = SIGN_IN
+    const page = await startContentScript({ holdMenuSessions: true })
+    const field = input("[name=username]")
+    moveFocusTo(field)
+    field.dispatchEvent(
+      trusted(
+        new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+      ),
+    )
+    for (const text of ["a", "ann"]) {
+      field.value = text
+      field.dispatchEvent(trusted(new Event("input", { bubbles: true })))
+    }
+    await page.answerMenuSession(0)
+    expect(menuRequests(page)).toHaveLength(1)
+    const iframe = document.querySelector("iframe")
+    if (!iframe?.contentWindow) throw new Error("No menu iframe")
+    const post = vi
+      .spyOn(iframe.contentWindow, "postMessage")
+      .mockImplementation(() => {})
+    iframe.dispatchEvent(new Event("load"))
+    await page.send({ type: "menu.resize", token: "menu-token", height: 120 })
+    expect(post.mock.calls.map(([message]) => message)).toContainEqual({
+      keywardOverlayQuery: {
+        token: "menu-token",
+        query: "ann",
+        requested: false,
+      },
+    })
+    expect(document.activeElement).toBe(field)
+  })
+
+  it.each(["typing a password", "pressing Escape"])(
+    "cancels a delayed opening after %s",
+    async (action) => {
+      document.body.innerHTML = SIGN_IN
+      const page = await startContentScript({ holdMenuSessions: true })
+      const field = input("[name=password]")
+      moveFocusTo(field)
+      if (action === "typing a password") {
+        field.value = "typed"
+        field.dispatchEvent(trusted(new Event("input", { bubbles: true })))
+      } else {
+        field.dispatchEvent(
+          trusted(
+            new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+          ),
+        )
+      }
+      await page.answerMenuSession(0)
+      expect(menuIsOpen()).toBe(false)
+      expect(document.activeElement).toBe(field)
+    },
+  )
+
   it("does not take the focus back to the field the user left", async () => {
     const page = await openOnFirstThenSecondForm()
 
@@ -147,6 +203,25 @@ describe("opening the menu while an earlier opening waits for the background", (
 })
 
 describe("moving keyboard focus between the field and the menu", () => {
+  it("skips repeated layout reads while the menu has no suggestions and resumes when visible", async () => {
+    document.body.innerHTML = SIGN_IN
+    const page = await startContentScript()
+    const username = input("[name=username]")
+    username.focus()
+    await openMenuOn(username)
+    const iframe = document.querySelector("iframe")
+    if (!iframe) throw new Error("No menu iframe")
+    const reads = vi.mocked(HTMLElement.prototype.getBoundingClientRect)
+    await page.send({ type: "menu.resize", token: "menu-token", height: 0 })
+    reads.mockClear()
+    await vi.advanceTimersByTimeAsync(160)
+    expect(reads.mock.contexts).not.toContain(iframe)
+    await page.send({ type: "menu.resize", token: "menu-token", height: 120 })
+    reads.mockClear()
+    await vi.advanceTimersByTimeAsync(160)
+    expect(reads.mock.contexts).toContain(iframe)
+  })
+
   it("hands focus to the menu with the session token on a trusted ArrowDown, and returns it to the field", async () => {
     document.body.innerHTML = SIGN_IN
     const page = await startContentScript()
@@ -180,7 +255,10 @@ describe("moving keyboard focus between the field and the menu", () => {
         new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
       ),
     )
-    expect(posted).toEqual([])
+    expect(posted).toEqual([
+      { keywardOverlayQuery: { token, query: "", requested: true } },
+    ])
+    posted.length = 0
     await page.send({ type: "menu.resize", token: "menu-token", height: 120 })
     expect(posted).toEqual([{ keywardOverlayFocus: token }])
 
@@ -732,21 +810,26 @@ describe("closing the menu when its field loses the focus", () => {
     }
   })
 
-  it("stops Escape propagation when closing the menu so site modals stay open", async () => {
-    document.body.innerHTML = SIGN_IN
-    await startContentScript()
-    const username = input("[name=username]")
-    username.focus()
-    await openMenuOn(username)
-    const modalEscape = vi.fn()
-    document.addEventListener("keydown", modalEscape)
+  it.each([0, 120])(
+    "only consumes Escape when a menu is visible (height %i)",
+    async (height) => {
+      document.body.innerHTML = SIGN_IN
+      const page = await startContentScript()
+      const username = input("[name=username]")
+      username.focus()
+      await openMenuOn(username)
+      await page.send({ type: "menu.resize", token: "menu-token", height })
+      const modalEscape = vi.fn()
+      document.addEventListener("keydown", modalEscape)
 
-    username.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-    )
-    expect(menuIsOpen()).toBe(false)
-    expect(modalEscape).not.toHaveBeenCalled()
-  })
+      username.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      )
+      document.removeEventListener("keydown", modalEscape)
+      expect(menuIsOpen()).toBe(false)
+      expect(modalEscape).toHaveBeenCalledTimes(height ? 0 : 1)
+    },
+  )
 })
 describe("naming the overlay frames", () => {
   it("names the menu's frame in the language of the settings", async () => {

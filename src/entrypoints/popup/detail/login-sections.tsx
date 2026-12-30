@@ -66,7 +66,7 @@ export function CredentialRows({
       <div
         className={
           split
-            ? "divide-y divide-border/70 rounded-xl border bg-muted/25 px-4 py-1 [&>div]:py-3"
+            ? "divide-y divide-border/70 rounded-xl border bg-muted/25 px-4 py-1 @max-[380px]/detail:px-2.5 [&>div]:py-3"
             : undefined
         }
       >

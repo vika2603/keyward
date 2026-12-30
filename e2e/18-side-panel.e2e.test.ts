@@ -1,7 +1,9 @@
 import type { Locator, Page } from "playwright-core"
 import { expect, it } from "vitest"
+import { enableLogging } from "./enable-logging"
 import {
   type ChromeStorageGlobal,
+  clickOverlay,
   launchExtension,
   openPopupWindow,
   restartWorker,
@@ -158,6 +160,18 @@ it("opens the native panel, follows only its own window and drops locked rows", 
   await first.bringToFront()
   await expect.poll(rows).toEqual([expect.stringContaining("local-user")])
   expect((await panelState(observer))?.overflow).toEqual({ x: 0, y: 0 })
+  const header = await observer.evaluate(() => {
+    const { chrome } = globalThis as unknown as Chrome
+    const panel = chrome.extension
+      .getViews()
+      .find((view) => view.location.pathname === "/sidepanel.html")
+    const toolbar = panel?.document.querySelector("header")
+    return {
+      heading: toolbar?.querySelector("h1")?.textContent,
+      images: toolbar?.querySelectorAll("img").length,
+    }
+  })
+  expect(header).toEqual({ heading: "Vaults", images: 0 })
   await first.goto(`${ip}/login`)
   await expect.poll(rows).toEqual([expect.stringContaining("ip-user")])
   const other = ext.context.waitForEvent("page")
@@ -484,7 +498,9 @@ it("shows the list beside the selected item, keeps focus and discards revealed v
   expect((await rows.allTextContents()).join(" ")).not.toContain("Team")
   const list = panel.getByRole("searchbox")
   const before = await list.boundingBox()
-  expect(before?.width).toBeGreaterThan(1000)
+  expect((await panel.locator("#item-list").boundingBox())?.width).toBe(1080)
+  expect(before?.width).toBeGreaterThan(320)
+  expect(before?.y).toBeLessThan(24)
   expect(
     await panel.evaluate(
       () =>
@@ -547,12 +563,12 @@ it("shows the list beside the selected item, keeps focus and discards revealed v
   expect(await rows.nth(1).getAttribute("aria-current")).toBe("true")
   expect(await detail.textContent()).not.toContain("Sample-0")
   expect(await detail.textContent()).not.toContain("Sample-1")
-  await resize(420)
+  await resize(559)
   await expect.poll(() => rows.count()).toBe(0)
   await detail.getByText("beta@example.test", { exact: true }).waitFor()
   await detail.getByRole("button", { name: "Back", exact: true }).waitFor()
   expect(await close.count()).toBe(0)
-  await resize(760)
+  await resize(560)
   await expect.poll(() => rows.count()).toBe(4)
   await detail.getByText("beta@example.test", { exact: true }).waitFor()
   const tops = await panel
@@ -563,6 +579,16 @@ it("shows the list beside the selected item, keeps focus and discards revealed v
   expect(new Set(tops).size).toBe(1)
   await checkClosePosition()
   await shot("split-min")
+  expect((await detail.boundingBox())?.width).toBe(320)
+  expect(
+    await panel
+      .locator(
+        "#item-list, [data-panel-detail], [data-panel-detail] .overflow-y-auto",
+      )
+      .evaluateAll((nodes) =>
+        nodes.map((node) => node.scrollWidth - node.clientWidth),
+      ),
+  ).toEqual([0, 0, 0])
   await panel.keyboard.press("Escape")
   await detail.waitFor({ state: "detached" })
   await unselected()
@@ -735,6 +761,99 @@ async function checkRowEdges(panel: Page, split: boolean) {
   }
 }
 
+it("keeps search stable across providers and fits Passwords details in a compact panel", async ({
+  onTestFinished,
+}) => {
+  const ext = await launchExtension()
+  onTestFinished(() => ext.close())
+  const helper = await MockPasswordsHelper.install(ext)
+  onTestFinished(() => helper.close())
+  helper.logins = ["work", "personal"].map((username) => ({
+    username,
+    site: "example.test",
+    password: "fixture-only",
+    code: "246810",
+  }))
+  const server = await startMockBitwarden()
+  onTestFinished(() => server.close())
+  await ext.seedBitwarden({
+    server,
+    unlocked: false,
+    settings: { language: "zh-CN", theme: "light", appleEnabled: true },
+  })
+  const pair = await ext.openExtensionPage("popup.html?window=1")
+  const send = (type: string, payload: object) =>
+    pair.evaluate(
+      (message) =>
+        (globalThis as unknown as Chrome).chrome.runtime.sendMessage(message),
+      { keyward: 1, type, payload },
+    )
+  await send("apple.startPairing", { restart: true })
+  expect(await send("apple.submitCode", { code: PAIRING_CODE })).toMatchObject({
+    ok: true,
+  })
+  await pair.close()
+
+  const panel = await ext.openExtensionPage("sidepanel.html")
+  panel.setDefaultTimeout(5000)
+  await panel.setViewportSize({ width: 600, height: 740 })
+  const apple = panel.getByRole("tab", { name: "Passwords" })
+  const bw = panel.getByRole("tab", { name: "Bitwarden" })
+  await apple.waitFor()
+  const search = panel.getByRole("searchbox")
+  await search.fill("example.test")
+  const field = await search.elementHandle()
+  if (!field) throw new Error("Missing search")
+  const appearance = () =>
+    field.evaluate((input) => {
+      const style = getComputedStyle(input)
+      return [
+        input.isConnected,
+        (input as HTMLInputElement).value,
+        style.backgroundColor,
+        style.opacity,
+        input.getBoundingClientRect().width,
+      ]
+    })
+  const original = await appearance()
+  await apple.click()
+  expect(
+    await search.evaluate((input) => input === document.activeElement),
+  ).toBe(true)
+  expect(await appearance()).toEqual(original)
+  await bw.click()
+  expect(await search.isDisabled()).toBe(true)
+  expect(await appearance()).toEqual(original)
+  await apple.click()
+  expect(await appearance()).toEqual(original)
+  const rows = panel.locator("[data-row]")
+  await expect.poll(() => rows.count()).toBe(2)
+  await rows.first().click()
+  const detail = panel.locator("[data-panel-detail]")
+  await detail.getByRole("button", { name: "显示验证码" }).waitFor()
+  await panel.mouse.move(4, 4)
+  for (const width of [560, 600, 680]) {
+    await panel.setViewportSize({ width, height: 740 })
+    await panel.locator('[data-panel-layout="split"]').waitFor()
+    const sizes = await panel
+      .locator(
+        "#item-list, [data-panel-detail], [data-panel-detail] .overflow-y-auto",
+      )
+      .evaluateAll((nodes) =>
+        nodes.map((node) => node.scrollWidth - node.clientWidth),
+      )
+    expect(sizes).toEqual([0, 0, 0])
+    await detail
+      .getByRole("button", { name: "复制密码", exact: true })
+      .click({ trial: true })
+    if (process.env.KEYWARD_UI_SHOTS_DIR)
+      await panel.screenshot({
+        path: `${process.env.KEYWARD_UI_SHOTS_DIR}/passwords-${width}.png`,
+        animations: "disabled",
+      })
+  }
+})
+
 it("adapts locked providers, non-web pages, searches and account actions to the entire panel", async ({
   onTestFinished,
 }) => {
@@ -791,16 +910,22 @@ it("adapts locked providers, non-web pages, searches and account actions to the 
     ).toBe(width)
     expect(await panel.locator("[data-panel-detail]").count()).toBe(0)
   }
-  const locked = async (width: number) => {
+  const locked = async (width: number, partiallyUnlocked = false) => {
     await heading.waitFor()
     await fullPanel(width)
     const card = await studio.boundingBox()
     if (!card) throw new Error("Missing account")
     expect(card.x + card.width / 2).toBeCloseTo(width / 2, 0)
-    expect(await search.count()).toBe(0)
+    if (partiallyUnlocked) expect(await search.isDisabled()).toBe(true)
+    else expect(await search.count()).toBe(0)
     expect(await add.count()).toBe(0)
   }
   await locked(1240)
+  await studio.click()
+  await panel.getByPlaceholder("Master password").waitFor()
+  const back = panel.getByRole("button", { name: "Back", exact: true })
+  expect((await back.boundingBox())?.x).toBeLessThan(35)
+  await back.click()
   await locked(340)
   await studio.click()
   await panel.getByPlaceholder("Master password").waitFor()
@@ -820,19 +945,46 @@ it("adapts locked providers, non-web pages, searches and account actions to the 
   await pair.close()
   const bw = panel.getByRole("tab", { name: "Bitwarden" })
   const apple = panel.getByRole("tab", { name: "Passwords" })
-  for (const width of [1180, 760, 400]) {
+  const siteTab = panel.getByRole("tab", { name: "This site" })
+  const sync = panel.getByRole("button", { name: "Sync vaults" })
+  const headerLayout = () =>
+    Promise.all([
+      panel.getByRole("tablist").boundingBox(),
+      search.boundingBox(),
+      sync.boundingBox(),
+    ])
+  for (const width of [1180, 960, 760, 400, 320]) {
+    await siteTab.click()
+    await fullPanel(width)
+    expect(await search.getAttribute("placeholder")).toBe("Search")
+    expect(await sync.isDisabled()).toBe(true)
+    const layout = await headerLayout()
     await apple.click()
     const empty = panel.getByText("This page is not a web page.")
     await empty.waitFor()
     await fullPanel(width)
     const tabs = await panel.getByRole("tablist").boundingBox()
     if (!tabs) throw new Error("Missing provider tabs")
-    expect(tabs.x + tabs.width / 2).toBeCloseTo(width / 2, 0)
+    expect(tabs.x).toBe(16)
+    expect(tabs.width).toBe(width - 32)
+    const input = await search.boundingBox()
+    if (!input) throw new Error("Missing search")
+    expect(tabs.y).toBeGreaterThan(input.y + input.height)
     const box = await empty.boundingBox()
     if (!box) throw new Error("Missing empty state")
     expect(box.x + box.width / 2).toBeCloseTo(width / 2, 0)
+    expect(await headerLayout()).toEqual(layout)
+    expect(await search.getAttribute("placeholder")).toBe("Search")
+    expect(await search.isEnabled()).toBe(true)
     await bw.click()
-    await locked(width)
+    await locked(width, true)
+    expect(await headerLayout()).toEqual(layout)
+    expect(await sync.isDisabled()).toBe(true)
+    if (process.env.KEYWARD_UI_SHOTS_DIR && width === 1180)
+      await panel.locator("header").screenshot({
+        path: `${process.env.KEYWARD_UI_SHOTS_DIR}/partial-lock.png`,
+        animations: "disabled",
+      })
   }
   await studio.click()
   await panel.getByPlaceholder("Master password").fill(first.masterPassword)
@@ -985,6 +1137,73 @@ it("remembers the settings sidebar width independently in the tab and panel", as
   expect(await width()).toBe(256)
 })
 
+it("updates the selected row on label save and removal without reopening the detail", async ({
+  onTestFinished,
+}) => {
+  const ext = await launchExtension()
+  onTestFinished(() => ext.close())
+  const server = await startMockBitwarden()
+  onTestFinished(() => server.close())
+  server.reset({
+    ciphers: Array.from({ length: 40 }, (_, index) => ({
+      Id: `item-${index}`,
+      Type: 1,
+      Edit: true,
+      Reprompt: 0,
+      Name: server.encrypt(`Portal ${String(index).padStart(2, "0")}`),
+      Login: {
+        Username: server.encrypt(`user${index}@example.test`),
+        Password: server.encrypt("fixture-only"),
+        Uris: [],
+      },
+    })),
+  })
+  await ext.seedBitwarden({ server })
+  const panel = await ext.openExtensionPage("sidepanel.html")
+  panel.setDefaultTimeout(5000)
+  await panel.setViewportSize({ width: 680, height: 690 })
+  const list = panel.locator("#item-list")
+  const search = panel.getByRole("searchbox")
+  const detail = panel.locator("[data-panel-detail]")
+  const selected = list.locator('[data-row][aria-current="true"]')
+  const offset = () => list.evaluate((node) => node.scrollTop)
+  const color = () =>
+    selected.evaluate(
+      (node) =>
+        node.querySelector<HTMLElement>("span[style*='background-color']")
+          ?.style.backgroundColor ?? "",
+    )
+  const save = detail.getByRole("button", { name: "Save", exact: true })
+  const nickname = detail.getByLabel("Local nickname")
+  const green = detail.getByRole("button", { name: "Label color 2" })
+  const tools = detail.getByRole("button", { name: "Label & shortcuts" })
+  await list.getByText("Portal 00").waitFor()
+  await list.evaluate((node) => (node.scrollTop = 900))
+  await list.getByText("Portal 19").click()
+  await tools.click()
+  const previous = await offset()
+  expect(previous).toBeGreaterThan(0)
+  await green.click()
+  await save.click()
+  await expect.poll(color, { timeout: 3000 }).toBe("rgb(22, 134, 108)")
+  expect(await offset()).toBe(previous)
+  await tools.click()
+  await nickname.fill("Work admin")
+  await save.click()
+  await selected.getByText("Work admin").waitFor()
+  expect(await offset()).toBe(previous)
+  await search.fill("Portal 19")
+  await list.getByText("Work admin").click()
+  await detail.getByRole("button", { name: "Work admin" }).click()
+  await green.click()
+  await nickname.fill("")
+  await save.click()
+  await selected.getByText("Portal 19").waitFor()
+  expect(await color()).toBe("")
+  expect(await search.inputValue()).toBe("Portal 19")
+  await tools.waitFor()
+})
+
 it("resizes the list independently of the item and remembers only deliberate changes", async ({
   onTestFinished,
 }) => {
@@ -1054,20 +1273,22 @@ it("resizes the list independently of the item and remembers only deliberate cha
   await divider.press("Shift+ArrowRight")
   await sized(552)
   await divider.press("Home")
-  await sized(320)
+  await sized(240)
   await divider.press("End")
-  await sized(740)
+  await sized(780)
   await dragTo(50)
-  await sized(320)
+  await sized(240)
   await dragTo(1080)
-  await sized(740)
+  await sized(780)
   await dragTo(500)
   await sized(500)
   await rows.filter({ hasText: "Item 20" }).click()
   await detail.getByText("user20@example.test", { exact: true }).waitFor()
   await sized(500)
   await resize(760)
-  await sized(400)
+  await sized(440)
+  await resize(610)
+  await sized(290)
   await divider.click()
   await resize(470)
   await expect.poll(() => divider.count()).toBe(0)
@@ -1096,7 +1317,7 @@ it("resizes the list independently of the item and remembers only deliberate cha
   await sized(360)
 })
 
-it("keeps the provider tabs above search in both surfaces and centers them in a wide header", async ({
+it("keeps search and actions above the provider tabs at every popup and panel width", async ({
   onTestFinished,
 }) => {
   const ext = await launchExtension()
@@ -1107,7 +1328,7 @@ it("keeps the provider tabs above search in both surfaces and centers them in a 
   onTestFinished(() => helper.close())
   await ext.seedBitwarden({
     server,
-    settings: { language: "zh-CN", theme: "dark", appleEnabled: true },
+    settings: { language: "zh-CN", theme: "light", appleEnabled: true },
   })
   const panel = await ext.openExtensionPage("sidepanel.html")
   const popup = await openPopupWindow(ext, "popup.html", 380, 600)
@@ -1119,24 +1340,39 @@ it("keeps the provider tabs above search in both surfaces and centers them in a 
     const title = page.getByRole("heading", { name: "密码库", exact: true })
     await tabs.waitFor()
     await search.waitFor()
-    await title.waitFor()
+    await title.waitFor({ state: "attached" })
+    expect(
+      await title.evaluate((node) => node.parentElement?.clientWidth),
+    ).toBe(1)
     const bounds = await page.evaluate(() =>
-      ["h1", '[role="tablist"]', 'input[type="search"]', "footer"].map(
-        (selector) => {
-          const box = document.querySelector(selector)?.getBoundingClientRect()
-          if (!box) throw new Error(selector)
-          return { x: box.x, y: box.y, width: box.width, bottom: box.bottom }
-        },
-      ),
+      ['[role="tablist"]', 'input[type="search"]', "footer"].map((selector) => {
+        const box = document.querySelector(selector)?.getBoundingClientRect()
+        if (!box) throw new Error(selector)
+        return { x: box.x, y: box.y, width: box.width, bottom: box.bottom }
+      }),
     )
-    const [heading, row, input] = bounds
-    if (!heading || !row || !input) throw new Error("Missing header")
-    expect(row.bottom).toBeLessThanOrEqual(input.y)
-    expect(row.x + row.width / 2).toBeCloseTo(width / 2, 0)
-    if (width >= 720) expect(row.y).toBeLessThan(heading.bottom)
-    else expect(row.y).toBeGreaterThanOrEqual(heading.bottom)
+    const [row, input] = bounds
+    if (!row || !input) throw new Error("Missing header")
+    expect(input.y).toBeLessThan(20)
+    expect(input.width).toBeGreaterThanOrEqual(154)
+    expect(input.bottom).toBeLessThan(row.y)
+    expect(row.x).toBe(16)
+    expect(row.width).toBe(width - 32)
+    const settings = await page
+      .getByRole("button", { name: "设置", exact: true })
+      .boundingBox()
+    if (!settings) throw new Error("Missing settings")
+    expect(settings.y + settings.height / 2).toBeCloseTo(
+      (input.y + input.bottom) / 2,
+      0,
+    )
+    if (width >= 520) {
+      expect(input.x + input.width / 2).toBeCloseTo(width / 2, 0)
+      expect(input.width).toBeLessThanOrEqual(512)
+      if (width >= 960) expect(input.width).toBe(512)
+    } else expect(input.x).toBe(16)
     if (process.env.KEYWARD_UI_SHOTS_DIR)
-      await page.screenshot({
+      await page.locator("header").screenshot({
         path: `${process.env.KEYWARD_UI_SHOTS_DIR}/${name}.png`,
         animations: "disabled",
       })
@@ -1146,7 +1382,19 @@ it("keeps the provider tabs above search in both surfaces and centers them in a 
   await popup.close()
   expect(await layout(panel, 380, "panel-header")).toEqual(toolbar)
   await layout(panel, 320, "panel-header-small")
+  await layout(panel, 519, "panel-header-519")
+  await layout(panel, 520, "panel-header-520")
   await layout(panel, 720, "panel-header-wide")
+  await layout(panel, 960, "panel-header-960")
+  await layout(panel, 1200, "panel-header-desktop")
+  expect(await panel.locator("header").count()).toBe(1)
+  expect((await panel.locator("header").boundingBox())?.y).toBe(0)
+  await panel.getByRole("button", { name: "添加条目" }).click({ trial: true })
+  if (process.env.KEYWARD_UI_SHOTS_DIR)
+    await panel.locator("header").screenshot({
+      path: `${process.env.KEYWARD_UI_SHOTS_DIR}/wide-toolbar.png`,
+      animations: "disabled",
+    })
 })
 
 it("keeps the title and menu aligned when opening settings from the locked panel", async ({
@@ -1464,9 +1712,34 @@ it("keeps logging controls in the side panel across layout changes and restores 
   await settings.getByRole("button", { name: "停止记录" }).waitFor()
   const filter = settings.getByRole("textbox", { name: "筛选日志" })
   await filter.fill("fixture")
+  expect(await level.textContent()).toContain("WARN")
+  await level.click()
+  await settings.getByRole("option", { name: "TRACE", exact: true }).click()
+  await expect.poll(() => level.textContent()).toContain("TRACE")
+  expect(await filter.inputValue()).toBe("fixture")
+  for (const width of [320, 380, 520, 646]) {
+    await page.setViewportSize({ width, height: 640 })
+    await level.click({ trial: true })
+    const stop = settings.getByRole("button", { name: "停止记录" })
+    const clear = settings.getByRole("button", { name: "清空日志" })
+    const boxes = await Promise.all(
+      [stop, level, clear].map((element) => element.boundingBox()),
+    )
+    const [record, select, remove] = boxes
+    if (!record || !select || !remove) throw new Error("Missing log control")
+    expect(select.x).toBeGreaterThanOrEqual(record.x + record.width)
+    if (Math.abs(select.y - remove.y) < 20)
+      expect(select.x + select.width).toBeLessThanOrEqual(remove.x)
+    if (process.env.KEYWARD_UI_SHOTS_DIR)
+      await page.screenshot({
+        path: `${process.env.KEYWARD_UI_SHOTS_DIR}/log-level-${width}.png`,
+        animations: "disabled",
+      })
+  }
   await filter.press("Escape")
   expect(await filter.inputValue()).toBe("")
   await nav.getByRole("link", { name: "通用设置" }).click()
+  await expect.poll(() => level.textContent()).toContain("TRACE")
   await toggle.click()
   await logs.waitFor({ state: "hidden" })
   await expand.click()
@@ -1647,4 +1920,139 @@ it("toggles the native panel from a docked edge button and remembers its positio
   await popup.click()
   await button.waitFor({ state: "detached" })
   await second.waitFor({ state: "detached" })
+})
+
+it("pairs from a web menu in the same native panel and restores the open log on back and success", async ({
+  onTestFinished,
+}) => {
+  const ext = await launchExtension()
+  onTestFinished(() => ext.close())
+  const site = await startTestSite()
+  onTestFinished(() => site.close())
+  const helper = await MockPasswordsHelper.install(ext)
+  onTestFinished(() => helper.close())
+  helper.logins = [
+    { username: "fixture-user", password: "fixture-only", site: "localhost" },
+  ]
+  await ext.clearStorage({ language: "en", appleEnabled: true })
+  const observer = await enableLogging(ext)
+  await observer
+    .getByRole("button", { name: "Side panel", exact: true })
+    .click()
+  await observer
+    .getByRole("button", { name: "Side panel", pressed: true })
+    .waitFor()
+  await openPanel(observer)
+  await expect.poll(() => clickInPanel(observer, "Settings")).toBe(true)
+  await expect
+    .poll(() => panelState(observer))
+    .toMatchObject({ settings: true })
+  const inspect = (command: "logs" | "state" | "back") =>
+    observer.evaluate((action) => {
+      const { chrome } = globalThis as unknown as Chrome
+      const panel = chrome.extension
+        .getViews()
+        .find((view) => view.location.pathname === "/sidepanel.html")
+      if (!panel) throw new Error("Missing native panel")
+      const options = panel.document.querySelector("iframe")?.contentDocument
+      if (action === "logs")
+        options?.querySelector<HTMLElement>('a[href="#diagnostics"]')?.click()
+      const dialog = panel.document.querySelector("dialog[open]")
+      const back = dialog?.querySelector<HTMLButtonElement>(
+        'button[aria-label="Back"]',
+      )
+      const input = dialog?.querySelector<HTMLInputElement>(
+        'input[data-slot="input-otp"]',
+      )
+      const position = back?.getBoundingClientRect()
+      if (action === "back") back?.click()
+      return {
+        active: !!dialog,
+        ready: !!input && !input.disabled,
+        fieldFocused: panel.document.activeElement === input,
+        digits: input?.value.length,
+        caret: !!dialog?.querySelector(
+          '[data-slot="input-otp-slot"][data-active="true"]',
+        ),
+        left: position?.x,
+        top: position?.y,
+        logging: !!options?.querySelector('[aria-label="Filter activity"]'),
+        query: options?.querySelector<HTMLInputElement>(
+          '[aria-label="Filter activity"]',
+        )?.value,
+        panelLog: options
+          ?.querySelector("[data-activity-row]")
+          ?.textContent?.includes("pairing.panel"),
+        allFields: options
+          ?.querySelector('[title="All fields"]')
+          ?.getAttribute("aria-pressed"),
+      }
+    }, command)
+  await inspect("logs")
+  await expect.poll(() => inspect("state")).toMatchObject({ logging: true })
+  await clickInPanel(observer, "All fields")
+  await expect.poll(() => inspect("state")).toMatchObject({ allFields: "true" })
+  await observer.evaluate(() => {
+    const { chrome } = globalThis as unknown as Chrome
+    const panel = chrome.extension
+      .getViews()
+      .find((view) => view.location.pathname === "/sidepanel.html")
+    const input = panel?.document
+      .querySelector("iframe")
+      ?.contentDocument?.querySelector<HTMLInputElement>(
+        '[aria-label="Filter activity"]',
+      )
+    if (!input) throw new Error("Missing log search")
+    Object.getOwnPropertyDescriptor(
+      Object.getPrototypeOf(input),
+      "value",
+    )?.set?.call(input, "pairing.panel")
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  const page = await ext.context.newPage()
+  page.setDefaultTimeout(6000)
+  const count = ext.context.pages().length
+  for (const action of ["back", "escape", "pair"] as const) {
+    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    await page.locator("#password").click()
+    const frame = page.frameLocator('iframe[src*="inline-menu.html"]')
+    await clickOverlay(
+      frame,
+      frame.getByRole("menuitem", { name: /Pair Passwords/ }),
+    )
+    await expect
+      .poll(() => inspect("state"), { timeout: 5000 })
+      .toMatchObject({
+        active: true,
+        ready: true,
+        fieldFocused: true,
+        caret: true,
+      })
+    expect(ext.context.pages()).toHaveLength(count)
+    await page.keyboard.type("1")
+    await expect
+      .poll(() => inspect("state"))
+      .toMatchObject({ digits: 1, caret: true })
+    await page.keyboard.press("Backspace")
+    await expect
+      .poll(() => inspect("state"))
+      .toMatchObject({ digits: 0, caret: true })
+    const state = await inspect(action === "back" ? "back" : "state")
+    if (action === "escape") await page.keyboard.press("Escape")
+    if (action === "pair") await page.keyboard.type(PAIRING_CODE)
+    expect(state.left).toBeLessThan(35)
+    expect(state.top).toBeLessThan(35)
+    await expect
+      .poll(() => inspect("state"), { timeout: 5000 })
+      .toMatchObject({
+        active: false,
+        logging: true,
+        allFields: "true",
+        query: "pairing.panel",
+        panelLog: true,
+      })
+    expect(await page.locator("#password").inputValue()).toBe("")
+    if (action === "pair")
+      await frame.getByRole("menuitem", { name: /fixture-user/ }).waitFor()
+  }
 })

@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils"
 export function SearchBar({
   query,
   passwords,
+  disabled,
   autoFocus,
   onQuery,
   inputRef,
@@ -19,6 +20,7 @@ export function SearchBar({
 }: {
   query: string
   passwords: boolean
+  disabled: boolean
   autoFocus: boolean
   onQuery: (query: string) => void
   inputRef: RefObject<HTMLInputElement | null>
@@ -27,13 +29,14 @@ export function SearchBar({
   onOpenFirstRow: () => void
 }) {
   return (
-    <div className="group/search px-4 pb-2">
+    <div className="group/search flex h-view-header min-w-0 items-center @max-[520px]/toolbar:pr-2 @max-[520px]/toolbar:pl-4 @min-[520px]/toolbar:col-start-2">
       <div className="relative min-w-0 flex-1">
-        <SearchIcon className="pointer-events-none absolute top-3 left-3.5 size-4 text-muted-foreground group-focus-within/search:text-brand-ink" />
+        <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 size-4 text-muted-foreground group-focus-within/search:text-brand-ink" />
         <Input
           ref={inputRef}
           type="search"
           onBlur={onBlur}
+          disabled={disabled}
           value={query}
           onChange={(event) => onQuery(event.target.value)}
           onKeyDown={(event) => {
@@ -50,43 +53,42 @@ export function SearchBar({
               onOpenFirstRow()
             }
           }}
-          placeholder={t(
-            passwords ? "popup.main.searchPasswords" : "popup.main.search",
-          )}
+          placeholder={t("popup.main.search")}
+          title={passwords ? t("popup.main.searchPasswords") : undefined}
           aria-label={t("popup.main.search")}
-          aria-keyshortcuts="/"
+          aria-keyshortcuts={disabled ? undefined : "/"}
           autoComplete="off"
           spellCheck={false}
           autoFocus={autoFocus}
           className={cn(
-            // The text starts in the column of the names below.
-            "h-10 border-transparent bg-muted pl-[45px] dark:bg-muted [&::-webkit-search-cancel-button]:appearance-none",
+            "h-8 border-transparent bg-muted pl-8 transition-none disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 dark:bg-muted dark:disabled:bg-muted [&::-webkit-search-cancel-button]:appearance-none",
             query ? "pr-16" : "pr-10",
           )}
         />
-        {query ? (
-          <Button
-            variant="ghost"
-            size="xs"
-            className="absolute top-2 right-1.5 gap-1 px-1 text-muted-foreground"
-            aria-label={t("popup.main.clearSearch")}
-            title={t("popup.main.clearSearch")}
-            onClick={() => {
-              onQuery("")
-              inputRef.current?.focus()
-            }}
-          >
-            <Kbd aria-hidden="true">Esc</Kbd>
-            <XIcon className="size-3.5" />
-          </Button>
-        ) : (
-          <Kbd
-            aria-hidden="true"
-            className="absolute top-2.5 right-2 border bg-background group-focus-within/search:hidden"
-          >
-            /
-          </Kbd>
-        )}
+        {!disabled &&
+          (query ? (
+            <Button
+              variant="ghost"
+              size="xs"
+              className="absolute top-1/2 right-1.5 -translate-y-1/2 gap-1 px-1 text-muted-foreground"
+              aria-label={t("popup.main.clearSearch")}
+              title={t("popup.main.clearSearch")}
+              onClick={() => {
+                onQuery("")
+                inputRef.current?.focus()
+              }}
+            >
+              <Kbd aria-hidden="true">Esc</Kbd>
+              <XIcon className="size-3.5" />
+            </Button>
+          ) : (
+            <Kbd
+              aria-hidden="true"
+              className="absolute top-1/2 right-2 -translate-y-1/2 border bg-background group-focus-within/search:hidden"
+            >
+              /
+            </Kbd>
+          ))}
       </div>
     </div>
   )

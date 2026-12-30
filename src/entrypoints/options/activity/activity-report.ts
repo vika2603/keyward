@@ -1,5 +1,12 @@
 import { sharedActivity } from "@/lib/activity-details"
-import { LOG_MESSAGES } from "@/lib/activity-log"
+import {
+  eventFields,
+  knownMessage,
+  LOG_EVENTS,
+  LOG_LEVELS,
+  logLevel,
+  VAULT_STEPS,
+} from "@/lib/activity-log"
 import {
   ACTIVITY_FIELDS,
   type ActivityStats,
@@ -10,7 +17,8 @@ import { activityLine } from "./activity-lines"
 
 // A diagnostic identifier can look just like a host or token. Only export names we recognize.
 const operations = new Set([
-  ...Object.keys(LOG_MESSAGES),
+  ...Object.keys(LOG_EVENTS),
+  ...Object.keys(VAULT_STEPS),
   ...`
   apple.checkSetup apple.codeAccounts apple.openNewPasswordSheet apple.openPasswordsApp apple.pairInPopup
   apple.startPairing apple.state apple.submitCode bitwarden.accounts bitwarden.cancelSignIn
@@ -56,7 +64,7 @@ const operations = new Set([
   identity.sendEmailCode vault.sync vault.revisionDate cipher.create cipher.createOrganization
   cipher.update cipher.delete cipher.details cipher.collections cipher.partial cipher.restore
   cipher.trash cipher.archive cipher.unarchive folder.create folder.update folder.delete
-  write vault.match vault.lookup vault.search worker.restart Custom bitwarden.request password.range
+  write shortcut.fill vault.match vault.lookup vault.search Custom bitwarden.request password.range
   SimpleLogin Addy.io Fastmail DuckDuckGo ForwardEmail
   `
     .trim()
@@ -154,6 +162,7 @@ export function prepareReport(
   const sites = new Map<string, string>()
   const rows = entries.map((entry) => {
     const { host, startedAt } = entry
+    const level = logLevel(entry)
     let site: string | undefined
     if (typeof host === "string" && host) {
       site = sites.get(host) ?? `site-${sites.size + 1}`
@@ -161,10 +170,7 @@ export function prepareReport(
     }
     return {
       id: finite(entry.id),
-      level:
-        entry.level && ["INFO", "DEBUG", "WARN", "ERROR"].includes(entry.level)
-          ? entry.level
-          : undefined,
+      level: LOG_LEVELS.includes(level) ? level : undefined,
       parentId: finite(entry.parentId),
       startedAt: Number.isFinite(startedAt)
         ? new Date(startedAt).toJSON()
@@ -181,7 +187,11 @@ export function prepareReport(
         entry.method && methods.has(entry.method) ? entry.method : undefined,
       httpStatus: finite(entry.httpStatus),
       error: entry.error && errors.has(entry.error) ? entry.error : undefined,
-      params: stats(entry.params),
+      params: stats(
+        knownMessage(entry.operation)
+          ? eventFields(entry.operation, entry.params)
+          : entry.params,
+      ),
       result: stats(entry.result),
     }
   })

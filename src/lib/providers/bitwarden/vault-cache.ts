@@ -39,7 +39,6 @@ import { VaultKeys } from "./keys"
 
 /** Synced data older than this is refreshed in the background when it is used. */
 const SYNC_MAX_AGE_MS = 5 * 60_000
-const log = diagnostics.logger("worker", "bitwarden")
 
 /** An unlocked account's items, decrypted as far as lists need, with the encrypted items they came from. */
 export interface Vault {
@@ -157,7 +156,7 @@ function withItem(
  */
 export class VaultCache {
   private readonly decrypted = new Map<string, Vault>()
-  private readonly failedSyncs = new Set<string>()
+  private readonly failedSyncs = new Map<string, VaultError["code"]>()
 
   private readonly syncing = new Map<string, Promise<void>>()
   private readonly decrypting = new Map<
@@ -176,8 +175,8 @@ export class VaultCache {
     private readonly onChanged: () => void,
   ) {}
 
-  syncFailed(accountId: string): boolean {
-    return this.failedSyncs.has(accountId)
+  syncError(accountId: string) {
+    return this.failedSyncs.get(accountId)
   }
 
   forget(accountId: string): void {
@@ -196,17 +195,18 @@ export class VaultCache {
   ): Promise<void> {
     let running = this.syncing.get(accountId)
     if (running !== undefined && diagnostics.enabled)
-      log.debug("sync.joined", { parentId })
+      diagnostics.log("sync.joined", { parentId })
     if (!running) {
       // Joining an existing sync must not change which request started its HTTP work.
       const access = this.sessions.accessEndsOf(accountId)
       running = keepWorkerRunning(this.fetch(accountId, revisionDate, parentId))
         .catch((error: unknown) => {
+          const code = error instanceof VaultError ? error.code : "internal"
           if (
             this.sessions.accessEndsOf(accountId) === access &&
-            !this.failedSyncs.has(accountId)
+            this.failedSyncs.get(accountId) !== code
           ) {
-            this.failedSyncs.add(accountId)
+            this.failedSyncs.set(accountId, code)
             this.onChanged()
           }
           throw error
@@ -222,33 +222,36 @@ export class VaultCache {
    * the server's revision timestamp matches what is already stored; falls back to a full sync if
    * the endpoint is unsupported or returns no timestamp.
    */
-  async refreshIfChanged(accountId: string): Promise<boolean> {
+  async refreshIfChanged(
+    accountId: string,
+    parentId?: number,
+  ): Promise<boolean> {
     const stored = await loadSyncState(accountId)
     if (!stored) {
-      await this.sync(accountId)
+      await this.sync(accountId, undefined, parentId)
       return true
     }
     const account = await this.sessions.account(accountId)
-    const token = await this.sessions.accessToken(account)
+    const token = await this.sessions.accessToken(account, parentId)
     let revisionDate: number | null = null
     try {
-      revisionDate = await apiOf(account).revisionDate(token)
+      revisionDate = await apiOf(account).revisionDate(token, parentId)
     } catch (error) {
       // A server that cannot be reached would not answer a full sync either.
       if (error instanceof NetworkError) throw error
-      log.warn("sync.fallback")
+      diagnostics.log("sync.fallback", { parentId })
       // Older or custom servers may not implement /accounts/revision-date, and they answer it
       // with many different errors; fall back to full sync.
-      await this.sync(accountId)
+      await this.sync(accountId, undefined, parentId)
       return true
     }
     if (revisionDate !== null && revisionDate === stored.revisionDate) {
-      log.debug("sync.unchanged")
+      diagnostics.log("sync.unchanged", { parentId })
       await markSynced(accountId, Date.now())
       if (this.failedSyncs.delete(accountId)) this.onChanged()
       return false
     }
-    await this.sync(accountId, revisionDate)
+    await this.sync(accountId, revisionDate, parentId)
     return true
   }
 
@@ -265,7 +268,7 @@ export class VaultCache {
     const itemChangesBefore = this.itemChangesOf(accountId)
     const account = await this.sessions.account(accountId)
     const api = apiOf(account)
-    const accessToken = await this.sessions.accessToken(account)
+    const accessToken = await this.sessions.accessToken(account, parentId)
     const data = await api.sync(accessToken, parentId)
     const revisionDate =
       knownRevisionDate !== undefined
@@ -279,7 +282,7 @@ export class VaultCache {
     // bring the item's old version back, so the download starts over. No wait may come between
     // this check and the save joining the queue of stored-sync writes.
     if (this.itemChangesOf(accountId) !== itemChangesBefore) {
-      log.info("sync.retry", { parentId })
+      diagnostics.log("sync.retry", { parentId })
       return this.fetch(accountId, undefined, parentId)
     }
     await saveSync(accountId, {
@@ -329,10 +332,14 @@ export class VaultCache {
     this.onChanged()
   }
 
-  private refreshWhenOld(accountId: string, syncedAt: number): void {
+  private refreshWhenOld(
+    accountId: string,
+    syncedAt: number,
+    parentId?: number,
+  ): void {
     if (Date.now() - syncedAt > SYNC_MAX_AGE_MS)
-      void this.refreshIfChanged(accountId).catch(() => {
-        log.error("sync.failed")
+      void this.refreshIfChanged(accountId, parentId).catch(() => {
+        diagnostics.log("sync.failed", { parentId })
       })
   }
 
@@ -341,23 +348,27 @@ export class VaultCache {
    * else the stored sync and its keys, after fetching it when there is none yet. Old data is
    * refreshed in the background. `passive` reads do not count as using the account.
    */
-  private async open(accountId: string, passive: boolean): Promise<Opened> {
+  private async open(
+    accountId: string,
+    passive: boolean,
+    parentId?: number,
+  ): Promise<Opened> {
     const check = this.sessions.accessCheck(accountId)
     const session = await this.sessions.unlockedSession(accountId)
     if (!passive) await touchAccount(accountId)
     const state = await loadSyncState(accountId)
     const cached = this.decrypted.get(accountId)
     if (cached && state && cached.version === state.version) {
-      this.refreshWhenOld(accountId, state.syncedAt)
+      this.refreshWhenOld(accountId, state.syncedAt, parentId)
       return { cached, check }
     }
     let stored = await loadSync(accountId)
     if (!stored) {
-      await this.sync(accountId)
+      await this.sync(accountId, undefined, parentId)
       stored = await loadSync(accountId)
       if (!stored) throw new VaultError("No synced data", "bitwarden.noData")
     } else {
-      this.refreshWhenOld(accountId, stored.syncedAt)
+      this.refreshWhenOld(accountId, stored.syncedAt, parentId)
     }
     const keys = VaultKeys.fromProfile(
       await this.loadCrypto(),
@@ -368,8 +379,12 @@ export class VaultCache {
   }
 
   /** The account's decrypted items, decrypted from the stored sync when memory has none current. */
-  async vault(accountId: string, passive = false): Promise<Vault> {
-    const opened = await this.open(accountId, passive)
+  async vault(
+    accountId: string,
+    passive = false,
+    parentId?: number,
+  ): Promise<Vault> {
+    const opened = await this.open(accountId, passive, parentId)
     opened.check()
     return "cached" in opened
       ? opened.cached
@@ -391,12 +406,15 @@ export class VaultCache {
     matcherFor: UriMatcherFactory,
     trace?: ListOptions["trace"],
   ): Promise<{ item: LoginItem; address: SavedAddress }[]> {
-    const opened = await this.open(accountId, passive)
+    const opened = await this.open(accountId, passive, trace?.id)
     opened.check()
     if ("cached" in opened) {
       if (trace) {
         trace.result.cacheHit = true
         trace.result.candidates = opened.cached.items.length
+        trace.detail?.log("match.cache", {
+          candidates: opened.cached.items.length,
+        })
         const omitted =
           opened.cached.ciphers.length - opened.cached.items.length
         if (omitted > 0) trace.result.cachedUnreadable = omitted
@@ -413,6 +431,7 @@ export class VaultCache {
     if (trace) {
       trace.result.cacheHit = false
       trace.result.candidates = ciphers.length
+      trace.detail?.log("match.snapshot", { candidates: ciphers.length })
       trace.result.unreadable = 0
     }
     const matched = ciphers.flatMap((cipher) => {

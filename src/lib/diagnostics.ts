@@ -1,13 +1,18 @@
+import { type Span, SpanStatusCode } from "@opentelemetry/api"
 import { localActivity, type ProtocolDetails } from "./activity-details"
 import {
-  ActivityLogger,
+  type EventDetails,
+  eventFields,
+  LOG_EVENTS,
   LOG_LEVELS,
   type LogLevel,
+  type LogMessage,
   logLevel,
 } from "./activity-log"
 import { utf8 } from "./bytes"
 import type { ErrorCode } from "./error-codes"
 import { isRecord } from "./guards"
+import { localTracer, onSpanEnd, parentContext } from "./telemetry"
 
 /** Values are counts and flags only. Never accept a request body, raw response, URL or error text. */
 export const ACTIVITY_FIELDS = [
@@ -15,6 +20,11 @@ export const ACTIVITY_FIELDS = [
   "hasBody",
   "isTopFrame",
   "hasUsername",
+  "hasPassword",
+  "customFields",
+  "confirmed",
+  "passkeys",
+  "hasPreferredLogin",
   "frames",
   "hasUrl",
   "passive",
@@ -37,6 +47,14 @@ export const ACTIVITY_FIELDS = [
   "cmd",
   "replyCmd",
   "entries",
+  "pendingRequests",
+  "passwordEntries",
+  "codeEntries",
+  "authenticatorEntries",
+  "withCodes",
+  "keepsLogins",
+  "canFillCodes",
+  "canSaveWithoutUsername",
   "hasError",
   "queryStatus",
   "period",
@@ -54,6 +72,7 @@ export const ACTIVITY_FIELDS = [
   "equivalentGroups",
   "cacheHit",
   "candidates",
+  "checks",
   "unreadable",
   "domainMatches",
   "hostMatches",
@@ -95,6 +114,8 @@ export type ActivityStats = ProtocolDetails &
 /** Scoped to one lookup, including when providers run concurrently. */
 export interface LookupTrace {
   id: number
+  detail?: ActivityContext
+  includeLoginLabels?: boolean
   result: ActivityStats
 }
 
@@ -135,9 +156,12 @@ interface Completion {
   host?: string
 }
 
+type Summary = Pick<Completion, "host" | "result" | "matchedLogins">
 export type LogEntry = Activity &
   Omit<Completion, "status"> & {
     id: number
+    traceId?: string
+    spanId?: string
     startedAt: number
     durationMs?: number
     status: Completion["status"] | "pending" | "event" | "stopped"
@@ -172,7 +196,7 @@ export const ACTIVITY_PORT = "extension-activity"
 /** A bounded journal in the worker. Each completion updates its own row. */
 export class Diagnostics {
   private recording = false
-  private threshold: LogLevel = "DEBUG"
+  private threshold: LogLevel = "TRACE"
   private until?: number
   private sequence = 0
   private dropped = 0
@@ -182,16 +206,60 @@ export class Diagnostics {
     number,
     { entry: LogEntry; bytes: number }
   >()
+  // Unpublished requests keep their start order without consuming retained slots.
+  private readonly reserved = new Set<number>()
   private readonly listeners = new Set<() => void>()
 
-  logger(channel: Activity["channel"], source: string) {
-    return new ActivityLogger(this, channel, source)
+  private generation = 0
+
+  log<K extends LogMessage>(
+    operation: K,
+    details?: EventDetails<NoInfer<K>> & Pick<Activity, "host" | "parentId">,
+  ) {
+    if (!this.enabled) return
+    const { channel, source, level } = LOG_EVENTS[operation]
+    if (level === "TRACE" && this.threshold !== "TRACE") return
+    this.append(
+      {
+        channel,
+        source,
+        operation,
+        level:
+          operation === "apple.phase" && details?.hasError ? "WARN" : level,
+        host: details?.host,
+        parentId: details?.parentId,
+        params: eventFields(operation, details),
+        error: details?.error,
+        httpStatus: details?.httpStatus,
+      },
+      "event",
+    )
+  }
+
+  /** Bound only to this recording. A deferred decision must not cross a clear or stop. */
+  context(parentId?: number, host?: string) {
+    if (!this.enabled) return
+    const generation = this.generation
+    return {
+      parentId,
+      log: <K extends LogMessage>(
+        name: K,
+        details?: EventDetails<NoInfer<K>>,
+      ) => {
+        if (generation === this.generation)
+          this.log(name, Object.assign({ host, parentId }, details))
+      },
+    }
   }
 
   get enabled() {
     return (
       this.recording && (this.until === undefined || Date.now() < this.until)
     )
+  }
+
+  get tracing() {
+    return this.enabled && this.threshold === "TRACE"
   }
 
   configure(level: LogLevel, until?: number) {
@@ -206,14 +274,14 @@ export class Diagnostics {
   }
 
   get snapshot(): ActivitySnapshot {
+    let position = this.entries.size - this.reserved.size
+    const entries = new Array<LogEntry>(position)
+    for (const row of this.entries.values()) {
+      if (row.bytes) entries[--position] = row.entry
+    }
     return {
       recording: this.enabled,
-      entries: this.entries
-        .values()
-        .filter((row) => row.bytes > 0)
-        .map((row) => row.entry)
-        .toArray()
-        .reverse(),
+      entries,
       limitMb: this.limitMb,
       bytesUsed: this.bytesUsed,
       dropped: this.dropped,
@@ -231,11 +299,7 @@ export class Diagnostics {
           : entry,
       )
     }
-    this.event({
-      channel: "worker",
-      source: "background",
-      operation: "worker.restart",
-    })
+    this.log("worker.restart")
   }
 
   subscribe(listener: () => void) {
@@ -260,10 +324,12 @@ export class Diagnostics {
     if (recording === this.recording) return
     this.recording = recording
     if (!recording) {
+      this.generation++
       // A stop freezes the snapshot. The original operations continue unaffected.
-      for (const { entry, bytes } of this.entries.values()) {
-        if (!bytes) this.entries.delete(entry.id)
-        else if (entry.status === "pending")
+      for (const id of this.reserved) this.entries.delete(id)
+      this.reserved.clear()
+      for (const { entry } of this.entries.values()) {
+        if (entry.status === "pending")
           this.put({ ...entry, status: "stopped" })
       }
     }
@@ -271,7 +337,9 @@ export class Diagnostics {
   }
 
   clear() {
+    this.generation++
     this.entries.clear()
+    this.reserved.clear()
     this.bytesUsed = 0
     this.dropped = 0
     this.changed()
@@ -294,17 +362,27 @@ export class Diagnostics {
 
   private trim() {
     const limit = this.limitMb * MEBIBYTE
-    if (this.entries.size <= MAX_ENTRIES && this.bytesUsed <= limit) return
+    let retained = this.entries.size - this.reserved.size
+    if (retained <= MAX_ENTRIES && this.bytesUsed <= limit) return
     for (const [id, row] of this.entries) {
       this.entries.delete(id)
+      if (this.reserved.delete(id)) continue
       this.bytesUsed -= row.bytes
-      if (row.bytes) this.dropped++
-      if (this.entries.size <= MAX_ENTRIES && this.bytesUsed <= limit) break
+      this.dropped++
+      if (--retained <= MAX_ENTRIES && this.bytesUsed <= limit) break
     }
   }
 
-  private append(activity: Activity, status: "pending" | "event") {
+  private append(
+    activity: Activity & Pick<LogEntry, "error" | "httpStatus">,
+    status: "pending" | "event",
+    span?: Span,
+  ) {
+    const ids = span?.spanContext()
+    const traceId = ids?.traceId ?? this.parent(activity)?.traceId
     const entry: LogEntry = {
+      ...(traceId && { traceId }),
+      ...(ids && { spanId: ids.spanId }),
       ...activity,
       status,
       id: ++this.sequence,
@@ -316,8 +394,15 @@ export class Diagnostics {
       this.put(entry)
       this.changed()
     } else if (status === "pending") {
+      if (this.reserved.size >= MAX_ENTRIES) {
+        const oldest = this.reserved.values().next().value
+        if (oldest !== undefined) {
+          this.reserved.delete(oldest)
+          this.entries.delete(oldest)
+        }
+      }
+      this.reserved.add(entry.id)
       this.entries.set(entry.id, { entry, bytes: 0 })
-      this.trim()
     }
     return entry
   }
@@ -326,43 +411,120 @@ export class Diagnostics {
     if (this.enabled) this.append(activity, "event")
   }
 
+  private parent(activity: Activity) {
+    if (activity.parentId !== undefined)
+      return this.entries.get(activity.parentId)?.entry
+    return undefined
+  }
+
+  /** Keep pending rows visible and project the final result only while the row still exists. */
+  private observe(
+    activity: Activity,
+    span: Span,
+    completion: () => Completion,
+    summarize?: () => Summary,
+  ) {
+    const entry = this.append(activity, "pending", span)
+    onSpanEnd(span, (durationMs) => {
+      if (!this.enabled || this.entries.get(entry.id)?.entry !== entry) return
+      let outcome = completion()
+      if (summarize && outcome.status === "ok") {
+        try {
+          outcome = { ...outcome, ...summarize() }
+        } catch {
+          // A failed projection must never change the operation's result.
+        }
+      }
+      const completed = { ...entry, ...outcome, durationMs }
+      if (this.reserved.delete(entry.id) && !this.accepts(completed)) {
+        this.entries.delete(entry.id)
+        return
+      }
+      this.put(completed)
+      this.changed()
+    })
+    return entry.id
+  }
+
+  /** For operations whose response arrives later through a separate browser callback. */
   begin(activity: Activity) {
     if (!this.enabled) return
-    const entry = this.append(activity, "pending")
-    const start = performance.now()
+    const span = localTracer().startSpan(
+      activity.operation,
+      {},
+      parentContext(this.parent(activity)),
+    )
+    let outcome: Completion
+    let project: (() => Summary) | undefined
+    const id = this.observe(
+      activity,
+      span,
+      () => outcome,
+      () => project?.() ?? {},
+    )
     return {
-      id: entry.id,
-      finish: (outcome: Completion) => {
-        const row = this.entries.get(entry.id)
-        if (!this.enabled || row?.entry !== entry) return
-        const completed = {
-          ...entry,
-          ...outcome,
-          durationMs: Math.round((performance.now() - start) * 100) / 100,
-        }
-        if (!row.bytes && !this.accepts(completed)) {
-          this.entries.delete(entry.id)
-          return
-        }
-        this.put(completed)
-        this.changed()
+      id,
+      finish: (value: Completion, summarize?: () => Summary) => {
+        if (!span.isRecording()) return
+        outcome = value
+        project = summarize
+        if (value.status === "error")
+          span.setStatus({ code: SpanStatusCode.ERROR })
+        span.end()
       },
     }
   }
 
-  async track<T>(activity: Activity, send: () => Promise<T>): Promise<T> {
-    const span = this.begin(activity)
-    try {
-      const result = await send()
-      span?.finish({
-        status: "ok",
-        ...summarizeReply(activity.operation, result),
-      })
-      return result
-    } catch (error) {
-      span?.finish({ status: "error", error: "failed" })
-      throw error
-    }
+  /** OpenTelemetry owns the asynchronous lifetime. Never let its default exception handler
+   * capture message text, stack traces or method arguments. */
+  withSpan<T>(
+    activity: Activity,
+    run: (trace?: LookupTrace) => Promise<T>,
+    summarize: (value: T, stats: ActivityStats) => Summary,
+    failure: (error: unknown) => Completion["error"] = () => "failed",
+  ): Promise<T> {
+    if (!this.enabled) return run()
+    const result: ActivityStats = {}
+    let outcome: Completion = { status: "ok" }
+    return localTracer().withSpan(
+      activity.operation,
+      {
+        onException(error, span) {
+          const code = failure(error)
+          outcome = {
+            status: code === "cancelled" ? "cancelled" : "error",
+            error: code,
+            result,
+          }
+          if (code !== "cancelled")
+            span.setStatus({ code: SpanStatusCode.ERROR })
+        },
+      },
+      parentContext(this.parent(activity)),
+      async (span) => {
+        let value: T
+        const id = this.observe(
+          activity,
+          span,
+          () => outcome,
+          () => summarize(value, result),
+        )
+        value = await run({
+          id,
+          result,
+          detail: this.tracing ? this.context(id, activity.host) : undefined,
+        })
+        return value
+      },
+    )
+  }
+
+  track<T>(activity: Activity, send: () => Promise<T>): Promise<T> {
+    return this.withSpan(
+      activity,
+      () => send(),
+      (result) => summarizeReply(activity.operation, result),
+    )
   }
 
   /** Project known request fields before journaling. Passwords and codes never enter a span. */
@@ -518,6 +680,17 @@ export function summarizeReply(
     return { result: { items: value.length } }
   }
   if (typeof value === "boolean") return { result: { booleanResult: value } }
+  if (
+    operation === "fill" &&
+    isRecord(value) &&
+    typeof value.filled === "boolean"
+  )
+    return {
+      result: {
+        booleanResult: value.filled,
+        ...localActivity.project({ fillOutcome: value.fillOutcome }),
+      },
+    }
   const result = localActivity.reply(operation, value)
   if (operation === "generator.host") {
     const host = localActivity.host(value)
@@ -539,5 +712,7 @@ export function summarizeReply(
   }
   return { result }
 }
+
+export type ActivityContext = NonNullable<ReturnType<Diagnostics["context"]>>
 
 export const diagnostics = /* @__PURE__ */ new Diagnostics()

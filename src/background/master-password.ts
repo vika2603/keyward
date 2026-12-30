@@ -67,20 +67,31 @@ function signInChoices(
   server: string,
   page: URL,
 ) {
-  const eligible = logins.filter(
-    (login) =>
-      login.username.includes("@") &&
-      (kind !== "apple" || isSavedForServer(login, server, page)),
-  )
+  const eligible = new Map<string, LoginSummary>()
+  for (const login of logins) {
+    if (!login.username.includes("@") || login.canReadPassword === false)
+      continue
+    if (kind === "apple" && !isSavedForServer(login, server, page)) continue
+    if (!eligible.has(login.id)) eligible.set(login.id, login)
+  }
   const emailOf = (login: LoginSummary) => login.username.trim().toLowerCase()
-  const groups = Map.groupBy(eligible, emailOf)
-  return eligible.map((login) => ({
+  const titles = new Map<string, string>()
+  for (const group of Map.groupBy(eligible.values(), emailOf).values()) {
+    if (group.length < 2) continue
+    const label = (login: LoginSummary) =>
+      login.nickname?.trim() || login.title.trim() || login.host || page.host
+    for (const [title, matches] of Map.groupBy(group, label)) {
+      // Keep the provider's ranking, but make any fallback numbers independent of it.
+      const ids = matches.map((login) => login.id).sort()
+      for (const [index, id] of ids.entries())
+        titles.set(id, ids.length === 1 ? title : `#${index + 1} · ${title}`)
+    }
+  }
+  return Array.from(eligible.values(), (login) => ({
     loginId: login.id,
     email: login.username.trim(),
     host: page.host,
-    ...(groups.get(emailOf(login))?.length !== 1 && {
-      title: login.title || login.host || page.host,
-    }),
+    ...(titles.has(login.id) && { title: titles.get(login.id) }),
   }))
 }
 

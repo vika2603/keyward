@@ -41,15 +41,22 @@ Drag the navigation divider to resize the sidebar. Double-click it to reset the 
 
 Choose **General → Enable logging**. Logging starts off in all builds. Turning it on starts recording, reveals the log settings and adds **Logs** to the navigation.
 
-- The default level is **INFO**. Choose **DEBUG** to include pending requests and background checks, **WARN** for warnings and errors, or **ERROR** for errors alone.
+- Set the log level beside the recording button or in **General**. Changes apply to new entries and leave existing rows in place. The default level is **INFO**. Choose **DEBUG** for business decisions or **TRACE** for pending requests, field probes, background checks and per-rule matching counts. **WARN** keeps warnings and errors, and **ERROR** keeps errors alone.
 - **Auto-stop** defaults to browser exit. You can set it to 15 minutes or one hour, or choose **Manually** to keep recording across browser sessions. Timed recordings stop at the deadline and leave the log available for review.
 - Reproduce the issue, then choose **Stop recording** in **Logs** to inspect the results. **Clear log** removes the entries. Turning off **Enable logging** stops recording and hides the log while retaining your preferences.
 - Open **Log settings** next to the size indicator to change the session limit (1, 2, 5, 10 or 20 MiB). The default is 5 MiB of uncompressed UTF-8 JSON, measured per entry. The log drops the oldest entries at the size limit or 20,000 entries, whichever comes first. Entries expire with the browser session. If compressed session storage fills up, a warning indicates that the log is only in worker memory.
 - Scroll away from the newest entries to read older requests. Return to the newest edge to follow automatically. **Pause scrolling** holds the current view until you click **Resume following**. Recording continues in both cases.
-- A reference such as `↳ #42` identifies a related failure, warning or filtering decision. Open **Related requests** to inspect that step. For example, a site lookup shows how many entries the helper returned, how many were filtered or merged and how many matched. Use **Fields**, **JSON** or **Compare with** to examine a request. Use the up/down arrows to move between focused rows and Esc to close details.
+- A reference such as `↳ #42` identifies a related failure, warning or filtering decision. Open **Related requests** to inspect that step. For example, a site lookup shows how many entries the helper returned, how many were filtered or merged and how many matched. Expand an entry to see its context, input and outcome. Select a step to follow its request chain. **JSON** shows the recorded fields and **Compare with** highlights changes. Use the up/down arrows to move between focused rows and Esc to close details.
+- Press `/` to search. Combine a request chain, HTTP status and duration with `#42 http:5xx >250ms`. Exact filters include `http:503`, `method:GET`, `op:vault.sync`, `source:bitwarden`, `status:pending` and `level:WARN`. Double quotes match literal text.
+- The worker uses OpenTelemetry locally. Use `trace:<id>` with the `traceId` from **JSON** to follow one operation across concurrent requests. Use `span:<id>` for one timed call. Shared reports retain local row numbers and parent relationships and omit these IDs.
+- At **TRACE**, `GetLoginNamesForUrl` shows the returned, malformed, and parsed counts. Active site lookups can show up to 25 local login labels. Follow `apple.send` and `apple.reply` for delivery, `apple.join` or `apple.cached` for reuse, and `apple.merge` for filtering and deduplication. Password and code reads record availability and counts only.
+- To investigate a missing fill, search for `menu.fill` or `shortcut.fill` and open the related requests. Look for the frame policy, vault read and page result. For a missing save prompt, start with `content.submitted`. A related `submission.http` records the observed HTTP rejection, while `save.unchanged` records the vault comparison. Use **TRACE** to include intermediate checks, then search for `level:TRACE` to isolate them.
+- **Operation timings** shows calls, errors, P50, P95 and maximum duration for timed operations across all matching pages. Select an operation to narrow the results. **Fold repeated entries** groups adjacent identical events and background checks on the current page. Warnings and errors stay separate. Copies and downloads still include every matching entry.
 - Local details can include web addresses (site, port and path), search terms, and usernames. Use **Download log** for a plain-text file or **Preview report** → **Download JSON** for a structured report. Copies and downloads remove local identifiers and include all matching pages. Screenshots of the local log can expose more information than a report. Keyward never uploads reports.
 
 ### Debug builds
+
+In a debug build, expand an entry to see the module and function that recorded it. These source labels stay out of shared reports.
 
 Run `pnpm build:debug` and load `.output/chrome-mv3-debug` to use **Protocol debug**. Run `pnpm test:debug` for unit tests and `pnpm test:e2e:debug` to build and test the extension with isolated browser profiles.
 
@@ -69,7 +76,7 @@ After a reload, focus the same field in the same tab to reuse a generated userna
 
 ## Working with logins
 
-Choose **Popup** (default) or **Side panel** under **Settings → General → Toolbar icon opens**. The panel follows the active tab in its own window. Settings open inside the panel. Use Back to return to your list or tool. In a wide panel, select an item to open it beside the list. Drag the divider to resize the panes or double-click it to reset. Switching back to **Popup** closes Keyward’s open panels.
+Choose **Popup** (default) or **Side panel** under **Settings → General → Toolbar icon opens**. The panel follows the active tab in its own window. Settings open inside the panel. Use Back to return to your list or tool. When the panel is open in the same window, pairing Apple Passwords from a field menu temporarily covers the panel. Completing pairing or going back restores the previous screen. At 560 px or wider, select an item to open it beside the list. Narrower panels show the details on their own. Drag the divider to resize the panes or double-click it to reset. Switching back to **Popup** closes Keyward’s open panels.
 
 In an unlocked Bitwarden account, choose **Add item** to save a card, identity or existing SSH key. Supply the public key and fingerprint separately if needed. The popup keeps unsaved structured fields in memory only. Save before switching item types or closing the popup.
 

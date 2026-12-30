@@ -1,3 +1,4 @@
+import { diagnostics } from "@/lib/diagnostics"
 import { isForwardingService } from "@/lib/email-forwarding"
 import { samePasswordOptions } from "@/lib/generator"
 import type { Handlers } from "@/lib/messaging"
@@ -8,6 +9,7 @@ import {
   suggestedSiteOptions,
 } from "@/lib/password-profile"
 import { VaultError } from "@/lib/providers/types"
+import { PAIR_IN_PANEL } from "@/lib/side-panel"
 import { siteDomainOf } from "@/lib/site"
 import type { BackgroundApi } from "../api"
 import {
@@ -84,7 +86,7 @@ export function menuHandlers(providers: Providers) {
           loginId: requireText(loginId, "loginId"),
           edit: false,
         }
-        await closeMenu(session)
+        await closeMenu(session, false, sender.activityId)
         await openPopup(target)
         return null
       },
@@ -101,6 +103,7 @@ export function menuHandlers(providers: Providers) {
             requireText(vaultId, "vaultId"),
             requireText(loginId, "loginId"),
             session.token,
+            sender.activityId,
           )
         } else {
           await fillLogin(
@@ -109,10 +112,13 @@ export function menuHandlers(providers: Providers) {
             session.frameId,
             requireText(vaultId, "vaultId"),
             requireText(loginId, "loginId"),
-            { allowInsecureHttp: confirmInsecure === true },
+            {
+              allowInsecureHttp: confirmInsecure === true,
+              parentId: sender.activityId,
+            },
           )
         }
-        await closeMenu(session)
+        await closeMenu(session, false, sender.activityId)
         return null
       },
     },
@@ -177,7 +183,10 @@ export function menuHandlers(providers: Providers) {
         }
         if (action !== "restore") throw invalid()
         if (signupField)
-          await fillRegistrationField(session, undefined, undefined, value)
+          await fillRegistrationField(session, undefined, undefined, {
+            restored: value,
+            parentId: sender.activityId,
+          })
         else if (
           session.fieldRules?.passwordState !== "empty" ||
           !(await fillNewPassword(
@@ -186,10 +195,11 @@ export function menuHandlers(providers: Providers) {
             value,
             session.suggestionPage,
             session.token,
+            sender.activityId,
           ))
         )
           throw invalid()
-        await closeMenu(session)
+        await closeMenu(session, false, sender.activityId)
         return null
       },
     },
@@ -199,7 +209,7 @@ export function menuHandlers(providers: Providers) {
         const session = await menuSessions.claim(sender, token)
         if (session.signupField !== "email")
           throw new VaultError("No email field", "invalidInput")
-        await closeMenu(session)
+        await closeMenu(session, false, sender.activityId)
         await browser.tabs.create({
           url: browser.runtime.getURL("/options.html#email"),
         })
@@ -211,7 +221,9 @@ export function menuHandlers(providers: Providers) {
       handle: async ({ token, preview, service }, sender) => {
         const session = await menuSessions.claim(sender, token)
         if (session.signupField) {
-          await fillRegistrationField(session, preview, service)
+          await fillRegistrationField(session, preview, service, {
+            parentId: sender.activityId,
+          })
           return null
         }
         if (!session.suggestion)
@@ -222,8 +234,9 @@ export function menuHandlers(providers: Providers) {
           session.suggestion,
           session.suggestionPage,
           session.token,
+          sender.activityId,
         )
-        await closeMenu(session)
+        await closeMenu(session, false, sender.activityId)
         return null
       },
     },
@@ -248,7 +261,7 @@ export function menuHandlers(providers: Providers) {
         await sendToFrame(session.tabId, session.frameId, {
           type: "usePasskey",
         })
-        await closeMenu(session)
+        await closeMenu(session, false, sender.activityId)
         return null
       },
     },
@@ -283,7 +296,7 @@ export function menuHandlers(providers: Providers) {
           type: "resolvePasskey",
           credential,
         })
-        await closeMenu(session)
+        await closeMenu(session, false, sender.activityId)
         return null
       },
     },
@@ -305,6 +318,7 @@ export function menuHandlers(providers: Providers) {
         await closeMenu(
           await menuSessions.claim(sender, token),
           focusField === true,
+          sender.activityId,
         )
         return null
       },
@@ -325,6 +339,22 @@ export function menuHandlers(providers: Providers) {
       handle: async ({ token, vaultId }, sender) => {
         await menuSessions.claim(sender, token)
         const vault = namedVault(providers, vaultId)
+        const windowId = sender.tab?.windowId
+        if (vault.provider.kind === "apple" && windowId !== undefined) {
+          const accepted = await browser.runtime
+            .sendMessage({
+              type: PAIR_IN_PANEL,
+              windowId,
+              tabId: sender.tab?.id,
+              documentId: sender.documentId,
+            })
+            .catch(() => false)
+          if (accepted === true) {
+            diagnostics.log("pairing.panel", { parentId: sender.activityId })
+            return null
+          }
+          diagnostics.log("pairing.popup", { parentId: sender.activityId })
+        }
         await openPopup({
           name: "connect",
           kind: vault.provider.kind,
@@ -338,7 +368,7 @@ export function menuHandlers(providers: Providers) {
       allow: ["menu"],
       handle: async ({ token }, sender) => {
         const session = await menuSessions.claim(sender, token)
-        await closeMenu(session)
+        await closeMenu(session, false, sender.activityId)
         await openPopup({ name: "add" })
         return null
       },

@@ -27,16 +27,19 @@ async function ensureOffscreen(): Promise<void> {
   })
 }
 
-async function write(text: string): Promise<void> {
-  await ensureOffscreen()
+async function write(text: string, parentId?: number): Promise<void> {
   const span = diagnostics.enabled
     ? diagnostics.begin({
         channel: "clipboard",
         source: "background",
         operation: "write",
+        ...(parentId !== undefined && { parentId }),
       })
     : undefined
+  let ready = false
   try {
+    await ensureOffscreen()
+    ready = true
     const reply = await browser.runtime
       .sendMessage(clipboardMessage.write(text))
       .catch(() => null)
@@ -49,15 +52,19 @@ async function write(text: string): Promise<void> {
   } finally {
     // The queue keeps the next write from racing teardown. A failed close must
     // not prevent a successful copy from getting its clear alarm.
-    await browser.offscreen.closeDocument().catch(() => {})
+    if (ready) await browser.offscreen.closeDocument().catch(() => {})
   }
 }
 
 /** Copies text; a secret is overwritten after the time set in the settings. */
-export function copyText(text: string, secret: boolean): Promise<void> {
+export function copyText(
+  text: string,
+  secret: boolean,
+  parentId?: number,
+): Promise<void> {
   return clipboardTurn(async () => {
     const seconds = secret ? (await getSettings()).clipboardClearSeconds : null
-    await write(text)
+    await write(text, parentId)
     lastCopyAt = Date.now()
     await secretCopied.setValue(secret)
     if (seconds === null) {

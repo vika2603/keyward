@@ -9,7 +9,7 @@ import { errorCode } from "./error-code"
 
 export interface MethodTrace<Args, Value> {
   journal: Diagnostics
-  activity: Activity
+  activity: Omit<Activity, "operation"> & { operation?: string }
   withTrace(trace: LookupTrace): Args
   summarize(
     value: Value,
@@ -18,34 +18,26 @@ export interface MethodTrace<Args, Value> {
 }
 
 /** Each invocation owns its span and counters. Only explicitly projected fields reach the journal. */
-export function traceMethod<This, Args extends unknown[], Value>(
+export function instrument<This, Args extends unknown[], Value>(
   observe: (this: This, ...args: Args) => MethodTrace<Args, Value>,
 ) {
   type Method = (this: This, ...args: Args) => Promise<Value>
 
   return function decorate(
     _target: This,
-    _key: string | symbol,
+    key: string | symbol,
     descriptor: TypedPropertyDescriptor<Method>,
   ) {
     const method = descriptor.value
     if (!method) throw new TypeError("A trace requires an asynchronous method")
-    descriptor.value = async function (...args) {
+    descriptor.value = function (...args) {
       const call = observe.apply(this, args)
-      const span = call.journal.begin(call.activity)
-      if (!span) return method.apply(this, args)
-      const result: ActivityStats = {}
-      try {
-        const value = await method.apply(
-          this,
-          call.withTrace({ id: span.id, result }),
-        )
-        span.finish({ status: "ok", ...call.summarize(value, result) })
-        return value
-      } catch (error) {
-        span.finish({ status: "error", error: errorCode(error), result })
-        throw error
-      }
+      return call.journal.withSpan(
+        { operation: String(key), ...call.activity },
+        (trace) => method.apply(this, trace ? call.withTrace(trace) : args),
+        call.summarize,
+        errorCode,
+      )
     }
   }
 }

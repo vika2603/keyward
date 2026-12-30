@@ -463,12 +463,13 @@ it("keeps messages inline and only shows field groups that have content", async 
 
   await following.click()
   expect(await inspector.getByRole("heading").allTextContents()).toEqual([
-    "Response",
+    "Outcome",
+    "Steps",
   ])
   expect(await inspector.getByText("0", { exact: true }).count()).toBe(1)
   await first.click()
   expect(await inspector.getByRole("heading").allTextContents()).toEqual([
-    "Request",
+    "Input",
   ])
   expect(await inspector.locator("dd").allTextContents()).toEqual([
     '""',
@@ -477,4 +478,60 @@ it("keeps messages inline and only shows field groups that have content", async 
   await page.setViewportSize({ width: 390, height: 844 })
   await captureLog(page, "event-narrow")
   expect(await page.getByText("No fields recorded").count()).toBe(0)
+})
+
+it("inspects timings across all pages and folds repeated events without dropping report rows", async ({
+  onTestFinished,
+}) => {
+  const extension = await launchExtension()
+  onTestFinished(() => extension.close())
+  const page = await openLog(extension, true)
+  const timings = page.getByRole("button", { name: "Operation timings" })
+  await timings.click()
+  const dialog = page.getByRole("dialog")
+  await dialog.getByRole("button", { name: /vault.match/ }).waitFor()
+  expect((await dialog.locator("tbody td").allTextContents()).slice(1)).toEqual(
+    ["20000", "0", "24", "47", "49"],
+  )
+  await page.setViewportSize({ width: 390, height: 844 })
+  await captureLog(page, "timings-narrow")
+  await dialog.getByRole("button", { name: /vault.match/ }).click()
+  const search = page.getByRole("textbox", { name: "Filter activity" })
+  await expect
+    .poll(() => search.inputValue())
+    .toBe("op:vault.match source:background")
+  await page.getByRole("button", { name: "Reset filters" }).click()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await deliver(
+    page,
+    [3, 2, 1].map((i) => ({
+      id: total + i,
+      startedAt: 1700000000000 + i,
+      channel: "worker",
+      level: "DEBUG",
+      source: "bitwarden",
+      operation: "sync.unchanged",
+      status: "event",
+    })),
+  )
+  await search.fill("op:sync.unchanged")
+  const rows = page.locator("[data-activity-row]")
+  await expect.poll(() => rows.count()).toBe(3)
+  const fold = page.getByRole("button", { name: "Fold repeated entries" })
+  await fold.click()
+  await expect.poll(() => rows.count()).toBe(1)
+  expect(await rows.textContent()).toContain("×3")
+  await page.getByRole("button", { name: "Copy report", exact: true }).click()
+  await expect
+    .poll(() => page.locator("body").getAttribute("data-copied-count"))
+    .toBe("json:3")
+  await fold.click()
+  await expect.poll(() => rows.count()).toBe(3)
+  await rows.first().hover()
+  await page.getByRole("button", { name: "View JSON" }).first().click()
+  const details = page.getByRole("region", { name: "Details" })
+  await details.waitFor()
+  expect((await details.textContent())?.includes("vault-cache.ts")).toBe(
+    process.env.KEYWARD_DEBUG === "1",
+  )
 })

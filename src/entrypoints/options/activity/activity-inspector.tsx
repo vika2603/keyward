@@ -1,6 +1,4 @@
 import {
-  ArrowDownLeftIcon,
-  ArrowUpRightIcon,
   BracesIcon,
   ChevronUpIcon,
   CopyIcon,
@@ -11,13 +9,15 @@ import {
 import { matchNames } from "@/components/keyward/match-names"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { knownMessage, LOG_EVENTS } from "@/lib/activity-log"
 import type { LogEntry } from "@/lib/diagnostics"
+import { currentLanguage } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { FieldHelp } from "../field-help"
 import { JsonCode } from "../json-code"
 import { ActivityCompare } from "./activity-compare"
 import { activityFieldHelp, activityLabels } from "./activity-labels"
-import { activityTime, logLevel } from "./activity-lines"
+import { activitySummary, logLevel } from "./activity-lines"
 
 function definedFields(values: Record<string, unknown>) {
   return Object.entries(values).filter(([, value]) => value !== undefined)
@@ -26,7 +26,7 @@ function definedFields(values: Record<string, unknown>) {
 /** Use the same fields for the row's disclosure and the inspector's layout. */
 export function activityFields(entry: LogEntry, chain?: readonly LogEntry[]) {
   const { result, matchedLogins } = entry
-  const count = result?.matches
+  const count = result?.matches ?? result?.logins
   const extra = {
     ...(typeof result?.defaultMatch === "number" && {
       defaultMatchName: matchNames().find(
@@ -44,88 +44,86 @@ export function activityFields(entry: LogEntry, chain?: readonly LogEntry[]) {
   const parent = search
     ? chain?.find((item) => item.id === entry.parentId)
     : undefined
-  const response = { ...entry.result }
-  const request = {
-    ...(!entry.params?.url &&
-      !entry.params?.origin &&
-      !response.url && { host: entry.host }),
+  const input = { ...entry.params }
+  const outcome = { ...result }
+  // Sender and delivery metadata describe the call, not its arguments.
+  const context: Record<string, unknown> = {}
+  if (entry.operation !== "options.appleProtocol") {
+    context.url = input.url ?? outcome.url
+    context.origin = input.origin
+    delete input.url
+    delete input.origin
+    delete outcome.url
+  }
+  if (!context.url && !context.origin) context.host = entry.host
+  context.isTopFrame = input.isTopFrame
+  context.target = input.target
+  delete input.isTopFrame
+  delete input.target
+  if (search) {
+    context.query = parent?.params?.query
+    context.scope = parent?.params?.scope
+  }
+  // The number of keys in a projected reply is available in JSON.
+  delete outcome.fieldCount
+  const inputs = definedFields({
     method: entry.method,
     cmd: entry.cmd,
-    ...entry.params,
-    ...(isEvent && response),
-    ...(search && {
-      query: parent?.params?.query,
-      scope: parent?.params?.scope,
-      siteQuery: response.siteQuery,
-      url: response.url,
-    }),
-  }
-  if (search) {
-    delete response.url
-    delete response.siteQuery
-  }
-  const inputs = definedFields(request)
-  const outputs = isEvent
-    ? []
-    : definedFields({
-        httpStatus: entry.httpStatus,
-        replyCmd: entry.replyCmd,
-        error: entry.error,
-        ...response,
-        matchedLogins: entry.matchedLogins,
-        ...extra,
-      })
-  return {
-    request: inputs,
-    response: outputs,
-    extra,
-    hasFields: inputs.length > 0 || outputs.length > 0,
-  }
+    ...input,
+  })
+  const outputs = definedFields({
+    httpStatus: entry.httpStatus,
+    replyCmd: entry.replyCmd,
+    error: entry.error,
+    ...outcome,
+    matchedLogins: entry.matchedLogins,
+    ...extra,
+  })
+  const groups: {
+    name: "context" | "input" | "outcome" | "event"
+    items: [string, unknown][]
+  }[] = [{ name: "context", items: definedFields(context) }]
+  if (isEvent) groups.push({ name: "event", items: [...inputs, ...outputs] })
+  else
+    groups.push(
+      { name: "input", items: inputs },
+      { name: "outcome", items: outputs },
+    )
+  const visible = groups.filter((group) => group.items.length > 0)
+  return { groups: visible, extra, hasFields: visible.length > 0 }
 }
 
 function Fields({
   title,
-  note,
   items,
-  outbound = false,
 }: {
   title: string
-  note: string
   items: [string, unknown][]
-  outbound?: boolean
 }) {
-  const Direction = outbound ? ArrowUpRightIcon : ArrowDownLeftIcon
-  const compact = items.length >= 8
+  const text = activityLabels()
   return (
-    <div className="min-w-0 px-4 py-3">
-      <div className="mb-1.5 flex items-center gap-1.5 text-xs">
-        <Direction
-          className={cn(
-            "size-3.5",
-            outbound ? "text-brand-ink" : "text-sky-700 dark:text-sky-300",
-          )}
-        />
-        <h4 className="font-semibold">{title}</h4>
-        <span className="ml-auto font-mono font-normal text-muted-foreground">
-          {note}
-        </span>
-      </div>
-      <dl
-        className={cn(
-          "grid grid-cols-1 gap-x-5 font-mono text-xs leading-5 [overflow-wrap:anywhere]",
-          compact && "@min-[54rem]/log:grid-cols-2",
-        )}
-      >
+    <div className="grid min-w-0 gap-x-4 gap-y-1 px-4 py-2 @min-[32rem]/log:grid-cols-[6rem_minmax(0,1fr)]">
+      <h4 className="text-xs font-medium leading-5 text-muted-foreground">
+        {title}
+      </h4>
+      <dl className="flex min-w-0 flex-wrap items-baseline gap-x-5 gap-y-1 font-mono text-xs leading-5 [overflow-wrap:anywhere]">
         {items.map(([key, value]) => {
           const hint = value ? activityFieldHelp(key) : undefined
+          let label = key
+          let display: string | undefined
+          if (key === "isTopFrame") {
+            label = text.frame
+            display = value ? text.topFrame : text.subframe
+          } else if (key === "hasMenuToken") {
+            label = text.menuToken
+            display = value ? text.present : text.absent
+          }
           return (
             <div
               key={key}
               className={cn(
-                "grid min-w-0 grid-cols-[min(45%,8rem)_minmax(0,1fr)] items-baseline gap-x-2",
-                compact && "@min-[54rem]/log:grid-cols-[minmax(0,1fr)_auto]",
-                (typeof value === "object" || typeof value === "string") &&
-                  "col-span-full @min-[54rem]/log:grid-cols-[min(45%,8rem)_minmax(0,1fr)]",
+                "flex min-w-0 max-w-full items-baseline gap-x-1.5",
+                key === "matchedLogins" && "basis-full",
               )}
             >
               <dt
@@ -134,31 +132,91 @@ function Fields({
                   hint && "font-semibold text-brand-ink",
                 )}
               >
-                <span>{key}</span>
+                <span>{label}</span>
                 {hint && <FieldHelp name={key} hint={hint} />}
               </dt>
-              <dd className="whitespace-pre-wrap">
-                {key === "matchedLogins" &&
-                Array.isArray(value) &&
-                value.length ? (
-                  value.map(({ username, host }, index) => (
-                    <div
-                      // biome-ignore lint/suspicious/noArrayIndexKey: Immutable reply, duplicate usernames and sites are significant.
-                      key={index}
-                      className="flex flex-wrap gap-x-2"
-                    >
-                      <JsonCode value={username} />
-                      <span className="text-muted-foreground">{host}</span>
-                    </div>
-                  ))
-                ) : (
-                  <JsonCode value={value} />
-                )}
+              <dd className="min-w-0 whitespace-pre-wrap">
+                {display ??
+                  (key === "matchedLogins" &&
+                  Array.isArray(value) &&
+                  value.length ? (
+                    value.map(({ username, host }, index) => (
+                      <div
+                        // biome-ignore lint/suspicious/noArrayIndexKey: Immutable reply, duplicate usernames and sites are significant.
+                        key={index}
+                        className="flex flex-wrap gap-x-2"
+                      >
+                        <JsonCode value={username} />
+                        <span className="text-muted-foreground">{host}</span>
+                      </div>
+                    ))
+                  ) : (
+                    <JsonCode value={value} />
+                  ))}
               </dd>
             </div>
           )
         })}
       </dl>
+    </div>
+  )
+}
+
+function Steps({
+  steps,
+  showRelated,
+}: {
+  steps: readonly LogEntry[]
+  showRelated: InspectorProps["showRelated"]
+}) {
+  const text = activityLabels()
+  const [first] = steps
+  return (
+    <div className="grid min-w-0 gap-x-4 gap-y-1 px-4 py-2 @min-[32rem]/log:grid-cols-[6rem_minmax(0,1fr)]">
+      <h4 className="text-xs font-medium leading-5 text-muted-foreground">
+        {text.steps}
+      </h4>
+      <div className="min-w-0 max-h-40 overflow-y-auto">
+        {steps.slice(0, 8).map((step) => {
+          const level = logLevel(step)
+          return (
+            <button
+              type="button"
+              key={step.id}
+              onClick={() => showRelated(step.id, step.id)}
+              className="flex w-full min-w-0 flex-wrap items-baseline gap-x-2 rounded px-1 py-0.5 text-left font-mono text-xs leading-5 hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            >
+              <span className="text-muted-foreground">#{step.id}</span>
+              <span className="font-semibold [overflow-wrap:anywhere]">
+                {step.operation}
+              </span>
+              <span
+                className={cn(
+                  "min-w-0 font-sans text-muted-foreground [overflow-wrap:anywhere]",
+                  level === "ERROR" && "text-destructive",
+                  level === "WARN" && "text-amber-700 dark:text-amber-400",
+                )}
+              >
+                {activitySummary(step, currentLanguage())}
+              </span>
+              {step.durationMs !== undefined && (
+                <span className="ml-auto text-muted-foreground">
+                  {step.durationMs} ms
+                </span>
+              )}
+            </button>
+          )
+        })}
+        {steps.length > 8 && first && (
+          <Button
+            size="xs"
+            variant="ghost"
+            onClick={() => showRelated(first.id)}
+          >
+            {text.related} ({steps.length})
+          </Button>
+        )}
+      </div>
     </div>
   )
 }
@@ -186,10 +244,16 @@ export function ActivityInspector({
   toggle,
 }: InspectorProps & { fields: ReturnType<typeof activityFields> }) {
   const text = activityLabels()
-  const isEvent = entry.status === "event"
   const trigger = "px-2 text-xs [&_svg]:size-3.5"
-  const { request, response, extra, hasFields } = fields
-  const warning = logLevel(entry) === "WARN" && entry.status === "ok"
+  const { groups, extra } = fields
+  const steps = chain?.filter((item) => item.parentId === entry.id)
+  const hasFields = fields.hasFields || !!steps?.length
+  const location = __KEYWARD_DEBUG__ ? codeLocation(entry) : undefined
+  const source = location && (
+    <code className="block px-4 py-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+      src/{location}
+    </code>
+  )
   const json = (
     <pre className="px-4 py-3 font-mono text-xs leading-5 whitespace-pre-wrap [overflow-wrap:anywhere]">
       <JsonCode
@@ -204,12 +268,14 @@ export function ActivityInspector({
   if (!hasFields && !previous && (inChain || !chain?.length))
     return (
       <section aria-label={text.details} className="bg-muted/25">
+        {source}
         {json}
       </section>
     )
 
   return (
     <section aria-label={text.details} className="min-w-0 border-b bg-muted/25">
+      {source}
       <Tabs
         defaultValue={hasFields ? "fields" : "json"}
         className="gap-0"
@@ -285,28 +351,12 @@ export function ActivityInspector({
         </div>
         {hasFields && (
           <TabsContent value="fields">
-            <div
-              className={cn(
-                "grid min-w-0 divide-y",
-                request.length > 0 &&
-                  response.length > 0 &&
-                  "@min-[42rem]/log:grid-cols-2 @min-[42rem]/log:divide-x @min-[42rem]/log:divide-y-0",
-              )}
-            >
-              {request.length > 0 && (
-                <Fields
-                  title={isEvent ? text.event : text.request}
-                  note={activityTime(entry.startedAt)}
-                  outbound
-                  items={request}
-                />
-              )}
-              {response.length > 0 && (
-                <Fields
-                  title={text.response}
-                  note={warning ? text.withWarnings : text[entry.status]}
-                  items={response}
-                />
+            <div className="min-w-0 divide-y">
+              {groups.map(({ name, items }) => (
+                <Fields key={name} title={text[name]} items={items} />
+              ))}
+              {!!steps?.length && (
+                <Steps steps={steps} showRelated={showRelated} />
               )}
             </div>
           </TabsContent>
@@ -320,4 +370,37 @@ export function ActivityInspector({
       </Tabs>
     </section>
   )
+}
+
+/** Static call sites stay out of the journal and shared reports. */
+function codeLocation({ operation, channel, source, result }: LogEntry) {
+  if (knownMessage(operation)) return LOG_EVENTS[operation].location
+  if (channel === "runtime")
+    return "background/diagnostics.ts · ActivityMonitor.record"
+  if (operation === "fill" && result?.fillOutcome)
+    return result.fillOutcome === "inactive" ||
+      result.fillOutcome === "originChanged"
+      ? "entrypoints/content.ts · fill"
+      : "content/fill-handlers.ts · FillHandlers.fill"
+  if (channel === "page") return "background/page.ts · sendToPage"
+  if (channel === "clipboard") return "background/clipboard.ts · write"
+  if (channel === "apple") return "lib/providers/apple/helper-port.ts"
+  if (channel === "http") {
+    if (source === "bitwarden")
+      return "lib/providers/bitwarden/transport.ts · BitwardenTransport.send"
+    if (source === "aliases") return "lib/email-forwarding-api.ts · requestJson"
+    if (source === "breach")
+      return "lib/security-check.ts · checkPasswordBreach"
+  }
+  if (operation === "vault.lookup")
+    return "background/match-trace.ts · MatchTrace.lookup"
+  if (operation === "vault.search")
+    return "background/match-trace.ts · SearchTrace.search"
+  if (operation === "vault.match")
+    return "background/providers.ts · Providers.loginsForPage"
+  if (operation === "shortcut.fill")
+    return "background/fill-shortcut.ts · fillFirst"
+  if (operation.startsWith("vault."))
+    return "background/vault-step.ts · vaultStep"
+  return undefined
 }

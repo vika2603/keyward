@@ -68,7 +68,7 @@ export function ItemDetail({
       className={cn(
         "flex min-w-0 items-start gap-3",
         split &&
-          "flex-1 items-center gap-3.5 [&>span]:size-12 [&>span]:rounded-xl [&>span]:bg-muted [&>span]:text-lg",
+          "flex-1 items-center gap-3.5 @max-[380px]/detail:gap-2 @max-[380px]/detail:[&>span]:size-9 [&>span]:size-12 [&>span]:rounded-xl [&>span]:bg-muted [&>span]:text-lg",
       )}
     >
       {icon}
@@ -76,7 +76,8 @@ export function ItemDetail({
         <h2
           className={cn(
             "text-lg leading-6 font-semibold",
-            split && "truncate text-xl tracking-tight",
+            split &&
+              "truncate text-xl tracking-tight @max-[380px]/detail:text-lg",
           )}
           title={name}
         >
@@ -123,7 +124,7 @@ export function ItemDetail({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {split ? (
-        <div className="flex shrink-0 items-center gap-1 px-6 pb-2">
+        <div className="flex shrink-0 items-center gap-1 px-6 pb-2 @max-[380px]/detail:px-4">
           <h1 className="sr-only">{title}</h1>
           {identity}
           {actions}
@@ -136,7 +137,7 @@ export function ItemDetail({
       <div
         className={cn(
           "flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4",
-          split && "gap-4 px-6 pb-6",
+          split && "gap-4 px-6 pb-6 @max-[380px]/detail:px-4",
         )}
       >
         {!split && identity}

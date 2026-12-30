@@ -30,6 +30,7 @@ function state(vaults: VaultView[], details: Partial<MenuState> = {}) {
 function viewOf(input: Partial<MenuInput>) {
   return menuView({
     state: null,
+    requested: true,
     filter: "",
     expandedLogins: false,
     fieldQuery: "",
@@ -47,6 +48,33 @@ const FIVE_LOGINS = ["ann", "bob", "cat", "dan", "eve"].map((name) =>
 afterEach(() => setLanguage("en"))
 
 describe("in-page menu view", () => {
+  it("keeps automatic empty and loading states silent without hiding actions or errors", () => {
+    const automatic = { requested: false }
+    expect(viewOf(automatic)).toMatchObject({ hidden: true, loading: false })
+    for (const kind of ["login", "code"] as const) {
+      const empty = state([vault("bw", [])], { kind })
+      expect(viewOf({ ...automatic, state: empty })).toMatchObject({
+        hidden: true,
+        status: "",
+      })
+      expect(viewOf({ requested: true, state: empty }).hidden).toBe(false)
+    }
+    for (const menu of [
+      state([vault("bw", FIVE_LOGINS)]),
+      state([vault("bw", [], { status: "locked" })]),
+      state([vault("bw", [], { error: "Sync failed" })]),
+      state([], { passkey: true }),
+      state([], { suggestion: "generated" }),
+      state([], { restore: { label: "", started: 1 } }),
+      state([], { emailAction: "setup" }),
+    ]) {
+      expect(viewOf({ ...automatic, state: menu }).hidden).toBe(false)
+    }
+    expect(
+      viewOf({ ...automatic, state: state([]), hasNotice: true }).hidden,
+    ).toBe(false)
+  })
+
   it("shows placeholder rows while the logins load, unless the field holds text", () => {
     expect(viewOf({}).loading).toBe(true)
     expect(viewOf({ fieldQuery: "an" }).loading).toBe(false)

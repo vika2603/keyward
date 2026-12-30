@@ -45,7 +45,8 @@ import {
   PanelSelection,
   PreviewContext,
 } from "./navigation-context"
-import { PanelLayout } from "./panel-layout"
+import { PanelLayout, SPLIT_WIDTH } from "./panel-layout"
+import { PanelPairing } from "./panel-pairing"
 import { PanelSettings } from "./panel-settings"
 import { PasskeyView } from "./passkey-view"
 import {
@@ -260,7 +261,7 @@ function CurrentView({
 function PanelViews(props: ComponentProps<typeof CurrentView>) {
   const { view, onNavigate, listPlace } = props
   const width = useWindowWidth()
-  const wide = width >= 760
+  const wide = width >= SPLIT_WIDTH
   const detail =
     view.name === "note" ||
     (view.name === "detail" && !view.fromCheckup && !view.fromRecent)
@@ -268,6 +269,7 @@ function PanelViews(props: ComponentProps<typeof CurrentView>) {
     if (!detail) return
     return onPanelPageChange(() => onNavigate({ name: "main" }))
   }, [detail, onNavigate])
+  if (view.name === "connect") return <CurrentView {...props} />
   if (!detail && view.name !== "main")
     return (
       <div className="mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col">
@@ -303,8 +305,6 @@ function PanelViews(props: ComponentProps<typeof CurrentView>) {
 
 function PanelWorkspace(props: ComponentProps<typeof CurrentView>) {
   const [settings, setSettings] = useState<string | null>(null)
-  if (settings !== null)
-    return <PanelSettings hash={settings} onBack={() => setSettings(null)} />
 
   const open = (hash = "vaults") => {
     // Leave the detail before opening settings so a return never reopens a secret.
@@ -314,7 +314,19 @@ function PanelWorkspace(props: ComponentProps<typeof CurrentView>) {
   }
   return (
     <OpenOptionsContext value={open}>
-      <PanelViews {...props} />
+      <PanelPairing
+        alreadyPairing={
+          settings === null &&
+          props.view.name === "connect" &&
+          props.view.kind === "apple"
+        }
+      >
+        {settings !== null ? (
+          <PanelSettings hash={settings} onBack={() => setSettings(null)} />
+        ) : (
+          <PanelViews {...props} />
+        )}
+      </PanelPairing>
     </OpenOptionsContext>
   )
 }
@@ -399,7 +411,12 @@ export function App() {
       delete listPlace.current.loaded
     }
     const onChanged = (changes: Record<string, unknown>, area: string) => {
-      if (area === "local" && VAULTS_CHANGED_KEY in changes) forgetLists()
+      // A single-pane detail can save a label while the list is unmounted.
+      if (
+        area === "local" &&
+        (VAULTS_CHANGED_KEY in changes || "loginTools" in changes)
+      )
+        forgetLists()
     }
     const stopLockWatch = onVaultLock(forgetLists)
     browser.storage.onChanged.addListener(onChanged)

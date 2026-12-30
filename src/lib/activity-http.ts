@@ -56,5 +56,5 @@ export function bitwardenHttpActivity(
       hasBody,
       timeoutMs,
     },
-  }
+  } as const
 }

@@ -34,9 +34,16 @@ const en = {
   review:
     "Includes the filtered entries with site names replaced. Review before you share it. Nothing is uploaded.",
   details: "Details",
-  request: "Request",
-  response: "Response",
-  withWarnings: "Completed with warnings",
+  context: "Context",
+  input: "Input",
+  outcome: "Outcome",
+  steps: "Steps",
+  frame: "Frame",
+  topFrame: "Top frame",
+  subframe: "Subframe",
+  menuToken: "Menu token",
+  present: "Present",
+  absent: "Absent",
   fields: "Fields",
   viewJson: "View JSON",
   collapse: "Collapse entry",
@@ -83,7 +90,7 @@ const en = {
   newestLast: "Newest last",
   clearSearch: "Clear search",
   searchHelp:
-    "Combine terms with spaces or quote a phrase. Use #42 for a request chain, or >250ms for slow requests. Press / to search and Esc to clear.",
+    "Combine terms with spaces or quote a phrase. Try #42 http:5xx >250ms, op:vault.sync, source:bitwarden, method:GET, status:pending or level:WARN. Use trace:<id> or span:<id> with IDs from JSON. Press / to search and Esc to clear.",
   compare: "Compare with",
   noChanges: "No changes in parameters or result",
   previousCall: "Previous call",
@@ -122,9 +129,16 @@ const zh: typeof en = {
   review:
     "仅包含筛选后的记录，域名已替换为编号。请在分享前检查内容，报告不会自动上传。",
   details: "详情",
-  request: "请求参数",
-  response: "返回结果",
-  withWarnings: "已完成，有警告",
+  context: "上下文",
+  input: "输入",
+  outcome: "处理结果",
+  steps: "关联步骤",
+  frame: "框架",
+  topFrame: "主框架",
+  subframe: "嵌入框架",
+  menuToken: "菜单令牌",
+  present: "有",
+  absent: "无",
   fields: "字段",
   viewJson: "查看 JSON",
   collapse: "收起详情",
@@ -168,7 +182,7 @@ const zh: typeof en = {
   newestLast: "最新在下",
   clearSearch: "清除搜索",
   searchHelp:
-    "空格分隔多个关键词，双引号匹配完整短语。输入 #42 查相关请求，>250ms 查慢请求。按 / 搜索，Esc 清除。",
+    "用空格组合条件，双引号匹配短语。用 #42 http:5xx >250ms 查请求链中耗时超过 250 毫秒的 5xx 响应。也可用 op:vault.sync、source:bitwarden、method:GET、status:pending 或 level:WARN。可用 JSON 中的 ID 搜索 trace:<id> 或 span:<id>。按 / 搜索，Esc 清除。",
   compare: "对比上次",
   noChanges: "参数和结果没有变化",
   previousCall: "上一次",
@@ -180,6 +194,10 @@ export function activityLabels() {
 }
 
 const explanations: Record<string, [string, string]> = {
+  checks: [
+    "Saved addresses checked with this rule. A login stops at its first match. Matches count readable logins.",
+    "按此规则检查的地址数。每个登录项在首次命中后停止检查，匹配数只统计可读取的登录项。",
+  ],
   portCollisions: [
     "These entries had the same username and primary host. Only the saved port differed. The list kept the first entry.",
     "用户名和主站点相同，保存的地址仅端口不同。列表合并了这些条目，保留第一条。",

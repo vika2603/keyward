@@ -171,15 +171,23 @@ export class BitwardenApi {
     }
   }
 
-  refreshToken(refreshToken: string): Promise<Record<string, unknown>> {
-    return this.http.sendJson("identity", "/connect/token", {
-      method: "POST",
-      body: new URLSearchParams({
-        grant_type: "refresh_token",
-        client_id: CLIENT_ID,
-        refresh_token: refreshToken,
-      }),
-    })
+  refreshToken(
+    refreshToken: string,
+    parentId?: number,
+  ): Promise<Record<string, unknown>> {
+    return this.http.sendJson(
+      "identity",
+      "/connect/token",
+      {
+        method: "POST",
+        body: new URLSearchParams({
+          grant_type: "refresh_token",
+          client_id: CLIENT_ID,
+          refresh_token: refreshToken,
+        }),
+      },
+      parentId,
+    )
   }
 
   /** Asks the server to email a sign-in code; only needed for the email method. */

@@ -1,4 +1,3 @@
-import { diagnostics } from "@/lib/diagnostics"
 import {
   DEFAULT_BASE_URLS,
   FORWARDING_INFO,
@@ -9,6 +8,7 @@ import {
   normalizedBaseUrl,
 } from "./email-forwarding"
 import { isRecord, recordAt } from "./guards"
+import { traceHttp } from "./http-trace"
 import { VaultError } from "./providers/types"
 import { fetchService } from "./service-http"
 
@@ -39,33 +39,29 @@ function randomAliasLocalPart(length = 10): string {
   return Array.from(bytes, (byte) => alphabet[byte % alphabet.length]).join("")
 }
 
+interface AliasRequestInit {
+  headers: Record<string, string>
+  payload?: Record<string, unknown>
+  method?: "GET" | "POST"
+}
+
 async function requestJson(
   service: ForwardingService,
+  parentId: number | undefined,
   url: string,
-  {
-    headers,
-    payload,
-    method = "POST",
-  }: {
-    headers: Record<string, string>
-    payload?: Record<string, unknown>
-    method?: "GET" | "POST"
-  },
+  { headers, payload, method = "POST" }: AliasRequestInit,
 ): Promise<Record<string, unknown>> {
   // A timed-out creation may already have succeeded. Never retry automatically.
   const signal = AbortSignal.timeout(15_000)
-  const span = diagnostics.enabled
-    ? diagnostics.begin({
-        channel: "http",
-        source: "aliases",
-        operation:
-          service === "fastmail" && method === "GET"
-            ? "Fastmail · session"
-            : FORWARDING_INFO[service].name,
-        method,
-      })
-    : undefined
-  let response: Response | undefined
+  const span = traceHttp(parentId, () => ({
+    source: "aliases",
+    operation:
+      service === "fastmail" && method === "GET"
+        ? "Fastmail · session"
+        : FORWARDING_INFO[service].name,
+    method,
+  }))
+  let response: Response
   let text: string
   try {
     response = await fetchService(url, {
@@ -76,21 +72,17 @@ async function requestJson(
       ...(payload ? { body: JSON.stringify(payload) } : {}),
       signal,
     })
+    span?.headers(response.status)
     text = await response.text()
   } catch (error) {
-    span?.finish({
-      status: "error",
-      httpStatus: response?.status,
-      error: signal.aborted ? "timeout" : "network",
-    })
+    span?.finish(signal.aborted ? "timeout" : "network")
     throw new VaultError(
       "Alias request failed",
       signal.aborted ? "alias.timeout" : "network",
       { cause: error },
     )
   }
-  const httpStatus = response.status
-  if (!response.ok) span?.finish({ status: "error", httpStatus, error: "http" })
+  if (!response.ok) span?.finish("http")
   if (response.status === 401 || response.status === 403)
     throw new VaultError("Alias credentials rejected", "alias.auth")
   if (response.status === 429)
@@ -101,18 +93,19 @@ async function requestJson(
   try {
     parsed = JSON.parse(text)
   } catch {
-    span?.finish({ status: "error", httpStatus, error: "invalidResponse" })
+    span?.finish("invalidResponse")
     throw new VaultError("Malformed alias response", "alias.response")
   }
   if (!isRecord(parsed)) {
-    span?.finish({ status: "error", httpStatus, error: "invalidResponse" })
+    span?.finish("invalidResponse")
     throw new VaultError("Invalid alias response", "alias.response")
   }
-  span?.finish({ status: "ok", httpStatus })
+  span?.finish()
   return parsed
 }
 
 interface AliasRequest {
+  request(url: string, init: AliasRequestInit): Promise<Record<string, unknown>>
   apiKey: string
   domain: string
   baseUrl: string
@@ -124,21 +117,17 @@ const providers: Record<
   ForwardingService,
   (request: AliasRequest) => Promise<string>
 > = {
-  async simplelogin({ baseUrl, apiKey, website, note }) {
+  async simplelogin({ request, baseUrl, apiKey, website, note }) {
     const query = website ? `?hostname=${encodeURIComponent(website)}` : ""
-    const body = await requestJson(
-      "simplelogin",
-      `${baseUrl}/api/alias/random/new${query}`,
-      {
-        headers: { Authentication: apiKey },
-        payload: { note },
-      },
-    )
+    const body = await request(`${baseUrl}/api/alias/random/new${query}`, {
+      headers: { Authentication: apiKey },
+      payload: { note },
+    })
     return requireAlias(body.email, "simplelogin")
   },
 
-  async addyio({ baseUrl, apiKey, domain, note }) {
-    const body = await requestJson("addyio", `${baseUrl}/api/v1/aliases`, {
+  async addyio({ request, baseUrl, apiKey, domain, note }) {
+    const body = await request(`${baseUrl}/api/v1/aliases`, {
       headers: {
         Authorization: `Bearer ${apiKey}`,
         "X-Requested-With": "XMLHttpRequest",
@@ -148,17 +137,13 @@ const providers: Record<
     return requireAlias(recordAt(body, "data")?.email, "addyio")
   },
 
-  async fastmail({ apiKey, website, note }) {
+  async fastmail({ request, apiKey, website, note }) {
     const capability = "https://www.fastmail.com/dev/maskedemail"
     const headers = { Authorization: `Bearer ${apiKey}` }
-    const session = await requestJson(
-      "fastmail",
-      "https://api.fastmail.com/jmap/session",
-      {
-        method: "GET",
-        headers: { ...headers, "Content-Type": "application/json" },
-      },
-    )
+    const session = await request("https://api.fastmail.com/jmap/session", {
+      method: "GET",
+      headers: { ...headers, "Content-Type": "application/json" },
+    })
     const apiUrl = session.apiUrl
     const accountId = recordAt(session, "primaryAccounts")?.[capability]
     if (
@@ -171,7 +156,7 @@ const providers: Record<
         "alias.auth",
       )
     }
-    const jmap = await requestJson("fastmail", apiUrl, {
+    const jmap = await request(apiUrl, {
       headers,
       payload: {
         using: ["urn:ietf:params:jmap:core", capability],
@@ -200,9 +185,8 @@ const providers: Record<
     return requireAlias(created?.email, "fastmail")
   },
 
-  async firefoxRelay({ apiKey, website }) {
-    const body = await requestJson(
-      "firefoxRelay",
+  async firefoxRelay({ request, apiKey, website }) {
+    const body = await request(
       "https://relay.firefox.com/api/v1/relayaddresses/",
       {
         headers: { Authorization: `Token ${apiKey}` },
@@ -216,9 +200,8 @@ const providers: Record<
     return requireAlias(body.full_address, "firefoxRelay")
   },
 
-  async duckduckgo({ apiKey }) {
-    const body = await requestJson(
-      "duckduckgo",
+  async duckduckgo({ request, apiKey }) {
+    const body = await request(
       "https://quack.duckduckgo.com/api/email/addresses",
       { headers: { Authorization: `Bearer ${apiKey}` } },
     )
@@ -226,9 +209,8 @@ const providers: Record<
     return address.includes("@") ? address : `${address}@duck.com`
   },
 
-  async forwardEmail({ apiKey, domain, note }) {
-    const body = await requestJson(
-      "forwardEmail",
+  async forwardEmail({ request, apiKey, domain, note }) {
+    const body = await request(
       `https://api.forwardemail.net/v1/domains/${encodeURIComponent(domain)}/aliases`,
       {
         headers: { Authorization: `Basic ${btoa(`${apiKey}:`)}` },
@@ -243,6 +225,7 @@ const providers: Record<
 /** Creates one forwarded email alias via the user's configured provider API. */
 export async function createForwardedAlias(
   config: ForwardingConfig,
+  parentId?: number,
 ): Promise<string> {
   const { service, website = "" } = config
   const apiKey = config.apiKey.trim()
@@ -259,6 +242,7 @@ export async function createForwardedAlias(
   }
   const alias = (
     await providers[service]({
+      request: requestJson.bind(null, service, parentId),
       apiKey,
       baseUrl,
       domain,

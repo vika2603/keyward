@@ -287,7 +287,9 @@ describe("popup main view", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Bitwarden" }))
     fireEvent.click(passwords)
     expect(await screen.findByText("First")).toBeTruthy()
-    expect(screen.getByRole("heading", { name: "example.com" })).toBeTruthy()
+    const header = screen.getByRole("banner")
+    expect(header.textContent).not.toContain("example.com")
+    expect(within(header).getByRole("heading", { name: "Vaults" })).toBeTruthy()
     expect(screen.queryByText("example.com · First")).toBeNull()
     expect(screen.queryByTitle("Show or hide")).toBeNull()
     expect(passwords.title).toBe("Passwords (1)")
@@ -795,6 +797,29 @@ describe("popup main view", () => {
     expect([null, announced]).toContain(
       within(region).queryByText("Found 2 items."),
     )
+  })
+
+  it("keeps the search and its query stable while viewing a locked provider", async () => {
+    answerWith([
+      { ...vault("apple", "Passwords", "ready", "First"), kind: "apple" },
+      vault("bw", "Work", "locked"),
+    ])
+    render(<Popup place={newListPlace()} />)
+    const passwords = await screen.findByRole("tab", { name: "Passwords" })
+    const search = screen.getByRole<HTMLInputElement>("searchbox")
+    expect(search.placeholder).toBe("Search")
+    expect(search.title).toBe("Search site logins or a website")
+    fireEvent.click(passwords)
+    fireEvent.change(search, { target: { value: "First" } })
+    fireEvent.click(screen.getByRole("tab", { name: "Bitwarden" }))
+    expect(screen.getByRole("searchbox")).toBe(search)
+    expect(search.disabled).toBe(true)
+    expect(search.value).toBe("First")
+    expect(screen.getByRole("tab", { name: "All" })).toBeTruthy()
+    expect(screen.queryByRole("button", { name: "Clear search" })).toBeNull()
+    fireEvent.click(passwords)
+    expect(search.disabled).toBe(false)
+    expect(search.value).toBe("First")
   })
 
   it("keeps the focus on Sync while it runs and tells a screen reader it synced", async () => {

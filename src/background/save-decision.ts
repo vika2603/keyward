@@ -1,3 +1,4 @@
+import { type ActivityContext, diagnostics } from "@/lib/diagnostics"
 import type { VaultInfo } from "@/lib/providers/types"
 import { type Settings, siteSettingsFor } from "@/lib/settings"
 import { siteDomainOf } from "@/lib/site"
@@ -37,7 +38,14 @@ interface ReadyDecision {
 
 /** How the ready vaults hold a submitted login, which decides what the prompt offers. */
 type Holding =
-  | { kind: "unchanged" }
+  | {
+      kind: "unchanged"
+      reason:
+        | "save.unchanged"
+        | "save.appendedCode"
+        | "save.unverified"
+        | "save.readOnly"
+    }
   | { kind: "changed"; logins: StoredLogin[] }
   | { kind: "missing" }
 
@@ -52,9 +60,19 @@ export function submissionOf(session: PromptSession): Submission {
 }
 
 /** The username of the site's only saved account, for a change-password form that does not name it. */
-async function onlyUsername(providers: Providers, page: URL): Promise<string> {
+async function onlyUsername(
+  providers: Providers,
+  page: URL,
+  trace?: ActivityContext,
+): Promise<string> {
   const names = new Set(
-    (await providers.loginsForPage(page, { withoutCodes: true }))
+    (
+      await providers.loginsForPage(
+        page,
+        { withoutCodes: true },
+        trace?.parentId,
+      )
+    )
       .flatMap((vault) => vault.logins.map((login) => login.username))
       .filter(Boolean),
   )
@@ -76,6 +94,7 @@ async function loginsKeepingPassword(
   readyIds: ReadonlySet<string>,
   page: URL,
   currentPassword: string,
+  trace?: ActivityContext,
 ): Promise<AccountMatch[]> {
   const matches: AccountMatch[] = []
   for (const view of pageViews) {
@@ -87,7 +106,13 @@ async function loginsKeepingPassword(
       if (!username) continue
       const existing = await provider
         .findExisting(view.id, page, username, currentPassword)
-        .catch(() => null)
+        .catch((error) => {
+          trace?.log("save.lookupFailed", {
+            kind: provider.kind,
+            error: errorCode(error),
+          })
+          return null
+        })
       if (existing?.samePassword === true && existing.editable !== false) {
         matches.push({
           username,
@@ -109,10 +134,15 @@ async function matchByCurrentPassword(
   tabId: number,
   page: URL,
   currentPassword: string,
+  trace?: ActivityContext,
 ): Promise<AccountMatch | null> {
   const site = siteDomainOf(page.hostname)
   const readyIds = new Set(readyVaults.map((vault) => vault.id))
-  const pageViews = await providers.loginsForPage(page, { withoutCodes: true })
+  const pageViews = await providers.loginsForPage(
+    page,
+    { withoutCodes: true },
+    trace?.parentId,
+  )
 
   const filled = await filledLoginMatching(tabId, site, currentPassword)
   if (filled && readyIds.has(filled.vaultId)) {
@@ -129,6 +159,7 @@ async function matchByCurrentPassword(
     readyIds,
     page,
     currentPassword,
+    trace,
   )
   return matches.length === 1 ? (matches[0] ?? null) : null
 }
@@ -150,6 +181,7 @@ async function holdingOf(
   isNewPassword: boolean,
   selected: StoredLogin | null,
   currentPassword: string,
+  trace?: ActivityContext,
 ): Promise<Holding> {
   const site = siteDomainOf(page.hostname)
   const changed: StoredLogin[] = []
@@ -166,10 +198,12 @@ async function holdingOf(
         // Ambiguity is not evidence that the login is missing.
         if (code === "apple.passwordMismatch" || code === "ambiguousLogin")
           keptUnchangeable = true
+        trace?.log("save.lookupFailed", { kind: vault.kind, error: code })
         return null
       })
     if (!existing) continue
-    if (!isNewPassword && existing.appendedCode) return { kind: "unchanged" }
+    if (!isNewPassword && existing.appendedCode)
+      return { kind: "unchanged", reason: "save.appendedCode" }
     const samePassword =
       existing.samePassword ??
       (await isFilledPassword(
@@ -179,9 +213,10 @@ async function holdingOf(
         existing.loginId,
         password,
       ))
-    if (samePassword === true) return { kind: "unchanged" }
+    if (samePassword === true)
+      return { kind: "unchanged", reason: "save.unchanged" }
     if (samePassword === undefined && !isNewPassword)
-      return { kind: "unchanged" }
+      return { kind: "unchanged", reason: "save.unverified" }
     if (existing.editable === false) {
       keptUnchangeable = true
       continue
@@ -189,7 +224,9 @@ async function holdingOf(
     changed.push({ vaultId: vault.id, loginId: existing.loginId })
   }
   if (changed.length > 0) return { kind: "changed", logins: changed }
-  return keptUnchangeable ? { kind: "unchanged" } : { kind: "missing" }
+  return keptUnchangeable
+    ? { kind: "unchanged", reason: "save.readOnly" }
+    : { kind: "missing" }
 }
 
 /**
@@ -202,27 +239,28 @@ async function unnamedAccount(
   tabId: number,
   page: URL,
   submission: Submission,
+  trace?: ActivityContext,
 ): Promise<{ username: string; matched: StoredLogin | null } | null> {
-  const { password, isNewPassword, currentPassword } = submission
+  const { isNewPassword, currentPassword } = submission
   // (-, P, -): password-only login without a username stays quiet.
   if (!isNewPassword) return null
   // (-, P, N): change-password form without a username field.
   let matched: StoredLogin | null = null
   if (currentPassword) {
-    if (currentPassword === password) return null
     const found = await matchByCurrentPassword(
       providers,
       readyVaults,
       tabId,
       page,
       currentPassword,
+      trace,
     )
     if (found?.username)
       return { username: found.username, matched: found.login }
     matched = found?.login ?? null
   }
   // (-, -, N) or fallback for (-, P, N): single saved account on this site.
-  const username = await onlyUsername(providers, page)
+  const username = await onlyUsername(providers, page, trace)
   return username ? { username, matched } : null
 }
 
@@ -237,12 +275,32 @@ export async function evaluateReadySubmission(
   tabId: number,
   page: URL,
   submission: Submission,
+  trace = diagnostics.context(undefined, page.hostname),
 ): Promise<ReadyDecision | null> {
   const { password, isNewPassword, currentPassword } = submission
+  if (
+    !submission.username &&
+    isNewPassword &&
+    currentPassword &&
+    currentPassword === password
+  ) {
+    trace?.log("save.sameInput")
+    return null
+  }
   const account = submission.username
     ? { username: submission.username, matched: null }
-    : await unnamedAccount(providers, readyVaults, tabId, page, submission)
-  if (!account) return null
+    : await unnamedAccount(
+        providers,
+        readyVaults,
+        tabId,
+        page,
+        submission,
+        trace,
+      )
+  if (!account) {
+    trace?.log("save.noAccount")
+    return null
+  }
 
   // (U, P, N) where current and new passwords are equal: treat as a regular login check.
   const effectiveNewPassword =
@@ -269,8 +327,12 @@ export async function evaluateReadySubmission(
     effectiveNewPassword,
     selected,
     effectiveNewPassword ? currentPassword : "",
+    trace,
   )
-  if (holding.kind === "unchanged") return null
+  if (holding.kind === "unchanged") {
+    trace?.log(holding.reason)
+    return null
+  }
   let updates: StoredLogin[] = []
   if (holding.kind === "changed") updates = holding.logins
   else if (effectiveNewPassword && account.matched) updates = [account.matched]
@@ -286,8 +348,14 @@ export async function evaluateReadySubmission(
   const userWantsPrompt = isUpdate
     ? siteSettings.askUpdate
     : siteSettings.askSave
-  if (!userWantsPrompt) return null
-  if (!isUpdate && !(await promptTargets(providers, page)).length) return null
+  if (!userWantsPrompt) {
+    trace?.log(isUpdate ? "save.updateOff" : "save.createOff")
+    return null
+  }
+  if (!isUpdate && !(await promptTargets(providers, page)).length) {
+    trace?.log("save.noTarget")
+    return null
+  }
 
   return {
     mode: isUpdate ? "update" : "save",

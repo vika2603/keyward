@@ -53,11 +53,11 @@ export function popupLoginHandlers(providers: Providers) {
     },
     "popup.copyPassword": {
       allow: popupOnly,
-      handle: async ({ vaultId, loginId }) => {
+      handle: async ({ vaultId, loginId }, sender) => {
         const { password } = await popupCredential(vaultId, loginId)
         if (!password)
           throw new VaultError("The login has no password", "noPassword")
-        await copyText(password, true)
+        await copyText(password, true, sender.activityId)
         return null
       },
     },
@@ -263,14 +263,14 @@ export function popupLoginHandlers(providers: Providers) {
     },
     "popup.checkBreach": {
       allow: popupOnly,
-      handle: async ({ vaultId, loginId, password: known }) => {
+      handle: async ({ vaultId, loginId, password: known }, sender) => {
         const password =
           known === undefined
             ? (await popupCredential(vaultId, loginId)).password
             : requireText(known, "password", MAX_PASSWORD_LENGTH)
         if (!password)
           throw new VaultError("The login has no password", "noPassword")
-        return { count: await checkPasswordBreach(password) }
+        return { count: await checkPasswordBreach(password, sender.activityId) }
       },
     },
   } satisfies Partial<Handlers<BackgroundApi>>

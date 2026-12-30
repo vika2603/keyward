@@ -109,8 +109,8 @@ export function startBackground(): void {
     openPopup({ name: "passkey" }),
   )
   const submissionGate = new SubmissionGate(
-    (tabId, frameId, submitted, page) =>
-      onSubmitted(providers, tabId, frameId, submitted, page),
+    (tabId, frameId, submitted, page, trace) =>
+      onSubmitted(providers, tabId, frameId, submitted, page, trace),
     () => scriptRequests.watch(),
   )
   const scriptRequests = new ScriptRequests({
@@ -194,8 +194,6 @@ export function startBackground(): void {
       void refreshLockedPrompts(providers).catch(() => {})
     },
   )
-  const sessionLog = diagnostics.logger("apple", "helper")
-  const vaultLog = diagnostics.logger("worker", "bitwarden")
   let appleReady = false
   apple.helper.onChange((state) => {
     if (diagnostics.enabled) {
@@ -204,8 +202,7 @@ export function startBackground(): void {
         problem: state.problem,
         hasError: !!state.error,
       }
-      if (state.error) sessionLog.warn("apple.phase", { fields })
-      else sessionLog.info("apple.phase", { fields })
+      diagnostics.log("apple.phase", fields)
     }
     if ((state.phase === "paired") === appleReady) return
     if (appleReady) void announceVaultLock(APPLE_VAULT_ID).catch(() => {})
@@ -213,7 +210,7 @@ export function startBackground(): void {
     announce()
   })
   bitwarden.onChange((lockedVaultId) => {
-    if (lockedVaultId && diagnostics.enabled) vaultLog.info("vault.locked")
+    if (lockedVaultId && diagnostics.enabled) diagnostics.log("vault.locked")
     if (lockedVaultId) void announceVaultLock(lockedVaultId).catch(() => {})
     announce()
   })

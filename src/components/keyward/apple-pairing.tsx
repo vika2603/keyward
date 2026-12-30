@@ -20,6 +20,7 @@ import {
 import { errorCodeOf } from "./errors"
 import { FormError } from "./form-field"
 import { notifyError } from "./notify"
+import { usePairingMenu } from "./pairing-menu"
 
 /** The digits of the code the Mac shows. */
 const CODE_LENGTH = 6
@@ -118,6 +119,17 @@ export function ApplePairing({
   const phase = state?.phase
   const waiting = phase === "awaitingCode"
   const ready = waiting && !busy
+  const menuFocused = usePairingMenu(ready, (key) => {
+    if (key === "Escape") {
+      codeInputRef.current?.closest("dialog")?.requestClose()
+      return
+    }
+    setCode((value) =>
+      key === "Backspace"
+        ? value.slice(0, -1)
+        : (value + key).slice(0, CODE_LENGTH),
+    )
+  })
 
   // The field is disabled until the Mac shows a code, so focusing it on mount would do nothing.
   useEffect(() => {
@@ -177,6 +189,7 @@ export function ApplePairing({
             <InputOTPSlot
               key={slot}
               index={slot}
+              externalCaret={menuFocused && slot === code.length}
               className="size-10 text-base font-medium"
             />
           ))}

@@ -33,12 +33,33 @@ function change(payload: LogSettingsApi["options.logging"]["payload"]) {
   void callBackground("options.logging", payload).catch(notifyError)
 }
 
+const levelNames = LOG_LEVELS.toReversed().map(
+  (level) => [level, level] as const,
+)
+
+function levelLabel() {
+  return currentLanguage() === "zh-CN" ? "日志级别" : "Log level"
+}
+
+export function LogLevelSelect({ className }: { className: string }) {
+  const settings = useContext(LoggingContext)
+  if (!settings?.enabled) return null
+  return (
+    <ChoiceSelect
+      className={className}
+      label={levelLabel()}
+      value={settings.level}
+      names={levelNames}
+      onChange={(level) => change({ level })}
+    />
+  )
+}
+
 export function LogOptions() {
   const settings = useContext(LoggingContext)
   const reveal = useRef(false)
   if (!settings) return null
   const zh = currentLanguage() === "zh-CN"
-  const levelLabel = zh ? "日志级别" : "Log level"
   const limitLabel = zh ? "容量上限" : "Size limit"
   const stopLabel = zh ? "自动停止" : "Auto-stop"
   const recording = zh ? "记录中" : "Recording"
@@ -55,14 +76,8 @@ export function LogOptions() {
       />
       {settings.enabled && (
         <>
-          <Option name={levelLabel}>
-            <ChoiceSelect
-              className="min-w-32"
-              label={levelLabel}
-              value={settings.level}
-              names={LOG_LEVELS.toReversed().map((level) => [level, level])}
-              onChange={(level) => change({ level })}
-            />
+          <Option name={levelLabel()}>
+            <LogLevelSelect className="min-w-32" />
           </Option>
           <Option name={limitLabel}>
             <ChoiceSelect

@@ -18,8 +18,8 @@ addEventListener("message", channel.receive)
 const subscribeToQuery = (listener: () => void) =>
   channel.subscribe("query", listener)
 
-/** The field under the menu can narrow its list even before the iframe receives focus. */
-export function useFieldQuery(): string {
+/** Keep the field filter and an explicit request to show empty results in sync. */
+export function useFieldQuery() {
   return useSyncExternalStore(subscribeToQuery, channel.getQuery)
 }
 

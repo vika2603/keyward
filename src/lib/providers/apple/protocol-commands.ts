@@ -47,18 +47,31 @@ type LaunchFields =
 export class HelperCommands {
   constructor(private readonly session: CommandSession) {}
 
-  getSiteStatus(host: string) {
-    return this.session.ask(siteStatusMessage(host), LIST_OPTIONS)
+  getSiteStatus(host: string, parentId?: number) {
+    return this.session.ask(siteStatusMessage(host), listingOptions(parentId))
   }
 
-  getLoginNamesForUrl(host: string, parentId?: number) {
+  getLoginNamesForUrl(
+    host: string,
+    parentId?: number,
+    includeLoginLabels?: boolean,
+  ) {
     const { body, ...request } = loginNamesQuery(host)
-    return this.session.query(request, body, listingOptions(parentId))
+    const options = listingOptions(parentId)
+    return this.session.query(
+      request,
+      body,
+      includeLoginLabels ? { ...options, includeLoginLabels } : options,
+    )
   }
 
-  getPasswordForLoginName(site: string, username: string) {
+  getPasswordForLoginName(site: string, username: string, parentId?: number) {
     const { body, ...request } = passwordQuery(site, username)
-    return this.session.query(request, body, READ_OPTIONS)
+    return this.session.query(
+      request,
+      body,
+      parentId === undefined ? READ_OPTIONS : { ...READ_OPTIONS, parentId },
+    )
   }
 
   getOneTimeCodes(frameURLs: string[], parentId?: number) {
@@ -71,9 +84,13 @@ export class HelperCommands {
     return this.session.query(request, body, SAVE_OPTIONS)
   }
 
-  getOneTimeCode(frameURLs: string[], username: string) {
+  getOneTimeCode(frameURLs: string[], username: string, parentId?: number) {
     const { body, ...request } = oneTimeCodeQuery(frameURLs, username)
-    return this.session.query(request, body, READ_OPTIONS)
+    return this.session.query(
+      request,
+      body,
+      parentId === undefined ? READ_OPTIONS : { ...READ_OPTIONS, parentId },
+    )
   }
 
   launchPasswordsApp(fields?: LaunchFields): void {

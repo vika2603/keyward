@@ -1,5 +1,24 @@
 # Keyward changelog
 
+## [1.16.0](https://github.com/vika2603/keyward/releases/tag/v1.16.0) · 2026-12-30
+
+### Filling and unlocking
+
+- When there are no suggestions, the field icon stays available. Click it or press **Arrow Down** to open the menu. Typing a password or pressing **Esc** cancels a pending menu.
+- Keyward distinguishes logins that share a username and host. Bitwarden updates use the selected login or a unique password match when several entries share a username.
+- The Bitwarden unlock screen distinguishes same-name Passwords entries and omits services that Passwords cannot select for a password read.
+
+### Side panel and popup
+
+- Pair Passwords from a field menu in the open side panel. Finishing or going back restores your previous screen and filters.
+- Search stays above the vault tabs. The side panel shows details beside the list from 560 px wide, and saved labels update in the list immediately.
+- If Bitwarden sync fails, use the sync button to see the error and retry.
+
+### Local logs
+
+- Choose **TRACE** in the log toolbar to follow a request through matching, filling and saving. Inspect related operations and timings, or fold repeated events.
+- Logging remains off by default. Copies and downloads redact local identifiers.
+
 ## [1.15.0](https://github.com/vika2603/keyward/releases/tag/v1.15.0) · 2026-12-30
 
 ### Side panel and settings

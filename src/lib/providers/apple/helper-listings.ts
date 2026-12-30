@@ -95,10 +95,15 @@ export class HelperListings {
     send: (observation: Observation) => Promise<T>,
   ): Promise<T> {
     const latest = listings.get(request)
+    const detail = options.trace?.detail
+    const kind = listings === this.logins ? "login" : "code"
     if (
       latest?.answeredAt === null ||
       (options.recent && latest && isRecent(latest))
     ) {
+      detail?.log(latest.answeredAt === null ? "apple.join" : "apple.cached", {
+        kind,
+      })
       if (latest.answeredAt === null && options.trace) {
         const { result } = options.trace
         result.sharedRequests = Number(result.sharedRequests ?? 0) + 1
@@ -115,6 +120,7 @@ export class HelperListings {
           cache.delete(name)
       }
     }
+    detail?.log("apple.list", { kind })
     const observation = { enabled: !!options.trace }
     const listing: SentListing<T> = {
       result: send(observation),
@@ -136,7 +142,11 @@ export class HelperListings {
   listLogins(host: string, options: ListingOptions): Promise<SiteListing> {
     return this.list(this.logins, host, options, async (observation) => {
       const reply = options.trace
-        ? await this.commands.getLoginNamesForUrl(host, options.trace.id)
+        ? await this.commands.getLoginNamesForUrl(
+            host,
+            options.trace.id,
+            options.trace.includeLoginLabels,
+          )
         : await this.commands.getLoginNamesForUrl(host)
       const slots = entrySlots(reply)
       const entries = slots.filter(isRecord)

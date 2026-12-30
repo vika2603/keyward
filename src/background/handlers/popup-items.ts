@@ -119,17 +119,18 @@ export function popupItemHandlers(
     },
     "popup.clearClipboard": {
       allow: popupOnly,
-      handle: async () => {
-        await copyText("", false)
+      handle: async (_, sender) => {
+        await copyText("", false, sender.activityId)
         return null
       },
     },
     "popup.copyText": {
       allow: popupOnly,
-      handle: async ({ text, secret }) => {
+      handle: async ({ text, secret }, sender) => {
         await copyText(
           requireText(text, "text", MAX_COPIED_TEXT_LENGTH),
           secret === true,
+          sender.activityId,
         )
         return null
       },

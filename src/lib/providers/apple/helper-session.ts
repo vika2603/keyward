@@ -3,6 +3,7 @@ import { isRecord } from "@/lib/guards"
 import { serialQueue } from "@/lib/serial-queue"
 import { VaultError } from "../types"
 import { HelperCapabilities } from "./helper-capabilities"
+import { querySummary } from "./helper-diagnostics"
 import {
   checkHelper,
   type HelperCheck,
@@ -33,7 +34,6 @@ import {
   QueryStatus,
   SecureSession,
 } from "./protocol"
-import { entriesOf } from "./protocol-replies"
 import { BinaryCodec, SrpClient } from "./srp"
 
 /** How a query waits for its reply. */
@@ -237,7 +237,7 @@ export class HelperSession {
    * every handshake, so asking again, as when the pairing page opens again, shows the code already
    * given; one the user just read stays valid. `restart` starts a new helper process for a new code.
    */
-  startPairing(restart: boolean): Promise<void> {
+  startPairing(restart: boolean, parentId?: number): Promise<void> {
     return this.pairingSteps(async () => {
       if (this.state.phase === "paired" && this.session) return
       if (restart) this.endHelperProcess()
@@ -251,10 +251,12 @@ export class HelperSession {
       }
       this.session = null
       this.pairing = null
+      if (diagnostics.tracing)
+        diagnostics.log("apple.challenge", { parentId, restart })
       const client = new SrpClient(this.codec)
       const reply = await this.port.request(
         { cmd: Cmd.Handshake, msg: challengeRequest(client) },
-        { timeoutMs: HANDSHAKE_TIMEOUT_MS },
+        { timeoutMs: HANDSHAKE_TIMEOUT_MS, parentId },
       )
       let challenge: Challenge
       try {
@@ -268,7 +270,7 @@ export class HelperSession {
   }
 
   /** Completes pairing with the six-digit code. A wrong code ends this attempt; the user starts a new one. */
-  submitCode(code: string): Promise<void> {
+  submitCode(code: string, parentId?: number): Promise<void> {
     return this.pairingSteps(async () => {
       const pairing = this.pairing
       if (!pairing)
@@ -276,6 +278,7 @@ export class HelperSession {
       this.pairing = null
       const { client } = pairing
       try {
+        if (diagnostics.tracing) diagnostics.log("apple.verify", { parentId })
         const result = await client.computeProof(
           pairing.salt,
           pairing.serverPublicKey,
@@ -283,7 +286,7 @@ export class HelperSession {
         )
         const reply = await this.port.request(
           { cmd: Cmd.Handshake, msg: proofRequest(client, result.proof) },
-          { timeoutMs: HANDSHAKE_TIMEOUT_MS },
+          { timeoutMs: HANDSHAKE_TIMEOUT_MS, parentId },
         )
         checkProofReply(client, payloadOf(reply), result)
         this.session = await SecureSession.create(
@@ -376,12 +379,13 @@ export class HelperSession {
     if (wait.queryActivity?.finish) {
       const status =
         typeof decoded.STATUS === "number" ? decoded.STATUS : undefined
-      const listing =
-        request.cmd === Cmd.GetLoginNamesForUrl &&
-        (status === QueryStatus.Success || status === QueryStatus.NoResults)
-      wait.queryActivity.finish(
-        status,
-        listing ? entriesOf(decoded).length : undefined,
+      wait.queryActivity.finish(status, (trace) =>
+        querySummary(
+          request.cmd,
+          decoded,
+          trace,
+          options.includeLoginLabels ? request.url : undefined,
+        ),
       )
     }
     if (

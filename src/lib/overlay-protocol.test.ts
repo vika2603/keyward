@@ -15,13 +15,17 @@ describe("overlay channel", () => {
     const { channel, post } = setup()
     const token = "fixture"
     post({ keywardOverlay: token })
+    post({
+      keywardOverlayQuery: { token: "wrong", query: "", requested: true },
+    })
+    expect(channel.getQuery().requested).toBe(false)
     post({ keywardOverlayQuery: { token, query: "filter" } })
     await expect(channel.token).resolves.toBe(token)
-    expect(channel.getQuery()).toBe("filter")
+    expect(channel.getQuery()).toEqual({ value: "filter", requested: false })
     const listener = vi.fn()
     const stop = channel.subscribe("query", listener)
-    post({ keywardOverlayQuery: { token, query: "" } })
-    expect(channel.getQuery()).toBe("")
+    post({ keywardOverlayQuery: { token, query: "", requested: true } })
+    expect(channel.getQuery()).toEqual({ value: "", requested: true })
     expect(listener).toHaveBeenCalledOnce()
     stop()
     post({ keywardOverlayQuery: { token, query: "next" } })
@@ -44,7 +48,7 @@ describe("overlay channel", () => {
     for (const maxHeight of [-1, Infinity, NaN]) {
       post({ keywardMenuSize: { token: "fixture", maxHeight } })
     }
-    expect(channel.getQuery()).toBe("")
+    expect(channel.getQuery()).toEqual({ value: "", requested: false })
     expect(focus).not.toHaveBeenCalled()
     expect(setHeight).not.toHaveBeenCalled()
     post({ keywardMenuSize: { token: "fixture", maxHeight: 0 } })

@@ -185,7 +185,14 @@ describe("HTTP diagnostics", () => {
       ],
     ])
     expect(finish.mock.calls).toStrictEqual([
-      [{ status: "error", httpStatus: 502, error: "http" }],
+      [
+        {
+          status: "error",
+          httpStatus: 502,
+          error: "http",
+          result: { headersMs: expect.any(Number) },
+        },
+      ],
     ])
   })
 
@@ -206,7 +213,14 @@ describe("HTTP diagnostics", () => {
     await vi.advanceTimersByTimeAsync(1)
     expect(await settled).toMatchObject({ code: "network" })
     expect(finish.mock.calls).toStrictEqual([
-      [{ status: "error", error: "timeout", httpStatus: 200 }],
+      [
+        {
+          status: "error",
+          error: "timeout",
+          httpStatus: 200,
+          result: { headersMs: 0 },
+        },
+      ],
     ])
   })
 
@@ -217,19 +231,23 @@ describe("HTTP diagnostics", () => {
       .mockResolvedValueOnce(new Response(""))
     vi.stubGlobal("fetch", request)
     await expect(
-      createForwardedAlias({
-        service: "simplelogin",
-        apiKey: "private",
-        website: "private.test",
-        baseUrl: urls.base,
-      }),
+      createForwardedAlias(
+        {
+          service: "simplelogin",
+          apiKey: "private",
+          website: "private.test",
+          baseUrl: urls.base,
+        },
+        42,
+      ),
     ).rejects.toMatchObject({ code: "alias.response" })
-    await checkPasswordBreach("synthetic")
+    await checkPasswordBreach("synthetic", 77)
     expect(begin.mock.calls).toStrictEqual([
       [
         {
           channel: "http",
           source: "aliases",
+          parentId: 42,
           operation: "SimpleLogin",
           method: "POST",
         },
@@ -238,14 +256,28 @@ describe("HTTP diagnostics", () => {
         {
           channel: "http",
           source: "breach",
+          parentId: 77,
           operation: "password.range",
           method: "GET",
         },
       ],
     ])
     expect(finish.mock.calls).toStrictEqual([
-      [{ status: "error", error: "invalidResponse", httpStatus: 200 }],
-      [{ status: "ok", httpStatus: 200 }],
+      [
+        {
+          status: "error",
+          error: "invalidResponse",
+          httpStatus: 200,
+          result: { headersMs: expect.any(Number) },
+        },
+      ],
+      [
+        {
+          status: "ok",
+          httpStatus: 200,
+          result: { headersMs: expect.any(Number) },
+        },
+      ],
     ])
   })
 

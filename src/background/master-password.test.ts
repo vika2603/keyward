@@ -71,6 +71,50 @@ function passwordsApp(saved: { USR: string; PWD: string; sites: string[] }[]) {
 beforeEach(resetBackground)
 
 describe("masterPasswordLogins", () => {
+  it("offers a repeated login ID only once, without a redundant service label", async () => {
+    const own = login("own", account.email)
+    const { providers } = fakeProviders([{ ...passwords, logins: [own, own] }])
+    const choices = await masterPasswordLogins(providers, account)
+    expect(choices.map(({ loginId }) => loginId)).toEqual(["own"])
+    expect(choices[0]?.title).toBeUndefined()
+  })
+
+  it("distinguishes identically titled logins independent of their ranking", async () => {
+    const logins = ["b", "a"].map((id) => login(id, account.email))
+    const { providers } = fakeProviders([{ ...passwords, logins }])
+    const labels = async () =>
+      (await masterPasswordLogins(providers, account)).map(
+        ({ loginId, title }) => [loginId, title],
+      )
+    const choices = await labels()
+    expect(choices).toEqual([
+      ["b", "#2 · vault.example.net"],
+      ["a", "#1 · vault.example.net"],
+    ])
+    logins.reverse()
+    expect(await labels()).toEqual(choices.reverse())
+  })
+
+  it("omits an untitled Apple service the helper cannot select alongside its named twin", async () => {
+    const common = {
+      USR: account.email,
+      sites: [WEB_VAULT.host],
+      PWD: "fixture",
+    }
+    const named = { ...common, customTitle: WEB_VAULT.host }
+    const providers = passwordsApp([common, named])
+    const choices = await masterPasswordLogins(providers, account)
+    expect(choices).toHaveLength(1)
+    expect(choices[0]?.title).toBeUndefined()
+    expect(await passwordsLogins(providers, account.server)).toEqual([
+      {
+        loginId: choices[0]?.loginId,
+        host: WEB_VAULT.host,
+        email: account.email,
+      },
+    ])
+  })
+
   it("gives the login a ready vault keeps for the account's web vault under its email address", async () => {
     const { providers } = fakeProviders([passwords])
     const listed = vi.spyOn(providers, "loginsForPage")

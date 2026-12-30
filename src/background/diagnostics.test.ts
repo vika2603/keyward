@@ -43,10 +43,9 @@ it.each([
     expect(started.until).toBe(deadline)
     vi.setSystemTime(deadline - 1)
     expect((await update({ level: "WARN", limitMb: 2 })).until).toBe(deadline)
-    const log = journal.logger("worker", "bitwarden")
-    log.warn("sync.fallback")
+    journal.log("sync.fallback")
     vi.setSystemTime(deadline)
-    log.error("sync.failed")
+    journal.log("sync.failed")
     expect(journal.enabled).toBe(false)
     expect(journal.snapshot.entries.map((row) => row.operation)).toEqual([
       "sync.fallback",
@@ -128,6 +127,46 @@ it("records the first request after opt-in without an options page and batches s
   await vi.advanceTimersByTimeAsync(1)
   expect(save).toHaveBeenCalledOnce()
   expect(preference).not.toHaveBeenCalled()
+})
+
+it("coalesces bursts behind a slow write and sends only changed rows", async () => {
+  await logSession.setValue({ ...active, level: "TRACE" })
+  const journal = new Diagnostics()
+  const blocked = Promise.withResolvers<void>()
+  const save = vi
+    .spyOn(ActivityStore.prototype, "save")
+    .mockResolvedValue()
+    .mockReturnValueOnce(blocked.promise)
+  const monitor = new ActivityMonitor(journal)
+  await monitor.handlers["options.logging"].handle({})
+  const postMessage = vi.fn()
+  const disconnect = monitor.connect({
+    postMessage,
+    onMessage: { addListener: vi.fn(), removeListener: vi.fn() },
+  } as unknown as Browser.runtime.Port)
+  await vi.advanceTimersByTimeAsync(0)
+  journal.log("vault.locked")
+  const request = journal.begin({
+    channel: "runtime",
+    source: "popup",
+    operation: "popup.state",
+  })
+  await vi.advanceTimersByTimeAsync(120)
+  request?.finish({ status: "ok" })
+  for (let i = 0; i < 5; i++) {
+    journal.log("sync.joined")
+    await vi.advanceTimersByTimeAsync(120)
+  }
+  expect(save).toHaveBeenCalledOnce()
+  blocked.resolve()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(save).toHaveBeenCalledTimes(2)
+  expect(save.mock.calls[1]?.[0].entries).toEqual(journal.snapshot.entries)
+  expect(postMessage).toHaveBeenCalledTimes(3)
+  expect(
+    postMessage.mock.lastCall?.[0].entries.map((row: { id: number }) => row.id),
+  ).toEqual([7, 6, 5, 4, 3, 2])
+  disconnect()
 })
 
 it("honors a saved stop and limit without a session and through a stale recording", async () => {
@@ -330,4 +369,40 @@ it("keeps the menu close reply null and records the serialized decision once, wi
   journal.setRecording(false)
   await close(opened.token)
   expect(journal.snapshot.entries).toHaveLength(5)
+})
+
+it("keeps a clear between a blocked save and new activity", async () => {
+  await logSession.setValue(active)
+  const journal = new Diagnostics()
+  const blocked = Promise.withResolvers<void>()
+  const save = vi
+    .spyOn(ActivityStore.prototype, "save")
+    .mockResolvedValue()
+    .mockReturnValueOnce(blocked.promise)
+  const monitor = new ActivityMonitor(journal)
+  await monitor.handlers["options.logging"].handle({})
+  const addListener = vi.fn<(listener: (action: unknown) => void) => void>()
+  const disconnect = monitor.connect({
+    postMessage: vi.fn(),
+    onMessage: { addListener, removeListener: vi.fn() },
+  } as unknown as Browser.runtime.Port)
+  await vi.advanceTimersByTimeAsync(0)
+  journal.log("vault.locked")
+  await vi.advanceTimersByTimeAsync(120)
+  journal.log("sync.fallback")
+  await vi.advanceTimersByTimeAsync(120)
+  const receive = addListener.mock.calls[0]?.[0]
+  if (!receive) throw new Error("Missing port listener")
+  receive("clear")
+  await vi.advanceTimersByTimeAsync(0)
+  journal.log("sync.retry")
+  await vi.advanceTimersByTimeAsync(120)
+  blocked.resolve()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(
+    save.mock.calls.map(([snapshot]) =>
+      snapshot.entries.map((row) => row.operation),
+    ),
+  ).toEqual([["vault.locked"], [], ["sync.retry"]])
+  disconnect()
 })

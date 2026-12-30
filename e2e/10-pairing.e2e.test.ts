@@ -242,6 +242,54 @@ describe("Passwords through its helper", () => {
     expect(passwords.queries).toContain(Cmd.GetPasswordForLoginName)
   })
 
+  it("offers one usable Passwords unlock when an unnamed service shares its title", async () => {
+    const server = await startMockBitwarden()
+    try {
+      const host = new URL(server.url).hostname
+      const common = { USR: server.email, sites: [host] }
+      const answer = vi
+        .spyOn(passwords, "answerQuery")
+        .mockImplementation(async (cmd) => {
+          const read = cmd === Cmd.GetPasswordForLoginName
+          if (!read && cmd !== Cmd.GetLoginNamesForUrl) return { STATUS: 3 }
+          return {
+            STATUS: 0,
+            Entries: [
+              common,
+              {
+                ...common,
+                customTitle: host,
+                ...(read && { PWD: server.masterPassword }),
+              },
+            ],
+          }
+        })
+      await extension.seedBitwarden({
+        server,
+        unlocked: false,
+        settings: { appleEnabled: true },
+      })
+      await pairPasswords(extension)
+      const popup = await extension.openExtensionPage("popup.html?window=1")
+      popup.setDefaultTimeout(5000)
+      await popup.getByRole("tab", { name: "Bitwarden" }).click()
+      await popup.getByRole("button", { name: /Unlock Bitwarden/ }).click()
+      const unlock = popup.getByRole("button", {
+        name: /Unlock with Passwords/,
+      })
+      await unlock.waitFor()
+      expect(await unlock.allTextContents()).toEqual(["Unlock with Passwords"])
+      const reads = () =>
+        answer.mock.calls.filter(([cmd]) => cmd === Cmd.GetPasswordForLoginName)
+      expect(reads()).toHaveLength(0)
+      await unlock.click()
+      await unlock.waitFor({ state: "detached" })
+      expect(reads()).toHaveLength(1)
+    } finally {
+      await server.close()
+    }
+  })
+
   it("pairs Passwords from the Bitwarden unlock and goes on to unlock with the master password it keeps", async () => {
     const server = await startMockBitwarden()
     try {

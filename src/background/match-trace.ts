@@ -14,7 +14,7 @@ import type {
 import type { SiteSettings } from "@/lib/settings"
 import type { VaultView } from "./api"
 import { errorCode } from "./error-code"
-import { type MethodTrace, traceMethod } from "./trace-method"
+import { instrument, type MethodTrace } from "./trace-method"
 
 type LookupArgs = [
   provider: VaultProvider,
@@ -49,6 +49,10 @@ export class MatchTrace {
     })
   }
 
+  get id() {
+    return this.span?.id
+  }
+
   selection(
     settings: SiteSettings,
     configured: number,
@@ -80,7 +84,10 @@ export class MatchTrace {
           withoutCodes: !!options?.withoutCodes,
         },
       },
-      withTrace: (trace) => [provider, vaultId, page, { ...options, trace }],
+      withTrace: (trace) => {
+        if (trace.detail && !options?.passive) trace.includeLoginLabels = true
+        return [provider, vaultId, page, { ...options, trace }]
+      },
       summarize: (logins, result) => ({
         result: { ...result, matches: logins.length },
         // Local metadata for the selected site only. Passive toolbar reads stay aggregate-only.
@@ -94,7 +101,7 @@ export class MatchTrace {
     }
   }
 
-  @traceMethod(MatchTrace.prototype.observeLookup)
+  @instrument(MatchTrace.prototype.observeLookup)
   lookup(
     provider: VaultProvider,
     vaultId: string,
@@ -152,7 +159,7 @@ export class SearchTrace {
     }
   }
 
-  @traceMethod(SearchTrace.prototype.observeSearch)
+  @instrument(SearchTrace.prototype.observeSearch)
   search(
     provider: VaultProvider,
     ...args: Parameters<VaultProvider["search"]>

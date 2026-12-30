@@ -1,4 +1,4 @@
-import { diagnostics } from "@/lib/diagnostics"
+import { traceHttp } from "./http-trace"
 import { VaultError } from "./providers/types"
 import { fetchService } from "./service-http"
 import { isLoopbackHost, siteDomainOf } from "./site"
@@ -19,19 +19,19 @@ async function sha1HexUpper(text: string): Promise<string> {
  * 5 uppercase SHA-1 hex characters with `Add-Padding: true` and matches the remaining 35 locally.
  * Returns the breach occurrence count (0 when not found).
  */
-export async function checkPasswordBreach(password: string): Promise<number> {
+export async function checkPasswordBreach(
+  password: string,
+  parentId?: number,
+): Promise<number> {
   if (!password) return 0
   const hash = await sha1HexUpper(password)
   const prefix = hash.slice(0, 5)
   const suffix = hash.slice(5)
-  const span = diagnostics.enabled
-    ? diagnostics.begin({
-        channel: "http",
-        source: "breach",
-        operation: "password.range",
-        method: "GET",
-      })
-    : undefined
+  const span = traceHttp(parentId, () => ({
+    source: "breach",
+    operation: "password.range",
+    method: "GET",
+  }))
   let body: string
   let response: Response | undefined
   try {
@@ -42,23 +42,20 @@ export async function checkPasswordBreach(password: string): Promise<number> {
         headers: { "Add-Padding": "true" },
       },
     )
+    span?.headers(response.status)
     if (!response.ok)
       throw new VaultError(
         `Breach check responded with status ${response.status}`,
         "network",
       )
     body = await response.text()
-    span?.finish({ status: "ok", httpStatus: response.status })
+    span?.finish()
   } catch (error) {
     const failure =
       error instanceof Error && error.name === "TimeoutError"
         ? "timeout"
         : "network"
-    span?.finish({
-      status: "error",
-      httpStatus: response?.status,
-      error: response && !response.ok ? "http" : failure,
-    })
+    span?.finish(response && !response.ok ? "http" : failure)
     if (error instanceof VaultError) throw error
     throw new VaultError(
       "Could not reach the breach check service",

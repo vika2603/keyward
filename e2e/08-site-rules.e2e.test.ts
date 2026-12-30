@@ -1601,7 +1601,15 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
           sites: [siteEntry("example.localhost", { match: MatchType.Host })],
         })
         const page = await openPage("/login", "login.example.localhost")
-        await page.locator("#username").click()
+        const field = page.locator("#username")
+        await field.click()
+        const icon = await fieldIconPoint(page, field)
+        await page.locator(MENU_FRAME).waitFor({ state: "attached" })
+        await expect
+          .poll(() => field.getAttribute("autocomplete"))
+          .toBe("username")
+        expect(await page.locator(MENU_FRAME).isVisible()).toBe(false)
+        await page.mouse.click(icon.x, icon.y)
         await menuOf(page)
           .getByRole("menu")
           .getByText("No logins for login.example.localhost")

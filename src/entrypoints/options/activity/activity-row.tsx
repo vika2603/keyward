@@ -17,7 +17,8 @@ import {
 } from "./activity-lines"
 
 const colors = {
-  DEBUG: "text-muted-foreground",
+  TRACE: "text-muted-foreground",
+  DEBUG: "text-violet-700 dark:text-violet-300",
   INFO: "text-sky-700 dark:text-sky-300",
   WARN: "text-amber-800 dark:text-amber-300",
   ERROR: "text-destructive",
@@ -25,11 +26,13 @@ const colors = {
 
 export function ActivityRow({
   expanded,
+  repeats,
   verbose,
   newestFirst,
   ...inspector
 }: InspectorProps & {
   expanded: boolean
+  repeats: number
   verbose: boolean
   newestFirst: boolean
 }) {
@@ -93,6 +96,11 @@ export function ActivityRow({
           {entry.operation}
         </span>{" "}
         <span className="text-muted-foreground">#{entry.id} · </span>
+        {repeats > 1 && (
+          <span className="mr-1 rounded bg-accent px-1 font-semibold text-brand-ink">
+            ×{repeats}
+          </span>
+        )}
         <span className="whitespace-normal text-foreground/85">{message}</span>
         {finding && (
           <span className={cn("ml-2 font-medium", colors[logLevel(finding)])}>

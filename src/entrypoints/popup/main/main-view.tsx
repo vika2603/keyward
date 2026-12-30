@@ -163,7 +163,7 @@ export function MainView({
     <Tabs {...navigation.tabs}>
       <TabsList className="w-full">
         <TabsTrigger value="all">
-          {t(lists.search ? "popup.main.all" : "popup.main.thisSite")}
+          {t(query.trim() ? "popup.main.all" : "popup.main.thisSite")}
         </TabsTrigger>
         {lists.providerKinds.map((kind) => (
           <TabsTrigger
@@ -192,16 +192,30 @@ export function MainView({
 
   return (
     <div className={selected ? "contents" : "flex min-h-0 flex-1 flex-col"}>
-      <div className="col-span-full shrink-0">
+      <div className="@container/toolbar col-span-full min-w-0 shrink-0">
         <MainHeader
           tabs={providerTabs}
+          search={
+            ((loading && !lists.vaults.length) || anyVaultReady) && (
+              <SearchBar
+                {...navigation.search}
+                disabled={anyVaultReady && !lists.scopeReady}
+                passwords={
+                  lists.activeTab === "apple" ||
+                  (lists.activeTab === "all" &&
+                    anyVaultReady &&
+                    !hasReadyBitwarden)
+                }
+              />
+            )
+          }
           account={lists.account}
           onRecent={() => onNavigate({ name: "recent" })}
           host={lists.page?.host}
           siteUrl={lists.page?.url}
           vaults={lists.vaults}
           onLocked={lists.load}
-          syncShown={hasReadyBitwarden}
+          syncEnabled={hasReadyBitwarden}
           syncing={syncing}
           synced={Boolean(syncConfirmed) && !syncing}
           onSync={() => void syncAll()}
@@ -224,22 +238,12 @@ export function MainView({
             </Button>
           </div>
         )}
-        {((loading && !lists.vaults.length) || lists.scopeReady) && (
-          <SearchBar
-            {...navigation.search}
-            passwords={
-              lists.activeTab === "apple" ||
-              (lists.vaults.length > 0 &&
-                lists.vaults.every((vault) => vault.kind === "apple"))
-            }
-          />
-        )}
       </div>
       <div
         {...navigation.list}
         id="item-list"
         className={cn(
-          "min-h-0 min-w-0 flex-1 overflow-y-auto pb-2",
+          "@container/items min-h-0 min-w-0 flex-1 overflow-y-auto pb-2",
           selected && "bg-muted/15",
         )}
       >

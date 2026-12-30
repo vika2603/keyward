@@ -1,3 +1,4 @@
+import { type ActivityContext, diagnostics } from "@/lib/diagnostics"
 import type { ErrorCode } from "@/lib/error-codes"
 import {
   type Folder,
@@ -34,6 +35,7 @@ import {
   promptTargets,
 } from "./save-targets"
 import { isPaused } from "./site-pause"
+import { vaultStep } from "./vault-step"
 
 /**
  * The save running from each tab's prompt. Kept in memory only: a worker that stops during a save
@@ -58,9 +60,13 @@ export function isSaving(tabId: number): boolean {
 export function saveOnce(
   tabId: number,
   save: () => Promise<void>,
+  trace?: ActivityContext,
 ): Promise<void> {
   const running = runningSaves.get(tabId)
-  if (running !== undefined) return running
+  if (running !== undefined) {
+    trace?.log("save.joined")
+    return running
+  }
   const started = (async () => {
     try {
       await save()
@@ -175,6 +181,7 @@ async function openPromptSession(
     password: string
     updates: StoredLogin[]
   },
+  trace?: ActivityContext,
 ): Promise<void> {
   showsAfterSave.delete(tabId)
   await promptSessions.set({
@@ -192,7 +199,8 @@ async function openPromptSession(
     pendingAutoSave: null,
     saveAttempt: crypto.randomUUID(),
   })
-  await showPrompt(tabId)
+  trace?.log("save.offer", { mode: offer.mode, matches: offer.updates.length })
+  await showPrompt(tabId, trace?.parentId)
 }
 
 /**
@@ -205,19 +213,27 @@ async function offerSaveWhileLocked(
   page: URL,
   pageVaults: readonly VaultInfo[],
   submission: Submission,
+  trace?: ActivityContext,
 ): Promise<void> {
   const canSaveOnceUnlocked = pageVaults.some(
     (vault) =>
       vault.status === "locked" && providers.providerOf(vault.id).canSave(page),
   )
-  if (!canSaveOnceUnlocked) return
-  if (!submission.username && !submission.isNewPassword) return
-  await openPromptSession(tabId, page, submission, {
-    mode: "locked",
-    username: submission.username,
-    password: submission.password,
-    updates: [],
-  })
+  if (!canSaveOnceUnlocked) return trace?.log("save.noWritableVault")
+  if (!submission.username && !submission.isNewPassword)
+    return trace?.log("save.noAccount")
+  await openPromptSession(
+    tabId,
+    page,
+    submission,
+    {
+      mode: "locked",
+      username: submission.username,
+      password: submission.password,
+      updates: [],
+    },
+    trace,
+  )
 }
 
 /** Handles a login form the user submitted: offers to save a login no vault has, or to update one. */
@@ -227,14 +243,16 @@ export async function onSubmitted(
   frameId: number,
   submitted: SubmittedLoginInput,
   knownPage?: URL,
+  trace = diagnostics.context(undefined, knownPage?.hostname),
 ): Promise<void> {
-  if (exceedsLengthLimits(submitted)) return
+  if (exceedsLengthLimits(submitted)) return trace?.log("save.tooLong")
   const page = knownPage ?? (await frameUrl(tabId, frameId))
-  if (!page) return
+  if (!page) return trace?.log("submission.noPage")
   const settings = await getSettings()
   const siteSettings = siteSettingsFor(settings, page.hostname)
-  if (!siteSettings.enabled || (await isPaused(tabId, page.hostname, frameId)))
-    return
+  if (!siteSettings.enabled) return trace?.log("save.disabled")
+  if (await isPaused(tabId, page.hostname, frameId))
+    return trace?.log("save.paused")
   const site = siteDomainOf(page.hostname)
   const username = await submittedUsername(tabId, site, submitted)
   const { password, isNewPassword } = await submittedPassword(
@@ -248,14 +266,15 @@ export async function onSubmitted(
   // (U, -, -): step 1 of a two-step login.
   if (!password) {
     if (username) await rememberUsername(tabId, site, username)
-    return
+    return trace?.log(username ? "save.usernameStep" : "save.noPassword")
   }
-  if (!siteSettings.askSave && !siteSettings.askUpdate) return
+  if (!siteSettings.askSave && !siteSettings.askUpdate)
+    return trace?.log("save.promptsOff")
   if (
     !isNewPassword &&
     (await appendedToFill(tabId, site, page.hostname, password))
   )
-    return
+    return trace?.log("save.appendedCode")
 
   const submission: Submission = {
     username,
@@ -265,8 +284,22 @@ export async function onSubmitted(
   }
   const pageVaults = await providers.vaultsForPage(page)
   const readyVaults = pageVaults.filter((vault) => vault.status === "ready")
+  trace?.log("save.vaults", {
+    vaults: pageVaults.length,
+    ready: readyVaults.length,
+    locked: pageVaults.filter((v) => v.status === "locked").length,
+    hasUsername: !!username,
+    newPassword: isNewPassword,
+  })
   if (!readyVaults.length) {
-    await offerSaveWhileLocked(providers, tabId, page, pageVaults, submission)
+    await offerSaveWhileLocked(
+      providers,
+      tabId,
+      page,
+      pageVaults,
+      submission,
+      trace,
+    )
     return
   }
 
@@ -277,9 +310,10 @@ export async function onSubmitted(
     tabId,
     page,
     submission,
+    trace,
   )
   if (!decision) return
-  await openPromptSession(tabId, page, submission, decision)
+  await openPromptSession(tabId, page, submission, decision, trace)
 }
 
 /**
@@ -287,22 +321,32 @@ export async function onSubmitted(
  * long as that page belongs to the site of the login. While the prompt saves, it shows only once
  * the save fails, since a fresh prompt would offer to save the login again.
  */
-export async function showPrompt(tabId: number): Promise<void> {
+export async function showPrompt(
+  tabId: number,
+  parentId?: number,
+): Promise<void> {
   const session = await promptSessions.get(tabId)
   if (!session) return
+  const host = new URL(session.url).hostname
+  const trace = diagnostics.context(parentId, host)
   const top = await frameUrl(tabId, 0)
-  if (
-    !top ||
-    siteDomainOf(top.hostname) !== siteDomainOf(new URL(session.url).hostname)
-  )
-    return
+  if (!top || siteDomainOf(top.hostname) !== siteDomainOf(host))
+    return trace?.log("prompt.otherSite")
   if (isSaving(tabId)) {
+    trace?.log("prompt.saving")
     showsAfterSave.set(tabId, null)
     return
   }
   const token = crypto.randomUUID()
   await promptSessions.set({ ...session, token, overlayFrameId: null })
-  await sendToFrame(tabId, 0, { type: "prompt.show", token }).catch(() => {})
+  await sendToFrame(
+    tabId,
+    0,
+    { type: "prompt.show", token },
+    ...(parentId === undefined ? [] : [parentId]),
+  ).catch((error) =>
+    trace?.log("prompt.deliveryFailed", { error: errorCode(error) }),
+  )
 }
 
 /** The vaults a save prompt offers: those that can store the login, except any that saved it already. */
@@ -446,6 +490,7 @@ async function updateFromPrompt(
   session: PromptSession,
   login: NewLogin,
   targetIds: readonly string[] | undefined,
+  trace?: ActivityContext,
 ): Promise<boolean> {
   const selectedIds = new Set(
     targetIds ?? session.updates.map((item) => item.vaultId),
@@ -459,10 +504,15 @@ async function updateFromPrompt(
   const succeeded = new Set<string>()
   try {
     for (const { vaultId, loginId } of chosen) {
-      const update = await providers
-        .providerOf(vaultId)
-        .update(vaultId, loginId, login)
+      const provider = providers.providerOf(vaultId)
+      const update = await vaultStep(
+        "vault.updateLogin",
+        provider,
+        trace?.parentId,
+        () => provider.update(vaultId, loginId, login),
+      )
       if (update.confirmed) succeeded.add(vaultId)
+      else trace?.log("save.unconfirmed", { kind: provider.kind })
     }
     return succeeded.size > 0
   } catch (error) {
@@ -475,6 +525,11 @@ async function updateFromPrompt(
         username: login.username,
         password: login.password,
         updates: remaining,
+      })
+      trace?.log("save.partial", {
+        vaults: chosen.length,
+        items: succeeded.size,
+        error: errorCode(error),
       })
     }
     throw error
@@ -492,6 +547,7 @@ async function saveFromPrompt(
   login: NewLogin & { url: URL },
   targetId: string | null,
   choices: PromptChoices,
+  trace?: ActivityContext,
 ): Promise<void> {
   const targets = await promptTargets(providers, login.url)
   let wantedIds: string[] = []
@@ -512,6 +568,10 @@ async function saveFromPrompt(
     providers,
     chosenTargets.map((vault) => ({ vaultId: vault.id })),
   ).filter((target) => !savedIds.has(target.vaultId))
+  if (pending.length < chosenTargets.length)
+    trace?.log("save.skipWritten", {
+      vaults: chosenTargets.length - pending.length,
+    })
   const succeeded: string[] = []
   try {
     for (const { vaultId } of pending) {
@@ -527,9 +587,10 @@ async function saveFromPrompt(
             },
           }
         : login
-      await providers
-        .providerOf(vaultId)
-        .save(vaultId, targetLogin, session.saveAttempt)
+      const provider = providers.providerOf(vaultId)
+      await vaultStep("vault.saveLogin", provider, trace?.parentId, () =>
+        provider.save(vaultId, targetLogin, session.saveAttempt),
+      )
       succeeded.push(vaultId)
     }
   } catch (error) {
@@ -539,6 +600,11 @@ async function saveFromPrompt(
         username: login.username,
         password: login.password,
         savedVaultIds: [...savedIds, ...succeeded],
+      })
+      trace?.log("save.partial", {
+        vaults: pending.length,
+        items: succeeded.length,
+        error: errorCode(error),
       })
     }
     throw error
@@ -560,6 +626,7 @@ export async function confirmPrompt(
     name: "",
     folderId: null,
   },
+  parentId?: number,
 ): Promise<void> {
   const { username, password } = editedCredentials(session, choices)
   const login = {
@@ -574,23 +641,36 @@ export async function confirmPrompt(
       customFields: [],
     },
   }
-  await saveOnce(session.tabId, async () => {
-    let confirmed = true
-    if (session.updates.length > 0) {
-      confirmed = await updateFromPrompt(
-        providers,
-        session,
-        login,
-        choices.targetIds,
-      )
-    } else {
-      await saveFromPrompt(providers, session, login, targetId, choices)
-    }
-    if (confirmed) await forgetGenerated(session.tabId)
-    await forgetRegistration(session.tabId)
-    await endChange(session.tabId)
-    await closePrompt(session.tabId)
-  })
+  const trace = diagnostics.context(parentId, login.url.hostname)
+  await saveOnce(
+    session.tabId,
+    async () => {
+      let confirmed = true
+      if (session.updates.length > 0) {
+        confirmed = await updateFromPrompt(
+          providers,
+          session,
+          login,
+          choices.targetIds,
+          trace,
+        )
+      } else {
+        await saveFromPrompt(
+          providers,
+          session,
+          login,
+          targetId,
+          choices,
+          trace,
+        )
+      }
+      if (confirmed) await forgetGenerated(session.tabId)
+      await forgetRegistration(session.tabId)
+      await endChange(session.tabId)
+      await closePrompt(session.tabId)
+    },
+    trace,
+  )
 }
 
 /** Stops asking to save logins on the prompt's host; the host's other settings stay as they are. */

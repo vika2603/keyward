@@ -3,6 +3,7 @@ import type { Page } from "playwright-core"
 import { expect, it } from "vitest"
 import { enableLogging } from "./enable-logging"
 import {
+  clickOverlay,
   type ExtensionHarness,
   launchExtension,
   openPopupWindow,
@@ -144,7 +145,24 @@ it("keeps logs off until explicitly enabled and hides settings without resetting
       await page.getByRole("option", { name: option, exact: true }).click()
     }
     const other = await extension.openExtensionPage(path)
-    await other.getByRole("button", { name: "Stop recording" }).waitFor()
+    const stop = other.getByRole("button", { name: "Stop recording" })
+    await stop.waitFor()
+    const generalLevel = page.getByRole("combobox", { name: "Log level" })
+    const logLevel = other.getByRole("combobox", { name: "Log level" })
+    expect(await logLevel.textContent()).toContain("ERROR")
+    await logLevel.click()
+    await expect
+      .poll(() => other.getByRole("option").allTextContents())
+      .toEqual(["ERROR", "WARN", "INFO", "DEBUG", "TRACE"])
+    await other.getByRole("option", { name: "TRACE", exact: true }).click()
+    await expect.poll(() => generalLevel.textContent()).toContain("TRACE")
+    await stop.click()
+    const start = other.getByRole("button", { name: "Start recording" })
+    await start.waitFor()
+    await logLevel.click()
+    await other.getByRole("option", { name: "ERROR", exact: true }).click()
+    await expect.poll(() => generalLevel.textContent()).toContain("ERROR")
+    expect(await start.getAttribute("aria-pressed")).toBe("false")
     await page.bringToFront()
     await toggle.click()
     await logs.waitFor({ state: "hidden" })
@@ -269,11 +287,9 @@ it("records activity away from settings and exports a frozen, redacted report", 
   expect(await state.getAttribute("aria-expanded")).toBe("true")
   const inspector = page.getByRole("region", { name: "Details" })
   const fields = inspector.getByRole("tab", { name: "Fields" })
+  await inspector.getByRole("heading", { name: "Input", exact: true }).waitFor()
   await inspector
-    .getByRole("heading", { name: "Request", exact: true })
-    .waitFor()
-  await inspector
-    .getByRole("heading", { name: "Response", exact: true })
+    .getByRole("heading", { name: "Outcome", exact: true })
     .waitFor()
   expect(await inspector.textContent()).toContain(loginUrl)
   await capture(page, "detail")
@@ -290,7 +306,18 @@ it("records activity away from settings and exports a frozen, redacted report", 
   expect(await operation("popup.state").count()).toBe(1)
   expect(await operation("vault.match").count()).toBe(1)
   const related = JSON.parse(await copyReport(page)).entries
-  expect(related).toHaveLength(3)
+  expect(related).toHaveLength(5)
+  expect(related[3]).toMatchObject({
+    level: "TRACE",
+    parentId: related[2].id,
+    operation: expect.stringMatching(/^match\.(cache|snapshot)$/),
+  })
+  expect(related[4]).toMatchObject({
+    level: "TRACE",
+    operation: "match.rule",
+    parentId: related[2].id,
+    params: { checks: 1, matches: 1 },
+  })
   const parent = related.find(
     (item: { operation: string }) => item.operation === "popup.state",
   )
@@ -329,7 +356,7 @@ it("records activity away from settings and exports a frozen, redacted report", 
   expect(parent.result.url).toBe("[REDACTED]")
   await page.getByRole("button", { name: "Copy log", exact: true }).click()
   const lines = await page.locator("body").getAttribute("data-report")
-  expect(lines?.split("\n")).toHaveLength(3)
+  expect(lines?.split("\n")).toHaveLength(related.length)
   expect(lines).toContain("vault.lookup")
   expect(lines).not.toContain(username)
   expect(lines).not.toContain(host)
@@ -576,6 +603,10 @@ it("filters a failed Bitwarden sync and copies only the redacted HTTP error", as
   await page.keyboard.press("Escape")
   expect(await focused()).toBe(false)
 
+  await search.fill("op:vault.sync http:5xx method:get")
+  await expect.poll(() => rows.count()).toBe(1)
+  expect(await rows.textContent()).toContain("500 · Error")
+  await search.fill("")
   await channel.click()
   await page.getByRole("option", { name: "HTTP", exact: true }).click()
   expect(await rows.count()).toBeLessThan(all)
@@ -877,6 +908,29 @@ it.runIf(debug)(
         result: expect.objectContaining({ queryStatus: 0, entries: 2 }),
       }),
     )
+    const native = calls.find((row: { cmd?: number }) => row.cmd === 4)
+    expect(native.result).toMatchObject({
+      listed: 2,
+      logins: 2,
+      invalidEntries: 0,
+    })
+    expect(
+      calls.filter((row: { parentId?: number }) => row.parentId === native.id),
+    ).toMatchObject([
+      { operation: "apple.send", level: "TRACE" },
+      {
+        operation: "apple.reply",
+        level: "TRACE",
+        params: { replyMatch: "tag" },
+      },
+    ])
+    expect(calls).toContainEqual(
+      expect.objectContaining({
+        operation: "apple.merge",
+        level: "TRACE",
+        params: expect.objectContaining({ matches: 1, duplicates: 1 }),
+      }),
+    )
     for (const sensitive of [username, password, host, primary, ipQuery])
       expect(searchReport).not.toContain(sensitive)
     await page.getByRole("button", { name: "Back to results" }).click()
@@ -1114,4 +1168,127 @@ it("shows fill details locally and masks credentials, sites and menu tokens in b
     for (const value of [host, username, password])
       expect(copy).not.toContain(value)
   }
+})
+
+it("follows an HTTP rejection back to the submitted form without sharing its values", async ({
+  onTestFinished,
+}) => {
+  const site = await startTestSite()
+  onTestFinished(() => site.close())
+  const server = await startMockBitwarden()
+  onTestFinished(() => server.close())
+  server.reset({ ciphers: [] })
+  const extension = await launchExtension()
+  onTestFinished(() => extension.close())
+  await extension.seedBitwarden({ server })
+  const log = await openLog(extension)
+  const page = await extension.context.newPage()
+  await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+  await page.locator("#fail-user").fill(username)
+  await page.locator("#fail-pass").fill(password)
+  await page.locator("#submit-fail").click()
+  await log.bringToFront()
+  const search = log.getByRole("textbox", { name: "Filter activity" })
+  await search.fill("op:submission.http http:401")
+  const rows = log.locator("[data-activity-row]")
+  await expect.poll(() => rows.count()).toBe(1)
+  expect(await rows.textContent()).toContain("discarded submission")
+  const failed = JSON.parse(await copyReport(log)).entries[0]
+  expect(failed).toMatchObject({
+    level: "WARN",
+    parentId: expect.any(Number),
+    httpStatus: 401,
+  })
+  await search.fill(`#${failed.parentId}`)
+  await rows.filter({ hasText: "content.submitted" }).first().waitFor()
+  const report = await copyReport(log)
+  expect(report).toContain("submission.wait")
+  expect(report).toContain("submission.http")
+  for (const value of [username, password, "/login", site.origin, ".ts ·"])
+    expect(report).not.toContain(value)
+})
+
+it("traces a menu fill through vault access, document delivery and menu dismissal", async ({
+  onTestFinished,
+}) => {
+  const site = await startTestSite()
+  onTestFinished(() => site.close())
+  const server = await startMockBitwarden()
+  onTestFinished(() => server.close())
+  const extension = await launchExtension()
+  onTestFinished(() => extension.close())
+  server.reset({
+    ciphers: [
+      {
+        Id: "private-fill-id",
+        Type: 1,
+        Edit: true,
+        Reprompt: 0,
+        Name: server.encrypt(itemName),
+        Login: {
+          Username: server.encrypt(username),
+          Password: server.encrypt(password),
+          Uris: [{ Uri: server.encrypt(site.origin), Match: null }],
+        },
+      },
+    ],
+  })
+  await extension.seedBitwarden({ server })
+  const log = await openLog(extension)
+  const page = await extension.context.newPage()
+  page.setDefaultTimeout(6000)
+  await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+  await page.locator("#username").click()
+  const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
+  await clickOverlay(
+    menu,
+    menu.getByRole("menuitem").filter({ hasText: username }),
+  )
+  await expect.poll(() => page.locator("#username").inputValue()).toBe(username)
+  expect(await page.locator("#password").inputValue()).toBe(password)
+  await log.bringToFront()
+  const search = log.getByRole("textbox", { name: "Filter activity" })
+  await search.fill("op:content.openMenu")
+  const opened = log.locator("[data-activity-row]").first()
+  await opened.click()
+  const details = log.getByRole("region", { name: "Details" })
+  await details.waitFor()
+  expect(await details.getByRole("heading").allTextContents()).toEqual([
+    "Context",
+    "Input",
+    "Outcome",
+  ])
+  expect(await details.textContent()).toContain("Top frame")
+  expect(await details.textContent()).toContain("Menu token")
+  expect(await details.textContent()).not.toContain("fieldCount")
+  await capture(log, "menu-detail")
+  await search.fill("level:trace op:fill.deliver")
+  await expect.poll(() => log.locator('[data-level="TRACE"]').count()).toBe(1)
+  await search.fill("op:menu.fill")
+  const rows = log.locator("[data-activity-row]")
+  await expect.poll(() => rows.count()).toBe(1)
+  const id = Number(await rows.getAttribute("data-activity-row"))
+  await rows.click()
+  await details.getByRole("button", { name: /vault.readCredential/ }).click()
+  await expect.poll(() => search.inputValue()).toBe(`#${id}`)
+  await rows.filter({ hasText: "menu.close" }).first().waitFor()
+  const report = await copyReport(log)
+  expect(JSON.parse(report).entries).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        operation: "vault.readCredential",
+        parentId: id,
+        status: "ok",
+      }),
+      expect.objectContaining({ operation: "fill.deliver", parentId: id }),
+      expect.objectContaining({
+        operation: "fill",
+        parentId: id,
+        result: expect.objectContaining({ booleanResult: true }),
+      }),
+      expect.objectContaining({ operation: "menu.close", parentId: id }),
+    ]),
+  )
+  for (const value of [username, password, "private-fill-id", site.origin])
+    expect(report).not.toContain(value)
 })

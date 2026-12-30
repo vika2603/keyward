@@ -64,6 +64,7 @@ function sendToPage<K extends ContentMethod>(
   tabId: number,
   message: ContentMessage<K>,
   target: { documentId: string } | { frameId: number } | null,
+  parentId?: number,
 ): Promise<ContentReply<K>> {
   const envelope = contentEnvelope(message)
   const send = () =>
@@ -81,6 +82,7 @@ function sendToPage<K extends ContentMethod>(
         channel: "page",
         source: "background",
         operation: message.type,
+        parentId,
         ...(origin && { host: origin.hostname }),
         params: {
           ...localActivity.parameters(message.type, message),
@@ -108,14 +110,16 @@ export function sendToDocument<K extends ContentMethod>(
   tabId: number,
   documentId: string,
   message: ContentMessage<K>,
+  parentId?: number,
 ): Promise<ContentReply<K>> {
-  return sendToPage(tabId, message, { documentId })
+  return sendToPage(tabId, message, { documentId }, parentId)
 }
 
 export function sendToFrame<K extends ContentMethod>(
   tabId: number,
   frameId: number,
   message: ContentMessage<K>,
+  parentId?: number,
 ): Promise<ContentReply<K>> {
-  return sendToPage(tabId, message, { frameId })
+  return sendToPage(tabId, message, { frameId }, parentId)
 }

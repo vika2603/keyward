@@ -383,7 +383,7 @@ function ItemFilterHeader({
 
   return (
     <div
-      className="flex min-h-12 items-center gap-1.5 py-2 pr-5 pl-6 data-multiple:[&>:first-child]:max-w-[44%] data-multiple:[&>:first-child]:shrink-0"
+      className="flex min-h-12 items-center gap-1.5 py-2 pr-5 pl-6 @max-[320px]/items:pl-4 @max-[320px]/items:pr-3 @max-[320px]/items:flex-wrap data-multiple:[&>:first-child]:max-w-[44%] data-multiple:[&>:first-child]:shrink-0"
       data-multiple={accountPicker ? "" : undefined}
     >
       {filters.length > 1 ? (
@@ -395,7 +395,7 @@ function ItemFilterHeader({
           items={filters.map((value) => ({ value, label: labelOf(value) }))}
         >
           <SelectTrigger
-            className="-ml-px min-w-0 gap-2 border-transparent bg-transparent px-0 text-base font-semibold tracking-tight hover:text-brand-ink max-[370px]:gap-1 max-[370px]:text-sm dark:bg-transparent dark:hover:bg-transparent"
+            className="-ml-px min-w-0 gap-2 border-transparent bg-transparent px-0 text-base font-semibold tracking-tight hover:text-brand-ink @max-[370px]/items:gap-1 @max-[370px]/items:text-sm dark:bg-transparent dark:hover:bg-transparent"
             title={labelOf(filter)}
             aria-label={t("popup.main.itemFilter")}
           >
@@ -443,7 +443,7 @@ function ItemFilterHeader({
             title={onSite ? t("popup.main.allItems") : labelOf("site")}
             onClick={() => onChoose(onSite ? "all" : "site")}
           >
-            {!onSite && <ArrowLeftIcon className="max-[370px]:hidden" />}
+            {!onSite && <ArrowLeftIcon className="@max-[370px]/items:hidden" />}
             {t(onSite ? "popup.main.allItems" : "popup.main.thisSite")}
             {onSite && <ArrowRightIcon />}
           </Button>

@@ -170,3 +170,50 @@ it("keeps each provider search independent and reports only totals or the stable
   ])
   expect(journal.snapshot.entries).toHaveLength(2)
 })
+
+it("does not inspect a late reply or turn a failed projection into a provider failure", async () => {
+  const { journal, trace, provider, logins } = setup()
+  const username = vi.fn((): string => {
+    throw new Error("private-label")
+  })
+  const reply = [
+    {
+      id: "fixture",
+      title: "fixture",
+      get username() {
+        return username()
+      },
+    },
+  ]
+  logins.mockResolvedValue(reply)
+  const late = trace.lookup(provider, "fixture", page)
+  journal.clear()
+  await expect(late).resolves.toBe(reply)
+  expect(username).not.toHaveBeenCalled()
+  expect(journal.snapshot.entries).toEqual([])
+  await expect(trace.lookup(provider, "fixture", page)).resolves.toBe(reply)
+  expect(username).toHaveBeenCalledOnce()
+  expect(journal.snapshot.entries).toMatchObject([{ status: "ok" }])
+  expect(JSON.stringify(journal.snapshot)).not.toContain("private-label")
+})
+
+it("enables additional per-lookup diagnostics only for TRACE", async () => {
+  const { journal, trace, provider, logins } = setup()
+  journal.configure("DEBUG")
+  await trace.lookup(provider, "fixture", page)
+  expect(logins.mock.calls[0]?.[2]?.trace?.detail).toBeUndefined()
+  journal.configure("TRACE")
+  await trace.lookup(provider, "fixture", page)
+  const lookup = logins.mock.calls[1]?.[2]?.trace
+  lookup?.detail?.log("match.rule", {
+    matchRule: "host",
+    checks: 3,
+    matches: 1,
+  })
+  expect(journal.snapshot.entries[0]).toMatchObject({
+    level: "TRACE",
+    parentId: lookup?.id,
+    operation: "match.rule",
+    params: { matchRule: "host", checks: 3, matches: 1 },
+  })
+})

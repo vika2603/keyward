@@ -1,3 +1,4 @@
+import { diagnostics } from "@/lib/diagnostics"
 import { isLoginMethod } from "@/lib/login-method"
 import type { Handlers } from "@/lib/messaging"
 import { fieldRulesFrom } from "@/lib/password-rules"
@@ -52,7 +53,13 @@ export function contentHandlers(
       allow: ["contentScript"],
       handle: (_, sender) => {
         const { tabId, frameId } = tabFrame(sender)
-        return contentConfig(providers, tabId, frameId, sender.tab?.windowId)
+        return contentConfig(
+          providers,
+          tabId,
+          frameId,
+          sender.tab?.windowId,
+          sender.activityId,
+        )
       },
     },
     "content.setSidePanel": {
@@ -152,9 +159,22 @@ export function contentHandlers(
             optionalText(usernameOnPage, "usernameOnPage") ?? undefined,
         }
         if (submissionGate) {
-          await submissionGate.submit(tabId, frameId, submitted)
+          await submissionGate.submit(
+            tabId,
+            frameId,
+            submitted,
+            undefined,
+            sender.activityId,
+          )
         } else {
-          await onSubmitted(providers, tabId, frameId, submitted)
+          await onSubmitted(
+            providers,
+            tabId,
+            frameId,
+            submitted,
+            undefined,
+            diagnostics.context(sender.activityId),
+          )
         }
         return null
       },
@@ -166,7 +186,7 @@ export function contentHandlers(
         if (frameId !== 0) return null
         submissionGate?.onPageReady(tabId)
         void forgetCandidate(tabId).catch(() => {})
-        await showPrompt(tabId)
+        await showPrompt(tabId, sender.activityId)
         return null
       },
     },

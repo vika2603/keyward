@@ -163,7 +163,18 @@ describe("popup search activity", () => {
     expect(
       send.mock.calls.map(([command]) => command.cmd).sort((a, b) => a - b),
     ).toEqual([Cmd.GetLoginNamesForUrl, Cmd.GetOneTimeCodes])
-    const entries = diagnostics.snapshot.entries
+    const rows = diagnostics.snapshot.entries
+    const entries = rows.filter((entry) => entry.operation === "vault.search")
+    const steps = rows.filter((entry) => entry.parentId === entries[0]?.id)
+    expect(steps.map((step) => step.operation).sort()).toEqual([
+      "apple.codes",
+      "apple.hosts",
+      "apple.list",
+      "apple.list",
+      "apple.merge",
+    ])
+    expect(steps.every((step) => step.level === "TRACE")).toBe(true)
+    expect(JSON.stringify(rows)).not.toMatch(/private|matchedLogins/)
 
     expect(entries).toMatchObject([
       {

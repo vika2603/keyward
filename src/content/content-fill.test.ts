@@ -674,3 +674,25 @@ describe("native field actions", () => {
     expect(await page.send({ type: "elementIdentifier" })).toBe("org-tenant")
   })
 })
+
+it("reports only the fill outcome when requested and keeps boolean replies for older callers", async () => {
+  document.body.innerHTML = SIGN_IN
+  const page = await startContentScript()
+  expect(await page.send(login(OTHER_ORIGIN))).toBe(false)
+  expect(await page.send({ ...login(OTHER_ORIGIN), diagnose: true })).toEqual({
+    filled: false,
+    fillOutcome: "originChanged",
+  })
+  expect(
+    await page.send({
+      ...login(),
+      diagnose: true,
+      password: "",
+      autoSubmit: true,
+    }),
+  ).toEqual({ filled: true, fillOutcome: "missingPassword" })
+  expect(await page.send({ ...login(), diagnose: true })).toEqual({
+    filled: true,
+  })
+  expect(await page.send(login())).toBe(true)
+})

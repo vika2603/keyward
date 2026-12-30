@@ -64,7 +64,8 @@ export function App() {
   const card = useRef<HTMLDivElement>(null)
   const [expandedLogins, setExpandedLogins] = useState(false)
   const [filter, setFilter] = useState("")
-  const fieldQuery = useFieldQuery().trim()
+  const { value, requested } = useFieldQuery()
+  const fieldQuery = value.trim()
   const [busy, setBusy] = useState<string | null>(null)
   const requests = useReplaceableRequest()
   const refreshing = useRef(false)
@@ -79,7 +80,7 @@ export function App() {
     useMenuSession(showNotice)
   const ids = useId()
 
-  const slow = useDelayedNotice(state === null, 350)
+  const slow = useDelayedNotice(requested && state === null, 350)
   const slowRefresh = useDelayedNotice(refreshingVaultId !== null, 350)
   const { guardClick, visibility } = useMenuInteraction(
     card,
@@ -186,6 +187,7 @@ export function App() {
 
   const view = menuView({
     state,
+    requested,
     filter,
     expandedLogins,
     fieldQuery,
@@ -215,7 +217,7 @@ export function App() {
     status,
   } = view
   const compact = density === "compact"
-  const listing = state !== null && !pendingInsecure
+  const listing = state !== null && !pendingInsecure && !hidden
   // Only fresh suggestions have a readable preview.
   const preview = listing && visibility === "settling"
   const reveal =

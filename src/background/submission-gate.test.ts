@@ -47,6 +47,7 @@ describe("SubmissionGate", () => {
       0,
       { username: "alice", password: "" },
       new URL(LOGIN_URL),
+      undefined,
     )
   })
 
@@ -142,7 +143,13 @@ describe("SubmissionGate", () => {
     expect(onReady).not.toHaveBeenCalled()
     gate.onPageReady(TAB)
     await vi.advanceTimersByTimeAsync(0)
-    expect(onReady).toHaveBeenCalledWith(TAB, 0, login, new URL(LOGIN_URL))
+    expect(onReady).toHaveBeenCalledWith(
+      TAB,
+      0,
+      login,
+      new URL(LOGIN_URL),
+      undefined,
+    )
   })
 
   it("passes a login on when the page changes its address without loading another document", async () => {
@@ -182,7 +189,13 @@ describe("SubmissionGate", () => {
 
     it("passes the login on once the page is ready, before its pictures have loaded", async () => {
       const { onReady } = await submitAndLoad("https://app.example.com/home")
-      expect(onReady).toHaveBeenCalledWith(TAB, 0, login, new URL(LOGIN_URL))
+      expect(onReady).toHaveBeenCalledWith(
+        TAB,
+        0,
+        login,
+        new URL(LOGIN_URL),
+        undefined,
+      )
     })
 
     it.each([

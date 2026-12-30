@@ -14,6 +14,7 @@ import {
 import { isUnsupportedRequest } from "@/components/keyward/errors"
 import { notifyError } from "@/components/keyward/notify"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
+import { loginTools } from "@/lib/login-tools"
 import { onCodeChange } from "@/lib/popup-session"
 import { isCodeFor } from "@/lib/providers/apple/listing"
 import type { InactiveItem } from "@/lib/providers/types"
@@ -173,6 +174,8 @@ export function useMainLists({
     setReply(null)
     load()
   }, [load])
+  // Local labels are joined onto site, library and search replies without changing the vault version.
+  useEffect(() => loginTools.watch(loadChanged), [loadChanged])
   useEffect(() => onPanelPageChange(reloadState), [reloadState])
   const answersSearch =
     reply?.query === query.trim() &&
@@ -233,7 +236,7 @@ export function useMainLists({
       const latest = snapshots.get(vault.id)
       return (
         latest?.syncVersion !== vault.syncVersion ||
-        Boolean(latest?.syncFailed) !== Boolean(vault.syncFailed)
+        latest?.syncError !== vault.syncError
       )
     }
     if (popupState.vaults.some(stale) || allItems?.some(stale)) {

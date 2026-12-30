@@ -4,7 +4,7 @@ import { isRecord } from "./guards"
 interface OverlayFields {
   keywardOverlay: string
   keywardOverlayFocus: string
-  keywardOverlayQuery: { token: string; query: string }
+  keywardOverlayQuery: { token: string; query: string; requested?: boolean }
   keywardMenuSize: { token: string; maxHeight: number }
   keywardOverlayMoved: 1
 }
@@ -18,7 +18,7 @@ export class OverlayChannel {
   private readonly ready = Promise.withResolvers<string>()
   readonly token = this.ready.promise
   private currentToken: string | null = null
-  private query = ""
+  private query = { value: "", requested: false }
   private readonly listeners = {
     query: new Set<() => void>(),
     focus: new Set<() => void>(),
@@ -65,7 +65,7 @@ export class OverlayChannel {
       filter.token === this.currentToken &&
       typeof filter.query === "string"
     ) {
-      this.query = filter.query
+      this.query = { value: filter.query, requested: filter.requested === true }
       for (const listener of this.listeners.query) listener()
       return
     }

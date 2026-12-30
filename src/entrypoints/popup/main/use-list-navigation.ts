@@ -1,5 +1,6 @@
 import {
   type KeyboardEvent,
+  type MouseEvent,
   type UIEvent,
   useContext,
   useEffect,
@@ -235,6 +236,7 @@ export function useListNavigation({
       (event.key !== "/" && event.key !== "Escape") ||
       event.defaultPrevented ||
       event.isComposing ||
+      searchRef.current?.disabled ||
       hasOpenPopupLayer()
     )
       return
@@ -277,6 +279,12 @@ export function useListNavigation({
     tabs: {
       value: lists.activeTab,
       onValueChange: switchTab,
+      // A mouse click changes the scope without blurring a search in progress.
+      // Keyboard navigation still moves focus between the tabs.
+      onMouseDown(event: MouseEvent) {
+        if (event.button === 0 && document.activeElement === searchRef.current)
+          event.preventDefault()
+      },
       onKeyDown(event: KeyboardEvent) {
         if (event.key === "ArrowDown" && !event.defaultPrevented) {
           event.preventDefault()

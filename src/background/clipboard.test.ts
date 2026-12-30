@@ -71,6 +71,30 @@ describe("copyText", () => {
     expect(JSON.stringify(entries)).not.toContain("fixture-only")
   })
 
+  it("keeps queued requests distinct even when offscreen setup fails", async () => {
+    diagnostics.setRecording(true)
+    const failure = new Error("private-setup-error")
+    vi.spyOn(fakeBrowser.runtime, "getContexts")
+      .mockRejectedValueOnce(failure)
+      .mockResolvedValueOnce([{}] as never)
+    const send = vi
+      .spyOn(fakeBrowser.runtime, "sendMessage")
+      .mockResolvedValue({ ok: true } as never)
+    const failed = copyText("private-one", false, 51)
+    const succeeded = copyText("private-two", false, 52)
+    await expect(failed).rejects.toBe(failure)
+    await succeeded
+    expect(diagnostics.snapshot.entries).toMatchObject([
+      { parentId: 52, status: "ok" },
+      { parentId: 51, status: "error", error: "clipboard" },
+    ])
+    expect(JSON.stringify(diagnostics.snapshot)).not.toContain("private-")
+    expect(send).toHaveBeenCalledExactlyOnceWith(
+      clipboardMessage.write("private-two"),
+    )
+    expect(fakeBrowser.offscreen.closeDocument).toHaveBeenCalledOnce()
+  })
+
   it("closes each document before the next copy or timed clear", async () => {
     const begin = vi.spyOn(Diagnostics.prototype, "begin")
     const actions: string[] = []

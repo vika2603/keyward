@@ -167,7 +167,7 @@ function FilterTrigger({
         <span
           className={
             !active && Icon === FolderIcon
-              ? "truncate max-[370px]:sr-only"
+              ? "truncate @max-[370px]/items:sr-only"
               : "truncate"
           }
         >

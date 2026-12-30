@@ -1,4 +1,10 @@
-import { LOG_MESSAGES, type LogMessage, logLevel } from "@/lib/activity-log"
+import {
+  knownMessage,
+  LOG_EVENTS,
+  logLevel,
+  VAULT_STEPS,
+  type VaultStep,
+} from "@/lib/activity-log"
 import type { ActivityStats, LogEntry } from "@/lib/diagnostics"
 import type { Language } from "@/lib/i18n/language"
 import { QueryStatus } from "@/lib/providers/apple/protocol"
@@ -11,6 +17,7 @@ export function findingLabel(entry: LogEntry, language: Language) {
   const zh = language === "zh-CN"
   if (httpStatus && httpStatus >= 400)
     return `${entry.operation} HTTP ${httpStatus}`
+  if (knownMessage(entry.operation)) return activitySummary(entry, language)
   if (entry.error) return `${entry.operation} · ${entry.error}`
   if (result?.portCollisions)
     return zh ? "不同端口被合并" : "Different ports merged"
@@ -29,10 +36,6 @@ export function findingLabel(entry: LogEntry, language: Language) {
   if (result?.codeLookupFailed)
     return zh ? "验证码查询失败" : "Code lookup failed"
   return activitySummary(entry, language)
-}
-
-function knownMessage(operation: string): operation is LogMessage {
-  return Object.hasOwn(LOG_MESSAGES, operation)
 }
 
 function count(value: unknown): value is number {
@@ -153,6 +156,44 @@ function lookupSummary(result: ActivityStats, zh: boolean) {
   return steps.join(" · ")
 }
 
+const fillOutcomes = {
+  inactive: ["Filling is inactive in the target frame", "目标框架未启用填充"],
+  originChanged: [
+    "Document origin changed, skipped fill",
+    "文档来源已变化，跳过填充",
+  ],
+  sandboxed: ["Sandboxed frame, skipped fill", "沙箱框架禁止填充"],
+  noAnchor: [
+    "No login field to anchor the fill",
+    "未找到用于定位表单的登录字段",
+  ],
+  noTargets: [
+    "No username or password field in the selected form",
+    "目标表单未找到用户名或密码框",
+  ],
+  blocked: [
+    "Target fields are covered or not fillable",
+    "目标字段被遮挡或不可填充",
+  ],
+  noValue: [
+    "No supplied value matches a fillable field",
+    "可填充的字段没有对应的值",
+  ],
+  passwordUnavailable: [
+    "Filled username only, password field is covered or not fillable",
+    "仅填入用户名，密码框被遮挡或不可填充",
+  ],
+  missingPassword: [
+    "No password supplied, skipped auto-submit",
+    "未提供密码，跳过自动提交",
+  ],
+  emptyFields: [
+    "Another field is empty, skipped auto-submit",
+    "仍有字段为空，跳过自动提交",
+  ],
+  submitAttempted: ["Attempted auto-submit", "已尝试自动提交"],
+} satisfies Record<NonNullable<ActivityStats["fillOutcome"]>, [string, string]>
+
 function pageSummary(operation: string, result: ActivityStats, zh: boolean) {
   const answer = result.booleanResult
   switch (operation) {
@@ -180,6 +221,8 @@ function pageSummary(operation: string, result: ActivityStats, zh: boolean) {
     case "config.changed":
       return zh ? "已通知页面刷新配置" : "Sent settings change to page"
     case "content.openMenu":
+      if (result.hasMenuToken === false)
+        return zh ? "未返回菜单令牌" : "No menu token returned"
       return zh ? "已创建填充菜单会话" : "Started field menu session"
     case "content.closeMenu":
       if (result.dismissed === true)
@@ -251,6 +294,8 @@ function pageSummary(operation: string, result: ActivityStats, zh: boolean) {
     case "fill":
     case "fillNew":
     case "fillField":
+      if (result.fillOutcome && Object.hasOwn(fillOutcomes, result.fillOutcome))
+        return fillOutcomes[result.fillOutcome][zh ? 1 : 0]
       if (answer === true) return zh ? "已填入页面" : "Filled the page"
       if (answer === false) return zh ? "未填入页面" : "Page was not filled"
       break
@@ -298,7 +343,15 @@ function appleSummary(result: ActivityStats, zh: boolean) {
 export function activitySummary(entry: LogEntry, language: Language): string {
   const zh = language === "zh-CN"
   const { operation, params, result = {} } = entry
-  if (knownMessage(operation)) return LOG_MESSAGES[operation][zh ? 1 : 0]
+  if (operation === "apple.merge" && params)
+    return zh
+      ? `候选 ${params.candidates} 条，过滤 ${params.siteFiltered} 条，合并 ${params.duplicates} 条，保留 ${params.matches} 条`
+      : `${params.candidates} candidates, ${params.siteFiltered} filtered, ${params.duplicates} merged, ${params.matches} retained`
+  if (operation === "apple.codes" && params?.codeLookupFailed)
+    return zh
+      ? "验证码查询失败，继续显示登录项"
+      : "Code lookup failed, keeping logins"
+  if (knownMessage(operation)) return LOG_EVENTS[operation][zh ? "zh" : "en"]
   if (entry.status === "cancelled")
     return zh ? "请求已取消" : "Request cancelled"
   if (entry.status === "stopped")
@@ -331,6 +384,8 @@ export function activitySummary(entry: LogEntry, language: Language): string {
     return zh ? "服务器返回错误" : "Server returned an error"
   if (entry.error || (entry.status === "error" && !result.failed))
     return zh ? "请求失败" : "Request failed"
+  if (Object.hasOwn(VAULT_STEPS, operation))
+    return VAULT_STEPS[operation as VaultStep][zh ? 1 : 0]
   if (
     entry.channel === "page" ||
     operation.startsWith("content.") ||
@@ -343,10 +398,23 @@ export function activitySummary(entry: LogEntry, language: Language): string {
     return zh ? "清空弹窗搜索" : "Cleared the popup search"
   if (operation === "apple.checkSetup" && result.reached === true)
     return zh ? "已连接 Apple 密码助手" : "Reached the Apple Passwords helper"
-  if (operation === "GetLoginNamesForUrl" && count(result.entries))
-    return zh
-      ? `助手返回 ${result.entries} 条`
-      : `Helper returned ${quantity(result.entries, "entry", "entries")}`
+  if (operation === "SiteStatus" && typeof result.keepsLogins === "boolean") {
+    if (result.keepsLogins)
+      return zh ? "助手报告此站点有登录项" : "Helper reports saved logins"
+    return zh ? "助手未报告此站点有登录项" : "Helper reported no saved logins"
+  }
+  if (operation === "GetLoginNamesForUrl" && count(result.entries)) {
+    const total = count(result.listed) ? result.listed : result.entries
+    const summary = zh
+      ? `助手返回 ${total} 条`
+      : `Helper returned ${quantity(total, "entry", "entries")}`
+    return count(result.logins)
+      ? summary +
+          (zh
+            ? `，解析出 ${result.logins} 个登录项`
+            : `, parsed ${quantity(result.logins, "login")}`)
+      : summary
+  }
   const apple = appleSummary(result, zh)
   if (apple) return apple
   if (operation === "apple.checkSetup" && result.reached === false)
@@ -540,7 +608,10 @@ function compactField(
     value === "[PASSWORD]"
   )
     return false
-  if (key === "hasMenuToken") return true
+  if (operation === "apple.merge") return false
+  if (operation === "GetLoginNamesForUrl" && key === "logins") return false
+  if (key === "fillOutcome") return false
+  if (key === "hasMenuToken") return operation !== "content.openMenu"
   if (key === "noAddresses" || key === "disabledLogins") return false
   if (
     key === "candidates" &&
@@ -627,7 +698,11 @@ export function activityMessage(
   verbose = true,
 ) {
   const message = activitySummary(entry, language)
-  const request = fields(entry, entry.params, verbose)
+  const request = fields(
+    entry,
+    entry.params,
+    verbose || knownMessage(entry.operation),
+  )
   const result = fields(entry, entry.result, verbose)
   const labels = entry.matchedLogins
     ?.map(({ username }) => JSON.stringify(username))

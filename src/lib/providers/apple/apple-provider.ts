@@ -100,14 +100,15 @@ const OUTDATED_FINDINGS: ReadonlySet<ErrorCode> = new Set<ErrorCode>([
  */
 async function lookUpListed<Found>(
   lookUp: (options: ListingOptions) => Promise<Found>,
+  trace?: ListingOptions["trace"],
 ): Promise<Found> {
   try {
-    return await lookUp({ recent: true })
+    return await lookUp({ recent: true, ...(trace && { trace }) })
   } catch (error) {
     const mayBeOutdated =
       error instanceof VaultError && OUTDATED_FINDINGS.has(error.code)
     if (!mayBeOutdated) throw error
-    return lookUp({})
+    return lookUp(trace ? { trace } : {})
   }
 }
 
@@ -175,38 +176,56 @@ export class AppleProvider implements VaultProvider {
         entry.site === page.hostname && service?.port === page.port
       entries.sort((a, b) => Number(exact(b)) - Number(exact(a)))
     }
-    return entries.map(({ id, entry, service, serviceSites }) => {
-      const url = savedWebUrl(entry.sites[0])
-      return {
-        id,
-        ...(url?.port && { port: url.port }),
-        ...(options.includeUrls && {
-          openUrls: savedWebUrls(serviceSites ?? entry.sites),
-        }),
-        username: entry.username,
-        title: service?.port
-          ? `${entry.customTitle ?? entry.site} (:${service.port})`
-          : entry.customTitle || entry.site,
-        host: entry.site,
-        ...(entry.sites.length > 1 ? { hosts: hostsOf(entry) } : {}),
-        canUpdatePassword: !service && this.canUpdateEntry(entry),
-        // A deferred lookup can resolve undefined. False also rules out ambiguous codes.
-        hasCode:
-          !service &&
-          (options.withoutCodes
-            ? undefined
-            : codes.some((code) =>
-                isCodeFor(code, entry.username, entry.site),
-              )),
-      }
-    })
+    const loginsForPage = entries.map(
+      ({ id, entry, service, serviceSites }) => {
+        const url = savedWebUrl(entry.sites[0])
+        return {
+          id,
+          ...(url?.port && { port: url.port }),
+          ...(options.includeUrls && {
+            openUrls: savedWebUrls(serviceSites ?? entry.sites),
+          }),
+          username: entry.username,
+          title: service?.port
+            ? `${entry.customTitle ?? entry.site} (:${service.port})`
+            : entry.customTitle || entry.site,
+          host: entry.site,
+          // passwordIn requires a title to verify a shared account's service.
+          ...(service && !service.title && { canReadPassword: false }),
+          ...(entry.sites.length > 1 ? { hosts: hostsOf(entry) } : {}),
+          canUpdatePassword: !service && this.canUpdateEntry(entry),
+          // A deferred lookup can resolve undefined. False also rules out ambiguous codes.
+          hasCode:
+            !service &&
+            (options.withoutCodes
+              ? undefined
+              : codes.some((code) =>
+                  isCodeFor(code, entry.username, entry.site),
+                )),
+        }
+      },
+    )
+    const detail = options.trace?.detail
+    if (options.withoutCodes)
+      detail?.log("apple.skipCodes", { withoutCodes: true })
+    else
+      detail?.log("apple.codes", {
+        items: codes.length,
+        withCodes: loginsForPage.filter((login) => login.hasCode).length,
+        codeLookupFailed: !!options.trace?.result.codeLookupFailed,
+      })
+    return loginsForPage
   }
 
   /** Before pairing, whether Passwords keeps logins for the page, by the helper's own matching. */
-  async keepsLoginsFor(_vaultId: string, page: URL): Promise<boolean> {
+  async keepsLoginsFor(
+    _vaultId: string,
+    page: URL,
+    parentId?: number,
+  ): Promise<boolean> {
     const { phase } = this.helper.getState()
     if (phase !== "unpaired" && phase !== "awaitingCode") return false
-    return this.api.keepsLogins(page.hostname)
+    return this.api.keepsLogins(page.hostname, parentId)
   }
 
   /** The helper looks logins up by site only, so a search must be a site's address. */
@@ -243,6 +262,10 @@ export class AppleProvider implements VaultProvider {
     if (stats) {
       stats.hosts = hosts.filter(isHostName).length
       stats.skippedHosts = hosts.length - stats.hosts
+      options?.trace?.detail?.log("apple.hosts", {
+        hosts: stats.hosts,
+        skippedHosts: stats.skippedHosts,
+      })
     }
     const listings = await Promise.all(
       hosts.map(async (listedHost) => ({
@@ -281,6 +304,12 @@ export class AppleProvider implements VaultProvider {
       stats.candidates = candidates
       stats.siteFiltered = siteFiltered
       stats.duplicates = accepted.length - distinct.length
+      options?.trace?.detail?.log("apple.merge", {
+        candidates,
+        siteFiltered,
+        duplicates: stats.duplicates,
+        matches: distinct.length,
+      })
       if (stats.duplicates) {
         stats.differentSiteDuplicates = differentSiteDuplicates
         stats.portCollisions = portCollisions
@@ -331,13 +360,17 @@ export class AppleProvider implements VaultProvider {
    * The user name and site an ID names, once the helper lists that login for the page. Its own
    * listing for the page, and for its equivalent sites, decides which logins belong to it.
    */
-  private async loginForPage(id: string, page: URL | null): Promise<LoginKey> {
+  private async loginForPage(
+    id: string,
+    page: URL | null,
+    trace?: ListingOptions["trace"],
+  ): Promise<LoginKey> {
     const key = siteLoginOf(id)
     const host = page?.hostname ?? null
     await lookUpListed(async (options) => {
       if (!(await this.listedLogin(host, key, options)))
         throw new VaultError("The login does not match this page", "notFound")
-    })
+    }, trace)
     return key
   }
 
@@ -346,15 +379,21 @@ export class AppleProvider implements VaultProvider {
     _vaultId: string,
     id: string,
     page: URL | null,
+    trace?: ListingOptions["trace"],
   ): Promise<Credential> {
-    const key = await this.loginForPage(id, page)
-    const password = await this.api.readPassword(key)
+    const key = await this.loginForPage(id, page, trace)
+    const password = await this.api.readPassword(key, trace?.id)
     return { username: key.username, password: password ?? "" }
   }
 
   /** The user name is part of the listing, which macOS gives without Touch ID. */
-  async username(_vaultId: string, id: string, page: URL): Promise<string> {
-    return (await this.loginForPage(id, page)).username
+  async username(
+    _vaultId: string,
+    id: string,
+    page: URL,
+    trace?: ListingOptions["trace"],
+  ): Promise<string> {
+    return (await this.loginForPage(id, page, trace)).username
   }
 
   private canUpdateEntry(entry: Entry) {
@@ -420,6 +459,7 @@ export class AppleProvider implements VaultProvider {
     id: string,
     requested: URL | null,
     frame?: FrameRef,
+    trace?: ListingOptions["trace"],
   ): Promise<OneTimeCode> {
     const { username, site, service } = parseLoginId(id)
     if (service)
@@ -432,14 +472,23 @@ export class AppleProvider implements VaultProvider {
     const page = requested ?? new URL(`https://${site}`)
     const enclosingFrames = await enclosingFrameURLs(frame)
     // The menu's IDs name the entry's own domain; the popup's name the login's site.
-    const entry = await lookUpListed(async (options) =>
-      codeEntryFor(
-        await this.api.listCodes(page, enclosingFrames, options),
-        username,
-        site,
-      ),
+    const entry = await lookUpListed(
+      async (options) =>
+        codeEntryFor(
+          await this.api.listCodes(page, enclosingFrames, options),
+          username,
+          site,
+        ),
+      trace,
     )
-    return { code: await this.api.readCode(page, enclosingFrames, entry) }
+    return {
+      code: await this.api.readCode(
+        page,
+        enclosingFrames,
+        entry,
+        ...(trace ? [trace.id] : []),
+      ),
+    }
   }
 
   /**

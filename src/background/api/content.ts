@@ -1,3 +1,4 @@
+import type { ProtocolDetails } from "@/lib/activity-details"
 import type { FieldChoice, FieldRule } from "@/lib/field-roles"
 import { isRecord } from "@/lib/guards"
 import type { Language } from "@/lib/i18n/language"
@@ -50,6 +51,8 @@ type Command<Result, Fields = unknown> = {
   result: Result
 }
 
+export type FillFeedback = { fillOutcome?: ProtocolDetails["fillOutcome"] }
+
 type Notice<Fields = unknown> = Command<undefined, Fields>
 
 /** Background → frame. Fields stay alongside `type` on the wire. */
@@ -58,8 +61,9 @@ type ContentProtocol = {
   "config.changed": Notice
   "panel.changed": Notice<PanelState>
   fill: Command<
-    boolean,
+    boolean | ({ filled: boolean } & FillFeedback),
     {
+      diagnose?: true
       origin: string
       username: string
       password: string

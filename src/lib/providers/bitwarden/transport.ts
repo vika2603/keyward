@@ -1,6 +1,6 @@
 import { bitwardenHttpActivity } from "@/lib/activity-http"
-import { diagnostics } from "@/lib/diagnostics"
 import { isRecord } from "@/lib/guards"
+import { traceHttp } from "@/lib/http-trace"
 import { fetchService } from "@/lib/service-http"
 import { VaultError } from "../types"
 import type { ServerUrls } from "./server"
@@ -202,21 +202,16 @@ export class BitwardenTransport {
       headers.set(key, value)
     })
     if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`)
-    const span = diagnostics.enabled
-      ? diagnostics.begin({
-          channel: "http",
-          source: "bitwarden",
-          ...bitwardenHttpActivity(
-            service,
-            path,
-            init.method ?? "GET",
-            body !== undefined,
-            RESPONSE_TIMEOUT_MS,
-          ),
-          ...(parentId !== undefined && { parentId }),
-        })
-      : undefined
-    const started = span ? performance.now() : 0
+    const span = traceHttp(parentId, () => ({
+      source: "bitwarden",
+      ...bitwardenHttpActivity(
+        service,
+        path,
+        init.method ?? "GET",
+        body !== undefined,
+        RESPONSE_TIMEOUT_MS,
+      ),
+    }))
     const timeout = setTimeout(
       () => request.abort(timeoutError()),
       RESPONSE_TIMEOUT_MS,
@@ -225,18 +220,15 @@ export class BitwardenTransport {
     try {
       response = await fetchService(url, requestInit)
     } catch (error) {
-      span?.finish({
-        status: "error",
-        error: request.signal.aborted ? "timeout" : "network",
-      })
+      span?.finish(request.signal.aborted ? "timeout" : "network")
       throw new NetworkError("The server could not be reached", {
         cause: error,
       })
     } finally {
       clearTimeout(timeout)
     }
-    const headersMs = span ? Math.round(performance.now() - started) : 0
     const httpStatus = response.status
+    span?.headers(httpStatus)
     try {
       if (response.body && !NO_CONTENT_STATUSES.has(httpStatus))
         response = new Response(pauseLimited(response.body, request), {
@@ -245,18 +237,10 @@ export class BitwardenTransport {
           headers: response.headers,
         })
       const result = await read(response)
-      span?.finish(
-        response.ok
-          ? { status: "ok", httpStatus, result: { headersMs } }
-          : { status: "error", error: "http", httpStatus },
-      )
+      span?.finish(response.ok ? undefined : "http")
       return result
     } catch (error) {
-      span?.finish({
-        status: "error",
-        httpStatus,
-        error: responseFailure(request.signal, response.ok, error),
-      })
+      span?.finish(responseFailure(request.signal, response.ok, error))
       throw error
     }
   }
