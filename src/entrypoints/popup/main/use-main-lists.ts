@@ -85,9 +85,11 @@ function useSiteVaults(state: PopupState | null) {
             ...vault,
             logins: vault.logins.map((login) => ({
               ...login,
-              hasCode: accounts.some((account) =>
-                isCodeFor(account, login.username, login.host ?? ""),
-              ),
+              hasCode:
+                login.hasCode ??
+                accounts.some((account) =>
+                  isCodeFor(account, login.username, login.host ?? ""),
+                ),
             })),
           },
     )

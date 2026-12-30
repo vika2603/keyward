@@ -21,26 +21,43 @@ export interface CodeEntry {
 /** The source of a code entry that comes from an authenticator key. */
 export const TOTP_SOURCE = "totp"
 
-/** A login's ID within the vault: its username and the site it is listed under. */
-export function loginId(username: string, site: string): string {
-  return JSON.stringify([username, site])
+export interface LoginKey {
+  username: string
+  site: string
+  /** Only shared accounts need a service selector. Never send it to the native helper. */
+  service?: { title: string; port: string }
 }
 
-export function parseLoginId(id: string): { username: string; site: string } {
-  let parsed: unknown = null
+export function loginId(
+  username: string,
+  site: string,
+  service?: LoginKey["service"],
+): string {
+  return JSON.stringify(
+    service ? [username, site, service.title, service.port] : [username, site],
+  )
+}
+
+export function parseLoginId(id: string): LoginKey {
+  let parsed: unknown
   try {
     parsed = JSON.parse(id)
   } catch {
-    // Not one of the IDs `loginId` makes; reported as an unknown login below.
+    // Malformed IDs are rejected below.
   }
-  if (
-    !Array.isArray(parsed) ||
-    typeof parsed[0] !== "string" ||
-    typeof parsed[1] !== "string"
-  ) {
-    throw new VaultError("Unknown login", "unknownLogin")
+  if (Array.isArray(parsed)) {
+    const [username, site, title, port] = parsed
+    if (typeof username === "string" && typeof site === "string") {
+      if (parsed.length === 2) return { username, site }
+      if (
+        parsed.length === 4 &&
+        typeof title === "string" &&
+        typeof port === "string"
+      )
+        return { username, site, service: { title, port } }
+    }
   }
-  return { username: parsed[0], site: parsed[1] }
+  throw new VaultError("Unknown login", "unknownLogin")
 }
 
 function textOf(value: unknown): string {
@@ -112,11 +129,74 @@ export function codeEntryFor(
 }
 
 /** A password reply can name a saved website by its host or by its web address. */
-export function passwordHost(address: unknown): string | null {
+function passwordUrl(address: unknown): URL | null {
   if (typeof address !== "string" || !address.trim()) return null
   const url = parseUrl(withScheme(address.trim(), "https"))
   if (!url || !isWebUrl(url.href) || url.username || url.password) return null
-  return url.hostname
+  return url
+}
+
+export function passwordHost(address: unknown): string | null {
+  return passwordUrl(address)?.hostname ?? null
+}
+
+export interface ListedLogin {
+  id: string
+  /** Navigation can preserve all ports even when the helper cannot select a password. */
+  serviceSites?: string[]
+  entry: Entry
+  service?: LoginKey["service"]
+}
+
+/**
+ * Group only after site filtering. Repeated results (including equivalent domains)
+ * keep the ordinary account ID. Never use the order of helper replies as identity.
+ */
+export function identifyLogins(
+  entries: Entry[],
+  onDuplicate?: (kept: Entry, other: Entry) => void,
+): ListedLogin[] {
+  const accounts = Map.groupBy(entries, (entry) =>
+    loginId(entry.username, entry.site),
+  )
+  const result: ListedLogin[] = []
+  for (const [account, group] of accounts) {
+    const [first] = group
+    if (!first) continue
+    if (group.length === 1) {
+      result.push({ entry: first, id: account })
+      continue
+    }
+
+    const services = new Map<string, ListedLogin>()
+    for (const entry of group) {
+      const service = {
+        title: entry.customTitle ?? "",
+        port: passwordUrl(entry.sites[0])?.port ?? "",
+      }
+      const id = loginId(entry.username, entry.site, service)
+      const previous = services.get(id)
+      if (previous) onDuplicate?.(previous.entry, entry)
+      else services.set(id, { service, id, entry })
+    }
+    if (services.size === 1) {
+      result.push({ entry: first, id: account })
+    } else if (group.some((entry) => entry.customTitle)) {
+      result.push(...services.values())
+    } else {
+      // Apple can omit ports from its replies. Without titles none can be confirmed.
+      const service = { title: "", port: "" }
+      result.push({
+        entry: first,
+        serviceSites: group.flatMap((entry) => entry.sites),
+        id: loginId(first.username, first.site, service),
+        service,
+      })
+      for (const { entry } of services.values())
+        if (entry !== first) onDuplicate?.(first, entry)
+    }
+  }
+  return result
 }
 
 /**
@@ -132,6 +212,7 @@ function matchingLogins(
   entries: readonly Record<string, unknown>[],
   username: string,
   host: string,
+  service?: LoginKey["service"],
 ) {
   const primary = []
   const shared = []
@@ -141,6 +222,13 @@ function matchingLogins(
       Array.isArray(entry.sites) && entry.sites.length
         ? entry.sites
         : [entry.URL]
+    if (service) {
+      if (!service.title || entry.customTitle !== service.title) continue
+      const url = passwordUrl(sites[0])
+      if (url?.hostname === host && url.port === service.port)
+        primary.push(entry)
+      continue
+    }
     const index = sites.findIndex((site) => passwordHost(site) === host)
     if (index === 0) primary.push(entry)
     if (index > 0) shared.push(entry)
@@ -153,10 +241,25 @@ export function passwordIn(
   reply: Record<string, unknown>,
   username: string,
   site: string,
+  service?: LoginKey["service"],
 ): string | null | undefined {
   const entries = entriesOf(reply)
-  if (!entries.length) return null
-  const candidates = matchingLogins(entries, username, site.toLowerCase())
+  if (!entries.length && !service) return null
+  const candidates = matchingLogins(
+    entries,
+    username,
+    site.toLowerCase(),
+    service,
+  )
+  // Host and username alone cannot confirm which service the helper returned.
+  if (service) {
+    const [match] = candidates
+    return candidates.length === 1 &&
+      typeof match?.PWD === "string" &&
+      match.PWD
+      ? match.PWD
+      : undefined
+  }
   if (!candidates.length) return undefined
   let password: string | null = null
   // A password read may literally contain the listing placeholder "Not Included".

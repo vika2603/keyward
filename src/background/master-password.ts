@@ -18,6 +18,7 @@ import {
 } from "@/lib/providers/types"
 import { isHostOrSubdomain } from "@/lib/site"
 import type { Providers } from "./providers"
+import { withSitePins } from "./site-pins"
 
 /**
  * A login another vault keeps for a Bitwarden account's own sign-in: saved for the account's web
@@ -25,6 +26,7 @@ import type { Providers } from "./providers"
  */
 export interface MasterPasswordLogin {
   vaultId: string
+  title?: string
   loginId: string
   kind: ProviderKind
   /** The vault's label, as its `VaultInfo` gives it. */
@@ -58,11 +60,31 @@ function webVaultOf(account: AccountSummary): URL {
   return new URL(webVaultUrl(account.server))
 }
 
-/**
- * The logins that ready vaults keep for the account's own sign-in, one for each vault. A vault
- * that is not open lists none, and neither does the account's own, which only the password asked
- * for opens.
- */
+/** Email identifies the account, not the saved item. Only namesakes need a service label. */
+function signInChoices(
+  logins: LoginSummary[],
+  kind: ProviderKind,
+  server: string,
+  page: URL,
+) {
+  const eligible = logins.filter(
+    (login) =>
+      login.username.includes("@") &&
+      (kind !== "apple" || isSavedForServer(login, server, page)),
+  )
+  const emailOf = (login: LoginSummary) => login.username.trim().toLowerCase()
+  const groups = Map.groupBy(eligible, emailOf)
+  return eligible.map((login) => ({
+    loginId: login.id,
+    email: login.username.trim(),
+    host: page.host,
+    ...(groups.get(emailOf(login))?.length !== 1 && {
+      title: login.title || login.host || page.host,
+    }),
+  }))
+}
+
+/** Ready vaults other than the one being unlocked may each offer several logins. */
 export async function masterPasswordLogins(
   providers: Providers,
   account: AccountSummary,
@@ -75,22 +97,15 @@ export async function masterPasswordLogins(
   })
   return views.flatMap((view) => {
     if (view.id === account.vaultId || view.status !== "ready") return []
-    const login = view.logins.find(
-      (candidate) =>
-        candidate.username.trim().toLowerCase() === email &&
-        // Passwords also lists sibling sites. Apply the same scope as first sign-in.
-        (view.kind !== "apple" ||
-          isSavedForServer(candidate, account.server, page)),
-    )
-    if (!login) return []
-    return [
-      {
+    return signInChoices(view.logins, view.kind, account.server, page)
+      .filter((choice) => choice.email.toLowerCase() === email)
+      .map(({ loginId, title }) => ({
         vaultId: view.id,
-        loginId: login.id,
+        loginId,
         kind: view.kind,
         label: view.label,
-      },
-    ]
+        ...(title && { title }),
+      }))
   })
 }
 
@@ -189,10 +204,7 @@ export async function passwordsAvailability(
   return passwords && awaitsPairing(passwords) ? "locked" : "off"
 }
 
-/**
- * The accounts Passwords keeps for signing in to a server, one for each email address. Of several
- * logins with one address the first is taken, as when it unlocks an account.
- */
+/** List only Apple Passwords for first sign-in, with the same ranking as unlock. */
 export async function passwordsLogins(
   providers: Providers,
   server: string,
@@ -201,30 +213,18 @@ export async function passwordsLogins(
   const page = passwordsTarget(server, endpoints)
   if (!page) return []
   const vaults = await providers.vaultsForPage(page)
-  if (
-    !vaults.some(
-      (vault) => vault.id === APPLE_VAULT_ID && vault.status === "ready",
-    )
-  )
-    return []
+  const vault = vaults.find((candidate) => candidate.id === APPLE_VAULT_ID)
+  if (vault?.status !== "ready") return []
   const apple = providers.providerOf(APPLE_VAULT_ID)
   const matches = await apple.logins(APPLE_VAULT_ID, page, {
     passive: true,
     withoutCodes: true,
   })
-  const accounts = new Map<
-    string,
-    { loginId: string; email: string; host: string }
-  >()
-  for (const login of matches) {
-    const email = login.username.trim()
-    const key = email.toLowerCase()
-    const isAccount =
-      email.includes("@") && isSavedForServer(login, server, page)
-    if (isAccount && !accounts.has(key))
-      accounts.set(key, { loginId: login.id, email, host: page.host })
-  }
-  return [...accounts.values()]
+  const [ranked] = await withSitePins(
+    [{ ...vault, logins: matches }],
+    page.hostname,
+  )
+  return signInChoices(ranked?.logins ?? [], "apple", server, page)
 }
 
 /** Recheck the selected ID and destination immediately before asking macOS for a password. */

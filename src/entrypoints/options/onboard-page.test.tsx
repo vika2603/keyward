@@ -224,6 +224,34 @@ describe("signing in to Bitwarden with Passwords", () => {
       expect(background.fromPasswords).not.toHaveBeenCalled()
     })
 
+    it("identifies choices sharing an email by service and submits only the selected ID", async () => {
+      await pressUnpaired()
+      background.availability = async () => "ready"
+      background.passwordsAccounts = async () =>
+        ["Mail", "Vault"].map((title) => ({
+          email: "demo@example.com",
+          title,
+          loginId: `id-${title}`,
+          host: "vault.bitwarden.com",
+        }))
+      await act(async () => {
+        await fakeBrowser.storage.local.set({ [VAULTS_CHANGED_KEY]: 1 })
+      })
+      const items = await screen.findAllByRole("menuitem")
+      expect(items.map((item) => item.textContent)).toEqual([
+        "Mail · demo@example.com",
+        "Vault · demo@example.com",
+      ])
+      expect(background.fromPasswords).not.toHaveBeenCalled()
+      fireEvent.click(
+        screen.getByRole("menuitem", { name: "Vault · demo@example.com" }),
+      )
+      expect(background.fromPasswords).toHaveBeenCalledWith({
+        server: "",
+        loginId: "id-Vault",
+      })
+    })
+
     it("says once paired that it keeps no account for the server, and offers it no longer", async () => {
       await pressUnpaired()
       await pair()

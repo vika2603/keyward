@@ -8,6 +8,10 @@ import {
   vi,
 } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
+import { rememberFill } from "@/background/filled-logins"
+import { Providers } from "@/background/providers"
+import { evaluateReadySubmission } from "@/background/save-decision"
+import { getSettings } from "@/lib/settings"
 import {
   accountIdOf,
   loadAccounts,
@@ -164,6 +168,33 @@ const provider = () => new BitwardenProvider(async () => testVaultCrypto)
 const writes = () => requests.filter((r) => r.method !== "GET")
 
 describe("search", () => {
+  it("keeps saved web destinations for navigation without exposing them in page matches", async () => {
+    const item = cipher("router", {
+      name: "Router",
+      username: "demo",
+      password: "fixture",
+      uri: "http://localhost:8080/login?omit=1",
+    })
+    item.Login.Uris.push(
+      { Uri: enc("https://localhost:9443/app#omit"), Match: null },
+      { Uri: enc("https://user:pass@localhost:9090"), Match: null },
+      { Uri: enc("androidapp://test.app"), Match: null },
+    )
+    await saveSync(ACCOUNT_ID, {
+      syncedAt: Date.now(),
+      data: { Profile: {}, Ciphers: [item] },
+    })
+    const bw = provider()
+    const { logins } = await bw.search(VAULT, "Router")
+    expect(logins[0]?.openUrls).toEqual([
+      "http://localhost:8080/login",
+      "https://localhost:9443/app",
+    ])
+    const [row] = await bw.logins(VAULT, new URL("http://localhost:8080/login"))
+    expect(row?.port).toBe("8080")
+    expect(row).not.toHaveProperty("openUrls")
+  })
+
   it("finds logins of the whole vault by name, username or address, whatever the page", async () => {
     const ids = async (query: string) =>
       (await provider().search(VAULT, query)).logins.map((l) => l.id)
@@ -915,6 +946,100 @@ describe("locking during a sync", () => {
     answer()
     await expect(syncing).rejects.toMatchObject({ code: "locked" })
     expect((await loadSync(ACCOUNT_ID))?.syncedAt).toBe(syncedBefore)
+  })
+})
+
+describe("same-site logins sharing a username", () => {
+  const page = new URL("https://example.com/login")
+  async function sameName(ids: string[], shared = false) {
+    const Ciphers = ids.map((id) =>
+      cipher(id, {
+        name: id,
+        username: "demo",
+        password: shared ? "shared" : `saved-${id}`,
+        uri: page.href,
+      }),
+    )
+    await saveSync(ACCOUNT_ID, {
+      syncedAt: Date.now(),
+      data: { Profile: {}, Ciphers },
+    })
+    const bw = provider()
+    const providers = new Providers([bw])
+    const ready = await providers.vaultsForPage(page)
+    const settings = await getSettings()
+    function submit(username: string, password: string, currentPassword = "") {
+      return evaluateReadySubmission(providers, ready, settings, 7, page, {
+        username,
+        password,
+        isNewPassword: !!currentPassword,
+        currentPassword,
+      })
+    }
+    return { bw, submit }
+  }
+
+  it.each([false, true])(
+    "recognizes the saved password and changes only its owner, reversed=%s",
+    async (reversed) => {
+      const { bw, submit } = await sameName(reversed ? ["b", "a"] : ["a", "b"])
+      expect(
+        await bw.findExisting(VAULT, page, "demo", "saved-b"),
+      ).toMatchObject({ loginId: "b", samePassword: true })
+      expect(await submit("demo", "saved-b")).toBeNull()
+      for (const username of ["demo", ""]) {
+        expect((await submit(username, "new", "saved-b"))?.updates).toEqual([
+          { vaultId: VAULT, loginId: "b" },
+        ])
+      }
+      expect(await submit("demo", "unrecognized")).toBeNull()
+      expect(await submit("demo", "new", "unknown-old")).toBeNull()
+    },
+  )
+
+  it("never substitutes a remaining namesake for a stale selection", async () => {
+    const { bw, submit } = await sameName(["a"])
+    await rememberFill(7, page.hostname, VAULT, "b", "saved-b")
+    await expect(
+      bw.findExisting(VAULT, page, "demo", "new", { loginId: "b" }),
+    ).rejects.toMatchObject({ code: "ambiguousLogin" })
+    expect(await submit("demo", "new", "saved-b")).toBeNull()
+    expect(await submit("", "new", "saved-b")).toBeNull()
+    expect(writes()).toEqual([])
+  })
+
+  it("does not redirect a read-only match to its editable namesake", async () => {
+    const Ciphers = ["a", "b"].map((id) =>
+      cipher(
+        id,
+        { name: id, username: "demo", password: `saved-${id}`, uri: page.href },
+        { Edit: id === "a" },
+      ),
+    )
+    await saveSync(ACCOUNT_ID, {
+      syncedAt: Date.now(),
+      data: { Profile: {}, Ciphers },
+    })
+    const bw = provider()
+    expect(
+      await bw.findExisting(VAULT, page, "demo", "new", {
+        currentPassword: "saved-b",
+      }),
+    ).toMatchObject({ loginId: "b", editable: false })
+    await expect(
+      bw.findExisting(VAULT, page, "demo", "unknown"),
+    ).rejects.toMatchObject({ code: "ambiguousLogin" })
+  })
+
+  it("uses the exact confirmed fill even when two records have the same current password", async () => {
+    const { submit } = await sameName(["a", "b"], true)
+    expect(await submit("demo", "new", "shared")).toBeNull()
+    await rememberFill(7, page.hostname, VAULT, "b", "shared")
+    for (const username of ["demo", ""]) {
+      expect((await submit(username, "new", "shared"))?.updates).toEqual([
+        { vaultId: VAULT, loginId: "b" },
+      ])
+    }
   })
 })
 

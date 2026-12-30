@@ -8,7 +8,12 @@ import type { SignInTarget } from "./server-picker"
 export interface PasswordsAccount {
   loginId: string
   email: string
+  title?: string
   target: SignInTarget
+}
+
+export function accountLabel(account: PasswordsAccount) {
+  return account.title ? `${account.title} · ${account.email}` : account.email
 }
 
 /** What Passwords offers for signing in to servers. */
@@ -48,7 +53,12 @@ export async function passwordsAccountsFor(
         "bitwarden.passwordsLogins",
         target,
       ).catch(() => [])
-      return logins.map(({ loginId, email }) => ({ loginId, email, target }))
+      return logins.map(({ loginId, email, title }) => ({
+        loginId,
+        email,
+        title,
+        target,
+      }))
     }),
   )
   return listed.flat()

@@ -126,6 +126,7 @@ export async function fillFirst(
   const available = likeliestFirst(
     await changeFirst(markRecent(views, recent), tabId, page),
     recent,
+    page,
   )
   const pageKey = JSON.stringify([
     documentId,

@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
+import { AppleProvider } from "@/lib/providers/apple/apple-provider"
 import { formatOmniboxDescription, watchOmnibox } from "./omnibox"
-import type { Providers } from "./providers"
+import { Providers } from "./providers"
+import { appleVault } from "./test-support"
 
 describe("omnibox", () => {
   it("escapes XML special characters in suggestion descriptions", () => {
@@ -119,6 +121,67 @@ describe("omnibox", () => {
       await vi.waitFor(() =>
         expect(tabsUpdate).toHaveBeenCalledWith(42, {
           url: "https://github.com/",
+        }),
+      )
+    })
+
+    it("keeps distinct Apple ports and safe paths when suggesting and opening services", async () => {
+      const apple = new AppleProvider()
+      vi.spyOn(apple, "vaults").mockResolvedValue([appleVault])
+      vi.spyOn(apple.api, "listCodes").mockResolvedValue([])
+      vi.spyOn(apple.helper, "query").mockResolvedValue({
+        STATUS: 0,
+        Entries: [
+          { USR: "demo", customTitle: "Mail", sites: ["nas.example.org:8443"] },
+          {
+            USR: "demo",
+            customTitle: "Files",
+            sites: ["https://nas.example.org:9443/login?token=omit#omit"],
+          },
+          { USR: "second", sites: ["https://nas.example.org:9443/login"] },
+        ],
+      })
+      watchOmnibox(new Providers([apple]))
+      const query = "nas.example.org:9443"
+      const suggested = await new Promise<{ content: string }[]>((resolve) =>
+        onChanged?.(query, resolve),
+      )
+      expect(suggested.map((item) => item.content)).toEqual([
+        "https://nas.example.org:9443/login",
+        "https://nas.example.org:8443/",
+      ])
+      onEntered?.(query, "currentTab")
+      await vi.waitFor(() =>
+        expect(tabsUpdate).toHaveBeenCalledWith(42, {
+          url: "https://nas.example.org:9443/login",
+        }),
+      )
+    })
+
+    it("preserves both navigation targets even if untitled Apple logins cannot be filled", async () => {
+      const apple = new AppleProvider()
+      vi.spyOn(apple, "vaults").mockResolvedValue([appleVault])
+      vi.spyOn(apple.api, "listCodes").mockResolvedValue([])
+      vi.spyOn(apple.helper, "query").mockResolvedValue({
+        STATUS: 0,
+        Entries: [8080, 9090].map((port) => ({
+          USR: "demo",
+          sites: [`localhost:${port}`],
+        })),
+      })
+      watchOmnibox(new Providers([apple]))
+      const items = await new Promise<{ content: string }[]>((resolve) =>
+        onChanged?.("localhost:9090", resolve),
+      )
+      expect(items.map((item) => item.content)).toEqual([
+        "http://localhost:9090/",
+        "http://localhost:8080/",
+      ])
+      onEntered?.("localhost:7070", "newForegroundTab")
+      await vi.waitFor(() =>
+        expect(tabsCreate).toHaveBeenCalledWith({
+          url: "http://localhost:7070/",
+          active: true,
         }),
       )
     })

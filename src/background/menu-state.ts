@@ -181,7 +181,7 @@ export async function menuState(
   // In a field for a new password the suggested one stands first.
   const likeliest = session.newPassword
     ? undefined
-    : likeliestLogin(listed, recent)
+    : likeliestLogin(listed, recent, page)
   const embeddedInHost =
     top &&
     session.frameId !== 0 &&

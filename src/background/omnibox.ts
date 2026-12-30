@@ -1,5 +1,5 @@
 import type { LoginSummary } from "@/lib/providers/types"
-import { normalizeSiteInput } from "@/lib/site"
+import { normalizeSiteInput, savedWebUrl } from "@/lib/site"
 import type { VaultView } from "./api"
 import type { Providers } from "./providers"
 
@@ -29,42 +29,47 @@ export function formatOmniboxDescription(entry: {
   return meta ? `<match>${title}</match> <dim>— ${meta}</dim>` : title
 }
 
-function targetUrlOf(host: string | undefined): string | null {
-  if (!host) return null
-  return normalizeSiteInput(host)?.href ?? null
-}
-
 interface Suggestion {
   content: string
   description: string
 }
 
-/** The logins of unlocked vaults that have a site to open, in vault order. */
-function* openableLogins(
-  vaults: readonly VaultView[],
-): Generator<{ url: string; login: LoginSummary; vault: VaultView }> {
+/** Keep the original vault order within each group, with the requested host and port first. */
+function* openableLogins(vaults: readonly VaultView[], requested?: URL | null) {
+  const others: { url: URL; login: LoginSummary; vault: VaultView }[] = []
   for (const vault of vaults) {
     if (vault.status !== "ready") continue
     for (const login of vault.logins) {
-      const url = targetUrlOf(login.host)
-      if (url) yield { url, login, vault }
+      for (const address of login.openUrls ?? [login.host]) {
+        const url = savedWebUrl(address)
+        if (!url) continue
+        const result = { url, login, vault }
+        if (!requested?.port || url.host === requested.host) yield result
+        else others.push(result)
+      }
     }
   }
+  yield* others
 }
 
-/** One suggestion per site, from the first login that has it, up to MAX_SUGGESTIONS. */
-function suggestionsFor(vaults: readonly VaultView[]): Suggestion[] {
+function suggestionsFor(
+  vaults: readonly VaultView[],
+  query: string,
+): Suggestion[] {
   const results: Suggestion[] = []
   const seenUrls = new Set<string>()
-  for (const { url, login, vault } of openableLogins(vaults)) {
-    if (seenUrls.has(url)) continue
-    seenUrls.add(url)
+  for (const { url, login, vault } of openableLogins(
+    vaults,
+    normalizeSiteInput(query),
+  )) {
+    if (seenUrls.has(url.href)) continue
+    seenUrls.add(url.href)
     results.push({
-      content: url,
+      content: url.href,
       description: formatOmniboxDescription({
         title: login.title,
         username: login.username,
-        host: login.host ?? "",
+        host: url.host,
         vaultLabel: vault.label,
       }),
     })
@@ -110,23 +115,27 @@ export function watchOmnibox(providers: Providers): void {
     }
     void providers
       .search(query)
-      .then((vaults) => suggest(suggestionsFor(vaults)))
+      .then((vaults) => suggest(suggestionsFor(vaults, query)))
       .catch(() => suggest([]))
   })
 
   browser.omnibox.onInputEntered.addListener((text, disposition) => {
     const trimmed = text.trim()
     if (!trimmed) return
-    const directUrl = normalizeSiteInput(trimmed)?.href
-    if (directUrl && /^https?:\/\//i.test(trimmed)) {
-      void openOmniboxUrl(directUrl, disposition)
+    const direct = normalizeSiteInput(trimmed)
+    if (direct && /^https?:\/\//i.test(trimmed)) {
+      void openOmniboxUrl(direct.href, disposition)
       return
     }
     void providers
       .search(trimmed)
       .then(async (vaults) => {
-        const url = openableLogins(vaults).next().value?.url ?? directUrl
-        if (url) await openOmniboxUrl(url, disposition)
+        const first = openableLogins(vaults, direct).next().value?.url
+        const url =
+          direct?.port && first?.host !== direct.host
+            ? direct
+            : (first ?? direct)
+        if (url) await openOmniboxUrl(url.href, disposition)
       })
       .catch(() => {})
   })

@@ -4,7 +4,7 @@ import type { SearchResults } from "../types"
 import { valueAt } from "./api"
 import { REPROMPT_PASSWORD } from "./cipher-types"
 import { attachmentNamesOf, type LoginItem, type NoteItem } from "./decrypt"
-import { noteSummaryOf, summaryOf } from "./item-helpers"
+import { noteSummaryOf, searchSummaryOf } from "./item-helpers"
 import type { Vault } from "./vault-cache"
 
 // Vault snapshots are replaced on sync and writes. An index must never survive its snapshot on disk.
@@ -91,7 +91,9 @@ export function advancedSearch(vault: Vault, query: string): SearchResults {
   try {
     const matches = new Set(index.search(query).map((result) => result.ref))
     return {
-      logins: vault.items.filter((item) => matches.has(item.id)).map(summaryOf),
+      logins: vault.items
+        .filter((item) => matches.has(item.id))
+        .map(searchSummaryOf),
       notes: vault.notes
         .filter((item) => matches.has(item.id))
         .map(noteSummaryOf),

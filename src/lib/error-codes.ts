@@ -21,6 +21,7 @@ export type ErrorCode =
   | "notFound"
   | "unknownLogin"
   | "unknownVault"
+  | "ambiguousLogin"
   | "notEditable"
   | "noCode"
   | "noPassword"

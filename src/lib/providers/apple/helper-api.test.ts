@@ -341,7 +341,9 @@ describe("HelperApi.password", () => {
       STATUS: 0,
       Entries: [{ USR: "other", PWD: "other", sites: ["example.com"] }],
     })
-    await expect(api.readPassword("example.com", "")).rejects.toMatchObject({
+    await expect(
+      api.readPassword({ site: "example.com", username: "" }),
+    ).rejects.toMatchObject({
       code: "apple.passwordMismatch",
     })
   })
@@ -353,7 +355,9 @@ describe("HelperApi.password", () => {
         STATUS: 0,
         Entries: [{ USR: "me", PWD, sites: ["example.com"] }],
       })
-      expect(await api.readPassword("example.com", "me")).toBeNull()
+      expect(
+        await api.readPassword({ site: "example.com", username: "me" }),
+      ).toBeNull()
     },
   )
 })

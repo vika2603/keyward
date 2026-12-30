@@ -109,6 +109,20 @@ export function normalizeSiteInput(input: string): URL | null {
   return namesHost ? url : null
 }
 
+/** Preserve a saved web address's scheme, port and path without forwarding credentials or tokens. */
+export function savedWebUrl(address: string | undefined): URL | null {
+  if (!address || !isWebAddress(address)) return null
+  const url = normalizeSiteInput(address)
+  if (!url || url.username || url.password) return null
+  url.search = ""
+  url.hash = ""
+  return url
+}
+
+export function savedWebUrls(addresses: string[]): string[] {
+  return addresses.flatMap((address) => savedWebUrl(address)?.href ?? [])
+}
+
 /** An email address pasted into search is a username, not a URL with user info. */
 export function searchSite(query: string) {
   if (query.includes("@") && !isWebUrl(query.trim())) return null

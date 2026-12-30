@@ -45,6 +45,7 @@ const MESSAGES: Record<MessagedCode, MessageKey> = {
   noPassword: "error.noPassword",
   invalidCodeKey: "error.invalidCodeKey",
   noSetup: "error.noSetup",
+  ambiguousLogin: "error.ambiguousLogin",
   notEditable: "error.notEditable",
   "apple.unavailable": "error.apple.unavailable",
   "apple.disabled": "error.apple.disabled",

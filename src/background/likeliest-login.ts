@@ -19,19 +19,30 @@ function rankOf(login: LoginSummary, recentName: string): number {
   return login.pinned ? PINNED : UNKNOWN
 }
 
+/** History is shared across ports. Keep other services available for cycling. */
+function portRank(login: LoginSummary, page: URL) {
+  if (!login.port || login.host !== page.hostname) return 0
+  return login.port === page.port ? 1 : -1
+}
+
 function rankedLogins(
   vaults: readonly VaultView[],
   recent: RecentSignIn | null,
+  page: URL,
 ): { login: LoginRef; rank: number }[] {
   const recentName = recent?.username.trim().toLowerCase() ?? ""
   return vaults
     .flatMap((vault) =>
       vault.logins.map((login) => ({
         login: { vaultId: vault.id, loginId: login.id },
+        service: portRank(login, page),
         rank: rankOf(login, recentName),
       })),
     )
-    .sort((first, second) => first.rank - second.rank)
+    .sort(
+      (first, second) =>
+        second.service - first.service || first.rank - second.rank,
+    )
 }
 
 /**
@@ -41,15 +52,17 @@ function rankedLogins(
 export function likeliestFirst(
   vaults: readonly VaultView[],
   recent: RecentSignIn | null,
+  page: URL,
 ): LoginRef[] {
-  return rankedLogins(vaults, recent).map(({ login }) => login)
+  return rankedLogins(vaults, recent, page).map(({ login }) => login)
 }
 
 /** The login the page most likely wants; undefined when nothing speaks for one. */
 export function likeliestLogin(
   vaults: readonly VaultView[],
   recent: RecentSignIn | null,
+  page: URL,
 ): LoginRef | undefined {
-  const [first] = rankedLogins(vaults, recent)
+  const [first] = rankedLogins(vaults, recent, page)
   return first && first.rank < UNKNOWN ? first.login : undefined
 }

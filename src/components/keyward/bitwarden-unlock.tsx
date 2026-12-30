@@ -119,23 +119,33 @@ function VaultUnlockButtons({
       callBackground("bitwarden.masterPasswordLogins", { accountId }),
     )
     if (!kept) return
-    const login = kept.find((candidate) => candidate.vaultId === vault.vaultId)
+    const [login, other] = kept.filter(
+      (candidate) => candidate.vaultId === vault.vaultId,
+    )
+    if (other) return
     if (login) return unlock(login.vaultId, login.loginId)
     notify(t("unlock.notKept", { vault: vaultLabel(vault) }))
     onNotKept()
   }
   const open = (logins ?? []).map((login) => ({
     vault: login,
+    key: JSON.stringify([login.vaultId, login.loginId]),
+    title: login.title,
     use: () => unlock(login.vaultId, login.loginId),
   }))
   const closed = (pairable ?? [])
     .filter((vault) =>
       open.every((kept) => kept.vault.vaultId !== vault.vaultId),
     )
-    .map((vault) => ({ vault, use: () => pairAndUnlock(vault) }))
-  return [...open, ...closed].map(({ vault, use }) => (
+    .map((vault) => ({
+      vault,
+      key: vault.vaultId,
+      title: undefined,
+      use: () => pairAndUnlock(vault),
+    }))
+  return [...open, ...closed].map(({ vault, key, title, use }) => (
     <Button
-      key={vault.vaultId}
+      key={key}
       type="button"
       variant="outline"
       size="lg"
@@ -143,8 +153,9 @@ function VaultUnlockButtons({
       onClick={() => void use()}
     >
       <BrandIcon kind={vault.kind} className="size-4 shrink-0" />
-      <span className="truncate">
+      <span className="truncate" title={title}>
         {t("unlock.fromVault", { vault: vaultLabel(vault) })}
+        {title && ` · ${title}`}
       </span>
     </Button>
   ))

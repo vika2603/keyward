@@ -8,7 +8,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { t } from "@/lib/i18n"
-import type { PasswordsAccount } from "./passwords-accounts"
+import { accountLabel, type PasswordsAccount } from "./passwords-accounts"
 
 /**
  * Signs in with an account that Passwords keeps for the server: with the only one at once, with one
@@ -83,8 +83,8 @@ export function PasswordsSignIn({
             key={account.loginId}
             onClick={() => onChoose(account)}
           >
-            <span className="truncate" title={account.email}>
-              {account.email}
+            <span className="truncate" title={accountLabel(account)}>
+              {accountLabel(account)}
             </span>
           </DropdownMenuItem>
         ))}

@@ -150,6 +150,24 @@ describe("onSubmitted", () => {
     expect(await promptSessions.get(TAB)).toBeNull()
   })
 
+  it("does not treat several matching Apple services as a missing login", async () => {
+    const { providers } = fakeProviders([
+      {
+        info: appleVault,
+        findExisting: () => {
+          throw new VaultError(
+            "Several matching logins",
+            "apple.passwordMismatch",
+          )
+        },
+      },
+    ])
+    await onSubmitted(providers, TAB, 0, login)
+    expect(await promptSessions.get(TAB)).toBeNull()
+    await onSubmitted(providers, TAB, 0, { ...login, newPassword: true })
+    expect(await promptSessions.get(TAB)).toBeNull()
+  })
+
   it("offers to update an Apple login when a new password was typed for it", async () => {
     const { providers } = fakeProviders([
       {

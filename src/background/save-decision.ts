@@ -2,6 +2,7 @@ import type { VaultInfo } from "@/lib/providers/types"
 import { type Settings, siteSettingsFor } from "@/lib/settings"
 import { siteDomainOf } from "@/lib/site"
 import type { VaultView } from "./api"
+import { errorCode } from "./error-code"
 import { filledLoginMatching, isFilledPassword } from "./filled-logins"
 import type { PromptSession } from "./overlays"
 import { activeChange } from "./password-change"
@@ -80,14 +81,16 @@ async function loginsKeepingPassword(
   for (const view of pageViews) {
     if (!readyIds.has(view.id)) continue
     const provider = providers.providerOf(view.id)
-    for (const login of view.logins) {
-      if (!login.username) continue
+    // findExisting checks all matching items for each username.
+    const usernames = new Set(view.logins.map((login) => login.username))
+    for (const username of usernames) {
+      if (!username) continue
       const existing = await provider
-        .findExisting(view.id, page, login.username, currentPassword)
+        .findExisting(view.id, page, username, currentPassword)
         .catch(() => null)
       if (existing?.samePassword === true && existing.editable !== false) {
         matches.push({
-          username: login.username,
+          username,
           login: { vaultId: view.id, loginId: existing.loginId },
         })
       }
@@ -145,6 +148,8 @@ async function holdingOf(
   account: string,
   password: string,
   isNewPassword: boolean,
+  selected: StoredLogin | null,
+  currentPassword: string,
 ): Promise<Holding> {
   const site = siteDomainOf(page.hostname)
   const changed: StoredLogin[] = []
@@ -152,8 +157,17 @@ async function holdingOf(
   for (const vault of vaults) {
     const existing = await providers
       .providerOf(vault.id)
-      .findExisting(vault.id, page, account, password)
-      .catch(() => null)
+      .findExisting(vault.id, page, account, password, {
+        loginId: selected?.vaultId === vault.id ? selected.loginId : undefined,
+        currentPassword,
+      })
+      .catch((error) => {
+        const code = errorCode(error)
+        // Ambiguity is not evidence that the login is missing.
+        if (code === "apple.passwordMismatch" || code === "ambiguousLogin")
+          keptUnchangeable = true
+        return null
+      })
     if (!existing) continue
     if (!isNewPassword && existing.appendedCode) return { kind: "unchanged" }
     const samePassword =
@@ -234,6 +248,17 @@ export async function evaluateReadySubmission(
   const effectiveNewPassword =
     isNewPassword && (!currentPassword || currentPassword !== password)
 
+  const change = effectiveNewPassword ? await activeChange(tabId, page) : null
+  const selected =
+    change ??
+    account.matched ??
+    (effectiveNewPassword && currentPassword
+      ? await filledLoginMatching(
+          tabId,
+          siteDomainOf(page.hostname),
+          currentPassword,
+        )
+      : null)
   const holding = await holdingOf(
     providers,
     readyVaults,
@@ -242,20 +267,19 @@ export async function evaluateReadySubmission(
     account.username,
     password,
     effectiveNewPassword,
+    selected,
+    effectiveNewPassword ? currentPassword : "",
   )
   if (holding.kind === "unchanged") return null
   let updates: StoredLogin[] = []
   if (holding.kind === "changed") updates = holding.logins
   else if (effectiveNewPassword && account.matched) updates = [account.matched]
-  if (effectiveNewPassword && updates.length) {
-    const change = await activeChange(tabId, page)
-    if (change) {
-      const selected = updates.find(
-        (entry) =>
-          entry.vaultId === change.vaultId && entry.loginId === change.loginId,
-      )
-      if (selected) updates = [selected]
-    }
+  if (change && updates.length) {
+    updates = updates.filter(
+      (entry) =>
+        entry.vaultId === change.vaultId && entry.loginId === change.loginId,
+    )
+    if (!updates.length) return null
   }
   const isUpdate = updates.length > 0
   const siteSettings = siteSettingsFor(settings, page.hostname)

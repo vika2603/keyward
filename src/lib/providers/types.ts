@@ -131,6 +131,10 @@ export interface LoginSummary {
   title: string
   /** The matched saved host on a page, or the first saved host in the vault browser. */
   host?: string
+  /** Non-default port of the matched website, separate from the hostname. */
+  port?: string
+  /** Web addresses for navigation, only on search results. */
+  openUrls?: string[]
   /** Every host the login is saved for, from a provider that lists them, when there are several. */
   hosts?: string[]
   /** Whether the limited credential editor is available for this login. */
@@ -360,6 +364,12 @@ export interface EditableLogin {
 
 /** New values for a login's fields; fields left out stay as they are. */
 export type LoginEdit = Partial<EditableLogin>
+
+/** Evidence from the change form or an explicit selection in this vault. */
+export interface LoginSelection {
+  loginId?: string
+  currentPassword?: string
+}
 
 /** An existing login for a page and user name, used to decide between a save and an update prompt. */
 export interface ExistingLogin {
@@ -646,6 +656,7 @@ export interface VaultProvider {
     page: URL,
     username: string,
     password: string,
+    selection?: LoginSelection,
   ): Promise<ExistingLogin | null>
   /** Locks one vault; it needs pairing or unlocking again before use. */
   lock(vaultId: string): Promise<void>

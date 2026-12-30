@@ -13,6 +13,7 @@ import {
   unlockFromVault,
 } from "./master-password"
 import { Providers } from "./providers"
+import { setPinned } from "./site-pins"
 import {
   accountVault,
   appleVault,
@@ -300,10 +301,19 @@ describe("first sign-in from Passwords", () => {
     ]
     const { signIn, bitwarden } = setup()
     const providers = passwordsApp(saved)
-    const [kept] = await masterPasswordLogins(providers, account)
-    expect(await passwordsLogins(providers, server)).toEqual([
-      { loginId: kept?.loginId, email, host: WEB_VAULT.host },
+    const kept = await masterPasswordLogins(providers, account)
+    expect(kept.map((choice) => choice.title)).toEqual([
+      "example.org",
+      WEB_VAULT.hostname,
     ])
+    expect(await passwordsLogins(providers, server)).toEqual(
+      kept.map(({ loginId, title }) => ({
+        loginId,
+        title,
+        email,
+        host: WEB_VAULT.host,
+      })),
+    )
     for (const [address, password] of [
       [server, "master"],
       ["", "cloud"],
@@ -326,6 +336,34 @@ describe("first sign-in from Passwords", () => {
       await passwordsLogins(providers, "https://vault.bitwarden.eu"),
     ).toEqual([])
   })
+  it("offers every service with the same email in both flows and keeps the chosen ID after reordering", async () => {
+    const saved = ["Mail", "Vault"].map((customTitle) => ({
+      USR: account.email,
+      sites: [WEB_VAULT.hostname],
+      customTitle,
+      PWD: `fixture-${customTitle}`,
+    }))
+    const providers = passwordsApp(saved)
+    const rows = (await providers.loginsForPage(WEB_VAULT))[0]?.logins ?? []
+    const id = rows[1]?.id ?? ""
+    await setPinned(WEB_VAULT.hostname, appleVault.id, id, true)
+    const choices = await passwordsLogins(providers, server)
+    expect(choices.map((choice) => choice.title)).toEqual(["Vault", "Mail"])
+    expect(
+      (await masterPasswordLogins(providers, account)).map(
+        (choice) => choice.loginId,
+      ),
+    ).toEqual(choices.map((choice) => choice.loginId))
+    saved.reverse()
+    const { bitwarden, signIn } = setup()
+    await signInFromPasswords(providers, bitwarden, server, undefined, id)
+    expect(signIn).toHaveBeenCalledWith(
+      server,
+      { email: account.email, password: "fixture-Vault" },
+      undefined,
+    )
+  })
+
   it("passes the chosen secret only to signIn and preserves second step", async () => {
     const { providers, calls, list } = setup()
     list.mockResolvedValue([

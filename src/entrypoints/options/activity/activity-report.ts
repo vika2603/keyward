@@ -69,7 +69,7 @@ const errors = new Set(
   `
   forbidden unsupported noResponse interrupted internal network alias.auth alias.rate
   alias.timeout alias.response invalidInput invalidSite locked notFound unknownLogin
-  unknownVault notEditable noCode noPassword invalidCodeKey noSetup notWebPage fillDisabled
+  unknownVault ambiguousLogin notEditable noCode noPassword invalidCodeKey noSetup notWebPage fillDisabled
   linkIneffective insecureHttp pageChanged clipboard cancelled overlay.closed
   apple.unavailable apple.disabled apple.wrongCode apple.refused apple.protocol
   apple.unsupported apple.noPairing apple.notSaved apple.usernameUnchanged

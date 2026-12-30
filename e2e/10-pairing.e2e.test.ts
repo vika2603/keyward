@@ -198,12 +198,21 @@ describe("Passwords through its helper", () => {
     await page.getByRole("button", { name: "Sign in with a passkey" }).waitFor()
     await password.click()
     await accounts.first().waitFor()
-    expect(await listed()).toEqual([username])
+    expect(await listed()).toEqual([
+      `example.org · ${username}`,
+      `${server} · ${username}`,
+    ])
+    const answer = vi.spyOn(passwords, "answerQuery")
+    // The same email can name two services. Pick the second by keyboard.
+    await password.press("ArrowDown")
     await password.press("ArrowDown")
     await password.press("Enter")
     // The password was read, so the sign-in goes on to the server, which does not exist.
     await page.getByText("Can't reach the server.").waitFor()
-    expect(passwords.queries).toContain(Cmd.GetPasswordForLoginName)
+    expect(answer).toHaveBeenCalledWith(
+      Cmd.GetPasswordForLoginName,
+      expect.objectContaining({ URL: server, USR: username }),
+    )
   })
 
   it("pairs Passwords from the Bitwarden sign-in when it is not paired yet, and goes on to sign in", async () => {
@@ -362,6 +371,75 @@ describe("Passwords through its helper", () => {
     } finally {
       await server.close()
     }
+  })
+
+  it.each(["A", "B"])(
+    "lists both services with %s first and fills the chosen one",
+    async (first) => {
+      const titles = first === "A" ? ["A", "B"] : ["B", "A"]
+      vi.spyOn(passwords, "answerQuery").mockImplementation(async (cmd) => {
+        const read = cmd === Cmd.GetPasswordForLoginName
+        if (!read && cmd !== Cmd.GetLoginNamesForUrl) return { STATUS: 3 }
+        return {
+          STATUS: 0,
+          Entries: (read ? titles.toReversed() : titles).map((title) => ({
+            USR: "demo",
+            sites: ["localhost"],
+            customTitle: `Service ${title}`,
+            ...(read && { PWD: `fixture-${title}` }),
+          })),
+        }
+      })
+      await pairPasswords(extension)
+      const { page, frame } = await openMenu("/login", "#username", "demo")
+      const rows = frame.getByRole("menuitem").filter({ hasText: "demo" })
+      await rows.first().waitFor({ timeout: 5000 })
+      expect(await rows.allTextContents()).toEqual(
+        titles.map((title) => expect.stringContaining(`Service ${title}`)),
+      )
+      await clickOverlay(frame, rows.filter({ hasText: "Service B" }))
+      await expect
+        .poll(() => page.locator("#password").inputValue())
+        .toBe("fixture-B")
+    },
+  )
+
+  it("attaches deferred codes only to unambiguous Apple logins", async () => {
+    const entries = ["Mail", "Files"].map((customTitle) => ({
+      USR: "shared",
+      sites: ["localhost"],
+      customTitle,
+    }))
+    vi.spyOn(passwords, "answerQuery").mockImplementation(async (cmd) => {
+      if (cmd === Cmd.GetLoginNamesForUrl)
+        return {
+          STATUS: 0,
+          Entries: [...entries, { USR: "solo", sites: ["localhost"] }],
+        }
+      if (cmd === Cmd.GetOneTimeCodes)
+        return {
+          STATUS: 0,
+          Entries: ["shared", "solo"].map((username) => ({
+            username,
+            domain: "localhost",
+            source: "totp",
+          })),
+        }
+      return { STATUS: 3 }
+    })
+    await pairPasswords(extension)
+    const page = await extension.context.newPage()
+    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    const popup = await openPopupWindow(extension, "popup.html", 380, 600)
+    const rows = popup.locator("[data-row]")
+    await expect.poll(() => rows.count()).toBe(3)
+    const buttons = popup.getByRole("button", {
+      name: /Copy verification code for/,
+    })
+    await expect.poll(() => buttons.count()).toBe(1)
+    expect(await buttons.getAttribute("aria-label")).toBe(
+      "Copy verification code for localhost",
+    )
   })
 
   it("fills the user name before the Mac confirms the password, and asks for nothing else", async () => {

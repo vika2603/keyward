@@ -87,7 +87,7 @@ export type AccountApi = {
   /** Exact-host Apple Passwords matches. Secrets never enter the sign-in page. */
   "bitwarden.passwordsLogins": {
     payload: { server: string; endpoints?: CustomEndpoints }
-    result: { loginId: string; email: string; host: string }[]
+    result: { loginId: string; email: string; host: string; title?: string }[]
   }
   /** Whether Passwords lists the accounts of a server, must be paired first, or is not to be used. */
   "bitwarden.passwordsAvailability": {

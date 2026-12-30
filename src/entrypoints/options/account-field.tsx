@@ -1,7 +1,7 @@
 import { Autocomplete } from "@base-ui/react/autocomplete"
 import { type ReactElement, useState } from "react"
 import { BrandIcon } from "@/components/keyward/brand-icon"
-import type { PasswordsAccount } from "./passwords-accounts"
+import { accountLabel, type PasswordsAccount } from "./passwords-accounts"
 
 /**
  * A field of the sign-in form that drops down the accounts Passwords keeps for the chosen server
@@ -59,9 +59,9 @@ export function AccountField({
                   <BrandIcon kind="bitwarden" className="size-5" />
                   <span
                     className="truncate text-sm font-medium"
-                    title={account.email}
+                    title={accountLabel(account)}
                   >
-                    {account.email}
+                    {accountLabel(account)}
                   </span>
                 </Autocomplete.Item>
               )}

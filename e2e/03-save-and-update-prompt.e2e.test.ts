@@ -185,63 +185,70 @@ describe("E2E 03 — Save Prompt, Update Prompt, Submission Gate & Locked Unlock
     )
   })
 
-  it("detects change-password submission, updates existing Bitwarden login, and records password history", async () => {
-    bitwarden.reset({
-      ciphers: [
-        {
-          Id: "existing-login",
-          Type: 1,
-          Edit: true,
-          Reprompt: 0,
-          Name: bitwarden.encrypt("Localhost Account"),
-          Login: {
-            Username: bitwarden.encrypt("changer@example.test"),
-            Password: bitwarden.encrypt("OldPass!2025"),
-            Uris: [{ Uri: bitwarden.encrypt(site.origin), Match: null }],
-          },
+  it.each([false, true])(
+    "updates only the matching Bitwarden login and records its history, namesake first=%s",
+    async (namesake) => {
+      const record = (id: string, password: string) => ({
+        Id: id,
+        Type: 1,
+        Edit: true,
+        Reprompt: 0,
+        Name: bitwarden.encrypt(id),
+        Login: {
+          Username: bitwarden.encrypt("changer@example.test"),
+          Password: bitwarden.encrypt(password),
+          Uris: [{ Uri: bitwarden.encrypt(site.origin), Match: null }],
         },
-      ],
-    })
-    await extension.seedBitwarden({ server: bitwarden })
+      })
+      const other = record("other-login", "OtherPass!2025")
+      const target = record("existing-login", "OldPass!2025")
+      bitwarden.reset({ ciphers: namesake ? [other, target] : [target] })
+      await extension.seedBitwarden({ server: bitwarden })
 
-    const page = await extension.context.newPage()
-    await page.goto(`${site.origin}/change-password`, {
-      waitUntil: "networkidle",
-    })
-    await page.locator("#cp-user").fill("changer@example.test")
-    await page.locator("#cp-current").fill("OldPass!2025")
-    await page.locator("#cp-new").fill("BrandNewPass!2026")
-    await page.locator("#cp-confirm").fill("BrandNewPass!2026")
-    await page.locator("#submit-change-pw").click()
+      const page = await extension.context.newPage()
+      await page.goto(`${site.origin}/change-password`, {
+        waitUntil: "networkidle",
+      })
+      await page.locator("#cp-user").fill("changer@example.test")
+      await page.locator("#cp-current").fill("OldPass!2025")
+      await page.locator("#cp-new").fill("BrandNewPass!2026")
+      await page.locator("#cp-confirm").fill("BrandNewPass!2026")
+      await page.locator("#submit-change-pw").click()
 
-    const promptFrame = await waitForSavePrompt(
-      page,
-      "Update the saved password?",
-    )
-    await clickOverlay(
-      promptFrame,
-      promptFrame.getByRole("button", { name: "Update" }),
-    )
-    await savePromptClosed(page)
-
-    await expect
-      .poll(
-        () =>
-          bitwarden.decrypt(
-            (bitwarden.state.ciphers[0]?.Login as Record<string, unknown>)
-              ?.Password,
-          ),
-        { timeout: 10_000 },
+      const promptFrame = await waitForSavePrompt(
+        page,
+        "Update the saved password?",
       )
-      .toBe("BrandNewPass!2026")
+      await clickOverlay(
+        promptFrame,
+        promptFrame.getByRole("button", { name: "Update" }),
+      )
+      await savePromptClosed(page)
 
-    const history = bitwarden.state.ciphers[0]?.PasswordHistory as
-      | Record<string, unknown>[]
-      | undefined
-    expect(history?.length).toBe(1)
-    expect(bitwarden.decrypt(history?.[0]?.Password)).toBe("OldPass!2025")
-    await page.close()
-  })
+      const changed = () =>
+        bitwarden.state.ciphers.find((item) => item.Id === target.Id)
+      await expect
+        .poll(
+          () =>
+            bitwarden.decrypt(
+              (changed()?.Login as Record<string, unknown>)?.Password,
+            ),
+          { timeout: 10_000 },
+        )
+        .toBe("BrandNewPass!2026")
+      if (namesake)
+        expect(
+          bitwarden.state.ciphers.find((item) => item.Id === other.Id),
+        ).toEqual(other)
+
+      const history = changed()?.PasswordHistory as
+        | Record<string, unknown>[]
+        | undefined
+      expect(history?.length).toBe(1)
+      expect(bitwarden.decrypt(history?.[0]?.Password)).toBe("OldPass!2025")
+      await page.close()
+    },
+  )
 
   it("defers saving when vault is locked, unlocks inline in save prompt, and auto-saves to Bitwarden", async () => {
     bitwarden.reset({ ciphers: [] })

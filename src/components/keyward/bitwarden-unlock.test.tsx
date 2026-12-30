@@ -187,6 +187,33 @@ describe("unlocking with the master password another vault keeps", () => {
     })
   })
 
+  it("waits for a service choice after pairing and unlocks by its exact ID", async () => {
+    const { passwords, unlockFromVault } = answerPasswords({ keeps: true })
+    const answer = background.answer
+    background.answer = async (type, payload) =>
+      type === "bitwarden.masterPasswordLogins" && passwords.paired
+        ? ["Mail", "Vault"].map((title) => ({
+            ...PASSWORDS,
+            title,
+            loginId: `id-${title}`,
+          }))
+        : answer(type, payload)
+    await renderUnlock(passwords)
+    fireEvent.click(await screen.findByText("Unlock with Passwords"))
+    const choice = await screen.findByRole("button", {
+      name: /Unlock with Passwords · Vault/,
+    })
+    expect(unlockFromVault).not.toHaveBeenCalled()
+    fireEvent.click(choice)
+    await waitFor(() =>
+      expect(unlockFromVault).toHaveBeenCalledWith({
+        accountId: LOCKED.id,
+        vaultId: "apple",
+        loginId: "id-Vault",
+      }),
+    )
+  })
+
   it("offers pairing again when Passwords locks while the unlock view stays open", async () => {
     const { passwords, unlockFromVault } = answerPasswords({ keeps: true })
     passwords.paired = true

@@ -39,6 +39,8 @@ export const en = {
   "error.noPassword": "This login has no saved password.",
   "error.invalidCodeKey": "The saved authenticator key can't be read.",
   "error.noSetup": "There's no verification code to set up.",
+  "error.ambiguousLogin":
+    "Several logins match. Choose the login in your vault to update it.",
   "error.notEditable": "This login can't be changed here.",
   "error.apple.unavailable": "Can't connect to Passwords.",
   "error.apple.disabled": "Passwords is turned off in settings.",
@@ -140,6 +142,7 @@ export const zhCN: Record<keyof typeof en, string> = {
   "error.noPassword": "这条登录没有保存密码。",
   "error.invalidCodeKey": "无法读取保存的验证器密钥。",
   "error.noSetup": "没有待设置的验证码。",
+  "error.ambiguousLogin": "有多条匹配的登录，请在密码库中选择要更新的记录。",
   "error.notEditable": "这条登录不能在这里修改。",
   "error.apple.unavailable": "无法连接 Passwords。",
   "error.apple.disabled": "Passwords 已在设置中关闭。",

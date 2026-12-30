@@ -6,6 +6,8 @@ import {
   isHostName,
   isPartOfSite,
   parseUrl,
+  savedWebUrl,
+  savedWebUrls,
   searchSite,
   withScheme,
 } from "@/lib/site"
@@ -32,7 +34,10 @@ import { type ApplePhase, HelperSession, needsSetup } from "./helper-session"
 import {
   codeEntryFor,
   type Entry,
+  identifyLogins,
   isCodeFor,
+  type ListedLogin,
+  type LoginKey,
   loginId,
   parseLoginId,
   passwordHost,
@@ -147,7 +152,7 @@ export class AppleProvider implements VaultProvider {
   async logins(
     _vaultId: string,
     page: URL,
-    options: ListOptions = {},
+    options: ListOptions & { includeUrls?: boolean } = {},
   ): Promise<LoginSummary[]> {
     const listing = options.trace ? { trace: options.trace } : undefined
     const logins = this.listForPage(page.hostname, listing)
@@ -164,17 +169,37 @@ export class AppleProvider implements VaultProvider {
             return []
           }),
     ])
-    return entries.map((entry) => ({
-      id: loginId(entry.username, entry.site),
-      username: entry.username,
-      title: entry.customTitle || entry.site,
-      host: entry.site,
-      ...(entry.sites.length > 1 ? { hosts: hostsOf(entry) } : {}),
-      canUpdatePassword: this.canUpdateEntry(entry),
-      hasCode: codes.some((code) =>
-        isCodeFor(code, entry.username, entry.site),
-      ),
-    }))
+    // A port can rank a named service but never determines which password to fill.
+    if (page.port) {
+      const exact = ({ entry, service }: ListedLogin) =>
+        entry.site === page.hostname && service?.port === page.port
+      entries.sort((a, b) => Number(exact(b)) - Number(exact(a)))
+    }
+    return entries.map(({ id, entry, service, serviceSites }) => {
+      const url = savedWebUrl(entry.sites[0])
+      return {
+        id,
+        ...(url?.port && { port: url.port }),
+        ...(options.includeUrls && {
+          openUrls: savedWebUrls(serviceSites ?? entry.sites),
+        }),
+        username: entry.username,
+        title: service?.port
+          ? `${entry.customTitle ?? entry.site} (:${service.port})`
+          : entry.customTitle || entry.site,
+        host: entry.site,
+        ...(entry.sites.length > 1 ? { hosts: hostsOf(entry) } : {}),
+        canUpdatePassword: !service && this.canUpdateEntry(entry),
+        // A deferred lookup can resolve undefined. False also rules out ambiguous codes.
+        hasCode:
+          !service &&
+          (options.withoutCodes
+            ? undefined
+            : codes.some((code) =>
+                isCodeFor(code, entry.username, entry.site),
+              )),
+      }
+    })
   }
 
   /** Before pairing, whether Passwords keeps logins for the page, by the helper's own matching. */
@@ -195,9 +220,10 @@ export class AppleProvider implements VaultProvider {
     if (!site) return { logins: [] }
     if (trace) {
       trace.result.url = (site.origin + site.pathname).slice(0, 4096)
-      return { logins: await this.logins(vaultId, site, { trace }) }
     }
-    return { logins: await this.logins(vaultId, site) }
+    return {
+      logins: await this.logins(vaultId, site, { trace, includeUrls: true }),
+    }
   }
 
   /**
@@ -210,7 +236,7 @@ export class AppleProvider implements VaultProvider {
   private async listForPage(
     host: string,
     options?: ListingOptions,
-  ): Promise<Entry[]> {
+  ): Promise<ListedLogin[]> {
     const { equivalentDomains } = await getSettings()
     const hosts = [host, ...equivalentDomainsOf(host, equivalentDomains)]
     const stats = options?.trace?.result
@@ -224,75 +250,73 @@ export class AppleProvider implements VaultProvider {
         logins: (await this.api.listLogins(listedHost, options)).logins,
       })),
     )
-    const distinct = new Map<string, Entry>()
-    let candidates = 0
+    const accepted: Entry[] = []
     let siteFiltered = 0
-    let differentSiteDuplicates = 0
-    let portCollisions = 0
-    let secondaryHostMatches = 0
     for (const { listedHost, logins } of listings) {
-      if (stats) candidates += logins.length
       for (const entry of logins) {
-        const savedForListedSite =
+        if (
           listedHost === host ||
-          entry.sites.some((site) => isPartOfSite(site, listedHost))
-        if (!savedForListedSite) {
-          if (stats) siteFiltered++
-          continue
-        }
-        const id = loginId(entry.username, entry.site)
-        const previous = distinct.get(id)
-        if (!previous) {
-          distinct.set(id, entry)
-          if (
-            stats &&
-            entry.site !== host &&
-            entry.sites.some(
-              (site, index) => index > 0 && passwordHost(site) === host,
-            )
-          )
-            secondaryHostMatches++
-        } else if (stats) {
-          const first = previous.sites[0]
-          const next = entry.sites[0]
-          if (first !== undefined && next !== undefined && first !== next) {
-            differentSiteDuplicates++
-            if (differsOnlyByPort(first, next)) portCollisions++
-          }
-        }
+          entry.sites.some((site) => {
+            const savedHost = passwordHost(site)
+            return savedHost !== null && isPartOfSite(savedHost, listedHost)
+          })
+        )
+          accepted.push(entry)
+        else siteFiltered++
       }
     }
+    let differentSiteDuplicates = 0
+    let portCollisions = 0
+    const distinct = identifyLogins(accepted, (kept, other) => {
+      if (!stats) return
+      const first = kept.sites[0]
+      const next = other.sites[0]
+      if (first !== undefined && next !== undefined && first !== next) {
+        differentSiteDuplicates++
+        if (differsOnlyByPort(first, next)) portCollisions++
+      }
+    })
     if (stats) {
+      const candidates = accepted.length + siteFiltered
       stats.candidates = candidates
       stats.siteFiltered = siteFiltered
-      stats.duplicates = candidates - siteFiltered - distinct.size
+      stats.duplicates = accepted.length - distinct.length
       if (stats.duplicates) {
         stats.differentSiteDuplicates = differentSiteDuplicates
         stats.portCollisions = portCollisions
       }
-      if (distinct.size) stats.secondaryHostMatches = secondaryHostMatches
+      if (distinct.length)
+        stats.secondaryHostMatches = distinct.filter(
+          ({ entry }) =>
+            entry.site !== host &&
+            entry.sites.some(
+              (site, index) => index > 0 && passwordHost(site) === host,
+            ),
+        ).length
     }
-    return Array.from(distinct.values())
+    return distinct
   }
 
   /** Page fills must still match the ID offered to that page. Popup reads recheck the saved host. */
   private async listedLogin(
     host: string | null,
-    username: string,
-    site: string,
+    key: LoginKey,
     options?: ListingOptions,
   ): Promise<Entry | undefined> {
-    if (host === null) {
-      const { logins } = await this.api.listLogins(site, options)
-      const [listed, other] = logins.filter(
-        (entry) => entry.username === username && entry.site === site,
-      )
-      if (listed && !other) return listed
-      return this.uniqueLoginForHost(site, username, options)
-    }
-    return (await this.listForPage(host, options)).find(
+    const { username, site, service } = key
+    const id = loginId(username, site, service)
+    if (host !== null)
+      return (await this.listForPage(host, options)).find(
+        (login) => login.id === id,
+      )?.entry
+    const { logins } = await this.api.listLogins(site, options)
+    const primary = logins.filter(
       (entry) => entry.username === username && entry.site === site,
     )
+    if (service)
+      return identifyLogins(primary).find((login) => login.id === id)?.entry
+    if (primary.length === 1) return primary[0]
+    return this.uniqueLoginForHost(site, username, options)
   }
 
   /**
@@ -307,17 +331,14 @@ export class AppleProvider implements VaultProvider {
    * The user name and site an ID names, once the helper lists that login for the page. Its own
    * listing for the page, and for its equivalent sites, decides which logins belong to it.
    */
-  private async loginForPage(
-    id: string,
-    page: URL | null,
-  ): Promise<{ username: string; site: string }> {
-    const { username, site } = siteLoginOf(id)
+  private async loginForPage(id: string, page: URL | null): Promise<LoginKey> {
+    const key = siteLoginOf(id)
     const host = page?.hostname ?? null
     await lookUpListed(async (options) => {
-      if (!(await this.listedLogin(host, username, site, options)))
+      if (!(await this.listedLogin(host, key, options)))
         throw new VaultError("The login does not match this page", "notFound")
     })
-    return { username, site }
+    return key
   }
 
   /** macOS asks for Touch ID first. Keep the username if the read returns no password. */
@@ -326,9 +347,9 @@ export class AppleProvider implements VaultProvider {
     id: string,
     page: URL | null,
   ): Promise<Credential> {
-    const { username, site } = await this.loginForPage(id, page)
-    const password = await this.api.readPassword(site, username)
-    return { username, password: password ?? "" }
+    const key = await this.loginForPage(id, page)
+    const password = await this.api.readPassword(key)
+    return { username: key.username, password: password ?? "" }
   }
 
   /** The user name is part of the listing, which macOS gives without Touch ID. */
@@ -351,11 +372,12 @@ export class AppleProvider implements VaultProvider {
     id: string,
     page: URL | null,
   ): Promise<LoginDetails> {
-    const { username, site } = siteLoginOf(id)
+    const key = siteLoginOf(id)
+    const { username, site, service } = key
     const target = page ?? new URL(`https://${site}`)
     const [entry, codes] = await Promise.all([
-      this.listedLogin(page?.hostname ?? null, username, site),
-      this.api.listCodes(target, []).catch(() => []),
+      this.listedLogin(page?.hostname ?? null, key),
+      service ? [] : this.api.listCodes(target, []).catch(() => []),
     ])
     if (!entry)
       throw new VaultError("The login does not match this page", "notFound")
@@ -367,7 +389,7 @@ export class AppleProvider implements VaultProvider {
       secretsWithheld: false,
       // The helper has no command to change or delete a login; the Passwords app does that.
       editable: false,
-      canUpdatePassword: this.canUpdateEntry(entry),
+      canUpdatePassword: !service && this.canUpdateEntry(entry),
     }
   }
 
@@ -399,7 +421,12 @@ export class AppleProvider implements VaultProvider {
     requested: URL | null,
     frame?: FrameRef,
   ): Promise<OneTimeCode> {
-    const { username, site } = parseLoginId(id)
+    const { username, site, service } = parseLoginId(id)
+    if (service)
+      throw new VaultError(
+        "The code cannot identify a service",
+        "apple.ambiguousCode",
+      )
     if (!requested && !isHostName(site))
       throw new VaultError("The login has no site", "unknownLogin")
     const page = requested ?? new URL(`https://${site}`)
@@ -437,6 +464,11 @@ export class AppleProvider implements VaultProvider {
     login: NewLogin,
   ): Promise<LoginUpdate> {
     const current = siteLoginOf(id)
+    if (current.service)
+      throw new VaultError(
+        "The helper cannot update a specific service",
+        "apple.passwordMismatch",
+      )
     const username = login.username.trim() || current.username
     const confirmed = await this.offer(
       current.site,
@@ -473,19 +505,11 @@ export class AppleProvider implements VaultProvider {
     username: string,
     options?: ListingOptions,
   ): Promise<Entry | undefined> {
-    const candidates = (await this.savedForHost(host, options)).filter(
-      (candidate) => candidate.username === username,
+    return uniqueSavedLogin(
+      await this.savedForHost(host, options),
+      host,
+      username,
     )
-    const exact = candidates.filter((candidate) =>
-      candidate.sites.some((site) => passwordHost(site) === host.toLowerCase()),
-    )
-    const [entry, other] = exact.length ? exact : candidates
-    if (other)
-      throw new VaultError(
-        "Several Apple logins match the username and site",
-        "apple.passwordMismatch",
-      )
-    return entry
   }
 
   /**
@@ -513,10 +537,14 @@ export class AppleProvider implements VaultProvider {
       const updating = previousUsername !== undefined
       const passwordOnly = updating && previousUsername === username
       const entryKey = (entry: Entry) => loginId(entry.username, entry.site)
-      const before = passwordOnly ? [] : await this.savedForHost(host)
+      const before = await this.savedForHost(host)
+      const target = previousUsername ?? username
+      // A save can overwrite an existing login too. Recheck inside the queue,
+      // including password-only updates submitted with a previously unique ID.
+      uniqueSavedLogin(before, host, target)
       const existing = new Set(before.map(entryKey))
       if (updating) {
-        if (existing.has(loginId(username, host)))
+        if (!passwordOnly && existing.has(loginId(username, host)))
           throw new VaultError(
             "The new name already exists",
             "apple.passwordMismatch",
@@ -627,8 +655,24 @@ export class AppleProvider implements VaultProvider {
   }
 }
 
+function uniqueSavedLogin(entries: Entry[], host: string, username: string) {
+  const candidates = entries.filter(
+    (candidate) => candidate.username === username,
+  )
+  const exact = candidates.filter((candidate) =>
+    candidate.sites.some((site) => passwordHost(site) === host.toLowerCase()),
+  )
+  const [entry, other] = exact.length ? exact : candidates
+  if (other)
+    throw new VaultError(
+      "Several Apple logins match the username and site",
+      "apple.passwordMismatch",
+    )
+  return entry
+}
+
 /** A login's username and site from its ID; a login read from the helper always has a site. */
-function siteLoginOf(id: string): { username: string; site: string } {
+function siteLoginOf(id: string): LoginKey {
   const login = parseLoginId(id)
   if (!isHostName(login.site))
     throw new VaultError("The login has no site", "unknownLogin")

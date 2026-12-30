@@ -1,4 +1,6 @@
 import { dequal } from "dequal/lite"
+import { MatchType } from "@/lib/setting-values"
+import { savedWebUrls } from "@/lib/site"
 import { oneTimeCode } from "@/lib/totp"
 import { RECORD_FIELDS, recordKindOf } from "@/lib/vault-record"
 import {
@@ -80,6 +82,14 @@ export function summaryOf(item: LoginItem): LoginSummary {
     grouping: item.grouping,
     favorite: item.favorite,
   }
+}
+
+/** Only search results need the saved path. Page matches expose the host and port. */
+export function searchSummaryOf(item: LoginItem): LoginSummary {
+  const addresses = item.uris
+    .filter(({ match }) => match !== MatchType.RegularExpression)
+    .map(({ uri }) => uri)
+  return { ...summaryOf(item), openUrls: savedWebUrls(addresses) }
 }
 
 export function noteSummaryOf(note: NoteItem): NoteSummary {

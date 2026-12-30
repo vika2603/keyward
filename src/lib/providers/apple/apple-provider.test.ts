@@ -320,6 +320,34 @@ describe("AppleProvider.logins", () => {
     ])
   })
 
+  it("matches equivalent sites by hostname even for ports, full URLs and secondary sites", async () => {
+    await updateSettings({
+      equivalentDomains: [["example.com", "example.org"]],
+    })
+    const apple = new AppleProvider()
+    const sites = [
+      ["example.org:8443"],
+      ["https://login.example.org/signin"],
+      ["other.test", "https://example.org:9443/"],
+      ["example.org.other.test"],
+      ["https://example.org@other.test/"],
+    ]
+    vi.spyOn(apple.helper, "query").mockImplementation(async ({ url }) => ({
+      STATUS: 0,
+      Entries:
+        url === "example.org"
+          ? sites.map((addresses, i) => ({ USR: String(i), sites: addresses }))
+          : [],
+    }))
+    const trace = { id: 1, result: {} }
+    const rows = await apple.logins("apple", new URL("https://example.com"), {
+      withoutCodes: true,
+      trace,
+    })
+    expect(rows.map((row) => row.username)).toEqual(["0", "1", "2"])
+    expect(trace.result).toMatchObject({ siteFiltered: 2, duplicates: 0 })
+  })
+
   it("keeps a login whose secondary site is the page host", async () => {
     const { apple } = providerListing((host) =>
       host === "192.0.2.10"
@@ -427,6 +455,139 @@ describe("AppleProvider.logins", () => {
     expect(logins.map((login) => [login.username, login.hasCode])).toEqual([
       ["me", false],
     ])
+  })
+})
+
+describe("Apple services sharing a host and username", () => {
+  const page = new URL("https://localhost:8443/login")
+  const account = { USR: "demo", sites: ["localhost"] }
+  const a = { ...account, customTitle: "Mail" }
+  const b = { ...account, customTitle: "Files" }
+
+  beforeEach(() => fakeBrowser.reset())
+
+  function services(listed = [a, b], passwords: object[] = []) {
+    const apple = new AppleProvider()
+    const query = vi
+      .spyOn(apple.helper, "query")
+      .mockImplementation(async ({ cmd }) => ({
+        STATUS: 0,
+        Entries: cmd === Cmd.GetLoginNamesForUrl ? listed : passwords,
+      }))
+    vi.spyOn(apple.api, "listCodes").mockResolvedValue([
+      { username: "demo", domain: "localhost" },
+    ])
+    return { apple, query }
+  }
+
+  it("merges only repeated services and retains the same selection across reordering", async () => {
+    const entries = [a, b, a]
+    const { apple } = services(entries, [
+      { ...b, PWD: "selected" },
+      { ...a, PWD: "other" },
+    ])
+    const trace = { id: 1, result: {} }
+    const rows = await apple.logins("apple", page, { trace })
+    expect(rows.map((row) => row.title)).toEqual(["Mail", "Files"])
+    expect(trace.result).toMatchObject({ candidates: 3, duplicates: 1 })
+    expect(new Set(rows.map((row) => row.id)).size).toBe(2)
+    const id = rows[1]?.id ?? ""
+    entries.splice(0, 3, b, a)
+    const { logins } = await apple.search("apple", page.host)
+    expect(logins[0]?.id).toBe(id)
+    for (const context of [page, null]) {
+      expect(await apple.details("apple", id, context)).toMatchObject({
+        name: "Files",
+        hasCode: false,
+        canUpdatePassword: false,
+      })
+      expect(await apple.credential("apple", id, context)).toEqual({
+        username: "demo",
+        password: "selected",
+      })
+    }
+  })
+
+  it("rejects a stale selection before requesting a password", async () => {
+    const entries = [a, b]
+    const { apple, query } = services(entries)
+    const [row] = await apple.logins("apple", page)
+    entries.shift()
+    const [remaining] = await apple.logins("apple", page)
+    expect(remaining?.id).toBe(loginId("demo", "localhost"))
+    for (const context of [page, null]) {
+      await expect(
+        apple.credential("apple", row?.id ?? "", context),
+      ).rejects.toMatchObject({ code: "notFound" })
+    }
+    expect(
+      query.mock.calls.every(
+        ([request]) => request.cmd === Cmd.GetLoginNamesForUrl,
+      ),
+    ).toBe(true)
+  })
+
+  it("requires one matching service in the password reply", async () => {
+    const match = { ...a, PWD: "fixture" }
+    for (const reply of [
+      [],
+      [a],
+      [{ ...account, PWD: "fixture" }],
+      [{ ...b, PWD: "fixture" }],
+      [{ ...match, USR: "other" }],
+      [{ ...match, sites: ["other.example", "localhost"] }],
+      [match, match],
+    ]) {
+      const { apple } = services([a, b], reply)
+      const [row] = await apple.logins("apple", page)
+      await expect(
+        apple.credential("apple", row?.id ?? "", page),
+      ).rejects.toMatchObject({ code: "apple.passwordMismatch" })
+    }
+  })
+
+  it("ranks an exact port first and confirms it when titles coincide", async () => {
+    const first = { ...a, sites: ["localhost:9443"] }
+    const second = { ...a, sites: ["localhost:8443"] }
+    const passwords = [
+      { ...first, PWD: "other" },
+      { ...second, PWD: "selected" },
+    ]
+    const { apple } = services([first, second], passwords)
+    const [row, other] = await apple.logins("apple", page)
+    expect(row?.title).toContain("8443")
+    expect(other?.title).toContain("9443")
+    const id = row?.id ?? ""
+    expect((await apple.credential("apple", id, page)).password).toBe(
+      "selected",
+    )
+    passwords.pop()
+    await expect(apple.credential("apple", id, page)).rejects.toMatchObject({
+      code: "apple.passwordMismatch",
+    })
+  })
+
+  it("does not attach a deferred code or send an ambiguous save or update", async () => {
+    const { apple, query } = services()
+    const [row] = await apple.logins("apple", page, { withoutCodes: true })
+    expect(row).toMatchObject({ hasCode: false, canUpdatePassword: false })
+    const id = row?.id ?? ""
+    const login = { url: page, username: "demo", password: "fixture" }
+    await expect(apple.oneTimeCode("apple", id, page)).rejects.toMatchObject({
+      code: "apple.ambiguousCode",
+    })
+    for (const target of [id, loginId("demo", "localhost")])
+      await expect(apple.update("apple", target, login)).rejects.toMatchObject({
+        code: "apple.passwordMismatch",
+      })
+    await expect(apple.save("apple", login)).rejects.toMatchObject({
+      code: "apple.passwordMismatch",
+    })
+    expect(
+      query.mock.calls.every(
+        ([request]) => request.cmd === Cmd.GetLoginNamesForUrl,
+      ),
+    ).toBe(true)
   })
 })
 
@@ -553,7 +714,7 @@ describe("AppleProvider reading what a menu offered", () => {
       })),
     }))
     vi.spyOn(apple.api, "readPassword").mockImplementation(
-      async (_site, username) => `password of ${username}`,
+      async ({ username }) => `password of ${username}`,
     )
     vi.spyOn(apple.api, "readCode").mockImplementation(
       async (_page, _frames, { username }) => `code of ${username}`,
@@ -595,7 +756,7 @@ describe("AppleProvider reading what a menu offered", () => {
       neverSaved: false,
     }))
     vi.spyOn(apple.api, "readPassword").mockImplementation(
-      async (site) => `password of ${site}`,
+      async ({ site }) => `password of ${site}`,
     )
     const id = loginId("me", "vault.example.com")
     expect(await apple.credential("apple", id, null)).toEqual({
@@ -1024,7 +1185,9 @@ describe("AppleProvider.credential", () => {
     expect((await apple.details("apple", login.id, null)).uris).toEqual(sites)
     sites.splice(0, 2, "other.example.test", `https://${host}:8443/login`)
     await apple.credential("apple", login.id, null)
-    expect(read).toHaveBeenCalledWith(host, "")
+    expect(read.mock.calls.map(([key]) => key)).toEqual([
+      { site: host, username: "" },
+    ])
   })
 
   it("asks for no password when the selected host has disappeared or is ambiguous", async () => {

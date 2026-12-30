@@ -6,7 +6,13 @@ import {
   type SiteListing,
 } from "./helper-listings"
 import type { HelperSession } from "./helper-session"
-import { type CodeEntry, codeEntryOf, passwordIn, TOTP_SOURCE } from "./listing"
+import {
+  type CodeEntry,
+  codeEntryOf,
+  type LoginKey,
+  passwordIn,
+  TOTP_SOURCE,
+} from "./listing"
 import {
   type CommandSession,
   HelperCommands,
@@ -64,9 +70,18 @@ export class HelperApi {
    * asks for Touch ID first; with the prompt dismissed the helper never answers, so this waits
    * without a timeout and a newer read replaces it.
    */
-  async readPassword(site: string, username: string): Promise<string | null> {
+  async readPassword({
+    site,
+    username,
+    service,
+  }: LoginKey): Promise<string | null> {
+    if (service && !service.title)
+      throw new VaultError(
+        "No service title to confirm",
+        "apple.passwordMismatch",
+      )
     const reply = await this.commands.getPasswordForLoginName(site, username)
-    const password = passwordIn(reply, username, site)
+    const password = passwordIn(reply, username, site, service)
     if (password === undefined)
       throw new VaultError(
         "The password reply did not uniquely identify the login",

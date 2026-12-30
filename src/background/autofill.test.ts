@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
+import { AppleProvider } from "@/lib/providers/apple/apple-provider"
+import { Cmd } from "@/lib/providers/apple/protocol"
 import { setFieldFixes } from "@/lib/saved-fields"
 import { updateSettings } from "@/lib/settings"
 import {
@@ -14,6 +16,7 @@ import {
 import { fillFirst } from "./fill-shortcut"
 import { isFilledPassword } from "./filled-logins"
 import { listHistory } from "./history"
+import { Providers } from "./providers"
 import { recentFills } from "./recent-fills"
 import { markRecent, recallSignIn, rememberUsername } from "./recent-usernames"
 import { onSubmitted } from "./save-prompt"
@@ -551,6 +554,44 @@ describe("fillFirst", () => {
         ? { hasField: true, focused: true }
         : undefined,
     )
+  })
+
+  it("prefers the new service port over a recent fill while keeping the shortcut cycle", async () => {
+    const apple = new AppleProvider()
+    vi.spyOn(apple, "vaults").mockResolvedValue([appleVault])
+    vi.spyOn(apple.helper, "query").mockImplementation(async ({ cmd }) => ({
+      STATUS: 0,
+      Entries: [8443, 9443].map((port) => ({
+        USR: "demo",
+        customTitle: `Service ${port}`,
+        sites: [`nas.example.org:${port}`],
+        ...(cmd === Cmd.GetPasswordForLoginName && { PWD: `fixture-${port}` }),
+      })),
+    }))
+    const providers = new Providers([apple])
+    pageModule.sendToFrame.mockResolvedValue({
+      hasField: true,
+      focused: true,
+      fillsPassword: true,
+    })
+    for (const [pagePort, expected] of [
+      [8443, 8443],
+      [9443, 9443],
+      [9443, 8443],
+    ]) {
+      setFrame(TAB, 0, `https://nas.example.org:${pagePort}/`)
+      pageModule.sendToDocument.mockClear()
+      expect(await fillFirst(providers)).toBe("filled")
+      expect(pageModule.sendToDocument).toHaveBeenCalledWith(
+        TAB,
+        expect.any(String),
+        expect.objectContaining({
+          type: "fill",
+          password: `fixture-${expected}`,
+          autoSubmit: false,
+        }),
+      )
+    }
   })
 
   it("keeps multiple choices on the page and announces just the position", async () => {

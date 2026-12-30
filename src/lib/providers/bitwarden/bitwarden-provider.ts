@@ -18,6 +18,7 @@ import {
 } from "@/lib/passkeys/webauthn"
 import { serialQueue } from "@/lib/serial-queue"
 import { getSettings, MatchType, siteSettingsFor } from "@/lib/settings"
+import { savedWebUrl } from "@/lib/site"
 import { oneTimeCode } from "@/lib/totp"
 import { RECORD_FIELDS, type VaultRecord } from "@/lib/vault-record"
 import type { SecurityAuditReport } from "../audit"
@@ -38,6 +39,7 @@ import {
   type ListOptions,
   type LoginDetails,
   type LoginEdit,
+  type LoginSelection,
   type LoginSummary,
   type LoginUpdate,
   type NewLogin,
@@ -89,6 +91,7 @@ import {
   refuseReprompt,
   requireCodeKey,
   requireFolder,
+  searchSummaryOf,
   summaryOf,
   unreadableCodeKey,
 } from "./item-helpers"
@@ -583,11 +586,12 @@ export class BitwardenProvider implements VaultProvider {
         const key = matchCounters[address.match]
         if (key) trace.result[key] = Number(trace.result[key] ?? 0) + 1
       }
-      return summaryOf({
-        ...item,
-        // A regular expression isn't a saved hostname.
-        uris: address.match === MatchType.RegularExpression ? [] : [address],
-      })
+      // A regular expression isn't a saved hostname.
+      const regex = address.match === MatchType.RegularExpression
+      const summary = summaryOf({ ...item, uris: regex ? [] : [address] })
+      const port = !regex && savedWebUrl(address.uri)?.port
+      if (port) summary.port = port
+      return summary
     })
   }
 
@@ -597,7 +601,7 @@ export class BitwardenProvider implements VaultProvider {
       return advancedSearch(vault, query.slice(1).trim())
     const { items, notes, groups } = vault
     const search = itemSearch(groups.folders, query)
-    const logins = search(items).map(summaryOf)
+    const logins = search(items).map(searchSummaryOf)
     try {
       return { logins, notes: search(notes).map(noteSummaryOf) }
     } catch {
@@ -1010,26 +1014,53 @@ export class BitwardenProvider implements VaultProvider {
     page: URL,
     username: string,
     password: string,
+    selection: LoginSelection = {},
   ): Promise<ExistingLogin | null> {
     const { vault, items } = await this.matching(vaultId, page)
-    const found = items.find((candidate) => candidate.username === username)
-    if (!found) return null
-    const item = await withPass(vaultId, found)
-    const cipher = vault.ciphers.find(
-      (saved) => valueAt(saved, "Id") === item.id,
-    )
-    const savedPassword = cipher
-      ? decryptPassword(cipher, vault.keys)
-      : undefined
+    const candidates = items.filter((item) => item.username === username)
+    if (!candidates.length && !selection.loginId) return null
+
+    // An explicit choice must still belong to this page and account. Never
+    // substitute the first namesake if that item was removed or changed.
+    const eligible = selection.loginId
+      ? candidates.filter((item) => item.id === selection.loginId)
+      : candidates
+    const ids = new Set(eligible.map((item) => item.id))
+    const ciphers = new Map<string, Record<string, unknown>>()
+    for (const cipher of vault.ciphers) {
+      const id = valueAt(cipher, "Id")
+      if (typeof id === "string" && ids.has(id)) ciphers.set(id, cipher)
+      if (ciphers.size === ids.size) break
+    }
+    const matches = eligible.map((item) => {
+      const cipher = ciphers.get(item.id)
+      const saved = cipher && decryptPassword(cipher, vault.keys)
+      return {
+        item,
+        cipher,
+        samePassword: saved === undefined ? undefined : saved === password,
+        current:
+          !!selection.currentPassword && saved === selection.currentPassword,
+        appended: !!saved && hasAppendedCode(page.hostname, password, saved),
+      }
+    })
+    let possible = matches
+    if (matches.length > 1) {
+      if (selection.currentPassword)
+        possible = matches.filter((match) => match.current)
+      else if (matches.some((match) => match.samePassword))
+        possible = matches.filter((match) => match.samePassword)
+      else possible = matches.filter((match) => match.appended)
+    }
+    const [found, other] = possible
+    if (!found || other)
+      throw new VaultError("Cannot identify one saved login", "ambiguousLogin")
+    const selected = await withPass(vaultId, found.item)
     return {
-      loginId: item.id,
-      samePassword:
-        savedPassword === undefined ? undefined : savedPassword === password,
-      ...(savedPassword &&
-      hasAppendedCode(page.hostname, password, savedPassword)
-        ? { appendedCode: true }
-        : {}),
-      editable: cipher !== undefined && isEditable(item, cipher),
+      loginId: selected.id,
+      samePassword: found.samePassword,
+      ...(found.appended ? { appendedCode: true } : {}),
+      editable: !!found.cipher && isEditable(selected, found.cipher),
     }
   }
 
