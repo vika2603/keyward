@@ -1,5 +1,20 @@
 # Keyward changelog
 
+## [1.17.0](https://github.com/vika2603/keyward/releases/tag/v1.17.0) · 2026-12-31
+
+### Side panel
+
+- Reloading a website at the same address keeps the selected item open. In a wide panel, **This site**, **Passwords** and **Bitwarden** each remember their selected item and list position. Closing the details pane clears that tab's selection.
+- Switching browser tabs, navigating to a different address or locking a vault clears remembered selections. Returning to an item does not restore a revealed password.
+- Search results remember their own scroll position in each vault tab. Clearing the search restores the previous list position.
+
+### Quick actions and settings
+
+- Press **⌘K** or **Ctrl+K** from the vault list to search commands in English or Chinese, regardless of the display language. Open a settings section directly, or select the search option to look for an item in your vault.
+- Settings keep the current section visible until the next one is ready and remember where you scrolled in each section. Page transitions respect reduced motion.
+- When Passwords returns multiple choices for unlocking Bitwarden, choose one from a dropdown. A single match still works directly.
+- After moving a Bitwarden login or note to the trash, choose **Undo** to restore it.
+
 ## [1.16.0](https://github.com/vika2603/keyward/releases/tag/v1.16.0) · 2026-12-30
 
 ### Filling and unlocking
