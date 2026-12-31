@@ -1,61 +1,36 @@
 // @vitest-environment happy-dom
+
+import { act, fireEvent, screen, waitFor } from "@testing-library/react"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { Toaster } from "@/components/ui/toast"
+  changeValue,
+  renderWithToasts,
+} from "@/components/keyward/test-support"
 import { t } from "@/lib/i18n"
 import { RequestError } from "@/lib/messaging"
-import type { LoginSummary, VaultInfo } from "@/lib/providers/types"
+import { passwordsAccount } from "@/lib/providers/test-support"
+import type { LoginSummary } from "@/lib/providers/types"
 import { CredentialsEditView } from "./credentials-edit-view"
+import { background, requested, toastWith } from "./test-support"
 
-/** What the view asks the background, and how the test answers. */
-const background = vi.hoisted(() => ({
-  requests: [] as [string, unknown][],
-  answer: (_type: string): Promise<unknown> => new Promise(() => {}),
-}))
-
-vi.mock("@/background/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/background/api")>()),
-  callBackground: (type: string, payload: unknown) => {
-    background.requests.push([type, payload])
-    return background.answer(type)
-  },
-}))
-
-const PASSWORDS: VaultInfo = {
-  id: "apple",
-  kind: "apple",
-  label: "Passwords",
-  status: "ready",
-}
+const PASSWORDS = passwordsAccount()
 const LOGIN: LoginSummary = {
   id: "login",
   username: "alice",
   title: "example.com",
 }
 
-const requested = (type: string) =>
-  background.requests.filter(([each]) => each === type)
-
 function renderEdit(
   onDone: (login: LoginSummary) => void = () => {},
   vault = PASSWORDS,
 ) {
-  render(
-    <Toaster>
-      <CredentialsEditView
-        vault={vault}
-        login={LOGIN}
-        onDone={onDone}
-        onCancel={() => {}}
-      />
-    </Toaster>,
+  renderWithToasts(
+    <CredentialsEditView
+      vault={vault}
+      login={LOGIN}
+      onDone={onDone}
+      onCancel={() => {}}
+    />,
   )
 }
 
@@ -65,24 +40,16 @@ function formOf(element: HTMLElement): HTMLFormElement {
   return form
 }
 
-/** The toast that shows `text`, or null when the text shows elsewhere or not at all. */
-async function toastWith(text: string): Promise<Element | null> {
-  const shown = await screen.findByText(text)
-  return shown.closest('[data-slot="toast"]')
-}
-
 beforeEach(() => {
-  background.requests = []
   // The Mac waits for Touch ID, which the test never gives unless it answers.
   background.answer = () => new Promise(() => {})
 })
-afterEach(cleanup)
 
 describe("Passwords login edit", () => {
   it("keeps the focus in the password field while a change sent with Enter waits for the Mac", async () => {
     renderEdit()
     const password = screen.getByLabelText("New password")
-    fireEvent.change(password, { target: { value: "correct horse" } })
+    changeValue(password, "correct horse")
     password.focus()
 
     fireEvent.submit(formOf(password))
@@ -100,7 +67,7 @@ describe("Passwords login edit", () => {
   it("sends a new password once when the form is sent twice before it renders again", async () => {
     renderEdit()
     const password = screen.getByLabelText("New password")
-    fireEvent.change(password, { target: { value: "correct horse" } })
+    changeValue(password, "correct horse")
     const form = formOf(password)
 
     await act(async () => {
@@ -115,7 +82,7 @@ describe("Passwords login edit", () => {
     background.answer = async () => ({ loginId: LOGIN.id, confirmed: false })
     renderEdit()
     const password = screen.getByLabelText("New password")
-    fireEvent.change(password, { target: { value: "sample password" } })
+    changeValue(password, "sample password")
     fireEvent.submit(formOf(password))
 
     expect(await toastWith(t("error.apple.saveUnconfirmed"))).not.toBeNull()
@@ -124,11 +91,9 @@ describe("Passwords login edit", () => {
 
   it("sends nothing and says so when the username changes without a new password", async () => {
     renderEdit()
-    fireEvent.change(screen.getByLabelText("Username"), {
-      target: { value: "bob" },
-    })
+    changeValue(screen.getByLabelText("Username"), "bob")
     const key = screen.getByLabelText(t("popup.edit.codeKey"))
-    fireEvent.change(key, { target: { value: "JBSWY3DPEHPK3PXP" } })
+    changeValue(key, "JBSWY3DPEHPK3PXP")
 
     fireEvent.submit(formOf(key))
 
@@ -145,10 +110,8 @@ describe("Passwords login edit", () => {
     const onDone = vi.fn()
     renderEdit(onDone)
     const password = screen.getByLabelText("New password")
-    fireEvent.change(password, { target: { value: "correct horse" } })
-    fireEvent.change(screen.getByLabelText(t("popup.edit.codeKey")), {
-      target: { value: "not a key" },
-    })
+    changeValue(password, "correct horse")
+    changeValue(screen.getByLabelText(t("popup.edit.codeKey")), "not a key")
 
     fireEvent.submit(formOf(password))
 

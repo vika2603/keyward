@@ -39,10 +39,7 @@ afterEach(() => {
 })
 
 it("links parallel lookups to a single page match even if one provider fails", async () => {
-  const { providers } = fakeProviders([
-    { info: accountVault },
-    { info: appleVault },
-  ])
+  const { providers } = fakeProviders(accountVault, appleVault)
   const account = providers.providerOf(accountVault.id)
   vi.spyOn(account, "logins").mockRejectedValueOnce(
     new VaultError("private-reason", "network"),
@@ -78,9 +75,11 @@ it.each(["INFO", "TRACE"] as const)(
   async (level) => {
     diagnostics.configure(level)
     const code = { code: "private-code" }
-    const { providers, calls } = fakeProviders([
-      { info: accountVault, credential: login, code },
-    ])
+    const { providers, calls } = fakeProviders({
+      info: accountVault,
+      credential: login,
+      code,
+    })
     const handlers = popupLoginHandlers(providers)
     const input = { vaultId: accountVault.id, loginId: "private-login" }
     const sender = { kind: "popup", activityId: 42 } as const
@@ -120,9 +119,10 @@ it.each(["INFO", "TRACE"] as const)(
 )
 
 it("passes the Apple helper a per-read TRACE context without shifting the optional frame", async () => {
-  const { providers, calls } = fakeProviders([
-    { info: appleVault, code: { code: "private-code" } },
-  ])
+  const { providers, calls } = fakeProviders({
+    info: appleVault,
+    code: { code: "private-code" },
+  })
   const read = popupLoginHandlers(providers)["popup.oneTimeCode"].handle
   const input = { vaultId: appleVault.id, loginId: "private-item" }
   diagnostics.configure("INFO")
@@ -148,9 +148,7 @@ it("passes the Apple helper a per-read TRACE context without shifting the option
 })
 
 it("distinguishes disabled frame rules, an excluded vault and an unsuccessful delivery", async () => {
-  const { providers } = fakeProviders([
-    { info: accountVault, credential: login },
-  ])
+  const { providers } = fakeProviders({ info: accountVault, credential: login })
   await updateSettings({ sites: [siteEntry({ enabled: false })] })
   expect((await contentConfig(providers, tab, 0, undefined, 11)).active).toBe(
     false,
@@ -194,9 +192,11 @@ it("distinguishes disabled frame rules, an excluded vault and an unsuccessful de
 })
 
 it("does not read a password for a username-only step and reports only the failing provider code", async () => {
-  const { providers, calls } = fakeProviders([
-    { info: appleVault, credential: login, username: login.username },
-  ])
+  const { providers, calls } = fakeProviders({
+    info: appleVault,
+    credential: login,
+    username: login.username,
+  })
   pageModule.sendToDocument.mockResolvedValueOnce(false)
   await fillLogin(providers, tab, 0, appleVault.id, "private-id", {
     parentId: 11,
@@ -266,9 +266,10 @@ it.each([
 ] as const)(
   "distinguishes existing logins with comparison %s",
   async (samePassword, operation) => {
-    const { providers } = fakeProviders([
-      { info: appleVault, existing: { loginId: "private-id", samePassword } },
-    ])
+    const { providers } = fakeProviders({
+      info: appleVault,
+      existing: { loginId: "private-id", samePassword },
+    })
     await onSubmitted(providers, tab, 0, login, page, diagnostics.context(71))
     expect(diagnostics.snapshot.entries[0]).toMatchObject({
       operation,
@@ -279,10 +280,7 @@ it.each([
 )
 
 it("keeps a partial save and retry diagnosable in redacted reports", async () => {
-  const { providers, calls } = fakeProviders([
-    { info: accountVault },
-    { info: appleVault },
-  ])
+  const { providers, calls } = fakeProviders(accountVault, appleVault)
   await onSubmitted(
     providers,
     tab,

@@ -1,34 +1,31 @@
 // @vitest-environment happy-dom
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  within,
-} from "@testing-library/react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { fireEvent, screen, within } from "@testing-library/react"
+import { beforeEach, describe, expect, it } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
+import {
+  getButton,
+  mockBackground,
+  render,
+} from "@/components/keyward/test-support"
 import { Toaster } from "@/components/ui/toast"
 import type { AccountSummary } from "@/lib/providers/bitwarden/bitwarden-provider"
 import { VaultToolsSection } from "./vault-tools"
 
 /** What a batch migration answers, and how many were asked for. */
-const background = vi.hoisted(() => ({
+const background = {
   batchResult: {} as unknown,
   batchRequests: 0,
-}))
+}
 
-vi.mock("@/background/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/background/api")>()),
-  callBackground: async (type: string) => {
-    if (type === "options.batchTransfer") {
-      background.batchRequests++
-      return background.batchResult
-    }
-    if (type === "options.vaultFolders") return []
-    return null
-  },
-}))
+mockBackground(async (type) => {
+  if (type === "options.batchTransfer") {
+    background.batchRequests++
+    return background.batchResult
+  }
+  if (type === "options.vaultFolders") return []
+  return null
+})
 
 const ACCOUNT: AccountSummary = {
   id: "alice",
@@ -57,14 +54,14 @@ async function migrate(move: boolean): Promise<Element> {
       <VaultToolsSection accounts={[ACCOUNT, SECOND_ACCOUNT]} />
     </Toaster>,
   )
-  fireEvent.click(screen.getByRole("button", { name: "Migrate" }))
+  fireEvent.click(getButton("Migrate"))
   await screen.findByRole("dialog")
   const moveSwitch = screen.getByRole("switch", { name: "Move" })
   if (move) fireEvent.click(screen.getByText("Move"))
   await expect
     .poll(() => moveSwitch.getAttribute("aria-checked"))
     .toBe(String(move))
-  fireEvent.click(screen.getByRole("button", { name: "Start migration" }))
+  fireEvent.click(getButton("Start migration"))
   if (move) {
     // Moving deletes the originals, so the migration asks first.
     const question = await screen.findByRole("alertdialog", {
@@ -92,7 +89,6 @@ beforeEach(() => {
   fakeBrowser.reset()
   background.batchRequests = 0
 })
-afterEach(cleanup)
 
 describe("vault migration", () => {
   it("hides migration until there are two accounts", () => {
@@ -109,9 +105,7 @@ describe("vault migration", () => {
       />,
     )
     expect(screen.getByText("Vault migration")).toBeTruthy()
-    expect(
-      screen.getByRole("button", { name: "Migrate" }).matches(":disabled"),
-    ).toBe(true)
+    expect(getButton("Migrate").matches(":disabled")).toBe(true)
   })
 
   it("marks a migration with a failed item as failed", async () => {

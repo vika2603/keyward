@@ -30,16 +30,19 @@ const ACTIVE_CONFIG: ContentConfig = {
  * messages.
  */
 async function runScript({
+  html,
   config = {},
   hasCodes = false,
   holdMenuSessions = false,
 }: {
+  html?: string
   config?: Partial<ContentConfig>
   /** Whether a vault has one-time codes for the page. */
   hasCodes?: boolean
   /** Whether the menu's session requests wait until `answerMenuSession` answers them. */
   holdMenuSessions?: boolean
 } = {}) {
+  if (html !== undefined) document.body.innerHTML = html
   const requests: Request[] = []
   const replies: Partial<Record<keyof BackgroundApi, unknown>> = {
     "content.init": { ...ACTIVE_CONFIG, ...config },

@@ -1,43 +1,34 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render, screen } from "@testing-library/react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { act, screen } from "@testing-library/react"
+import { expect, it, vi } from "vitest"
 import { Announcer } from "@/components/keyward/announcer"
+import { render, renderHook } from "@/components/keyward/test-support"
 import { useResultAnnouncement } from "./use-result-announcement"
 
-function Results({
-  search,
-  count,
-  unsearched,
-}: {
-  search: string
-  count: number
-  unsearched?: readonly string[]
-}) {
-  useResultAnnouncement(search, count, unsearched)
-  return null
-}
-
-beforeEach(() => {
+it("announces settled counts and failed vaults only once across a return to the list", () => {
   vi.useFakeTimers()
-})
-afterEach(() => {
-  cleanup()
-  vi.useRealTimers()
-})
-
-describe("search result announcement", () => {
-  it("names a vault that failed to load after the count it is missing from", () => {
-    render(
-      <>
-        <Results search="o" count={0} unsearched={["Work"]} />
-        <Announcer />
-      </>,
-    )
-
-    act(() => vi.advanceTimersByTime(500))
-
-    expect(screen.getByRole("status").textContent).toBe(
-      "Nothing matches “o”. Work couldn't be searched.",
-    )
-  })
+  render(<Announcer />)
+  const region = screen.getByRole("status")
+  const settle = () => act(() => vi.advanceTimersByTime(500))
+  const { unmount } = renderHook(() => useResultAnnouncement("ro", 2))
+  settle()
+  const announcement = region.firstChild
+  expect(announcement?.textContent).toBe("Found 2 items.")
+  unmount()
+  const { rerender } = renderHook(
+    (count: number) =>
+      useResultAnnouncement("ro", count, count ? [] : ["Work"]),
+    { initialProps: 2 },
+  )
+  settle()
+  expect(region.firstChild).toBe(announcement)
+  rerender(1)
+  settle()
+  expect(region.textContent).toBe("Found 1 item.")
+  rerender(0)
+  settle()
+  expect(region.textContent).toBe(
+    "Nothing matches “ro”. Work couldn't be searched.",
+  )
 })

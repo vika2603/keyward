@@ -32,6 +32,16 @@ async function readyVaultsFor(
   )
 }
 
+async function vaultForPage(
+  providers: Providers,
+  page: URL,
+  vaultId: string,
+): Promise<VaultInfo | undefined> {
+  return (await providers.vaultsForPage(page)).find(
+    (candidate) => candidate.id === vaultId,
+  )
+}
+
 /** Saves or updates a deferred locked-vault prompt once its target vault is unlocked. */
 async function completeDeferredSave(
   providers: Providers,
@@ -153,9 +163,7 @@ export async function unlockAndSavePrompt(
   parentId?: number,
 ): Promise<{ completed: boolean }> {
   const page = new URL(session.url)
-  const vault = (await providers.vaultsForPage(page)).find(
-    (candidate) => candidate.id === options.vaultId,
-  )
+  const vault = await vaultForPage(providers, page, options.vaultId)
   if (!vault) throw new VaultError("Unknown vault", "unknownVault")
   const { username, password } = editedCredentials(session, options)
   const updated: PromptSession = {
@@ -221,9 +229,7 @@ export async function promptPasskeyUnlock(
   session: PromptSession,
   vaultId: string,
 ): Promise<PasskeyUnlockRequest | null> {
-  const vault = (await providers.vaultsForPage(new URL(session.url))).find(
-    (candidate) => candidate.id === vaultId,
-  )
+  const vault = await vaultForPage(providers, new URL(session.url), vaultId)
   if (!vault) return null
   return providers.providerOf(vault.id).vaultUnlockRequest?.(vault.id) ?? null
 }

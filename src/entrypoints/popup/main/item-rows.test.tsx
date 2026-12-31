@@ -1,52 +1,12 @@
 // @vitest-environment happy-dom
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
 import { Announcer } from "@/components/keyward/announcer"
-import type { VaultInfo } from "@/lib/providers/types"
+import { getButton, render } from "@/components/keyward/test-support"
 import { SiteHeadingHost } from "../navigation-context"
+import { background, holdAnswers, PERSONAL } from "../test-support"
 import { ArchivedRow, LoginRow, TrashedRow } from "./item-rows"
-
-/** What the row asks the background, and the answer it waits for. */
-const background = vi.hoisted(() => ({
-  requests: [] as string[],
-  answer: (): Promise<unknown> => Promise.resolve(null),
-}))
-
-vi.mock("@/background/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/background/api")>()),
-  callBackground: async (type: string) => {
-    background.requests.push(type)
-    return background.answer()
-  },
-}))
-
-const PERSONAL: VaultInfo = {
-  id: "bw",
-  kind: "bitwarden",
-  label: "Personal",
-  status: "ready",
-}
-
-/** Holds the background's answers until the returned function is called. */
-function holdAnswers(): () => void {
-  let release = () => {}
-  const released = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  background.answer = async () => {
-    await released
-    return null
-  }
-  return release
-}
 
 function trashedRow(id: string, name: string, onChanged = () => {}) {
   return (
@@ -61,17 +21,6 @@ function trashedRow(id: string, name: string, onChanged = () => {}) {
   )
 }
 
-beforeEach(() => {
-  background.requests = []
-  background.answer = () => Promise.resolve(null)
-  // Site icons come from the browser's favicon cache, which a test does not have.
-  vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("No favicons"))
-})
-afterEach(() => {
-  cleanup()
-  vi.restoreAllMocks()
-})
-
 describe("popup list rows", () => {
   it("omits the heading host on site rows but keeps different hosts and item titles", () => {
     const item = (host: string, title: string) => (
@@ -85,33 +34,14 @@ describe("popup list rows", () => {
       </SiteHeadingHost>
     )
     const { rerender } = render(item("example.test", "Example.test"))
-    expect(screen.getByRole("button", { name: "alex" })).toBeTruthy()
+    expect(getButton("alex")).toBeTruthy()
     rerender(item("example.test", "Dashboard"))
-    expect(screen.getByRole("button", { name: "alex Dashboard" })).toBeTruthy()
+    expect(getButton("alex Dashboard")).toBeTruthy()
     rerender(item("id.example.test", "Dashboard"))
-    expect(
-      screen.getByRole("button", { name: "alex id.example.test · Dashboard" }),
-    ).toBeTruthy()
+    expect(getButton("alex id.example.test · Dashboard")).toBeTruthy()
   })
 
-  it("shows the last fill on the account in the site list", () => {
-    render(
-      <LoginRow
-        vault={PERSONAL}
-        login={{
-          id: "entry",
-          username: "alice",
-          title: "Example",
-          lastUsed: true,
-        }}
-        density="standard"
-        onOpen={() => {}}
-      />,
-    )
-    expect(screen.getByRole("img", { name: "Last used" })).toBeTruthy()
-  })
-
-  it("shows a site avatar in the site-ordered row layout", () => {
+  it("keeps the last-used badge accessible and the site avatar decorative", () => {
     render(
       <LoginRow
         vault={{ ...PERSONAL, kind: "apple", id: "apple" }}
@@ -120,40 +50,20 @@ describe("popup list rows", () => {
           username: "alice",
           title: "Example",
           host: "example.com",
+          lastUsed: true,
         }}
         density="standard"
         onOpen={() => {}}
       />,
     )
 
-    const row = screen.getByRole("button", {
-      name: "alice example.com · Example",
-    })
+    const row = getButton("alice Last used example.com · Example")
+    expect(screen.getByRole("img", { name: "Last used" })).toBeTruthy()
     expect(within(row).getByText("E").getAttribute("aria-hidden")).toBe("true")
   })
 
-  it("tells a screen reader that a row's copy went through", async () => {
-    render(
-      <>
-        <LoginRow
-          vault={PERSONAL}
-          login={{ id: "login", username: "alice", title: "Example" }}
-          density="standard"
-          onOpen={() => {}}
-        />
-        <Announcer />
-      </>,
-    )
-
-    fireEvent.click(
-      screen.getByRole("button", { name: "Copy username for Example" }),
-    )
-
-    const announced = await screen.findByText("Copied")
-    expect(announced.closest("[aria-live=polite]")).not.toBeNull()
-  })
-
-  it("names each row's copy buttons after its login and keeps the short tooltip", () => {
+  it("distinguishes copy actions by login and announces success", async () => {
+    render(<Announcer />)
     for (const title of ["Bank", "Example Mail"])
       render(
         <LoginRow
@@ -164,29 +74,23 @@ describe("popup list rows", () => {
         />,
       )
 
-    const bankPassword = screen.getByRole("button", {
-      name: "Copy password for Bank",
-    })
-    const mailPassword = screen.getByRole("button", {
-      name: "Copy password for Example Mail",
-    })
-    expect(
-      screen.getByRole("button", { name: "Copy verification code for Bank" })
-        .title,
-    ).toBe("Copy verification code")
+    const bankPassword = getButton("Copy password for Bank")
+    const mailPassword = getButton("Copy password for Example Mail")
+    expect(getButton("Copy verification code for Bank").title).toBe(
+      "Copy verification code",
+    )
     expect(bankPassword.title).toBe("Copy password")
     expect(mailPassword.title).toBe("Copy password")
-    expect(
-      screen.getByRole("button", { name: "Copy username for Example Mail" })
-        .title,
-    ).toBe("Copy username")
+    const copy = getButton("Copy username for Example Mail")
+    expect(copy.title).toBe("Copy username")
+    fireEvent.click(copy)
+    const announced = await screen.findByText("Copied")
+    expect(announced.closest("[aria-live=polite]")).not.toBeNull()
   })
 
   it("asks in a dialog before it deletes a trashed item for good, and Escape takes it back", async () => {
     render(trashedRow("old", "Old login"))
-    const purge = screen.getByRole("button", {
-      name: "Delete Old login permanently",
-    })
+    const purge = getButton("Delete Old login permanently")
 
     purge.focus()
     fireEvent.click(purge, { detail: 1 })
@@ -216,9 +120,7 @@ describe("popup list rows", () => {
         {trashedRow("b", "Beta")}
       </>,
     )
-    const purge = screen.getByRole("button", {
-      name: "Delete Alpha permanently",
-    })
+    const purge = getButton("Delete Alpha permanently")
 
     purge.focus()
     fireEvent.click(purge, { detail: 1 })
@@ -231,7 +133,9 @@ describe("popup list rows", () => {
     fireEvent.click(confirm)
 
     await waitFor(() => expect(onChanged).toHaveBeenCalledOnce())
-    expect(background.requests).toEqual(["popup.purgeItem"])
+    expect(background.requests).toEqual([
+      ["popup.purgeItem", { vaultId: "bw", itemId: "a" }],
+    ])
     expect(document.activeElement).toBe(
       document.querySelector('[data-row="bw:b"]'),
     )
@@ -246,7 +150,7 @@ describe("popup list rows", () => {
         {trashedRow("b", "Beta")}
       </>,
     )
-    const restore = screen.getByRole("button", { name: "Restore Alpha" })
+    const restore = getButton("Restore Alpha")
 
     restore.focus()
     fireEvent.click(restore)
@@ -270,7 +174,7 @@ describe("popup list rows", () => {
         {trashedRow("a", "Alpha", onChanged)}
       </>,
     )
-    const restore = screen.getByRole("button", { name: "Restore Alpha" })
+    const restore = getButton("Restore Alpha")
 
     restore.focus()
     fireEvent.click(restore)
@@ -292,9 +196,7 @@ describe("popup list rows", () => {
         onChanged={onChanged}
       />,
     )
-    const unarchive = screen.getByRole("button", {
-      name: "Unarchive Old login",
-    })
+    const unarchive = getButton("Unarchive Old login")
 
     // Both presses land before the row renders again, as a fast double press can.
     act(() => {
@@ -303,6 +205,8 @@ describe("popup list rows", () => {
     })
 
     await waitFor(() => expect(onChanged).toHaveBeenCalledOnce())
-    expect(background.requests).toEqual(["popup.unarchiveItem"])
+    expect(background.requests).toEqual([
+      ["popup.unarchiveItem", { vaultId: "bw", itemId: "old" }],
+    ])
   })
 })

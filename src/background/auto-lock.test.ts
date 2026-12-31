@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import {
   loadSession,
@@ -64,10 +64,6 @@ beforeEach(() => {
   fakeBrowser.reset()
   vi.useFakeTimers({ toFake: ["Date"] })
   vi.setSystemTime(START)
-})
-
-afterEach(() => {
-  vi.useRealTimers()
 })
 
 describe("auto-lock alarm", () => {

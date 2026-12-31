@@ -3,19 +3,15 @@
 import { Select as SelectPrimitive } from "@base-ui/react/select"
 import { cn } from "cn"
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react"
-import type * as React from "react"
+import { slot } from "./slot"
 
 const Select = SelectPrimitive.Root
 
-function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props) {
-  return (
-    <SelectPrimitive.Group
-      data-slot="select-group"
-      className={cn("scroll-my-1 p-1", className)}
-      {...props}
-    />
-  )
-}
+const SelectGroup = slot(
+  SelectPrimitive.Group,
+  "select-group",
+  "scroll-my-1 p-1",
+)
 
 function SelectValue({ className, ...props }: SelectPrimitive.Value.Props) {
   return (
@@ -93,9 +89,19 @@ function SelectContent({
           )}
           {...props}
         >
-          <SelectScrollUpButton />
+          <SelectPrimitive.ScrollUpArrow
+            data-slot="select-scroll-up-button"
+            className={cn("top-0", scrollButton)}
+          >
+            <ChevronUpIcon />
+          </SelectPrimitive.ScrollUpArrow>
           <SelectPrimitive.List>{children}</SelectPrimitive.List>
-          <SelectScrollDownButton />
+          <SelectPrimitive.ScrollDownArrow
+            data-slot="select-scroll-down-button"
+            className={cn("bottom-0", scrollButton)}
+          >
+            <ChevronDownIcon />
+          </SelectPrimitive.ScrollDownArrow>
         </SelectPrimitive.Popup>
       </SelectPrimitive.Positioner>
     </SelectPrimitive.Portal>
@@ -130,41 +136,8 @@ function SelectItem({
   )
 }
 
-function SelectScrollUpButton({
-  className,
-  ...props
-}: React.ComponentProps<typeof SelectPrimitive.ScrollUpArrow>) {
-  return (
-    <SelectPrimitive.ScrollUpArrow
-      data-slot="select-scroll-up-button"
-      className={cn(
-        "top-0 z-10 flex w-full cursor-default items-center justify-center bg-popover py-1 [&_svg:not([class*='size-'])]:size-4",
-        className,
-      )}
-      {...props}
-    >
-      <ChevronUpIcon />
-    </SelectPrimitive.ScrollUpArrow>
-  )
-}
-
-function SelectScrollDownButton({
-  className,
-  ...props
-}: React.ComponentProps<typeof SelectPrimitive.ScrollDownArrow>) {
-  return (
-    <SelectPrimitive.ScrollDownArrow
-      data-slot="select-scroll-down-button"
-      className={cn(
-        "bottom-0 z-10 flex w-full cursor-default items-center justify-center bg-popover py-1 [&_svg:not([class*='size-'])]:size-4",
-        className,
-      )}
-      {...props}
-    >
-      <ChevronDownIcon />
-    </SelectPrimitive.ScrollDownArrow>
-  )
-}
+const scrollButton =
+  "z-10 flex w-full cursor-default items-center justify-center bg-popover py-1 [&_svg:not([class*='size-'])]:size-4"
 
 export {
   Select,
@@ -173,4 +146,67 @@ export {
   SelectItem,
   SelectTrigger,
   SelectValue,
+}
+
+/** Use the same choices for Base UI's value lookup and the visible list. */
+export function SelectList<T extends string>({
+  label,
+  title,
+  size,
+  className,
+  id,
+  placeholder,
+  children,
+  align,
+  alignItemWithTrigger,
+  listClassName,
+  renderLabel,
+  items,
+  ...props
+}: {
+  value: T | null
+  items: { value: T; label: string }[]
+  onValueChange: (value: T | null) => void
+  label: string
+  id?: string
+  title?: string
+  disabled?: boolean
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  onOpenChangeComplete?: (open: boolean) => void
+  size?: "sm" | "default"
+  className?: string
+  placeholder?: string
+  children?: React.ReactNode | ((value: T | null) => React.ReactNode)
+  align?: "start" | "center" | "end"
+  alignItemWithTrigger?: boolean
+  listClassName?: string
+  renderLabel?: (text: string, value: T) => React.ReactNode
+}) {
+  return (
+    <Select items={items} {...props}>
+      <SelectTrigger
+        id={id}
+        size={size}
+        title={title}
+        aria-label={label}
+        className={className}
+      >
+        <SelectValue placeholder={placeholder}>{children}</SelectValue>
+      </SelectTrigger>
+      <SelectContent
+        align={align}
+        alignItemWithTrigger={alignItemWithTrigger}
+        className={listClassName}
+      >
+        <SelectGroup>
+          {items.map(({ value, label: text }) => (
+            <SelectItem key={value} value={value}>
+              {renderLabel ? renderLabel(text, value) : text}
+            </SelectItem>
+          ))}
+        </SelectGroup>
+      </SelectContent>
+    </Select>
+  )
 }

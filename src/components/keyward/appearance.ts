@@ -13,6 +13,17 @@ interface Appearance {
   theme: Settings["theme"]
 }
 
+/** The only preference kept synchronously for the first paint of a new extension page. */
+export const THEME_HINT_KEY = "keyward.theme"
+
+function rememberTheme(theme: Settings["theme"]): void {
+  try {
+    localStorage.setItem(THEME_HINT_KEY, theme)
+  } catch {
+    // Storage can be unavailable in a restricted extension context.
+  }
+}
+
 /** Resolve all display preferences together, without parsing site rules on every frame open. */
 export function useAppearance(): Appearance {
   const [appearance, setAppearance] = useState<Appearance>({
@@ -29,6 +40,7 @@ export function useAppearance(): Appearance {
       setLanguage(language)
       document.documentElement.lang = language
       const { theme, density } = settings
+      if (window === window.top) rememberTheme(theme)
       setAppearance((prev) =>
         prev.theme === theme &&
         prev.density === density &&
@@ -57,6 +69,9 @@ export function useAppearance(): Appearance {
   }, [])
 
   useLayoutEffect(() => {
+    // Leave the pre-paint theme intact until storage has answered.
+    if (!appearance.language && document.documentElement.style.colorScheme)
+      return
     const media = matchMedia("(prefers-color-scheme: dark)")
     const apply = () => {
       const dark = isDarkTheme(appearance.theme)
@@ -68,7 +83,7 @@ export function useAppearance(): Appearance {
     apply()
     media.addEventListener("change", apply)
     return () => media.removeEventListener("change", apply)
-  }, [appearance.theme])
+  }, [appearance.theme, appearance.language])
 
   return appearance
 }

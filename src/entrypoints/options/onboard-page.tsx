@@ -3,16 +3,15 @@ import { useEffect, useId, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { callBackground } from "@/background/api"
 import { BrandIcon } from "@/components/keyward/brand-icon"
-import { BusyButton } from "@/components/keyward/busy-button"
 import { ChoiceSelect } from "@/components/keyward/choice-select"
 import { errorCodeOf } from "@/components/keyward/errors"
+import { ActionForm } from "@/components/keyward/form-field"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { useReplaceableRequest } from "@/components/keyward/replaceable-request"
 import { SecretInput } from "@/components/keyward/secret-input"
-import { Button } from "@/components/ui/button"
-import { Field } from "@/components/ui/field"
+import { BusyButton, Button } from "@/components/ui/button"
+import { Field, Label } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { useAction } from "@/hooks/use-action"
 import { t } from "@/lib/i18n"
 import type { SecondStepMethod } from "@/lib/providers/bitwarden/auth"
@@ -22,10 +21,9 @@ import type {
 } from "@/lib/providers/bitwarden/bitwarden-provider"
 import { serverHost } from "@/lib/providers/bitwarden/server"
 import { AccountField } from "./account-field"
-import { navigate } from "./navigation"
+import { navigate, usePageReady } from "./navigation"
 import {
   type PasswordsAccount,
-  passwordsAccountsFor,
   usePasswordsOffer,
   waitsForPairing,
 } from "./passwords-accounts"
@@ -39,49 +37,22 @@ import {
 import {
   type SelfHostedServer,
   ServerPicker,
-  type SignInTarget,
   signInTarget,
   signInTargets,
 } from "./server-picker"
 import { EMPTY_START, loadSignInStart, type SignInStart } from "./sign-in-start"
 
-function methodTexts(): Record<
-  SecondStepMethod,
-  { name: string; hint: string }
-> {
-  return {
-    securityKey: {
-      name: t("options.onboard.method.securityKey"),
-      hint: t("options.onboard.method.securityKeyHint"),
-    },
-    authenticator: {
-      name: t("options.onboard.method.authenticator"),
-      hint: t("options.onboard.method.authenticatorHint"),
-    },
-    email: {
-      name: t("options.onboard.method.email"),
-      hint: t("options.onboard.method.emailHint"),
-    },
-    recoveryCode: {
-      name: t("options.onboard.method.recoveryCode"),
-      hint: t("options.onboard.method.recoveryCodeHint"),
-    },
-    newDevice: {
-      name: t("options.onboard.method.newDevice"),
-      hint: t("options.onboard.method.newDeviceHint"),
-    },
-  }
-}
-
 /** Signs in to a Bitwarden account; Passwords is paired from the popup when it is used. */
-export function OnboardPage() {
+export function OnboardPage({ start }: { start: SignInStart }) {
   const done = () => navigate("vaults")
   const [serverSlot, setServerSlot] = useState<HTMLElement | null>(null)
 
   return (
-    <div className="flex min-h-screen flex-col items-center bg-canvas px-4 pt-8 pb-16">
-      {/* Shows in one piece once its form has loaded. */}
-      <main className="invisible flex w-full max-w-[420px] flex-col gap-4 has-[form]:visible">
+    <div
+      data-page=""
+      className="flex min-h-screen flex-col items-center bg-canvas px-4 pt-8 pb-16"
+    >
+      <main className="flex w-full max-w-[420px] flex-col gap-4">
         <div>
           <Button
             variant="ghost"
@@ -100,7 +71,7 @@ export function OnboardPage() {
           </h1>
         </header>
         <section className="rounded-xl border border-border/80 bg-card p-5 shadow-2xs">
-          <SignIn onSignedIn={done} serverSlot={serverSlot} />
+          <SignInForm start={start} onSignedIn={done} serverSlot={serverSlot} />
         </section>
         <div ref={setServerSlot} className="empty:hidden" />
       </main>
@@ -108,42 +79,29 @@ export function OnboardPage() {
   )
 }
 
-/** The sign-in form of a Bitwarden account with its second step; the welcome page shows it too. */
-export function SignIn({
-  onSignedIn,
-  serverSlot,
-}: {
-  onSignedIn: () => void
-  /** Where the server row stands outside the form; without one it ends the form. */
-  serverSlot?: HTMLElement | null
-}) {
-  const [start, setStart] = useState<SignInStart | null>(null)
-  useEffect(() => {
-    loadSignInStart().then(setStart, (error) => {
-      notifyError(error)
-      setStart(EMPTY_START)
-    })
-  }, [])
-  return (
-    start && (
-      <SignInForm
-        start={start}
-        onSignedIn={onSignedIn}
-        serverSlot={serverSlot}
-      />
-    )
-  )
+export function prepareSignIn() {
+  return loadSignInStart().catch((error) => {
+    notifyError(error)
+    return EMPTY_START
+  })
 }
 
-function SignInForm({
-  start,
-  onSignedIn,
-  serverSlot,
-}: {
+/** The welcome page embeds the same form without navigating. */
+export function SignIn(props: { onSignedIn: () => void }) {
+  const [start, setStart] = useState<SignInStart | null>(null)
+  useEffect(() => {
+    void prepareSignIn().then(setStart)
+  }, [])
+  return start && <SignInForm start={start} onSignedIn={props.onSignedIn} />
+}
+
+function SignInForm(props: {
   start: SignInStart
   onSignedIn: () => void
   serverSlot?: HTMLElement | null
 }) {
+  usePageReady()
+  const { start } = props
   const [serverChoice, setServerChoice] = useState(start.serverChoice)
   const [selfHosted, setSelfHosted] = useState(start.selfHosted)
   const [email, setEmail] = useState(start.pending?.email ?? "")
@@ -211,7 +169,7 @@ function SignInForm({
   const finish = async (server: string, outcome: SignInOutcome) => {
     setPassword("")
     await lastServerItem.setValue(server)
-    if (outcome.kind === "signedIn") onSignedIn()
+    if (outcome.kind === "signedIn") props.onSignedIn()
     else showSecondStep(outcome.pending)
   }
   /** The password goes from Passwords to the server and never comes to this page. */
@@ -235,33 +193,27 @@ function SignInForm({
     }
   }
   /** Goes on with what the pairing was for, now that Passwords lists the server's accounts. */
-  const signInAfterPairing = async (paired: SignInTarget) => {
-    const [only, ...others] = await passwordsAccountsFor([paired])
+  const pairPasswords = usePasswordsPairing(target, (paired, [only, other]) => {
     if (!only)
       notify(
         t("options.onboard.signIn.noPasswordsAccount", {
           host: serverHost(paired.server),
         }),
       )
-    else if (others.length) setPasswordsListFor(paired.server)
-    else await signInFromPasswords(only)
-  }
-  const pairPasswords = usePasswordsPairing(
-    target,
-    (paired) => void signInAfterPairing(paired),
-  )
+    else if (other) setPasswordsListFor(paired.server)
+    else void signInFromPasswords(only)
+  })
   const typedEmail = email.trim().toLowerCase()
   const accountsLikeEmail = targetAccounts.filter((account) =>
     account.email.toLowerCase().includes(typedEmail),
   )
   if (pending && method) {
-    const methods = methodTexts()
+    const hint = t(`options.onboard.method.${method}Hint`)
     const usesSecurityKey = method === "securityKey"
     return (
-      <form
+      <ActionForm
         className="flex flex-col gap-4"
-        onSubmit={(event) => {
-          event.preventDefault()
+        onSubmit={() => {
           void run(async () => {
             if (method === "securityKey")
               await callBackground("bitwarden.signInWithSecurityKey", null)
@@ -270,7 +222,7 @@ function SignInForm({
                 method,
                 code,
               })
-            onSignedIn()
+            props.onSignedIn()
           }, codeRef.current)
         }}
       >
@@ -282,7 +234,7 @@ function SignInForm({
             id={`${ids}-method`}
             names={pending.methods.map((candidate) => [
               candidate,
-              methods[candidate].name,
+              t(`options.onboard.method.${candidate}`),
             ])}
             value={method}
             onChange={choose}
@@ -291,9 +243,7 @@ function SignInForm({
           />
         </Field>
         {usesSecurityKey ? (
-          <p className="text-xs text-muted-foreground">
-            {methods[method].hint}
-          </p>
+          <p className="text-xs text-muted-foreground">{hint}</p>
         ) : (
           <Field>
             <Label htmlFor={`${ids}-code`}>
@@ -308,9 +258,7 @@ function SignInForm({
               spellCheck={false}
               autoFocus
             />
-            <span className="text-xs text-muted-foreground">
-              {methods[method].hint}
-            </span>
+            <span className="text-xs text-muted-foreground">{hint}</span>
           </Field>
         )}
         <div className="flex flex-col gap-2">
@@ -346,7 +294,7 @@ function SignInForm({
             {t("options.onboard.secondStep.startOver")}
           </Button>
         </div>
-      </form>
+      </ActionForm>
     )
   }
 
@@ -357,7 +305,7 @@ function SignInForm({
       try {
         await callBackground("bitwarden.signInWithPasskey", target)
         await lastServerItem.setValue(target.server)
-        onSignedIn()
+        props.onSignedIn()
       } finally {
         setPasskeyRunning(false)
       }
@@ -374,10 +322,9 @@ function SignInForm({
     />
   )
   return (
-    <form
+    <ActionForm
       className="flex flex-col gap-4"
-      onSubmit={(event) => {
-        event.preventDefault()
+      onSubmit={() => {
         void run(async () => {
           if (!target) return
           const outcome = await callBackground("bitwarden.signIn", {
@@ -466,9 +413,9 @@ function SignInForm({
           {t("options.onboard.signIn.passkey")}
         </BusyButton>
       </div>
-      {serverSlot === undefined
+      {props.serverSlot === undefined
         ? serverPicker
-        : serverSlot && createPortal(serverPicker, serverSlot)}
-    </form>
+        : props.serverSlot && createPortal(serverPicker, props.serverSlot)}
+    </ActionForm>
   )
 }

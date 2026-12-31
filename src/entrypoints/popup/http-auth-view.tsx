@@ -8,13 +8,12 @@ import {
 } from "@/background/api"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
 import { BreakAfterDots } from "@/components/keyward/break-after-dots"
-import { BusyButton } from "@/components/keyward/busy-button"
-import { FormField } from "@/components/keyward/form-field"
+import { ActionForm, FormField } from "@/components/keyward/form-field"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { SecretInput } from "@/components/keyward/secret-input"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { confirmsWithSystem } from "@/components/keyward/vault-traits"
-import { Button } from "@/components/ui/button"
+import { BusyButton, Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { t } from "@/lib/i18n"
 import { waitsForUser } from "@/lib/offered-vaults"
@@ -61,15 +60,11 @@ export function HttpAuthView({
     )
   }, [])
 
-  const choose = async (vault: VaultView, login: LoginSummary) => {
+  const answer = async (key: string, request: () => Promise<unknown>) => {
     if (busy !== null) return
-    setBusy(login.id)
+    setBusy(key)
     try {
-      await callBackground("popup.answerHttpAuth", {
-        requestId: challenge?.requestId ?? "",
-        vaultId: vault.id,
-        loginId: login.id,
-      })
+      await request()
       closeIfPopup()
     } catch (error) {
       notifyError(error)
@@ -78,21 +73,23 @@ export function HttpAuthView({
     }
   }
 
-  const signInTyped = async () => {
-    setBusy(TYPED)
-    try {
-      await callBackground("popup.answerTypedHttpAuth", {
+  const choose = (vault: VaultView, login: LoginSummary) =>
+    answer(login.id, () =>
+      callBackground("popup.answerHttpAuth", {
+        requestId: challenge?.requestId ?? "",
+        vaultId: vault.id,
+        loginId: login.id,
+      }),
+    )
+
+  const signInTyped = () =>
+    answer(TYPED, () =>
+      callBackground("popup.answerTypedHttpAuth", {
         requestId: challenge?.requestId ?? "",
         username,
         password,
-      })
-      closeIfPopup()
-    } catch (error) {
-      notifyError(error)
-    } finally {
-      setBusy(null)
-    }
-  }
+      }),
+    )
 
   const leaveToBrowser = () => {
     void callBackground("popup.declineHttpAuth", null)
@@ -186,14 +183,13 @@ export function HttpAuthView({
             {t("popup.main.confirmTouchId")}
           </p>
         )}
-        <form
+        <ActionForm
           className={cn(
             "flex flex-col gap-3",
             challenge.vaults.length > 0 &&
               "mt-1 border-t border-border/70 pt-4",
           )}
-          onSubmit={(event) => {
-            event.preventDefault()
+          onSubmit={() => {
             if (canSignIn) void signInTyped()
           }}
         >
@@ -228,7 +224,7 @@ export function HttpAuthView({
           >
             {t("popup.httpAuth.signIn")}
           </BusyButton>
-        </form>
+        </ActionForm>
       </div>
       <footer className="border-t border-border/70 px-4 py-3">
         <Button variant="outline" className="w-full" onClick={leaveToBrowser}>

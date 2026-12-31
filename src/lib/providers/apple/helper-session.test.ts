@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import { randomBytes } from "@/lib/bytes"
 import { diagnostics } from "@/lib/diagnostics"
+import { expectErrorCode } from "@/lib/test-support"
 import type {
   HelperMessage,
   HelperPortEvents,
@@ -136,9 +137,7 @@ describe("HelperSession capabilities", () => {
         capabilities: { secretSessionVersion: version },
       })
       await helper.setEnabled(true)
-      await expect(helper.startPairing(false)).rejects.toMatchObject({
-        code: "apple.unsupported",
-      })
+      await expectErrorCode(helper.startPairing(false), "apple.unsupported")
       expect(port.request).toHaveBeenCalledOnce()
     },
   )
@@ -154,9 +153,7 @@ describe("HelperSession.startPairing", () => {
           : { cmd: Cmd.Handshake },
     )
     await fake.helper.setEnabled(true)
-    await expect(fake.helper.startPairing(false)).rejects.toMatchObject({
-      code: "apple.protocol",
-    })
+    await expectErrorCode(fake.helper.startPairing(false), "apple.protocol")
   })
 })
 
@@ -384,9 +381,7 @@ it("links a pairing restart and its reconnect, keeping codes and protocol messag
   expect(port.request.mock.calls[1]?.[1].parentId).toBe(connect?.id)
   expect(port.request.mock.calls[2]?.[1].parentId).toBe(pair?.id)
   await helper.cancelPairing()
-  await expect(helper.submitCode("123456", 95)).rejects.toMatchObject({
-    code: "apple.noPairing",
-  })
+  await expectErrorCode(helper.submitCode("123456", 95), "apple.noPairing")
   expect(diagnostics.snapshot.entries[0]).toMatchObject({
     operation: "helper.submitCode",
     parentId: 95,

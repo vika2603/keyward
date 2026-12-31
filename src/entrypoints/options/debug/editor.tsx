@@ -1,16 +1,10 @@
-import {
-  ArrowDownIcon,
-  LockKeyholeIcon,
-  PlusIcon,
-  SendIcon,
-  SquareIcon,
-} from "lucide-react"
+import * as Icons from "lucide-react"
 import { useId, useLayoutEffect, useMemo, useRef } from "react"
 import { FormError } from "@/components/keyward/form-field"
 import { Button } from "@/components/ui/button"
+import { Label } from "@/components/ui/field"
+import { Textarea } from "@/components/ui/input"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
-import { Label } from "@/components/ui/label"
-import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import { FieldHelp } from "../field-help"
 import { Segmented } from "../parts"
@@ -21,22 +15,17 @@ import { formFieldsOf } from "./request"
 import type { DraftEditor } from "./use-draft"
 import { canCancel, type Protocol } from "./use-protocol"
 
-function ActionHint({
-  ready,
-  needsPairing,
-  pending,
-  post,
-}: {
+function ActionHint(props: {
   ready: boolean
   needsPairing: boolean
   pending: Protocol["pending"]
   post: boolean
 }) {
   const text = labels()
-  if (canCancel(pending)) return text.runningHint
-  if (needsPairing) return text.pairFirst
-  if (!ready) return text.notReady
-  if (post) return text.postHint
+  if (canCancel(props.pending)) return text.runningHint
+  if (props.needsPairing) return text.pairFirst
+  if (!props.ready) return text.notReady
+  if (props.post) return text.postHint
   return (
     <KbdGroup>
       <Kbd>{navigator.platform.startsWith("Mac") ? "⌘" : "Ctrl"}</Kbd>
@@ -45,18 +34,13 @@ function ActionHint({
   )
 }
 
-export function Editor({
-  state,
-  entries,
-  pending,
-  run,
-  cancel,
-  cancelling,
-  onShowLog,
-  editor,
-}: Protocol & { onShowLog: () => void; editor: DraftEditor }) {
+export function Editor(
+  props: Protocol & { onShowLog: () => void; editor: DraftEditor },
+) {
+  const { pending, run, cancel, editor } = props
   const text = labels()
-  const hasResult = !pending && entries[0] && "cmd" in entries[0].request
+  const hasResult =
+    !pending && props.entries[0] && "cmd" in props.entries[0].request
   const { kind, draft, mode, update, issue } = editor
   const bodyId = useId()
   const errorId = useId()
@@ -71,9 +55,11 @@ export function Editor({
     () => (selected ? formFieldsOf(selected.body, selected.optionalField) : []),
     [selected],
   )
-  const paired = state?.phase === "paired"
+  const paired = props.state?.phase === "paired"
   const available =
-    paired || state?.phase === "unpaired" || state?.phase === "awaitingCode"
+    paired ||
+    props.state?.phase === "unpaired" ||
+    props.state?.phase === "awaitingCode"
   const ready = kind === "rawQuery" ? paired : available
   function send() {
     if (!ready || pending) return
@@ -117,7 +103,7 @@ export function Editor({
               {kind === "rawQuery" && (
                 <>
                   <span className="inline-flex items-center gap-1 rounded bg-sky-500/10 px-1.5 text-xs leading-5 text-sky-800 dark:text-sky-300">
-                    <LockKeyholeIcon className="size-3" />
+                    <Icons.LockKeyhole className="size-3" />
                     {text.encrypted}
                   </span>
                   <FieldHelp name={text.body} hint={text.bodyHelp} />
@@ -157,7 +143,7 @@ export function Editor({
                 className="self-start font-mono"
                 onClick={() => editor.addOptional(optional)}
               >
-                <PlusIcon />
+                <Icons.Plus />
                 {optional.key}
               </Button>
             )}
@@ -196,9 +182,9 @@ export function Editor({
             variant="ghost"
             size="sm"
             className="@min-[54rem]/page:hidden"
-            onClick={onShowLog}
+            onClick={props.onShowLog}
           >
-            <ArrowDownIcon />
+            <Icons.ArrowDown />
             {text.viewLog}
           </Button>
         )}
@@ -219,11 +205,11 @@ export function Editor({
           <Button
             type="button"
             variant="outline"
-            disabled={cancelling}
+            disabled={props.cancelling}
             onClick={() => void cancel()}
           >
-            <SquareIcon />
-            {cancelling ? text.cancelling : text.cancel}
+            <Icons.Square />
+            {props.cancelling ? text.cancelling : text.cancel}
           </Button>
         ) : (
           <Button
@@ -233,7 +219,7 @@ export function Editor({
             className="min-w-24 enabled:bg-brand-ink enabled:text-background enabled:hover:opacity-90"
             onClick={send}
           >
-            <SendIcon />
+            <Icons.Send />
             {pending === "rawPost" ? text.running : text.run}
           </Button>
         )}

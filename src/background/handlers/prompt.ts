@@ -12,6 +12,7 @@ import {
   promptFolders,
   promptState,
 } from "../save-prompt"
+import { promptOnly } from "./senders"
 import {
   optionalFolderId,
   optionalStringList,
@@ -22,39 +23,35 @@ import {
 } from "./validation"
 
 export function promptHandlers(providers: Providers) {
+  const optionalPassword = (value: unknown) =>
+    optionalText(value, "password", MAX_PASSWORD_LENGTH) ?? undefined
+  const optionalUsername = (value: unknown) =>
+    optionalText(value, "username") ?? undefined
   return {
-    "prompt.state": {
-      allow: ["savePrompt"],
-      handle: async ({ token }, sender) =>
-        promptState(providers, await promptSessions.claim(sender, token)),
-    },
-    "prompt.confirm": {
-      allow: ["savePrompt"],
-      handle: async (
+    "prompt.state": promptOnly(async ({ token }, sender) =>
+      promptState(providers, await promptSessions.claim(sender, token)),
+    ),
+    "prompt.confirm": promptOnly.ack(
+      async (
         { token, targetId, targetIds, username, password, name, folderId },
         sender,
-      ) => {
-        await confirmPrompt(
+      ) =>
+        confirmPrompt(
           providers,
           await promptSessions.claim(sender, token),
           optionalText(targetId, "targetId"),
           {
-            username: optionalText(username, "username") ?? undefined,
-            password:
-              optionalText(password, "password", MAX_PASSWORD_LENGTH) ??
-              undefined,
+            username: optionalUsername(username),
+            password: optionalPassword(password),
             name: requireText(name ?? "", "name"),
             folderId: optionalFolderId(folderId),
             targetIds: optionalStringList(targetIds, "targetIds"),
           },
           sender.activityId,
-        )
-        return null
-      },
-    },
-    "prompt.unlockAndSave": {
-      allow: ["savePrompt"],
-      handle: async (
+        ),
+    ),
+    "prompt.unlockAndSave": promptOnly(
+      async (
         { token, vaultId, masterPassword, passkey, username, password, name },
         sender,
       ) =>
@@ -67,57 +64,39 @@ export function promptHandlers(providers: Providers) {
               optionalText(masterPassword, "masterPassword") ?? undefined,
             passkey:
               passkey === undefined ? undefined : passkeyUnlockAnswer(passkey),
-            username: optionalText(username, "username") ?? undefined,
-            password:
-              optionalText(password, "password", MAX_PASSWORD_LENGTH) ??
-              undefined,
+            username: optionalUsername(username),
+            password: optionalPassword(password),
             name: requireText(name ?? "", "name"),
           },
           sender.activityId,
         ),
-    },
-    "prompt.passkeyUnlock": {
-      allow: ["savePrompt"],
-      handle: async ({ token, vaultId }, sender) =>
-        promptPasskeyUnlock(
-          providers,
-          await promptSessions.claim(sender, token),
-          requireText(vaultId, "vaultId"),
-        ),
-    },
-    "prompt.folders": {
-      allow: ["savePrompt"],
-      handle: async ({ token, vaultId }, sender) =>
-        promptFolders(
-          providers,
-          await promptSessions.claim(sender, token),
-          requireText(vaultId, "vaultId"),
-        ),
-    },
-    "prompt.never": {
-      allow: ["savePrompt"],
-      handle: async ({ token }, sender) => {
-        await neverForSite(await promptSessions.claim(sender, token))
-        return null
-      },
-    },
-    "prompt.close": {
-      allow: ["savePrompt"],
-      handle: async ({ token }, sender) => {
-        await closePrompt((await promptSessions.claim(sender, token)).tabId)
-        return null
-      },
-    },
-    "prompt.resize": {
-      allow: ["savePrompt"],
-      handle: async ({ token, height }, sender) => {
-        const session = await promptSessions.claim(sender, token)
-        await sendToFrame(session.tabId, session.frameId, {
-          type: "prompt.resize",
-          height: requireFiniteNumber(height, "height"),
-        })
-        return null
-      },
-    },
+    ),
+    "prompt.passkeyUnlock": promptOnly(async ({ token, vaultId }, sender) =>
+      promptPasskeyUnlock(
+        providers,
+        await promptSessions.claim(sender, token),
+        requireText(vaultId, "vaultId"),
+      ),
+    ),
+    "prompt.folders": promptOnly(async ({ token, vaultId }, sender) =>
+      promptFolders(
+        providers,
+        await promptSessions.claim(sender, token),
+        requireText(vaultId, "vaultId"),
+      ),
+    ),
+    "prompt.never": promptOnly.ack(async ({ token }, sender) =>
+      neverForSite(await promptSessions.claim(sender, token)),
+    ),
+    "prompt.close": promptOnly.ack(async ({ token }, sender) =>
+      closePrompt((await promptSessions.claim(sender, token)).tabId),
+    ),
+    "prompt.resize": promptOnly.ack(async ({ token, height }, sender) => {
+      const session = await promptSessions.claim(sender, token)
+      await sendToFrame(session.tabId, session.frameId, {
+        type: "prompt.resize",
+        height: requireFiniteNumber(height, "height"),
+      })
+    }),
   } satisfies Partial<Handlers<BackgroundApi>>
 }

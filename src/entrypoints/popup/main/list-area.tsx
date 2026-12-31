@@ -2,7 +2,6 @@ import { GlobeIcon, LockKeyholeIcon, SearchXIcon } from "lucide-react"
 import {
   type ReactNode,
   type RefObject,
-  useCallback,
   useContext,
   useMemo,
   useState,
@@ -21,35 +20,27 @@ import { ConnectCard, LockedVaultCard } from "../connect-card"
 import { openConnectPage, useOpenOptions } from "../header"
 import { FolderCreatedContext, PanelSelection } from "../navigation-context"
 import { RetryLoad } from "../retry-load"
-import { storedItemView, type View } from "../views"
+import type { View } from "../views"
+import { type AccountFilters, scopedFilters } from "./account-filters"
 import { ItemBrowser } from "./all-items"
 import type { FolderView } from "./folder-view"
-import {
-  type AccountFilters,
-  AccountPicker,
-  GroupFilterContext,
-  scopedFilters,
-} from "./group-filter"
+import { AccountPicker, GroupFilterContext } from "./group-filter"
 import type { ItemFilter } from "./item-list"
-import { listedItemKey } from "./list-place"
+import { type ListPlace, listedItemKey, usePlaceState } from "./list-place"
 import { SiteAccounts } from "./site-accounts"
 import type { MainListsState } from "./use-main-lists"
 import { useResultAnnouncement } from "./use-result-announcement"
 import { VaultGroup } from "./vault-group"
 
 /** A centred message in the list area, with the actions that follow from it below. */
-function EmptyState({
-  text,
-  icon,
-  children,
-}: {
+function EmptyState(props: {
   text?: string
   icon?: "brand" | "locked" | "site" | "search"
   children?: ReactNode
 }) {
   return (
     <div className="mx-auto flex min-h-full w-full max-w-md flex-col items-stretch justify-center gap-4 px-4 pt-6 pb-[clamp(1.5rem,12vh,8rem)] text-center">
-      {icon === "brand" && (
+      {props.icon === "brand" && (
         <img
           src={keywardIcon}
           alt=""
@@ -58,28 +49,30 @@ function EmptyState({
           className="mb-1 size-14 self-center rounded-2xl"
         />
       )}
-      {icon === "locked" && (
+      {props.icon === "locked" && (
         <LockKeyholeIcon
           aria-hidden="true"
           className="size-8 self-center text-brand-ink"
         />
       )}
-      {icon === "site" && (
+      {props.icon === "site" && (
         <GlobeIcon
           aria-hidden="true"
           className="size-8 self-center text-muted-foreground"
         />
       )}
-      {icon === "search" && (
+      {props.icon === "search" && (
         <SearchXIcon
           aria-hidden="true"
           className="size-7 self-center text-muted-foreground"
         />
       )}
-      {text && (
-        <p className="text-sm font-medium [overflow-wrap:anywhere]">{text}</p>
+      {props.text && (
+        <p className="text-sm font-medium [overflow-wrap:anywhere]">
+          {props.text}
+        </p>
       )}
-      {children}
+      {props.children}
     </div>
   )
 }
@@ -123,13 +116,7 @@ function NoVault({ onNavigate }: { onNavigate: (view: View) => void }) {
 function useListedResults(lists: MainListsState) {
   // Whole vaults count their results in the item browser.
   const listedCount =
-    lists.listReady && !lists.browsable
-      ? lists.listed.reduce(
-          (sum, vault) =>
-            sum + vault.logins.length + (vault.notes?.length ?? 0),
-          0,
-        )
-      : null
+    lists.listReady && !lists.browsable ? lists.siteItemCount : null
   // A vault that failed to load says so in place of its items, which the count leaves out.
   const unsearched = lists.listed
     .filter((vault) => vault.status !== "ready" || vault.error)
@@ -148,8 +135,7 @@ interface ListAreaProps {
   lists: MainListsState
   density: Settings["density"]
   scrollElement: RefObject<HTMLDivElement | null>
-  foldedSiteVaults: ReadonlySet<string>
-  onFoldSiteVault: (vaultId: string, open: boolean) => void
+  place: ListPlace
   onChooseItemFilter: (filter: ItemFilter) => void
   onGroupFiltersChange: (filters: AccountFilters) => void
   onNavigate: (view: View) => void
@@ -157,9 +143,11 @@ interface ListAreaProps {
 
 /** The main list. While the next one loads it shows the last one, and after a moment a placeholder. */
 export function ListArea(props: ListAreaProps) {
-  const { lists, density } = props
+  const { lists, density, place } = props
+  const site = usePlaceState(place, "foldedSiteVaults")
   /** Vaults folded in the search results; here, so that a slow search does not unfold them. */
-  const [searchFolds, setSearchFolds] = useState<ReadonlySet<string>>(new Set())
+  const search = useState<ReadonlySet<string>>(() => new Set())
+  const [folded, setFolded] = lists.search ? search : site
   useListedResults(lists)
   const slow = useDelayedNotice(!lists.listReady, 120)
   if (!lists.listReady && lists.failed)
@@ -174,25 +162,17 @@ export function ListArea(props: ListAreaProps) {
     )
   return (
     <HeldContent ready={lists.listReady}>
-      <ReadyList
-        {...props}
-        searchFolds={searchFolds}
-        onSearchFoldsChange={setSearchFolds}
-      />
+      <ReadyList {...props} folded={folded} setFolded={setFolded} />
     </HeldContent>
   )
 }
 
 /** Locked vaults above or below the items of the others. */
-function LockedCards({
-  className,
-  children,
-}: {
-  className?: string
-  children: ReactNode
-}) {
+function LockedCards(props: { className?: string; children: ReactNode }) {
   return (
-    <div className={cn("flex flex-col gap-2 px-4", className)}>{children}</div>
+    <div className={cn("flex flex-col gap-2 px-4", props.className)}>
+      {props.children}
+    </div>
   )
 }
 
@@ -200,48 +180,32 @@ function LockedCards({
  * Ways to connect, whole vaults to browse, the site's logins or search results, or why there are
  * none.
  */
-function ReadyList({
-  folderView,
-  lists,
-  density,
-  scrollElement,
-  foldedSiteVaults,
-  onFoldSiteVault,
-  onChooseItemFilter,
-  onGroupFiltersChange,
-  onNavigate,
-  searchFolds,
-  onSearchFoldsChange,
-}: ListAreaProps & {
-  searchFolds: ReadonlySet<string>
-  onSearchFoldsChange: (folds: ReadonlySet<string>) => void
-}) {
+function ReadyList(
+  props: ListAreaProps & {
+    folded: ReadonlySet<string>
+    setFolded: (folds: ReadonlySet<string>) => void
+  },
+) {
+  const { lists, onGroupFiltersChange, onNavigate, setFolded } = props
   const { filterable, activeFilters } = lists
   const selected = useContext(PanelSelection)
-  const changeScope = useCallback(
-    (filters: AccountFilters) => {
-      if (scrollElement.current) scrollElement.current.scrollTop = 0
-      onGroupFiltersChange(filters)
-    },
-    [scrollElement, onGroupFiltersChange],
-  )
   const accountPicker = lists.accounts.length > 1 &&
     (lists.account ||
       lists.accounts.some((vault) => vault.status === "ready")) && (
       <AccountPicker
         accounts={lists.accounts}
         account={lists.account}
-        onSelect={(id) => changeScope(scopedFilters(id))}
+        onSelect={(id) => onGroupFiltersChange(scopedFilters(id))}
       />
     )
   const groupFilterContext = useMemo(
     () => ({
       filters: activeFilters,
       vaults: filterable,
-      onChange: changeScope,
+      onChange: onGroupFiltersChange,
       onChanged: lists.load,
     }),
-    [activeFilters, filterable, changeScope, lists.load],
+    [activeFilters, filterable, onGroupFiltersChange, lists.load],
   )
   if (!lists.vaults.length) return <NoVault onNavigate={onNavigate} />
 
@@ -262,7 +226,6 @@ function ReadyList({
       }
     />
   ))
-  const folded = search ? searchFolds : foldedSiteVaults
   const siteAccounts = (
     <SiteAccounts
       views={lists.listed}
@@ -278,9 +241,9 @@ function ReadyList({
           }}
           grouped={lists.listed.length > 1}
           nameFirst={Boolean(search) && vault.kind !== "apple"}
-          density={density}
-          scrollElement={scrollElement}
-          open={!folded.has(vault.id)}
+          density={props.density}
+          scrollElement={props.scrollElement}
+          open={!props.folded.has(vault.id)}
           onOpenChange={(open) => {
             if (
               !open &&
@@ -290,17 +253,14 @@ function ReadyList({
               )
             )
               onNavigate({ name: "main" })
-            if (!search) return onFoldSiteVault(vault.id, open)
-            const next = new Set(searchFolds)
+            const next = new Set(props.folded)
             if (open) next.delete(vault.id)
             else next.add(vault.id)
-            onSearchFoldsChange(next)
+            setFolded(next)
           }}
           lockShown={lockEach}
           onNavigate={onNavigate}
           onLocked={lists.load}
-          onOpen={(login) => onNavigate({ name: "detail", vault, login })}
-          onOpenNote={(note) => onNavigate({ name: "note", vault, note })}
         />
       )}
     />
@@ -353,18 +313,18 @@ function ReadyList({
         {lockedCards.length > 0 && (
           <LockedCards className="pt-2">{lockedCards}</LockedCards>
         )}
-        <FolderCreatedContext value={folderView.onCreated}>
+        <FolderCreatedContext value={props.folderView.onCreated}>
           <GroupFilterContext value={groupFilterContext}>
             <ItemBrowser
               accountPicker={accountPicker}
               vaults={lists.browsed}
-              folderView={folderView}
+              folderView={props.folderView}
               filters={lists.filters}
               search={search}
               host={lists.browserHost}
               siteItemCount={lists.siteItemCount}
               filter={lists.filter}
-              onChoose={onChooseItemFilter}
+              onChoose={props.onChooseItemFilter}
               onChanged={lists.load}
               site={
                 lists.listed.length ? (
@@ -375,36 +335,10 @@ function ReadyList({
                   </p>
                 )
               }
-              density={density}
-              scrollElement={scrollElement}
+              density={props.density}
+              scrollElement={props.scrollElement}
               lockEach={lockEach}
               onNavigate={onNavigate}
-              onOpenLogin={(vault, login) =>
-                onNavigate({ name: "detail", vault, login })
-              }
-              onOpenNote={(vault, note) =>
-                onNavigate({ name: "note", vault, note })
-              }
-              onOpenTrashed={(vault, item) =>
-                onNavigate(
-                  storedItemView(vault, item, {
-                    trashed: {
-                      editable: item.editable,
-                      deletedAt: item.deletedAt,
-                    },
-                  }),
-                )
-              }
-              onOpenArchived={(vault, item) =>
-                onNavigate(
-                  storedItemView(vault, item, {
-                    archived: {
-                      editable: item.editable,
-                      archivedAt: item.archivedAt,
-                    },
-                  }),
-                )
-              }
             />
           </GroupFilterContext>
         </FolderCreatedContext>
@@ -429,15 +363,12 @@ function ReadyList({
   )
 }
 
-function SiteResults({
-  lists,
-  lockedCards,
-  siteAccounts,
-}: {
+function SiteResults(props: {
   lists: MainListsState
   lockedCards: ReactNode[]
   siteAccounts: ReactNode
 }) {
+  const { lists } = props
   if (!lists.listed.length) {
     const emptyIcon = lists.search ? "search" : "site"
     return (
@@ -445,17 +376,17 @@ function SiteResults({
         icon={lists.anyVaultReady ? emptyIcon : "locked"}
         text={lists.shownReady ? emptyListMessage(lists) : undefined}
       >
-        {lockedCards}
+        {props.lockedCards}
       </EmptyState>
     )
   }
 
   return (
     <div>
-      {siteAccounts}
+      {props.siteAccounts}
 
-      {lockedCards.length > 0 && (
-        <LockedCards className="pt-3 pb-2">{lockedCards}</LockedCards>
+      {props.lockedCards.length > 0 && (
+        <LockedCards className="pt-3 pb-2">{props.lockedCards}</LockedCards>
       )}
     </div>
   )

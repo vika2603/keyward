@@ -1,11 +1,4 @@
-import {
-  BookmarkPlusIcon,
-  ChevronDownIcon,
-  HistoryIcon,
-  RefreshCwIcon,
-  UsersIcon,
-  XIcon,
-} from "lucide-react"
+import * as Icons from "lucide-react"
 import { type RefObject, useEffect, useId, useRef, useState } from "react"
 import type { LoginRef } from "@/background/recent-usernames"
 import { AnnounceOnce } from "@/components/keyward/announcer"
@@ -31,19 +24,7 @@ import { AliasMenu } from "./alias-menu"
 import { AnnounceFilterResult } from "./filter-announcement"
 import { MenuCard } from "./menu-card"
 import { entryRow, menuRows, useMenuKeyboard } from "./menu-keyboard"
-import {
-  EmbeddedFrameNotice,
-  EmptyMenu,
-  GeneratorSuggestionRow,
-  InsecureHttpConfirm,
-  MenuFilterBar,
-  MenuMessage,
-  MenuRow,
-  PasskeyMenuSection,
-  RowAction,
-  RowIcon,
-  RowWithAction,
-} from "./menu-sections"
+import * as Menu from "./menu-sections"
 import { menuView } from "./menu-view"
 import { useMenuSession } from "./use-menu-session"
 import { VaultSection } from "./vault-section"
@@ -234,7 +215,7 @@ export function App() {
       header={
         // The confirmation sits outside the menu, which holds only rows.
         pendingInsecure && state ? (
-          <InsecureHttpConfirm
+          <Menu.InsecureHttpConfirm
             host={state.host}
             filling={busy !== null}
             onCancel={cancelInsecure}
@@ -245,37 +226,37 @@ export function App() {
         ) : (
           listing && (
             <>
-              <EmbeddedFrameNotice host={state.embeddedInHost} />
+              <Menu.EmbeddedFrameNotice host={state.embeddedInHost} />
               {state.restore && (
                 <div role="menu" className="mx-1.5 border-b py-1.5">
-                  <RowWithAction
+                  <Menu.RowWithAction
                     action={
-                      <RowAction
+                      <Menu.RowAction
                         disabled={busy !== null}
                         aria-label={t("assist.discard")}
                         title={t("assist.discard")}
                         onClick={() => registration("discard")}
                       >
-                        <XIcon />
-                      </RowAction>
+                        <Icons.X />
+                      </Menu.RowAction>
                     }
                   >
-                    <MenuRow
+                    <Menu.MenuRow
                       compact
                       disabled={busy !== null}
                       busy={busy === "restore"}
                       onClick={() => registration("restore")}
                     >
-                      <RowIcon>
-                        <HistoryIcon />
-                      </RowIcon>
+                      <Menu.RowIcon>
+                        <Icons.History />
+                      </Menu.RowIcon>
                       <span className="truncate text-sm">
                         {state.restore.label
                           ? t("assist.restore", { value: state.restore.label })
                           : t("assist.restorePassword")}
                       </span>
-                    </MenuRow>
-                  </RowWithAction>
+                    </Menu.MenuRow>
+                  </Menu.RowWithAction>
                 </div>
               )}
               {state.signupField === "email" &&
@@ -294,7 +275,7 @@ export function App() {
               {suggestion && state.signupField !== "email" && (
                 <div role="menu" className="mx-1.5 py-1.5">
                   {!state.regenerateOnly && (
-                    <GeneratorSuggestionRow
+                    <Menu.GeneratorSuggestionRow
                       field={state.signupField}
                       suggestion={suggestion}
                       sitePassword={!!state.sitePassword}
@@ -308,22 +289,22 @@ export function App() {
                     />
                   )}
                   {state.regenerateOnly && (
-                    <MenuRow
+                    <Menu.MenuRow
                       compact
                       disabled={busy !== null}
                       busy={busy === SUGGESTION_ID}
                       onClick={() => void regenerateSuggestion()}
                     >
-                      <RowIcon>
-                        <RefreshCwIcon />
-                      </RowIcon>
+                      <Menu.RowIcon>
+                        <Icons.RefreshCw />
+                      </Menu.RowIcon>
                       <span className="text-sm">
                         {t("overlay.menu.newPassword")}
                       </span>
-                    </MenuRow>
+                    </Menu.MenuRow>
                   )}
                   {state.unfilledPreview && state.rememberRule && (
-                    <MenuRow
+                    <Menu.MenuRow
                       compact
                       disabled={busy !== null}
                       busy={busy === "remember"}
@@ -333,9 +314,9 @@ export function App() {
                         )
                       }
                     >
-                      <RowIcon>
-                        <BookmarkPlusIcon className="text-muted-foreground" />
-                      </RowIcon>
+                      <Menu.RowIcon>
+                        <Icons.BookmarkPlus className="text-muted-foreground" />
+                      </Menu.RowIcon>
                       <span className="text-sm text-muted-foreground">
                         {t(
                           state.rememberRule.symbols
@@ -344,7 +325,7 @@ export function App() {
                           { length: state.rememberRule.length },
                         )}
                       </span>
-                    </MenuRow>
+                    </Menu.MenuRow>
                   )}
                 </div>
               )}
@@ -367,11 +348,11 @@ export function App() {
                     }}
                     className="group flex min-h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-sm text-muted-foreground outline-hidden hover:bg-accent hover:text-foreground focus-visible:bg-accent-pressed focus-visible:text-brand-ink"
                   >
-                    <RowIcon>
-                      <UsersIcon />
-                    </RowIcon>
+                    <Menu.RowIcon>
+                      <Icons.Users />
+                    </Menu.RowIcon>
                     {t("overlay.menu.savedLogins")}
-                    <ChevronDownIcon className="ml-auto size-4 transition-transform group-aria-expanded:rotate-180" />
+                    <Icons.ChevronDown className="ml-auto size-4 transition-transform group-aria-expanded:rotate-180" />
                   </button>
                 </div>
               )}
@@ -410,11 +391,13 @@ export function App() {
         </>
       }
     >
-      {loading && slow && <MenuMessage>{t("common.loading")}</MenuMessage>}
+      {loading && slow && (
+        <Menu.MenuMessage>{t("common.loading")}</Menu.MenuMessage>
+      )}
       {listing && (isEmpty || shownVaults.length > 0 || offersPasskey) && (
         <div className="flex flex-col">
           {isEmpty && (
-            <EmptyMenu
+            <Menu.EmptyMenu
               kind={state.kind}
               host={state.host}
               canAddLogin={anyReady}
@@ -443,7 +426,7 @@ export function App() {
             />
           ))}
           {offersPasskey && (
-            <PasskeyMenuSection
+            <Menu.PasskeyMenuSection
               passkeys={state.passkeys ?? []}
               compact={compact}
               disabled={busy !== null}
@@ -533,14 +516,7 @@ function matchingRow(
   return entryRow(loginRows, likeliest)
 }
 
-function MenuSearch({
-  card,
-  likeliest,
-  showFilter,
-  filter,
-  setFilter,
-  noFilterMatches,
-}: {
+function MenuSearch(props: {
   card: RefObject<HTMLDivElement | null>
   likeliest: LoginRef | undefined
   showFilter: boolean
@@ -550,17 +526,21 @@ function MenuSearch({
 }) {
   return (
     <>
-      {showFilter && (
-        <MenuFilterBar
-          value={filter}
-          onChange={setFilter}
-          onFocusRow={() => matchingRow(card.current, likeliest)?.focus()}
-          onChooseRow={() => matchingRow(card.current, likeliest)?.click()}
+      {props.showFilter && (
+        <Menu.MenuFilterBar
+          value={props.filter}
+          onChange={props.setFilter}
+          onFocusRow={() =>
+            matchingRow(props.card.current, props.likeliest)?.focus()
+          }
+          onChooseRow={() =>
+            matchingRow(props.card.current, props.likeliest)?.click()
+          }
         />
       )}
       {/* Outside the menu, which holds only rows. */}
-      {noFilterMatches && (
-        <MenuMessage>{t("overlay.menu.noFilterMatches")}</MenuMessage>
+      {props.noFilterMatches && (
+        <Menu.MenuMessage>{t("overlay.menu.noFilterMatches")}</Menu.MenuMessage>
       )}
     </>
   )

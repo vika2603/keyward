@@ -33,20 +33,17 @@ function siteAccounts(views: readonly VaultView[]) {
 }
 
 type CompareState = "same" | "different" | "missing" | "open" | "busy"
-export function SiteAccounts({
-  views,
-  host,
-  render,
-}: {
+export function SiteAccounts(props: {
   views: readonly VaultView[]
   host?: string
   render: (view: VaultView) => ReactNode
 }) {
+  const { views } = props
   const [results, update] = useState<{
     source: readonly VaultView[]
     values: Map<string, CompareState>
   }>()
-  const matches = host && views.length > 1 ? siteAccounts(views) : []
+  const matches = props.host && views.length > 1 ? siteAccounts(views) : []
   const values =
     results?.source === views ? results.values : new Map<string, CompareState>()
   const hidden = new Set<string>()
@@ -70,10 +67,10 @@ export function SiteAccounts({
     const check = () => {
       if (result === "same") return set("open")
       if (result === "open") return set("same")
-      if (!host) return
+      if (!props.host) return
       set("busy")
       void callBackground("popup.compareSite", {
-        host,
+        host: props.host,
         username,
         entries: entries.map(({ vaultId, loginId }) => ({ vaultId, loginId })),
       }).then(set, (error) => {
@@ -115,9 +112,9 @@ export function SiteAccounts({
       })
     : views
   return (
-    <SiteHeadingHost value={host}>
+    <SiteHeadingHost value={props.host}>
       {controls}
-      {visible.map(render)}
+      {visible.map(props.render)}
     </SiteHeadingHost>
   )
 }

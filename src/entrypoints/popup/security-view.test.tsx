@@ -1,25 +1,24 @@
 // @vitest-environment happy-dom
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { fireEvent, screen, waitFor } from "@testing-library/react"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { CrossVaultConflict } from "@/background/api"
 import { formatDate } from "@/components/keyward/format"
-import { Toaster } from "@/components/ui/toast"
+import {
+  findButton,
+  findMenuItem,
+  getButton,
+  mockBackground,
+  queryButton,
+  render,
+  renderWithToasts,
+} from "@/components/keyward/test-support"
 import { RequestError } from "@/lib/messaging"
+import { bitwardenAccount } from "@/lib/providers/test-support"
 import type { VaultInfo } from "@/lib/providers/types"
 import { SecurityView } from "./security-view"
 
-const WORK: VaultInfo = {
-  id: "bitwarden:work",
-  kind: "bitwarden",
-  label: "Work",
-  status: "ready",
-}
+const WORK = bitwardenAccount("bitwarden:work", "Work")
 const HOME: VaultInfo = { ...WORK, id: "bitwarden:home", label: "Home" }
 
 /** Two logins of one vault and one of another, for one user name on one site. */
@@ -74,33 +73,30 @@ const reportOf = (conflicts: CrossVaultConflict[]) => ({
 })
 
 /** What the view asks the background, and how the test answers. */
-const background = vi.hoisted(() => ({
+const background = {
   requests: [] as [string, unknown][],
   /** The conflicts of each audit, the first answer first; the last one answers every later audit. */
   audits: [] as unknown[][],
   syncConflict: (_payload: unknown): Promise<unknown> => new Promise(() => {}),
   weak: [] as unknown[],
-}))
+}
 
-vi.mock("@/background/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/background/api")>()),
-  callBackground: async (type: string, payload: unknown) => {
-    background.requests.push([type, payload])
-    if (type === "popup.securityAudit") {
-      const conflicts =
-        background.audits.length > 1
-          ? background.audits.shift()
-          : background.audits[0]
-      return {
-        ...reportOf((conflicts ?? []) as CrossVaultConflict[]),
-        weak: background.weak,
-      }
+mockBackground(async (type, payload) => {
+  background.requests.push([type, payload])
+  if (type === "popup.securityAudit") {
+    const conflicts =
+      background.audits.length > 1
+        ? background.audits.shift()
+        : background.audits[0]
+    return {
+      ...reportOf((conflicts ?? []) as CrossVaultConflict[]),
+      weak: background.weak,
     }
-    if (type === "popup.syncConflict") return background.syncConflict(payload)
-    if (type === "popup.checkBreach") return new Promise(() => {})
-    return null
-  },
-}))
+  }
+  if (type === "popup.syncConflict") return background.syncConflict(payload)
+  if (type === "popup.checkBreach") return new Promise(() => {})
+  return null
+})
 
 const requested = (type: string) =>
   background.requests.filter(([each]) => each === type)
@@ -127,10 +123,6 @@ beforeEach(() => {
   // Site icons come from the browser's favicon cache, which a test does not have.
   vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("No favicons"))
 })
-afterEach(() => {
-  cleanup()
-  vi.restoreAllMocks()
-})
 
 describe("security checkup", () => {
   it("keeps matching item IDs in separate accounts distinct when filtering", async () => {
@@ -140,20 +132,20 @@ describe("security checkup", () => {
       changePasswordUrl: null,
     }))
     render(<SecurityView onBack={() => {}} onOpenLogin={() => {}} />)
-    fireEvent.click(await screen.findByRole("button", { name: /Weak 2/ }))
+    fireEvent.click(await findButton(/Weak 2/))
     expect(screen.getAllByRole("button", { name: /Portal/ })).toHaveLength(2)
-    expect(screen.getByRole("button", { name: /Portal.*Work/ })).toBeTruthy()
-    expect(screen.getByRole("button", { name: /Portal.*Home/ })).toBeTruthy()
-    expect(screen.queryByRole("button", { name: /Example Mail/ })).toBeNull()
-    fireEvent.click(screen.getByRole("button", { name: "All" }))
-    expect(screen.getByRole("button", { name: /Example Mail/ })).toBeTruthy()
+    expect(getButton(/Portal.*Work/)).toBeTruthy()
+    expect(getButton(/Portal.*Home/)).toBeTruthy()
+    expect(queryButton(/Example Mail/)).toBeNull()
+    fireEvent.click(getButton("All"))
+    expect(getButton(/Example Mail/)).toBeTruthy()
   })
 
   it("names each conflicting login, so two from one vault differ", async () => {
     render(<SecurityView onBack={() => {}} onOpenLogin={() => {}} />)
 
-    const mail = await screen.findByRole("button", { name: /Example Mail/ })
-    const bank = screen.getByRole("button", { name: /Example Bank/ })
+    const mail = await findButton(/Example Mail/)
+    const bank = getButton(/Example Bank/)
     expect(mail.textContent).toContain("Work")
     expect(bank.textContent).toContain("Work")
   })
@@ -188,9 +180,7 @@ describe("security checkup", () => {
 
   it("keeps the focus on Sync newer password while it runs", async () => {
     render(<SecurityView onBack={() => {}} onOpenLogin={() => {}} />)
-    const sync = await screen.findByRole("button", {
-      name: "Sync newer password",
-    })
+    const sync = await findButton("Sync newer password")
 
     sync.focus()
     fireEvent.click(sync)
@@ -211,14 +201,10 @@ describe("security checkup", () => {
       },
     ]
     render(<SecurityView onBack={() => {}} onOpenLogin={() => {}} />)
-    const check = await screen.findByRole("button", {
-      name: "More actions",
-    })
+    const check = await findButton("More actions")
     check.focus()
     fireEvent.keyDown(check, { key: "ArrowDown" })
-    const action = await screen.findByRole("menuitem", {
-      name: /Check for breaches/,
-    })
+    const action = await findMenuItem(/Check for breaches/)
     expect(action.textContent).toContain("hash prefix")
     fireEvent.click(action)
 
@@ -234,11 +220,7 @@ describe("security checkup", () => {
         throw new RequestError("Read-only item", "notEditable")
       return null
     }
-    render(
-      <Toaster>
-        <SecurityView onBack={() => {}} onOpenLogin={() => {}} />
-      </Toaster>,
-    )
+    renderWithToasts(<SecurityView onBack={() => {}} onOpenLogin={() => {}} />)
 
     fireEvent.click(await syncButtonOf("example.com"))
 
@@ -269,11 +251,7 @@ describe("security checkup", () => {
 
   it("names every vault that took the password in one toast", async () => {
     background.syncConflict = async () => null
-    render(
-      <Toaster>
-        <SecurityView onBack={() => {}} onOpenLogin={() => {}} />
-      </Toaster>,
-    )
+    renderWithToasts(<SecurityView onBack={() => {}} onOpenLogin={() => {}} />)
 
     fireEvent.click(await syncButtonOf("example.com"))
 

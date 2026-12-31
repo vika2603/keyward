@@ -3,7 +3,6 @@ import {
   type ActivitySnapshot,
   type ActivityUpdate,
   type Diagnostics,
-  isLogCapacity,
   type LogEntry,
   type LookupTrace,
   requestActivity,
@@ -11,6 +10,7 @@ import {
 } from "@/lib/diagnostics"
 import { isRecord } from "@/lib/guards"
 import {
+  isLogCapacity,
   type LogSettings,
   type LogSettingsApi,
   logPreferences,

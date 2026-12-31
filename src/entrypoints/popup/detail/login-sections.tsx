@@ -53,10 +53,7 @@ export function UsernameRow({ username }: { username: string }) {
   )
 }
 
-export function CredentialRows({
-  username,
-  children,
-}: {
+export function CredentialRows(props: {
   username: string
   children: ReactNode
 }) {
@@ -70,8 +67,8 @@ export function CredentialRows({
             : undefined
         }
       >
-        <UsernameRow username={username} />
-        {children}
+        <UsernameRow username={props.username} />
+        {props.children}
       </div>
     </Section>
   )
@@ -81,41 +78,37 @@ export function CredentialRows({
  * A login's username, password and one-time code. An item that asks for the master password again
  * shows a form for it in place of the password and code.
  */
-export function CredentialsSection({
-  ids,
-  details,
-  confirmsWithSystem,
-  onRepromptPassed,
-}: {
+export function CredentialsSection(props: {
   ids: { vaultId: string; loginId: string }
   details: LoginDetails
   confirmsWithSystem: boolean
   onRepromptPassed: () => void
 }) {
+  const { ids } = props
   /** The password waits for Touch ID or the provider; the next code waits for it. */
   const [passwordPending, setPasswordPending] = useState(false)
   return (
-    <CredentialRows username={details.username}>
-      {details.secretsWithheld ? (
+    <CredentialRows username={props.details.username}>
+      {props.details.secretsWithheld ? (
         <div className="border-t first:border-t-0">
           <RepromptForm
             vaultId={ids.vaultId}
             itemId={ids.loginId}
             hint={t("popup.detail.withheld")}
-            onPassed={onRepromptPassed}
+            onPassed={props.onRepromptPassed}
           />
         </div>
       ) : (
         <>
           <PasswordField
             ids={ids}
-            confirmsWithSystem={confirmsWithSystem}
+            confirmsWithSystem={props.confirmsWithSystem}
             onPendingChange={setPasswordPending}
           />
-          {details.hasCode && (
+          {props.details.hasCode && (
             <OneTimeCodeField
               ids={ids}
-              confirmsWithSystem={confirmsWithSystem}
+              confirmsWithSystem={props.confirmsWithSystem}
               refreshPaused={passwordPending}
             />
           )}
@@ -159,19 +152,16 @@ function WebsiteRow({ uri }: { uri: string }) {
  * A login's addresses, with a button that adds the open page's site to them when `pageHost` names
  * one; nothing for a login without addresses.
  */
-export function WebsitesSection({
-  uris,
-  pageHost,
-  onLinkToPage,
-}: {
+export function WebsitesSection(props: {
   uris: readonly string[]
   pageHost?: string
   onLinkToPage?: (host: string) => void
 }) {
-  if (uris.length === 0) return null
+  const { pageHost, onLinkToPage } = props
+  if (props.uris.length === 0) return null
   return (
     <Section title={t("popup.detail.websites")}>
-      {uris.map((uri, index) => (
+      {props.uris.map((uri, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: addresses may repeat; their position is their identity.
         <WebsiteRow key={index} uri={uri} />
       ))}
@@ -214,17 +204,13 @@ export function NotesSection({ notes }: { notes: string | undefined }) {
  * A login's location and dates, whether it keeps a passkey the list above does not show, and the
  * entry to its earlier passwords.
  */
-export function LoginInfoSection({
-  details,
-  trashed,
-  archived,
-  onPasswordHistory,
-}: {
+export function LoginInfoSection(props: {
   details: LoginDetails
   trashed?: TrashInfo
   archived?: ArchiveInfo
   onPasswordHistory: () => void
 }) {
+  const { details } = props
   const pastPasswordCount = details.pastPasswordCount ?? 0
   const unlistedPasskey = details.hasPasskey && !details.passkeys?.length
   return (
@@ -240,25 +226,23 @@ export function LoginInfoSection({
         )
       }
     >
-      {details.passwordModified !== undefined && (
-        <InfoRow label={t("popup.detail.passwordModified")}>
-          {formatDate(details.passwordModified)}
-        </InfoRow>
-      )}
-      {trashed?.deletedAt !== undefined && (
-        <InfoRow label={t("popup.detail.deleted")}>
-          {formatDate(trashed.deletedAt)}
-        </InfoRow>
-      )}
-      {archived?.archivedAt !== undefined && (
-        <InfoRow label={t("popup.detail.archived")}>
-          {formatDate(archived.archivedAt)}
-        </InfoRow>
+      {(
+        [
+          ["popup.detail.passwordModified", details.passwordModified],
+          ["popup.detail.deleted", props.trashed?.deletedAt],
+          ["popup.detail.archived", props.archived?.archivedAt],
+        ] as const
+      ).map(([label, value]) =>
+        value === undefined ? null : (
+          <InfoRow key={label} label={t(label)}>
+            {formatDate(value)}
+          </InfoRow>
+        ),
       )}
       {pastPasswordCount > 0 && (
         <button
           type="button"
-          onClick={onPasswordHistory}
+          onClick={props.onPasswordHistory}
           className="flex min-h-10 w-full items-center gap-3 rounded-md py-2 text-left text-sm transition-colors outline-none hover:text-brand-ink focus-visible:bg-accent"
         >
           <span className="flex-1">{t("popup.detail.passwordHistory")}</span>

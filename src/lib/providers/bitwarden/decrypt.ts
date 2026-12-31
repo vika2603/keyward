@@ -1,14 +1,6 @@
 import { isRecord } from "@/lib/guards"
 import type { StoredPasskey } from "@/lib/passkeys/types"
-import type {
-  ArchivedItem,
-  CustomField,
-  InactiveItem,
-  ItemGrouping,
-  PastPassword,
-  TrashedItem,
-  VaultGroups,
-} from "@/lib/providers/types"
+import type * as Model from "@/lib/providers/types"
 import { isMatchType, type MatchType } from "@/lib/setting-values"
 import { hostOfSavedUri } from "@/lib/site"
 import {
@@ -32,39 +24,31 @@ import {
 } from "./cipher-types"
 import type { VaultKeys } from "./keys"
 
-export interface LoginItem {
+interface ListedItem {
   id: string
-  grouping: ItemGrouping
+  grouping: Model.ItemGrouping
   favorite: boolean
   name: string
-  username: string
-  uris: { uri: string; match: MatchType | null }[]
-  /** Whether the item keeps an authenticator key; the key itself stays encrypted. */
-  hasTotp: boolean
-  /** Whether the item asks for the master password before its secrets are shown. */
+  /** Re-prompted items never contribute notes or custom fields to search. */
   reprompt: boolean
-  /** Non-secret decrypted text (notes and non-hidden custom fields) indexed for in-memory search. */
   searchNotes?: string
   searchFields?: string
 }
 
-/** A secure note as lists show it; its text stays encrypted until it is opened. */
-export interface NoteItem {
+export interface LoginItem extends ListedItem {
+  username: string
+  uris: { uri: string; match: MatchType | null }[]
+  /** Only the presence of the authenticator key is needed for matching. */
+  hasTotp: boolean
+}
+
+export interface NoteItem extends ListedItem {
   recordKind?: RecordKind
-  id: string
-  name: string
-  /** Whether the note asks for the master password before its text is shown. */
-  reprompt: boolean
-  grouping: ItemGrouping
-  favorite: boolean
-  /** Non-reprompt note body and non-hidden custom fields indexed for in-memory search. */
-  searchNotes?: string
-  searchFields?: string
 }
 
 interface ItemDetails {
   notes: string
-  customFields: CustomField[]
+  customFields: Model.CustomField[]
   pastPasswordCount: number
   created?: number
   modified?: number
@@ -82,61 +66,51 @@ function timeOf(value: unknown): number | undefined {
   return Number.isNaN(time) ? undefined : time
 }
 
-/** Items in the trash or the archive stay out of lists, search and filling, as in Bitwarden's apps. */
-function isListed(cipher: Record<string, unknown>): boolean {
-  return !valueAt(cipher, "DeletedDate") && !valueAt(cipher, "ArchivedDate")
+type Cipher = Record<string, unknown>
+
+/** A deleted item belongs only to the trash, even when both dates are present. */
+function inactiveList(cipher: Cipher) {
+  if (valueAt(cipher, "DeletedDate")) return "trashedCiphers"
+  if (valueAt(cipher, "ArchivedDate")) return "archivedCiphers"
+  return undefined
 }
 
-/** The items of a sync that `keep` accepts. */
-function ciphersOf(
-  sync: unknown,
-  keep: (cipher: Record<string, unknown>) => boolean,
-): Record<string, unknown>[] {
+function cipherList(cipher: Cipher) {
+  const type = valueAt(cipher, "Type")
+  if (type !== CIPHER_TYPE_LOGIN && !isNonLogin(type)) return
+  return (
+    inactiveList(cipher) ??
+    (type === CIPHER_TYPE_LOGIN ? "ciphers" : "noteCiphers")
+  )
+}
+
+/** A passive page match needs only active logins. Avoid building the other lists. */
+export function loginCiphers(sync: unknown): Cipher[] {
   return listOf(valueAt(sync, "Ciphers")).filter(
-    (cipher): cipher is Record<string, unknown> =>
-      isRecord(cipher) && keep(cipher),
+    (cipher): cipher is Cipher =>
+      isRecord(cipher) &&
+      valueAt(cipher, "Type") === CIPHER_TYPE_LOGIN &&
+      !inactiveList(cipher),
   )
 }
 
-export function loginCiphers(sync: unknown): Record<string, unknown>[] {
-  return ciphersOf(
-    sync,
-    (cipher) =>
-      valueAt(cipher, "Type") === CIPHER_TYPE_LOGIN && isListed(cipher),
-  )
+/** Classify each item once for a full sync or a single-item cache update. */
+export function partitionCiphers(entries: readonly unknown[]) {
+  const lists: Record<NonNullable<ReturnType<typeof cipherList>>, Cipher[]> = {
+    ciphers: [],
+    noteCiphers: [],
+    trashedCiphers: [],
+    archivedCiphers: [],
+  }
+  for (const cipher of entries) {
+    if (!isRecord(cipher)) continue
+    const list = cipherList(cipher)
+    if (list) lists[list].push(cipher)
+  }
+  return lists
 }
 
-export function noteCiphers(sync: unknown): Record<string, unknown>[] {
-  return ciphersOf(
-    sync,
-    (cipher) => isNonLogin(valueAt(cipher, "Type")) && isListed(cipher),
-  )
-}
-
-/** Logins and notes in the trash, archived or not. */
-export function trashedCiphers(sync: unknown): Record<string, unknown>[] {
-  return ciphersOf(sync, (cipher) => {
-    const type = valueAt(cipher, "Type")
-    return (
-      (type === CIPHER_TYPE_LOGIN || isNonLogin(type)) &&
-      Boolean(valueAt(cipher, "DeletedDate"))
-    )
-  })
-}
-
-/** Logins and notes in the archive (and not in the trash). */
-export function archivedCiphers(sync: unknown): Record<string, unknown>[] {
-  return ciphersOf(sync, (cipher) => {
-    const type = valueAt(cipher, "Type")
-    return (
-      (type === CIPHER_TYPE_LOGIN || isNonLogin(type)) &&
-      !valueAt(cipher, "DeletedDate") &&
-      Boolean(valueAt(cipher, "ArchivedDate"))
-    )
-  })
-}
-
-function groupingOf(cipher: Record<string, unknown>): ItemGrouping {
+function groupingOf(cipher: Cipher): Model.ItemGrouping {
   const organizationId = valueAt(cipher, "OrganizationId")
   const folderId = valueAt(cipher, "FolderId")
   return {
@@ -155,7 +129,7 @@ function groupingOf(cipher: Record<string, unknown>): ItemGrouping {
 
 /** Non-secret notes and custom field names/values for in-memory search; omitted on reprompt items. */
 function searchFieldsOf(
-  cipher: Record<string, unknown>,
+  cipher: Cipher,
   keys: VaultKeys,
   key: Uint8Array,
   reprompt: boolean,
@@ -177,10 +151,7 @@ function searchFieldsOf(
 }
 
 /** Preserve even an unreadable attachment in the count so a transfer cannot discard it. */
-export function attachmentNamesOf(
-  cipher: Record<string, unknown>,
-  keys: VaultKeys,
-) {
+export function attachmentNamesOf(cipher: Cipher, keys: VaultKeys) {
   const files = listOf(valueAt(cipher, "Attachments"))
   if (!files.length) return undefined
   const key = keys.forCipher(cipher)
@@ -195,7 +166,7 @@ export function attachmentNamesOf(
 
 /** A login's saved addresses, which is all matching a page needs. */
 export function decryptLoginUris(
-  cipher: Record<string, unknown>,
+  cipher: Cipher,
   keys: VaultKeys,
   key = keys.forCipher(cipher),
 ): LoginItem["uris"] {
@@ -209,24 +180,32 @@ export function decryptLoginUris(
   })
 }
 
-/** Decrypts what lists and matching need. The password stays encrypted until it is asked for. */
-export function decryptLogin(
-  cipher: Record<string, unknown>,
+function listedItem(
+  cipher: Cipher,
   keys: VaultKeys,
-): LoginItem {
-  const key = keys.forCipher(cipher)
-  const login = objectAt(cipher, "Login")
+  key: Uint8Array,
+  restricted = false,
+): ListedItem {
   const reprompt = valueAt(cipher, "Reprompt") === REPROMPT_PASSWORD
   return {
     id: String(valueAt(cipher, "Id")),
     grouping: groupingOf(cipher),
     favorite: valueAt(cipher, "Favorite") === true,
     name: keys.decrypt(valueAt(cipher, "Name"), key),
+    reprompt,
+    ...searchFieldsOf(cipher, keys, key, reprompt || restricted),
+  }
+}
+
+/** Decrypts what lists and matching need. The password stays encrypted until it is asked for. */
+export function decryptLogin(cipher: Cipher, keys: VaultKeys): LoginItem {
+  const key = keys.forCipher(cipher)
+  const login = objectAt(cipher, "Login")
+  return {
+    ...listedItem(cipher, keys, key),
     username: keys.decrypt(valueAt(login, "Username"), key),
     uris: decryptLoginUris(cipher, keys, key),
     hasTotp: isNonEmptyString(valueAt(login, "Totp")),
-    reprompt,
-    ...searchFieldsOf(cipher, keys, key, reprompt),
   }
 }
 
@@ -235,7 +214,7 @@ export function isNonLogin(type: unknown) {
 }
 
 export function decryptRecord(
-  cipher: Record<string, unknown>,
+  cipher: Cipher,
   keys: VaultKeys,
 ): VaultRecord | undefined {
   const kind = recordKindOf(valueAt(cipher, "Type"))
@@ -255,27 +234,12 @@ export function decryptRecord(
   }
 }
 
-export function decryptNote(
-  cipher: Record<string, unknown>,
-  keys: VaultKeys,
-): NoteItem {
+export function decryptNote(cipher: Cipher, keys: VaultKeys): NoteItem {
   const recordKind = recordKindOf(valueAt(cipher, "Type"))
-  const key = keys.forCipher(cipher)
-  const reprompt = valueAt(cipher, "Reprompt") === REPROMPT_PASSWORD
+  const restricted = !!recordKind && valueAt(cipher, "ViewPassword") === false
   return {
-    id: String(valueAt(cipher, "Id")),
-    name: keys.decrypt(valueAt(cipher, "Name"), key),
-    ...(recordKind ? { recordKind } : {}),
-    reprompt,
-    grouping: groupingOf(cipher),
-    favorite: valueAt(cipher, "Favorite") === true,
-    ...searchFieldsOf(
-      cipher,
-      keys,
-      key,
-      reprompt ||
-        Boolean(recordKind && valueAt(cipher, "ViewPassword") === false),
-    ),
+    ...listedItem(cipher, keys, keys.forCipher(cipher), restricted),
+    ...(recordKind && { recordKind }),
   }
 }
 
@@ -290,9 +254,9 @@ export function firstHostOf(login: LoginItem): string | undefined {
 
 /** Shared summary fields for an inactive (trashed or archived) login or note. */
 function decryptInactiveBase(
-  cipher: Record<string, unknown>,
+  cipher: Cipher,
   keys: VaultKeys,
-): InactiveItem {
+): Model.InactiveItem {
   const common = {
     id: String(valueAt(cipher, "Id")),
     editable: valueAt(cipher, "Edit") !== false,
@@ -317,9 +281,9 @@ function decryptInactiveBase(
 
 /** A trashed login or note as the trash lists it; its secrets stay encrypted. */
 export function decryptTrashed(
-  cipher: Record<string, unknown>,
+  cipher: Cipher,
   keys: VaultKeys,
-): TrashedItem {
+): Model.TrashedItem {
   return {
     ...decryptInactiveBase(cipher, keys),
     deletedAt: timeOf(valueAt(cipher, "DeletedDate")),
@@ -328,9 +292,9 @@ export function decryptTrashed(
 
 /** An archived login or note as the archive lists it; its secrets stay encrypted. */
 export function decryptArchived(
-  cipher: Record<string, unknown>,
+  cipher: Cipher,
   keys: VaultKeys,
-): ArchivedItem {
+): Model.ArchivedItem {
   return {
     ...decryptInactiveBase(cipher, keys),
     archivedAt: timeOf(valueAt(cipher, "ArchivedDate")),
@@ -341,7 +305,10 @@ export function decryptArchived(
  * The organizations, folders and collections of a sync, with their names decrypted. Those whose
  * key or name cannot be read are left out, as their items are.
  */
-export function decryptGroups(sync: unknown, keys: VaultKeys): VaultGroups {
+export function decryptGroups(
+  sync: unknown,
+  keys: VaultKeys,
+): Model.VaultGroups {
   const organizations = listOf(
     valueAt(valueAt(sync, "Profile"), "Organizations"),
   ).flatMap((organization) => {
@@ -407,7 +374,7 @@ export function decryptCustomField(
   field: unknown,
   keys: VaultKeys,
   key: Uint8Array,
-): CustomField | null {
+): Model.CustomField | null {
   const name = keys.decrypt(valueAt(field, "Name"), key)
   const value = () => keys.decrypt(valueAt(field, "Value"), key)
   switch (valueAt(field, "Type")) {
@@ -431,10 +398,7 @@ export function decryptCustomField(
 }
 
 /** The parts of an item that only its detail view shows. */
-export function decryptDetails(
-  cipher: Record<string, unknown>,
-  keys: VaultKeys,
-): ItemDetails {
+export function decryptDetails(cipher: Cipher, keys: VaultKeys): ItemDetails {
   const key = keys.forCipher(cipher)
   const login = objectAt(cipher, "Login")
   const customFields = listOf(valueAt(cipher, "Fields"))
@@ -453,34 +417,28 @@ export function decryptDetails(
 
 /** The item's earlier passwords, newest first, as Bitwarden's apps keep them. */
 export function decryptPasswordHistory(
-  cipher: Record<string, unknown>,
+  cipher: Cipher,
   keys: VaultKeys,
-): PastPassword[] {
+): Model.PastPassword[] {
   const key = keys.forCipher(cipher)
   const history = listOf(valueAt(cipher, "PasswordHistory")).map((entry) => ({
     password: keys.decrypt(valueAt(entry, "Password"), key),
     replaced: timeOf(valueAt(entry, "LastUsedDate")),
   }))
-  const newestFirst = (first: PastPassword, second: PastPassword) =>
+  const newestFirst = (first: Model.PastPassword, second: Model.PastPassword) =>
     (second.replaced ?? 0) - (first.replaced ?? 0)
   return history.sort(newestFirst)
 }
 
 /** The item's authenticator key: an `otpauth://` URI, a `steam://` key or a base32 secret. */
-export function decryptTotp(
-  cipher: Record<string, unknown>,
-  keys: VaultKeys,
-): string {
+export function decryptTotp(cipher: Cipher, keys: VaultKeys): string {
   return keys.decrypt(
     valueAt(objectAt(cipher, "Login"), "Totp"),
     keys.forCipher(cipher),
   )
 }
 
-export function decryptPassword(
-  cipher: Record<string, unknown>,
-  keys: VaultKeys,
-): string {
+export function decryptPassword(cipher: Cipher, keys: VaultKeys): string {
   return keys.decrypt(
     valueAt(objectAt(cipher, "Login"), "Password"),
     keys.forCipher(cipher),
@@ -489,7 +447,7 @@ export function decryptPassword(
 
 /** Decrypts a Bitwarden cipher's `Login.Fido2Credentials` list into usable passkey records. */
 export function decryptFido2Credentials(
-  cipher: Record<string, unknown>,
+  cipher: Cipher,
   keys: VaultKeys,
 ): StoredPasskey[] {
   const login = objectAt(cipher, "Login")

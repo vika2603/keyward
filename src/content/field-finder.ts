@@ -1,5 +1,4 @@
 /** Finding the login, new-password and one-time code fields of a page, and the fields beside them. */
-
 import type { FieldRole } from "@/lib/field-roles"
 import type { FieldRules } from "@/lib/password-rules"
 import { composedParent, deepInputs, formOf, scopeOf } from "./deep-dom"
@@ -25,18 +24,7 @@ import {
 } from "./field-hints"
 import { userRole, withRoleScan } from "./field-roles"
 import { isFillable, isVisible } from "./field-visibility"
-import {
-  BUTTONS,
-  buttonGroupOf,
-  buttonSignals,
-  controlLabels,
-  explicitlySignsIn,
-  namedSignUpForm,
-  pagePoints,
-  requirementPoints,
-  SIGN_IN_LABEL,
-  textUpTo,
-} from "./form-kind"
+import * as formKind from "./form-kind"
 import { passwordHints } from "./password-hints"
 import {
   type ActiveSiteFixes,
@@ -70,7 +58,7 @@ const MAX_CODE_BOXES = 8
 export function mentionsForgottenPassword(node: Node): boolean {
   const text =
     node instanceof Element
-      ? textUpTo(node, SURROUNDING_TEXT_MAX)
+      ? formKind.textUpTo(node, SURROUNDING_TEXT_MAX)
       : (node.nodeValue ?? "")
   return FORGOT_PASSWORD_HINT.test(text)
 }
@@ -85,7 +73,7 @@ function nearForgotPassword(
   index: FieldIndex,
 ): boolean {
   for (let node = composedParent(password); node; node = composedParent(node)) {
-    const text = textUpTo(node, SURROUNDING_TEXT_MAX)
+    const text = formKind.textUpTo(node, SURROUNDING_TEXT_MAX)
     if (text.length > SURROUNDING_TEXT_MAX) return false
     const closerPassword = [...node.querySelectorAll("input")].some(
       (field) => field !== password && index.isEffectivePassword(field),
@@ -104,11 +92,11 @@ function nearForgotPassword(
 function loneFieldSignsIn(field: HTMLInputElement): boolean {
   if (namesLoginIdentifier(field)) return true
   if (!suggestsOnlyPhone(field)) return false
-  const group = buttonGroupOf(field)
+  const group = formKind.buttonGroupOf(field)
   if (!group) return false
-  return controlLabels(group, BUTTONS).some((label) =>
-    SIGN_IN_LABEL.test(label),
-  )
+  return formKind
+    .controlLabels(group, formKind.BUTTONS)
+    .some((label) => formKind.SIGN_IN_LABEL.test(label))
 }
 
 export interface FoundFields {
@@ -329,7 +317,7 @@ export class FieldIndex {
     if (namesNewPassword(input)) return true
     if (nearForgotPassword(input, this)) return false
     const form = formOf(input)
-    if (!form || namesConfirmation(input) || !explicitlySignsIn(form))
+    if (!form || namesConfirmation(input) || !formKind.explicitlySignsIn(form))
       return true
     const passwords = this.inputs(form).filter((field) =>
       this.isEffectivePassword(field),
@@ -344,23 +332,28 @@ export class FieldIndex {
    */
   private signUpPoints(password: HTMLInputElement): number {
     if (nearForgotPassword(password, this)) return Number.NEGATIVE_INFINITY
-    const group = buttonGroupOf(password)
-    if (!group) return pagePoints(password.ownerDocument)
-    const { points: buttons, submit } = buttonSignals(group)
+    const group = formKind.buttonGroupOf(password)
+    if (!group) return formKind.pagePoints(password.ownerDocument)
+    const { points: buttons, submit } = formKind.buttonSignals(group)
     // On mixed pages a registration heading can appear several times above a login.
     // The local submit action outranks page hints, but cannot by itself undo current-password.
     if (submit < 0) return submit
-    const page = pagePoints(password.ownerDocument)
+    const page = formKind.pagePoints(password.ownerDocument)
     const typedFields = this.inputs(group).filter((field) =>
       TYPED_TYPES.has(field.type),
     ).length
     const score =
       page +
       buttons +
-      requirementPoints(group) +
+      formKind.requirementPoints(group) +
       Math.max(0, typedFields - MAX_FIELDS_BESIDE_USERNAME)
     if (submit > 0 && score <= 0) return 1
-    if (score === 0 && buttons === 0 && page === 0 && namedSignUpForm(group))
+    if (
+      score === 0 &&
+      buttons === 0 &&
+      page === 0 &&
+      formKind.namedSignUpForm(group)
+    )
       return 1
     return score
   }

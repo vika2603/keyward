@@ -14,20 +14,14 @@ const ICONS: Record<ProviderKind, string> = {
 }
 
 /** The provider's app icon. */
-export function BrandIcon({
-  kind,
-  className,
-}: {
-  kind: ProviderKind
-  className?: string
-}) {
+export function BrandIcon(props: { kind: ProviderKind; className?: string }) {
   return (
     <img
-      src={ICONS[kind]}
+      src={ICONS[props.kind]}
       alt=""
       aria-hidden="true"
       draggable={false}
-      className={cn("size-4 shrink-0", className)}
+      className={cn("size-4 shrink-0", props.className)}
     />
   )
 }

@@ -21,7 +21,8 @@
         "noNestedTernary": "error"
       },
       "suspicious": {
-        "noShadow": "error"
+        "noShadow": "error",
+        "noImportCycles": "error"
       },
       "nursery": {
         "noFloatingPromises": "error",
@@ -61,6 +62,36 @@
       "includes": ["src/components/ui/**"],
       "linter": {
         "enabled": false
+      }
+    },
+    {
+      "includes": ["src/lib/**", "!src/lib/**/*.test.*"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "react",
+                      "react/**",
+                      "react-dom",
+                      "react-dom/**",
+                      "**/background/**",
+                      "**/components/**",
+                      "**/content/**",
+                      "**/entrypoints/**",
+                      "**/hooks/**"
+                    ],
+                    "message": "Keep domain code independent of UI, background and content scripts."
+                  }
+                ]
+              }
+            }
+          }
+        }
       }
     }
   ]

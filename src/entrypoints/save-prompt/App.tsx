@@ -7,6 +7,7 @@ import {
   errorMessage,
   failureMessage,
 } from "@/components/keyward/errors"
+import { ActionForm } from "@/components/keyward/form-field"
 import {
   callOverlay,
   onOverlayFocus,
@@ -21,21 +22,11 @@ import {
   askForUnlockPasskey,
   canAskForPasskey,
 } from "@/components/keyward/passkey-unlock"
-import { PROMPT_WIDTH } from "@/content/overlay-size"
 import { useDelayedNotice } from "@/hooks/use-delayed-notice"
 import { t } from "@/lib/i18n"
+import { PROMPT_WIDTH } from "@/lib/overlay-protocol"
 import type { PasskeyUnlockRequest } from "@/lib/providers/types"
-import {
-  CredentialFields,
-  FolderField,
-  LockedVaultUnlock,
-  LoginNameField,
-  PromptActions,
-  PromptHeading,
-  PromptSite,
-  SaveTargetChoice,
-  UpdateVaultChoice,
-} from "./prompt-sections"
+import * as Prompt from "./prompt-sections"
 import { type PromptSelection, promptSelection } from "./selection"
 import { useFrameRoom } from "./use-frame-room"
 import {
@@ -216,31 +207,30 @@ export function App() {
 
   return (
     <div className="p-2" role="dialog" aria-labelledby={titleId}>
-      <form
+      <ActionForm
         ref={card}
         style={{ width: PROMPT_WIDTH }}
         className="flex flex-col gap-3 rounded-xl border border-border/80 bg-popover p-3.5 text-popover-foreground shadow-md"
-        onSubmit={(event) => {
-          event.preventDefault()
+        onSubmit={() => {
           if (canSubmit) guarded(() => void confirm())()
         }}
       >
         {state && language && (
           <>
-            <PromptHeading
+            <Prompt.PromptHeading
               id={titleId}
               mode={state.mode}
               onClose={closePrompt}
             />
-            <PromptSite host={state.host} />
-            <CredentialFields
+            <Prompt.PromptSite host={state.host} />
+            <Prompt.CredentialFields
               username={username}
               onUsernameChange={prompt.setUsername}
               password={password}
               onPasswordChange={prompt.setPassword}
             />
             {selection.update && (
-              <UpdateVaultChoice
+              <Prompt.UpdateVaultChoice
                 vaults={selection.updateVaults}
                 checkedIds={prompt.selectedUpdateIds}
                 disabled={busy}
@@ -248,7 +238,7 @@ export function App() {
               />
             )}
             {selection.locked && (
-              <LockedVaultUnlock
+              <Prompt.LockedVaultUnlock
                 vaults={selection.vaultChoices}
                 target={target}
                 onTargetChange={prompt.setTarget}
@@ -268,7 +258,7 @@ export function App() {
               // The vault comes first: the fields after it depend on it, so choosing another one
               // does not move the vault picker.
               <div className="flex flex-col gap-3">
-                <SaveTargetChoice
+                <Prompt.SaveTargetChoice
                   vaults={selection.saveTargets}
                   multiSave={selection.multiSave}
                   checkedIds={prompt.selectedSaveIds}
@@ -286,14 +276,14 @@ export function App() {
                   >
                     <div className="flex flex-col gap-3 pt-3">
                       {offersName && (
-                        <LoginNameField
+                        <Prompt.LoginNameField
                           host={state.host}
                           value={name}
                           onChange={setName}
                         />
                       )}
                       {offersFolder && (
-                        <FolderField
+                        <Prompt.FolderField
                           folders={folders.folders}
                           folderId={folders.folderId}
                           onChange={folders.setFolderId}
@@ -305,7 +295,7 @@ export function App() {
                 )}
               </div>
             )}
-            <PromptActions
+            <Prompt.PromptActions
               submitLabel={submitLabelOf(selection)}
               readyToSubmit={readyToSubmit}
               busy={busy}
@@ -319,7 +309,7 @@ export function App() {
             <OverlayNotice notice={notice} onDismiss={dismissNotice} />
           </>
         )}
-      </form>
+      </ActionForm>
     </div>
   )
 }

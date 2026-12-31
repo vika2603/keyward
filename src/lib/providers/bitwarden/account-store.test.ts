@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import {
   ACCOUNTS_KEY,
@@ -102,11 +102,6 @@ describe("one-item changes of the stored sync", () => {
     vi.resetModules()
     return import("./account-store")
   }
-
-  afterEach(() => {
-    vi.useRealTimers()
-    vi.restoreAllMocks()
-  })
 
   it("writes changes in quick succession once, and reads them before the write", async () => {
     const store = await import("./account-store")

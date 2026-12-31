@@ -4,10 +4,10 @@ import { callBackground } from "@/background/api"
 import { ChoiceSelect } from "@/components/keyward/choice-select"
 import { notifyError } from "@/components/keyward/notify"
 import { useSavedValue } from "@/hooks/use-saved-value"
-import { LOG_LEVELS } from "@/lib/activity-log"
-import { LOG_CAPACITIES } from "@/lib/diagnostics"
 import { currentLanguage } from "@/lib/i18n"
 import {
+  LOG_CAPACITIES,
+  LOG_LEVELS,
   type LogSettings,
   type LogSettingsApi,
   logSession,

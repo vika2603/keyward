@@ -124,15 +124,12 @@ function PasswordsCard({ enabled }: { enabled: boolean }) {
   )
 }
 
-function BitwardenCard({
-  accounts,
-  onSignedIn,
-}: {
+function BitwardenCard(props: {
   accounts: AccountSummary[]
   onSignedIn: () => void
 }) {
   const [signingIn, setSigningIn] = useState(false)
-  const signedIn = accounts.length > 0 && !signingIn
+  const signedIn = props.accounts.length > 0 && !signingIn
 
   let side: ReactNode
   if (signedIn) side = <DoneMark label={t("welcome.signedIn")} />
@@ -155,7 +152,7 @@ function BitwardenCard({
       title={providerName("bitwarden")}
       description={
         signedIn
-          ? accounts.map((account) => account.label).join(" · ")
+          ? props.accounts.map((account) => account.label).join(" · ")
           : t("welcome.bitwarden.description")
       }
       side={side}
@@ -164,7 +161,7 @@ function BitwardenCard({
         <SignIn
           onSignedIn={() => {
             setSigningIn(false)
-            onSignedIn()
+            props.onSignedIn()
           }}
         />
       )}
@@ -222,13 +219,7 @@ function PinCard() {
 }
 
 /** One thing to connect or set, with its state or action beside the title and its steps below. */
-function StepCard({
-  icon,
-  title,
-  description,
-  side,
-  children,
-}: {
+function StepCard(props: {
   icon: ReactNode
   title: string
   description: string
@@ -239,20 +230,20 @@ function StepCard({
     <section className="flex flex-col gap-4 overflow-hidden rounded-xl border border-border/80 bg-card p-4 shadow-2xs">
       <div className="flex items-center gap-3.5">
         <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted">
-          {icon}
+          {props.icon}
         </span>
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <h2 className="text-sm font-medium">{title}</h2>
+          <h2 className="text-sm font-medium">{props.title}</h2>
           <p className="text-[0.8125rem] leading-5 text-muted-foreground">
-            {description}
+            {props.description}
           </p>
         </div>
-        {side}
+        {props.side}
       </div>
-      {children && (
+      {props.children && (
         // Unfolds in one piece once the form in it has loaded.
         <div className="hidden flex-col gap-3 border-t pt-4 has-[form]:flex">
-          {children}
+          {props.children}
         </div>
       )}
     </section>

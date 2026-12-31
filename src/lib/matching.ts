@@ -1,15 +1,5 @@
 import { MatchType } from "./setting-values"
-import {
-  compileGlobHost,
-  hostOfSavedUri,
-  isHostOrSubdomain,
-  normalizeGlobHost,
-  normalizeSharingGlob,
-  parseRegexDomainEntry,
-  parseUrl,
-  siteDomainOf,
-  withScheme,
-} from "./site"
+import * as site from "./site"
 import appleSharedLogins from "./site-data/apple-shared-credentials.json"
 
 /**
@@ -50,12 +40,12 @@ const compiledGroupsCache = new WeakMap<string[][], CompiledDomainGroup[]>()
  */
 function compiledEntryOf(entry: string): RegExp | string | null {
   if (!entry) return null
-  const pattern = parseRegexDomainEntry(entry)
+  const pattern = site.parseRegexDomainEntry(entry)
   if (pattern !== null) return new RegExp(pattern, "i")
-  const glob = normalizeSharingGlob(entry)
-  if (glob !== null) return compileGlobHost(glob)
-  if (normalizeGlobHost(entry) !== null) return null
-  return siteDomainOf(entry.toLowerCase())
+  const glob = site.normalizeSharingGlob(entry)
+  if (glob !== null) return site.compileGlobHost(glob)
+  if (site.normalizeGlobHost(entry) !== null) return null
+  return site.siteDomainOf(entry.toLowerCase())
 }
 
 /** A plain group entry may be any host of its site, such as www.example.com; `/.../` entries compile as host regexes. */
@@ -94,8 +84,8 @@ function hostsAreEquivalent(
   savedHost: string,
   groups: string[][],
 ): boolean {
-  const pageDomain = siteDomainOf(pageHost)
-  const savedDomain = siteDomainOf(savedHost)
+  const pageDomain = site.siteDomainOf(pageHost)
+  const savedDomain = site.siteDomainOf(savedHost)
   if (pageDomain === savedDomain) return true
   for (const group of compiledGroupsOf(groups)) {
     if (
@@ -113,7 +103,7 @@ function equivalentConcreteDomainsOf(
   host: string,
   groups: string[][],
 ): Set<string> {
-  const domain = siteDomainOf(host)
+  const domain = site.siteDomainOf(host)
   const result = new Set([domain])
   for (const group of compiledGroupsOf(groups)) {
     if (groupMatchesHost(group, host, domain)) {
@@ -124,7 +114,7 @@ function equivalentConcreteDomainsOf(
 }
 
 function covers(domains: readonly string[], host: string): boolean {
-  return domains.some((domain) => isHostOrSubdomain(host, domain))
+  return domains.some((domain) => site.isHostOrSubdomain(host, domain))
 }
 
 /** The page host `sharedSourcesOf` last answered for, as a listing asks for one page many times. */
@@ -153,12 +143,12 @@ export function equivalentDomainsOf(
   host: string,
   groups: string[][],
 ): string[] {
-  const domain = siteDomainOf(host)
+  const domain = site.siteDomainOf(host)
   const fromSettings = [...equivalentConcreteDomainsOf(host, groups)].filter(
     (member) => member !== domain,
   )
   const fromList = sharedSourcesOf(host).filter(
-    (source) => !isHostOrSubdomain(host, source),
+    (source) => !site.isHostOrSubdomain(host, source),
   )
   return [...new Set([...fromSettings, ...fromList])]
 }
@@ -181,7 +171,7 @@ export function uriMatches(
   if (/^https:/i.test(saved.trim()) && page.protocol === "http:") return false
   switch (type) {
     case MatchType.Domain: {
-      const host = hostOfSavedUri(saved)
+      const host = site.hostOfSavedUri(saved)
       if (!host) return false
       return (
         hostsAreEquivalent(page.hostname, host, options.equivalentDomains) ||
@@ -189,7 +179,7 @@ export function uriMatches(
       )
     }
     case MatchType.Host: {
-      const url = parseUrl(withScheme(saved, "http"))
+      const url = site.parseUrl(site.withScheme(saved, "http"))
       if (
         options.onPortMismatch &&
         url?.hostname === page.hostname &&

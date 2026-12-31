@@ -8,6 +8,10 @@ import {
   BITWARDEN_TRAITS,
   BitwardenProvider,
 } from "@/lib/providers/bitwarden/bitwarden-provider"
+import {
+  bitwardenAccount,
+  passwordsAccount,
+} from "@/lib/providers/test-support"
 import type {
   CodeSetup,
   Credential,
@@ -172,8 +176,28 @@ export interface FakeVault {
   codeSetup?: CodeSetup
 }
 
+/** Record writes for both single-item and batch transfers. */
+export function transferWrites() {
+  return {
+    save: vi.fn<VaultProvider["save"]>(async () => {}),
+    saveNote: vi.fn<NonNullable<VaultProvider["saveNote"]>>(async () => {}),
+    remove: vi.fn<NonNullable<VaultProvider["remove"]>>(async () => {}),
+    update: vi.fn<VaultProvider["update"]>(async (_vaultId, loginId) => ({
+      loginId,
+      confirmed: true,
+    })),
+  }
+}
+
 /** Providers with fixed vaults; each vault answers from its fake and records saves. */
-export function fakeProviders(vaults: FakeVault[]) {
+export function fakeProviders(...fixtures: (FakeVault | VaultInfo)[]) {
+  return liveProviders(
+    fixtures.map((vault) => ("info" in vault ? vault : { info: vault })),
+  )
+}
+
+/** Keep the original array so a test can replace a vault when it unlocks. */
+export function liveProviders(vaults: FakeVault[]) {
   const calls = {
     save: vi.fn(),
     update: vi.fn(),
@@ -281,16 +305,9 @@ export function idleNamedProviders(): NamedProviders {
   }
 }
 
-export const appleVault: VaultInfo = {
-  id: "apple",
-  kind: "apple",
-  label: "Passwords",
-  status: "ready",
-}
+export const appleVault = passwordsAccount()
 
-export const accountVault: VaultInfo = {
-  id: "bitwarden:a",
-  kind: "bitwarden",
-  label: "someone@example.com",
-  status: "ready",
-}
+export const accountVault = bitwardenAccount(
+  "bitwarden:a",
+  "someone@example.com",
+)

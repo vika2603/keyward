@@ -1,8 +1,5 @@
 import { APPLE_VAULT_ID } from "@/lib/providers/apple/vault-id"
-import type {
-  AccountSummary,
-  BitwardenProvider,
-} from "@/lib/providers/bitwarden/bitwarden-provider"
+import type { AccountSummary } from "@/lib/providers/bitwarden/bitwarden-provider"
 import {
   type CustomEndpoints,
   isCloudServer,
@@ -10,6 +7,7 @@ import {
   serverUrls,
   webVaultUrl,
 } from "@/lib/providers/bitwarden/server"
+import type { SignInFlow } from "@/lib/providers/bitwarden/sign-in"
 import {
   type LoginSummary,
   type ProviderKind,
@@ -260,13 +258,13 @@ export async function passwordsLogins(
 /** Recheck the selected ID and destination immediately before asking macOS for a password. */
 export async function signInFromPasswords(
   providers: Providers,
-  bitwarden: Pick<BitwardenProvider, "signIn" | "signInOvertakenCheck">,
+  signInFlow: Pick<SignInFlow, "signIn" | "overtakenCheck">,
   server: string,
   endpoints: CustomEndpoints | undefined,
   loginId: string,
   parentId?: number,
 ) {
-  const throwIfOvertaken = bitwarden.signInOvertakenCheck()
+  const throwIfOvertaken = signInFlow.overtakenCheck()
   const page = passwordsTarget(server, endpoints)
   const choices = await passwordsLogins(providers, server, endpoints, parentId)
   const selected = choices.find((choice) => choice.loginId === loginId)
@@ -282,7 +280,7 @@ export async function signInFromPasswords(
   if (!credential.password)
     throw new VaultError("The login has no password", "noPassword")
   throwIfOvertaken()
-  return bitwarden.signIn(
+  return signInFlow.signIn(
     server,
     { email: selected.email, password: credential.password },
     endpoints,

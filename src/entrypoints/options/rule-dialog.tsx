@@ -1,9 +1,8 @@
 import { useId, useState } from "react"
 import { Details } from "@/components/keyward/details"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Field, FieldError } from "@/components/ui/field"
+import { Field, FieldError, Label } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { needsSymbols } from "@/lib/generator"
 import { t } from "@/lib/i18n"
 import type { VaultInfo } from "@/lib/providers/types"
@@ -26,15 +25,7 @@ export type RuleEditing = { rule: SiteRule } | { rule: null; copy?: SiteRule }
 const MAX_NAME_LENGTH = 200
 
 /** Adds a rule, or changes the one in `editing`, with the sites that take it on. */
-export function RuleDialog({
-  editing,
-  settings,
-  vaults,
-  vaultNames,
-  onClose,
-  saving,
-  onSave,
-}: {
+export function RuleDialog(props: {
   editing: RuleEditing | null
   settings: Settings
   vaults: VaultInfo[]
@@ -44,11 +35,12 @@ export function RuleDialog({
   /** Saves the rule with exactly `ruleSites` taking it on. */
   onSave: (rule: SiteRule, ruleSites: string[]) => void
 }) {
+  const { settings, onSave } = props
   const [name, setName] = useState("")
   const [nameError, setNameError] = useState<string | null>(null)
   const [behavior, setBehavior] = useState<SiteBehavior>({})
   const sites = useSitesEditor([])
-  const opened = useDialogOpening(editing, (opening) => {
+  const opened = useDialogOpening(props.editing, (opening) => {
     const rule = opening.rule
     const copy = "copy" in opening ? opening.copy : undefined
     setName(
@@ -92,7 +84,7 @@ export function RuleDialog({
 
   const invalid = needsSymbols(behavior.generator)
   const submit = () => {
-    if (saving || invalid) return
+    if (props.saving || invalid) return
     const trimmedName = finalName()
     const ruleSites = sites.commit()
     if (!trimmedName || !ruleSites) return
@@ -101,7 +93,7 @@ export function RuleDialog({
         id: saved?.id ?? crypto.randomUUID(),
         ...(saved?.paused ? { paused: true } : {}),
         name: trimmedName,
-        behavior: keptBehavior(behavior, vaults),
+        behavior: keptBehavior(behavior, props.vaults),
       },
       ruleSites,
     )
@@ -109,17 +101,17 @@ export function RuleDialog({
 
   return (
     <SiteEditorDialog
-      open={editing !== null}
+      open={props.editing !== null}
       title={
         saved
           ? t("options.sites.ruleDialog.editTitle")
           : t("options.sites.rules.add")
       }
       description={t("options.sites.ruleDialog.description")}
-      saving={saving}
+      saving={props.saving}
       canSubmit={!invalid}
       submitLabel={t("options.sites.dialog.save")}
-      onClose={onClose}
+      onClose={props.onClose}
       onSubmit={submit}
     >
       <Field>
@@ -193,8 +185,8 @@ export function RuleDialog({
         settings={settings}
         behavior={behavior}
         onChange={setBehavior}
-        vaults={vaults}
-        vaultNames={vaultNames}
+        vaults={props.vaults}
+        vaultNames={props.vaultNames}
       />
     </SiteEditorDialog>
   )

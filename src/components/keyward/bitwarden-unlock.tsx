@@ -1,8 +1,9 @@
-import { KeyRoundIcon } from "lucide-react"
-import { useEffect, useId, useRef, useState } from "react"
+import { ChevronDownIcon, KeyRoundIcon } from "lucide-react"
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
 import type { PairableVault } from "@/background/master-password"
-import { Button } from "@/components/ui/button"
+import { BusyButton, Button } from "@/components/ui/button"
+import * as Menu from "@/components/ui/dropdown-menu"
 import { useAction } from "@/hooks/use-action"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
 import type { ErrorCode } from "@/lib/error-codes"
@@ -10,11 +11,10 @@ import { t } from "@/lib/i18n"
 import { onVaultLock } from "@/lib/popup-session"
 import { serverHost } from "@/lib/providers/bitwarden/server"
 import { BrandIcon, vaultLabel } from "./brand-icon"
-import { BusyButton } from "./busy-button"
 import { errorMessage } from "./errors"
-import { FormError } from "./form-field"
+import { ActionForm, FormError } from "./form-field"
 import { FieldsSkeleton } from "./loading"
-import { notify, notifyError, requestOrNotify } from "./notify"
+import { notify, notifyError } from "./notify"
 import { unlockWithPasskey } from "./passkey-unlock"
 import { useReplaceableRequest } from "./replaceable-request"
 import { SecretInput } from "./secret-input"
@@ -26,22 +26,19 @@ const WRONG_PASSWORD: readonly ErrorCode[] = ["bitwarden.wrongPassword"]
 export type PairVault = (vault: PairableVault) => Promise<boolean>
 
 /** Unlocks the account with a passkey set up for vault encryption; nothing when it has none. */
-function PasskeyUnlockButton({
-  accountId,
-  onUnlocked,
-}: {
+function PasskeyUnlockButton(props: {
   accountId: string
   onUnlocked: () => void
 }) {
   // A background without passkey unlock fails the query, which leaves the button out.
   const { data: request } = useBackgroundQuery("bitwarden.passkeyUnlock", {
-    accountId,
+    accountId: props.accountId,
   })
   const { busy, run } = useAction()
   if (!request) return null
   const unlock = () =>
     run(async () => {
-      if (await unlockWithPasskey(accountId, request)) onUnlocked()
+      if (await unlockWithPasskey(props.accountId, request)) props.onUnlocked()
     })
   return (
     <BusyButton
@@ -65,12 +62,7 @@ function PasskeyUnlockButton({
  * only then, and the unlock goes on with it. Passwords asks for Touch ID first and does not report
  * a prompt the user dismissed, so the button stays active and asks again.
  */
-function VaultUnlockButtons({
-  accountId,
-  onUnlocked,
-  onPair,
-  onNotKept,
-}: {
+function VaultUnlockButtons(props: {
   accountId: string
   onUnlocked: () => void
   onPair?: PairVault
@@ -78,18 +70,26 @@ function VaultUnlockButtons({
   onNotKept: () => void
 }) {
   // A background without a query fails it, which leaves its buttons out.
-  const { data: logins, reload: reloadLogins } = useBackgroundQuery(
-    "bitwarden.masterPasswordLogins",
-    { accountId },
-  )
+  const {
+    data: logins,
+    pending,
+    error: listError,
+    reload: reloadLogins,
+  } = useBackgroundQuery("bitwarden.masterPasswordLogins", {
+    accountId: props.accountId,
+  })
   const { data: pairable, reload: reloadPairable } = useBackgroundQuery(
     "bitwarden.pairableMasterPasswordVaults",
-    { accountId },
-    { enabled: Boolean(onPair) },
+    { accountId: props.accountId },
+    { enabled: Boolean(props.onPair) },
   )
+  const [paired, setPaired] = useState<PairableVault | null>(null)
+  const [choosing, setChoosing] = useState<string | null>(null)
   // Passwords can lock while the account is still on screen. Offer pairing again in that case.
   useEffect(() => {
-    return onVaultLock(() => {
+    return onVaultLock((vaultId) => {
+      setPaired((vault) => (vault?.vaultId === vaultId ? null : vault))
+      setChoosing((id) => (id === vaultId ? null : id))
       reloadLogins()
       reloadPairable()
     })
@@ -100,11 +100,11 @@ function VaultUnlockButtons({
     if (request === null) return
     try {
       await callBackground("bitwarden.unlockFromVault", {
-        accountId,
+        accountId: props.accountId,
         vaultId,
         loginId,
       })
-      onUnlocked()
+      props.onUnlocked()
     } catch (error) {
       notifyError(error)
     } finally {
@@ -112,76 +112,92 @@ function VaultUnlockButtons({
     }
   }
   const pairAndUnlock = async (vault: PairableVault) => {
-    if (!onPair || !(await onPair(vault))) return
+    if (!props.onPair || !(await props.onPair(vault))) return
+    setPaired(vault)
     reloadLogins()
     reloadPairable()
-    const kept = await requestOrNotify(() =>
-      callBackground("bitwarden.masterPasswordLogins", { accountId }),
-    )
-    if (!kept) return
-    const [login, other] = kept.filter(
-      (candidate) => candidate.vaultId === vault.vaultId,
-    )
-    if (other) return
-    if (login) return unlock(login.vaultId, login.loginId)
-    notify(t("unlock.notKept", { vault: vaultLabel(vault) }))
-    onNotKept()
   }
-  const open = (logins ?? []).map((login) => ({
-    vault: login,
-    key: JSON.stringify([login.vaultId, login.loginId]),
-    title: login.title,
-    use: () => unlock(login.vaultId, login.loginId),
-  }))
-  const closed = (pairable ?? [])
-    .filter((vault) =>
-      open.every((kept) => kept.vault.vaultId !== vault.vaultId),
+  const groups = Map.groupBy(logins ?? [], (login) => login.vaultId)
+  // Use the same result for the post-pairing decision and the menu.
+  const afterPairing = useEffectEvent((vault: PairableVault) => {
+    if (listError) return notifyError(listError)
+    const [login, other] = groups.get(vault.vaultId) ?? []
+    if (other) setChoosing(vault.vaultId)
+    else if (login) void unlock(login.vaultId, login.loginId)
+    else {
+      notify(t("unlock.notKept", { vault: vaultLabel(vault) }))
+      props.onNotKept()
+    }
+  })
+  useEffect(() => {
+    if (!paired || pending) return
+    setPaired(null)
+    afterPairing(paired)
+  }, [paired, pending])
+
+  const sources = new Map<string, PairableVault>()
+  for (const vault of [...(logins ?? []), ...(pairable ?? [])])
+    if (!sources.has(vault.vaultId)) sources.set(vault.vaultId, vault)
+  return Array.from(sources, ([id, vault]) => {
+    const choices = groups.get(id) ?? []
+    const [first, other] = choices
+    const activate = () =>
+      first ? unlock(id, first.loginId) : pairAndUnlock(vault)
+    const button = (
+      <Button
+        key={id}
+        type="button"
+        variant="outline"
+        size="lg"
+        className="w-full"
+        onClick={other ? undefined : activate}
+      >
+        <BrandIcon kind={vault.kind} className="size-4 shrink-0" />
+        <span className="truncate">
+          {t("unlock.fromVault", { vault: vaultLabel(vault) })}
+        </span>
+        {other && <ChevronDownIcon className="text-muted-foreground" />}
+      </Button>
     )
-    .map((vault) => ({
-      vault,
-      key: vault.vaultId,
-      title: undefined,
-      use: () => pairAndUnlock(vault),
-    }))
-  return [...open, ...closed].map(({ vault, key, title, use }) => (
-    <Button
-      key={key}
-      type="button"
-      variant="outline"
-      size="lg"
-      className="w-full"
-      onClick={() => void use()}
-    >
-      <BrandIcon kind={vault.kind} className="size-4 shrink-0" />
-      <span className="truncate" title={title}>
-        {t("unlock.fromVault", { vault: vaultLabel(vault) })}
-        {title && ` · ${title}`}
-      </span>
-    </Button>
-  ))
+    if (!other) return button
+    return (
+      <Menu.Root
+        key={id}
+        open={choosing === id}
+        onOpenChange={(open) => setChoosing(open ? id : null)}
+      >
+        <Menu.Trigger render={button} />
+        <Menu.Content>
+          {choices.map(({ loginId, title }) => (
+            <Menu.Item key={loginId} onClick={() => void unlock(id, loginId)}>
+              <span className="truncate" title={title}>
+                {title ?? vaultLabel(vault)}
+              </span>
+            </Menu.Item>
+          ))}
+        </Menu.Content>
+      </Menu.Root>
+    )
+  })
 }
 
 /**
  * Unlocks signed-in accounts one at a time with their master passwords or passkeys. An unlocked account stays
  * unlocked while another one is chosen.
  */
-export function BitwardenUnlock({
-  initialAccountId,
-  onUnlocked,
-  onSignIn,
-  onPair,
-}: {
+export function BitwardenUnlock(props: {
   initialAccountId?: string
   onUnlocked: () => void
   onSignIn: () => void
   /** Given by a view that can pair the vaults which may keep an account's master password. */
   onPair?: PairVault
 }) {
+  const { onUnlocked } = props
   const { data: accounts, error: loadError } = useBackgroundQuery(
     "bitwarden.accounts",
     null,
   )
-  const [chosenId, setChosenId] = useState(initialAccountId)
+  const [chosenId, setChosenId] = useState(props.initialAccountId)
   const [password, setPassword] = useState("")
   const [shown, setShown] = useState(false)
   const passwordRef = useRef<HTMLInputElement>(null)
@@ -203,7 +219,7 @@ export function BitwardenUnlock({
           <BrandIcon kind="bitwarden" className="size-6" />
         </div>
         <p className="text-sm text-muted-foreground">{t("unlock.noAccount")}</p>
-        <Button size="lg" className="w-full" onClick={onSignIn}>
+        <Button size="lg" className="w-full" onClick={props.onSignIn}>
           {t("unlock.signIn")}
         </Button>
       </div>
@@ -273,13 +289,7 @@ export function BitwardenUnlock({
       )}
       {accounts.length > 1 && server}
       {account && !account.unlocked && (
-        <form
-          className="flex w-full flex-col gap-3"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void unlock()
-          }}
-        >
+        <ActionForm className="flex w-full flex-col gap-3" onSubmit={unlock}>
           <SecretInput
             ref={passwordRef}
             shown={shown}
@@ -305,7 +315,7 @@ export function BitwardenUnlock({
               setPassword("")
               onUnlocked()
             }}
-            onPair={onPair}
+            onPair={props.onPair}
             // The master password is what is left to unlock with.
             onNotKept={() => passwordRef.current?.focus()}
           />
@@ -317,7 +327,7 @@ export function BitwardenUnlock({
               onUnlocked()
             }}
           />
-        </form>
+        </ActionForm>
       )}
       {account?.unlocked && (
         <p className="text-sm text-muted-foreground">

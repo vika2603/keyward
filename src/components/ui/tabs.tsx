@@ -1,5 +1,6 @@
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs"
 import { cn } from "cn"
+import { slot } from "./slot"
 
 function Tabs({
   className,
@@ -55,32 +56,18 @@ function TabsList({ className, children, ...props }: TabsPrimitive.List.Props) {
   )
 }
 
-function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
-  return (
-    <TabsPrimitive.Tab
-      data-slot="tabs-trigger"
-      className={cn(
-        segmentItem,
-        "flex-1 gap-1.5 px-1.5 data-active:text-accent-foreground data-active:hover:text-accent-foreground group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        className,
-      )}
-      {...props}
-    />
-  )
-}
+const TabsTrigger = slot(
+  TabsPrimitive.Tab,
+  "tabs-trigger",
+  segmentItem,
+  "flex-1 gap-1.5 px-1.5 data-active:text-accent-foreground data-active:hover:text-accent-foreground group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+)
 
-function TabsContent({ className, ...props }: TabsPrimitive.Panel.Props) {
-  return (
-    <TabsPrimitive.Panel
-      data-slot="tabs-content"
-      // The panel left behind stays mounted for a frame, which would stack it on the new one.
-      className={cn(
-        "flex-1 text-sm outline-none data-ending-style:hidden",
-        className,
-      )}
-      {...props}
-    />
-  )
-}
+// Avoid stacking the leaving panel on its replacement during the final frame.
+const TabsContent = slot(
+  TabsPrimitive.Panel,
+  "tabs-content",
+  "flex-1 text-sm outline-none data-ending-style:hidden",
+)
 
 export { Tabs, TabsContent, TabsList, TabsTrigger }

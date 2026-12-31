@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+import { expectErrorCode } from "@/lib/test-support"
 import { HelperApi, type HelperApiSession } from "./helper-api"
 import { HelperCapabilities } from "./helper-capabilities"
 import type { AppleState } from "./helper-session"
@@ -52,36 +53,26 @@ describe("HelperApi Passwords app actions", () => {
 
   it("checks the host before searching and after checking new form support", async () => {
     const { api, session } = apiAnswering({})
-    await expect(api.openAppSearching("")).rejects.toMatchObject({
-      code: "invalidSite",
-    })
+    await expectErrorCode(api.openAppSearching(""), "invalidSite")
     expect(session.ensureConnected).not.toHaveBeenCalled()
-    await expect(api.openNewPasswordForm("")).rejects.toMatchObject({
-      code: "apple.unsupported",
-    })
+    await expectErrorCode(api.openNewPasswordForm(""), "apple.unsupported")
     session.capabilities = new HelperCapabilities({
       canOpenPasswordsAppToNewPasswordSheet: true,
     })
-    await expect(api.openNewPasswordForm("")).rejects.toMatchObject({
-      code: "invalidSite",
-    })
+    await expectErrorCode(api.openNewPasswordForm(""), "invalidSite")
     expect(session.ensureConnected).toHaveBeenCalledTimes(2)
     expect(session.post).not.toHaveBeenCalled()
   })
 
   it("requires both pairing and code setup support", async () => {
     const { api, session } = apiAnswering({})
-    await expect(api.openCodeSetup(host, uri)).rejects.toMatchObject({
-      code: "locked",
-    })
+    await expectErrorCode(api.openCodeSetup(host, uri), "locked")
     const unpaired = new HelperApi({
       ...session,
       paired: false,
       capabilities: new HelperCapabilities({ scanForOTPURI: true }),
     })
-    await expect(unpaired.openCodeSetup(host, uri)).rejects.toMatchObject({
-      code: "locked",
-    })
+    await expectErrorCode(unpaired.openCodeSetup(host, uri), "locked")
     expect(session.ensureConnected).not.toHaveBeenCalled()
     expect(session.post).not.toHaveBeenCalled()
   })
@@ -204,8 +195,6 @@ describe("HelperApi listings asked for at the same time", () => {
 })
 
 describe("HelperApi listings of a moment ago", () => {
-  afterEach(() => vi.useRealTimers())
-
   const HOST = "example.com"
   const page = new URL("https://example.com/verify")
 
@@ -341,11 +330,10 @@ describe("HelperApi.password", () => {
       STATUS: 0,
       Entries: [{ USR: "other", PWD: "other", sites: ["example.com"] }],
     })
-    await expect(
+    await expectErrorCode(
       api.readPassword({ site: "example.com", username: "" }),
-    ).rejects.toMatchObject({
-      code: "apple.passwordMismatch",
-    })
+      "apple.passwordMismatch",
+    )
   })
 
   it.each(["", null])(

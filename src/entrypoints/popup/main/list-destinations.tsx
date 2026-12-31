@@ -2,12 +2,7 @@ import { FolderIcon, FolderPlusIcon, LayersIcon } from "lucide-react"
 import { useState } from "react"
 import { nestedFolderChoices } from "@/components/keyward/folder-tree"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import * as Dialog from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { t } from "@/lib/i18n"
 import type { VaultGroups } from "@/lib/providers/types"
@@ -104,15 +99,16 @@ export function DestinationPicker({
 }) {
   const [search, setSearch] = useState("")
   const [creating, setCreating] = useState(false)
+  const choose = (choice: Choice) => {
+    close()
+    picker.choose(choice)
+  }
   if (creating && picker.createIn)
     return (
       <FolderForm
         {...picker.createIn}
         close={() => setCreating(false)}
-        onSaved={(folder) => {
-          close()
-          picker.choose(folder)
-        }}
+        onSaved={choose}
       />
     )
   const Icon = picker.kind === "folder" ? FolderIcon : LayersIcon
@@ -121,16 +117,16 @@ export function DestinationPicker({
     choice.name.toLocaleLowerCase().includes(query),
   )
   return (
-    <Dialog
+    <Dialog.Root
       open
       onOpenChange={(open) => {
         if (!open) close()
       }}
     >
-      <DialogContent className="max-w-[330px] gap-3">
-        <DialogHeader>
-          <DialogTitle className="pr-6 text-sm">{picker.title}</DialogTitle>
-        </DialogHeader>
+      <Dialog.Content className="max-w-[330px] gap-3">
+        <Dialog.Header>
+          <Dialog.Title className="pr-6 text-sm">{picker.title}</Dialog.Title>
+        </Dialog.Header>
         {picker.choices.length > 8 && (
           <Input
             type="search"
@@ -146,10 +142,7 @@ export function DestinationPicker({
               type="button"
               key={choice.id ?? ""}
               className="flex w-full items-center gap-2 rounded-md px-2 py-2 text-left [overflow-wrap:anywhere] outline-none hover:bg-accent focus-visible:bg-accent-pressed"
-              onClick={() => {
-                close()
-                picker.choose(choice)
-              }}
+              onClick={() => choose(choice)}
             >
               <Icon className="size-4 shrink-0 text-muted-foreground" />
               {choice.name}
@@ -171,7 +164,7 @@ export function DestinationPicker({
             {t("popup.folders.create")}
           </Button>
         )}
-      </DialogContent>
-    </Dialog>
+      </Dialog.Content>
+    </Dialog.Root>
   )
 }

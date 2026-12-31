@@ -4,14 +4,18 @@ import {
   type EventDetails,
   eventFields,
   LOG_EVENTS,
-  LOG_LEVELS,
-  type LogLevel,
   type LogMessage,
   logLevel,
 } from "./activity-log"
 import { utf8 } from "./bytes"
 import type { ErrorCode } from "./error-codes"
 import { isRecord } from "./guards"
+import {
+  DEFAULT_LOG_MB,
+  isLogCapacity,
+  LOG_LEVELS,
+  type LogLevel,
+} from "./setting-values"
 import { localTracer, onSpanEnd, parentContext } from "./telemetry"
 
 /** Values are counts and flags only. Never accept a request body, raw response, URL or error text. */
@@ -207,12 +211,7 @@ export type ActivityUpdate = ActivitySnapshot & { oldestId?: number }
 
 export const MAX_ENTRIES = 20_000
 export const MEBIBYTE = 1024 * 1024
-export const DEFAULT_LOG_MB = 5
-export const LOG_CAPACITIES: readonly number[] = [1, 2, DEFAULT_LOG_MB, 10, 20]
 export type ActivityCommand = "start" | "stop" | "clear" | { limitMb: number }
-export function isLogCapacity(value: unknown): value is number {
-  return typeof value === "number" && LOG_CAPACITIES.includes(value)
-}
 export const ACTIVITY_PORT = "extension-activity"
 
 /** A bounded journal in the worker. Each completion updates its own row. */

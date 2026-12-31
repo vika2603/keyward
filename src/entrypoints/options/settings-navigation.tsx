@@ -7,7 +7,7 @@ import {
 import { type CSSProperties, useState } from "react"
 import keywardIcon from "@/assets/icon.svg"
 import { useResizableColumn } from "@/components/keyward/resizable-column"
-import { Button } from "@/components/ui/button"
+import { ToolButton } from "@/components/ui/button"
 import { useWindowWidth } from "@/hooks/use-window-width"
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
@@ -55,10 +55,7 @@ function SettingsBrand({ compact }: { compact: boolean }) {
   )
 }
 
-export function SettingsNavigation({
-  pages,
-  current,
-}: {
+export function SettingsNavigation(props: {
   pages: readonly PageLink[]
   current: string
 }) {
@@ -109,9 +106,9 @@ export function SettingsNavigation({
       >
         {!inPanel && <SettingsBrand compact={compact} />}
         <div className="flex gap-1 min-[520px]:flex-col">
-          {pages.map(({ hash, title, Icon }) => {
+          {props.pages.map(({ hash, title, Icon }) => {
             const label = title()
-            const active = current === hash
+            const active = props.current === hash
             return (
               <Tooltip.Root key={hash} disabled={wide && !compact}>
                 <Tooltip.Trigger
@@ -122,11 +119,12 @@ export function SettingsNavigation({
                       aria-current={active ? "page" : undefined}
                       aria-label={label}
                       className={cn(
-                        "rounded-lg text-sm leading-5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+                        "rounded-lg text-sm leading-5 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
                         rail,
                         "grid h-9 flex-1 min-[520px]:h-10 min-[520px]:flex-none",
-                        active &&
-                          "bg-sidebar-accent font-semibold text-sidebar-accent-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+                        active
+                          ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground"
+                          : "text-muted-foreground hover:bg-muted hover:text-foreground hover:transition-colors hover:delay-100 hover:duration-0",
                       )}
                     />
                   }
@@ -159,17 +157,15 @@ export function SettingsNavigation({
             )
           })}
         </div>
-        <Button
-          variant="ghost"
+        <ToolButton
           size="icon"
           onClick={() => setCompact(!compact)}
-          aria-label={toggleLabel}
-          title={toggleLabel}
+          actionLabel={toggleLabel}
           aria-expanded={!compact}
           className="mt-auto h-10 w-11 self-start text-muted-foreground max-[520px]:hidden"
         >
           <ToggleIcon aria-hidden="true" />
-        </Button>
+        </ToolButton>
       </nav>
       {divider}
     </div>

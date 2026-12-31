@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import type { StoredPasskey } from "@/lib/passkeys/types"
+import { bitwardenAccount } from "@/lib/providers/test-support"
 import type { VaultInfo } from "../types"
 import { accountIdOf } from "./account-store"
 import { runSecurityAudit } from "./audit"
@@ -10,13 +11,12 @@ import { summaryOf } from "./item-helpers"
 import { VaultKeys } from "./keys"
 import { encryptFido2Credential } from "./requests"
 import { stubPasskeyServer } from "./test-passkey-server"
-import { sdk, seedUnlockedAccount, testVaultCrypto } from "./test-sdk"
+import { loginFixtures, seedUnlockedAccount, testVaultCrypto } from "./test-sdk"
 import type { Vault } from "./vault-cache"
 import { vaultIdOf } from "./vault-id"
 
-const userKey = sdk.make_user_key_aes256_cbc_hmac()
+const { userKey, login } = loginFixtures()
 const keys = VaultKeys.fromProfile(testVaultCrypto, userKey, {})
-const enc = (text: string) => sdk.symmetric_encrypt_string(text, userKey)
 
 function makeLoginCipher(options: {
   id: string
@@ -32,22 +32,25 @@ function makeLoginCipher(options: {
   edit?: boolean
   passkeys?: StoredPasskey[]
 }): Record<string, unknown> {
+  const entry = login(
+    options.id,
+    options.name,
+    options.username,
+    options.password,
+    options.uri,
+  )
   return {
-    Id: options.id,
-    Type: 1,
+    ...entry,
     Edit: options.edit ?? true,
     Reprompt: options.reprompt ?? 0,
-    Name: enc(options.name),
     RevisionDate: options.revisionDate ?? "2026-11-20T00:00:00.000Z",
     CreationDate: options.creationDate ?? null,
     Login: {
-      Username: enc(options.username),
-      Password: enc(options.password),
+      ...entry.Login,
       PasswordRevisionDate:
         options.passwordRevisionDate === undefined
           ? (options.revisionDate ?? "2026-11-20T00:00:00.000Z")
           : options.passwordRevisionDate,
-      Uris: [{ Uri: enc(options.uri), Match: null }],
       ...(options.passkeys
         ? {
             Fido2Credentials: options.passkeys.map((cred) =>
@@ -82,18 +85,8 @@ function makeAuditedVault(info: VaultInfo, ciphers: Record<string, unknown>[]) {
 
 describe("runSecurityAudit cross-vault conflicts", () => {
   it("detects cross-vault mismatches and duplicates sorted newest-modified first", async () => {
-    const workInfo: VaultInfo = {
-      id: "bitwarden:work",
-      kind: "bitwarden",
-      label: "Work",
-      status: "ready",
-    }
-    const personalInfo: VaultInfo = {
-      id: "bitwarden:personal",
-      kind: "bitwarden",
-      label: "Personal",
-      status: "ready",
-    }
+    const workInfo = bitwardenAccount("bitwarden:work", "Work")
+    const personalInfo = bitwardenAccount("bitwarden:personal", "Personal")
 
     const workVault = makeAuditedVault(workInfo, [
       makeLoginCipher({
@@ -157,12 +150,7 @@ describe("runSecurityAudit cross-vault conflicts", () => {
   })
 
   it("dates a password never changed by its item's creation, however recently the item was edited", async () => {
-    const firstInfo: VaultInfo = {
-      id: "bitwarden:first",
-      kind: "bitwarden",
-      label: "First",
-      status: "ready",
-    }
+    const firstInfo = bitwardenAccount("bitwarden:first", "First")
     const secondInfo: VaultInfo = { ...firstInfo, id: "bitwarden:second" }
     const renamedLately = (vault: VaultInfo, creationDate: string) =>
       makeAuditedVault(vault, [
@@ -264,10 +252,6 @@ describe("Bitwarden passkey details, background read, and deletion", () => {
 
     stubPasskeyServer(ciphers)
     provider = new BitwardenProvider(async () => testVaultCrypto)
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
   })
 
   it("shows metadata in details, keeps private keys out of editable(), and removes one passkey", async () => {

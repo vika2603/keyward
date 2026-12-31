@@ -25,6 +25,9 @@ export const RECORD_FIELDS = {
 } as const
 export type RecordKind = keyof typeof RECORD_FIELDS
 export const RECORD_KINDS = Object.keys(RECORD_FIELDS) as RecordKind[]
+export function isRecordKind(value: unknown): value is RecordKind {
+  return typeof value === "string" && Object.hasOwn(RECORD_FIELDS, value)
+}
 export type RecordField = (typeof RECORD_FIELDS)[RecordKind][number]
 export interface VaultRecord {
   kind: RecordKind
@@ -32,14 +35,5 @@ export interface VaultRecord {
 }
 export const RECORD_TYPES = { card: 3, identity: 4, sshKey: 5 } as const
 export function recordKindOf(type: unknown): RecordKind | undefined {
-  switch (type) {
-    case RECORD_TYPES.card:
-      return "card"
-    case RECORD_TYPES.identity:
-      return "identity"
-    case RECORD_TYPES.sshKey:
-      return "sshKey"
-    default:
-      return undefined
-  }
+  return RECORD_KINDS.find((kind) => RECORD_TYPES[kind] === type)
 }

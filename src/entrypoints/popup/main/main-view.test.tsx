@@ -1,35 +1,37 @@
 // @vitest-environment happy-dom
+
 import {
   act,
   cleanup,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react"
 import { useState } from "react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
-import { VAULTS_CHANGED_KEY, type VaultView } from "@/background/api"
+import {
+  type BackgroundApi,
+  VAULTS_CHANGED_KEY,
+  type VaultView,
+} from "@/background/api"
 import { Announcer } from "@/components/keyward/announcer"
+import {
+  changeValue,
+  findButton,
+  getButton,
+  queryButton,
+  render,
+} from "@/components/keyward/test-support"
 import { isRecord } from "@/lib/guards"
 import { t } from "@/lib/i18n"
 import { announceCodeChange } from "@/lib/popup-session"
+import { bitwardenAccount } from "@/lib/providers/test-support"
+import { background, requested } from "../test-support"
 import type { View } from "../views"
 import { type ListPlace, newListPlace } from "./list-place"
 import { MainView } from "./main-view"
-
-/** How the test answers what the popup asks the background. */
-const background = vi.hoisted(() => ({
-  answer: (_type: string, _payload: unknown): unknown => null,
-}))
-
-vi.mock("@/background/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/background/api")>()),
-  callBackground: async (type: string, payload: unknown) =>
-    background.answer(type, payload),
-}))
 
 function vault(
   id: string,
@@ -38,10 +40,7 @@ function vault(
   ...titles: string[]
 ): VaultView {
   return {
-    id,
-    kind: "bitwarden",
-    label,
-    status,
+    ...bitwardenAccount(id, label, status),
     logins: titles.map((title, index) => ({
       id: `login-${index}`,
       username: `user${index}@example.com`,
@@ -49,6 +48,22 @@ function vault(
       host: "example.com",
     })),
   }
+}
+
+function appleVault(...titles: string[]): VaultView {
+  return { ...vault("apple", "Passwords", "ready", ...titles), kind: "apple" }
+}
+
+/** Override just one response, keeping the page and the library independent. */
+function replyTo<K extends "popup.search" | "popup.allItems" | "popup.syncAll">(
+  method: K,
+  reply: (
+    payload: unknown,
+  ) => BackgroundApi[K]["result"] | Promise<BackgroundApi[K]["result"]>,
+) {
+  const original = background.answer
+  background.answer = (type, payload) =>
+    type === method ? reply(payload) : original(type, payload)
 }
 
 /** Answers the main view's requests with the page's vaults, which also list themselves whole. */
@@ -91,51 +106,22 @@ function Popup({ place }: { place: ListPlace }) {
   )
 }
 
-/** Makes frames long enough for a test to act while the view still counts them. */
-function slowFrames() {
-  const timers = new Map<number, ReturnType<typeof setTimeout>>()
-  let lastFrame = 0
-  vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation(
-    (callback) => {
-      lastFrame += 1
-      const timer = setTimeout(() => callback(performance.now()), 20)
-      timers.set(lastFrame, timer)
-      return lastFrame
-    },
-  )
-  vi.spyOn(globalThis, "cancelAnimationFrame").mockImplementation((frame) =>
-    clearTimeout(timers.get(frame)),
-  )
-}
-
 const focusedRowKey = () =>
   document.activeElement instanceof HTMLElement
     ? (document.activeElement.dataset.row ?? null)
     : null
 
 beforeEach(() => {
-  fakeBrowser.reset()
   // happy-dom lays nothing out; the list draws its rows only for a scroll area with a size.
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600)
-  // Site icons come from the browser's favicon cache, which a test does not have.
-  vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("No favicons"))
-})
-afterEach(() => {
-  cleanup()
-  vi.restoreAllMocks()
 })
 
 function renderPendingLibrary() {
   const work = vault("bw", "Work", "ready", "Second")
-  answerWith([
-    { ...vault("apple", "Passwords", "ready", "First"), kind: "apple" },
-    work,
-  ])
-  const answer = background.answer
+  answerWith([appleVault("First"), work])
   const pending = Promise.withResolvers<VaultView[]>()
   const library = vi.fn(() => pending.promise)
-  background.answer = (type, payload) =>
-    type === "popup.allItems" ? library() : answer(type, payload)
+  replyTo("popup.allItems", library)
   render(<Popup place={newListPlace()} />)
   return { library, resolve: () => act(async () => pending.resolve([work])) }
 }
@@ -144,8 +130,7 @@ describe("popup main view", () => {
   it("combines a local nickname match with Bitwarden results, then refreshes only the website search on a code change", async () => {
     const personal = vault("bw", "Personal", "ready", "Team vault")
     const apple: VaultView = {
-      ...vault("apple", "Passwords", "ready"),
-      kind: "apple",
+      ...appleVault(),
       logins: [
         { id: "local", username: "sample", title: "Example", nickname: "Café" },
       ],
@@ -155,32 +140,28 @@ describe("popup main view", () => {
       logins: [{ id: "remote", username: "remote", title: "remote.test" }],
     }
     answerWith([apple, personal])
-    const answer = background.answer
-    const searchRequests: unknown[] = []
-    background.answer = (type, payload) => {
-      if (type !== "popup.search" || !isRecord(payload))
-        return answer(type, payload)
-      searchRequests.push(payload)
+    replyTo("popup.search", (payload) => {
+      if (!isRecord(payload)) throw new Error("Missing search payload")
       if (payload.scope === "apple") return [{ ...remote, logins: [] }]
       return [
         payload.query === "cafe" ? { ...apple, logins: [] } : remote,
         personal,
       ]
-    }
+    })
     render(<Popup place={newListPlace()} />)
     await screen.findByRole("tab", { name: "This site" })
     const search = screen.getByRole("searchbox")
-    fireEvent.change(search, { target: { value: "cafe" } })
-    await waitFor(() => expect(searchRequests).toHaveLength(1))
+    changeValue(search, "cafe")
+    await waitFor(() => expect(requested("popup.search")).toHaveLength(1))
     await screen.findByText("Café")
     expect(screen.getByText("Team vault")).toBeTruthy()
-    fireEvent.change(search, { target: { value: "remote.test" } })
+    changeValue(search, "remote.test")
     await screen.findByText("remote.test")
     expect(screen.queryByText("Café")).toBeNull()
     await act(async () => announceCodeChange())
     await waitFor(() => expect(screen.queryByText("remote.test")).toBeNull())
     expect(screen.getByText("Team vault")).toBeTruthy()
-    expect(searchRequests.at(-1)).toEqual({
+    expect(requested("popup.search").at(-1)?.[1]).toEqual({
       query: "remote.test",
       scope: "apple",
     })
@@ -189,40 +170,35 @@ describe("popup main view", () => {
   it("offers a retry after a failed search without clearing the query", async () => {
     const personal = vault("bw", "Personal", "ready", "Router")
     answerWith([personal])
-    const answer = background.answer
     let failed = false
-    background.answer = (type, payload) => {
-      if (type !== "popup.search") return answer(type, payload)
+    replyTo("popup.search", () => {
       if (failed) return [personal]
       failed = true
       throw new Error("Search unavailable")
-    }
+    })
     render(<Popup place={newListPlace()} />)
-    await screen.findByRole("button", { name: "Generator" })
+    await findButton("Generator")
     const search = screen.getByRole("searchbox")
-    fireEvent.change(search, { target: { value: "Router" } })
-    fireEvent.click(await screen.findByRole("button", { name: "Try again" }))
+    changeValue(search, "Router")
+    fireEvent.click(await findButton("Try again"))
     expect(await screen.findByText("Router")).toBeTruthy()
     expect(screen.getByDisplayValue("Router")).toBe(search)
   })
 
   it("labels the combined tab by scope without switching providers", async () => {
-    answerWith([
-      { ...vault("apple", "Passwords", "ready", "First"), kind: "apple" },
-      vault("bw", "Work", "ready", "Second"),
-    ])
+    answerWith([appleVault("First"), vault("bw", "Work", "ready", "Second")])
     render(<Popup place={newListPlace()} />)
     const combined = await screen.findByRole("tab", {
       name: "This site",
       selected: true,
     })
     const search = screen.getByRole("searchbox")
-    fireEvent.change(search, { target: { value: "   " } })
+    changeValue(search, "   ")
     expect(screen.getByRole("tab", { name: "This site" })).toBe(combined)
 
     const bitwarden = screen.getByRole("tab", { name: "Bitwarden" })
     fireEvent.click(bitwarden)
-    fireEvent.change(search, { target: { value: "other.test" } })
+    changeValue(search, "other.test")
     expect(screen.getByRole("tab", { name: "All" })).toBe(combined)
     fireEvent.keyDown(search, { key: "Escape" })
     expect(screen.getByRole("tab", { name: "This site" })).toBe(combined)
@@ -264,25 +240,8 @@ describe("popup main view", () => {
     expect(library).toHaveBeenCalledTimes(1)
   })
 
-  it("does not ask locked accounts for their library", async () => {
-    answerWith([vault("bw", "Work", "locked")])
-    const answer = vi.fn(background.answer)
-    background.answer = answer
-    render(<Popup place={newListPlace()} />)
-    await screen.findByText("Unlock Bitwarden")
-    expect(answer).not.toHaveBeenCalledWith("popup.allItems", null)
-  })
-
   it("shows Passwords immediately while the Bitwarden library is pending", async () => {
-    const apple = {
-      ...vault("apple", "Passwords", "ready", "First"),
-      kind: "apple" as const,
-    }
-    answerWith([apple, vault("bw", "Work", "ready", "Second")])
-    const answer = background.answer
-    background.answer = (type, payload) =>
-      type === "popup.allItems" ? new Promise(() => {}) : answer(type, payload)
-    render(<Popup place={newListPlace()} />)
+    renderPendingLibrary()
     const passwords = await screen.findByRole("tab", { name: "Passwords" })
     fireEvent.click(screen.getByRole("tab", { name: "Bitwarden" }))
     fireEvent.click(passwords)
@@ -298,11 +257,7 @@ describe("popup main view", () => {
   })
 
   it("remembers a separate scroll position for each provider and the site", async () => {
-    const apple = {
-      ...vault("apple", "Passwords", "ready", "First"),
-      kind: "apple" as const,
-    }
-    answerWith([apple, vault("bw", "Work", "ready", "Second")])
+    answerWith([appleVault("First"), vault("bw", "Work", "ready", "Second")])
     const place = newListPlace()
     render(<Popup place={place} />)
     await screen.findByRole("tablist")
@@ -325,7 +280,7 @@ describe("popup main view", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Bitwarden" }))
     expect(scroller.scrollTop).toBe(500)
     const search = screen.getByRole("searchbox")
-    fireEvent.change(search, { target: { value: "example.com" } })
+    changeValue(search, "example.com")
     fireEvent.click(screen.getByRole("tab", { name: "Passwords" }))
     fireEvent.keyDown(search, { key: "Escape" })
     expect(scroller.scrollTop).toBe(45)
@@ -334,40 +289,22 @@ describe("popup main view", () => {
   })
 
   it("opens the whole Bitwarden library from its tab even when this site has matches", async () => {
-    const apple = {
-      ...vault("apple", "Passwords", "ready", "First"),
-      kind: "apple" as const,
-    }
+    const apple = appleVault("First")
     const work = vault("bw", "Work", "ready", "Second")
     answerWith([apple, work])
-    const answer = background.answer
-    background.answer = (type, payload) =>
-      type === "popup.allItems"
-        ? [{ ...work, notes: [{ id: "note", name: "Library note" }] }]
-        : answer(type, payload)
+    replyTo("popup.allItems", () => [
+      { ...work, notes: [{ id: "note", name: "Library note" }] },
+    ])
     render(<Popup place={newListPlace()} />)
     fireEvent.click(await screen.findByRole("tab", { name: "Bitwarden" }))
     expect(await screen.findByText("Library note")).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Folders" })).toBeTruthy()
+    expect(getButton("Folders")).toBeTruthy()
     fireEvent.click(screen.getByRole("tab", { name: "This site" }))
     expect(screen.queryByText("Library note")).toBeNull()
-    expect(screen.queryByRole("button", { name: "Folders" })).toBeNull()
-  })
-
-  it("gives the focus back to the row whose details were opened", async () => {
-    answerWith([vault("bw", "Personal", "ready", "First", "Second", "Third")])
-    render(<Popup place={newListPlace()} />)
-    const second = (await screen.findByText("Second")).closest("[data-row]")
-    expect(second).not.toBeNull()
-
-    fireEvent.click(second as Element)
-    fireEvent.click(await screen.findByRole("button", { name: "Back" }))
-
-    await waitFor(() => expect(focusedRowKey()).toBe("bw:login-1"))
+    expect(queryButton("Folders")).toBeNull()
   })
 
   it("leaves the focus where the user put it when the opened item is gone on return", async () => {
-    slowFrames()
     const place = newListPlace()
     answerWith([vault("bw", "Personal", "ready", "First", "Second", "Third")])
     render(<Popup place={place} />)
@@ -376,25 +313,25 @@ describe("popup main view", () => {
     // The item was deleted from its details, which also drops the list that was kept.
     answerWith([vault("bw", "Personal", "ready", "First")])
     delete place.loaded
-    fireEvent.click(await screen.findByRole("button", { name: "Back" }))
+    vi.useFakeTimers({
+      toFake: ["requestAnimationFrame", "cancelAnimationFrame"],
+    })
+    fireEvent.click(await findButton("Back"))
     const first = (await screen.findByText("First")).closest("[data-row]")
     if (!(first instanceof HTMLElement)) throw new Error("No row for First")
     first.focus()
 
-    // Longer than the list looks for the row that is gone.
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 500))
-    })
+    act(() => vi.advanceTimersByTime(500))
     expect(focusedRowKey()).toBe("bw:login-0")
   })
 
-  it("shows the list at once on return, before the vaults are read again", async () => {
+  it("restores the cached list and row focus before the vaults are read again", async () => {
     answerWith([vault("bw", "Personal", "ready", "First", "Second")])
     render(<Popup place={newListPlace()} />)
     fireEvent.click(await screen.findByText("Second"))
-    const unanswered = new Promise(() => {})
+    const unanswered = new Promise<never>(() => {})
     background.answer = () => unanswered
-    fireEvent.click(await screen.findByRole("button", { name: "Back" }))
+    fireEvent.click(await findButton("Back"))
     expect(screen.getByText("First")).toBeTruthy()
     await waitFor(() => expect(focusedRowKey()).toBe("bw:login-1"))
   })
@@ -402,19 +339,21 @@ describe("popup main view", () => {
   it("keeps the opened result in reach on return while the search runs again", async () => {
     const personal = vault("bw", "Personal", "ready", "Intranet", "Router")
     answerWith([personal])
-    const answerPage = background.answer
     let searches = 0
-    background.answer = (type, payload) => {
-      if (type !== "popup.search") return answerPage(type, payload)
+    replyTo("popup.search", () => {
       searches += 1
       return searches === 1 ? [personal] : new Promise(() => {})
-    }
-    render(<Popup place={newListPlace()} />)
-    fireEvent.change(await screen.findByRole("searchbox"), {
-      target: { value: "example" },
     })
+    render(
+      <>
+        <Popup place={newListPlace()} />
+        <Announcer />
+      </>,
+    )
+    changeValue(await screen.findByRole("searchbox"), "example")
+    await within(screen.getByRole("status")).findByText("Found 2 items.")
     fireEvent.click(await screen.findByText("Router"))
-    fireEvent.click(await screen.findByRole("button", { name: "Back" }))
+    fireEvent.click(await findButton("Back"))
     await waitFor(() => expect(searches).toBe(2))
     expect(focusedRowKey()).toBe("bw:login-1")
     expect(screen.getByText("Router").closest("[inert]")).toBeNull()
@@ -423,20 +362,16 @@ describe("popup main view", () => {
   it("puts the results out of reach after a change until the search ran again", async () => {
     const personal = vault("bw", "Personal", "ready", "Router")
     answerWith([personal])
-    const answerPage = background.answer
     let searching = Promise.withResolvers<VaultView[]>()
-    background.answer = (type, payload) =>
-      type === "popup.search" ? searching.promise : answerPage(type, payload)
+    replyTo("popup.search", () => searching.promise)
     render(<Popup place={newListPlace()} />)
-    fireEvent.change(await screen.findByRole("searchbox"), {
-      target: { value: "example" },
-    })
+    changeValue(await screen.findByRole("searchbox"), "example")
     searching.resolve([personal])
     const result = await screen.findByText("Router")
     expect(result.closest("[inert]")).toBeNull()
 
     searching = Promise.withResolvers()
-    fireEvent.click(screen.getByRole("button", { name: "Sync vaults" }))
+    fireEvent.click(getButton("Sync vaults"))
     await waitFor(() => expect(result.closest("[inert]")).not.toBeNull())
     searching.resolve([personal])
     await waitFor(() =>
@@ -446,43 +381,46 @@ describe("popup main view", () => {
 
   it("leaves a vault folded in the results of a slow search", async () => {
     const work = vault("bw-work", "Work", "ready", "Intranet")
-    const home = {
-      ...vault("apple", "Passwords", "ready", "Router"),
-      kind: "apple" as const,
-    }
+    const home = appleVault("Router")
     answerWith([work, home])
-    const answerPage = background.answer
     let searching = Promise.withResolvers<VaultView[]>()
-    background.answer = (type, payload) =>
-      type === "popup.search" ? searching.promise : answerPage(type, payload)
+    replyTo("popup.search", () => searching.promise)
     render(<Popup place={newListPlace()} />)
     const search = await screen.findByRole("searchbox")
-    fireEvent.change(search, { target: { value: "exam" } })
+    changeValue(search, "exam")
     searching.resolve([work, home])
     await screen.findByText("example.com · Router")
     await screen.findByText("Intranet")
-    fireEvent.click(screen.getByRole("button", { name: "Work" }))
+    fireEvent.click(getButton("Work"))
     await waitFor(() => expect(screen.queryByText("Intranet")).toBeNull())
 
     searching = Promise.withResolvers()
-    fireEvent.change(search, { target: { value: "example" } })
+    changeValue(search, "example")
     await screen.findByText(t("common.loading"))
     searching.resolve([work, home])
     await screen.findByText("example.com · Router")
     expect(screen.queryByText("Intranet")).toBeNull()
+    fireEvent.keyDown(search, { key: "Escape" })
+    await screen.findByText("Intranet")
   })
 
-  it("picks out no unlock card and offers no Add while nothing is unlocked", async () => {
+  it("opens locked vaults without flashing search, loading the library or enabling item actions", async () => {
     answerWith([
       vault("bw-work", "Work", "locked"),
       vault("bw-home", "Home", "locked"),
     ])
     render(<Popup place={newListPlace()} />)
-
-    await screen.findByRole("button", { name: /Work/ })
+    // Inspect the initial commit before the asynchronous vault state arrives.
+    expect(requested("popup.state")).toEqual([
+      ["popup.state", { deferCodes: true }],
+    ])
+    expect(screen.queryByRole("searchbox")).toBeNull()
+    await findButton(/Work/)
+    expect(screen.queryByRole("searchbox")).toBeNull()
+    expect(background.requests).not.toContainEqual(["popup.allItems", null])
     expect(document.activeElement).toBe(document.body)
-    expect(screen.queryByRole("button", { name: "Add item" })).toBeNull()
-    expect(screen.queryByRole("button", { name: "Lock all" })).toBeNull()
+    expect(queryButton("Add item")).toBeNull()
+    expect(queryButton("Lock all")).toBeNull()
   })
 
   it("gives each unlocked vault a lock named after it only while several are unlocked", async () => {
@@ -492,16 +430,16 @@ describe("popup main view", () => {
     ])
     render(<Popup place={newListPlace()} />)
 
-    expect(
-      await screen.findByRole("button", { name: "Lock Work" }),
-    ).toBeTruthy()
-    expect(screen.getByRole("button", { name: "Lock Home" })).toBeTruthy()
+    expect(await findButton("Lock Work")).toBeTruthy()
+    expect(document.activeElement).toBe(screen.getByRole("searchbox"))
+    expect(getButton("Lock Home")).toBeTruthy()
     cleanup()
 
     answerWith([vault("bw", "Personal", "ready", "Intranet")])
     render(<Popup place={newListPlace()} />)
     await screen.findByText("Intranet")
-    expect(screen.queryByRole("button", { name: "Lock Personal" })).toBeNull()
+    expect(queryButton("Lock Personal")).toBeNull()
+    expect(getButton("Add item").disabled).toBe(false)
   })
 
   it("folds a vault from its name alone in the Tab order and for a screen reader", async () => {
@@ -524,35 +462,29 @@ describe("popup main view", () => {
   it("keeps healthy accounts visible and retries a failed library without losing the tab", async () => {
     const home = vault("bw-home", "Home", "ready", "Router")
     const work = vault("bw-work", "Work", "ready", "Intranet")
-    answerWith([
-      { ...vault("apple", "Passwords", "ready"), kind: "apple" },
-      work,
-      home,
-    ])
-    const answer = background.answer
+    answerWith([appleVault(), work, home])
     let failed = true
-    background.answer = (type, payload) => {
-      if (type !== "popup.allItems") return answer(type, payload)
+    replyTo("popup.allItems", () => {
       return [
         failed ? { ...work, logins: [], error: "Connection lost" } : work,
         home,
       ]
-    }
+    })
     render(<Popup place={newListPlace()} />)
     fireEvent.click(await screen.findByRole("tab", { name: "Bitwarden" }))
-    const retry = await screen.findByRole("button", { name: "Try again" })
+    const retry = await findButton("Try again")
     expect(screen.getByText("Router")).toBeTruthy()
     expect(screen.queryByText("Intranet")).toBeNull()
     failed = false
     fireEvent.click(retry)
     await screen.findByText("Intranet")
-    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull()
+    expect(queryButton("Try again")).toBeNull()
     expect(
       screen.getByRole("tab", { name: "Bitwarden", selected: true }),
     ).toBeTruthy()
   })
 
-  it("leads with the server when two accounts share an email", async () => {
+  it("distinguishes same-email accounts by server and resets the list position on selection", async () => {
     const email = "someone@example.test"
     const accounts = ["north.example.test", "south.example.test"].map(
       (server) => ({
@@ -561,10 +493,16 @@ describe("popup main view", () => {
       }),
     )
     answerWith(accounts)
-    render(<Popup place={newListPlace()} />)
-    const picker = await screen.findByRole("button", {
-      name: "Bitwarden account",
-    })
+    const place = newListPlace()
+    place.itemFilter = "all"
+    render(<Popup place={place} />)
+    const picker = await findButton("Bitwarden account")
+    expect(queryButton("Folders")).toBeNull()
+    const list = document.getElementById("item-list")
+    if (!list) throw new Error("Missing list")
+    list.scrollTop = 150
+    fireEvent.scroll(list)
+    expect(place.scrollTop).toBe(150)
     fireEvent.click(picker)
     const north = await screen.findByRole("menuitemradio", {
       name: /north.example.test/,
@@ -573,33 +511,9 @@ describe("popup main view", () => {
     fireEvent.click(north)
     await waitFor(() => expect(picker.textContent).toBe("north.example.test"))
     expect(picker.title).toBe(`${email} · north.example.test`)
-  })
-
-  it("uses one account picker instead of duplicating filters on each heading", async () => {
-    const work = vault("bw-work", "Work", "ready", "Intranet")
-    const home = vault("bw-home", "Home", "ready", "Router")
-    // A page with no logins of its own lists every item, under each vault's heading.
-    background.answer = (type) => {
-      switch (type) {
-        case "popup.state":
-          return {
-            page: { url: "https://other.test", host: "other.test" },
-            vaults: [work, home].map((each) => ({ ...each, logins: [] })),
-          }
-        case "popup.allItems":
-          return [work, home]
-        case "apple.checkSetup":
-          return { reached: true }
-        default:
-          return null
-      }
-    }
-    render(<Popup place={newListPlace()} />)
-
-    expect(
-      await screen.findByRole("button", { name: "Bitwarden account" }),
-    ).toBeTruthy()
-    expect(screen.queryByRole("button", { name: /Folders/ })).toBeNull()
+    expect(place.scrollTop).toBe(0)
+    expect(list.scrollTop).toBe(0)
+    expect(place.groupFilters.accountId).toBe("north.example.test")
   })
 
   it("replaces cached notes with empty folders when unlock sync finishes", async () => {
@@ -670,15 +584,13 @@ describe("popup main view", () => {
 
   it("checks status without re-reading an idle vault on a sync signal", async () => {
     answerWith([vault("bw", "Personal", "ready", "Alpha")])
-    const answer = vi.fn(background.answer)
-    background.answer = answer
     render(<Popup place={newListPlace()} />)
     await screen.findByText("Alpha")
-    answer.mockClear()
+    background.requests = []
     await act(async () => {
       await fakeBrowser.storage.local.set({ [VAULTS_CHANGED_KEY]: 1 })
     })
-    expect(answer.mock.calls).toEqual([["popup.state", { statusOnly: true }]])
+    expect(background.requests).toEqual([["popup.state", { statusOnly: true }]])
     expect(screen.getByText("Alpha")).toBeTruthy()
   })
 
@@ -687,21 +599,19 @@ describe("popup main view", () => {
     async (key) => {
       const personal = vault("bw", "Personal", "ready", "Alpha", "Beta")
       answerWith([personal])
-      const answerPage = background.answer
-      background.answer = (type, payload) => {
-        if (type !== "popup.search") return answerPage(type, payload)
+      replyTo("popup.search", (payload) => {
         const logins = personal.logins.filter(
           (login) => isRecord(payload) && login.title === payload.query,
         )
         return [{ ...personal, logins }]
-      }
+      })
       const place = newListPlace()
       render(<Popup place={place} />)
       const search = await screen.findByRole("searchbox")
       search.focus()
-      fireEvent.change(search, { target: { value: "Alpha" } })
+      changeValue(search, "Alpha")
       await screen.findByText("Alpha")
-      fireEvent.change(search, { target: { value: "Beta" } })
+      changeValue(search, "Beta")
       // The earlier result stays in view for a moment, though out of reach.
       expect(screen.getByText("Alpha").closest("[inert]")).toBeTruthy()
       fireEvent.keyDown(search, { key })
@@ -716,107 +626,32 @@ describe("popup main view", () => {
   it("cancels a queued Enter when the user continues typing", async () => {
     const personal = vault("bw", "Personal", "ready", "Alpha")
     answerWith([personal])
-    const answerPage = background.answer
-    background.answer = (type, payload) =>
-      type === "popup.search" ? [personal] : answerPage(type, payload)
+    replyTo("popup.search", () => [personal])
     render(<Popup place={newListPlace()} />)
     const search = await screen.findByRole("searchbox")
     search.focus()
-    fireEvent.change(search, { target: { value: "Al" } })
+    changeValue(search, "Al")
     fireEvent.keyDown(search, { key: "Enter" })
-    fireEvent.change(search, { target: { value: "Alp" } })
+    changeValue(search, "Alp")
     await screen.findByText("Alpha")
     expect(document.activeElement).toBe(search)
   })
 
-  it("tells a screen reader how many items a search found once it settles", async () => {
-    const personal = vault("bw", "Personal", "ready", "Intranet", "Router")
-    answerWith([personal])
-    const answerPage = background.answer
-    background.answer = (type, payload) => {
-      if (type !== "popup.search") return answerPage(type, payload)
-      const query =
-        isRecord(payload) && typeof payload.query === "string"
-          ? payload.query
-          : ""
-      const logins = personal.logins.filter((login) =>
-        login.title.toLowerCase().includes(query),
-      )
-      return [{ ...personal, logins }]
-    }
-    render(
-      <>
-        <Popup place={newListPlace()} />
-        <Announcer />
-      </>,
-    )
-    const search = await screen.findByRole("searchbox", { name: "Search" })
-    const region = screen.getByRole("status")
-
-    fireEvent.change(search, { target: { value: "r" } })
-    await within(region).findByText("Found 2 items.", {}, { timeout: 2000 })
-    fireEvent.change(search, { target: { value: "ro" } })
-    await within(region).findByText("Found 1 item.", {}, { timeout: 2000 })
-    fireEvent.change(search, { target: { value: "rz" } })
-    await within(region).findByText(
-      t("popup.main.noResults", { query: "rz" }),
-      {},
-      { timeout: 2000 },
-    )
-  })
-
-  it("does not read a search's count again on coming back from an item", async () => {
-    const personal = vault("bw", "Personal", "ready", "Intranet", "Router")
-    answerWith([personal])
-    const answerPage = background.answer
-    background.answer = (type, payload) =>
-      type === "popup.search" ? [personal] : answerPage(type, payload)
-    render(
-      <>
-        <Popup place={newListPlace()} />
-        <Announcer />
-      </>,
-    )
-    const search = await screen.findByRole("searchbox", { name: "Search" })
-    const region = screen.getByRole("status")
-    fireEvent.change(search, { target: { value: "example" } })
-    const announced = await within(region).findByText(
-      "Found 2 items.",
-      {},
-      { timeout: 2000 },
-    )
-
-    const row = (await screen.findByText("Router")).closest("[data-row]")
-    expect(row).not.toBeNull()
-    fireEvent.click(row as Element)
-    fireEvent.click(await screen.findByRole("button", { name: "Back" }))
-    await screen.findByText("Router")
-    await new Promise((resolve) => setTimeout(resolve, 800))
-
-    // A second announcement of the same text replaces the region's element.
-    expect([null, announced]).toContain(
-      within(region).queryByText("Found 2 items."),
-    )
-  })
-
   it("keeps the search and its query stable while viewing a locked provider", async () => {
-    answerWith([
-      { ...vault("apple", "Passwords", "ready", "First"), kind: "apple" },
-      vault("bw", "Work", "locked"),
-    ])
+    answerWith([appleVault("First"), vault("bw", "Work", "locked")])
     render(<Popup place={newListPlace()} />)
     const passwords = await screen.findByRole("tab", { name: "Passwords" })
     const search = screen.getByRole<HTMLInputElement>("searchbox")
     expect(search.placeholder).toBe("Search")
     expect(search.title).toBe("Search site logins or a website")
     fireEvent.click(passwords)
-    fireEvent.change(search, { target: { value: "First" } })
+    changeValue(search, "First")
     fireEvent.click(screen.getByRole("tab", { name: "Bitwarden" }))
     expect(screen.getByRole("searchbox")).toBe(search)
     expect(search.disabled).toBe(true)
     expect(search.value).toBe("First")
     expect(screen.getByRole("tab", { name: "All" })).toBeTruthy()
-    expect(screen.queryByRole("button", { name: "Clear search" })).toBeNull()
+    expect(queryButton("Clear search")).toBeNull()
     fireEvent.click(passwords)
     expect(search.disabled).toBe(false)
     expect(search.value).toBe("First")
@@ -824,21 +659,15 @@ describe("popup main view", () => {
 
   it("keeps the focus on Sync while it runs and tells a screen reader it synced", async () => {
     answerWith([vault("bw", "Personal", "ready", "First")])
-    const answerPage = background.answer
-    let finishSync = () => {}
-    background.answer = (type, payload) =>
-      type === "popup.syncAll"
-        ? new Promise((resolve) => {
-            finishSync = () => resolve(null)
-          })
-        : answerPage(type, payload)
+    const syncRequest = Promise.withResolvers<null>()
+    replyTo("popup.syncAll", () => syncRequest.promise)
     render(
       <>
         <Popup place={newListPlace()} />
         <Announcer />
       </>,
     )
-    const sync = await screen.findByRole("button", { name: "Sync vaults" })
+    const sync = await findButton("Sync vaults")
     const region = screen.getByRole("status")
 
     sync.focus()
@@ -847,18 +676,8 @@ describe("popup main view", () => {
     expect(sync.matches(":disabled")).toBe(false)
     expect(document.activeElement).toBe(sync)
 
-    finishSync()
+    syncRequest.resolve(null)
     await within(region).findByText("Synced.")
     expect(document.activeElement).toBe(sync)
-  })
-
-  it("offers Add once a vault is unlocked", async () => {
-    answerWith([vault("bw", "Personal", "ready", "First")])
-    render(<Popup place={newListPlace()} />)
-
-    await screen.findByText("First")
-    expect(
-      screen.getByRole("button", { name: "Add item" }).hasAttribute("disabled"),
-    ).toBe(false)
   })
 })

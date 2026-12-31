@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest"
 import type { TransferTarget } from "@/background/api"
 import { t } from "@/lib/i18n"
+import {
+  bitwardenAccount,
+  passwordsAccount,
+} from "@/lib/providers/test-support"
 import type { VaultInfo } from "@/lib/providers/types"
 import {
   canMoveTo,
@@ -11,18 +15,8 @@ import {
   transferNotices,
 } from "./transfer-choice"
 
-const PASSWORDS: VaultInfo = {
-  id: "apple",
-  kind: "apple",
-  label: "Passwords",
-  status: "ready",
-}
-const WORK: VaultInfo = {
-  id: "bitwarden:work",
-  kind: "bitwarden",
-  label: "work@example.com",
-  status: "ready",
-}
+const PASSWORDS = passwordsAccount()
+const WORK = bitwardenAccount("bitwarden:work", "work@example.com")
 
 function target(change: Partial<TransferTarget>): TransferTarget {
   return {

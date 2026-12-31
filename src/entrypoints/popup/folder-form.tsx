@@ -2,12 +2,7 @@ import { useContext, useState } from "react"
 import { callBackground } from "@/background/api"
 import { folderPathInput } from "@/components/keyward/folder-tree"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import * as Dialog from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { useAction } from "@/hooks/use-action"
 import { t } from "@/lib/i18n"
@@ -15,14 +10,7 @@ import type { Folder } from "@/lib/providers/types"
 import { FolderPicker } from "./folder-picker"
 import { FolderCreatedContext } from "./navigation-context"
 
-export function FolderForm({
-  vaultId,
-  folders,
-  parent,
-  rename,
-  close,
-  onSaved,
-}: {
+export function FolderForm(props: {
   vaultId: string
   folders: readonly Folder[]
   parent?: string
@@ -30,32 +18,33 @@ export function FolderForm({
   close: () => void
   onSaved: (folder: Folder) => void
 }) {
+  const { parent, rename } = props
   const [name, setName] = useState(rename?.name ?? "")
   const { busy, run } = useAction()
   const created = useContext(FolderCreatedContext)
   const [parentId, setParentId] = useState<string | null>(null)
   const prefix =
-    parent ?? folders.find((folder) => folder.id === parentId)?.name
+    parent ?? props.folders.find((folder) => folder.id === parentId)?.name
   const createTitle = parent ? "popup.folders.sub" : "popup.folders.create"
   const title = t(rename ? "popup.folders.rename" : createTitle)
   const { path, valid, duplicate } = folderPathInput(
-    folders,
+    props.folders,
     prefix ? `${prefix}/${name}` : name,
     rename?.id,
   )
   return (
-    <Dialog
+    <Dialog.Root
       open
       onOpenChange={(open) => {
-        if (!open && !busy) close()
+        if (!open && !busy) props.close()
       }}
     >
-      <DialogContent className="max-w-[330px] gap-3">
-        <DialogHeader>
-          <DialogTitle className="pr-6 text-sm [overflow-wrap:anywhere]">
+      <Dialog.Content className="max-w-[330px] gap-3">
+        <Dialog.Header>
+          <Dialog.Title className="pr-6 text-sm [overflow-wrap:anywhere]">
             {title}
-          </DialogTitle>
-        </DialogHeader>
+          </Dialog.Title>
+        </Dialog.Header>
         <form
           className="grid min-w-0 gap-3"
           onSubmit={(event) => {
@@ -66,20 +55,20 @@ export function FolderForm({
               let folder: Folder
               if (rename) {
                 await callBackground("popup.renameFolder", {
-                  vaultId,
+                  vaultId: props.vaultId,
                   folderId: rename.id,
                   name: path,
                 })
                 folder = { id: rename.id, name: path }
               } else {
                 folder = await callBackground("popup.createFolder", {
-                  vaultId,
+                  vaultId: props.vaultId,
                   name: path,
                 })
               }
-              if (!rename) created?.(vaultId, folder.id)
-              close()
-              onSaved(folder)
+              if (!rename) created?.(props.vaultId, folder.id)
+              props.close()
+              props.onSaved(folder)
             })
           }}
         >
@@ -98,7 +87,7 @@ export function FolderForm({
             autoComplete="off"
             readOnly={busy}
           />
-          {!parent && !rename && folders.length > 0 && (
+          {!parent && !rename && props.folders.length > 0 && (
             <div className="grid gap-1.5">
               <span className="text-xs text-muted-foreground">
                 {t("popup.folders.parent")}
@@ -106,7 +95,7 @@ export function FolderForm({
               <FolderPicker
                 label={t("popup.folders.parent")}
                 empty={t("popup.folders.root")}
-                folders={folders}
+                folders={props.folders}
                 value={parentId}
                 onChange={setParentId}
               />
@@ -121,7 +110,7 @@ export function FolderForm({
               type="button"
               variant="ghost"
               disabled={busy}
-              onClick={close}
+              onClick={props.close}
             >
               {t("popup.cancel")}
             </Button>
@@ -130,7 +119,7 @@ export function FolderForm({
             </Button>
           </div>
         </form>
-      </DialogContent>
-    </Dialog>
+      </Dialog.Content>
+    </Dialog.Root>
   )
 }

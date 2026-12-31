@@ -1,6 +1,6 @@
 import { OctagonXIcon, XIcon } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
-import { Button } from "@/components/ui/button"
+import { ToolButton } from "@/components/ui/button"
 import { t } from "@/lib/i18n"
 
 /** How long a notice stays before it goes away by itself. */
@@ -28,23 +28,20 @@ export function useOverlayNotice() {
  * only as large as its card, so the notice sits at the bottom of the card, where showing it moves
  * nothing above it.
  */
-export function OverlayNotice({
-  notice,
-  onDismiss,
-}: {
+export function OverlayNotice(props: {
   notice: Notice | null
   onDismiss: () => void
 }) {
-  const id = notice?.id
+  const id = props.notice?.id
   useEffect(() => {
     if (id === undefined) return
-    const timer = setTimeout(onDismiss, NOTICE_MS)
+    const timer = setTimeout(props.onDismiss, NOTICE_MS)
     return () => clearTimeout(timer)
-  }, [id, onDismiss])
-  if (!notice) return null
+  }, [id, props.onDismiss])
+  if (!props.notice) return null
   return (
     <div
-      key={notice.id}
+      key={props.notice.id}
       role="alert"
       className="flex animate-in items-start gap-2.5 rounded-xl border bg-popover py-2 pr-1.5 pl-2.5 text-xs text-popover-foreground shadow-sm duration-200 fade-in-0 slide-in-from-bottom-1 motion-reduce:animate-none"
     >
@@ -52,17 +49,15 @@ export function OverlayNotice({
         aria-hidden="true"
         className="mt-0.5 size-4 shrink-0 text-destructive"
       />
-      <p className="min-w-0 flex-1 py-0.5 leading-4">{notice.text}</p>
-      <Button
-        type="button"
-        variant="ghost"
+      <p className="min-w-0 flex-1 py-0.5 leading-4">{props.notice.text}</p>
+      <ToolButton
         size="icon-xs"
         aria-label={t("common.close")}
         className="text-muted-foreground"
-        onClick={onDismiss}
+        onClick={props.onDismiss}
       >
         <XIcon />
-      </Button>
+      </ToolButton>
     </div>
   )
 }

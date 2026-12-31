@@ -12,11 +12,7 @@ import { BreakAfterDots } from "@/components/keyward/break-after-dots"
 import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
 import { notifyError } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible"
+import * as Collapsible from "@/components/ui/collapsible"
 import { Input } from "@/components/ui/input"
 import { appendsCode } from "@/lib/appended-code"
 import { t } from "@/lib/i18n"
@@ -49,11 +45,7 @@ const ROW =
   "grid grid-cols-[minmax(0,10rem)_minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 py-3 text-sm @max-[500px]/settings:grid-cols-2 @max-[500px]/settings:gap-y-1 @max-[500px]/settings:[&>:last-child]:col-span-2"
 const DIVIDED = "border-t first:border-t-0"
 
-function PreferPattern({
-  host,
-  pattern,
-  before,
-}: {
+function PreferPattern(props: {
   host: string
   pattern: string
   before: string
@@ -72,14 +64,21 @@ function PreferPattern({
       </Button>
       <ConfirmDialog
         open={open}
-        title={t("options.sites.lookup.preferTitle", { pattern })}
+        title={t("options.sites.lookup.preferTitle", {
+          pattern: props.pattern,
+        })}
         description={t("options.sites.lookup.preferDescription")}
         confirmLabel={label}
         confirmVariant="default"
         onClose={() => setOpen(false)}
         onConfirm={() =>
           void updateSettings(({ sites }) => ({
-            sites: preferPattern(sites, host, pattern, before),
+            sites: preferPattern(
+              sites,
+              props.host,
+              props.pattern,
+              props.before,
+            ),
           })).catch(notifyError)
         }
       />
@@ -88,15 +87,7 @@ function PreferPattern({
 }
 
 /** One line of the lookup: an item, its value on the site, and where it is set. */
-function LookupRow({
-  host,
-  name,
-  value,
-  source,
-  builtIn,
-  onOpenSource,
-  alternatives,
-}: {
+function LookupRow(props: {
   host: string
   name: string
   value: string
@@ -105,6 +96,7 @@ function LookupRow({
   onOpenSource: (source: BehaviorSource) => void
   alternatives?: { source: BehaviorSource; value: string }[]
 }) {
+  const { source, onOpenSource, alternatives } = props
   const [expanded, setExpanded] = useState(false)
   const canExpand = !!alternatives?.length
   const sourceLink = (origin: BehaviorSource) => (
@@ -117,7 +109,7 @@ function LookupRow({
     >
       <BreakAfterDots
         text={
-          origin.site.site === host
+          origin.site.site === props.host
             ? (origin.rule?.name ?? t("options.sites.direct"))
             : sourceName(origin)
         }
@@ -125,44 +117,46 @@ function LookupRow({
     </button>
   )
   return (
-    <Collapsible
+    <Collapsible.Root
       open={canExpand && expanded}
       onOpenChange={setExpanded}
       className={DIVIDED}
     >
       <div className={ROW}>
         {canExpand ? (
-          <CollapsibleTrigger
+          <Collapsible.Trigger
             className="flex items-center gap-1 text-left font-medium hover:text-brand-ink"
-            aria-label={t("options.sites.lookup.priority", { name })}
+            aria-label={t("options.sites.lookup.priority", {
+              name: props.name,
+            })}
           >
-            {name}
+            {props.name}
             <ChevronDownIcon
               className={cn(
                 "size-3.5 shrink-0 text-muted-foreground transition-transform",
                 expanded && "rotate-180",
               )}
             />
-          </CollapsibleTrigger>
+          </Collapsible.Trigger>
         ) : (
-          <span className="text-muted-foreground">{name}</span>
+          <span className="text-muted-foreground">{props.name}</span>
         )}
         <span
           className={cn(
             "break-words font-medium",
-            !source && !builtIn && "col-span-2",
+            !source && !props.builtIn && "col-span-2",
           )}
         >
-          {value}
+          {props.value}
         </span>
         {source && sourceLink(source)}
-        {builtIn && (
+        {props.builtIn && (
           <span className="text-muted-foreground">
             {t("popup.generator.builtIn")}
           </span>
         )}
       </div>
-      <CollapsibleContent>
+      <Collapsible.Content>
         <fieldset
           aria-label={t("options.sites.lookup.overridden")}
           className={cn(ROW, "items-start border-t text-muted-foreground")}
@@ -183,12 +177,12 @@ function LookupRow({
                     alternatives[index - 1]?.source.site !==
                       other.source.site &&
                     tiedPatterns(
-                      host,
+                      props.host,
                       source.site.site,
                       other.source.site.site,
                     ) && (
                       <PreferPattern
-                        host={host}
+                        host={props.host}
                         pattern={other.source.site.site}
                         before={source.site.site}
                       />
@@ -198,8 +192,8 @@ function LookupRow({
             ))}
           </div>
         </fieldset>
-      </CollapsibleContent>
-    </Collapsible>
+      </Collapsible.Content>
+    </Collapsible.Root>
   )
 }
 
@@ -207,16 +201,7 @@ function LookupRow({
 export type LookupMemory = { host: string; expanded: boolean }
 
 /** Shows what applies on a web address the user types: each item's value and where it is set. */
-export function SiteLookup({
-  settings,
-  vaultNames,
-  onOpenSite,
-  action,
-  children,
-  onOpenRule,
-  memory,
-  onAddSite,
-}: {
+export function SiteLookup(props: {
   settings: Settings
   vaultNames: VaultNames
   onOpenSite: (entry: SiteEntry) => void
@@ -229,6 +214,7 @@ export function SiteLookup({
   memory?: RefObject<LookupMemory>
   onAddSite: (host: string) => void
 }) {
+  const { onOpenSite, children, onOpenRule, memory } = props
   const [input, setInput] = useState(
     () =>
       new URLSearchParams(location.hash.split("?")[1]).get("host") ??
@@ -247,10 +233,10 @@ export function SiteLookup({
   const typed = input.trim()
   const host = typed ? (normalizeSiteInput(typed)?.hostname ?? null) : null
   const matches = typed
-    ? settings.sites.filter((entry) =>
+    ? props.settings.sites.filter((entry) =>
         entry.site.toLowerCase().includes(typed.toLowerCase()),
       )
-    : settings.sites
+    : props.settings.sites
   const groups = useFieldGroups()
   const matchingFields = typed
     ? new Map(
@@ -325,7 +311,7 @@ export function SiteLookup({
             </p>
           )}
         </div>
-        {!lookup && action}
+        {!lookup && props.action}
       </div>
       {!lookup && !invalid && children?.(matches, matchingFields)}
       {lookup && (
@@ -333,12 +319,12 @@ export function SiteLookup({
           host={lookup}
           fields={groups.get(lookup)}
           onOpenSite={onOpenSite}
-          settings={settings}
-          vaultNames={vaultNames}
+          settings={props.settings}
+          vaultNames={props.vaultNames}
           onOpenSource={({ site, rule }) =>
             rule ? onOpenRule(rule) : onOpenSite(site)
           }
-          onAddSite={onAddSite}
+          onAddSite={props.onAddSite}
           showGeneral={showGeneral}
           onToggleGeneral={() => setShowGeneral((shown) => !shown)}
         />
@@ -347,17 +333,7 @@ export function SiteLookup({
   )
 }
 
-function LookupResult({
-  host,
-  fields,
-  showGeneral,
-  onToggleGeneral,
-  settings,
-  vaultNames,
-  onOpenSource,
-  onOpenSite,
-  onAddSite,
-}: {
+function LookupResult(props: {
   host: string
   fields?: SavedField[]
   showGeneral: boolean
@@ -368,6 +344,7 @@ function LookupResult({
   onOpenSite: (entry: SiteEntry) => void
   onAddSite: (host: string) => void
 }) {
+  const { host, settings, onOpenSite, onAddSite } = props
   const { behavior, sources, overridden } = explainHost(
     settings.sites,
     settings.rules,
@@ -376,7 +353,7 @@ function LookupResult({
   const { effective, limits } = useSitePreview(
     settings,
     behavior,
-    vaultNames,
+    props.vaultNames,
     host,
   )
   const builtIn = (key: SiteBehaviorKey) =>
@@ -396,7 +373,7 @@ function LookupResult({
       key={host + key}
       host={host}
       name={itemName(key)}
-      value={effectiveValueName(key, effective, vaultNames)}
+      value={effectiveValueName(key, effective, props.vaultNames)}
       builtIn={builtIn(key)}
       source={sources[key] ?? null}
       alternatives={
@@ -406,12 +383,12 @@ function LookupResult({
               value: effectiveValueName(
                 key,
                 siteSettingsOf(settings, layer.behavior),
-                vaultNames,
+                props.vaultNames,
               ),
             }))
           : undefined
       }
-      onOpenSource={onOpenSource}
+      onOpenSource={props.onOpenSource}
     />
   )
 
@@ -431,7 +408,7 @@ function LookupResult({
           {t(listed ? "options.sites.edit" : "options.sites.sites.add")}
         </Button>
       </div>
-      <SavedFields fields={fields} />
+      <SavedFields fields={props.fields} />
       <div>
         {equivalent.length > 0 && (
           <div className={cn(ROW, DIVIDED)}>
@@ -446,28 +423,28 @@ function LookupResult({
         <FieldFixSwitch host={host} className={cn(ROW, DIVIDED)} />
         {SITE_BEHAVIOR_KEYS.filter(hasSource).map(row)}
         {general.length > 0 && (
-          <Collapsible
-            open={showGeneral}
-            onOpenChange={onToggleGeneral}
+          <Collapsible.Root
+            open={props.showGeneral}
+            onOpenChange={props.onToggleGeneral}
             className={DIVIDED}
           >
-            <CollapsibleTrigger className="flex w-full items-center gap-1.5 py-3 text-left text-sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:bg-muted/50 focus-visible:text-foreground">
+            <Collapsible.Trigger className="flex w-full items-center gap-1.5 py-3 text-left text-sm text-muted-foreground transition-colors outline-none hover:text-foreground focus-visible:bg-muted/50 focus-visible:text-foreground">
               <ChevronDownIcon
                 className={cn(
                   "size-3.5 transition-transform",
-                  showGeneral && "rotate-180",
+                  props.showGeneral && "rotate-180",
                 )}
               />
-              {showGeneral
+              {props.showGeneral
                 ? t("options.sites.lookup.hideGeneral")
                 : t("options.sites.lookup.showGeneral", {
                     count: general.length,
                   })}
-            </CollapsibleTrigger>
-            <CollapsibleContent>
+            </Collapsible.Trigger>
+            <Collapsible.Content>
               <div className="border-t">{general.map(row)}</div>
-            </CollapsibleContent>
-          </Collapsible>
+            </Collapsible.Content>
+          </Collapsible.Root>
         )}
       </div>
     </div>

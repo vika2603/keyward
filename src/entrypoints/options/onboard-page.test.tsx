@@ -1,21 +1,22 @@
 // @vitest-environment happy-dom
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { act, fireEvent, screen, waitFor } from "@testing-library/react"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { VAULTS_CHANGED_KEY } from "@/background/api"
-import { Toaster } from "@/components/ui/toast"
+import {
+  changeValue,
+  findButton,
+  getButton,
+  mockBackground,
+  queryButton,
+  renderWithToasts,
+} from "@/components/keyward/test-support"
 import { RequestError } from "@/lib/messaging"
 import { SignIn } from "./onboard-page"
 
 /** How the background answers a sign-in, how often it was asked, and what Passwords keeps. */
-const background = vi.hoisted(() => ({
+const background = {
   signIn: (): Promise<unknown> => new Promise(() => {}),
   signIns: 0,
   passwordsAccounts: async (
@@ -28,38 +29,29 @@ const background = vi.hoisted(() => ({
   availability: async (_server: string): Promise<"ready" | "locked" | "off"> =>
     "ready",
   pairInPopup: vi.fn(async () => null),
-}))
+}
 
-vi.mock("@/background/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/background/api")>()),
-  callBackground: async (type: string, payload: unknown) => {
-    if (type === "bitwarden.accounts") return []
-    if (type === "bitwarden.passwordsLogins")
-      return background.passwordsAccounts(
-        (payload as { server: string }).server,
-      )
-    if (type === "bitwarden.passwordsAvailability")
-      return background.availability((payload as { server: string }).server)
-    if (type === "apple.pairInPopup") return background.pairInPopup()
-    if (type === "bitwarden.signInFromPasswords")
-      return background.fromPasswords(payload)
-    if (type !== "bitwarden.signIn") return null
-    background.signIns += 1
-    return background.signIn()
-  },
-}))
+mockBackground(async (type, payload) => {
+  if (type === "bitwarden.accounts") return []
+  if (type === "bitwarden.passwordsLogins")
+    return background.passwordsAccounts((payload as { server: string }).server)
+  if (type === "bitwarden.passwordsAvailability")
+    return background.availability((payload as { server: string }).server)
+  if (type === "apple.pairInPopup") return background.pairInPopup()
+  if (type === "bitwarden.signInFromPasswords")
+    return background.fromPasswords(payload)
+  if (type !== "bitwarden.signIn") return null
+  background.signIns += 1
+  return background.signIn()
+})
 
 /** Renders the form, types an account into it, and returns its fields. */
 async function signInForm() {
-  render(
-    <Toaster>
-      <SignIn onSignedIn={() => {}} />
-    </Toaster>,
-  )
+  renderWithToasts(<SignIn onSignedIn={() => {}} />)
   const email = await screen.findByLabelText("Email")
   const password = screen.getByLabelText("Master password")
-  fireEvent.change(email, { target: { value: "alice@example.com" } })
-  fireEvent.change(password, { target: { value: "correct horse" } })
+  changeValue(email, "alice@example.com")
+  changeValue(password, "correct horse")
   const form = email.closest("form")
   if (!form) throw new Error("The email field is outside the form")
   email.focus()
@@ -74,10 +66,6 @@ beforeEach(() => {
   background.availability = async () => "ready"
   background.pairInPopup.mockClear()
 })
-afterEach(() => {
-  cleanup()
-  vi.restoreAllMocks()
-})
 
 describe("Bitwarden sign-in form", () => {
   it("selects the master password to type again after a failed sign-in", async () => {
@@ -91,37 +79,30 @@ describe("Bitwarden sign-in form", () => {
     await waitFor(() => expect(document.activeElement).toBe(password))
   })
 
-  it("signs in once from a fast double submit and leaves the focus where it is", async () => {
-    background.signIn = () => new Promise(() => {})
-    const { email, form } = await signInForm()
+  it.each(["email", "submit"])(
+    "submits once and retains focus on %s while busy",
+    async (focus) => {
+      background.signIn = () => new Promise(() => {})
+      const { email, form } = await signInForm()
 
-    // Both submits land before the form renders again, as a fast double press can.
-    await act(async () => {
-      fireEvent.submit(form)
-      fireEvent.submit(form)
-    })
+      const submit = getButton("Sign in")
+      const focused = focus === "email" ? email : submit
+      focused.focus()
+      // Both submits land before the form renders again, as a fast double press can.
+      await act(async () => {
+        fireEvent.submit(form)
+        fireEvent.submit(form)
+      })
 
-    expect(background.signIns).toBe(1)
-    expect(document.activeElement).toBe(email)
-  })
-
-  it("keeps the focus on Sign in while the sign-in runs", async () => {
-    background.signIn = () => new Promise(() => {})
-    const { form } = await signInForm()
-    const submit = screen.getByRole("button", { name: "Sign in" })
-    const passkey = screen.getByRole("button", {
-      name: "Sign in with a passkey",
-    })
-
-    // A click on the button moves the focus to it, which a submitted form does not.
-    submit.focus()
-    fireEvent.submit(form)
-
-    await waitFor(() => expect(submit.getAttribute("aria-busy")).toBe("true"))
-    expect(submit.matches(":disabled")).toBe(false)
-    expect(document.activeElement).toBe(submit)
-    expect(passkey.matches(":disabled")).toBe(true)
-  })
+      expect(background.signIns).toBe(1)
+      expect(document.activeElement).toBe(focused)
+      expect(submit.getAttribute("aria-busy")).toBe("true")
+      expect(submit.matches(":disabled")).toBe(false)
+      expect(getButton("Sign in with a passkey").matches(":disabled")).toBe(
+        true,
+      )
+    },
+  )
 })
 
 describe("signing in to Bitwarden with Passwords", () => {
@@ -132,28 +113,20 @@ describe("signing in to Bitwarden with Passwords", () => {
       host: "vault.bitwarden.com",
     }))
   const renderForm = async () => {
-    render(
-      <Toaster>
-        <SignIn onSignedIn={() => {}} />
-      </Toaster>,
-    )
+    renderWithToasts(<SignIn onSignedIn={() => {}} />)
     return screen.findByLabelText<HTMLInputElement>("Email")
   }
-  const button = () =>
-    screen.queryByRole<HTMLButtonElement>("button", {
-      name: "Sign in with Passwords",
-    })
+  const button = () => queryButton("Sign in with Passwords")
 
-  it("offers nothing while Passwords keeps no account for the server", async () => {
-    await renderForm()
-    expect(button()).toBeNull()
-  })
-
-  it("opens the form without Passwords when its helper is slow to answer", async () => {
-    background.passwordsAccounts = () => new Promise(() => {})
-    await renderForm()
-    expect(button()).toBeNull()
-  })
+  it.each(["pending", "empty"])(
+    "keeps the form usable with a %s account lookup",
+    async (status) => {
+      if (status === "pending")
+        background.passwordsAccounts = () => new Promise(() => {})
+      await renderForm()
+      expect(button()).toBeNull()
+    },
+  )
 
   it("signs in with the only account on one press, and again after a dismissed prompt", async () => {
     background.passwordsAccounts = async () => kept("alice@example.com")
@@ -212,7 +185,7 @@ describe("signing in to Bitwarden with Passwords", () => {
       )
     })
 
-    it("opens the list once paired when it keeps several accounts", async () => {
+    it("offers all paired accounts and starts verification only for the selected login", async () => {
       await pressUnpaired()
       await pair("alice@example.com", "bob@example.com")
 
@@ -222,6 +195,21 @@ describe("signing in to Bitwarden with Passwords", () => {
         "bob@example.com",
       ])
       expect(background.fromPasswords).not.toHaveBeenCalled()
+      background.fromPasswords.mockResolvedValueOnce({
+        kind: "secondStep",
+        pending: {
+          server: "",
+          email: "alice@example.com",
+          methods: ["authenticator"],
+        },
+      })
+      fireEvent.click(
+        screen.getByRole("menuitem", { name: "alice@example.com" }),
+      )
+      await findButton("Verify and sign in")
+      expect(background.fromPasswords.mock.calls).toEqual([
+        [{ server: "", loginId: "id-alice@example.com" }],
+      ])
     })
 
     it("identifies choices sharing an email by service and submits only the selected ID", async () => {
@@ -274,6 +262,26 @@ describe("signing in to Bitwarden with Passwords", () => {
       expect(background.fromPasswords).not.toHaveBeenCalled()
     })
 
+    it("ignores a paired account that arrives after switching servers", async () => {
+      await pressUnpaired()
+      const result = Promise.withResolvers<ReturnType<typeof kept>>()
+      background.availability = async () => "ready"
+      const lookup = vi.fn(() => result.promise)
+      background.passwordsAccounts = lookup
+      await act(async () => fireEvent.focus(window))
+      await waitFor(() => expect(lookup).toHaveBeenCalledWith(""))
+      fireEvent.keyDown(getButton("Server: bitwarden.com"), {
+        key: "ArrowDown",
+      })
+      fireEvent.click(
+        await screen.findByRole("menuitemradio", { name: "bitwarden.eu" }),
+      )
+      await findButton("Server: bitwarden.eu")
+      await act(async () => result.resolve(kept("alice@example.com")))
+      expect(screen.getByLabelText<HTMLInputElement>("Email").value).toBe("")
+      expect(background.fromPasswords).not.toHaveBeenCalled()
+    })
+
     it("signs in no more by itself once the pairing took too long", async () => {
       const now = vi.spyOn(Date, "now").mockReturnValue(10_000)
       await pressUnpaired()
@@ -302,21 +310,16 @@ describe("signing in to Bitwarden with Passwords", () => {
         expect(background.fromPasswords).toHaveBeenCalledOnce(),
       )
     })
-
     it("keeps the button for a server just set up, before Passwords answers for it", async () => {
       const studio = "https://vault.studio.example"
       background.availability = (server) =>
         server === studio ? new Promise(() => {}) : Promise.resolve("locked")
       await renderForm()
 
-      fireEvent.click(screen.getByRole("button", { name: "Self-hosted" }))
-      fireEvent.change(await screen.findByLabelText("Server URL"), {
-        target: { value: studio },
-      })
-      fireEvent.click(screen.getByRole("button", { name: "Save" }))
-      await screen.findByRole("button", {
-        name: "Server: vault.studio.example",
-      })
+      fireEvent.click(getButton("Self-hosted"))
+      changeValue(await screen.findByLabelText("Server URL"), studio)
+      fireEvent.click(getButton("Save"))
+      await findButton("Server: vault.studio.example")
 
       expect(button()).not.toBeNull()
     })
@@ -364,23 +367,21 @@ describe("signing in to Bitwarden with Passwords", () => {
     fireEvent.keyDown(password, { key: "Escape" })
     await waitFor(() => expect(listed()).toEqual([]))
 
-    fireEvent.click(screen.getByRole("button", { name: "Self-hosted" }))
-    fireEvent.change(await screen.findByLabelText("Server URL"), {
-      target: { value: studio },
-    })
-    fireEvent.click(screen.getByRole("button", { name: "Save" }))
-    await screen.findByRole("button", { name: "Server: vault.studio.example" })
+    fireEvent.click(getButton("Self-hosted"))
+    changeValue(await screen.findByLabelText("Server URL"), studio)
+    fireEvent.click(getButton("Save"))
+    await findButton("Server: vault.studio.example")
 
     fireEvent.mouseDown(password)
     await waitFor(() =>
       expect(listed()).toEqual(["team@example.com", "family@example.com"]),
     )
-    fireEvent.change(password, { target: { value: "typed" } })
+    changeValue(password, "typed")
     await waitFor(() => expect(listed()).toEqual([]))
-    fireEvent.change(password, { target: { value: "" } })
+    changeValue(password, "")
 
     fireEvent.mouseDown(email)
-    fireEvent.change(email, { target: { value: "team" } })
+    changeValue(email, "team")
     await waitFor(() => expect(listed()).toEqual(["team@example.com"]))
     fireEvent.keyDown(email, { key: "Escape" })
     fireEvent.keyDown(email, { key: "Escape" })
@@ -397,13 +398,14 @@ describe("signing in to Bitwarden with Passwords", () => {
 
   it("offers to set up a self-hosted server beside the server menu until one is known", async () => {
     await renderForm()
-    fireEvent.click(screen.getByRole("button", { name: "Self-hosted" }))
-    fireEvent.change(await screen.findByLabelText("Server URL"), {
-      target: { value: "vault.studio.example" },
-    })
-    fireEvent.click(screen.getByRole("button", { name: "Save" }))
-    await screen.findByRole("button", { name: "Server: vault.studio.example" })
-    expect(screen.queryByRole("button", { name: "Self-hosted" })).toBeNull()
+    fireEvent.click(getButton("Self-hosted"))
+    changeValue(
+      await screen.findByLabelText("Server URL"),
+      "vault.studio.example",
+    )
+    fireEvent.click(getButton("Save"))
+    await findButton("Server: vault.studio.example")
+    expect(queryButton("Self-hosted")).toBeNull()
   })
 
   it("lets the user type the password when the one kept is refused", async () => {

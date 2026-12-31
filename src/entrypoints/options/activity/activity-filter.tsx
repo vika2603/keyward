@@ -1,15 +1,7 @@
-import {
-  ArrowDownNarrowWideIcon,
-  ArrowUpNarrowWideIcon,
-  CircleAlertIcon,
-  ListTreeIcon,
-  SearchIcon,
-  TriangleAlertIcon,
-  XIcon,
-} from "lucide-react"
+import * as Icons from "lucide-react"
 import { useEffect, useRef } from "react"
 import { ChoiceSelect } from "@/components/keyward/choice-select"
-import { Button } from "@/components/ui/button"
+import { Button, ToolButton } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { FieldHelp } from "../field-help"
 import { activityLabels } from "./activity-labels"
@@ -25,15 +17,12 @@ const channels = [
   "worker",
 ] as const
 
-export function ActivityFilters({
-  view,
-  verbose,
-  toggleVerbose,
-}: {
+export function ActivityFilters(props: {
   view: ActivityView
   verbose: boolean
   toggleVerbose: () => void
 }) {
+  const { view } = props
   const text = activityLabels()
   const { filter, changeFilter } = view
   const input = useRef<HTMLInputElement>(null)
@@ -63,7 +52,7 @@ export function ActivityFilters({
   return (
     <div className="flex flex-wrap items-center gap-x-1 gap-y-1.5 border-b px-2 pb-1.5">
       <div className="relative min-w-0 grow basis-full @min-[45rem]/log:basis-52">
-        <SearchIcon className="pointer-events-none absolute top-2 left-2.5 size-4 text-muted-foreground" />
+        <Icons.Search className="pointer-events-none absolute top-2 left-2.5 size-4 text-muted-foreground" />
         <Input
           ref={input}
           value={filter.query}
@@ -83,14 +72,13 @@ export function ActivityFilters({
         />
         <div className="absolute inset-y-0 right-1 flex items-center">
           {filter.query ? (
-            <Button
+            <ToolButton
               size="icon-xs"
-              variant="ghost"
               aria-label={text.clearSearch}
               onClick={clear}
             >
-              <XIcon />
-            </Button>
+              <Icons.X />
+            </ToolButton>
           ) : (
             <FieldHelp name={text.search} hint={text.searchHelp} />
           )}
@@ -125,9 +113,9 @@ export function ActivityFilters({
           }
         >
           {level === "ERROR" ? (
-            <CircleAlertIcon className="text-destructive" />
+            <Icons.CircleAlert className="text-destructive" />
           ) : (
-            <TriangleAlertIcon className="text-amber-600 dark:text-amber-400" />
+            <Icons.TriangleAlert className="text-amber-600 dark:text-amber-400" />
           )}
           <span className="@max-[32rem]/log:sr-only">
             {level === "ERROR" ? text.failures : text.warnings}{" "}
@@ -138,12 +126,12 @@ export function ActivityFilters({
       <Button
         size="sm"
         variant="ghost"
-        aria-pressed={verbose}
+        aria-pressed={props.verbose}
         title={text.verbose}
         className="ml-auto px-1.5 aria-pressed:bg-accent aria-pressed:text-brand-ink"
-        onClick={toggleVerbose}
+        onClick={props.toggleVerbose}
       >
-        <ListTreeIcon className="@min-[32rem]/log:hidden" />
+        <Icons.ListTree className="@min-[32rem]/log:hidden" />
         <span className="@max-[32rem]/log:sr-only">{text.verbose}</span>
       </Button>
       <Button
@@ -154,9 +142,9 @@ export function ActivityFilters({
         onClick={view.reverse}
       >
         {view.newestFirst ? (
-          <ArrowUpNarrowWideIcon />
+          <Icons.ArrowUpNarrowWide />
         ) : (
-          <ArrowDownNarrowWideIcon />
+          <Icons.ArrowDownNarrowWide />
         )}
         <span className="@max-[32rem]/log:sr-only">
           {view.newestFirst ? text.newestFirst : text.newestLast}

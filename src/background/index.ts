@@ -195,7 +195,7 @@ export function startBackground(): void {
     },
   )
   let appleReady = false
-  apple.helper.onChange((state) => {
+  apple.helper.onChange((state, reason) => {
     if (diagnostics.enabled) {
       const fields = {
         phase: state.phase,
@@ -204,9 +204,11 @@ export function startBackground(): void {
       }
       diagnostics.log("apple.phase", fields)
     }
-    if ((state.phase === "paired") === appleReady) return
-    if (appleReady) void announceVaultLock(APPLE_VAULT_ID).catch(() => {})
-    appleReady = state.phase === "paired"
+    const paired = state.phase === "paired"
+    if ((appleReady && !paired) || reason === "pairingLocked")
+      void announceVaultLock(APPLE_VAULT_ID).catch(() => {})
+    if (paired === appleReady) return
+    appleReady = paired
     announce()
   })
   bitwarden.onChange((lockedVaultId) => {

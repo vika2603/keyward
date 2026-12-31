@@ -1,49 +1,48 @@
 // @vitest-environment happy-dom
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  within,
-} from "@testing-library/react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { act, fireEvent, screen, within } from "@testing-library/react"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { VAULTS_CHANGED_KEY, type VaultView } from "@/background/api"
+import {
+  changeValue,
+  findButton,
+  findMenuItem,
+  getButton,
+  mockBackground,
+  queryButton,
+  render,
+} from "@/components/keyward/test-support"
 import { isRecord } from "@/lib/guards"
 import { t } from "@/lib/i18n"
 import { announceVaultLock } from "@/lib/popup-session"
+import {
+  bitwardenAccount,
+  passwordsAccount,
+} from "@/lib/providers/test-support"
 import { App } from "./App"
 import { newListPlace } from "./main/list-place"
 import { loadViewCache, saveNavigationState } from "./view-cache"
 
-const background = vi.hoisted(() => ({
+const background = {
   answer: (_type: string, _payload: unknown): unknown => null,
-}))
+}
 
-vi.mock("@/background/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/background/api")>()),
-  callBackground: async (type: string, payload: unknown) =>
+mockBackground(
+  async (type: string, payload: unknown) =>
     background.answer(type, payload) ??
     (type === "popup.takeView" ? { name: "main" } : null),
-}))
+)
 
 beforeEach(() => {
   fakeBrowser.reset()
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600)
   vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("No favicons"))
 })
-afterEach(() => {
-  cleanup()
-  vi.restoreAllMocks()
-})
 
 describe("coming back to the list from an item", () => {
   const BITWARDEN: VaultView = {
-    id: "bitwarden:me",
-    kind: "bitwarden",
-    label: "Personal",
-    status: "ready",
+    ...bitwardenAccount("bitwarden:me", "Personal"),
     logins: [
       { id: "one", username: "alice", title: "Portal", host: "example.com" },
       { id: "two", username: "bob", title: "Router", host: "example.com" },
@@ -95,7 +94,7 @@ describe("coming back to the list from an item", () => {
     return {
       open: async () => {
         fireEvent.click(screen.getByText("alice"))
-        await screen.findByRole("button", { name: t("popup.back") })
+        await findButton(t("popup.back"))
         expect(screen.queryByText("bob")).toBeNull()
       },
       /** From here on the vault reads as `next`, and its items take their time. */
@@ -107,8 +106,21 @@ describe("coming back to the list from an item", () => {
   }
   const signal = () =>
     act(() => browser.storage.local.set({ [VAULTS_CHANGED_KEY]: Date.now() }))
-  const goBack = () =>
-    fireEvent.click(screen.getByRole("button", { name: t("popup.back") }))
+  const goBack = () => fireEvent.click(getButton(t("popup.back")))
+
+  it("keeps the popup open until Chrome opens settings", async () => {
+    const opened = Promise.withResolvers<void>()
+    const open = vi
+      .spyOn(browser.runtime, "openOptionsPage")
+      .mockImplementation(() => opened.promise)
+    const close = vi.spyOn(window, "close").mockImplementation(() => {})
+    await openLogin()
+    fireEvent.click(getButton(t("popup.settings")))
+    expect(open).toHaveBeenCalledOnce()
+    expect(close).not.toHaveBeenCalled()
+    await act(async () => opened.resolve())
+    expect(close).toHaveBeenCalledOnce()
+  })
 
   it("shows the list at once, also after a sync that left the vaults open", async () => {
     const popup = await openLogin()
@@ -124,21 +136,15 @@ describe("coming back to the list from an item", () => {
     await popup.open()
     popup.become(LOCKED)
     await signal()
-    await vi.waitFor(() =>
-      expect(
-        screen.queryByRole("button", { name: t("popup.back") }),
-      ).toBeNull(),
-    )
+    await vi.waitFor(() => expect(queryButton(t("popup.back"))).toBeNull())
     expect(screen.queryByText("bob")).toBeNull()
   })
 
   it("does not show a deleted login again", async () => {
     const popup = await openLogin()
     await popup.open()
-    fireEvent.click(await screen.findByRole("button", { name: "More actions" }))
-    fireEvent.click(
-      await screen.findByRole("menuitem", { name: "Move to trash" }),
-    )
+    fireEvent.click(await findButton("More actions"))
+    fireEvent.click(await findMenuItem("Move to trash"))
     const dialog = await screen.findByRole("alertdialog")
     popup.become(BITWARDEN)
     fireEvent.click(
@@ -153,10 +159,8 @@ describe("coming back to the list from an item", () => {
 
   it("does not show the names of a vault whose lock closed the security checkup", async () => {
     const popup = await openLogin()
-    fireEvent.click(
-      screen.getByRole("button", { name: t("popup.security.title") }),
-    )
-    await screen.findByRole("button", { name: t("popup.back") })
+    fireEvent.click(getButton(t("popup.security.title")))
+    await findButton(t("popup.back"))
     popup.become(LOCKED)
     // The checkup leaves at the lock, which is told before the change of the vaults.
     await act(() => announceVaultLock(BITWARDEN.id))
@@ -167,14 +171,10 @@ describe("coming back to the list from an item", () => {
   it("does not show the old name of an edited login", async () => {
     const popup = await openLogin()
     await popup.open()
-    fireEvent.click(
-      await screen.findByRole("button", { name: t("popup.detail.edit") }),
-    )
-    fireEvent.change(await screen.findByDisplayValue("alice"), {
-      target: { value: "alice.new" },
-    })
+    fireEvent.click(await findButton(t("popup.detail.edit")))
+    changeValue(await screen.findByDisplayValue("alice"), "alice.new")
     popup.become(BITWARDEN)
-    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    fireEvent.click(getButton("Save"))
     await screen.findByText(t("popup.detail.loginUpdated"))
     goBack()
     expect(await screen.findByRole("searchbox")).toBeTruthy()
@@ -190,10 +190,7 @@ it("reopens the site's Passwords results after an edit in the native app changes
     host: "example.com",
   }
   const passwordVault: VaultView = {
-    id: "apple",
-    kind: "apple",
-    label: "Passwords",
-    status: "ready",
+    ...passwordsAccount(),
     logins: [],
   }
   await saveNavigationState(
@@ -236,15 +233,9 @@ it("reopens the site's Passwords results after an edit in the native app changes
   })
   background.answer = request
   const popup = render(<App />)
-  fireEvent.click(
-    await screen.findByRole("button", { name: t("popup.detail.edit") }),
-  )
-  fireEvent.change(screen.getByLabelText(t("popup.add.username")), {
-    target: { value: "bob" },
-  })
-  fireEvent.click(
-    screen.getByRole("button", { name: t("popup.detail.editInPasswordsApp") }),
-  )
+  fireEvent.click(await findButton(t("popup.detail.edit")))
+  changeValue(screen.getByLabelText(t("popup.add.username")), "bob")
+  fireEvent.click(getButton(t("popup.detail.editInPasswordsApp")))
 
   await vi.waitFor(() => expect(handedOff).toHaveBeenCalledOnce())
   const saved = await handedOff.mock.results[0]?.value

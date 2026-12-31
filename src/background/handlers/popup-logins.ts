@@ -11,7 +11,7 @@ import { beginChange } from "../password-change"
 import type { Providers } from "../providers"
 import { VaultSteps } from "../vault-step"
 import { namedVault, namedVaultWith } from "./capabilities"
-import { popupOnly } from "./request-context"
+import { popupOnly } from "./senders"
 import { loginEdit, optionalText, requireText, siteInput } from "./validation"
 
 /** Validate every saved URI, including those after the first usable web address. */
@@ -27,41 +27,56 @@ function requireSiteUrl(uris: readonly string[]): URL {
 
 /** Read and change individual logins from the popup. */
 export function popupLoginHandlers(providers: Providers) {
+  const detailsOf = async (
+    vaultId: unknown,
+    loginId: unknown,
+    parentId?: number,
+  ) => {
+    const vault = namedVault(providers, vaultId)
+    const id = requireText(loginId, "loginId")
+    return {
+      vault,
+      id,
+      details: await vault.provider.details(
+        vault.vaultId,
+        id,
+        null,
+        ...parentArg(parentId),
+      ),
+    }
+  }
+  const stepsOf = (vaultId: unknown, parentId?: number) => {
+    const vault = namedVault(providers, vaultId)
+    return new VaultSteps(vault.provider, vault.vaultId, parentId)
+  }
+
   /** A login's password, read for the popup's own views; it never goes into a page from here. */
   const popupCredential = async (
     vaultId: unknown,
     loginId: unknown,
     parentId?: number,
   ): Promise<Credential> => {
-    const vault = namedVault(providers, vaultId)
-    return new VaultSteps(
-      vault.provider,
-      vault.vaultId,
-      parentId,
-    ).readCredential(requireText(loginId, "loginId"), null)
+    return stepsOf(vaultId, parentId).readCredential(
+      requireText(loginId, "loginId"),
+      null,
+    )
   }
 
   return {
-    "popup.changePassword": {
-      allow: popupOnly,
-      handle: async ({ vaultId, loginId, host }, sender) => {
-        const vault = namedVault(providers, vaultId)
-        const id = requireText(loginId, "loginId")
-        const details = await vault.provider.details(
-          vault.vaultId,
-          id,
-          null,
-          ...parentArg(sender.activityId),
+    "popup.changePassword": popupOnly.ack(
+      async ({ vaultId, loginId, host }, sender) => {
+        const { vault, id, details } = await detailsOf(
+          vaultId,
+          loginId,
+          sender.activityId,
         )
         const matched = details.uris.some((uri) => hostOfSavedUri(uri) === host)
         if (!matched) throw new VaultError("The login changed", "pageChanged")
         await beginChange(vault.vaultId, id, requireText(host, "host"))
-        return null
       },
-    },
-    "popup.copyPassword": {
-      allow: popupOnly,
-      handle: async ({ vaultId, loginId }, sender) => {
+    ),
+    "popup.copyPassword": popupOnly.ack(
+      async ({ vaultId, loginId }, sender) => {
         const { password } = await popupCredential(
           vaultId,
           loginId,
@@ -70,74 +85,50 @@ export function popupLoginHandlers(providers: Providers) {
         if (!password)
           throw new VaultError("The login has no password", "noPassword")
         await copyText(password, true, sender.activityId)
-        return null
       },
-    },
-    "popup.details": {
-      allow: popupOnly,
-      handle: ({ vaultId, loginId }, sender) => {
-        const vault = namedVault(providers, vaultId)
-        return vault.provider.details(
-          vault.vaultId,
-          requireText(loginId, "loginId"),
-          null,
-          ...parentArg(sender.activityId),
-        )
-      },
-    },
-    "popup.revealPassword": {
-      allow: popupOnly,
-      handle: async ({ vaultId, loginId }, sender) => {
-        const { password } = await popupCredential(
-          vaultId,
-          loginId,
-          sender.activityId,
-        )
-        return { password }
-      },
-    },
-    "popup.oneTimeCode": {
-      allow: popupOnly,
-      handle: async ({ vaultId, loginId }, sender) => {
-        const vault = namedVault(providers, vaultId)
-        return new VaultSteps(
-          vault.provider,
-          vault.vaultId,
-          sender.activityId,
-        ).readCode(requireText(loginId, "loginId"), null)
-      },
-    },
-    "popup.passwordHistory": {
-      allow: popupOnly,
-      handle: ({ vaultId, loginId }, sender) => {
-        const vault = namedVaultWith(
-          providers,
-          vaultId,
-          "passwordHistory",
-          () =>
-            new VaultError("The vault keeps no password history", "notFound"),
-        )
-        return vault.provider.passwordHistory(
-          vault.vaultId,
-          requireText(loginId, "loginId"),
-          ...parentArg(sender.activityId),
-        )
-      },
-    },
-    "popup.editable": {
-      allow: popupOnly,
-      handle: ({ vaultId, loginId }, sender) => {
-        const vault = namedVaultWith(providers, vaultId, "editable")
-        return vault.provider.editable(
-          vault.vaultId,
-          requireText(loginId, "loginId"),
-          ...parentArg(sender.activityId),
-        )
-      },
-    },
-    "popup.editLogin": {
-      allow: popupOnly,
-      handle: async ({ vaultId, loginId, change }, sender) => {
+    ),
+    "popup.details": popupOnly(({ vaultId, loginId }, sender) => {
+      return detailsOf(vaultId, loginId, sender.activityId).then(
+        ({ details }) => details,
+      )
+    }),
+    "popup.revealPassword": popupOnly(async ({ vaultId, loginId }, sender) => {
+      const { password } = await popupCredential(
+        vaultId,
+        loginId,
+        sender.activityId,
+      )
+      return { password }
+    }),
+    "popup.oneTimeCode": popupOnly(async ({ vaultId, loginId }, sender) => {
+      return stepsOf(vaultId, sender.activityId).readCode(
+        requireText(loginId, "loginId"),
+        null,
+      )
+    }),
+    "popup.passwordHistory": popupOnly(({ vaultId, loginId }, sender) => {
+      const vault = namedVaultWith(
+        providers,
+        vaultId,
+        "passwordHistory",
+        () => new VaultError("The vault keeps no password history", "notFound"),
+      )
+      return vault.provider.passwordHistory(
+        vault.vaultId,
+        requireText(loginId, "loginId"),
+        ...parentArg(sender.activityId),
+      )
+    }),
+    "popup.editable": popupOnly(({ vaultId, loginId }, sender) => {
+      const vault = namedVaultWith(providers, vaultId, "editable")
+      return vault.provider.editable(
+        vault.vaultId,
+        requireText(loginId, "loginId"),
+        ...parentArg(sender.activityId),
+      )
+    }),
+    "popup.editLogin": popupOnly.ack(
+      async ({ vaultId, loginId, change }, sender) => {
         const vault = namedVaultWith(providers, vaultId, "edit")
         await vault.provider.edit(
           vault.vaultId,
@@ -145,12 +136,10 @@ export function popupLoginHandlers(providers: Providers) {
           loginEdit(change),
           sender.activityId,
         )
-        return null
       },
-    },
-    "popup.updatePassword": {
-      allow: popupOnly,
-      handle: async ({ vaultId, loginId, password, username }, sender) => {
+    ),
+    "popup.updatePassword": popupOnly(
+      async ({ vaultId, loginId, password, username }, sender) => {
         const vault = namedVault(providers, vaultId)
         const checkedId = requireText(loginId, "loginId")
         const checkedPassword = requireText(
@@ -178,10 +167,9 @@ export function popupLoginHandlers(providers: Providers) {
           password: checkedPassword,
         })
       },
-    },
-    "popup.setUpLoginCode": {
-      allow: popupOnly,
-      handle: async ({ vaultId, loginId, key }, sender) => {
+    ),
+    "popup.setUpLoginCode": popupOnly.ack(
+      async ({ vaultId, loginId, key }, sender) => {
         const vault = namedVaultWith(providers, vaultId, "setUpCode")
         const checkedId = requireText(loginId, "loginId")
         const details = await vault.provider.details(
@@ -207,12 +195,10 @@ export function popupLoginHandlers(providers: Providers) {
           keyUri,
           ...parentArg(sender.activityId),
         )
-        return null
       },
-    },
-    "popup.removePasskey": {
-      allow: popupOnly,
-      handle: async ({ vaultId, loginId, credentialId }, sender) => {
+    ),
+    "popup.removePasskey": popupOnly.ack(
+      async ({ vaultId, loginId, credentialId }, sender) => {
         const vault = namedVaultWith(providers, vaultId, "removePasskey")
         await vault.provider.removePasskey(
           vault.vaultId,
@@ -220,12 +206,10 @@ export function popupLoginHandlers(providers: Providers) {
           requireText(credentialId, "credentialId"),
           ...parentArg(sender.activityId),
         )
-        return null
       },
-    },
-    "popup.syncConflict": {
-      allow: popupOnly,
-      handle: async (
+    ),
+    "popup.syncConflict": popupOnly.ack(
+      async (
         { sourceVaultId, sourceLoginId, targetVaultId, targetLoginId },
         sender,
       ) => {
@@ -262,12 +246,10 @@ export function popupLoginHandlers(providers: Providers) {
         })
         if (!update.confirmed)
           throw new VaultError("Update unconfirmed", "apple.saveUnconfirmed")
-        return null
       },
-    },
-    "popup.passReprompt": {
-      allow: popupOnly,
-      handle: async ({ vaultId, itemId, password }, sender) => {
+    ),
+    "popup.passReprompt": popupOnly.ack(
+      async ({ vaultId, itemId, password }, sender) => {
         const vault = namedVaultWith(providers, vaultId, "passReprompt")
         await vault.provider.passReprompt(
           vault.vaultId,
@@ -275,24 +257,18 @@ export function popupLoginHandlers(providers: Providers) {
           requireText(password, "password"),
           ...parentArg(sender.activityId),
         )
-        return null
       },
-    },
-    "popup.removeLogin": {
-      allow: popupOnly,
-      handle: async ({ vaultId, loginId }, sender) => {
-        const vault = namedVaultWith(providers, vaultId, "remove")
-        await vault.provider.remove(
-          vault.vaultId,
-          requireText(loginId, "loginId"),
-          ...parentArg(sender.activityId),
-        )
-        return null
-      },
-    },
-    "popup.checkBreach": {
-      allow: popupOnly,
-      handle: async ({ vaultId, loginId, password: known }, sender) => {
+    ),
+    "popup.removeLogin": popupOnly.ack(async ({ vaultId, loginId }, sender) => {
+      const vault = namedVaultWith(providers, vaultId, "remove")
+      await vault.provider.remove(
+        vault.vaultId,
+        requireText(loginId, "loginId"),
+        ...parentArg(sender.activityId),
+      )
+    }),
+    "popup.checkBreach": popupOnly(
+      async ({ vaultId, loginId, password: known }, sender) => {
         const password =
           known === undefined
             ? (await popupCredential(vaultId, loginId, sender.activityId))
@@ -302,6 +278,6 @@ export function popupLoginHandlers(providers: Providers) {
           throw new VaultError("The login has no password", "noPassword")
         return { count: await checkPasswordBreach(password, sender.activityId) }
       },
-    },
+    ),
   } satisfies Partial<Handlers<BackgroundApi>>
 }

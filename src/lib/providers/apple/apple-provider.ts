@@ -12,24 +12,8 @@ import {
   withScheme,
 } from "@/lib/site"
 import { parentArg, traceStep } from "@/lib/trace-method"
-import {
-  type CodeSetup,
-  type Credential,
-  type ExistingLogin,
-  type FrameRef,
-  type ListOptions,
-  type LoginDetails,
-  type LoginSummary,
-  type LoginUpdate,
-  type NewLogin,
-  type OneTimeCode,
-  type SearchResults,
-  VaultError,
-  type VaultInfo,
-  type VaultProvider,
-  type VaultStatus,
-  type VaultTraits,
-} from "../types"
+import type { ProviderArgs } from "../types"
+import * as Model from "../types"
 import { HelperApi, type ListingOptions } from "./helper-api"
 import { type ApplePhase, HelperSession, needsSetup } from "./helper-session"
 import {
@@ -50,7 +34,7 @@ import { APPLE_VAULT_ID } from "./vault-id"
 const SAVE_CHECK_DELAYS_MS = [0, 250, 500, 750, 1000, 1500]
 
 /** How the vault shows in each phase of the connection to the helper. */
-const STATUS_OF_PHASE: Record<ApplePhase, VaultStatus> = {
+const STATUS_OF_PHASE: Record<ApplePhase, Model.VaultStatus> = {
   disabled: "locked",
   unavailable: "unavailable",
   connecting: "locked",
@@ -63,7 +47,7 @@ const STATUS_OF_PHASE: Record<ApplePhase, VaultStatus> = {
  * Passwords keeps a user name and password per site, and macOS asks the user to confirm each read
  * with Touch ID and each save in a window of its own.
  */
-export const APPLE_TRAITS: VaultTraits = {
+export const APPLE_TRAITS: Model.VaultTraits = {
   keepsLoginDetails: false,
   keepsPasskeys: false,
   needsUsernameAndSite: true,
@@ -107,14 +91,14 @@ async function lookUpListed<Found>(
     return await lookUp({ recent: true, ...(trace && { trace }) })
   } catch (error) {
     const mayBeOutdated =
-      error instanceof VaultError && OUTDATED_FINDINGS.has(error.code)
+      error instanceof Model.VaultError && OUTDATED_FINDINGS.has(error.code)
     if (!mayBeOutdated) throw error
     return lookUp(trace ? { trace } : {})
   }
 }
 
 /** Apple Passwords, read and written through the system helper's paired session. */
-export class AppleProvider implements VaultProvider {
+export class AppleProvider implements Model.VaultProvider {
   readonly kind = "apple" as const
   readonly traits = APPLE_TRAITS
   readonly api: HelperApi
@@ -128,7 +112,7 @@ export class AppleProvider implements VaultProvider {
     return vaultId === APPLE_VAULT_ID
   }
 
-  async vaults(): Promise<VaultInfo[]> {
+  async vaults(): Promise<Model.VaultInfo[]> {
     if (!this.helper.enabled) return []
     const state = this.helper.getState()
     const { phase, error } = state
@@ -154,14 +138,11 @@ export class AppleProvider implements VaultProvider {
   async logins(
     _vaultId: string,
     page: URL,
-    options: ListOptions & { includeUrls?: boolean } = {},
-  ): Promise<LoginSummary[]> {
-    const listing = options.trace ? { trace: options.trace } : undefined
+    options: Model.ListOptions & { includeUrls?: boolean } = {},
+  ): Promise<Model.LoginSummary[]> {
+    const listing = options.trace && { trace: options.trace }
     const logins = this.listForPage(page.hostname, listing)
-    const lookupCodes = () =>
-      listing
-        ? this.api.listCodes(page, [], listing)
-        : this.api.listCodes(page, [])
+    const lookupCodes = () => this.api.listCodes(page, [], listing)
     const [entries, codes] = await Promise.all([
       logins,
       options.withoutCodes
@@ -220,9 +201,7 @@ export class AppleProvider implements VaultProvider {
 
   /** Before pairing, whether Passwords keeps logins for the page, by the helper's own matching. */
   async keepsLoginsFor(
-    _vaultId: string,
-    page: URL,
-    parentId?: number,
+    ...[_vaultId, page, parentId]: ProviderArgs<"keepsLoginsFor">
   ): Promise<boolean> {
     const { phase } = this.helper.getState()
     if (phase !== "unpaired" && phase !== "awaitingCode") return false
@@ -231,10 +210,8 @@ export class AppleProvider implements VaultProvider {
 
   /** The helper looks logins up by site only, so a search must be a site's address. */
   async search(
-    vaultId: string,
-    query: string,
-    trace?: ListOptions["trace"],
-  ): Promise<SearchResults> {
+    ...[vaultId, query, trace]: ProviderArgs<"search">
+  ): Promise<Model.SearchResults> {
     const site = searchSite(query)
     if (trace) trace.result.siteQuery = site !== null
     if (!site) return { logins: [] }
@@ -370,18 +347,18 @@ export class AppleProvider implements VaultProvider {
     const host = page?.hostname ?? null
     await lookUpListed(async (options) => {
       if (!(await this.listedLogin(host, key, options)))
-        throw new VaultError("The login does not match this page", "notFound")
+        throw new Model.VaultError(
+          "The login does not match this page",
+          "notFound",
+        )
     }, trace)
     return key
   }
 
   /** macOS asks for Touch ID first. Keep the username if the read returns no password. */
   async credential(
-    _vaultId: string,
-    id: string,
-    page: URL | null,
-    trace?: ListingOptions["trace"],
-  ): Promise<Credential> {
+    ...[_vaultId, id, page, trace]: ProviderArgs<"credential">
+  ): Promise<Model.Credential> {
     const key = await this.loginForPage(id, page, trace)
     const password = await this.api.readPassword(key, trace?.id)
     return { username: key.username, password: password ?? "" }
@@ -389,10 +366,7 @@ export class AppleProvider implements VaultProvider {
 
   /** The user name is part of the listing, which macOS gives without Touch ID. */
   async username(
-    _vaultId: string,
-    id: string,
-    page: URL,
-    trace?: ListingOptions["trace"],
+    ...[_vaultId, id, page, trace]: ProviderArgs<"username">
   ): Promise<string> {
     return (await this.loginForPage(id, page, trace)).username
   }
@@ -409,17 +383,14 @@ export class AppleProvider implements VaultProvider {
 
   @traceStep("passwords.details", {
     parent: 3,
-    result: (details: LoginDetails) => ({
+    result: (details: Model.LoginDetails) => ({
       hasCode: !!details.hasCode,
       items: details.uris.length,
     }),
   })
   async details(
-    _vaultId: string,
-    id: string,
-    page: URL | null,
-    parentId?: number,
-  ): Promise<LoginDetails> {
+    ...[_vaultId, id, page, parentId]: ProviderArgs<"details">
+  ): Promise<Model.LoginDetails> {
     const options =
       parentId === undefined
         ? undefined
@@ -429,14 +400,13 @@ export class AppleProvider implements VaultProvider {
     const target = page ?? new URL(`https://${site}`)
     const [entry, codes] = await Promise.all([
       this.listedLogin(page?.hostname ?? null, key, options),
-      service
-        ? []
-        : this.api
-            .listCodes(target, [], ...(options ? [options] : []))
-            .catch(() => []),
+      service ? [] : this.api.listCodes(target, [], options).catch(() => []),
     ])
     if (!entry)
-      throw new VaultError("The login does not match this page", "notFound")
+      throw new Model.VaultError(
+        "The login does not match this page",
+        "notFound",
+      )
     return {
       username,
       name: entry.customTitle,
@@ -450,17 +420,14 @@ export class AppleProvider implements VaultProvider {
   }
 
   async codeLogins(
-    _vaultId: string,
-    page: URL,
-    frame: FrameRef,
-    parentId?: number,
-  ): Promise<LoginSummary[]> {
+    ...[_vaultId, page, frame, parentId]: ProviderArgs<"codeLogins">
+  ): Promise<Model.LoginSummary[]> {
     const entries = await this.api.listCodes(
       page,
       await enclosingFrameURLs(frame),
-      ...(parentId === undefined
-        ? []
-        : [{ trace: { id: parentId, result: {} } }]),
+      parentId === undefined
+        ? undefined
+        : { trace: { id: parentId, result: {} } },
     )
     return entries.map((entry) => ({
       id: loginId(entry.username, entry.domain),
@@ -476,20 +443,16 @@ export class AppleProvider implements VaultProvider {
    * for Touch ID first.
    */
   async oneTimeCode(
-    _vaultId: string,
-    id: string,
-    requested: URL | null,
-    frame?: FrameRef,
-    trace?: ListingOptions["trace"],
-  ): Promise<OneTimeCode> {
+    ...[_vaultId, id, requested, frame, trace]: ProviderArgs<"oneTimeCode">
+  ): Promise<Model.OneTimeCode> {
     const { username, site, service } = parseLoginId(id)
     if (service)
-      throw new VaultError(
+      throw new Model.VaultError(
         "The code cannot identify a service",
         "apple.ambiguousCode",
       )
     if (!requested && !isHostName(site))
-      throw new VaultError("The login has no site", "unknownLogin")
+      throw new Model.VaultError("The login has no site", "unknownLogin")
     const page = requested ?? new URL(`https://${site}`)
     const enclosingFrames = await enclosingFrameURLs(frame)
     // The menu's IDs name the entry's own domain; the popup's name the login's site.
@@ -522,13 +485,10 @@ export class AppleProvider implements VaultProvider {
   }
 
   async save(
-    _vaultId: string,
-    login: NewLogin,
-    _attempt?: string,
-    parentId?: number,
+    ...[_vaultId, login, _attempt, parentId]: ProviderArgs<"save">
   ): Promise<void> {
     if (!login.url || !this.canSave(login.url))
-      throw new VaultError("Not a host name", "invalidSite")
+      throw new Model.VaultError("Not a host name", "invalidSite")
     // macOS accepts only the bare hostname, even on pages with a port.
     await this.offer(
       login.url.hostname,
@@ -540,14 +500,11 @@ export class AppleProvider implements VaultProvider {
   }
 
   async update(
-    _vaultId: string,
-    id: string,
-    login: NewLogin,
-    parentId?: number,
-  ): Promise<LoginUpdate> {
+    ...[_vaultId, id, login, parentId]: ProviderArgs<"update">
+  ): Promise<Model.LoginUpdate> {
     const current = siteLoginOf(id)
     if (current.service)
-      throw new VaultError(
+      throw new Model.VaultError(
         "The helper cannot update a specific service",
         "apple.passwordMismatch",
       )
@@ -611,12 +568,12 @@ export class AppleProvider implements VaultProvider {
     parentId?: number,
   ): Promise<boolean> {
     if (!password)
-      throw new VaultError(
+      throw new Model.VaultError(
         "Apple Passwords needs a password",
         "apple.emptyPassword",
       )
     if (!username && !this.helper.capabilities?.canSaveWithoutUsername)
-      throw new VaultError(
+      throw new Model.VaultError(
         "Apple Passwords needs a username",
         "apple.emptyUsername",
       )
@@ -637,7 +594,7 @@ export class AppleProvider implements VaultProvider {
       const existing = new Set(before.map(entryKey))
       if (updating) {
         if (!passwordOnly && existing.has(loginId(username, host)))
-          throw new VaultError(
+          throw new Model.VaultError(
             "The new name already exists",
             "apple.passwordMismatch",
           )
@@ -671,16 +628,16 @@ export class AppleProvider implements VaultProvider {
         !username ||
         (!updating && before.some((entry) => entry.username === username))
       )
-        throw new VaultError(
+        throw new Model.VaultError(
           "The save could not be confirmed",
           "apple.saveUnconfirmed",
         )
       if (updating && !passwordOnly)
-        throw new VaultError(
+        throw new Model.VaultError(
           "Apple Passwords did not change the username",
           "apple.usernameUnchanged",
         )
-      throw new VaultError(
+      throw new Model.VaultError(
         "Apple Passwords did not store the login",
         "apple.notSaved",
       )
@@ -691,7 +648,7 @@ export class AppleProvider implements VaultProvider {
     _vaultId: string,
     page: URL,
     username: string,
-  ): Promise<ExistingLogin | null> {
+  ): Promise<Model.ExistingLogin | null> {
     const entry = await this.uniqueLoginForHost(page.hostname, username.trim())
     return entry
       ? {
@@ -732,7 +689,7 @@ export class AppleProvider implements VaultProvider {
     )
   }
 
-  codeSetup(_vaultId: string, page: URL): CodeSetup | null {
+  codeSetup(_vaultId: string, page: URL): Model.CodeSetup | null {
     return this.canSave(page) && this.setsUpCodeInApp ? "app" : null
   }
 
@@ -744,7 +701,7 @@ export class AppleProvider implements VaultProvider {
     uri: string,
   ): Promise<void> {
     if (!this.canSave(page)) {
-      throw new VaultError(
+      throw new Model.VaultError(
         "Apple Passwords does not store logins for this host",
         "apple.unsupportedSite",
       )
@@ -762,7 +719,7 @@ function uniqueSavedLogin(entries: Entry[], host: string, username: string) {
   )
   const [entry, other] = exact.length ? exact : candidates
   if (other)
-    throw new VaultError(
+    throw new Model.VaultError(
       "Several Apple logins match the username and site",
       "apple.passwordMismatch",
     )
@@ -773,7 +730,7 @@ function uniqueSavedLogin(entries: Entry[], host: string, username: string) {
 function siteLoginOf(id: string): LoginKey {
   const login = parseLoginId(id)
   if (!isHostName(login.site))
-    throw new VaultError("The login has no site", "unknownLogin")
+    throw new Model.VaultError("The login has no site", "unknownLogin")
   return login
 }
 
@@ -782,7 +739,7 @@ function siteLoginOf(id: string): LoginKey {
  * own URL when it lists one-time codes. A top frame has none, and so does a request from the popup,
  * which names no frame; without the tab's frame tree none are known.
  */
-async function enclosingFrameURLs(frame?: FrameRef): Promise<string[]> {
+async function enclosingFrameURLs(frame?: Model.FrameRef): Promise<string[]> {
   if (!frame || frame.frameId === 0) return []
   const frames = await browser.webNavigation
     .getAllFrames({ tabId: frame.tabId })

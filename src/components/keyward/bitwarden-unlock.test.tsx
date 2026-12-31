@@ -1,14 +1,16 @@
 // @vitest-environment happy-dom
+
+import { act, fireEvent, screen, waitFor } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
 import {
-  act,
-  cleanup,
-  fireEvent,
+  changeValue,
+  findButton,
+  getButton,
+  mockBackground,
+  queryButton,
   render,
-  screen,
-  waitFor,
-} from "@testing-library/react"
-import { afterEach, describe, expect, it, vi } from "vitest"
-import { Toaster } from "@/components/ui/toast"
+  renderWithToasts,
+} from "@/components/keyward/test-support"
 import { t } from "@/lib/i18n"
 import { RequestError } from "@/lib/messaging"
 import { announceVaultLock } from "@/lib/popup-session"
@@ -16,15 +18,11 @@ import type { AccountSummary } from "@/lib/providers/bitwarden/bitwarden-provide
 import { BitwardenUnlock } from "./bitwarden-unlock"
 
 /** How the background answers the view; each test sets it. */
-const background = vi.hoisted(() => ({
+const background = {
   answer: async (_type: string, _payload?: unknown): Promise<unknown> => null,
-}))
+}
 
-vi.mock("@/background/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/background/api")>()),
-  callBackground: async (type: string, payload: unknown) =>
-    background.answer(type, payload),
-}))
+mockBackground(async (type, payload) => background.answer(type, payload))
 
 const LOCKED: AccountSummary = {
   id: "alice",
@@ -49,28 +47,22 @@ function answerUnlock(unlock: () => Promise<unknown>) {
 
 /** Renders the view, types a master password and returns the field and the Unlock button. */
 async function typedPassword() {
-  render(
-    <Toaster>
-      <BitwardenUnlock onUnlocked={() => {}} onSignIn={() => {}} />
-    </Toaster>,
+  renderWithToasts(
+    <BitwardenUnlock onUnlocked={() => {}} onSignIn={() => {}} />,
   )
   const password = await screen.findByLabelText(t("unlock.masterPassword"))
-  fireEvent.change(password, { target: { value: "wrong" } })
-  const submit = screen.getByRole("button", { name: t("unlock.unlock") })
+  changeValue(password, "wrong")
+  const submit = getButton(t("unlock.unlock"))
   return { password, submit }
 }
-
-afterEach(cleanup)
 
 describe("Bitwarden unlock", () => {
   it("shows why its accounts did not load in the view itself", async () => {
     background.answer = async () => {
       throw new RequestError("Offline", "network")
     }
-    render(
-      <Toaster>
-        <BitwardenUnlock onUnlocked={() => {}} onSignIn={() => {}} />
-      </Toaster>,
+    renderWithToasts(
+      <BitwardenUnlock onUnlocked={() => {}} onSignIn={() => {}} />,
     )
 
     const shown = await screen.findByText("Can't reach the server.")
@@ -122,9 +114,7 @@ describe("Bitwarden unlock", () => {
 describe("unlocking with the master password another vault keeps", () => {
   const PASSWORDS = { vaultId: "apple", kind: "apple", label: "Passwords" }
   const unlockWithPasswords = () =>
-    screen.queryByRole("button", {
-      name: t("unlock.fromVault", { vault: "Passwords" }),
-    })
+    queryButton(t("unlock.fromVault", { vault: "Passwords" }))
 
   /** Answers as Passwords does until it is paired and after, keeping the account's login or none. */
   function answerPasswords({ keeps }: { keeps: boolean }) {
@@ -154,14 +144,12 @@ describe("unlocking with the master password another vault keeps", () => {
       passwords.paired = paired
       return paired
     })
-    render(
-      <Toaster>
-        <BitwardenUnlock
-          onUnlocked={onUnlocked}
-          onSignIn={() => {}}
-          onPair={onPair}
-        />
-      </Toaster>,
+    renderWithToasts(
+      <BitwardenUnlock
+        onUnlocked={onUnlocked}
+        onSignIn={() => {}}
+        onPair={onPair}
+      />,
     )
     await screen.findByLabelText(t("unlock.masterPassword"))
     return { onUnlocked, onPair }
@@ -187,32 +175,50 @@ describe("unlocking with the master password another vault keeps", () => {
     })
   })
 
-  it("waits for a service choice after pairing and unlocks by its exact ID", async () => {
-    const { passwords, unlockFromVault } = answerPasswords({ keeps: true })
-    const answer = background.answer
-    background.answer = async (type, payload) =>
-      type === "bitwarden.masterPasswordLogins" && passwords.paired
-        ? ["Mail", "Vault"].map((title) => ({
-            ...PASSWORDS,
-            title,
-            loginId: `id-${title}`,
-          }))
-        : answer(type, payload)
-    await renderUnlock(passwords)
-    fireEvent.click(await screen.findByText("Unlock with Passwords"))
-    const choice = await screen.findByRole("button", {
-      name: /Unlock with Passwords · Vault/,
-    })
-    expect(unlockFromVault).not.toHaveBeenCalled()
-    fireEvent.click(choice)
-    await waitFor(() =>
-      expect(unlockFromVault).toHaveBeenCalledWith({
+  it.each([
+    { paired: false, titles: ["Mail", "Vault"] },
+    {
+      paired: true,
+      titles: ["#1 · vault.example.test", "#2 · vault.example.test"],
+    },
+  ])(
+    "offers one Passwords menu and unlocks only the chosen login (paired: $paired)",
+    async ({ paired, titles }) => {
+      const { passwords, unlockFromVault } = answerPasswords({ keeps: true })
+      passwords.paired = paired
+      const answer = background.answer
+      const list = vi.fn(() => [
+        { ...PASSWORDS, title: titles[0], loginId: "first-service" },
+        { ...PASSWORDS, title: titles[1], loginId: "chosen-service" },
+      ])
+      background.answer = async (type, payload) =>
+        type === "bitwarden.masterPasswordLogins" && passwords.paired
+          ? list()
+          : answer(type, payload)
+      const { onUnlocked } = await renderUnlock(passwords)
+      const label = "Unlock with Passwords"
+      if (!paired) fireEvent.click(await findButton(label))
+      const trigger = await screen.findByRole("button", {
+        name: label,
+        expanded: !paired,
+      })
+      expect(
+        screen.getAllByRole("button", { name: /Unlock with Passwords/ }),
+      ).toHaveLength(1)
+      if (paired) fireEvent.keyDown(trigger, { key: "ArrowDown" })
+      const items = await screen.findAllByRole("menuitem")
+      expect(items.map((item) => item.textContent)).toEqual(titles)
+      expect(list).toHaveBeenCalledOnce()
+      expect(unlockFromVault).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByRole("menuitem", { name: titles[1] }))
+      await waitFor(() => expect(onUnlocked).toHaveBeenCalledOnce())
+      expect(unlockFromVault).toHaveBeenCalledExactlyOnceWith({
         accountId: LOCKED.id,
         vaultId: "apple",
-        loginId: "id-Vault",
-      }),
-    )
-  })
+        loginId: "chosen-service",
+      })
+    },
+  )
 
   it("offers pairing again when Passwords locks while the unlock view stays open", async () => {
     const { passwords, unlockFromVault } = answerPasswords({ keeps: true })
@@ -265,10 +271,8 @@ describe("unlocking with the master password another vault keeps", () => {
 
   it("offers no vault to pair where the view cannot pair one", async () => {
     answerPasswords({ keeps: true })
-    render(
-      <Toaster>
-        <BitwardenUnlock onUnlocked={() => {}} onSignIn={() => {}} />
-      </Toaster>,
+    renderWithToasts(
+      <BitwardenUnlock onUnlocked={() => {}} onSignIn={() => {}} />,
     )
     await screen.findByLabelText(t("unlock.masterPassword"))
     // The queries have answered by the time the next one has.

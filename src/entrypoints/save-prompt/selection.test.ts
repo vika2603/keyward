@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest"
 import type { PromptState } from "@/background/api"
+import {
+  bitwardenAccount,
+  passwordsAccount,
+} from "@/lib/providers/test-support"
 import type { VaultInfo } from "@/lib/providers/types"
 import {
   defaultSaveIdsOf,
@@ -9,24 +13,9 @@ import {
   toggleId,
 } from "./selection"
 
-const PASSWORDS: VaultInfo = {
-  id: "apple",
-  kind: "apple",
-  label: "Passwords",
-  status: "ready",
-}
-const WORK: VaultInfo = {
-  id: "work",
-  kind: "bitwarden",
-  label: "work@example.com",
-  status: "ready",
-}
-const HOME: VaultInfo = {
-  id: "home",
-  kind: "bitwarden",
-  label: "home@example.com",
-  status: "ready",
-}
+const PASSWORDS = passwordsAccount()
+const WORK = bitwardenAccount("work", "work@example.com")
+const HOME = bitwardenAccount("home", "home@example.com")
 
 function promptState(state: Partial<PromptState>): PromptState {
   return {

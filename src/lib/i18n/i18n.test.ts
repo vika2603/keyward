@@ -1,28 +1,26 @@
 import { afterEach, describe, expect, it } from "vitest"
 import { joinSentences, resolveLanguage, setLanguage, t } from "."
-import * as common from "./messages/common"
-import * as options from "./messages/options"
-import * as overlays from "./messages/overlays"
-import * as popup from "./messages/popup"
+import { common } from "./messages/common"
+import { options } from "./messages/options"
+import { overlays } from "./messages/overlays"
+import { popup } from "./messages/popup"
 
 const placeholders = (text: string) =>
   [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
 
 afterEach(() => setLanguage("en"))
 
-describe("catalogs", () => {
-  it("give every key text in both languages, with the same placeholders", () => {
-    for (const catalog of [common, popup, overlays, options]) {
-      for (const [key, english] of Object.entries(catalog.en)) {
-        const chinese = (catalog.zhCN as Record<string, string>)[key]
-        expect(english, key).toBeTruthy()
-        expect(chinese, key).toBeTruthy()
-        expect(placeholders(chinese as string), key).toEqual(
-          placeholders(english),
-        )
-      }
+it("keeps each message unique with matching placeholders in both languages", () => {
+  const keys = new Set<string>()
+  for (const catalog of [common, popup, overlays, options]) {
+    for (const [key, [english, chinese]] of Object.entries(catalog)) {
+      expect(keys.has(key), key).toBe(false)
+      keys.add(key)
+      expect(english, key).toBeTruthy()
+      expect(chinese, key).toBeTruthy()
+      expect(placeholders(chinese), key).toEqual(placeholders(english))
     }
-  })
+  }
 })
 
 describe("t", () => {

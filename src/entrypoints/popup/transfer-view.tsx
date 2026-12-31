@@ -1,18 +1,17 @@
 import { ArrowRightLeftIcon, InfoIcon } from "lucide-react"
-import { type ReactNode, useEffect, useId, useState } from "react"
+import { type ReactNode, useId, useState } from "react"
 import {
   callBackground,
   type TransferLoginResult,
   type TransferTarget,
 } from "@/background/api"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
-import { BusyButton } from "@/components/keyward/busy-button"
-import { FormField } from "@/components/keyward/form-field"
+import { ActionForm, FormField } from "@/components/keyward/form-field"
 import { NoteIcon } from "@/components/keyward/note-icon"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { VaultSelect } from "@/components/keyward/vault-select"
-import { Button } from "@/components/ui/button"
+import { BusyButton, Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -35,13 +34,7 @@ import {
 import { useChosenTarget, useTransferTarget } from "./use-transfer-target"
 
 /** A switch with its name and what it does, as a card of the transfer form. */
-function SwitchCard({
-  label,
-  hint,
-  checked,
-  disabled,
-  onCheckedChange,
-}: {
+function SwitchCard(props: {
   label: string
   hint: string
   checked: boolean
@@ -57,41 +50,37 @@ function SwitchCard({
     >
       <div className="min-w-0">
         <div id={`${id}-label`} className="text-sm font-medium">
-          {label}
+          {props.label}
         </div>
         <div id={`${id}-hint`} className="text-xs text-muted-foreground">
-          {hint}
+          {props.hint}
         </div>
       </div>
       <Switch
         id={id}
         aria-labelledby={`${id}-label`}
         aria-describedby={`${id}-hint`}
-        checked={checked}
-        disabled={disabled}
-        onCheckedChange={onCheckedChange}
+        checked={props.checked}
+        disabled={props.disabled}
+        onCheckedChange={props.onCheckedChange}
       />
     </label>
   )
 }
 
 /** The item being transferred, beside the vault it is in. */
-function SourceCard({
-  vault,
-  icon,
-  children,
-}: {
+function SourceCard(props: {
   vault: VaultInfo
   icon: ReactNode
   children: ReactNode
 }) {
   return (
     <div className="flex items-center gap-3 rounded-xl border border-border/80 bg-card px-3 py-2.5 shadow-2xs">
-      {icon}
-      {children}
+      {props.icon}
+      {props.children}
       <div className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-        <BrandIcon kind={vault.kind} className="size-3.5" />
-        <span className="max-w-24 truncate">{vaultLabel(vault)}</span>
+        <BrandIcon kind={props.vault.kind} className="size-3.5" />
+        <span className="max-w-24 truncate">{vaultLabel(props.vault)}</span>
       </div>
     </div>
   )
@@ -107,18 +96,14 @@ function NoTargets({ text }: { text: string }) {
 }
 
 /** The target's login for the same site and user name, and what the transfer does with it. */
-function ExistingLoginCard({
-  target,
-  conflict,
-  disabled,
-  onConflictChange,
-}: {
+function ExistingLoginCard(props: {
   target: TransferTarget
   conflict: TransferConflict
   disabled: boolean
   onConflictChange: (conflict: TransferConflict) => void
 }) {
-  const choice = existingChoiceOf(target)
+  const { onConflictChange } = props
+  const choice = existingChoiceOf(props.target)
   if (choice === null) return null
   if (choice === "replace")
     return (
@@ -133,17 +118,17 @@ function ExistingLoginCard({
       </span>
       {choice === "choose" ? (
         <Tabs
-          value={conflict}
+          value={props.conflict}
           onValueChange={(value) => {
             if (value === "update" || value === "create")
               onConflictChange(value)
           }}
         >
           <TabsList className="w-full">
-            <TabsTrigger value="update" disabled={disabled}>
+            <TabsTrigger value="update" disabled={props.disabled}>
               {t("popup.transfer.existingUpdate")}
             </TabsTrigger>
-            <TabsTrigger value="create" disabled={disabled}>
+            <TabsTrigger value="create" disabled={props.disabled}>
               {t("popup.transfer.existingCreate")}
             </TabsTrigger>
           </TabsList>
@@ -172,33 +157,42 @@ function TransferNotices({ notices }: { notices: readonly string[] }) {
   )
 }
 
-/** Cancel, and the button that runs the transfer, named for what it will do. */
-function TransferFooter({
-  submitLabel,
-  canSubmit,
-  busy,
-  onCancel,
-}: {
-  submitLabel: string
-  canSubmit: boolean
-  busy: boolean
-  onCancel: () => void
+/** Login conflicts stay between the vault picker and the optional destination folder. */
+function Destination(props: {
+  choice: ReturnType<typeof useChosenTarget>
+  showsFolders?: boolean
+  children?: ReactNode
 }) {
+  const { showsFolders = true } = props
+  const { selected, targets, select, folderId, setFolderId } = props.choice
+  const { data, reload } = useBackgroundQuery(
+    "popup.groups",
+    { vaultId: selected?.vault.id ?? "" },
+    { enabled: !!selected && showsFolders },
+  )
+  if (!selected) return null
+  const label = t("popup.transfer.destination")
   return (
-    <div className="flex items-center justify-end gap-2 border-t bg-background px-4 py-3">
-      <Button type="button" variant="outline" onClick={onCancel}>
-        {t("popup.edit.cancel")}
-      </Button>
-      <BusyButton
-        type="submit"
-        busy={busy}
-        disabled={!canSubmit}
-        icon={<ArrowRightLeftIcon />}
-        className="min-w-0 shrink"
-      >
-        <span className="truncate">{submitLabel}</span>
-      </BusyButton>
-    </div>
+    <>
+      <FormField label={label}>
+        <VaultSelect
+          vaults={targets.map(({ vault }) => vault)}
+          value={selected.vault.id}
+          onChange={select}
+          label={label}
+        />
+      </FormField>
+      {props.children}
+      {data && (
+        <FolderSelectField
+          vaultId={selected.vault.id}
+          onCreated={reload}
+          folders={data.folders}
+          value={folderId}
+          onChange={setFolderId}
+        />
+      )}
+    </>
   )
 }
 
@@ -206,16 +200,7 @@ function TransferFooter({
  * A transfer view: the header, the item beside its vault, the form's own fields, and the footer
  * whose button submits the form.
  */
-function TransferFrame({
-  title,
-  source,
-  submitLabel,
-  canSubmit,
-  busy,
-  onBack,
-  onSubmit,
-  children,
-}: {
+function TransferFrame(props: {
   title: string
   source: ReactNode
   submitLabel: string
@@ -225,27 +210,30 @@ function TransferFrame({
   onSubmit: () => void
   children: ReactNode
 }) {
+  const { onSubmit } = props
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <BackHeader focusTitle title={title} onBack={onBack} />
-      <form
-        className="flex min-h-0 flex-1 flex-col"
-        onSubmit={(event) => {
-          event.preventDefault()
-          onSubmit()
-        }}
-      >
+      <BackHeader focusTitle title={props.title} onBack={props.onBack} />
+      <ActionForm className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
         <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto bg-canvas px-4 py-3">
-          {source}
-          {children}
+          {props.source}
+          {props.children}
         </div>
-        <TransferFooter
-          submitLabel={submitLabel}
-          canSubmit={canSubmit}
-          busy={busy}
-          onCancel={onBack}
-        />
-      </form>
+        <div className="flex items-center justify-end gap-2 border-t bg-background px-4 py-3">
+          <Button type="button" variant="outline" onClick={props.onBack}>
+            {t("popup.edit.cancel")}
+          </Button>
+          <BusyButton
+            type="submit"
+            busy={props.busy}
+            disabled={!props.canSubmit}
+            icon={<ArrowRightLeftIcon />}
+            className="min-w-0 shrink"
+          >
+            <span className="truncate">{props.submitLabel}</span>
+          </BusyButton>
+        </div>
+      </ActionForm>
     </div>
   )
 }
@@ -302,32 +290,22 @@ function attemptFor(
 }
 
 /** Transfers a login from one ready vault to another: copy, update an existing match, or move. */
-export function TransferView({
-  vault,
-  login,
-  onBack,
-  onMoved,
-}: {
+export function TransferView(props: {
   vault: VaultInfo
   login: LoginSummary
   onBack: () => void
   onMoved: () => void
 }) {
-  const choice = useTransferTarget(vault.id, login.id)
+  const { login } = props
+  const choice = useTransferTarget(props.vault.id, login.id)
   const { selected } = choice
   const { busy, run } = useAction()
   const [transferId] = useState(() => crypto.randomUUID())
-  const { data: targetGroups, reload } = useBackgroundQuery(
-    "popup.groups",
-    { vaultId: selected?.vault.id ?? "" },
-    { enabled: choice.showsFolders },
-  )
-
   const submit = () => {
     if (!selected) return
     void run(async () => {
       const result = await callBackground("popup.transferLogin", {
-        sourceVaultId: vault.id,
+        sourceVaultId: props.vault.id,
         loginId: login.id,
         targetVaultId: selected.vault.id,
         conflict: choice.conflict,
@@ -338,9 +316,12 @@ export function TransferView({
       })
       if (result.totpSetupRequested && result.outcome !== "unconfirmed") {
         notify(t("popup.transfer.codeSetupRequested"), "success")
-        onBack()
+        props.onBack()
       } else {
-        finishTransfer(selected.vault, result, { onBack, onMoved })
+        finishTransfer(selected.vault, result, {
+          onBack: props.onBack,
+          onMoved: props.onMoved,
+        })
       }
     })
   }
@@ -350,7 +331,7 @@ export function TransferView({
       title={t("popup.transfer.title")}
       source={
         <SourceCard
-          vault={vault}
+          vault={props.vault}
           icon={
             <SiteIcon
               host={login.host}
@@ -374,7 +355,7 @@ export function TransferView({
       }
       canSubmit={selected !== null}
       busy={busy}
-      onBack={onBack}
+      onBack={props.onBack}
       onSubmit={submit}
     >
       {choice.loading && <Skeleton className="h-24 w-full rounded-xl" />}
@@ -385,31 +366,14 @@ export function TransferView({
 
       {selected && (
         <>
-          <FormField label={t("popup.transfer.destination")}>
-            <VaultSelect
-              vaults={choice.targets.map((candidate) => candidate.vault)}
-              value={selected.vault.id}
-              onChange={choice.select}
-              label={t("popup.transfer.destination")}
+          <Destination choice={choice} showsFolders={choice.showsFolders}>
+            <ExistingLoginCard
+              target={selected}
+              conflict={choice.chosenConflict}
+              disabled={busy}
+              onConflictChange={choice.setConflict}
             />
-          </FormField>
-
-          <ExistingLoginCard
-            target={selected}
-            conflict={choice.chosenConflict}
-            disabled={busy}
-            onConflictChange={choice.setConflict}
-          />
-
-          {choice.showsFolders && targetGroups && (
-            <FolderSelectField
-              vaultId={selected.vault.id}
-              onCreated={reload}
-              folders={targetGroups.folders}
-              value={choice.folderId}
-              onChange={choice.setFolderId}
-            />
-          )}
+          </Destination>
 
           {selected.canImportTotp && (
             <SwitchCard
@@ -432,7 +396,7 @@ export function TransferView({
           )}
 
           <TransferNotices
-            notices={transferNotices(vault, selected, choice.importTotp)}
+            notices={transferNotices(props.vault, selected, choice.importTotp)}
           />
         </>
       )}
@@ -451,54 +415,39 @@ function noteSubmitLabel(
 }
 
 /** Transfers a secure note from one ready Bitwarden vault to another. */
-export function TransferNoteView({
-  vault,
-  note,
-  onBack,
-  onMoved,
-}: {
+export function TransferNoteView(props: {
   vault: VaultInfo
   note: NoteSummary
   onBack: () => void
   onMoved: () => void
 }) {
+  const { note } = props
   const { data, error } = useBackgroundQuery(
     "popup.transferNoteTargets",
-    { vaultId: vault.id, noteId: note.id },
+    { vaultId: props.vault.id, noteId: note.id },
     { onError: notifyError },
   )
   const loading = data === null && error === null
-  const targets = data?.targets ?? []
-  const { selected, select } = useChosenTarget(targets)
-  const [move, setMove] = useState(false)
-  const [folderId, setFolderId] = useState<string | null>(null)
+  const choice = useChosenTarget(data?.targets ?? [])
+  const { targets, selected, move, setMove, folderId } = choice
   const { busy, run } = useAction()
   const [transferId] = useState(() => crypto.randomUUID())
-
-  useEffect(() => {
-    if (!selected) return
-    setMove(false)
-    setFolderId(null)
-  }, [selected])
-
-  const { data: targetGroups, reload } = useBackgroundQuery(
-    "popup.groups",
-    { vaultId: selected?.vault.id ?? "" },
-    { enabled: selected !== null },
-  )
 
   const submit = () => {
     if (!selected) return
     void run(async () => {
       const result = await callBackground("popup.transferNote", {
-        sourceVaultId: vault.id,
+        sourceVaultId: props.vault.id,
         noteId: note.id,
         targetVaultId: selected.vault.id,
         move: move && selected.canMove,
         folderId,
         attempt: attemptFor(transferId, selected.vault, folderId),
       })
-      finishTransfer(selected.vault, result, { onBack, onMoved })
+      finishTransfer(selected.vault, result, {
+        onBack: props.onBack,
+        onMoved: props.onMoved,
+      })
     })
   }
 
@@ -507,7 +456,7 @@ export function TransferNoteView({
       title={t("popup.transfer.noteTitle")}
       source={
         <SourceCard
-          vault={vault}
+          vault={props.vault}
           icon={
             <NoteIcon kind={note.recordKind} className="size-9 rounded-lg" />
           }
@@ -520,7 +469,7 @@ export function TransferNoteView({
       submitLabel={noteSubmitLabel(selected, move)}
       canSubmit={selected !== null}
       busy={busy}
-      onBack={onBack}
+      onBack={props.onBack}
       onSubmit={submit}
     >
       {loading && <Skeleton className="h-24 w-full rounded-xl" />}
@@ -531,24 +480,7 @@ export function TransferNoteView({
 
       {selected && (
         <>
-          <FormField label={t("popup.transfer.destination")}>
-            <VaultSelect
-              vaults={targets.map((candidate) => candidate.vault)}
-              value={selected.vault.id}
-              onChange={select}
-              label={t("popup.transfer.destination")}
-            />
-          </FormField>
-
-          {targetGroups && (
-            <FolderSelectField
-              vaultId={selected.vault.id}
-              onCreated={reload}
-              folders={targetGroups.folders}
-              value={folderId}
-              onChange={setFolderId}
-            />
-          )}
+          <Destination choice={choice} />
 
           {selected.omitsAttachments && (
             <p className="text-sm text-muted-foreground">

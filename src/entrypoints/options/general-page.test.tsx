@@ -1,15 +1,15 @@
 // @vitest-environment happy-dom
+
+import { act, fireEvent, screen, waitFor } from "@testing-library/react"
+import { beforeEach, expect, it, onTestFinished, vi } from "vitest"
+import { fakeBrowser } from "wxt/testing/fake-browser"
 import {
-  act,
-  cleanup,
-  fireEvent,
+  findButton,
+  mockBackground,
+  queryButton,
   render,
   renderHook,
-  screen,
-  waitFor,
-} from "@testing-library/react"
-import { afterEach, beforeEach, expect, it, onTestFinished, vi } from "vitest"
-import { fakeBrowser } from "wxt/testing/fake-browser"
+} from "@/components/keyward/test-support"
 import {
   defaultGeneratorOptions,
   type GeneratorOptions,
@@ -19,10 +19,7 @@ import { getSettings, updateSettings } from "@/lib/settings"
 import { GeneralPage } from "./general-page"
 import { useDefaultPassword } from "./use-site-preview"
 
-vi.mock("@/background/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/background/api")>()),
-  callBackground: async () => [{ vaultId: "bitwarden:work", label: "Work" }],
-}))
+mockBackground(async () => [{ vaultId: "bitwarden:work", label: "Work" }])
 
 beforeEach(() => {
   fakeBrowser.reset()
@@ -30,17 +27,11 @@ beforeEach(() => {
     async () => ({ openPanelOnActionClick: false }),
   )
 })
-afterEach(() => {
-  cleanup()
-  vi.restoreAllMocks()
-})
 
 it("keeps both sources when two vaults are checked before storage replies", async () => {
   await updateSettings({ appleEnabled: true, takeOverSaving: false })
   render(<GeneralPage />)
-  const trigger = await screen.findByRole("button", {
-    name: "Show items from: All",
-  })
+  const trigger = await findButton("Show items from: All")
   fireEvent.keyDown(trigger, { key: "ArrowDown" })
   const passwords = await screen.findByRole("menuitemcheckbox", {
     name: "Passwords",
@@ -117,6 +108,6 @@ it.each(["missing", "partial", "rejected"])(
     render(<GeneralPage />)
     await screen.findByText("List density")
     expect(screen.queryByText("Toolbar icon opens")).toBeNull()
-    expect(screen.queryByRole("button", { name: "Side panel" })).toBeNull()
+    expect(queryButton("Side panel")).toBeNull()
   },
 )

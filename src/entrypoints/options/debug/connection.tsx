@@ -2,8 +2,8 @@ import { LockKeyholeIcon, RefreshCwIcon } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { BrandIcon } from "@/components/keyward/brand-icon"
 import { failureMessage } from "@/components/keyward/errors"
-import { FormError } from "@/components/keyward/form-field"
-import { Button } from "@/components/ui/button"
+import { ActionForm, FormError } from "@/components/keyward/form-field"
+import { Button, ToolButton } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 import { labels } from "./messages"
@@ -18,10 +18,9 @@ function PairingCode({ pending, run }: Pick<Protocol, "pending" | "run">) {
     input.current?.focus({ preventScroll: true })
   }, [])
   return (
-    <form
+    <ActionForm
       className="flex min-w-0 flex-wrap items-center gap-2"
-      onSubmit={(event) => {
-        event.preventDefault()
+      onSubmit={() => {
         if (pending || code.length !== 6) return
         void run({ kind: "submitCode", code })
         setCode("")
@@ -52,7 +51,7 @@ function PairingCode({ pending, run }: Pick<Protocol, "pending" | "run">) {
       >
         {text.cancelPairing}
       </Button>
-    </form>
+    </ActionForm>
   )
 }
 
@@ -127,11 +126,9 @@ export function Connection({ state, pending, run, entries }: Protocol) {
           </Button>
         )}
         <Notifications />
-        <Button
-          aria-label={text.refresh}
-          title={text.refresh}
+        <ToolButton
+          actionLabel={text.refresh}
           size="icon"
-          variant="ghost"
           disabled={busy}
           onClick={() => void run({ kind: "refresh" })}
         >
@@ -141,7 +138,7 @@ export function Connection({ state, pending, run, entries }: Protocol) {
               pending === "refresh" && "animate-spin",
             )}
           />
-        </Button>
+        </ToolButton>
       </div>
     </div>
   )

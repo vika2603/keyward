@@ -1,4 +1,5 @@
 import {
+  createContext,
   type ReactNode,
   useEffect,
   useLayoutEffect,
@@ -14,6 +15,8 @@ import { t } from "@/lib/i18n"
 import { PAIR_IN_PANEL, panelWindowId } from "@/lib/side-panel"
 import { ConnectView } from "./connect-view"
 import { BackActionContext } from "./header"
+
+export const PairingActive = createContext(false)
 
 /** Keep the workspace mounted, including the options iframe, its filters and scroll position. */
 export function PanelPairing({
@@ -48,11 +51,10 @@ export function PanelPairing({
       )
         return false
       const { tabId, documentId } = message
-      setMenu(
-        typeof tabId === "number" && typeof documentId === "string"
-          ? { tabId, documentId }
-          : null,
-      )
+      // Repeated offers share the current dialog. Only the initiating menu
+      // may forward keystrokes for an in-progress pairing.
+      if (typeof tabId === "number" && typeof documentId === "string")
+        setMenu((current) => current ?? { tabId, documentId })
       if (!alreadyPairing) setOpen(true)
       reply(true)
       return false
@@ -63,17 +65,21 @@ export function PanelPairing({
   useLayoutEffect(() => {
     const node = dialog.current
     if (!open || !node) return
+    document.activeViewTransition?.skipTransition()
     node.showModal()
     return () => node.close()
   }, [open])
   useEffect(() => {
     if (!open && !alreadyPairing) setMenu(null)
   }, [open, alreadyPairing])
-  const close = () => setOpen(false)
+  const close = () => {
+    setMenu(null)
+    setOpen(false)
+  }
   return (
     <>
       <PairingMenuContext value={alreadyPairing && !open ? menu : null}>
-        {children}
+        <PairingActive value={open}>{children}</PairingActive>
       </PairingMenuContext>
       {open && (
         <dialog

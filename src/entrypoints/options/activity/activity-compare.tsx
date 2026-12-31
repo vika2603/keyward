@@ -18,29 +18,26 @@ function comparable(entry: LogEntry) {
   return values
 }
 
-export function ActivityCompare({
-  previous,
-  entry,
-}: {
+export function ActivityCompare(props: {
   previous: LogEntry
   entry: LogEntry
 }) {
   const text = activityLabels()
-  const before = comparable(previous)
-  const after = comparable(entry)
+  const before = comparable(props.previous)
+  const after = comparable(props.entry)
   const changed = [...new Set([...before.keys(), ...after.keys()])].filter(
     (key) => before.get(key) !== after.get(key),
   )
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,0.85fr)_minmax(0,1fr)_minmax(0,1fr)] gap-x-4 gap-y-1.5 px-4 py-3 font-mono text-xs [overflow-wrap:anywhere]">
       <span />
-      {[previous, entry].map((item) => (
+      {[props.previous, props.entry].map((item) => (
         <div
           key={item.id}
           className="flex flex-wrap gap-x-2 font-sans font-medium"
         >
           <span>
-            {item === previous ? text.previousCall : text.currentCall} #
+            {item === props.previous ? text.previousCall : text.currentCall} #
             {item.id}
           </span>
           <time className="text-muted-foreground">

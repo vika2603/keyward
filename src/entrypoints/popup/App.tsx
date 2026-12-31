@@ -1,6 +1,8 @@
 import {
   type ComponentProps,
+  useCallback,
   useEffect,
+  useLayoutEffect,
   useReducer,
   useRef,
   useState,
@@ -15,6 +17,7 @@ import { Announcer } from "@/components/keyward/announcer"
 import { useAppearance } from "@/components/keyward/appearance"
 import { notifyError } from "@/components/keyward/notify"
 import { hasOpenPopupLayer } from "@/components/keyward/open-layer"
+import { changePage } from "@/components/keyward/page-transition"
 import { Toaster } from "@/components/ui/toast"
 import { useWindowWidth } from "@/hooks/use-window-width"
 import { t } from "@/lib/i18n"
@@ -34,8 +37,8 @@ import {
   loadItemScreens,
 } from "./item-screens"
 import { loadReopenableCache, showsLockedVault } from "./locked-vault"
+import { type GroupFilter, scopedFilters } from "./main/account-filters"
 import { OpenPasswordsContext } from "./main/entry-actions"
-import { type GroupFilter, scopedFilters } from "./main/group-filter"
 import { type ListPlace, listedItemKey, newListPlace } from "./main/list-place"
 import { MainView } from "./main/main-view"
 import {
@@ -153,15 +156,7 @@ function ItemAndToolPage(props: ItemAndToolProps) {
   return <loaded.ItemAndToolView {...props} />
 }
 
-function CurrentView({
-  view,
-  onNavigate,
-  density,
-  query,
-  onQuery,
-  onOpenPasswords,
-  listPlace,
-}: {
+function CurrentView(props: {
   view: View
   onNavigate: (view: View) => void
   density: Settings["density"]
@@ -170,6 +165,7 @@ function CurrentView({
   onOpenPasswords: (site?: string) => Promise<void>
   listPlace: ListPlace
 }) {
+  const { view, onNavigate, listPlace } = props
   const back = () => {
     const parent = parentViewOf(view)
     if (parent) onNavigate(parent)
@@ -182,12 +178,12 @@ function CurrentView({
   switch (view.name) {
     case "main":
       return (
-        <OpenPasswordsContext value={onOpenPasswords}>
+        <OpenPasswordsContext value={props.onOpenPasswords}>
           <MainView
             focusSearch={view.focusSearch}
-            density={density}
-            query={query}
-            onQuery={onQuery}
+            density={props.density}
+            query={props.query}
+            onQuery={props.onQuery}
             place={listPlace}
             onNavigate={onNavigate}
           />
@@ -250,7 +246,7 @@ function CurrentView({
             back={back}
             onChanged={forgetLists}
             onNavigate={onNavigate}
-            onOpenPasswords={onOpenPasswords}
+            onOpenPasswords={props.onOpenPasswords}
           />
         </FolderCreatedContext>
       )
@@ -304,13 +300,35 @@ function PanelViews(props: ComponentProps<typeof CurrentView>) {
 }
 
 function PanelWorkspace(props: ComponentProps<typeof CurrentView>) {
-  const [settings, setSettings] = useState<string | null>(null)
+  const [settings, setSettings] = useState<{
+    hash: string
+    visible: boolean
+  } | null>(null)
+  const opener = useRef<HTMLElement | null>(null)
+  useLayoutEffect(() => {
+    if (settings) return
+    opener.current?.focus({ preventScroll: true })
+    opener.current = null
+  }, [settings])
 
   const open = (hash = "vaults") => {
+    if (
+      props.view.name === "main" &&
+      document.activeElement instanceof HTMLElement
+    )
+      opener.current = document.activeElement
     // Leave the detail before opening settings so a return never reopens a secret.
     if (props.view.name === "detail" || props.view.name === "note")
       props.onNavigate({ name: "main" })
-    setSettings(hash)
+    setSettings({ hash, visible: false })
+  }
+  const reveal = () => {
+    if (!settings || settings.visible) return
+    changePage(() =>
+      setSettings((current) =>
+        current === settings ? { ...settings, visible: true } : current,
+      ),
+    )
   }
   return (
     <OpenOptionsContext value={open}>
@@ -321,10 +339,27 @@ function PanelWorkspace(props: ComponentProps<typeof CurrentView>) {
           props.view.kind === "apple"
         }
       >
-        {settings !== null ? (
-          <PanelSettings hash={settings} onBack={() => setSettings(null)} />
-        ) : (
-          <PanelViews {...props} />
+        {/* Keep the live list and its scroll position. Never park an open item or form behind settings. */}
+        {(!settings?.visible || props.view.name === "main") && (
+          <div
+            className="flex min-h-0 flex-1 flex-col"
+            style={{ opacity: settings?.visible ? 0 : 1 }}
+            inert={settings !== null}
+          >
+            <PanelViews {...props} />
+          </div>
+        )}
+        {settings && (
+          <PanelSettings
+            key={settings.hash}
+            hash={settings.hash}
+            visible={settings.visible}
+            onReady={reveal}
+            onBack={() => {
+              if (settings.visible) changePage(() => setSettings(null), true)
+              else setSettings(null)
+            }}
+          />
         )}
       </PanelPairing>
     </OpenOptionsContext>
@@ -338,6 +373,39 @@ export function App() {
   const [view, setView] = useReducer(
     (_previous: View | null, next: View) => compactView(next),
     null,
+  )
+  // A cold tool bundle must not replace the list with an empty screen. Urgent
+  // exits (locks, edits and requests from the browser) still commit directly.
+  const navigation = useRef(0)
+  const navigate = useCallback(
+    (next: View) => {
+      const request = ++navigation.current
+      const split =
+        isSidePanel &&
+        window.innerWidth >= SPLIT_WIDTH &&
+        (next.name === "detail" || next.name === "note")
+      const back =
+        next.name === "main" &&
+        (view?.name === "generator" || view?.name === "recent")
+      if (
+        split ||
+        (!back && view?.name !== "main") ||
+        next.name === view?.name
+      ) {
+        setView(next)
+        return
+      }
+      const show = () => {
+        if (request !== navigation.current) return
+        changePage(() => {
+          if (request === navigation.current) setView(next)
+        }, back)
+      }
+      if (!back && next.name !== "connect" && !loadedItemScreens())
+        void loadItemScreens().then(show, notifyError)
+      else show()
+    },
+    [view],
   )
   /** The main view's search, kept while a found login's details are open. */
   const [query, setQuery] = useState("")
@@ -418,7 +486,11 @@ export function App() {
       )
         forgetLists()
     }
-    const stopLockWatch = onVaultLock(forgetLists)
+    const stopLockWatch = onVaultLock(() => {
+      navigation.current++
+      document.activeViewTransition?.skipTransition()
+      forgetLists()
+    })
     browser.storage.onChanged.addListener(onChanged)
     return () => {
       stopLockWatch()
@@ -509,8 +581,11 @@ export function App() {
       >
         {/* Only the toolbar popup needs fixed dimensions. */}
         <div
+          data-page=""
           className={
-            isToolbarPopup ? "flex flex-col" : "flex h-dvh w-full flex-col"
+            isToolbarPopup
+              ? "flex flex-col"
+              : "relative flex h-dvh w-full flex-col"
           }
           style={
             isToolbarPopup
@@ -533,7 +608,7 @@ export function App() {
                 >
                   <Workspace
                     view={view}
-                    onNavigate={setView}
+                    onNavigate={navigate}
                     density={density}
                     query={query}
                     onQuery={setQuery}

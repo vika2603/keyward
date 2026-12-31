@@ -1,11 +1,10 @@
 import { ExternalLinkIcon } from "lucide-react"
 import { useState } from "react"
 import { callBackground } from "@/background/api"
-import { BusyButton } from "@/components/keyward/busy-button"
-import { FormField } from "@/components/keyward/form-field"
+import { ActionForm, FormField } from "@/components/keyward/form-field"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { setsUpCodeInApp } from "@/components/keyward/vault-traits"
-import { Button } from "@/components/ui/button"
+import { BusyButton, Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 import { useAction } from "@/hooks/use-action"
@@ -25,19 +24,14 @@ import { BackHeader } from "./header"
  * the Passwords app, which asks on the Mac which login gets it. Ends with the login as it is
  * afterwards.
  */
-export function CredentialsEditView({
-  vault,
-  login,
-  onDone,
-  onCancel,
-  onOpenPasswords,
-}: {
+export function CredentialsEditView(props: {
   vault: VaultInfo
   login: LoginSummary
   onDone: (login: LoginSummary) => void
   onCancel: () => void
   onOpenPasswords?: () => Promise<void>
 }) {
+  const { login, onOpenPasswords } = props
   const [username, setUsername] = useState(login.username)
   const [password, setPassword] = useState("")
   const [revealed, setRevealed] = useState(false)
@@ -52,7 +46,7 @@ export function CredentialsEditView({
 
   const updatePassword = async (): Promise<LoginSummary> => {
     const result = await callBackground("popup.updatePassword", {
-      vaultId: vault.id,
+      vaultId: props.vault.id,
       loginId: login.id,
       password,
       ...(renamed ? { username: typedUsername } : {}),
@@ -62,7 +56,8 @@ export function CredentialsEditView({
       id: result?.loginId ?? login.id,
       username: renamed ? typedUsername : login.username,
     }
-    const confirmed = result?.confirmed ?? (vault.kind !== "apple" || renamed)
+    const confirmed =
+      result?.confirmed ?? (props.vault.kind !== "apple" || renamed)
     if (confirmed) {
       notify(
         renamed
@@ -92,7 +87,7 @@ export function CredentialsEditView({
         if (password) current = await updatePassword()
         if (typedKey) {
           await callBackground("popup.setUpLoginCode", {
-            vaultId: vault.id,
+            vaultId: props.vault.id,
             loginId: current.id,
             key: typedKey,
           })
@@ -100,22 +95,16 @@ export function CredentialsEditView({
         }
       } catch (error) {
         // A step that went through already changed the login; the view goes on from it.
-        if (current !== login) onDone(current)
+        if (current !== login) props.onDone(current)
         throw error
       }
-      onDone(current)
+      props.onDone(current)
     })
   }
 
   return (
-    <form
-      className="flex min-h-0 flex-1 flex-col"
-      onSubmit={(event) => {
-        event.preventDefault()
-        save()
-      }}
-    >
-      <BackHeader title={t("popup.edit.title")} onBack={onCancel} />
+    <ActionForm className="flex min-h-0 flex-1 flex-col" onSubmit={save}>
+      <BackHeader title={t("popup.edit.title")} onBack={props.onCancel} />
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
         <FormField label={t("popup.add.username")} htmlFor="edit-username">
           <Input
@@ -138,7 +127,7 @@ export function CredentialsEditView({
           readOnly={saving}
           autoFocus
         />
-        {setsUpCodeInApp(vault) && (
+        {setsUpCodeInApp(props.vault) && (
           <FormField label={t("popup.edit.codeKey")} htmlFor="edit-code-key">
             <CodeKeyInput
               id="edit-code-key"
@@ -166,7 +155,7 @@ export function CredentialsEditView({
           variant="outline"
           className="flex-1"
           disabled={saving}
-          onClick={onCancel}
+          onClick={props.onCancel}
         >
           {t("popup.edit.cancel")}
         </Button>
@@ -179,6 +168,6 @@ export function CredentialsEditView({
           {t("popup.add.save")}
         </BusyButton>
       </div>
-    </form>
+    </ActionForm>
   )
 }

@@ -1,17 +1,34 @@
 import http from "node:http"
 import type { Page } from "playwright-core"
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest"
+import { afterEach, describe, expect } from "vitest"
 import { CONTENT_MESSAGE, type ContentMessage } from "@/background/api"
+import { suiteTest as it, openSitePage } from "./fixtures"
 import {
-  type ChromeStorageGlobal,
   clickOverlay,
   clickToClose,
   type ExtensionHarness,
   launchExtension,
 } from "./harness"
+import { saveShot } from "./layout-faults"
 import { listenOnLoopback } from "./local-server"
-import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
-import { startTestSite, type TestSiteServer } from "./test-site"
+import {
+  buttonNamed,
+  byRole,
+  exactText,
+  expectCount,
+  expectFocus,
+  expectInput,
+  named,
+  roleWithText,
+} from "./locators"
+import {
+  loginCipher,
+  type MockBitwardenServer,
+  resetWithLogin,
+} from "./mock-bitwarden"
+import type { TestSiteServer } from "./test-site"
+
+declare const chrome: typeof browser
 
 /** Standard RFC 6238 base32 TOTP test secret. */
 const TEST_TOTP_SECRET = "JBSWY3DPEHPK3PXP"
@@ -21,10 +38,10 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
   let bitwarden: MockBitwardenServer
   let site: TestSiteServer
 
-  beforeAll(async () => {
-    bitwarden = await startMockBitwarden()
-    site = await startTestSite()
-    extension = await launchExtension()
+  it.beforeAll(({ browser, server, testSite }) => {
+    extension = browser
+    bitwarden = server
+    site = testSite
   })
 
   // A failed case must not leave another tab with the same URL for sendToContentScript.
@@ -34,52 +51,35 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     }
   })
 
-  afterAll(async () => {
-    await extension?.close()
-    await bitwarden?.close()
-    await site?.close()
-  })
+  async function openForm(path = "login") {
+    return openSitePage(extension, site.origin, path)
+  }
 
   async function seedAutofillVault(
     origin = site.origin,
     username = "target-alice@example.test",
   ) {
-    const extraLogins = Array.from({ length: 4 }, (_, index) => ({
-      Id: `extra-${index + 1}`,
-      Type: 1,
-      Edit: true,
-      Reprompt: 0,
-      Name: bitwarden.encrypt(`Extra Account ${index + 1}`),
-      Login: {
-        Username: bitwarden.encrypt(`extra${index + 1}@example.test`),
-        Password: bitwarden.encrypt("ExtraPass!2026"),
-        Uris: [{ Uri: bitwarden.encrypt(origin), Match: null }],
-      },
-    }))
+    const extraLogins = Array.from({ length: 4 }, (_, index) =>
+      loginCipher(bitwarden, {
+        id: `extra-${index + 1}`,
+        name: `Extra Account ${index + 1}`,
+        username: `extra${index + 1}@example.test`,
+        password: "ExtraPass!2026",
+        uri: origin,
+      }),
+    )
 
     bitwarden.reset({
       ciphers: [
-        {
-          Id: "target-login",
-          Type: 1,
-          Edit: true,
-          Reprompt: 0,
-          Name: bitwarden.encrypt("Primary Target"),
-          Fields: [
-            {
-              Type: 0,
-              Name: bitwarden.encrypt("company-code"),
-              Value: bitwarden.encrypt("ACME-42"),
-              LinkedId: null,
-            },
-          ],
-          Login: {
-            Username: bitwarden.encrypt(username),
-            Password: bitwarden.encrypt("Targ3t!Strong#Pass99"),
-            Totp: bitwarden.encrypt(TEST_TOTP_SECRET),
-            Uris: [{ Uri: bitwarden.encrypt(origin), Match: null }],
-          },
-        },
+        loginCipher(bitwarden, {
+          id: "target-login",
+          name: "Primary Target",
+          username,
+          password: "Targ3t!Strong#Pass99",
+          totp: TEST_TOTP_SECRET,
+          uri: origin,
+          fields: [{ name: "company-code", value: "ACME-42" }],
+        }),
         ...extraLogins,
       ],
     })
@@ -106,9 +106,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       menu,
       rows.filter({ hasText: "target-alice@example.test" }),
     )
-    await expect
-      .poll(() => page.locator("#secret").inputValue())
-      .toBe("Targ3t!Strong#Pass99")
+    await expectInput(page.locator("#secret"), "Targ3t!Strong#Pass99")
     expect(await page.locator('[name="username"]').inputValue()).toBe(
       "target-alice@example.test",
     )
@@ -130,25 +128,21 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       await page.bringToFront()
       await page.locator("#new-pass").click()
       const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
-      await menu
-        .getByRole("menuitem", { name: "View saved logins" })
-        .click({ timeout: 5000 })
+      await byRole(menu, "menuitem", "View saved logins").click({
+        timeout: 5000,
+      })
       await clickOverlay(
         menu,
-        menu
-          .getByRole("menuitem")
-          .filter({ hasText: "target-alice@example.test" }),
+        roleWithText(menu, "menuitem", "target-alice@example.test"),
       )
       await page
         .locator('iframe[src*="inline-menu.html"]')
         .waitFor({ state: "detached", timeout: 5000 })
       await popup.goto(extension.extensionUrl("popup.html"))
-      await popup
-        .getByText("Login details", { exact: true })
-        .waitFor({ timeout: 5000 })
-      await popup
-        .getByText("target-alice@example.test", { exact: true })
-        .waitFor({ timeout: 5000 })
+      await exactText(popup, "Login details").waitFor({ timeout: 5000 })
+      await exactText(popup, "target-alice@example.test").waitFor({
+        timeout: 5000,
+      })
       for (const field of ["#new-pass", "#confirm-pass", "#signup-user"])
         expect(await page.locator(field).inputValue()).toBe("")
     } finally {
@@ -165,21 +159,15 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       password: "OtherDevice!2026",
       uri: site.origin,
     })
-    const page = await extension.context.newPage()
-    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    const page = await openForm()
     const password = page.locator("#password")
     await password.click()
     const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
-    await clickOverlay(
-      menu,
-      menu.getByRole("menuitem", { name: /Unlock Bitwarden/ }),
-    )
+    await clickOverlay(menu, named(menu, "menuitem", /Unlock Bitwarden/))
     const popup = await extension.openRequestedPopup("connect")
     try {
       await popup.getByLabel("Master password").fill(bitwarden.masterPassword)
-      await clickToClose(
-        popup.getByRole("button", { name: "Unlock", exact: true }),
-      )
+      await clickToClose(buttonNamed(popup, "Unlock"))
       await expect
         .poll(() =>
           password.evaluate(
@@ -191,9 +179,9 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
         .getByText("target-alice@example.test")
         .click({ trial: true, timeout: 5000 })
       // The sync after the unlock brings it.
-      await menu
-        .getByRole("menuitem", { name: "other-device@example.test" })
-        .waitFor({ timeout: 5000 })
+      await byRole(menu, "menuitem", "other-device@example.test").waitFor({
+        timeout: 5000,
+      })
       await password.press("Escape")
       await page
         .locator('iframe[src*="inline-menu.html"]')
@@ -208,8 +196,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
 
   it("opens inline menu, filters >=5 logins, and fills username, password, and custom field", async () => {
     await seedAutofillVault()
-    const page = await extension.context.newPage()
-    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    const page = await openForm()
 
     await page.locator("#username").click()
     const menuFrame = page.frameLocator(
@@ -217,23 +204,26 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     )
 
     const filterInput = menuFrame.getByPlaceholder("Filter logins…")
-    await filterInput.waitFor({ state: "visible", timeout: 10_000 })
+    await filterInput.waitFor({ timeout: 10_000 })
     await filterInput.fill("target-alice")
 
-    const targetRow = menuFrame
-      .getByRole("menuitem")
-      .filter({ hasText: "target-alice@example.test" })
-    await targetRow.waitFor({ state: "visible", timeout: 5000 })
+    const targetRow = roleWithText(
+      menuFrame,
+      "menuitem",
+      "target-alice@example.test",
+    )
+    await targetRow.waitFor({ timeout: 5000 })
     await clickOverlay(menuFrame, targetRow)
 
-    await expect
-      .poll(() => page.locator("#username").inputValue(), { timeout: 5000 })
-      .toBe("target-alice@example.test")
+    await expectInput(
+      page.locator("#username"),
+      "target-alice@example.test",
+      5000,
+    )
     expect(await page.locator("#password").inputValue()).toBe(
       "Targ3t!Strong#Pass99",
     )
     expect(await page.locator("#company-code").inputValue()).toBe("ACME-42")
-    await page.close()
   })
 
   it("fills on the first pointer click on a newly opened login without dismissing a notice or retrying", async () => {
@@ -243,14 +233,10 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
       await page.locator("#password").click()
       const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
-      const login = menu
-        .getByRole("menuitem")
-        .filter({ hasText: "target-alice@example.test" })
+      const login = roleWithText(menu, "menuitem", "target-alice@example.test")
       // The first actionable click must work, without a delay or a retry.
       await login.click({ timeout: 5000 })
-      await expect
-        .poll(() => page.locator("#password").inputValue(), { timeout: 2500 })
-        .toBe("Targ3t!Strong#Pass99")
+      await expectInput(page.locator("#password"), "Targ3t!Strong#Pass99", 2500)
       expect(await page.locator("#username").inputValue()).toBe(
         "target-alice@example.test",
       )
@@ -261,18 +247,16 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
 
   it("discards a pointer click while the page moves the menu, then accepts one deliberate click", async () => {
     await seedAutofillVault()
-    const page = await extension.context.newPage()
-    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    const page = await openForm()
     const password = page.locator("#password")
     await password.click()
     const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
-    const row = menu
-      .getByRole("menuitem")
-      .filter({ hasText: "target-alice@example.test" })
-    const ready = menu
-      .locator('[aria-busy="false"]')
-      .getByRole("menuitem")
-      .filter({ hasText: "target-alice@example.test" })
+    const row = roleWithText(menu, "menuitem", "target-alice@example.test")
+    const ready = roleWithText(
+      menu.locator('[aria-busy="false"]'),
+      "menuitem",
+      "target-alice@example.test",
+    )
     await ready.waitFor({ timeout: 5000 })
     await password.evaluate((field) => {
       field.style.transform = "translateY(12px)"
@@ -292,17 +276,13 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     expect(await page.locator("#username").inputValue()).toBe("")
     expect(await menu.getByRole("alert").count()).toBe(0)
     await click()
-    await expect
-      .poll(() => password.inputValue(), { timeout: 2500 })
-      .toBe("Targ3t!Strong#Pass99")
-    await page.close()
+    await expectInput(password, "Targ3t!Strong#Pass99", 2500)
   })
 
   it("keeps the menu on a focused field that the page renders again, and fills the copy", async () => {
     await seedAutofillVault()
     for (const focusesCopy of [false, true]) {
-      const page = await extension.context.newPage()
-      await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+      const page = await openForm()
       await page.locator("#password").click()
       const frame = page.locator('iframe[src*="inline-menu.html"]')
       await frame.waitFor({ timeout: 5000 })
@@ -317,49 +297,40 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       }, focusesCopy)
       // Longer than the delayed scan, after which a menu for a missing field would be gone.
       await page.waitForTimeout(500)
-      await page
-        .frameLocator("iframe[data-first]")
-        .getByRole("menuitem")
-        .filter({ hasText: "target-alice@example.test" })
-        .click({ timeout: 3000 })
-      await expect
-        .poll(() => page.locator("#password").inputValue(), { timeout: 2500 })
-        .toBe("Targ3t!Strong#Pass99")
+      await roleWithText(
+        page.frameLocator("iframe[data-first]"),
+        "menuitem",
+        "target-alice@example.test",
+      ).click({ timeout: 3000 })
+      await expectInput(page.locator("#password"), "Targ3t!Strong#Pass99", 2500)
       await page.close()
     }
   })
 
   it("removes the field menu's account names when locked from elsewhere", async () => {
     await seedAutofillVault()
-    const page = await extension.context.newPage()
-    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    const page = await openForm()
     await page.locator("#password").click()
     const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
-    const row = menu
-      .getByRole("menuitem")
-      .filter({ hasText: "target-alice@example.test" })
-    await row.waitFor({ state: "visible", timeout: 5000 })
+    const row = roleWithText(menu, "menuitem", "target-alice@example.test")
+    await row.waitFor({ timeout: 5000 })
     await extension.lockFromElsewhere()
     await row.waitFor({ state: "hidden", timeout: 5000 })
     expect(await page.locator("#password").inputValue()).toBe("")
-    await page.close()
   })
 
   it("narrows the menu to the usernames matching what the user types, and hides it when none does", async () => {
     await seedAutofillVault()
-    const page = await extension.context.newPage()
-    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    const page = await openForm()
     const username = page.locator("#username")
     const frameSelector = `iframe[src*="chrome-extension://${extension.extensionId}/inline-menu.html"]`
     const menuFrame = page.frameLocator(frameSelector)
-    const loginRows = menuFrame
-      .getByRole("menuitem")
-      .filter({ hasText: "@example.test" })
+    const loginRows = roleWithText(menuFrame, "menuitem", "@example.test")
     const filterInput = menuFrame.getByPlaceholder("Filter logins…")
 
     await username.click()
-    await filterInput.waitFor({ state: "visible", timeout: 10_000 })
-    await expect.poll(() => loginRows.count()).toBe(5)
+    await filterInput.waitFor({ timeout: 10_000 })
+    await expectCount(loginRows, 5)
 
     await username.pressSequentially("extra2")
     await expect
@@ -377,19 +348,18 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
 
     await username.press("Backspace")
     await expect.poll(() => page.locator(frameSelector).isVisible()).toBe(true)
-    await expect.poll(() => loginRows.count()).toBe(1)
+    await expectCount(loginRows, 1)
 
     await username.press("Escape")
-    await expect.poll(() => page.locator(frameSelector).count()).toBe(0)
+    await expectCount(page.locator(frameSelector), 0)
     await username.press("Backspace")
-    await expect.poll(() => loginRows.count()).toBe(4)
+    await expectCount(loginRows, 4)
     expect(await loginRows.filter({ hasText: "target-alice" }).count()).toBe(0)
 
     await username.press("ControlOrMeta+a")
     await username.press("Backspace")
-    await filterInput.waitFor({ state: "visible", timeout: 5000 })
-    await expect.poll(() => loginRows.count()).toBe(5)
-    await page.close()
+    await filterInput.waitFor({ timeout: 5000 })
+    await expectCount(loginRows, 5)
   })
 
   it("keeps the filter in view over a scrolling list, and marks only the filled login as last used", async () => {
@@ -404,45 +374,39 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       ["git", "QNAP git", "git"],
       ["backup", "QNAP backup", "backup"],
       ["guest", "QNAP guest", "guest"],
-    ].map(([username = "", name = "", id = ""]) => ({
-      Id: id,
-      Type: 1,
-      Edit: true,
-      Reprompt: 0,
-      Name: bitwarden.encrypt(name),
-      Login: {
-        Username: bitwarden.encrypt(username),
-        Password: bitwarden.encrypt(`Pass-${id}`),
-        Uris: [{ Uri: bitwarden.encrypt(site.origin), Match: null }],
-      },
-    }))
+    ].map(([username = "", name = "", id = ""]) =>
+      loginCipher(bitwarden, {
+        id,
+        name,
+        username,
+        password: `Pass-${id}`,
+        uri: site.origin,
+      }),
+    )
     bitwarden.reset({ ciphers })
     await extension.seedBitwarden({ server: bitwarden })
     await extension.serviceWorker.evaluate(() =>
-      (globalThis as unknown as ChromeStorageGlobal).chrome.storage.local.set({
+      chrome.storage.local.set({
         rankSiteLogins: true,
       }),
     )
-    const page = await extension.context.newPage()
-    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    const page = await openForm()
     const frameSelector = `iframe[src*="chrome-extension://${extension.extensionId}/inline-menu.html"]`
     const menuFrame = page.frameLocator(frameSelector)
     const filterInput = menuFrame.getByPlaceholder("Filter logins…")
     const rows = menuFrame.getByRole("menuitem")
 
     await page.locator("#username").click()
-    await filterInput.waitFor({ state: "visible", timeout: 10_000 })
+    await filterInput.waitFor({ timeout: 10_000 })
     await filterInput.fill("home assistant")
-    await expect.poll(() => rows.count()).toBe(1)
+    await expectCount(rows, 1)
     await clickOverlay(menuFrame, rows.first())
-    await expect
-      .poll(() => page.locator("#password").inputValue())
-      .toBe("Pass-shared-0")
+    await expectInput(page.locator("#password"), "Pass-shared-0")
 
     // The menu opens again on the password field after the user clears it.
     await page.locator("#password").fill("")
     await page.locator("#password").click()
-    await filterInput.waitFor({ state: "visible", timeout: 10_000 })
+    await filterInput.waitFor({ timeout: 10_000 })
     await expect.poll(() => rows.count()).toBe(ciphers.length)
     expect(await rows.first().textContent()).toContain(
       new URL(site.origin).hostname,
@@ -467,29 +431,23 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       })
       .toBe(true)
     expect(await filterInput.boundingBox()).toEqual(filterBefore)
-    expect(await rows.getByText("Last used", { exact: true }).count()).toBe(0)
-    const other = await extension.context.newPage()
-    await other.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    expect(await exactText(rows, "Last used").count()).toBe(0)
+    const other = await openForm()
     await other.locator("#username").click()
     const marked = other
       .frameLocator(frameSelector)
       .locator('[role="menuitem"]:has([title="Last used"])')
-    await expect.poll(() => marked.count()).toBe(1)
+    await expectCount(marked, 1)
     expect(await marked.textContent()).toContain("home assistant")
-    if (process.env.KEYWARD_UI_SHOTS_DIR)
-      await other.locator(frameSelector).screenshot({
-        path: `${process.env.KEYWARD_UI_SHOTS_DIR}/last-account.png`,
-      })
+    await saveShot(other.locator(frameSelector), "last-account", {
+      animations: "allow",
+    })
     await other.close()
-    await page.close()
   })
 
   it("keeps the account list scrollable on the roomier side of a field in a short frame", async () => {
     await seedAutofillVault(site.origin.replace("localhost", "127.0.0.1"))
-    const page = await extension.context.newPage()
-    await page.goto(`${site.origin}/framed-sign-in`, {
-      waitUntil: "networkidle",
-    })
+    const page = await openForm("framed-sign-in")
     const outer = page.locator("#sign-in-frame")
     await outer.evaluate((element) => {
       element.setAttribute("width", "400")
@@ -505,7 +463,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     const frame = form.locator('iframe[src*="inline-menu.html"]')
     const menu = form.frameLocator('iframe[src*="inline-menu.html"]')
     const filter = menu.getByPlaceholder("Filter logins…")
-    await filter.waitFor({ state: "visible" })
+    await filter.waitFor()
     const bounds = () =>
       frame.evaluate((element) => {
         const rect = element.getBoundingClientRect()
@@ -553,7 +511,6 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await expect
       .poll(() => form.locator("#sign-in-user").inputValue())
       .toMatch(/@example\.test$/)
-    await page.close()
   })
 
   it.each([
@@ -563,8 +520,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     "lets the browser move the icon and the menu with a field $where",
     async ({ style }) => {
       await seedAutofillVault()
-      const page = await extension.context.newPage()
-      await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+      const page = await openForm()
       const field = page.locator("#password")
       await field.evaluate((input, css) => {
         document.body.style.padding = "200px 0 3000px"
@@ -596,8 +552,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
 
   it("adds nothing to scroll to when the menu opens in the corner of a page", async () => {
     await seedAutofillVault()
-    const page = await extension.context.newPage()
-    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    const page = await openForm()
     const field = page.locator("#password")
     await field.evaluate((input) => {
       input.style.cssText = "position:absolute;right:0;bottom:0;width:120px"
@@ -615,12 +570,17 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       .first()
       .waitFor()
     expect(await scrollSize()).toEqual(before)
-    await page.close()
   })
 
   it("lines up a menu above its field on a page whose scrollbar takes space", async () => {
     const withScrollbars = await launchExtension({ showsScrollbars: true })
     try {
+      bitwarden.reset()
+      bitwarden.addLogin({
+        username: "layout",
+        password: "example",
+        uri: site.origin,
+      })
       await withScrollbars.seedBitwarden({ server: bitwarden })
       const page = await withScrollbars.context.newPage()
       await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
@@ -634,7 +594,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       })
       await field.click()
       const frame = page.locator('iframe[src*="inline-menu.html"]')
-      await frame.contentFrame().getByRole("menuitem").first().waitFor()
+      await named(frame.contentFrame(), "menuitem", /layout/).waitFor()
       const fieldBox = await field.boundingBox()
       const frameBox = await frame.boundingBox()
       if (!fieldBox || !frameBox) throw new Error("The menu is not open")
@@ -653,20 +613,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
   ): Promise<unknown> {
     return extension.serviceWorker.evaluate(
       async ({ url, sent }) => {
-        const { tabs } = (
-          globalThis as unknown as {
-            chrome: {
-              tabs: {
-                query(filter: object): Promise<{ id?: number; url?: string }[]>
-                sendMessage(
-                  tabId: number,
-                  message: object,
-                  target: { frameId: number },
-                ): Promise<unknown>
-              }
-            }
-          }
-        ).chrome
+        const { tabs } = chrome
         const tab = (await tabs.query({})).find((each) => each.url === url)
         if (tab?.id === undefined) throw new Error(`No tab shows ${url}`)
         return tabs.sendMessage(tab.id, sent, { frameId: 0 })
@@ -684,30 +631,22 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
 
   /** A single login for the test site, and the row the menu lists it in. */
   async function seedOneLogin(page: Page) {
-    bitwarden.reset({
-      ciphers: [
-        {
-          Id: "two-step-login",
-          Type: 1,
-          Edit: true,
-          Reprompt: 0,
-          Name: bitwarden.encrypt("Two Step"),
-          Login: {
-            Username: bitwarden.encrypt("two-step@example.test"),
-            Password: bitwarden.encrypt("TwoStep!Pass#2026"),
-            Uris: [{ Uri: bitwarden.encrypt(site.origin), Match: null }],
-          },
-        },
-      ],
+    resetWithLogin(bitwarden, {
+      id: "two-step-login",
+      name: "Two Step",
+      username: "two-step@example.test",
+      password: "TwoStep!Pass#2026",
+      uri: site.origin,
     })
     await extension.seedBitwarden({ server: bitwarden })
     const menu = page.locator(
       `iframe[src*="chrome-extension://${extension.extensionId}/inline-menu.html"]`,
     )
-    const row = menu
-      .contentFrame()
-      .getByRole("menuitem")
-      .filter({ hasText: "two-step@example.test" })
+    const row = roleWithText(
+      menu.contentFrame(),
+      "menuitem",
+      "two-step@example.test",
+    )
     return { menu, row }
   }
 
@@ -718,29 +657,24 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     // A form with both fields has a password field to fill while the menu is open on it.
     await page.goto(`${site.origin}/sign-in`, { waitUntil: "networkidle" })
     await page.locator("#sign-in-user").click()
-    await row.waitFor({ state: "visible", timeout: 10_000 })
+    await row.waitFor({ timeout: 10_000 })
     expect(await fillsPassword(page)).toBe(true)
 
     await page.goto(`${site.origin}/two-step`, { waitUntil: "networkidle" })
     await page.locator("#two-step-user").click()
-    await row.waitFor({ state: "visible", timeout: 10_000 })
+    await row.waitFor({ timeout: 10_000 })
     expect(await fillsPassword(page)).toBe(false)
     await clickOverlay(menu.contentFrame(), row)
-    await expect
-      .poll(() => page.locator("#two-step-user").inputValue())
-      .toBe("two-step@example.test")
+    await expectInput(page.locator("#two-step-user"), "two-step@example.test")
     expect(await page.locator("#two-step-pass").inputValue()).toBe("")
 
     await page.locator("#two-step-next").click()
     await page.locator("#two-step-pass").click()
-    await row.waitFor({ state: "visible", timeout: 10_000 })
+    await row.waitFor({ timeout: 10_000 })
     expect(await fillsPassword(page)).toBe(true)
     expect(await row.getByTitle("Last used").count()).toBe(1)
     await clickOverlay(menu.contentFrame(), row)
-    await expect
-      .poll(() => page.locator("#two-step-pass").inputValue())
-      .toBe("TwoStep!Pass#2026")
-    await page.close()
+    await expectInput(page.locator("#two-step-pass"), "TwoStep!Pass#2026")
   })
 
   it("keeps Last used on the selected phone login when the first step inserts spaces", async () => {
@@ -774,8 +708,8 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
     const rows = menu.getByRole("menuitem")
     await clickOverlay(menu, rows.filter({ hasText: phone }))
-    await expect.poll(() => user.inputValue()).toBe("+1 202 555 0123")
-    await page.getByRole("button", { name: "Continue" }).click()
+    await expectInput(user, "+1 202 555 0123")
+    await byRole(page, "button", "Continue").click()
     await page.locator('[type="password"]').click()
     await rows.filter({ hasText: phone }).waitFor({ timeout: 5000 })
     expect(await rows.first().textContent()).toContain(phone)
@@ -789,7 +723,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
     // The other form of the page comes first among its fields with a password.
     await page.locator("#fail-user").click()
-    await row.waitFor({ state: "visible", timeout: 10_000 })
+    await row.waitFor({ timeout: 10_000 })
     const fill = (password: string) =>
       sendToContentScript(page, {
         type: "fill",
@@ -802,7 +736,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
 
     // The user name goes in while the user is asked for the password, and the menu closes.
     await fill("")
-    await expect.poll(() => menu.count()).toBe(0)
+    await expectCount(menu, 0)
     expect(await page.locator("#fail-user").inputValue()).toBe(
       "two-step@example.test",
     )
@@ -815,13 +749,11 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     )
     expect(await page.locator("#username").inputValue()).toBe("")
     expect(await page.locator("#password").inputValue()).toBe("")
-    await page.close()
   })
 
   it("detects and fills login inputs nested inside an open Shadow DOM custom element", async () => {
     await seedAutofillVault()
-    const page = await extension.context.newPage()
-    await page.goto(`${site.origin}/shadow`, { waitUntil: "networkidle" })
+    const page = await openForm("shadow")
 
     // Playwright pierces open shadow DOM automatically with locator("#shadow-user").
     await page.locator("#shadow-user").click()
@@ -829,28 +761,26 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       `iframe[src*="chrome-extension://${extension.extensionId}/inline-menu.html"]`,
     )
     const filterInput = menuFrame.getByPlaceholder("Filter logins…")
-    await filterInput.waitFor({ state: "visible", timeout: 10_000 })
+    await filterInput.waitFor({ timeout: 10_000 })
     await filterInput.fill("target-alice")
 
-    const row = menuFrame
-      .getByRole("menuitem")
-      .filter({ hasText: "target-alice@example.test" })
-    await row.waitFor({ state: "visible", timeout: 5000 })
+    const row = roleWithText(menuFrame, "menuitem", "target-alice@example.test")
+    await row.waitFor({ timeout: 5000 })
     await clickOverlay(menuFrame, row)
 
-    await expect
-      .poll(() => page.locator("#shadow-user").inputValue(), { timeout: 5000 })
-      .toBe("target-alice@example.test")
+    await expectInput(
+      page.locator("#shadow-user"),
+      "target-alice@example.test",
+      5000,
+    )
     expect(await page.locator("#shadow-pass").inputValue()).toBe(
       "Targ3t!Strong#Pass99",
     )
-    await page.close()
   })
 
   it("opens on the first click into a closed shadow root that the page attached late", async () => {
     await seedAutofillVault()
-    const page = await extension.context.newPage()
-    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    const page = await openForm()
     const field = await page.evaluate(async () => {
       const host = document.createElement("div")
       document.body.replaceChildren(host)
@@ -863,81 +793,68 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       return { x: x + width / 2, y: y + height / 2 }
     })
     await page.mouse.click(field.x, field.y)
-    await page
-      .frameLocator('iframe[src*="inline-menu.html"]')
-      .getByRole("menuitem")
-      .filter({ hasText: "target-alice@example.test" })
-      .waitFor({ timeout: 3000 })
-    await page.close()
+    await roleWithText(
+      page.frameLocator('iframe[src*="inline-menu.html"]'),
+      "menuitem",
+      "target-alice@example.test",
+    ).waitFor({ timeout: 3000 })
   })
 
   it("fills a live 6-digit TOTP verification code into one-time-code fields", async () => {
     await seedAutofillVault()
-    const page = await extension.context.newPage()
-    await page.goto(`${site.origin}/otp`, { waitUntil: "networkidle" })
+    const page = await openForm("otp")
 
     await page.locator("#otp-code").click()
     const menuFrame = page.frameLocator(
       `iframe[src*="chrome-extension://${extension.extensionId}/inline-menu.html"]`,
     )
-    const codeRow = menuFrame
-      .getByRole("menuitem")
-      .filter({ hasText: "target-alice@example.test" })
-    await codeRow.waitFor({ state: "visible", timeout: 10_000 })
+    const codeRow = roleWithText(
+      menuFrame,
+      "menuitem",
+      "target-alice@example.test",
+    )
+    await codeRow.waitFor({ timeout: 10_000 })
     await clickOverlay(menuFrame, codeRow)
 
     await expect
       .poll(() => page.locator("#otp-code").inputValue(), { timeout: 5000 })
       .toMatch(/^\d{6}$/)
-    await page.close()
   })
 
-  it("supports keyboard navigation (ArrowDown + Enter) and shows empty-state New login row", async () => {
-    // 1. Single login -> keyboard ArrowDown + Enter fills without mouse click.
-    bitwarden.reset({
-      ciphers: [
-        {
-          Id: "kbd-login",
-          Type: 1,
-          Edit: true,
-          Reprompt: 0,
-          Name: bitwarden.encrypt("Keyboard Site"),
-          Login: {
-            Username: bitwarden.encrypt("kbd@example.test"),
-            Password: bitwarden.encrypt("KbdPass!2026"),
-            Uris: [{ Uri: bitwarden.encrypt(site.origin), Match: null }],
-          },
-        },
-      ],
+  async function openKeyboardLogin(menuTrigger: "focus" | "click" = "focus") {
+    resetWithLogin(bitwarden, {
+      id: "kbd-login",
+      name: "Keyboard Site",
+      username: "kbd@example.test",
+      password: "KbdPass!2026",
+      uri: site.origin,
     })
-    await extension.seedBitwarden({ server: bitwarden })
-    const page = await extension.context.newPage()
-    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    await extension.seedBitwarden({
+      server: bitwarden,
+      settings: { menuTrigger },
+    })
+    return openForm()
+  }
 
+  it("fills the focused login on ArrowDown and Enter", async () => {
+    const page = await openKeyboardLogin()
     await page.locator("#username").click()
     const menuFrame = page.frameLocator(
       `iframe[src*="chrome-extension://${extension.extensionId}/inline-menu.html"]`,
     )
-    const kbdRow = menuFrame
-      .getByRole("menuitem")
-      .filter({ hasText: "kbd@example.test" })
-    await kbdRow.waitFor({ state: "visible", timeout: 10_000 })
+    const kbdRow = roleWithText(menuFrame, "menuitem", "kbd@example.test")
+    await kbdRow.waitFor({ timeout: 10_000 })
     await page.keyboard.press("ArrowDown")
-    await expect
-      .poll(() => kbdRow.evaluate((row) => row === document.activeElement))
-      .toBe(true)
+    await expectFocus(kbdRow)
     await clickOverlay(menuFrame, kbdRow, (row) => row.press("Enter"))
 
-    await expect
-      .poll(() => page.locator("#username").inputValue(), { timeout: 5000 })
-      .toBe("kbd@example.test")
-    await page.close()
+    await expectInput(page.locator("#username"), "kbd@example.test", 5000)
+  })
 
-    // 2. An empty lookup leaves the field alone until an explicit request.
+  it("shows New login on ArrowDown after an empty lookup leaves the field alone", async () => {
     bitwarden.reset({ ciphers: [] })
     await extension.seedBitwarden({ server: bitwarden })
-    const emptyPage = await extension.context.newPage()
-    await emptyPage.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    const emptyPage = await openForm()
     const username = emptyPage.locator("#username")
     await username.click()
     const emptyMenu = emptyPage.frameLocator(
@@ -955,36 +872,12 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await emptyMenu
       .getByRole("menu")
       .getByText("No logins for localhost")
-      .waitFor({ state: "visible", timeout: 10_000 })
-    await emptyMenu
-      .getByRole("menuitem", { name: "New login" })
-      .waitFor({ state: "visible", timeout: 5000 })
-    await emptyPage.close()
+      .waitFor({ timeout: 10_000 })
+    await byRole(emptyMenu, "menuitem", "New login").waitFor({ timeout: 5000 })
   })
 
   it("opens the menu on its first row with ArrowDown, with the click trigger and after Escape", async () => {
-    bitwarden.reset({
-      ciphers: [
-        {
-          Id: "kbd-login",
-          Type: 1,
-          Edit: true,
-          Reprompt: 0,
-          Name: bitwarden.encrypt("Keyboard Site"),
-          Login: {
-            Username: bitwarden.encrypt("kbd@example.test"),
-            Password: bitwarden.encrypt("KbdPass!2026"),
-            Uris: [{ Uri: bitwarden.encrypt(site.origin), Match: null }],
-          },
-        },
-      ],
-    })
-    await extension.seedBitwarden({
-      server: bitwarden,
-      settings: { menuTrigger: "click" },
-    })
-    const page = await extension.context.newPage()
-    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    const page = await openKeyboardLogin("click")
     const frameSelector = `iframe[src*="chrome-extension://${extension.extensionId}/inline-menu.html"]`
     const menuFrame = page.frameLocator(frameSelector)
     const focusedRowText = () =>
@@ -1005,7 +898,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       .toContain("kbd@example.test")
 
     await page.keyboard.press("Escape")
-    await expect.poll(() => page.locator(frameSelector).count()).toBe(0)
+    await expectCount(page.locator(frameSelector), 0)
     await expect
       .poll(() => page.evaluate(() => document.activeElement?.id))
       .toBe("username")
@@ -1016,35 +909,14 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       .toContain("kbd@example.test")
     await clickOverlay(
       menuFrame,
-      menuFrame.getByRole("menuitem").filter({ hasText: "kbd@example.test" }),
+      roleWithText(menuFrame, "menuitem", "kbd@example.test"),
       (row) => row.press("Enter"),
     )
-    await expect
-      .poll(() => username.inputValue(), { timeout: 5000 })
-      .toBe("kbd@example.test")
-    await page.close()
+    await expectInput(username, "kbd@example.test", 5000)
   })
 
   it("fills on Tab, ArrowDown and Enter at a practised pace, before the menu has settled for a click", async () => {
-    bitwarden.reset({
-      ciphers: [
-        {
-          Id: "kbd-login",
-          Type: 1,
-          Edit: true,
-          Reprompt: 0,
-          Name: bitwarden.encrypt("Keyboard Site"),
-          Login: {
-            Username: bitwarden.encrypt("kbd@example.test"),
-            Password: bitwarden.encrypt("KbdPass!2026"),
-            Uris: [{ Uri: bitwarden.encrypt(site.origin), Match: null }],
-          },
-        },
-      ],
-    })
-    await extension.seedBitwarden({ server: bitwarden })
-    const page = await extension.context.newPage()
-    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    const page = await openKeyboardLogin()
 
     // One attempt only: a notice for an early press would leave the fields empty.
     await page.keyboard.press("Tab")
@@ -1052,21 +924,20 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await page.keyboard.press("ArrowDown")
     await page.waitForTimeout(250)
     await page.keyboard.press("Enter")
-    await expect
-      .poll(() => page.locator("#password").inputValue(), { timeout: 5000 })
-      .toBe("KbdPass!2026")
+    await expectInput(page.locator("#password"), "KbdPass!2026", 5000)
     expect(await page.locator("#username").inputValue()).toBe(
       "kbd@example.test",
     )
-    await page.close()
   })
 
   it("remembers an explicit fill across tabs only while per-site ranking is enabled", async () => {
     await seedAutofillVault()
     const options = await extension.openExtensionPage("options.html#general")
-    const toggle = options.getByRole("switch", {
-      name: "Prioritize frequently used logins on each site",
-    })
+    const toggle = byRole(
+      options,
+      "switch",
+      "Prioritize frequently used logins on each site",
+    )
     const change = async (enabled: boolean) => {
       await options.bringToFront()
       await toggle.click({ timeout: 5000 })
@@ -1075,13 +946,10 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
         .toBe(String(enabled))
     }
     const open = async () => {
-      const page = await extension.context.newPage()
-      await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+      const page = await openForm()
       await page.locator("#username").click()
       const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
-      const rows = menu
-        .getByRole("menuitem")
-        .filter({ hasText: /@example\.test/ })
+      const rows = roleWithText(menu, "menuitem", /@example\.test/)
       await rows.first().waitFor({ timeout: 5000 })
       return { page, menu, rows }
     }
@@ -1093,9 +961,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
         ? "extra4@example.test"
         : "extra3@example.test"
       await clickOverlay(first.menu, first.rows.filter({ hasText: selected }))
-      await expect
-        .poll(() => first.page.locator("#username").inputValue())
-        .toBe(selected)
+      await expectInput(first.page.locator("#username"), selected)
       await first.page.close()
       const next = await open()
       expect(await next.rows.first().textContent()).toContain(selected)
@@ -1114,9 +980,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
   async function setSignupAlias() {
     await extension.serviceWorker.evaluate(
       async (generatorChoices) => {
-        await (
-          globalThis as unknown as ChromeStorageGlobal
-        ).chrome.storage.local.set({ generatorChoices })
+        await chrome.storage.local.set({ generatorChoices })
       },
       {
         username: {
@@ -1144,29 +1008,30 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       response.end(JSON.stringify({ email: "signup@alias.test" }))
     })
     const port = await listenOnLoopback(server)
-    const options = await extension.openExtensionPage("options.html#email")
-    options.setDefaultTimeout(5000)
+    const options = await extension.openExtensionPage("options.html#email", {
+      timeout: 5000,
+    })
     const page = await extension.context.newPage()
     page.setDefaultTimeout(5000)
     try {
-      await options.getByRole("button", { name: "SimpleLogin" }).click()
+      await byRole(options, "button", "SimpleLogin").click()
       const apiKey = options.locator("#simplelogin-key")
       await options.locator("#simplelogin-url").fill(`http://127.0.0.1:${port}`)
-      const includeWebsite = options.getByRole("switch", {
-        name: /Include the site/,
-      })
+      const includeWebsite = named(options, "switch", /Include the site/)
       expect(await includeWebsite.isChecked()).toBe(false)
       await apiKey.fill("invalid-key")
-      await options.getByRole("switch", { name: /Offer SimpleLogin/ }).waitFor()
+      await named(options, "switch", /Offer SimpleLogin/).waitFor()
       await options.reload({ waitUntil: "networkidle" })
-      await options.getByRole("button", { name: "SimpleLogin" }).click()
-      await expect.poll(() => apiKey.inputValue()).toBe("invalid-key")
+      await byRole(options, "button", "SimpleLogin").click()
+      await expectInput(apiKey, "invalid-key")
       await page.goto(`${site.origin}/signup`, { waitUntil: "networkidle" })
       await page.locator("#signup-user").click()
       const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
-      const action = menu.getByRole("menuitem", {
-        name: "Create and fill a SimpleLogin alias",
-      })
+      const action = byRole(
+        menu,
+        "menuitem",
+        "Create and fill a SimpleLogin alias",
+      )
       await action.waitFor()
       expect(requests).toEqual([])
       await clickOverlay(menu, action)
@@ -1178,35 +1043,25 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       await apiKey.fill("test-forward")
       await includeWebsite.click()
       await options.reload({ waitUntil: "networkidle" })
-      await options.getByRole("button", { name: "SimpleLogin" }).click()
+      await byRole(options, "button", "SimpleLogin").click()
       expect(await includeWebsite.isChecked()).toBe(true)
-      await options.getByRole("button", { name: "Plus addressing" }).click()
+      await byRole(options, "button", "Plus addressing").click()
       await options
         .getByPlaceholder("name@example.com")
         .fill("demo@example.test")
-      const preferred = options.getByRole("combobox", {
-        name: "Preferred for sign-ups",
-      })
+      const preferred = byRole(options, "combobox", "Preferred for sign-ups")
       await preferred.click()
-      await options.getByRole("option", { name: "Plus addressing" }).click()
+      await byRole(options, "option", "Plus addressing").click()
       await page.bringToFront()
       await page.locator("#new-pass").click()
       await page.locator("#signup-user").click()
       await menu.getByText(/demo\+.*@example.test/).waitFor()
-      await clickOverlay(
-        menu,
-        menu.getByRole("menuitem", { name: "Choose email alias" }),
-      )
-      await clickOverlay(
-        menu,
-        menu.getByRole("menuitem", { name: "SimpleLogin", exact: true }),
-      )
+      await clickOverlay(menu, byRole(menu, "menuitem", "Choose email alias"))
+      await clickOverlay(menu, named(menu, "menuitem", "SimpleLogin"))
       await action.waitFor()
       expect(requests).toEqual(["invalid-key"])
       await clickOverlay(menu, action)
-      await expect
-        .poll(() => page.locator("#signup-user").inputValue())
-        .toBe("signup@alias.test")
+      await expectInput(page.locator("#signup-user"), "signup@alias.test")
       expect(await preferred.textContent()).toContain("Plus addressing")
       expect(requests).toEqual(["invalid-key", "test-forward"])
       expect(urls[1]).toBe(
@@ -1232,26 +1087,20 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
         ["duckduckgo", "DuckDuckGo Email Protection"],
         ["simplelogin", "SimpleLogin"],
       ] as const) {
-        await options.getByRole("button", { name }).click()
+        await byRole(options, "button", name).click()
         await options.locator(`#${service}-key`).fill("dummy-only")
-        await options
-          .getByRole("switch", { name: `Offer ${name} at sign-up` })
-          .waitFor()
+        await byRole(options, "switch", `Offer ${name} at sign-up`).waitFor()
       }
-      await options.getByRole("button", { name: "Catch-all domain" }).click()
-      await options
-        .getByRole("textbox", { name: "Domain", exact: true })
-        .fill("@mail.example")
-      const preferred = options.getByRole("combobox", {
-        name: "Preferred for sign-ups",
-      })
+      await byRole(options, "button", "Catch-all domain").click()
+      await named(options, "textbox", "Domain").fill("@mail.example")
+      const preferred = byRole(options, "combobox", "Preferred for sign-ups")
       await expect.poll(() => preferred.textContent()).toContain("DuckDuckGo")
       await page.goto(`${site.origin}/signup`, { waitUntil: "networkidle" })
       const email = page.locator("#signup-user")
       const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
-      const choose = menu.getByRole("menuitem", { name: "Choose email alias" })
+      const choose = byRole(menu, "menuitem", "Choose email alias")
       const click = (name: string) =>
-        clickOverlay(menu, menu.getByRole("menuitem", { name, exact: true }))
+        clickOverlay(menu, named(menu, "menuitem", name))
       await email.click()
       await menu.getByText(/Create and fill a DuckDuckGo alias/).waitFor()
       await clickOverlay(menu, choose)
@@ -1266,17 +1115,15 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       await click("Generate another alias")
       await expect.poll(() => alias.textContent()).not.toBe(original)
       const shown = await alias.textContent()
+      if (!shown) throw new Error("Missing suggestion preview")
       expect(shown).toMatch(/@mail\.example$/)
-      await clickOverlay(
-        menu,
-        menu.getByRole("menuitem", { name: /Email alias/ }),
-      )
-      await expect.poll(() => email.inputValue()).toBe(shown)
+      await clickOverlay(menu, named(menu, "menuitem", /Email alias/))
+      await expectInput(email, shown)
       expect(await preferred.textContent()).toContain("DuckDuckGo")
       await options.bringToFront()
-      await options.getByRole("switch", { name: /Offer SimpleLogin/ }).click()
+      await named(options, "switch", /Offer SimpleLogin/).click()
       await options.reload({ waitUntil: "networkidle" })
-      await options.getByRole("button", { name: "SimpleLogin" }).click()
+      await byRole(options, "button", "SimpleLogin").click()
       expect(await options.locator("#simplelogin-key").inputValue()).toBe(
         "dummy-only",
       )
@@ -1313,19 +1160,16 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     const initial = await preview.textContent()
     await clickOverlay(
       menu,
-      menu.getByRole("menuitem", { name: "Generate another username" }),
+      byRole(menu, "menuitem", "Generate another username"),
     )
     await expect.poll(() => preview.textContent()).not.toBe(initial)
     const picked = await preview.textContent()
+    if (!picked) throw new Error("Missing suggestion preview")
     expect(await username.inputValue()).toBe("")
-    await clickOverlay(
-      menu,
-      menu.getByRole("menuitem", { name: /Random username/ }),
-    )
-    await expect.poll(() => username.inputValue()).toBe(picked)
+    await clickOverlay(menu, named(menu, "menuitem", /Random username/))
+    await expectInput(username, picked)
     for (const selector of ["#new-pass", "#confirm-pass", "#signup-user"])
       expect(await page.locator(selector).inputValue()).toBe("")
-    await page.close()
   })
 
   it("keeps the suggestion and refresh control stable while replacing only the preview", async () => {
@@ -1335,10 +1179,8 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await page.goto(`${site.origin}/signup`, { waitUntil: "networkidle" })
     await page.locator("#new-pass").click()
     const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
-    const row = menu.getByRole("menuitem", { name: /Use a strong password/ })
-    const refresh = menu.getByRole("menuitem", {
-      name: "Generate another password",
-    })
+    const row = named(menu, "menuitem", /Use a strong password/)
+    const refresh = byRole(menu, "menuitem", "Generate another password")
     const preview = row.locator(".font-mono")
     await expect.poll(() => preview.textContent()).not.toContain("••••")
     const observation = await row.evaluateHandle((button) => {
@@ -1383,9 +1225,9 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     expect(result.changes).toEqual([])
     expect(result.stable).toBe(true)
     const chosen = await preview.textContent()
+    if (!chosen) throw new Error("Missing suggestion preview")
     await clickOverlay(menu, row)
-    await expect.poll(() => page.locator("#new-pass").inputValue()).toBe(chosen)
-    await page.close()
+    await expectInput(page.locator("#new-pass"), chosen)
   })
 
   it("offers a fresh password after a reset or reload but reuses the password on confirmation", async () => {
@@ -1397,10 +1239,8 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     const password = page.locator("#new-pass")
     const confirmation = page.locator("#confirm-pass")
     const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
-    const signup = menu.getByRole("menuitem", {
-      name: /Use a strong password/,
-    })
-    const reuse = menu.getByRole("menuitem", { name: "Fill same password" })
+    const signup = named(menu, "menuitem", /Use a strong password/)
+    const reuse = byRole(menu, "menuitem", "Fill same password")
     await password.click()
     await clickOverlay(menu, signup)
     const old = await password.inputValue()
@@ -1409,7 +1249,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await reuse.waitFor()
     expect(await signup.count()).toBe(0)
     await clickOverlay(menu, reuse)
-    await expect.poll(() => confirmation.inputValue()).toBe(old)
+    await expectInput(confirmation, old)
     await page.locator("form").evaluate((form) => {
       if (form instanceof HTMLFormElement) form.reset()
     })
@@ -1424,7 +1264,6 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await password.click()
     await signup.waitFor()
     expect(await reuse.count()).toBe(0)
-    await page.close()
   })
 
   it("restores one field after reload, hides the used password, then discards all three fields", async () => {
@@ -1435,7 +1274,7 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     try {
       const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
       const pick = async (name: RegExp) =>
-        clickOverlay(menu, menu.getByRole("menuitem", { name }))
+        clickOverlay(menu, byRole(menu, "menuitem", name))
       const email = page.locator("#signup-user")
       const password = page.locator("#new-pass")
       const user = page.locator("#handle")
@@ -1496,49 +1335,35 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     const password = page.locator("#new-pass")
     const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
     await password.click()
-    await clickOverlay(
-      menu,
-      menu.getByRole("menuitem", { name: /Use a strong password/ }),
-    )
+    await clickOverlay(menu, named(menu, "menuitem", /Use a strong password/))
     await expect.poll(() => password.inputValue()).not.toBe("")
     await menu.owner().waitFor({ state: "hidden" })
     const old = await password.inputValue()
     await password.press("ArrowDown")
-    const replacement = menu.getByRole("menuitem", {
-      name: "Generate a new password",
-    })
+    const replacement = byRole(menu, "menuitem", "Generate a new password")
     await replacement.waitFor()
     expect(
-      await menu
-        .getByRole("menuitem", { name: /alias|Fill same password/i })
-        .count(),
+      await named(menu, "menuitem", /alias|Fill same password/i).count(),
     ).toBe(0)
     expect(await menu.getByText(old).count()).toBe(0)
     const confirmation = page.locator("#confirm-pass")
     expect(await confirmation.inputValue()).toBe(old)
     await clickOverlay(menu, replacement)
-    await menu
-      .getByRole("menuitem", { name: /Use a strong password/ })
-      .waitFor()
-    expect(await menu.getByRole("menuitem", { name: /alias/i }).count()).toBe(0)
+    await named(menu, "menuitem", /Use a strong password/).waitFor()
+    expect(await named(menu, "menuitem", /alias/i).count()).toBe(0)
     expect(await page.locator("#signup-user").inputValue()).toBe("")
     expect(await password.inputValue()).toBe(old)
     await page.keyboard.press("Escape")
     await menu.owner().waitFor({ state: "hidden" })
     await confirmation.fill("")
-    await clickOverlay(
-      menu,
-      menu.getByRole("menuitem", { name: "Fill same password" }),
-    )
-    await expect.poll(() => confirmation.inputValue()).toBe(old)
-    await page.close()
+    await clickOverlay(menu, byRole(menu, "menuitem", "Fill same password"))
+    await expectInput(confirmation, old)
   })
 
   it("adapts the first preview, remembers a rule on request and fills a registration without submitting", async () => {
     await seedAutofillVault()
     await setSignupAlias()
-    const page = await extension.context.newPage()
-    await page.goto(`${site.origin}/signup`, { waitUntil: "networkidle" })
+    const page = await openForm("signup")
     await page.locator("#new-pass").evaluate((field) => {
       field.setAttribute("aria-describedby", "requirements")
       field.insertAdjacentHTML(
@@ -1548,32 +1373,21 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     })
     const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
     await page.locator("#signup-user").click()
-    await clickOverlay(
-      menu,
-      menu.getByRole("menuitem", { name: /Email alias/ }),
-    )
+    await clickOverlay(menu, named(menu, "menuitem", /Email alias/))
     await expect
       .poll(() => page.locator("#signup-user").inputValue())
       .toMatch(/^signup\+[a-z0-9]{8}@example\.test$/)
     expect(await page.locator("#new-pass").inputValue()).toBe("")
     await page.locator("input[name=username]").click()
-    await clickOverlay(
-      menu,
-      menu.getByRole("menuitem", { name: /Random username/ }),
-    )
+    await clickOverlay(menu, named(menu, "menuitem", /Random username/))
     await page.locator("#new-pass").click()
-    const remember = menu.getByRole("menuitem", {
-      name: "Save rule · 16, no symbols",
-    })
+    const remember = byRole(menu, "menuitem", "Save rule · 16, no symbols")
     await remember.waitFor({ timeout: 5000 })
-    const fill = menu.getByRole("menuitem", {
-      name: /Use a (strong|16-character) password/,
-    })
+    const fill = named(menu, "menuitem", /Use a (strong|16-character) password/)
     await fill.waitFor({ timeout: 5000 })
-    if (process.env.KEYWARD_UI_SHOTS_DIR)
-      await page
-        .locator('iframe[src*="inline-menu.html"]')
-        .screenshot({ path: `${process.env.KEYWARD_UI_SHOTS_DIR}/signup.png` })
+    await saveShot(page.locator('iframe[src*="inline-menu.html"]'), "signup", {
+      animations: "allow",
+    })
     const preview = menu.locator(".font-mono").first()
     await expect.poll(() => preview.textContent()).toMatch(/^[a-zA-Z0-9]{16}$/)
     const initial = await preview.textContent()
@@ -1593,11 +1407,11 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
       0,
     )
     await page.locator("#submit-signup").click()
-    await page
-      .frameLocator('iframe[src*="save-prompt.html"]')
-      .getByRole("heading", { name: "Save this login?" })
-      .waitFor({ timeout: 5000 })
-    await page.close()
+    await byRole(
+      page.frameLocator('iframe[src*="save-prompt.html"]'),
+      "heading",
+      "Save this login?",
+    ).waitFor({ timeout: 5000 })
   })
 
   it("suggests a password made with the options a site rule sets", async () => {
@@ -1627,20 +1441,22 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
         sites: [{ site: "localhost", rules: ["short"], behavior: {} }],
       },
     })
-    const page = await extension.context.newPage()
-    await page.goto(`${site.origin}/signup`, { waitUntil: "networkidle" })
+    const page = await openForm("signup")
     await page.locator("#new-pass").click()
     const menuFrame = page.frameLocator(
       `iframe[src*="chrome-extension://${extension.extensionId}/inline-menu.html"]`,
     )
-    const suggestRow = menuFrame
-      .getByRole("menuitem")
-      .filter({ hasText: "Use a 14-character password" })
-    await suggestRow.waitFor({ state: "visible", timeout: 10_000 })
-    const visiblePreview = menuFrame
-      .locator('[aria-busy="true"]')
-      .getByRole("menuitem")
-      .filter({ hasText: /Use a 14-character password[A-Za-z0-9]{14}$/ })
+    const suggestRow = roleWithText(
+      menuFrame,
+      "menuitem",
+      "Use a 14-character password",
+    )
+    await suggestRow.waitFor({ timeout: 10_000 })
+    const visiblePreview = roleWithText(
+      menuFrame.locator('[aria-busy="true"]'),
+      "menuitem",
+      /Use a 14-character password[A-Za-z0-9]{14}$/,
+    )
     await visiblePreview.waitFor({ timeout: 3000 })
     const preview = await visiblePreview.textContent()
     await page.keyboard.press("Shift+Tab")
@@ -1653,13 +1469,11 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     await expect
       .poll(() => page.locator("#new-pass").inputValue(), { timeout: 5000 })
       .toMatch(/^[A-Za-z0-9]{14}$/)
-    await page.close()
   })
 
   it("fills inside native showModal() dialogs and focus-trapped live ARIA modals", async () => {
     await seedAutofillVault()
-    const page = await extension.context.newPage()
-    await page.goto(`${site.origin}/modal`, { waitUntil: "networkidle" })
+    const page = await openForm("modal")
 
     // 1. Native <dialog>.showModal() top-layer: inline menu must be visible and clickable above the dialog.
     await page.locator("#open-native-dialog").click()
@@ -1667,15 +1481,19 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     const menuFrame = page.frameLocator(
       `iframe[src*="chrome-extension://${extension.extensionId}/inline-menu.html"]`,
     )
-    const loginRow = menuFrame
-      .getByRole("menuitem")
-      .filter({ hasText: "target-alice@example.test" })
-    await loginRow.waitFor({ state: "visible", timeout: 10_000 })
+    const loginRow = roleWithText(
+      menuFrame,
+      "menuitem",
+      "target-alice@example.test",
+    )
+    await loginRow.waitFor({ timeout: 10_000 })
     await clickOverlay(menuFrame, loginRow)
 
-    await expect
-      .poll(() => page.locator("#dialog-user").inputValue(), { timeout: 5000 })
-      .toBe("target-alice@example.test")
+    await expectInput(
+      page.locator("#dialog-user"),
+      "target-alice@example.test",
+      5000,
+    )
     expect(await page.locator("#dialog-pass").inputValue()).toBe(
       "Targ3t!Strong#Pass99",
     )
@@ -1685,10 +1503,12 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     // strong password suggestion must survive rescan and fill without being stolen by focus trap.
     await page.locator("#open-aria-modal").click()
     await page.locator("#aria-pass").click()
-    const suggestRow = menuFrame
-      .getByRole("menuitem")
-      .filter({ hasText: "Use a strong password" })
-    await suggestRow.waitFor({ state: "visible", timeout: 10_000 })
+    const suggestRow = roleWithText(
+      menuFrame,
+      "menuitem",
+      "Use a strong password",
+    )
+    await suggestRow.waitFor({ timeout: 10_000 })
     await clickOverlay(menuFrame, suggestRow)
 
     await expect
@@ -1697,6 +1517,5 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     expect(await page.locator("#aria-pass").getAttribute("autocomplete")).toBe(
       "new-password",
     )
-    await page.close()
   })
 })

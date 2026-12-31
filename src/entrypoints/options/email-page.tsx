@@ -3,11 +3,7 @@ import { type ReactNode, useState } from "react"
 import { aliasName } from "@/components/keyward/alias-name"
 import { ChoiceSelect } from "@/components/keyward/choice-select"
 import { notifyError } from "@/components/keyward/notify"
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible"
+import * as Collapsible from "@/components/ui/collapsible"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { useForwardingServices } from "@/hooks/use-forwarding-services"
@@ -32,14 +28,7 @@ import { ServiceSettings } from "./forwarding-options"
 import { Option, OptionGroup, PageHeader, SwitchOption } from "./parts"
 
 /** One way to make an address. Its name unfolds its settings, and a switch offers it on sign-up. */
-function MethodRow({
-  name,
-  open,
-  onOpenChange,
-  offered,
-  onOfferedChange,
-  children,
-}: {
+function MethodRow(props: {
   name: string
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -49,36 +38,36 @@ function MethodRow({
   children: ReactNode
 }) {
   return (
-    <Collapsible
-      open={open}
-      onOpenChange={onOpenChange}
+    <Collapsible.Root
+      open={props.open}
+      onOpenChange={props.onOpenChange}
       className="first:mt-1.5"
     >
       <div className="flex items-center gap-3">
-        <CollapsibleTrigger className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-md text-left text-sm font-medium outline-none hover:text-brand-ink focus-visible:ring-2 focus-visible:ring-ring aria-expanded:text-brand-ink">
+        <Collapsible.Trigger className="flex min-h-12 min-w-0 flex-1 items-center gap-2 rounded-md text-left text-sm font-medium outline-none hover:text-brand-ink focus-visible:ring-2 focus-visible:ring-ring aria-expanded:text-brand-ink">
           <ChevronRightIcon
             className={cn(
               "size-4 shrink-0 text-muted-foreground transition-transform",
-              open && "rotate-90",
+              props.open && "rotate-90",
             )}
           />
-          {name}
-        </CollapsibleTrigger>
-        {offered !== null && (
+          {props.name}
+        </Collapsible.Trigger>
+        {props.offered !== null && (
           <Switch
-            aria-label={t("options.email.use", { name })}
-            checked={offered}
-            onCheckedChange={onOfferedChange}
+            aria-label={t("options.email.use", { name: props.name })}
+            checked={props.offered}
+            onCheckedChange={props.onOfferedChange}
           />
         )}
       </div>
       {/* Mounted while folded, so the saved settings are there as it unfolds. Lined up with the name. */}
-      <CollapsibleContent keepMounted>
+      <Collapsible.Content keepMounted>
         <div className="pb-3 [--option-label:--spacing(28)] @min-[400px]/settings:pl-6 @min-[500px]/settings:[--option-label:--spacing(32)]">
-          {children}
+          {props.children}
         </div>
-      </CollapsibleContent>
-    </Collapsible>
+      </Collapsible.Content>
+    </Collapsible.Root>
   )
 }
 
@@ -217,18 +206,15 @@ export function EmailPage() {
   )
 }
 
-function LocalAddress({
-  options,
-  change,
-}: {
+function LocalAddress(props: {
   options: UsernameOptions
   change: (patch: Partial<UsernameOptions>) => void
 }) {
-  const plus = options.type === "plusEmail"
+  const plus = props.options.type === "plusEmail"
   const key = plus ? "email" : "domain"
   const [draft, setDraft] = useState<string | null>(null)
-  const value = draft ?? options[key]
-  const parts = localAliasParts({ ...options, [key]: value })
+  const value = draft ?? props.options[key]
+  const parts = localAliasParts({ ...props.options, [key]: value })
   return (
     <div className="flex flex-col gap-2 pb-1">
       <Input
@@ -242,7 +228,7 @@ function LocalAddress({
         placeholder={plus ? "name@example.com" : "example.com"}
         onChange={(event) => {
           setDraft(event.target.value)
-          change({ [key]: event.target.value })
+          props.change({ [key]: event.target.value })
         }}
         onBlur={() => setDraft(null)}
         aria-invalid={!!value && !parts}

@@ -1,6 +1,6 @@
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { useState } from "react"
-import { Button } from "@/components/ui/button"
+import { Button, ToolButton } from "@/components/ui/button"
 import { t } from "@/lib/i18n"
 import {
   formatRegexDomainEntry,
@@ -55,23 +55,20 @@ function displayLabelOf(entry: string): string {
 }
 
 /** Inline editor for one equivalent-domain group: click any chip to edit it in place. */
-function InlineGroupEditor({
-  initialDomains,
-  initialChipIndex,
-  onSave,
-  onCancel,
-}: {
+function InlineGroupEditor(props: {
   initialDomains: string[]
   initialChipIndex: number | null
   onSave: (group: string[]) => void
   onCancel: () => void
 }) {
-  const [domains, setDomains] = useState<string[]>(initialDomains)
+  const [domains, setDomains] = useState<string[]>(props.initialDomains)
   const chips = useDomainChips(
     domains,
     setDomains,
     parseDomainEntry,
-    initialChipIndex === null ? undefined : initialDomains[initialChipIndex],
+    props.initialChipIndex === null
+      ? undefined
+      : props.initialDomains[props.initialChipIndex],
   )
   const [addDraft, setAddDraft] = useState("")
   const [addRegex, setAddRegex] = useState(false)
@@ -117,7 +114,7 @@ function InlineGroupEditor({
       setFeedback(t("options.sites.domainDialog.needTwo"))
       return
     }
-    onSave(group)
+    props.onSave(group)
   }
 
   return (
@@ -151,7 +148,7 @@ function InlineGroupEditor({
               if (addDraft) {
                 setAddDraft("")
                 setFeedback(null)
-              } else onCancel()
+              } else props.onCancel()
             }
           }}
           aria-label={t("options.sites.domains.title")}
@@ -161,7 +158,7 @@ function InlineGroupEditor({
               : t("options.sites.domainDialog.placeholder")
           }
           aria-invalid={Boolean(feedback) || undefined}
-          autoFocus={initialChipIndex === null}
+          autoFocus={props.initialChipIndex === null}
         />
         <Button
           type="button"
@@ -184,7 +181,12 @@ function InlineGroupEditor({
           </p>
         )}
         <div className="ml-auto flex shrink-0 gap-2">
-          <Button type="button" variant="outline" size="sm" onClick={onCancel}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={props.onCancel}
+          >
             {t("options.sites.dialog.cancel")}
           </Button>
           <Button
@@ -212,14 +214,7 @@ export function groupKey(group: readonly string[]): string {
   return group.join("\n")
 }
 
-export function EquivalentDomains({
-  groups,
-  editing,
-  onStartEdit,
-  onCloseEdit,
-  onChange,
-  onDelete,
-}: {
+export function EquivalentDomains(props: {
   groups: string[][]
   editing: EquivalentDomainsEditing | null
   onStartEdit: (next: EquivalentDomainsEditing) => void
@@ -228,23 +223,24 @@ export function EquivalentDomains({
   /** Deletes a group, which the user can undo. */
   onDelete: (group: string[]) => void
 }) {
+  const { editing } = props
   const saveGroup = (target: string, group: string[]) => {
-    onChange((current) =>
+    props.onChange((current) =>
       target === "new"
         ? [...current, group]
         : current.map((saved) => (groupKey(saved) === target ? group : saved)),
     )
-    onCloseEdit()
+    props.onCloseEdit()
   }
 
   return (
     <div className="divide-y">
-      {groups.length === 0 && editing?.target !== "new" && (
+      {props.groups.length === 0 && editing?.target !== "new" && (
         <p className="py-3 text-sm text-muted-foreground">
           {t("options.sites.domains.empty")}
         </p>
       )}
-      {groups.map((group) => {
+      {props.groups.map((group) => {
         const key = groupKey(group)
         if (editing?.target === key) {
           return (
@@ -253,7 +249,7 @@ export function EquivalentDomains({
               initialDomains={group}
               initialChipIndex={editing.chipIndex}
               onSave={(next) => saveGroup(key, next)}
-              onCancel={onCloseEdit}
+              onCancel={props.onCloseEdit}
             />
           )
         }
@@ -270,7 +266,7 @@ export function EquivalentDomains({
                   key={domain}
                   type="button"
                   title={t("options.sites.domains.editChip")}
-                  onClick={() => onStartEdit({ target: key, chipIndex })}
+                  onClick={() => props.onStartEdit({ target: key, chipIndex })}
                   className="inline-flex max-w-full items-center gap-1.5 rounded-md bg-muted/60 px-2 py-1 text-left text-sm font-medium [overflow-wrap:anywhere] hover:bg-muted hover:text-brand-ink"
                 >
                   <DomainChipContent entry={domain} />
@@ -278,31 +274,27 @@ export function EquivalentDomains({
               ))}
             </div>
             <div className="flex shrink-0 gap-0.5">
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("options.sites.domains.edit")}
-                title={t("options.sites.domains.edit")}
-                onClick={() => onStartEdit({ target: key, chipIndex: null })}
+              <ToolButton
+                actionLabel={t("options.sites.domains.edit")}
+                onClick={() =>
+                  props.onStartEdit({ target: key, chipIndex: null })
+                }
               >
                 <PencilIcon />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("options.sites.domains.delete")}
-                title={t("options.sites.domains.delete")}
+              </ToolButton>
+              <ToolButton
+                actionLabel={t("options.sites.domains.delete")}
                 onClick={(event) => {
                   moveFocusOffRow(
                     event.currentTarget.closest<HTMLElement>(
                       "[data-domain-group]",
                     ),
                   )
-                  onDelete(group)
+                  props.onDelete(group)
                 }}
               >
                 <Trash2Icon />
-              </Button>
+              </ToolButton>
             </div>
           </fieldset>
         )
@@ -312,7 +304,7 @@ export function EquivalentDomains({
           initialDomains={[]}
           initialChipIndex={null}
           onSave={(next) => saveGroup("new", next)}
-          onCancel={onCloseEdit}
+          onCancel={props.onCloseEdit}
         />
       )}
     </div>

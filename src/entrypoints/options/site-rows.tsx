@@ -1,24 +1,7 @@
-import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  CopyIcon,
-  EllipsisIcon,
-  LayersIcon,
-  PauseIcon,
-  PencilIcon,
-  PlayIcon,
-  PlusIcon,
-  Trash2Icon,
-} from "lucide-react"
+import * as Icons from "lucide-react"
 import { type ReactNode, useMemo, useRef } from "react"
-import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { ToolButton } from "@/components/ui/button"
+import * as Menu from "@/components/ui/dropdown-menu"
 import { t } from "@/lib/i18n"
 import type { SavedField } from "@/lib/saved-fields"
 import type { Settings } from "@/lib/settings"
@@ -33,19 +16,7 @@ import { DomainChipContent } from "./pattern-input"
 import { SavedFields } from "./saved-fields"
 import { behaviorChips, type VaultNames } from "./site-rule-names"
 
-function ListRow({
-  name,
-  fields,
-  title,
-  description,
-  detail,
-  editLabel,
-  deleteLabel,
-  onEdit,
-  onDelete,
-  onCopy,
-  actions,
-}: {
+function ListRow(props: {
   name: string
   fields?: SavedField[]
   title: ReactNode
@@ -58,6 +29,7 @@ function ListRow({
   onCopy?: () => void
   actions?: ReactNode
 }) {
+  const { onDelete, onCopy } = props
   const row = useRef<HTMLLIElement>(null)
   const handoff = useRef(false)
   function openEditor(open: () => void) {
@@ -71,82 +43,76 @@ function ListRow({
       row.current?.nextElementSibling ?? row.current?.previousElementSibling
     const target =
       neighbor?.querySelector("button") ??
-      document.getElementById(actions ? "add-rule" : "add-site")
+      document.getElementById(props.actions ? "add-rule" : "add-site")
     onDelete()
     // Wait until the menu gives up focus before selecting the next row.
     queueMicrotask(() => target?.focus())
   }
   return (
-    <li ref={row} aria-label={name}>
+    <li ref={row} aria-label={props.name}>
       <div className="flex items-center gap-2">
         <button
           type="button"
-          aria-label={editLabel}
-          aria-description={[description, detail].join(" ")}
-          onClick={onEdit}
+          aria-label={props.editLabel}
+          aria-description={[props.description, props.detail].join(" ")}
+          onClick={props.onEdit}
           className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3.5 text-left text-sm [overflow-wrap:anywhere] hover:text-brand-ink focus-visible:-outline-offset-2"
         >
           <span className="flex min-w-0 flex-1 basis-56 flex-col gap-1">
             <span className="flex min-w-0 items-center gap-2 font-semibold">
-              {title}
+              {props.title}
             </span>
             <span className="text-[13px] leading-5 text-foreground/80">
-              {description}
+              {props.description}
             </span>
           </span>
-          {detail && (
+          {props.detail && (
             <span className="max-w-full text-xs leading-4.5 text-muted-foreground @max-[600px]/settings:basis-full @min-[600px]/settings:max-w-[32%] @min-[600px]/settings:text-right">
-              {detail}
+              {props.detail}
             </span>
           )}
         </button>
-        <DropdownMenu
+        <Menu.Root
           modal={false}
           onOpenChange={(open) => {
             if (open) handoff.current = false
           }}
         >
-          <DropdownMenuTrigger
+          <Menu.Trigger
             render={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                title={t("options.sites.actions", { name })}
-                aria-label={t("options.sites.actions", { name })}
+              <ToolButton
+                actionLabel={t("options.sites.actions", { name: props.name })}
               />
             }
           >
-            <EllipsisIcon />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
+            <Icons.Ellipsis />
+          </Menu.Trigger>
+          <Menu.Content
             finalFocus={() => !handoff.current}
             align="end"
             className="w-auto min-w-40"
           >
-            <DropdownMenuItem onClick={() => openEditor(onEdit)}>
-              <PencilIcon />
-              {t("options.sites.edit")}
-            </DropdownMenuItem>
-            {onCopy && (
-              <DropdownMenuItem onClick={() => openEditor(onCopy)}>
-                <CopyIcon />
-                {t("options.sites.copy")}
-              </DropdownMenuItem>
+            {Menu.action(Icons.Pencil, t("options.sites.edit"), () =>
+              openEditor(props.onEdit),
             )}
-            {actions}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
+            {onCopy &&
+              Menu.action(Icons.Copy, t("options.sites.copy"), () =>
+                openEditor(onCopy),
+              )}
+            {props.actions}
+            <Menu.Separator />
+            <Menu.Item
               variant="destructive"
-              aria-label={deleteLabel}
+              aria-label={props.deleteLabel}
               onClick={remove}
             >
-              <Trash2Icon />
+              <Icons.Trash2 />
               {t("options.sites.remove")}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+            </Menu.Item>
+          </Menu.Content>
+        </Menu.Root>
       </div>
-      <SavedFields fields={fields} />
+      <SavedFields fields={props.fields} />
     </li>
   )
 }
@@ -158,26 +124,21 @@ interface Rows<T> {
   onDelete: (item: T) => void
 }
 
-export function SiteRows({
-  settings,
-  entries,
-  fields,
-  onAdd,
-  vaultNames,
-  onEdit,
-  onDelete,
-}: Rows<SiteEntry> & {
-  entries: SiteEntry[]
-  fields: Map<string, SavedField[]>
-  onAdd: (host: string) => void
-}) {
+export function SiteRows(
+  props: Rows<SiteEntry> & {
+    entries: SiteEntry[]
+    fields: Map<string, SavedField[]>
+    onAdd: (host: string) => void
+  },
+) {
+  const { settings, onAdd, onEdit, onDelete } = props
   const resolved = useMemo(
     () => listBehaviors(settings.sites, settings.rules),
     [settings.sites, settings.rules],
   )
-  const listed = new Set(entries.map((entry) => entry.site))
-  const extra = [...fields.keys()].filter((host) => !listed.has(host))
-  if (!entries.length && !extra.length)
+  const listed = new Set(props.entries.map((entry) => entry.site))
+  const extra = [...props.fields.keys()].filter((host) => !listed.has(host))
+  if (!props.entries.length && !extra.length)
     return (
       <p className="py-5 text-center text-muted-foreground">
         {t(
@@ -189,7 +150,7 @@ export function SiteRows({
     )
   return (
     <ul className="divide-y">
-      {entries.map((entry) => {
+      {props.entries.map((entry) => {
         const { behavior, sources } =
           resolved.get(entry) ?? behaviorForEntry(entry, settings.rules)
         const names = new Set(
@@ -205,10 +166,10 @@ export function SiteRows({
           <ListRow
             key={entry.site}
             name={entry.site}
-            fields={fields.get(entry.site)}
+            fields={props.fields.get(entry.site)}
             title={<DomainChipContent entry={entry.site} />}
             description={
-              behaviorChips(behavior, vaultNames).join("\u00a0· ") ||
+              behaviorChips(behavior, props.vaultNames).join("\u00a0· ") ||
               t("options.general.title")
             }
             detail={[...names].join(t("options.sites.value.separator"))}
@@ -227,35 +188,28 @@ export function SiteRows({
             <span className="flex min-w-0 items-center gap-2 [overflow-wrap:anywhere]">
               <DomainChipContent entry={host} />
             </span>
-            <Button
-              variant="ghost"
-              size="icon-sm"
+            <ToolButton
               aria-label={t("options.sites.lookup.addSite", { host })}
               title={t("options.sites.sites.add")}
               onClick={() => onAdd(host)}
             >
-              <PlusIcon />
-            </Button>
+              <Icons.Plus />
+            </ToolButton>
           </div>
-          <SavedFields fields={fields.get(host)} />
+          <SavedFields fields={props.fields.get(host)} />
         </li>
       ))}
     </ul>
   )
 }
 
-export function RuleRows({
-  settings,
-  vaultNames,
-  onEdit,
-  onCopy,
-  onChange,
-  onDelete,
-}: Rows<SiteRule> & {
-  onCopy: (rule: SiteRule) => void
-  onChange: (id: string, action: "toggle" | "up" | "down") => void
-}) {
-  const { sites, rules } = settings
+export function RuleRows(
+  props: Rows<SiteRule> & {
+    onCopy: (rule: SiteRule) => void
+    onChange: (id: string, action: "toggle" | "up" | "down") => void
+  },
+) {
+  const { sites, rules } = props.settings
   if (!rules.length)
     return (
       <p className="py-5 text-center text-muted-foreground">
@@ -294,47 +248,45 @@ export function RuleRows({
             name={rule.name}
             title={
               <>
-                <LayersIcon className="size-4 shrink-0 text-muted-foreground" />
+                <Icons.Layers className="size-4 shrink-0 text-muted-foreground" />
                 {rule.name}
               </>
             }
             description={
-              behaviorChips(rule.behavior, vaultNames).join("\u00a0· ") ||
+              behaviorChips(rule.behavior, props.vaultNames).join("\u00a0· ") ||
               t("options.sites.nothingSet")
             }
             detail={detail}
             editLabel={t("options.sites.rules.edit", { rule: rule.name })}
             deleteLabel={t("options.sites.rules.delete", { rule: rule.name })}
-            onEdit={() => onEdit(rule)}
-            onDelete={() => onDelete(rule)}
-            onCopy={() => onCopy(rule)}
+            onEdit={() => props.onEdit(rule)}
+            onDelete={() => props.onDelete(rule)}
+            onCopy={() => props.onCopy(rule)}
             actions={
               <>
-                <DropdownMenuItem onClick={() => onChange(rule.id, "toggle")}>
-                  {rule.paused ? <PlayIcon /> : <PauseIcon />}
+                <Menu.Item onClick={() => props.onChange(rule.id, "toggle")}>
+                  {rule.paused ? <Icons.Play /> : <Icons.Pause />}
                   {t(
                     rule.paused
                       ? "options.sites.resume"
                       : "options.sites.pause",
                   )}
-                </DropdownMenuItem>
+                </Menu.Item>
                 {rules.length > 1 && (
                   <>
-                    <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                      disabled={index === 0}
-                      onClick={() => onChange(rule.id, "up")}
-                    >
-                      <ArrowUpIcon />
-                      {t("options.sites.up")}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem
-                      disabled={index === rules.length - 1}
-                      onClick={() => onChange(rule.id, "down")}
-                    >
-                      <ArrowDownIcon />
-                      {t("options.sites.down")}
-                    </DropdownMenuItem>
+                    <Menu.Separator />
+                    {Menu.action(
+                      Icons.ArrowUp,
+                      t("options.sites.up"),
+                      () => props.onChange(rule.id, "up"),
+                      { disabled: index === 0 },
+                    )}
+                    {Menu.action(
+                      Icons.ArrowDown,
+                      t("options.sites.down"),
+                      () => props.onChange(rule.id, "down"),
+                      { disabled: index === rules.length - 1 },
+                    )}
                   </>
                 )}
               </>

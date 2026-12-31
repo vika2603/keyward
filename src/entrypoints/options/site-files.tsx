@@ -2,13 +2,8 @@ import { DownloadIcon, EllipsisIcon, UploadIcon } from "lucide-react"
 import { useRef, useState } from "react"
 import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
 import { notify, notifyError } from "@/components/keyward/notify"
-import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { ToolButton } from "@/components/ui/button"
+import * as Menu from "@/components/ui/dropdown-menu"
 import { t } from "@/lib/i18n"
 import { fieldRules } from "@/lib/saved-fields"
 import {
@@ -18,8 +13,13 @@ import {
   sitePreferencesFile,
   updateSettings,
 } from "@/lib/settings"
-import { downloadJson } from "./download-json"
+import { downloadJson } from "./download-file"
 import { JsonFileInput } from "./json-file-input"
+
+const exports = [
+  { fields: false, label: "options.sites.export" },
+  { fields: true, label: "options.sites.exportFields" },
+] as const
 
 export function SiteFiles() {
   const input = useRef<HTMLInputElement>(null)
@@ -38,36 +38,32 @@ export function SiteFiles() {
 
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger
+      <Menu.Root>
+        <Menu.Trigger
           render={
-            <Button
-              variant="ghost"
-              size="icon-sm"
+            <ToolButton
               className="text-muted-foreground hover:text-foreground"
               aria-label={t("options.sites.files")}
             />
           }
         >
           <EllipsisIcon />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-auto">
-          <DropdownMenuItem onClick={() => void download().catch(notifyError)}>
-            <DownloadIcon />
-            {t("options.sites.export")}
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            onClick={() => void download(true).catch(notifyError)}
-          >
-            <DownloadIcon />
-            {t("options.sites.exportFields")}
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => input.current?.click()}>
-            <UploadIcon />
-            {t("options.sites.import")}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+        </Menu.Trigger>
+        <Menu.Content align="end" className="w-auto">
+          {exports.map(({ fields, label }) => (
+            <Menu.Item
+              key={label}
+              onClick={() => void download(fields).catch(notifyError)}
+            >
+              <DownloadIcon />
+              {t(label)}
+            </Menu.Item>
+          ))}
+          {Menu.action(UploadIcon, t("options.sites.import"), () =>
+            input.current?.click(),
+          )}
+        </Menu.Content>
+      </Menu.Root>
       <JsonFileInput
         ref={input}
         parse={importedSitePreferences}

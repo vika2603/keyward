@@ -1,21 +1,20 @@
 // @vitest-environment happy-dom
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react"
+
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
+import {
+  changeValue,
+  findButton,
+  getButton,
+  mockBackground,
+  render,
+} from "@/components/keyward/test-support"
 import { t } from "@/lib/i18n"
 import { ConnectView } from "./connect-view"
 
-const call = vi.hoisted(() => vi.fn())
-vi.mock("@/background/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/background/api")>()),
-  callBackground: call,
-}))
+const call = vi.fn()
+mockBackground(call)
 
 afterEach(() => {
   cleanup()
@@ -64,9 +63,7 @@ async function openPairing() {
       onBack={onBack}
     />,
   )
-  const button = await screen.findByRole("button", {
-    name: t("unlock.fromVault", { vault: "Passwords" }),
-  })
+  const button = await findButton(t("unlock.fromVault", { vault: "Passwords" }))
   button.focus()
   fireEvent.click(button)
   const code = await screen.findByLabelText(t("pairing.codeLabel"))
@@ -77,7 +74,7 @@ async function openPairing() {
 
 it("resumes the selected account's unlock as soon as the pairing code is accepted", async () => {
   const { code, unlock, onDone } = await openPairing()
-  fireEvent.change(code, { target: { value: "123456" } })
+  changeValue(code, "123456")
   await waitFor(() => expect(onDone).toHaveBeenCalledOnce())
   expect(unlock).toHaveBeenCalledExactlyOnceWith({
     accountId: "bob",
@@ -89,7 +86,7 @@ it("resumes the selected account's unlock as soon as the pairing code is accepte
 
 it("returns to the unlock button without leaving or unlocking when pairing is cancelled", async () => {
   const { button, unlock, onBack, onDone } = await openPairing()
-  fireEvent.click(screen.getByRole("button", { name: t("popup.back") }))
+  fireEvent.click(getButton(t("popup.back")))
   await waitFor(() => expect(document.activeElement).toBe(button))
   expect(unlock).not.toHaveBeenCalled()
   expect(onBack).not.toHaveBeenCalled()

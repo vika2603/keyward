@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
+import { expectErrorCode } from "@/lib/test-support"
 import { sharedActivity } from "./activity-details"
 import { bitwardenHttpActivity } from "./activity-http"
 import { utf8 } from "./bytes"
@@ -230,7 +231,7 @@ describe("HTTP diagnostics", () => {
       .mockResolvedValueOnce(new Response("not JSON"))
       .mockResolvedValueOnce(new Response(""))
     vi.stubGlobal("fetch", request)
-    await expect(
+    await expectErrorCode(
       createForwardedAlias(
         {
           service: "simplelogin",
@@ -240,7 +241,8 @@ describe("HTTP diagnostics", () => {
         },
         42,
       ),
-    ).rejects.toMatchObject({ code: "alias.response" })
+      "alias.response",
+    )
     await checkPasswordBreach("synthetic", 77)
     expect(begin.mock.calls).toStrictEqual([
       [
@@ -285,9 +287,10 @@ describe("HTTP diagnostics", () => {
     const request = vi.fn()
     vi.stubGlobal("fetch", request)
     await checkPasswordBreach("")
-    await expect(
+    await expectErrorCode(
       createForwardedAlias({ service: "simplelogin", apiKey: "" }),
-    ).rejects.toMatchObject({ code: "invalidInput" })
+      "invalidInput",
+    )
     expect(request).not.toHaveBeenCalled()
     expect(begin).not.toHaveBeenCalled()
   })

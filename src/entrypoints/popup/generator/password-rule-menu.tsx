@@ -1,20 +1,6 @@
-import {
-  ChevronDownIcon,
-  GlobeIcon,
-  RotateCcwIcon,
-  SettingsIcon,
-  SlidersHorizontalIcon,
-} from "lucide-react"
+import * as Icons from "lucide-react"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import * as Menu from "@/components/ui/dropdown-menu"
 import { defaultGeneratorOptions, needsSymbols } from "@/lib/generator"
 import { t } from "@/lib/i18n"
 import { useOpenOptions } from "../header"
@@ -37,9 +23,10 @@ export function PasswordRuleMenu({ profile }: { profile: Profile }) {
   const label = host ? t("popup.generator.siteMenu", { host }) : scope
   const invalid = needsSymbols(profile.options)
   const direct = source?.site === host && !source.rule
+
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
+    <Menu.Root>
+      <Menu.Trigger
         disabled={profile.busy}
         render={
           <Button
@@ -58,75 +45,72 @@ export function PasswordRuleMenu({ profile }: { profile: Profile }) {
         <span className="truncate">
           {dirty ? t("popup.generator.saveRules") : scope}
         </span>
-        <ChevronDownIcon className="size-3.5" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-auto min-w-56 max-w-72">
-        <DropdownMenuGroup>
+        <Icons.ChevronDown className="size-3.5" />
+      </Menu.Trigger>
+      <Menu.Content align="end" className="w-auto min-w-56 max-w-72">
+        <Menu.Group>
           {host && (
             <>
-              <DropdownMenuLabel className="[overflow-wrap:anywhere]">
+              <Menu.Label className="[overflow-wrap:anywhere]">
                 <div className="text-sm text-foreground">{host}</div>
                 {sourceName(host, profile)}
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator />
+              </Menu.Label>
+              <Menu.Separator />
             </>
           )}
-          {host && (!direct || dirty) && (
-            <DropdownMenuItem
-              disabled={invalid}
-              onClick={() => void profile.save("site")}
-            >
-              <GlobeIcon />
-              {t("popup.generator.saveSite")}
-            </DropdownMenuItem>
-          )}
-          {dirty && !source && profile.canUseDefaults && (
-            <DropdownMenuItem
-              disabled={invalid}
-              onClick={() => void profile.save("default")}
-            >
-              <SlidersHorizontalIcon />
-              {t("popup.generator.saveDefault")}
-            </DropdownMenuItem>
-          )}
-          {!dirty && direct && (
-            <DropdownMenuItem onClick={() => void profile.save("inherit")}>
-              <RotateCcwIcon />
-              {t("popup.generator.inherit")}
-            </DropdownMenuItem>
-          )}
-          {!dirty && source && profile.canUseDefaults && (
-            <DropdownMenuItem onClick={profile.useDefaults}>
-              <SlidersHorizontalIcon />
-              {t("popup.generator.useDefault")}
-            </DropdownMenuItem>
-          )}
-          {!dirty && profile.canTryOriginal && (
-            <DropdownMenuItem onClick={profile.tryOriginal}>
-              <RotateCcwIcon />
-              {t("popup.generator.tryOriginal", {
+          {host &&
+            (!direct || dirty) &&
+            Menu.action(
+              Icons.Globe,
+              t("popup.generator.saveSite"),
+              () => void profile.save("site"),
+              { disabled: invalid },
+            )}
+          {dirty &&
+            !source &&
+            profile.canUseDefaults &&
+            Menu.action(
+              Icons.SlidersHorizontal,
+              t("popup.generator.saveDefault"),
+              () => void profile.save("default"),
+              { disabled: invalid },
+            )}
+          {!dirty &&
+            direct &&
+            Menu.action(
+              Icons.RotateCcw,
+              t("popup.generator.inherit"),
+              () => void profile.save("inherit"),
+            )}
+          {!dirty &&
+            source &&
+            profile.canUseDefaults &&
+            Menu.action(
+              Icons.SlidersHorizontal,
+              t("popup.generator.useDefault"),
+              profile.useDefaults,
+            )}
+          {!dirty &&
+            profile.canTryOriginal &&
+            Menu.action(
+              Icons.RotateCcw,
+              t("popup.generator.tryOriginal", {
                 length: defaultGeneratorOptions.length,
-              })}
-            </DropdownMenuItem>
-          )}
-          {dirty && (
-            <DropdownMenuItem onClick={profile.reset}>
-              <RotateCcwIcon />
-              {t("popup.generator.restore")}
-            </DropdownMenuItem>
-          )}
-          {host && (
-            <DropdownMenuItem
-              onClick={() =>
-                openOptions(`sites?host=${encodeURIComponent(host)}`)
-              }
-            >
-              <SettingsIcon />
-              {t("popup.generator.manage")}
-            </DropdownMenuItem>
-          )}
-        </DropdownMenuGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+              }),
+              profile.tryOriginal,
+            )}
+          {dirty &&
+            Menu.action(
+              Icons.RotateCcw,
+              t("popup.generator.restore"),
+              profile.reset,
+            )}
+          {host &&
+            Menu.action(Icons.Settings, t("popup.generator.manage"), () =>
+              openOptions(`sites?host=${encodeURIComponent(host)}`),
+            )}
+        </Menu.Group>
+      </Menu.Content>
+    </Menu.Root>
   )
 }

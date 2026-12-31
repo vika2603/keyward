@@ -54,21 +54,16 @@ describe("a sign-in form", () => {
       </form>`
   })
 
-  it("offers logins on its username and password", () => {
-    expect(names(scan().login)).toEqual(new Set(["email", "password"]))
-    expect(scan().newPassword).toEqual([])
-    expect(scan().code).toEqual([])
-  })
-
-  it("fills a login into both fields from either one", () => {
+  it("finds and fills the same login from either field and reads the submitted values", () => {
+    const found = scan()
+    expect(names(found.login)).toEqual(new Set(["email", "password"]))
+    expect(found.newPassword).toEqual([])
+    expect(found.code).toEqual([])
     for (const anchor of ["email", "password"])
       expect(fillTargets(field(anchor))).toEqual({
         username: field("email"),
         password: field("password"),
       })
-  })
-
-  it("reads the login it submits", () => {
     type("email", " user@example.com ")
     type("password", "{{SECRET_xbfqywla}}")
     expect(credentialsAround(field("password"))).toEqual({
@@ -242,15 +237,14 @@ describe("a sign-up form", () => {
       </form>`
   })
 
-  it("offers a new password on both password fields", () => {
-    expect(names(scan().newPassword)).toEqual(new Set(["password", "confirm"]))
-    expect(scan().login).toEqual([])
-  })
-
-  it("fills a generated password into the field and its confirmation", () => {
-    expect(
-      names(newPasswordTargets(field("password"), scan().newPassword)),
-    ).toEqual(new Set(["password", "confirm"]))
+  it("offers and fills the generated password in both registration fields", () => {
+    const { login, newPassword } = scan()
+    const expected = new Set(["password", "confirm"])
+    expect(names(newPassword)).toEqual(expected)
+    expect(login).toEqual([])
+    expect(names(newPasswordTargets(field("password"), newPassword))).toEqual(
+      expected,
+    )
   })
 
   it("takes a second password field that asks to confirm as a new password and its confirmation", () => {
@@ -298,71 +292,63 @@ describe("a sign-up form", () => {
     expect(scan().newPassword).toEqual([])
   })
 
-  it("takes a form's only password field as new when the form submits with a sign-up button", () => {
-    document.body.innerHTML = `
-      <form>
-        <input type="email" name="email">
-        <input type="password" name="password">
-        <button>
-          Create account
-        </button>
-      </form>`
+  it.each([
+    [
+      "registration",
+      '<input type="email" name="email">',
+      "<button> Create account </button>",
+      true,
+    ],
+    [
+      "conflicting submits",
+      "",
+      '<button type="submit">Sign up</button><input type="submit" value="Log in">',
+      false,
+    ],
+    [
+      "recovery link",
+      "",
+      '<a href="/forgot">Forgot password?</a><button>Join</button>',
+      false,
+    ],
+    [
+      "login submit",
+      '<input name="user">',
+      '<button type="submit">Log In</button><button type="button">Register for web access</button>',
+      false,
+    ],
+    [
+      "registration submit",
+      '<input name="first-name"><input name="last-name"><input name="phone"><input type="email" name="address">',
+      '<button type="submit">Create account</button><button type="button">Sign in</button>',
+      true,
+    ],
+    [
+      "password requirements",
+      '<input type="email" name="email">',
+      "<p>Use at least 8 characters.</p><button>Continue</button>",
+      true,
+    ],
+  ] as const)(
+    "classifies a lone password using the form's %s",
+    (_, fields, actions, registration) => {
+      document.body.innerHTML = `<form>${fields}<input type="password" name="password">${actions}</form>`
+      const { login, newPassword } = scan()
+      expect(names(newPassword)).toEqual(
+        new Set(registration ? ["password"] : []),
+      )
+      if (registration) expect(login).toEqual([])
+      else expect(login).toContain(field("password"))
+    },
+  )
+
+  it("uses adjacent registration controls outside a form", () => {
+    document.body.innerHTML = `<div>
+      <div><input type="email" name="email"></div>
+      <div><input type="password" name="password"></div>
+      <div role="button">Register</div>
+    </div>`
     expect(names(scan().newPassword)).toEqual(new Set(["password"]))
-    expect(scan().login).toEqual([])
-  })
-
-  it("keeps a form's only password field the login's beside a sign-in button or a forgot-password link", () => {
-    document.body.innerHTML = `
-      <form>
-        <input type="password" name="beside-sign-in">
-        <button type="submit">Sign up</button>
-        <input type="submit" value="Log in">
-      </form>
-      <form>
-        <input type="password" name="beside-forgot">
-        <a href="/forgot">Forgot password?</a>
-        <button>Join</button>
-      </form>`
-    expect(names(scan().login)).toEqual(
-      new Set(["beside-sign-in", "beside-forgot"]),
-    )
-    expect(scan().newPassword).toEqual([])
-  })
-
-  it("judges a lone password field by its buttons, a button that submits counting most", () => {
-    const newPasswords = (html: string) => {
-      document.body.innerHTML = html
-      return names(scan().newPassword)
-    }
-    // Outside a form, the buttons beside the field count as a form's would.
-    expect(
-      newPasswords(`
-        <div>
-          <div><input type="email" name="email"></div>
-          <div><input type="password" name="password"></div>
-          <div role="button">Register</div>
-        </div>`),
-    ).toEqual(new Set(["password"]))
-    // A button that leads to signing up beside one that signs in marks a sign-in form.
-    expect(
-      newPasswords(`
-        <form>
-          <input name="user">
-          <input type="password" name="password">
-          <button type="submit">Log In</button>
-          <button type="button">Register for web access</button>
-        </form>`),
-    ).toEqual(new Set())
-    // A longer form that submits to sign up, with a button that leads to signing in.
-    expect(
-      newPasswords(`
-        <form>
-          <input name="first-name"><input name="last-name"><input name="phone">
-          <input type="email" name="address"><input type="password" name="password">
-          <button type="submit">Create account</button>
-          <button type="button">Sign in</button>
-        </form>`),
-    ).toEqual(new Set(["password"]))
   })
 
   it.each(["Sign in", "创建账号"])(
@@ -418,17 +404,6 @@ describe("a sign-up form", () => {
     history.replaceState(null, "", "/")
   })
 
-  it("takes a password stated in the form's requirements as new", () => {
-    document.body.innerHTML = `
-      <form>
-        <input type="email" name="email">
-        <input type="password" name="password">
-        <p>Use at least 8 characters.</p>
-        <button>Continue</button>
-      </form>`
-    expect(names(scan().newPassword)).toEqual(new Set(["password"]))
-  })
-
   it("overrules a current-password mark only for a form that clearly signs up", () => {
     const form = (fields: string) => `
       <form>
@@ -467,21 +442,11 @@ describe("a change-password form", () => {
       </form>`
   })
 
-  it("takes the first of three password fields as the current one", () => {
-    expect(names(scan().login)).toEqual(new Set(["first"]))
-    expect(names(scan().newPassword)).toEqual(new Set(["second", "third"]))
-  })
-
-  it("takes the first of three password fields as the current one after a username too", () => {
-    document.body.innerHTML = `
-      <form>
-        <input name="username">
-        <input type="password" name="first">
-        <input type="password" name="second">
-        <input type="password" name="third">
-      </form>`
-    expect(names(scan().login)).toEqual(new Set(["username", "first"]))
-    expect(names(scan().newPassword)).toEqual(new Set(["second", "third"]))
+  it("keeps the first password current when the username is visible", () => {
+    field("username").type = "text"
+    const { login, newPassword } = scan()
+    expect(names(login)).toEqual(new Set(["username", "first"]))
+    expect(names(newPassword)).toEqual(new Set(["second", "third"]))
   })
 
   it("keeps the first of two unclear password fields as the current one", () => {
@@ -494,7 +459,10 @@ describe("a change-password form", () => {
     expect(names(scan().newPassword)).toEqual(new Set(["second"]))
   })
 
-  it("reads the new password and the username it keeps in a hidden field", () => {
+  it("reads the current and new passwords with a hidden username", () => {
+    const { login, newPassword } = scan()
+    expect(names(login)).toEqual(new Set(["first"]))
+    expect(names(newPassword)).toEqual(new Set(["second", "third"]))
     type("first", "{{SECRET_10fh9udf}}")
     type("second", "{{SECRET_0rjx6wrn}}")
     type("third", "{{SECRET_0rjx6wrn}}")
@@ -508,53 +476,40 @@ describe("a change-password form", () => {
 })
 
 describe("the password step of a two-step sign-in", () => {
-  it("reads the account from a hidden field named for it, but not from an ID or token", () => {
-    document.body.innerHTML = `
-      <form>
-        <input type="hidden" name="user_id" value="48213">
-        <input type="hidden" name="login_token" value="a8f3c">
-        <input type="hidden" name="username" value="user@example.com">
-        <input type="password" name="password">
-      </form>`
-    type("password", "{{SECRET_xbfqywla}}")
-    expect(credentialsAround(field("password"))).toMatchObject({
-      username: "",
-      usernameOnPage: "user@example.com",
-    })
-  })
-
-  it("reads an email address the form shows, but not a masked one", () => {
-    document.body.innerHTML = `
-      <form>
-        <p>Recovery address r***@example.org</p>
-        <p>Signed in as <b>user@example.com</b></p>
-        <input type="password" name="password">
-        <button>Next</button>
-      </form>`
-    type("password", "{{SECRET_xbfqywla}}")
-    expect(credentialsAround(field("password"))?.usernameOnPage).toBe(
+  const password = '<input type="password" name="password">'
+  it.each([
+    [
+      "hidden username beside IDs and tokens",
+      `<input type="hidden" name="user_id" value="48213">
+      <input type="hidden" name="login_token" value="a8f3c">
+      <input type="hidden" name="username" value="user@example.com">${password}`,
       "user@example.com",
-    )
-  })
-
-  it("passes over a flag in a hidden field, and addresses offered for help", () => {
-    document.body.innerHTML = `
-      <form>
-        <input type="hidden" name="login_type" value="password">
-        <input type="password" name="password">
-      </form>`
-    type("password", "{{SECRET_xbfqywla}}")
-    expect(credentialsAround(field("password"))?.usernameOnPage).toBeUndefined()
-    document.body.innerHTML = `
-      <form>
-        <p>Locked out? <a href="mailto:help@example.com">help@example.com</a></p>
-        <input type="password" name="password">
-        <p>Questions? support@example.com</p>
-        <button>Next</button>
-      </form>`
-    type("password", "{{SECRET_xbfqywla}}")
-    expect(credentialsAround(field("password"))?.usernameOnPage).toBeUndefined()
-  })
+    ],
+    [
+      "unmasked sign-in address",
+      `<p>Recovery address r***@example.org</p><p>Signed in as <b>user@example.com</b></p>${password}<button>Next</button>`,
+      "user@example.com",
+    ],
+    [
+      "login flag",
+      `<input type="hidden" name="login_type" value="password">${password}`,
+      undefined,
+    ],
+    [
+      "help link and footer",
+      `<p>Locked out? <a href="mailto:help@example.com">help@example.com</a></p>${password}<p>Questions? support@example.com</p><button>Next</button>`,
+      undefined,
+    ],
+  ] as const)(
+    "identifies the account shown on a password step with a %s",
+    (_, hints, expected) => {
+      document.body.innerHTML = `<form>${hints}</form>`
+      type("password", "example")
+      const login = credentialsAround(field("password"))
+      expect(login?.username).toBe("")
+      expect(login?.usernameOnPage).toBe(expected)
+    },
+  )
 
   it("leaves it out when the form has a username field", () => {
     document.body.innerHTML = `
@@ -585,10 +540,6 @@ describe("the first step of a two-step sign-in", () => {
       </form>`
   })
 
-  it("offers logins on a lone field that looks like a username", () => {
-    expect(names(scan().login)).toEqual(new Set(["identifier"]))
-  })
-
   it("offers logins on a lone field only when its names call it a login identifier", () => {
     document.body.innerHTML = `
       <div><input name="q" placeholder="Accounts" autocomplete="off"></div>
@@ -597,14 +548,12 @@ describe("the first step of a two-step sign-in", () => {
     expect(names(scan().login)).toEqual(new Set(["username"]))
   })
 
-  it("fills only the username", () => {
+  it("offers, fills and reads only the first-step username", () => {
+    expect(names(scan().login)).toEqual(new Set(["identifier"]))
     expect(fillTargets(field("identifier"))).toEqual({
       username: field("identifier"),
       password: null,
     })
-  })
-
-  it("reads the username it submits", () => {
     type("identifier", "user@example.com")
     expect(credentialsAround(field("identifier"))).toEqual({
       username: "user@example.com",
@@ -615,42 +564,31 @@ describe("the first step of a two-step sign-in", () => {
 })
 
 describe("a one-time code", () => {
-  const BOXES = Array.from(
-    { length: 6 },
-    (_, index) =>
-      `<input name="digit-${index}" maxlength="1" autocomplete="one-time-code">`,
-  ).join("")
-
-  it("split over one-character boxes counts once, as its first box", () => {
-    document.body.innerHTML = `<form>${BOXES}</form>`
-    expect(names(scan().code)).toEqual(new Set(["digit-0"]))
-    expect(codeBoxes(field("digit-3"))).toHaveLength(6)
-  })
-
-  it("goes into its boxes one character each", () => {
-    document.body.innerHTML = `<form>${BOXES}</form>`
-    fillCodeField(field("digit-2"), "123456")
-    expect(
-      [...document.querySelectorAll("input")].map((box) => box.value),
-    ).toEqual(["1", "2", "3", "4", "5", "6"])
-  })
-
-  it("split over square boxes with no one-character limit counts as one code", () => {
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(
-      new DOMRect(10, 10, 48, 48),
-    )
-    document.body.innerHTML = `<form>${Array.from(
-      { length: 6 },
-      (_, index) =>
-        `<input name="digit-${index}" autocomplete="one-time-code" inputmode="numeric">`,
-    ).join("")}</form>`
-    expect(names(scan().code)).toEqual(new Set(["digit-0"]))
-    expect(codeBoxes(field("digit-3"))).toHaveLength(6)
-    fillCodeField(field("digit-0"), "123456")
-    expect(
-      [...document.querySelectorAll("input")].map((box) => box.value),
-    ).toEqual(["1", "2", "3", "4", "5", "6"])
-  })
+  it.each([
+    ["one-character", 'maxlength="1"', "digit-2"],
+    ["square", 'inputmode="numeric"', "digit-0"],
+  ])(
+    "recognizes six %s boxes as one code and fills each digit",
+    (kind, attrs, anchor) => {
+      if (kind === "square")
+        vi.spyOn(
+          HTMLElement.prototype,
+          "getBoundingClientRect",
+        ).mockReturnValue(new DOMRect(10, 10, 48, 48))
+      const boxes = Array.from(
+        { length: 6 },
+        (_, i) =>
+          `<input name="digit-${i}" autocomplete="one-time-code" ${attrs}>`,
+      )
+      document.body.innerHTML = `<form>${boxes.join("")}</form>`
+      expect(names(scan().code)).toEqual(new Set(["digit-0"]))
+      expect(codeBoxes(field("digit-3"))).toHaveLength(6)
+      fillCodeField(field(anchor), "123456")
+      expect(
+        [...document.querySelectorAll("input")].map((box) => box.value),
+      ).toEqual([..."123456"])
+    },
+  )
 
   it("split over five to eight unlabelled one-character boxes counts once", () => {
     const boxes = (count: number, attributes = "") =>

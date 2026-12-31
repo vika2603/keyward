@@ -19,8 +19,8 @@ import { loadItemScreens } from "../item-screens"
 import { PanelSelection } from "../navigation-context"
 import { clearViewCache } from "../view-cache"
 import type { View } from "../views"
+import { NO_FOLDER, scopedFilters, validFilter } from "./account-filters"
 import { useFolderView } from "./folder-view"
-import { NO_FOLDER, scopedFilters, validFilter } from "./group-filter"
 import { ListArea } from "./list-area"
 import { type ListPlace, usePlaceState } from "./list-place"
 import { MainHeader } from "./main-header"
@@ -29,14 +29,7 @@ import { useListNavigation } from "./use-list-navigation"
 import { useMainLists } from "./use-main-lists"
 
 /** The page's logins, or the search results, under the search box and the provider tabs. */
-export function MainView({
-  focusSearch,
-  density,
-  query,
-  onQuery,
-  place,
-  onNavigate,
-}: {
+export function MainView(props: {
   focusSearch?: boolean
   density: Settings["density"]
   /** Searches the whole vault while not empty; the page's logins show otherwise. */
@@ -45,16 +38,13 @@ export function MainView({
   place: ListPlace
   onNavigate: (view: View) => void
 }) {
+  const { query, place, onNavigate } = props
   const selected = useContext(PanelSelection) !== null
   const dismissDetail = () => {
     if (selected) onNavigate({ name: "main" })
   }
   const [tab, changeTab] = usePlaceState(place, "tab")
   const [itemFilter, chooseItemFilter] = usePlaceState(place, "itemFilter")
-  const [foldedSiteVaults, setFoldedSiteVaults] = usePlaceState(
-    place,
-    "foldedSiteVaults",
-  )
   const [groupFilters, changeGroupFilters] = usePlaceState(
     place,
     "groupFilters",
@@ -68,6 +58,8 @@ export function MainView({
   const source = { query, tab, groupFilters, itemFilter, place }
   const lists = useMainLists(source)
   const { loading, anyVaultReady, hasReadyBitwarden } = lists
+  const pending = loading && !lists.vaults.length && !lists.failed
+  const showSearch = anyVaultReady || (pending && place.hadSearch)
   // The rows measure the element that scrolls them as they mount, so it has to be there first.
   const [scrollerMounted, setScrollerMounted] = useState(false)
   useLayoutEffect(() => setScrollerMounted(true), [])
@@ -106,12 +98,6 @@ export function MainView({
     return () => cancelIdleCallback(idle)
   }, [listReady])
 
-  const foldSiteVault = (vaultId: string, open: boolean) => {
-    const next = new Set(foldedSiteVaults)
-    if (open) next.delete(vaultId)
-    else next.add(vaultId)
-    setFoldedSiteVaults(next)
-  }
   const { busy: syncing, run: runSync } = useAction()
   const [syncConfirmed, showSyncResult] =
     useTransientValue<boolean>(COPIED_FEEDBACK_MS)
@@ -140,24 +126,33 @@ export function MainView({
   }
 
   useEffect(() => {
-    if (!loading && !anyVaultReady && query) onQuery("")
-  }, [loading, anyVaultReady, query, onQuery])
+    if (loading) return
+    place.hadSearch = anyVaultReady
+    if (!anyVaultReady && query) props.onQuery("")
+  }, [loading, anyVaultReady, place, query, props.onQuery])
 
   const navigation = useListNavigation({
     source,
     lists,
     listReady,
-    focusSearch,
+    focusSearch: props.focusSearch,
     changeTab: (next) => {
       dismissDetail()
       changeTab(next)
     },
     onQuery: (next) => {
       dismissDetail()
-      onQuery(next)
+      props.onQuery(next)
     },
     onNavigate,
   })
+
+  const resetScope = () => {
+    dismissDetail()
+    const list = navigation.list.ref.current
+    if (list) list.scrollTop = 0
+    place.scrollTop = 0
+  }
 
   const providerTabs = lists.tabsShown && (
     <Tabs {...navigation.tabs}>
@@ -195,8 +190,9 @@ export function MainView({
       <div className="@container/toolbar col-span-full min-w-0 shrink-0">
         <MainHeader
           tabs={providerTabs}
+          pending={pending}
           search={
-            ((loading && !lists.vaults.length) || anyVaultReady) && (
+            showSearch && (
               <SearchBar
                 {...navigation.search}
                 disabled={anyVaultReady && !lists.scopeReady}
@@ -251,19 +247,15 @@ export function MainView({
           <ListArea
             lists={lists}
             folderView={folderView}
-            density={density}
+            density={props.density}
             scrollElement={navigation.list.ref}
-            foldedSiteVaults={foldedSiteVaults}
-            onFoldSiteVault={foldSiteVault}
+            place={place}
             onChooseItemFilter={(filter) => {
-              dismissDetail()
-              const list = navigation.list.ref.current
-              if (list) list.scrollTop = 0
-              place.scrollTop = 0
+              resetScope()
               chooseItemFilter(filter)
             }}
             onGroupFiltersChange={(filters) => {
-              dismissDetail()
+              resetScope()
               changeGroupFilters(filters)
             }}
             onNavigate={navigation.openFromList}

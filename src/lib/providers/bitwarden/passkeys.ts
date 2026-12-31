@@ -1,9 +1,4 @@
-import type {
-  PasskeyDescriptor,
-  PasskeyOption,
-  PasskeySaveTarget,
-  StoredPasskey,
-} from "@/lib/passkeys/types"
+import type * as Passkeys from "@/lib/passkeys/types"
 import { credentialIdBase64Url } from "@/lib/passkeys/webauthn"
 import type { PasskeySummary, VaultInfo } from "../types"
 import { decryptFido2Credentials, type LoginItem } from "./decrypt"
@@ -13,7 +8,7 @@ import type { Vault } from "./vault-cache"
 
 /** Match the relying party and any supplied credential IDs for either the allow or exclude list. */
 function matchesCredential(
-  credential: StoredPasskey,
+  credential: Passkeys.StoredPasskey,
   normalizedRp: string,
   ids: ReadonlySet<string> | null,
 ): boolean {
@@ -23,7 +18,7 @@ function matchesCredential(
 
 /** Public metadata shared by login details and the passkey chooser. */
 export function passkeySummary(
-  credential: StoredPasskey,
+  credential: Passkeys.StoredPasskey,
   item: LoginItem,
 ): PasskeySummary {
   return {
@@ -42,10 +37,10 @@ export function collectVaultPasskeys(
   vault: Vault,
   rpId: string,
   allowSet: ReadonlySet<string> | null,
-): PasskeyOption[] {
+): Passkeys.PasskeyOption[] {
   const normalizedRp = rpId.trim().toLowerCase()
   const cipherById = ciphersById(vault.ciphers)
-  const options: PasskeyOption[] = []
+  const options: Passkeys.PasskeyOption[] = []
 
   for (const item of vault.items) {
     if (item.reprompt) continue
@@ -69,7 +64,7 @@ export function collectVaultPasskeys(
 export function hasExcludedPasskey(
   vault: Vault,
   rpId: string,
-  excludeCredentials: readonly PasskeyDescriptor[],
+  excludeCredentials: readonly Passkeys.PasskeyDescriptor[],
 ): boolean {
   if (!excludeCredentials.length) return false
   const normalizedRp = rpId.trim().toLowerCase()
@@ -97,7 +92,7 @@ export function passkeySaveTarget(
   vaultInfo: VaultInfo,
   vault: Vault,
   items: readonly LoginItem[],
-): PasskeySaveTarget {
+): Passkeys.PasskeySaveTarget {
   const cipherById = ciphersById(vault.ciphers)
   const existingLogins = items
     .filter((item) => {

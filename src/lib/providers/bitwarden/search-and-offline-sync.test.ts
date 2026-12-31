@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import {
   accountIdOf,
@@ -122,10 +122,6 @@ const syncData = {
 beforeEach(() => {
   fakeBrowser.reset()
   vi.restoreAllMocks()
-})
-
-afterEach(() => {
-  vi.unstubAllGlobals()
 })
 
 describe("search, equivalent domains, revision-date sync, and offline storage", () => {

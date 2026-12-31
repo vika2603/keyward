@@ -4,6 +4,7 @@ import { clipboardMessage } from "@/lib/clipboard-message"
 import { secretCopied } from "@/lib/clipboard-state"
 import { Diagnostics, diagnostics } from "@/lib/diagnostics"
 import { updateSettings } from "@/lib/settings"
+import { expectErrorCode } from "@/lib/test-support"
 import { CLEAR_CLIPBOARD_ALARM, clearClipboard, copyText } from "./clipboard"
 
 afterEach(() => {
@@ -54,9 +55,7 @@ describe("copyText", () => {
       .mockResolvedValueOnce({ ok: true } as never)
       .mockRejectedValueOnce(new Error("fixture-only"))
     await copyText("fixture-only", false)
-    await expect(copyText("fixture-only", false)).rejects.toMatchObject({
-      code: "clipboard",
-    })
+    await expectErrorCode(copyText("fixture-only", false), "clipboard")
     const meta = {
       channel: "clipboard",
       source: "background",
@@ -188,9 +187,7 @@ describe("copyText", () => {
     const send = vi
       .spyOn(fakeBrowser.runtime, "sendMessage")
       .mockResolvedValue(reply as never)
-    await expect(copyText("sample", false)).rejects.toMatchObject({
-      code: "clipboard",
-    })
+    await expectErrorCode(copyText("sample", false), "clipboard")
     expect(send).toHaveBeenCalledOnce()
     expect(fakeBrowser.offscreen.closeDocument).toHaveBeenCalledOnce()
   })
@@ -202,9 +199,7 @@ describe("copyText", () => {
     const send = vi
       .spyOn(fakeBrowser.runtime, "sendMessage")
       .mockRejectedValue(new Error("Disconnected"))
-    await expect(copyText("sample", true)).rejects.toMatchObject({
-      code: "clipboard",
-    })
+    await expectErrorCode(copyText("sample", true), "clipboard")
     expect(send).toHaveBeenCalledOnce()
     expect(fakeBrowser.offscreen.closeDocument).toHaveBeenCalledOnce()
     expect(await fakeBrowser.alarms.get(CLEAR_CLIPBOARD_ALARM)).toBeUndefined()

@@ -1,26 +1,14 @@
 import { describe, expect, it } from "vitest"
 import { t } from "@/lib/i18n"
-import type { VaultInfo } from "@/lib/providers/types"
+import {
+  bitwardenAccount,
+  passwordsAccount,
+} from "@/lib/providers/test-support"
 import { isVaultChecked, toggledVaults, vaultChoices } from "./vault-choices"
 
-const PASSWORDS: VaultInfo = {
-  id: "apple",
-  kind: "apple",
-  label: "Passwords",
-  status: "ready",
-}
-const PERSONAL: VaultInfo = {
-  id: "bitwarden:personal",
-  kind: "bitwarden",
-  label: "me@example.com",
-  status: "ready",
-}
-const WORK: VaultInfo = {
-  id: "bitwarden:work",
-  kind: "bitwarden",
-  label: "me@work.example",
-  status: "locked",
-}
+const PASSWORDS = passwordsAccount()
+const PERSONAL = bitwardenAccount("bitwarden:personal", "me@example.com")
+const WORK = bitwardenAccount("bitwarden:work", "me@work.example", "locked")
 const ACCOUNT_IDS = [PERSONAL.id, WORK.id]
 
 describe("site vault choices", () => {

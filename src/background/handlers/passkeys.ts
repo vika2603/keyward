@@ -9,6 +9,7 @@ import { VaultError } from "@/lib/providers/types"
 import type { BackgroundApi } from "../api"
 import type { PasskeyPrompt } from "../passkey-prompt"
 import { tabFrame } from "./request-context"
+import { contentOnly, popupOnly } from "./senders"
 import { optionalText, requireText } from "./validation"
 
 function stringOrEmpty(value: unknown): string {
@@ -88,75 +89,55 @@ function parsePasskeyCreateRequest(raw: unknown): PasskeyCreateRequest {
 
 export function passkeyHandlers(passkeyPrompt: PasskeyPrompt) {
   return {
-    "content.passkeyGet": {
-      allow: ["contentScript"],
-      handle: ({ requestId, request }, sender) => {
-        const { tabId, frameId } = tabFrame(sender)
-        return passkeyPrompt.handleGet(
-          tabId,
-          frameId,
-          requireText(requestId, "requestId"),
-          parsePasskeyGetRequest(request),
-          sender.activityId,
-        )
-      },
-    },
-    "content.passkeyCreate": {
-      allow: ["contentScript"],
-      handle: ({ requestId, request }, sender) => {
-        const { tabId, frameId } = tabFrame(sender)
-        return passkeyPrompt.handleCreate(
-          tabId,
-          frameId,
-          requireText(requestId, "requestId"),
-          parsePasskeyCreateRequest(request),
-          sender.activityId,
-        )
-      },
-    },
-    "content.passkeyCancel": {
-      allow: ["contentScript"],
-      handle: ({ requestId }, sender) => {
-        passkeyPrompt.cancelRequest(
-          tabFrame(sender),
-          requireText(requestId, "requestId"),
-        )
-        return null
-      },
-    },
-    "popup.passkey": {
-      allow: ["popup"],
-      handle: (_, sender) => passkeyPrompt.view(sender.activityId),
-    },
-    "popup.answerPasskeyGet": {
-      allow: ["popup"],
-      handle: async ({ vaultId, loginId, credentialId }, sender) => {
-        await passkeyPrompt.choosePasskey(
+    "content.passkeyGet": contentOnly(({ requestId, request }, sender) => {
+      const { tabId, frameId } = tabFrame(sender)
+      return passkeyPrompt.handleGet(
+        tabId,
+        frameId,
+        requireText(requestId, "requestId"),
+        parsePasskeyGetRequest(request),
+        sender.activityId,
+      )
+    }),
+    "content.passkeyCreate": contentOnly(({ requestId, request }, sender) => {
+      const { tabId, frameId } = tabFrame(sender)
+      return passkeyPrompt.handleCreate(
+        tabId,
+        frameId,
+        requireText(requestId, "requestId"),
+        parsePasskeyCreateRequest(request),
+        sender.activityId,
+      )
+    }),
+    "content.passkeyCancel": contentOnly(({ requestId }, sender) => {
+      passkeyPrompt.cancelRequest(
+        tabFrame(sender),
+        requireText(requestId, "requestId"),
+      )
+      return null
+    }),
+    "popup.passkey": popupOnly((_, sender) =>
+      passkeyPrompt.view(sender.activityId),
+    ),
+    "popup.answerPasskeyGet": popupOnly.ack(
+      ({ vaultId, loginId, credentialId }, sender) =>
+        passkeyPrompt.choosePasskey(
           requireText(vaultId, "vaultId"),
           requireText(loginId, "loginId"),
           requireText(credentialId, "credentialId"),
           sender.activityId,
-        )
-        return null
-      },
-    },
-    "popup.answerPasskeyCreate": {
-      allow: ["popup"],
-      handle: async ({ vaultId, loginId }, sender) => {
-        await passkeyPrompt.savePasskey(
-          requireText(vaultId, "vaultId"),
-          optionalText(loginId, "loginId"),
-          sender.activityId,
-        )
-        return null
-      },
-    },
-    "popup.fallbackPasskey": {
-      allow: ["popup"],
-      handle: () => {
-        passkeyPrompt.fallback()
-        return null
-      },
-    },
+        ),
+    ),
+    "popup.answerPasskeyCreate": popupOnly.ack(({ vaultId, loginId }, sender) =>
+      passkeyPrompt.savePasskey(
+        requireText(vaultId, "vaultId"),
+        optionalText(loginId, "loginId"),
+        sender.activityId,
+      ),
+    ),
+    "popup.fallbackPasskey": popupOnly(() => {
+      passkeyPrompt.fallback()
+      return null
+    }),
   } satisfies Partial<Handlers<BackgroundApi>>
 }

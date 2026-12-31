@@ -9,10 +9,17 @@ export interface TestSiteServer {
   close: () => Promise<void>
 }
 
-const LOGIN_HTML = `<!doctype html>
+function page(title: string, body: string) {
+  return `<!doctype html>
 <html>
-  <head><meta charset="utf-8"><title>Keyward E2E Login</title></head>
-  <body>
+  <head><meta charset="utf-8"><title>Keyward E2E ${title}</title></head>
+  <body>${body}</body>
+</html>`
+}
+
+const LOGIN_HTML = page(
+  "Login",
+  `
     <form id="login-form" method="post" action="/api/login-ok">
       <label for="username">Username</label>
       <input id="username" name="username" type="email" autocomplete="username" />
@@ -39,13 +46,12 @@ const LOGIN_HTML = `<!doctype html>
         await fetch("/api/login-fail", { method: "POST", body: JSON.stringify({ ok: false }) })
       })
     </script>
-  </body>
-</html>`
+  `,
+)
 
-const SIGNUP_HTML = `<!doctype html>
-<html>
-  <head><meta charset="utf-8"><title>Keyward E2E Signup</title></head>
-  <body>
+const SIGNUP_HTML = page(
+  "Signup",
+  `
     <form id="signup-form" method="post" action="/api/signup-ok">
       <label for="signup-user">Email</label>
       <input id="signup-user" name="email" type="email" autocomplete="username" />
@@ -61,13 +67,12 @@ const SIGNUP_HTML = `<!doctype html>
         await fetch("/api/signup-ok", { method: "POST", body: JSON.stringify({ created: true }) })
       })
     </script>
-  </body>
-</html>`
+  `,
+)
 
-const CHANGE_PASSWORD_HTML = `<!doctype html>
-<html>
-  <head><meta charset="utf-8"><title>Keyward E2E Change Password</title></head>
-  <body>
+const CHANGE_PASSWORD_HTML = page(
+  "Change Password",
+  `
     <form id="change-pw-form" method="post" action="/api/change-password-ok">
       <label for="cp-user">Username</label>
       <input id="cp-user" name="username" type="email" autocomplete="username" />
@@ -85,25 +90,23 @@ const CHANGE_PASSWORD_HTML = `<!doctype html>
         await fetch("/api/change-password-ok", { method: "POST", body: JSON.stringify({ ok: true }) })
       })
     </script>
-  </body>
-</html>`
+  `,
+)
 
-const OTP_HTML = `<!doctype html>
-<html>
-  <head><meta charset="utf-8"><title>Keyward E2E 2FA</title></head>
-  <body>
+const OTP_HTML = page(
+  "2FA",
+  `
     <form id="otp-form">
       <label for="otp-code">Verification code</label>
       <input id="otp-code" name="totp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" />
       <button type="submit">Verify</button>
     </form>
-  </body>
-</html>`
+  `,
+)
 
-const SHADOW_HTML = `<!doctype html>
-<html>
-  <head><meta charset="utf-8"><title>Keyward E2E Shadow DOM</title></head>
-  <body>
+const SHADOW_HTML = page(
+  "Shadow DOM",
+  `
     <login-widget id="widget"></login-widget>
     <script>
       class LoginWidget extends HTMLElement {
@@ -122,13 +125,12 @@ const SHADOW_HTML = `<!doctype html>
       }
       customElements.define("login-widget", LoginWidget)
     </script>
-  </body>
-</html>`
+  `,
+)
 
-const PASSKEY_HTML = `<!doctype html>
-<html>
-  <head><meta charset="utf-8"><title>Keyward E2E Passkey</title></head>
-  <body>
+const PASSKEY_HTML = page(
+  "Passkey",
+  `
     <form id="passkey-form">
       <label for="pk-user">Username</label>
       <input id="pk-user" name="username" type="text" autocomplete="username webauthn" />
@@ -161,13 +163,12 @@ const PASSKEY_HTML = `<!doctype html>
         window.__startConditional()
       }
     </script>
-  </body>
-</html>`
+  `,
+)
 
-const MODAL_HTML = `<!doctype html>
-<html>
-  <head><meta charset="utf-8"><title>Keyward E2E Modals</title></head>
-  <body>
+const MODAL_HTML = page(
+  "Modals",
+  `
     <button id="open-native-dialog" type="button">Open Native Dialog</button>
     <dialog id="native-dialog">
       <form id="dialog-login-form">
@@ -207,14 +208,13 @@ const MODAL_HTML = `<!doctype html>
         }, 120)
       })
     </script>
-  </body>
-</html>`
+  `,
+)
 
 /** A form with only a username and a password, which Keyward may submit after filling it. */
-const SIGN_IN_HTML = `<!doctype html>
-<html>
-  <head><meta charset="utf-8"><title>Keyward E2E Sign In</title></head>
-  <body>
+const SIGN_IN_HTML = page(
+  "Sign In",
+  `
     <form id="sign-in-form">
       <label for="sign-in-user">Username</label>
       <input id="sign-in-user" name="username" type="email" autocomplete="username" />
@@ -229,17 +229,16 @@ const SIGN_IN_HTML = `<!doctype html>
         document.getElementById("sign-in-status").textContent = "Submitted"
       })
     </script>
-  </body>
-</html>`
+  `,
+)
 
 /**
  * A sign-in that asks for the user name first. Its password field is in the form from the start,
  * hidden until the next step, as on sites that keep both steps on one page.
  */
-const TWO_STEP_HTML = `<!doctype html>
-<html>
-  <head><meta charset="utf-8"><title>Keyward E2E Two-Step Sign In</title></head>
-  <body>
+const TWO_STEP_HTML = page(
+  "Two-Step Sign In",
+  `
     <form id="two-step-form">
       <div id="two-step-user-step">
         <label for="two-step-user">Email</label>
@@ -258,8 +257,8 @@ const TWO_STEP_HTML = `<!doctype html>
         document.getElementById("two-step-pass-step").hidden = false
       })
     </script>
-  </body>
-</html>`
+  `,
+)
 
 /** The passwords the server-rendered sign-in accepts, by how it answers each. */
 export const SERVER_SIGN_IN_PASSWORDS = {
@@ -272,10 +271,10 @@ export const SERVER_SIGN_IN_PASSWORDS = {
 }
 
 /** A sign-in the server renders; it answers a wrong password with the form again and status 200. */
-const serverSignInHtml = (note: string) => `<!doctype html>
-<html>
-  <head><meta charset="utf-8"><title>Keyward E2E Server Sign In</title></head>
-  <body>
+const serverSignInHtml = (note: string) =>
+  page(
+    "Server Sign In",
+    `
     ${note}
     <form method="post" action="/server-sign-in">
       <label for="server-user">Username</label>
@@ -284,13 +283,12 @@ const serverSignInHtml = (note: string) => `<!doctype html>
       <input id="server-pass" name="password" type="password" autocomplete="current-password" />
       <button id="submit-server" type="submit">Sign in</button>
     </form>
-  </body>
-</html>`
+  `,
+  )
 
-const SERVER_SETTINGS_HTML = `<!doctype html>
-<html>
-  <head><meta charset="utf-8"><title>Keyward E2E Server Settings</title></head>
-  <body>
+const SERVER_SETTINGS_HTML = page(
+  "Server Settings",
+  `
     <form>
       <label for="network">Network</label>
       <input id="network" name="network" value="home" />
@@ -298,26 +296,24 @@ const SERVER_SETTINGS_HTML = `<!doctype html>
       <input id="wifi-pass" name="wifi" type="password" value="Wifi-Pass!2026" />
       <button type="submit">Apply</button>
     </form>
-  </body>
-</html>`
+  `,
+)
 
-const SERVER_HOME_HTML = `<!doctype html>
-<html>
-  <head><meta charset="utf-8"><title>Keyward E2E Server Home</title></head>
-  <body><h1>Welcome</h1><img src="/never-arrives.png" alt=""></body>
-</html>`
+const SERVER_HOME_HTML = page(
+  "Server Home",
+  `<h1>Welcome</h1><img src="/never-arrives.png" alt="">`,
+)
 
 /** The sign-in form in a frame from 127.0.0.1, another site than the page's localhost. */
-const FRAMED_SIGN_IN_HTML = `<!doctype html>
-<html>
-  <head><meta charset="utf-8"><title>Keyward E2E Framed Sign In</title></head>
-  <body>
+const FRAMED_SIGN_IN_HTML = page(
+  "Framed Sign In",
+  `
     <iframe id="sign-in-frame" title="Sign in" width="480" height="240"></iframe>
     <script>
       document.getElementById("sign-in-frame").src = "http://127.0.0.1:" + location.port + "/sign-in"
     </script>
-  </body>
-</html>`
+  `,
+)
 
 const PAGES: Record<string, string> = {
   "/login": LOGIN_HTML,

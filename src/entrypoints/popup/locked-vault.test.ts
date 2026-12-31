@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import type { VaultView } from "@/background/api"
+import { bitwardenAccount } from "@/lib/providers/test-support"
 import type {
   EditableLogin,
   LoginSummary,
@@ -31,12 +32,7 @@ vi.mock("@/background/api", async (importOriginal) => ({
   },
 }))
 
-const PERSONAL: VaultInfo = {
-  id: "bitwarden:personal",
-  kind: "bitwarden",
-  label: "Personal",
-  status: "ready",
-}
+const PERSONAL = bitwardenAccount("bitwarden:personal", "Personal")
 
 const LOGIN: LoginSummary = {
   id: "login-1",

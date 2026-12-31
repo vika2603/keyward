@@ -1,86 +1,34 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { fakeBrowser } from "wxt/testing/fake-browser"
+import { describe, expect, it } from "vitest"
 import {
   COSE_ALG_ES256,
   credentialIdBase64Url,
   toBase64Url,
 } from "@/lib/passkeys/webauthn"
-import { accountIdOf } from "./account-store"
-import { BitwardenProvider } from "./bitwarden-provider"
 import { decryptFido2Credentials } from "./decrypt"
 import { VaultKeys } from "./keys"
-import { makeSync, stubPasskeyServer } from "./test-passkey-server"
-import { sdk, seedUnlockedAccount, testVaultCrypto } from "./test-sdk"
-import { vaultIdOf } from "./vault-id"
+import { passkeyVault } from "./test-passkey-server"
+import { testVaultCrypto } from "./test-sdk"
 
-const SERVER = "https://vault.example.test"
-const ACCOUNT_ID = accountIdOf(SERVER, "user-p6")
-const VAULT = vaultIdOf(ACCOUNT_ID)
-
-const userKey = sdk.make_user_key_aes256_cbc_hmac()
-const encUser = (text: string) => sdk.symmetric_encrypt_string(text, userKey)
+const registration = {
+  rpId: "example.com",
+  rpName: "Example",
+  challenge: toBase64Url(new Uint8Array([1, 2, 3, 4])),
+  userId: toBase64Url(new TextEncoder().encode("uid-alice")),
+  userName: "alice@example.com",
+  userDisplayName: "Alice",
+  pubKeyCredParams: [COSE_ALG_ES256],
+  excludeCredentials: [],
+  origin: "https://example.com",
+  crossOrigin: false,
+}
 
 describe("Bitwarden passkey storage and signing", () => {
-  let ciphers: Record<string, unknown>[]
-  let provider: BitwardenProvider
-
-  beforeEach(async () => {
-    fakeBrowser.reset()
-    ciphers = [
-      {
-        Id: "login-1",
-        Type: 1,
-        Edit: true,
-        Reprompt: 0,
-        Name: encUser("Example"),
-        Login: {
-          Username: encUser("alice@example.com"),
-          Password: encUser("secret"),
-          Uris: [{ Uri: encUser("https://example.com"), Match: null }],
-        },
-      },
-    ]
-
-    stubPasskeyServer(ciphers)
-    provider = new BitwardenProvider(async () => testVaultCrypto)
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
-  async function seedUnlockedBitwarden() {
-    await seedUnlockedAccount({
-      server: SERVER,
-      userId: "user-p6",
-      email: "alice@example.test",
-      userKey,
-      syncData: makeSync(ciphers),
-    })
-  }
-
   it("creates, encrypts, decrypts, lists, and signs Bitwarden passkeys and enforces excludeCredentials", async () => {
-    await seedUnlockedBitwarden()
-
-    const challenge = toBase64Url(new Uint8Array([1, 2, 3, 4]))
-    const userId = toBase64Url(new TextEncoder().encode("uid-alice"))
-
-    // Attach a new passkey to existing login-1.
+    const { provider, vaultId, ciphers, userKey } = await passkeyVault()
     const created = await provider.createPasskey(
-      VAULT,
+      vaultId,
       "login-1",
-      {
-        rpId: "example.com",
-        rpName: "Example",
-        challenge,
-        userId,
-        userName: "alice@example.com",
-        userDisplayName: "Alice",
-        pubKeyCredParams: [COSE_ALG_ES256],
-        excludeCredentials: [],
-        origin: "https://example.com",
-        crossOrigin: false,
-      },
+      registration,
       await provider.vaults(),
     )
 
@@ -113,14 +61,14 @@ describe("Bitwarden passkey storage and signing", () => {
     // Sign an assertion using the stored Bitwarden passkey, only within the vaults given.
     const getRequest = {
       rpId: "example.com",
-      challenge,
+      challenge: registration.challenge,
       allowCredentials: [{ type: "public-key" as const, id: created.id }],
       origin: "https://example.com",
       crossOrigin: false,
     }
     await expect(
       provider.signPasskey(
-        VAULT,
+        vaultId,
         "login-1",
         firstPasskey?.credentialId ?? "",
         getRequest,
@@ -128,7 +76,7 @@ describe("Bitwarden passkey storage and signing", () => {
       ),
     ).rejects.toMatchObject({ code: "unknownVault" })
     const assertion = await provider.signPasskey(
-      VAULT,
+      vaultId,
       "login-1",
       firstPasskey?.credentialId ?? "",
       getRequest,
@@ -140,19 +88,11 @@ describe("Bitwarden passkey storage and signing", () => {
     // Attempting to re-register with excludeCredentials fails cleanly.
     await expect(
       provider.createPasskey(
-        VAULT,
+        vaultId,
         null,
         {
-          rpId: "example.com",
-          rpName: "Example",
-          challenge,
-          userId,
-          userName: "alice@example.com",
-          userDisplayName: "Alice",
-          pubKeyCredParams: [COSE_ALG_ES256],
+          ...registration,
           excludeCredentials: [{ type: "public-key", id: created.id }],
-          origin: "https://example.com",
-          crossOrigin: false,
         },
         await provider.vaults(),
       ),
@@ -160,22 +100,11 @@ describe("Bitwarden passkey storage and signing", () => {
   })
 
   it("lists a passkey only for its relying party, and with an allow list only when the list names it", async () => {
-    await seedUnlockedBitwarden()
+    const { provider, vaultId } = await passkeyVault()
     const created = await provider.createPasskey(
-      VAULT,
+      vaultId,
       "login-1",
-      {
-        rpId: "example.com",
-        rpName: "Example",
-        challenge: toBase64Url(new Uint8Array([1, 2, 3, 4])),
-        userId: toBase64Url(new TextEncoder().encode("uid-alice")),
-        userName: "alice@example.com",
-        userDisplayName: "Alice",
-        pubKeyCredParams: [COSE_ALG_ES256],
-        excludeCredentials: [],
-        origin: "https://example.com",
-        crossOrigin: false,
-      },
+      registration,
       await provider.vaults(),
     )
     const listedCount = async (rpId: string, allowedIds: string[]) => {
@@ -197,7 +126,7 @@ describe("Bitwarden passkey storage and signing", () => {
     expect(await listedCount("example.com", ["AAAA", created.id])).toBe(1)
     const within = await provider.vaults()
     const signing = provider.signPasskey(
-      VAULT,
+      vaultId,
       "login-1",
       created.id,
       {
@@ -210,7 +139,7 @@ describe("Bitwarden passkey storage and signing", () => {
       within,
     )
     const rejected = expect(signing).rejects.toMatchObject({ code: "locked" })
-    await provider.lock(VAULT)
+    await provider.lock(vaultId)
     await rejected
   })
 })

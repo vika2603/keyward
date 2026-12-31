@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest"
 import type { VaultView } from "@/background/api"
 import { setLanguage } from "@/lib/i18n"
+import { bitwardenAccount } from "@/lib/providers/test-support"
 import type { LoginSummary } from "@/lib/providers/types"
 import { type MenuInput, type MenuState, menuView } from "./menu-view"
 
@@ -14,10 +15,7 @@ function vault(
   details: Partial<VaultView> = {},
 ): VaultView {
   return {
-    id,
-    kind: "bitwarden",
-    label: id,
-    status: "ready",
+    ...bitwardenAccount(id, id),
     logins,
     ...details,
   }

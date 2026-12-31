@@ -4,26 +4,12 @@ import { callBackground } from "@/background/api"
 import { FormField } from "@/components/keyward/form-field"
 import { PasswordStrengthMeter } from "@/components/keyward/password-strength-meter"
 import { SecretInput } from "@/components/keyward/secret-input"
-import { Button } from "@/components/ui/button"
+import { ToolButton } from "@/components/ui/button"
 import { t } from "@/lib/i18n"
 import { generateForHost } from "@/lib/password-profile"
 
 /** A controlled password field that applies site rules and records generated passwords. */
-export function EditablePasswordField({
-  id,
-  label,
-  value,
-  onChange,
-  shown,
-  onShownChange,
-  getHost,
-  historySite,
-  userInputs,
-  required,
-  readOnly,
-  autoFocus,
-  children,
-}: {
+export function EditablePasswordField(props: {
   id: string
   label: string
   value: string
@@ -39,6 +25,7 @@ export function EditablePasswordField({
   autoFocus?: boolean
   children?: ReactNode
 }) {
+  const { onChange, onShownChange, getHost } = props
   const generate = async () => {
     const host = getHost()
     const generated = await generateForHost(host)
@@ -46,38 +33,37 @@ export function EditablePasswordField({
     onShownChange(true)
     await callBackground("generator.record", {
       password: generated,
-      site: historySite ?? host ?? "",
+      site: props.historySite ?? host ?? "",
     }).catch(() => {})
   }
 
   return (
-    <FormField label={label} htmlFor={id}>
+    <FormField label={props.label} htmlFor={props.id}>
       <SecretInput
-        id={id}
-        shown={shown}
+        id={props.id}
+        shown={props.shown}
         onShownChange={onShownChange}
-        value={value}
+        value={props.value}
         onChange={(event) => onChange(event.target.value)}
-        required={required}
-        readOnly={readOnly}
-        autoFocus={autoFocus}
+        required={props.required}
+        readOnly={props.readOnly}
+        autoFocus={props.autoFocus}
         action={
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
+          <ToolButton
             className="text-muted-foreground hover:text-foreground"
-            aria-label={t("popup.add.generate")}
-            title={t("popup.add.generate")}
-            disabled={readOnly}
+            actionLabel={t("popup.add.generate")}
+            disabled={props.readOnly}
             onClick={() => void generate()}
           >
             <WandSparklesIcon />
-          </Button>
+          </ToolButton>
         }
       />
-      {children}
-      <PasswordStrengthMeter password={value} userInputs={userInputs} />
+      {props.children}
+      <PasswordStrengthMeter
+        password={props.value}
+        userInputs={props.userInputs}
+      />
     </FormField>
   )
 }

@@ -26,16 +26,10 @@ function Changes({ title, fields }: { title: string; fields: Change[] }) {
   )
 }
 
-export function Compare({
-  previous,
-  entry,
-}: {
-  previous: Entry
-  entry: Entry
-}) {
+export function Compare(props: { previous: Entry; entry: Entry }) {
   const text = labels()
   const [open, setOpen] = useState(false)
-  const diff = open && comparison(previous, entry)
+  const diff = open && comparison(props.previous, props.entry)
   return (
     <div className="px-3 py-2">
       <Button
@@ -46,7 +40,7 @@ export function Compare({
         onClick={() => setOpen(!open)}
       >
         <GitCompareArrowsIcon />
-        {text.compare} #{previous.sequence}
+        {text.compare} #{props.previous.sequence}
       </Button>
       {diff && (
         <div className="flex flex-col gap-2 px-2 pt-2 pb-1 text-xs">
@@ -54,9 +48,10 @@ export function Compare({
           {diff.response && (
             <Changes title={text.response} fields={diff.response} />
           )}
-          {!diff.response && entry.request.kind !== "rawPost" && (
+          {!diff.response && props.entry.request.kind !== "rawPost" && (
             <p className="text-muted-foreground">
-              {previous.status === "cancelled" && entry.status === "cancelled"
+              {props.previous.status === "cancelled" &&
+              props.entry.status === "cancelled"
                 ? text.bothCancelled
                 : text.noResponseComparison}
             </p>

@@ -45,16 +45,13 @@ import { CodeText } from "./one-time-code-field"
  * The login's passkeys, each removed once the user confirms it in a dialog. Once a passkey is gone,
  * the focus moves to the next one's Remove passkey, else the view's title.
  */
-function PasskeysSection({
-  passkeys,
-  editable,
-  onRemove,
-}: {
+function PasskeysSection(props: {
   passkeys: readonly PasskeySummary[] | undefined
   editable: boolean
   /** True once the passkey is gone; false when the request failed and its toast shows. */
   onRemove: (credentialId: string) => Promise<boolean>
 }) {
+  const { passkeys } = props
   const [askingToRemove, setAskingToRemove] = useState(false)
   // Kept after the dialog closes, so that its text stays while it fades out.
   const [asked, setAsked] = useState<PasskeySummary | null>(null)
@@ -73,7 +70,7 @@ function PasskeysSection({
     if (busyId) return
     setBusyId(credentialId)
     try {
-      if (!(await onRemove(credentialId))) return
+      if (!(await props.onRemove(credentialId))) return
       const index = passkeys.findIndex(
         (passkey) => passkey.credentialId === credentialId,
       )
@@ -115,7 +112,7 @@ function PasskeysSection({
                 </div>
               )}
             </div>
-            {editable && (
+            {props.editable && (
               <IconButton
                 label={t("popup.detail.removePasskey")}
                 busy={busyId === passkey.credentialId}
@@ -167,19 +164,7 @@ function PendingLogin({ login }: { login: LoginSummary }) {
  * One login of the page: its username, password, one-time code, addresses, notes, custom fields and
  * history. The password and code are read only when asked for; Apple asks for Touch ID first.
  */
-export function DetailView({
-  vault,
-  login,
-  trashed,
-  archived,
-  onBack,
-  onDone,
-  onEdit,
-  onTransfer,
-  onPasswordHistory,
-  onEditCredentials,
-  onOpenPasswords,
-}: {
+export function DetailView(props: {
   vault: VaultInfo
   login: LoginSummary
   trashed?: TrashInfo
@@ -194,6 +179,7 @@ export function DetailView({
   onEditCredentials: () => void
   onOpenPasswords?: () => Promise<void>
 }) {
+  const { vault, login, trashed, archived, onDone, onOpenPasswords } = props
   const ids = useMemo(
     () => ({ vaultId: vault.id, loginId: login.id }),
     [vault.id, login.id],
@@ -273,12 +259,12 @@ export function DetailView({
       onFavoriteChange={(favorite) =>
         updateDetails((current) => ({ ...current, favorite }))
       }
-      onBack={onBack}
+      onBack={props.onBack}
       onDone={onDone}
-      onEdit={details?.editable ? onEdit : onEditCredentials}
+      onEdit={details?.editable ? props.onEdit : props.onEditCredentials}
       name={name}
       onDelete={!trashed && !archived ? remove : undefined}
-      onTransfer={canTransfer ? onTransfer : undefined}
+      onTransfer={canTransfer ? props.onTransfer : undefined}
     >
       {!details && !loadError && <PendingLogin login={login} />}
       {details && (
@@ -324,7 +310,7 @@ export function DetailView({
             details={details}
             trashed={trashed}
             archived={archived}
-            onPasswordHistory={onPasswordHistory}
+            onPasswordHistory={props.onPasswordHistory}
           />
           <ItemLifecycleActions
             vaultId={vault.id}

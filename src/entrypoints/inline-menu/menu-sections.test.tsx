@@ -1,9 +1,8 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from "@testing-library/react"
-import { afterEach, describe, expect, it } from "vitest"
-import { InsecureHttpConfirm } from "./menu-sections"
 
-afterEach(cleanup)
+import { describe, expect, it } from "vitest"
+import { getButton, render } from "@/components/keyward/test-support"
+import { InsecureHttpConfirm } from "./menu-sections"
 
 describe("insecure page confirmation", () => {
   it("keeps Fill anyway focusable and marked busy while the confirmed fill runs", () => {
@@ -16,7 +15,7 @@ describe("insecure page confirmation", () => {
       />,
     )
 
-    const fill = screen.getByRole("button", { name: "Fill anyway" })
+    const fill = getButton("Fill anyway")
     expect(fill.getAttribute("aria-busy")).toBe("true")
     expect(fill.hasAttribute("disabled")).toBe(false)
   })

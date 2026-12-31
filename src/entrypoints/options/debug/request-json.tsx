@@ -6,19 +6,14 @@ import { JsonCode } from "../json-code"
 import { labels } from "./messages"
 import type { Entry } from "./use-protocol"
 
-export function Json({
-  title,
-  value,
-  outbound = false,
-  note,
-  showHelp,
-}: {
+export function Json(props: {
   title: string
   value: unknown
   outbound?: boolean
   note?: string
   showHelp?: boolean
 }) {
+  const { outbound = false } = props
   const Direction = outbound ? ArrowUpRightIcon : ArrowDownLeftIcon
   return (
     <div className={cn("min-w-0 px-3 py-2.5", !outbound && "bg-card")}>
@@ -29,18 +24,21 @@ export function Json({
             outbound ? "text-brand-ink" : "text-sky-700 dark:text-sky-300",
           )}
         />
-        {title}
-        {showHelp && (
+        {props.title}
+        {props.showHelp && (
           <FieldHelp name={labels().delivery} hint={labels().deliveryHelp} />
         )}
-        {note && (
+        {props.note && (
           <span className="ml-auto font-normal text-muted-foreground tabular-nums">
-            {note}
+            {props.note}
           </span>
         )}
       </h3>
       <pre className="font-mono text-[13px] leading-5 whitespace-pre-wrap [overflow-wrap:anywhere]">
-        <JsonCode value={value} direction={outbound ? "request" : "response"} />
+        <JsonCode
+          value={props.value}
+          direction={outbound ? "request" : "response"}
+        />
       </pre>
     </div>
   )
@@ -78,20 +76,17 @@ function requestNote(request: Entry["request"]) {
 }
 
 /** Preview and history show the same logical request, before session framing. */
-export function RequestJson({
-  request,
-  title,
-}: {
+export function RequestJson(props: {
   request: Entry["request"]
   title: string
 }) {
-  const value = useMemo(() => displayRequest(request), [request])
+  const value = useMemo(() => displayRequest(props.request), [props.request])
   return (
     <Json
-      title={title}
-      note={requestNote(request)}
+      title={props.title}
+      note={requestNote(props.request)}
       value={value}
-      showHelp={request.kind === "rawQuery"}
+      showHelp={props.request.kind === "rawQuery"}
       outbound
     />
   )

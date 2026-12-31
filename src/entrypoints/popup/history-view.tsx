@@ -6,7 +6,7 @@ import { useCopyThrough } from "@/components/keyward/copy-through"
 import { formatMonthDay, formatTimeAgo } from "@/components/keyward/format"
 import { rowDetailClass } from "@/components/keyward/login-label"
 import { notifyError } from "@/components/keyward/notify"
-import { Button } from "@/components/ui/button"
+import { ToolButton } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { useCopiedFeedback } from "@/hooks/use-copied-feedback"
@@ -93,17 +93,14 @@ export function HistoryView({ onBack }: { onBack: () => void }) {
             disabled={!entries?.some((entry) => entry.kind !== "username")}
             onClick={() => setShown(!shown)}
           />
-          <Button
-            variant="ghost"
-            size="icon-sm"
+          <ToolButton
             className="text-muted-foreground hover:text-foreground"
-            aria-label={t("popup.history.clear")}
-            title={t("popup.history.clear")}
+            actionLabel={t("popup.history.clear")}
             disabled={!entries?.length}
             onClick={() => setAskingToClear(true)}
           >
             <Trash2Icon />
-          </Button>
+          </ToolButton>
         </div>
       </BackHeader>
       <ConfirmDialog
@@ -154,16 +151,13 @@ export function HistoryView({ onBack }: { onBack: () => void }) {
                     </span>
                   </span>
                 </div>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
+                <ToolButton
                   className="opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 hover:bg-background"
-                  aria-label={copyLabel}
-                  title={copyLabel}
+                  actionLabel={copyLabel}
                   onClick={() => void copy(entry.id)}
                 >
                   {copiedId === entry.id ? <CheckIcon /> : <CopyIcon />}
-                </Button>
+                </ToolButton>
               </div>
             )
           })}

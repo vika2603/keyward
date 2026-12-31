@@ -2,29 +2,16 @@ import { dequal } from "dequal/lite"
 import { MatchType } from "@/lib/setting-values"
 import { savedWebUrls } from "@/lib/site"
 import { oneTimeCode } from "@/lib/totp"
-import { RECORD_FIELDS, recordKindOf } from "@/lib/vault-record"
 import {
-  type EditableLogin,
-  type EditableNote,
-  type ItemGrouping,
-  type LoginEdit,
-  type LoginSummary,
-  type NoteSummary,
-  VaultError,
-  type VaultGroups,
-} from "../types"
+  RECORD_FIELDS,
+  recordKindOf,
+  type VaultRecord,
+} from "@/lib/vault-record"
+import * as Model from "../types"
 import type { StoredAccount } from "./account-store"
-import { type BitwardenApi, valueAt } from "./api"
+import { valueAt } from "./api"
 import { REPROMPT_PASSWORD } from "./cipher-types"
-import {
-  decryptDetails,
-  decryptPassword,
-  decryptRecord,
-  decryptTotp,
-  firstHostOf,
-  type LoginItem,
-  type NoteItem,
-} from "./decrypt"
+import * as decrypt from "./decrypt"
 import type { VaultKeys } from "./keys"
 import type { RepromptItem } from "./reprompt-passes"
 import type { ItemChange } from "./requests"
@@ -32,25 +19,12 @@ import { serverHost } from "./server"
 
 /** Verifies `folderId` exists in `groups` when non-null; returns it unchanged. */
 export function requireFolder(
-  groups: VaultGroups,
+  groups: Model.VaultGroups,
   folderId: string | null,
 ): string | null {
   if (folderId && !groups.folders.some((folder) => folder.id === folderId))
-    throw new VaultError("Unknown folder", "notFound")
+    throw new Model.VaultError("Unknown folder", "notFound")
   return folderId
-}
-
-/** Sends a cipher creation request to either the organization or personal endpoint. */
-export function createOwnedCipher(
-  api: BitwardenApi,
-  accessToken: string,
-  body: Record<string, unknown>,
-  organizationId: string | null,
-  collectionIds: readonly string[],
-): Promise<unknown> {
-  return organizationId
-    ? api.createOrganizationCipher(accessToken, body, [...collectionIds])
-    : api.createCipher(accessToken, body)
 }
 
 /**
@@ -72,12 +46,12 @@ export function accountLabelLines(
   return [account.email, serverHost(account.server)]
 }
 
-export function summaryOf(item: LoginItem): LoginSummary {
+export function summaryOf(item: decrypt.LoginItem): Model.LoginSummary {
   return {
     id: item.id,
     username: item.username,
     title: item.name,
-    host: firstHostOf(item),
+    host: decrypt.firstHostOf(item),
     hasCode: item.hasTotp && !item.reprompt,
     grouping: item.grouping,
     favorite: item.favorite,
@@ -85,14 +59,14 @@ export function summaryOf(item: LoginItem): LoginSummary {
 }
 
 /** Only search results need the saved path. Page matches expose the host and port. */
-export function searchSummaryOf(item: LoginItem): LoginSummary {
+export function searchSummaryOf(item: decrypt.LoginItem): Model.LoginSummary {
   const addresses = item.uris
     .filter(({ match }) => match !== MatchType.RegularExpression)
     .map(({ uri }) => uri)
   return { ...summaryOf(item), openUrls: savedWebUrls(addresses) }
 }
 
-export function noteSummaryOf(note: NoteItem): NoteSummary {
+export function noteSummaryOf(note: decrypt.NoteItem): Model.NoteSummary {
   return {
     id: note.id,
     recordKind: note.recordKind,
@@ -104,19 +78,19 @@ export function noteSummaryOf(note: NoteItem): NoteSummary {
 
 export function editableLoginOf(
   keys: VaultKeys,
-  item: LoginItem,
+  item: decrypt.LoginItem,
   cipher: Record<string, unknown>,
-): EditableLogin {
-  const { notes, customFields } = decryptDetails(cipher, keys)
+): Model.EditableLogin {
+  const { notes, customFields } = decrypt.decryptDetails(cipher, keys)
   return {
     name: item.name,
     username: item.username,
-    password: decryptPassword(cipher, keys),
+    password: decrypt.decryptPassword(cipher, keys),
     uris: item.uris
       .filter((website) => website.uri !== "")
       .map(({ uri, match }) => ({ uri, match })),
     notes,
-    totp: item.hasTotp ? decryptTotp(cipher, keys) : "",
+    totp: item.hasTotp ? decrypt.decryptTotp(cipher, keys) : "",
     customFields,
     folderId: item.grouping.folderId,
     reprompt: valueAt(cipher, "Reprompt") === REPROMPT_PASSWORD,
@@ -125,14 +99,14 @@ export function editableLoginOf(
 
 export function editableNoteOf(
   keys: VaultKeys,
-  note: NoteItem,
+  note: decrypt.NoteItem,
   cipher: Record<string, unknown>,
-): EditableNote {
-  const { notes, customFields } = decryptDetails(cipher, keys)
+): Model.EditableNote {
+  const { notes, customFields } = decrypt.decryptDetails(cipher, keys)
   return {
     name: note.name,
     text: notes,
-    record: decryptRecord(cipher, keys),
+    record: decrypt.decryptRecord(cipher, keys),
     customFields,
     folderId: note.grouping.folderId,
     reprompt: valueAt(cipher, "Reprompt") === REPROMPT_PASSWORD,
@@ -141,9 +115,9 @@ export function editableNoteOf(
 
 /** Validate the destination before creating an item or recording a save attempt. */
 export function newItemTarget(
-  groups: VaultGroups,
-  details: Partial<ItemGrouping> = {},
-): ItemGrouping {
+  groups: Model.VaultGroups,
+  details: Partial<Model.ItemGrouping> = {},
+): Model.ItemGrouping {
   const folderId = requireFolder(groups, details.folderId ?? null)
   const organizationId = details.organizationId ?? null
   const collectionIds = organizationId
@@ -153,7 +127,7 @@ export function newItemTarget(
 }
 
 function checkedCollections(
-  groups: VaultGroups,
+  groups: Model.VaultGroups,
   organizationId: string,
   collectionIds: readonly string[],
 ): string[] {
@@ -161,7 +135,7 @@ function checkedCollections(
     (organization) => organization.id === organizationId,
   )
   if (!knownOrganization)
-    throw new VaultError("Unknown organization", "notFound")
+    throw new Model.VaultError("Unknown organization", "notFound")
   const valid = new Set(
     groups.collections
       .filter((collection) => collection.organizationId === organizationId)
@@ -169,26 +143,31 @@ function checkedCollections(
   )
   const chosen = [...new Set(collectionIds)].filter((id) => valid.has(id))
   if (!chosen.length)
-    throw new VaultError("Select at least one collection", "invalidInput")
+    throw new Model.VaultError("Select at least one collection", "invalidInput")
   return chosen
+}
+
+/** Treat absent record fields like empty fields for edits and retry matching alike. */
+export function sameRecord(a?: VaultRecord, b?: VaultRecord) {
+  return (
+    a?.kind === b?.kind &&
+    (!a ||
+      RECORD_FIELDS[a.kind].every(
+        (field) => (a.values[field] ?? "") === (b?.values[field] ?? ""),
+      ))
+  )
 }
 
 /** Send only the note fields that changed, including an explicit move out of a folder. */
 export function noteChanges(
-  current: EditableNote,
-  next: EditableNote,
-  groups: VaultGroups,
+  current: Model.EditableNote,
+  next: Model.EditableNote,
+  groups: Model.VaultGroups,
 ): ItemChange {
   const changed: ItemChange = {}
   if (current.record?.kind !== next.record?.kind)
-    throw new VaultError("Cannot change item type", "invalidInput")
-  if (
-    next.record &&
-    RECORD_FIELDS[next.record.kind].some(
-      (k) =>
-        (next.record?.values[k] ?? "") !== (current.record?.values[k] ?? ""),
-    )
-  )
+    throw new Model.VaultError("Cannot change item type", "invalidInput")
+  if (next.record && !sameRecord(current.record, next.record))
     changed.record = next.record
   if (next.name !== current.name) changed.name = next.name
   if (next.text !== current.text) changed.notes = next.text
@@ -204,8 +183,8 @@ export function noteChanges(
 
 /** The edit's authenticator key, trimmed, when it differs from the saved one; empty removes it. */
 function changedCodeKey(
-  current: EditableLogin,
-  change: LoginEdit,
+  current: Model.EditableLogin,
+  change: Model.LoginEdit,
 ): string | undefined {
   const totp = change.totp?.trim()
   if (totp === undefined || totp === current.totp) return undefined
@@ -215,8 +194,8 @@ function changedCodeKey(
 
 /** The fields of an edit that differ from the login as it is saved. */
 export function loginChanges(
-  current: EditableLogin,
-  change: LoginEdit,
+  current: Model.EditableLogin,
+  change: Model.LoginEdit,
 ): ItemChange {
   const changed: ItemChange = {}
   for (const key of ["name", "username", "password", "notes"] as const) {
@@ -241,8 +220,8 @@ export function loginChanges(
   return changed
 }
 
-export function unreadableCodeKey(): VaultError {
-  return new VaultError(
+export function unreadableCodeKey(): Model.VaultError {
+  return new Model.VaultError(
     "The authenticator key cannot be read",
     "invalidCodeKey",
   )
@@ -279,13 +258,13 @@ export function refuseEdit(
 ): void {
   refuseReprompt(item)
   if (!isEditable(item, cipher))
-    throw new VaultError("The login cannot be changed", "notEditable")
+    throw new Model.VaultError("The login cannot be changed", "notEditable")
 }
 
 /** Items marked for master password re-prompt are left to Bitwarden's own apps. */
 export function refuseReprompt(item: Pick<RepromptItem, "reprompt">): void {
   if (item.reprompt) {
-    throw new VaultError(
+    throw new Model.VaultError(
       "The login asks for the master password again",
       "bitwarden.reprompt",
     )

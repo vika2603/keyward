@@ -1,13 +1,6 @@
-import {
-  BracesIcon,
-  ChevronUpIcon,
-  CopyIcon,
-  GitBranchIcon,
-  GitCompareArrowsIcon,
-  ListTreeIcon,
-} from "lucide-react"
+import * as Icons from "lucide-react"
 import { matchNames } from "@/components/keyward/match-names"
-import { Button } from "@/components/ui/button"
+import { Button, ToolButton } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   knownMessage,
@@ -98,21 +91,15 @@ export function activityFields(entry: LogEntry, chain?: readonly LogEntry[]) {
   return { groups: visible, extra, hasFields: visible.length > 0 }
 }
 
-function Fields({
-  title,
-  items,
-}: {
-  title: string
-  items: [string, unknown][]
-}) {
+function Fields(props: { title: string; items: [string, unknown][] }) {
   const text = activityLabels()
   return (
     <div className="grid min-w-0 gap-x-4 gap-y-1 px-4 py-2 @min-[32rem]/log:grid-cols-[6rem_minmax(0,1fr)]">
       <h4 className="text-xs font-medium leading-5 text-muted-foreground">
-        {title}
+        {props.title}
       </h4>
       <dl className="flex min-w-0 flex-wrap items-baseline gap-x-5 gap-y-1 font-mono text-xs leading-5 [overflow-wrap:anywhere]">
-        {items.map(([key, value]) => {
+        {props.items.map(([key, value]) => {
           const hint = value ? activityFieldHelp(key) : undefined
           let label = key
           let display: string | undefined
@@ -167,28 +154,25 @@ function Fields({
   )
 }
 
-function Steps({
-  steps,
-  showRelated,
-}: {
+function Steps(props: {
   steps: readonly LogEntry[]
   showRelated: InspectorProps["showRelated"]
 }) {
   const text = activityLabels()
-  const [first] = steps
+  const [first] = props.steps
   return (
     <div className="grid min-w-0 gap-x-4 gap-y-1 px-4 py-2 @min-[32rem]/log:grid-cols-[6rem_minmax(0,1fr)]">
       <h4 className="text-xs font-medium leading-5 text-muted-foreground">
         {text.steps}
       </h4>
       <div className="min-w-0 max-h-40 overflow-y-auto">
-        {steps.slice(0, 8).map((step) => {
+        {props.steps.slice(0, 8).map((step) => {
           const level = logLevel(step)
           return (
             <button
               type="button"
               key={step.id}
-              onClick={() => showRelated(step.id, step.id)}
+              onClick={() => props.showRelated(step.id, step.id)}
               className="flex w-full min-w-0 flex-wrap items-baseline gap-x-2 rounded px-1 py-0.5 text-left font-mono text-xs leading-5 hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
               <span className="text-muted-foreground">#{step.id}</span>
@@ -212,13 +196,13 @@ function Steps({
             </button>
           )
         })}
-        {steps.length > 8 && first && (
+        {props.steps.length > 8 && first && (
           <Button
             size="xs"
             variant="ghost"
-            onClick={() => showRelated(first.id)}
+            onClick={() => props.showRelated(first.id)}
           >
-            {text.related} ({steps.length})
+            {text.related} ({props.steps.length})
           </Button>
         )}
       </div>
@@ -237,22 +221,15 @@ export interface InspectorProps {
   toggle: () => void
 }
 
-export function ActivityInspector({
-  fields,
-  entry,
-  chain,
-  inChain,
-  previous,
-  finding,
-  copyRow,
-  showRelated,
-  toggle,
-}: InspectorProps & { fields: ReturnType<typeof activityFields> }) {
+export function ActivityInspector(
+  props: InspectorProps & { fields: ReturnType<typeof activityFields> },
+) {
+  const { entry, chain, previous } = props
   const text = activityLabels()
   const trigger = "px-2 text-xs [&_svg]:size-3.5"
-  const { groups, extra } = fields
+  const { groups, extra } = props.fields
   const steps = chain?.filter((item) => item.parentId === entry.id)
-  const hasFields = fields.hasFields || !!steps?.length
+  const hasFields = props.fields.hasFields || !!steps?.length
   const location = __KEYWARD_DEBUG__ ? codeLocation(entry) : undefined
   const source = location && (
     <code className="block px-4 py-1 text-xs text-muted-foreground [overflow-wrap:anywhere]">
@@ -270,7 +247,7 @@ export function ActivityInspector({
       />
     </pre>
   )
-  if (!hasFields && !previous && (inChain || !chain?.length))
+  if (!hasFields && !previous && (props.inChain || !chain?.length))
     return (
       <section aria-label={text.details} className="bg-muted/25">
         {source}
@@ -291,7 +268,7 @@ export function ActivityInspector({
             !event.currentTarget.querySelector('[aria-expanded="true"]')
           ) {
             event.preventDefault()
-            toggle()
+            props.toggle()
           }
         }}
       >
@@ -299,12 +276,12 @@ export function ActivityInspector({
           <TabsList aria-label={text.details} className="h-7">
             {hasFields && (
               <TabsTrigger className={trigger} value="fields">
-                <ListTreeIcon />
+                <Icons.ListTree />
                 {text.fields}
               </TabsTrigger>
             )}
             <TabsTrigger className={trigger} value="json">
-              <BracesIcon />
+              <Icons.Braces />
               JSON
             </TabsTrigger>
             {previous && (
@@ -313,22 +290,22 @@ export function ActivityInspector({
                 value="compare"
                 aria-label={`${text.compare} #${previous.id}`}
               >
-                <GitCompareArrowsIcon />
+                <Icons.GitCompareArrows />
                 <span className="@max-[32rem]/log:hidden">{text.compare}</span>#
                 {previous.id}
               </TabsTrigger>
             )}
           </TabsList>
           <div className="ml-auto flex items-center gap-1 text-muted-foreground">
-            {!inChain && chain?.[0] && (
+            {!props.inChain && chain?.[0] && (
               <Button
                 size="xs"
                 variant="ghost"
-                onClick={() => showRelated(entry.id, finding?.id)}
+                onClick={() => props.showRelated(entry.id, props.finding?.id)}
                 aria-label={`${text.related} #${chain[0].id}`}
                 title={text.related}
               >
-                <GitBranchIcon />
+                <Icons.GitBranch />
                 <span className="@max-[42rem]/log:hidden">{text.related}</span>#
                 {chain[0].id}
               </Button>
@@ -336,22 +313,19 @@ export function ActivityInspector({
             <Button
               size="xs"
               variant="ghost"
-              onClick={copyRow}
-              title={text.copyRow}
-              aria-label={text.copyRow}
+              onClick={props.copyRow}
+              actionLabel={text.copyRow}
             >
-              <CopyIcon />
+              <Icons.Copy />
               <span className="@max-[42rem]/log:hidden">{text.copyRow}</span>
             </Button>
-            <Button
+            <ToolButton
               size="icon-xs"
-              variant="ghost"
-              onClick={toggle}
-              aria-label={text.collapse}
-              title={text.collapse}
+              onClick={props.toggle}
+              actionLabel={text.collapse}
             >
-              <ChevronUpIcon />
-            </Button>
+              <Icons.ChevronUp />
+            </ToolButton>
           </div>
         </div>
         {hasFields && (
@@ -361,7 +335,7 @@ export function ActivityInspector({
                 <Fields key={name} title={text[name]} items={items} />
               ))}
               {!!steps?.length && (
-                <Steps steps={steps} showRelated={showRelated} />
+                <Steps steps={steps} showRelated={props.showRelated} />
               )}
             </div>
           </TabsContent>

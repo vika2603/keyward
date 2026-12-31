@@ -1,10 +1,6 @@
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react"
 import { type ReactNode, useState } from "react"
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible"
+import * as Collapsible from "@/components/ui/collapsible"
 import { cn } from "@/lib/utils"
 
 /** A folded section, opened by a line of text. */
@@ -26,8 +22,8 @@ export function Details({
   const [ownOpen, setOwnOpen] = useState(false)
   const open = controlledOpen ?? ownOpen
   return (
-    <Collapsible open={open} onOpenChange={onOpenChange ?? setOwnOpen}>
-      <CollapsibleTrigger
+    <Collapsible.Root open={open} onOpenChange={onOpenChange ?? setOwnOpen}>
+      <Collapsible.Trigger
         className={cn(
           "flex items-center gap-1 rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
           size === "sm" ? "text-xs font-medium" : "text-sm",
@@ -47,8 +43,8 @@ export function Details({
             )}
           />
         )}
-      </CollapsibleTrigger>
-      <CollapsibleContent>{children}</CollapsibleContent>
-    </Collapsible>
+      </Collapsible.Trigger>
+      <Collapsible.Content>{children}</Collapsible.Content>
+    </Collapsible.Root>
   )
 }

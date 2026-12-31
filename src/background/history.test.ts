@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { generatePassphrase, WORDS_MAX } from "@/lib/generator"
 import type { Sender } from "@/lib/messaging"
@@ -20,7 +20,7 @@ import { fakeProviders, idleNamedProviders, pageModule } from "./test-support"
 vi.mock("./page", async () => (await import("./test-support")).pageModule)
 vi.mock("./clipboard", () => ({ copyText: vi.fn(async () => {}) }))
 
-const { providers } = fakeProviders([])
+const { providers } = fakeProviders()
 const named = idleNamedProviders()
 const handlers = createHandlers(
   providers,
@@ -50,10 +50,6 @@ beforeEach(async () => {
     id: 7,
     url: "https://example.com/signup",
   })
-})
-
-afterEach(() => {
-  vi.useRealTimers()
 })
 
 describe("values the generator shows", () => {

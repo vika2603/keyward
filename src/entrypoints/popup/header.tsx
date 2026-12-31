@@ -8,8 +8,9 @@ import {
   useEffectEvent,
 } from "react"
 import { openConnectPasswords } from "@/components/keyward/connect-passwords"
+import { notifyError } from "@/components/keyward/notify"
 import { ViewHeader } from "@/components/keyward/view-header"
-import { Button } from "@/components/ui/button"
+import { ToolButton } from "@/components/ui/button"
 import { t } from "@/lib/i18n"
 import { closeIfPopup, usePopOut } from "./pop-out"
 
@@ -21,13 +22,7 @@ export const BackActionContext = createContext<RefObject<
   (() => void) | null
 > | null>(null)
 
-export function BackHeader({
-  title,
-  bordered = true,
-  focusTitle = false,
-  onBack,
-  children,
-}: {
+export function BackHeader(props: {
   /** Left out on a page whose content names it already. */
   title?: string
   bordered?: boolean
@@ -36,8 +31,9 @@ export function BackHeader({
   onBack: () => void
   children?: ReactNode
 }) {
+  const { bordered = true, focusTitle = false } = props
   const backAction = useContext(BackActionContext)
-  const goBack = useEffectEvent(onBack)
+  const goBack = useEffectEvent(props.onBack)
   useEffect(() => {
     if (!backAction) return
     const action = () => goBack()
@@ -48,12 +44,12 @@ export function BackHeader({
   }, [backAction])
   return (
     <ViewHeader
-      title={title}
-      onBack={onBack}
+      title={props.title}
+      onBack={props.onBack}
       focusTitle={focusTitle}
       className={bordered ? "inset-shadow-[0_-1px_var(--border)]" : undefined}
     >
-      {children}
+      {props.children}
       <PopOutButton />
     </ViewHeader>
   )
@@ -64,32 +60,28 @@ function PopOutButton() {
   if (!popOut) return null
   const label = t("popup.popOut")
   return (
-    <Button
-      variant="ghost"
-      size="icon-sm"
+    <ToolButton
       className="text-muted-foreground hover:text-foreground"
-      aria-label={label}
-      title={label}
+      actionLabel={label}
       onClick={popOut}
     >
       <AppWindowIcon />
-    </Button>
+    </ToolButton>
   )
 }
 
 /** Opens the page that connects Passwords; the popup would close anyway once Terminal takes the focus. */
 export function openConnectPage(): void {
-  void openConnectPasswords()
-  closeIfPopup()
+  void openConnectPasswords().then(closeIfPopup, notifyError)
 }
 
 export const OpenOptionsContext = createContext((hash?: string) => {
-  if (hash) {
-    void browser.tabs.create({
-      url: browser.runtime.getURL(`/options.html#${hash}`),
-    })
-  } else void browser.runtime.openOptionsPage()
-  closeIfPopup()
+  const opened = hash
+    ? browser.tabs.create({
+        url: browser.runtime.getURL(`/options.html#${hash}`),
+      })
+    : browser.runtime.openOptionsPage()
+  void opened.then(closeIfPopup, notifyError)
 })
 
 export function useOpenOptions() {

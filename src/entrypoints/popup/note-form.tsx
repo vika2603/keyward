@@ -1,15 +1,13 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
-import { BusyButton } from "@/components/keyward/busy-button"
-import { FormField } from "@/components/keyward/form-field"
+import { ActionForm, FormField } from "@/components/keyward/form-field"
 import { HeldContent } from "@/components/keyward/held-content"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { VaultSelect } from "@/components/keyward/vault-select"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
+import { BusyButton, Button } from "@/components/ui/button"
+import { Input, Textarea } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Textarea } from "@/components/ui/textarea"
 import { useAction } from "@/hooks/use-action"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { t } from "@/lib/i18n"
@@ -141,14 +139,7 @@ function useNoteDraft(
 }
 
 /** The note's folder, and for a new note its owner and collections. */
-function NoteGroupFields({
-  vaultId,
-  onCreated,
-  groups,
-  form,
-  withOwner,
-  onChange,
-}: {
+function NoteGroupFields(props: {
   vaultId: string
   onCreated: () => void
   groups: VaultGroups
@@ -156,20 +147,21 @@ function NoteGroupFields({
   withOwner: boolean
   onChange: (change: Partial<EditableNote>) => void
 }) {
+  const { onChange } = props
   return (
     <>
       <FolderSelectField
-        vaultId={vaultId}
-        onCreated={onCreated}
-        folders={groups.folders}
-        value={form.folderId ?? null}
+        vaultId={props.vaultId}
+        onCreated={props.onCreated}
+        folders={props.groups.folders}
+        value={props.form.folderId ?? null}
         onChange={(folderId) => onChange({ folderId })}
       />
-      {withOwner && (
+      {props.withOwner && (
         <OwnerAndCollectionsField
-          groups={groups}
-          organizationId={form.organizationId ?? null}
-          collectionIds={form.collectionIds ?? []}
+          groups={props.groups}
+          organizationId={props.form.organizationId ?? null}
+          collectionIds={props.form.collectionIds ?? []}
           onChange={({ organizationId, collectionIds }) =>
             onChange({ organizationId, collectionIds })
           }
@@ -183,16 +175,13 @@ function NoteGroupFields({
  * A secure note's name, text and custom fields, with the button that saves them. A note to edit
  * that cannot be loaded leaves the form through `onCancel`, or `onDone` without it.
  */
-export function NoteForm({
-  target,
-  onDone,
-  onCancel,
-}: {
+export function NoteForm(props: {
   target: NoteFormTarget
   onDone: () => void
   /** Shown as a second button when given. */
   onCancel?: () => void
 }) {
+  const { target } = props
   const editing = target.mode === "edit" ? target : null
   const [vaultId, setVaultId] = useState<string | null>(
     target.mode === "create"
@@ -217,7 +206,7 @@ export function NoteForm({
     },
     (error) => {
       notifyError(error)
-      const leave = onCancel ?? onDone
+      const leave = props.onCancel ?? props.onDone
       leave()
     },
   )
@@ -227,34 +216,33 @@ export function NoteForm({
   const save = async () => {
     if (!form || !canSave) return
     await run(async () => {
-      if (editing) {
+      if (editing)
         await callBackground("popup.editNote", {
           vaultId: editing.vault.id,
           noteId: editing.note.id,
           note: form,
         })
-        notify(t("popup.add.saved", { name: form.name.trim() }), "success")
-      } else if (vaultId) {
+      else if (vaultId)
         await callBackground("popup.saveNote", {
           vaultId,
           note: form,
           attempt: saveAttempt,
         })
-        notify(t("popup.add.saved", { name: form.name.trim() }), "success")
-      }
+      else return
+      notify(t("popup.add.saved", { name: form.name.trim() }), "success")
       if (!form?.record) await saveNoteDraft(draftKey, null)
-      onDone()
+      props.onDone()
     })
   }
 
   /** Leaves without saving: the change is dropped, so the form opens on the saved note again. */
   const cancel = async () => {
     if (!form?.record) await saveNoteDraft(draftKey, null)
-    onCancel?.()
+    props.onCancel?.()
   }
 
   const activeVaultId = editing ? editing.vault.id : vaultId
-  useDraftLock(activeVaultId, onDone)
+  useDraftLock(activeVaultId, props.onDone)
   const {
     data: groups,
     error: groupsError,
@@ -278,13 +266,7 @@ export function NoteForm({
     Boolean(editing || vaultId)
 
   return (
-    <form
-      className="flex min-h-0 flex-1 flex-col"
-      onSubmit={(event) => {
-        event.preventDefault()
-        void save()
-      }}
-    >
+    <ActionForm className="flex min-h-0 flex-1 flex-col" onSubmit={save}>
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
         {!form && (
           <div role="status" className="flex flex-col gap-4 py-1">
@@ -373,7 +355,7 @@ export function NoteForm({
       </div>
       <Separator />
       <div className="flex gap-2 px-4 pt-2.5 pb-3">
-        {onCancel && (
+        {props.onCancel && (
           <Button
             type="button"
             variant="outline"
@@ -392,6 +374,6 @@ export function NoteForm({
           {t("popup.add.save")}
         </BusyButton>
       </div>
-    </form>
+    </ActionForm>
   )
 }

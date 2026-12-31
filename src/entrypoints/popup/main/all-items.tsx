@@ -10,51 +10,24 @@ import {
 } from "react"
 import type { VaultView } from "@/background/api"
 import { Button } from "@/components/ui/button"
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import { type MessageKey, t } from "@/lib/i18n"
-import type {
-  ArchivedItem,
-  LoginSummary,
-  NoteSummary,
-  TrashedItem,
-} from "@/lib/providers/types"
+import { SelectList } from "@/components/ui/select"
+import { t } from "@/lib/i18n"
 import type { Settings } from "@/lib/settings"
-import { RECORD_KINDS } from "@/lib/vault-record"
+import { isRecordKind } from "@/lib/vault-record"
 import { PanelSelection } from "../navigation-context"
 import type { View } from "../views"
+import { isFiltering, scopedFilters, validFilter } from "./account-filters"
 import { FolderActions, type FolderView } from "./folder-view"
 import {
   GroupFilterBar,
   GroupFilterButton,
   GroupFilterContext,
-  isFiltering,
-  scopedFilters,
-  validFilter,
 } from "./group-filter"
-import { type ItemFilter, type ItemKind, rowsOf } from "./item-list"
+import { type ItemFilter, itemOf, rowsOf } from "./item-list"
 import { listedItemKey } from "./list-place"
 import { LockVaultButton } from "./lock-vault"
 import { useResultAnnouncement } from "./use-result-announcement"
 import { VirtualRows } from "./virtual-rows"
-
-const KIND_LABELS: Record<ItemKind, MessageKey> = {
-  all: "popup.main.itemKind.all",
-  favorites: "popup.main.itemKind.favorites",
-  logins: "popup.main.itemKind.logins",
-  notes: "popup.main.itemKind.notes",
-  card: "popup.record.card",
-  identity: "popup.record.identity",
-  sshKey: "popup.record.sshKey",
-  archive: "popup.main.itemKind.archive",
-  trash: "popup.main.itemKind.trash",
-}
 
 /**
  * The vaults whose part of the list of every item was last left folded, as a JSON list of vault
@@ -91,28 +64,7 @@ function useVaultFolds(search: string) {
   return { foldedVaults, toggleVault }
 }
 
-/** Browse site matches or a filtered tree of all items, with one heading per account. */
-export function ItemBrowser({
-  vaults,
-  folderView,
-  accountPicker,
-  filters,
-  search = "",
-  host,
-  siteItemCount,
-  filter,
-  onChoose,
-  site,
-  density,
-  scrollElement,
-  lockEach,
-  onNavigate,
-  onOpenLogin,
-  onOpenNote,
-  onOpenTrashed,
-  onOpenArchived,
-  onChanged,
-}: {
+interface BrowserProps {
   vaults: readonly VaultView[]
   folderView: FolderView
   accountPicker?: ReactNode
@@ -131,15 +83,15 @@ export function ItemBrowser({
   scrollElement: RefObject<HTMLDivElement | null>
   /** Gives each account a lock of its own, for when more than one vault is unlocked. */
   lockEach: boolean
-  onNavigate?: (view: View) => void
-  onOpenLogin: (vault: VaultView, login: LoginSummary) => void
-  onOpenNote: (vault: VaultView, note: NoteSummary) => void
-  onOpenTrashed: (vault: VaultView, item: TrashedItem) => void
-  onOpenArchived: (vault: VaultView, item: ArchivedItem) => void
+  onNavigate: (view: View) => void
   /** Something in the vaults changed from the list, as a restore from the trash. */
   onChanged: () => void
-}) {
-  const offersSite = filters.includes("site")
+}
+
+/** Browse site matches or a filtered tree of all items, with one heading per account. */
+export function ItemBrowser(props: BrowserProps) {
+  const { vaults, folderView, search = "", filter } = props
+  const offersSite = props.filters.includes("site")
   const { foldedVaults, toggleVault } = useVaultFolds(search)
   const filterContext = useContext(GroupFilterContext)
   const groupFilters = filterContext?.filters
@@ -150,7 +102,8 @@ export function ItemBrowser({
     (vault) => vault.kind === "bitwarden" && vault.groups?.collections.length,
   )
   const headings =
-    vaults.length > 1 || Boolean(accountPicker && !groupFilters?.accountId)
+    vaults.length > 1 ||
+    Boolean(props.accountPicker && !groupFilters?.accountId)
   const filtered =
     !headings &&
     vaults.some((vault) =>
@@ -164,7 +117,7 @@ export function ItemBrowser({
   const { rows, itemCount } = useMemo(
     () =>
       filter === "site"
-        ? { rows: [], itemCount: siteItemCount }
+        ? { rows: [], itemCount: props.siteItemCount }
         : rowsOf(vaults, {
             kind: filter,
             foldedVaults,
@@ -176,7 +129,7 @@ export function ItemBrowser({
       vaults,
       filter,
       foldedVaults,
-      siteItemCount,
+      props.siteItemCount,
       headings,
       branchOverrides,
       byCollection,
@@ -184,16 +137,12 @@ export function ItemBrowser({
   )
   // Folding a branch or removing its last match also closes that item's detail pane.
   const selected = useContext(PanelSelection)
-  const leaveDetail = useEffectEvent(() => onNavigate?.({ name: "main" }))
+  const leaveDetail = useEffectEvent(() => props.onNavigate({ name: "main" }))
   useLayoutEffect(() => {
     if (!selected || filter === "site") return
     const visible = rows.some((row) => {
       if (row.type === "folder" || row.type === "vault") return false
-      if (row.type === "login")
-        return listedItemKey(row.vault.id, row.login.id) === selected
-      if (row.type === "note")
-        return listedItemKey(row.vault.id, row.note.id) === selected
-      return listedItemKey(row.vault.id, row.item.id) === selected
+      return listedItemKey(row.vault.id, itemOf(row).id) === selected
     })
     if (!visible) leaveDetail()
   }, [selected, filter, rows])
@@ -245,16 +194,16 @@ export function ItemBrowser({
           filterContext?.onChange(scopedFilters(groupFilters?.accountId)),
       }
     if (
-      RECORD_KINDS.some((k) => k === filter) ||
+      isRecordKind(filter) ||
       filter === "notes" ||
       filter === "favorites" ||
       filter === "logins"
     )
       return {
         label: t("popup.main.filter.showAllItems"),
-        run: () => onChoose("all"),
+        run: () => props.onChoose("all"),
       }
-    if (search && accountPicker && groupFilters?.accountId)
+    if (search && props.accountPicker && groupFilters?.accountId)
       return {
         label: t("popup.main.filter.searchAccounts"),
         run: () => filterContext?.onChange(scopedFilters()),
@@ -277,26 +226,17 @@ export function ItemBrowser({
       </div>
     ) : (
       <VirtualRows
+        {...props}
         rows={rows}
-        density={density}
-        scrollElement={scrollElement}
         nameFirst
-        lockEach={lockEach}
         onToggleVault={toggleVault}
-        folderView={folderView}
-        onNavigate={onNavigate}
-        onOpenLogin={onOpenLogin}
-        onOpenNote={onOpenNote}
-        onOpenTrashed={onOpenTrashed}
-        onOpenArchived={onOpenArchived}
-        onChanged={onChanged}
       />
     )
 
   return (
     <section>
       <ItemFilterHeader
-        accountPicker={accountPicker}
+        {...props}
         folderActions={
           canShowTree && (
             <FolderActions
@@ -315,69 +255,59 @@ export function ItemBrowser({
                   ),
                   collapse,
                 )
-                if (scrollElement.current) scrollElement.current.scrollTop = 0
+                if (props.scrollElement.current)
+                  props.scrollElement.current.scrollTop = 0
               }}
               canFold={branchOverrides !== undefined}
               collections={collections}
             />
           )
         }
-        filters={filters}
-        filter={filter}
-        host={host}
         itemCount={itemCount}
         onlyVault={onlyVault}
         offersSite={offersSite}
-        lockEach={lockEach}
-        onChoose={onChoose}
-        onChanged={onChanged}
       />
       {onlyVault && (
         <div className="pr-5.5 pl-5">
           <GroupFilterBar vaultId={onlyVault.id} />
         </div>
       )}
-      {filter === "site" ? site : listedItems}
+      {filter === "site" ? props.site : listedItems}
     </section>
   )
 }
 
-function ItemFilterHeader({
-  accountPicker,
-  folderActions,
-  filters,
-  filter,
-  host,
-  itemCount,
-  onlyVault,
-  offersSite,
-  lockEach,
-  onChoose,
-  onChanged,
-}: {
-  accountPicker?: ReactNode
-  folderActions?: ReactNode
-  filters: readonly ItemFilter[]
-  filter: ItemFilter
-  host: string | null
-  itemCount: number
-  onlyVault: VaultView | undefined
-  offersSite: boolean
-  lockEach: boolean
-  onChoose: (filter: ItemFilter) => void
-  onChanged: () => void
-}) {
-  const labelOf = (value: ItemFilter) =>
-    value === "site"
-      ? t("popup.main.currentSite", { host: host ?? "" })
-      : t(KIND_LABELS[value])
+function ItemFilterHeader(
+  props: Pick<
+    BrowserProps,
+    | "accountPicker"
+    | "filters"
+    | "filter"
+    | "host"
+    | "lockEach"
+    | "onChoose"
+    | "onChanged"
+  > & {
+    folderActions?: ReactNode
+    itemCount: number
+    onlyVault: VaultView | undefined
+    offersSite: boolean
+  },
+) {
+  const { accountPicker, filter, onlyVault, onChoose } = props
+  const labelOf = (value: ItemFilter) => {
+    if (value === "site")
+      return t("popup.main.currentSite", { host: props.host ?? "" })
+    if (isRecordKind(value)) return t(`popup.record.${value}`)
+    return t(`popup.main.itemKind.${value}`)
+  }
 
   const onSite = filter === "site"
   const filterTitle =
     filter === "all" ? t("popup.main.allItems") : labelOf(filter)
   const count = (
     <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
-      ({itemCount})
+      ({props.itemCount})
     </span>
   )
 
@@ -386,41 +316,30 @@ function ItemFilterHeader({
       className="flex min-h-12 items-center gap-1.5 py-2 pr-5 pl-6 @max-[320px]/items:pl-4 @max-[320px]/items:pr-3 @max-[320px]/items:flex-wrap data-multiple:[&>:first-child]:max-w-[44%] data-multiple:[&>:first-child]:shrink-0"
       data-multiple={accountPicker ? "" : undefined}
     >
-      {filters.length > 1 ? (
-        <Select
+      {props.filters.length > 1 ? (
+        <SelectList
           value={filter}
           onValueChange={(value) => {
             if (value) onChoose(value)
           }}
-          items={filters.map((value) => ({ value, label: labelOf(value) }))}
+          items={props.filters.map((value) => ({
+            value,
+            label: labelOf(value),
+          }))}
+          className="-ml-px min-w-0 gap-2 border-transparent bg-transparent px-0 text-base font-semibold tracking-tight hover:text-brand-ink @max-[370px]/items:gap-1 @max-[370px]/items:text-sm dark:bg-transparent dark:hover:bg-transparent"
+          title={labelOf(filter)}
+          label={t("popup.main.itemFilter")}
+          align="start"
+          listClassName="w-auto max-w-(--available-width)"
+          renderLabel={(label) => (
+            <span className="max-w-64 truncate">{label}</span>
+          )}
         >
-          <SelectTrigger
-            className="-ml-px min-w-0 gap-2 border-transparent bg-transparent px-0 text-base font-semibold tracking-tight hover:text-brand-ink @max-[370px]/items:gap-1 @max-[370px]/items:text-sm dark:bg-transparent dark:hover:bg-transparent"
-            title={labelOf(filter)}
-            aria-label={t("popup.main.itemFilter")}
-          >
-            <SelectValue>
-              <span className="truncate">
-                {onSite ? t("popup.main.thisSite") : filterTitle}
-              </span>
-              {count}
-            </SelectValue>
-          </SelectTrigger>
-          {/* As wide as the longest choice, which can be wider than the chosen one on the trigger. */}
-          <SelectContent
-            align="start"
-            className="w-auto max-w-(--available-width)"
-          >
-            <SelectGroup>
-              {filters.map((value) => (
-                <SelectItem key={value} value={value}>
-                  {/* A long host would run past the popup's edge, as the item's text never shrinks. */}
-                  <span className="max-w-64 truncate">{labelOf(value)}</span>
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
+          <span className="truncate">
+            {onSite ? t("popup.main.thisSite") : filterTitle}
+          </span>
+          {count}
+        </SelectList>
       ) : (
         <h2 className="flex min-w-0 items-center gap-1.5 text-base font-semibold tracking-tight">
           <span className="truncate">{t("popup.main.allItems")}</span>
@@ -435,7 +354,7 @@ function ItemFilterHeader({
             compact={Boolean(accountPicker)}
           />
         )}
-        {offersSite && !accountPicker && (
+        {props.offersSite && !accountPicker && (
           <Button
             variant="ghost"
             size="sm"
@@ -448,12 +367,12 @@ function ItemFilterHeader({
             {onSite && <ArrowRightIcon />}
           </Button>
         )}
-        {folderActions}
-        {onlyVault && lockEach && !accountPicker && (
+        {props.folderActions}
+        {onlyVault && props.lockEach && !accountPicker && (
           <LockVaultButton
             size="icon-sm"
             vault={onlyVault}
-            onLocked={onChanged}
+            onLocked={props.onChanged}
           />
         )}
       </span>

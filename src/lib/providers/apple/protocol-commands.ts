@@ -1,15 +1,6 @@
 import type { HelperSession } from "./helper-session"
 import { Cmd } from "./protocol"
-import {
-  type LoginFields,
-  loginNamesQuery,
-  oneTimeCodeQuery,
-  oneTimeCodesQuery,
-  passwordQuery,
-  SAVE_OPTIONS,
-  saveLoginQuery,
-  siteStatusMessage,
-} from "./protocol-messages"
+import * as messages from "./protocol-messages"
 
 export type { LoginFields } from "./protocol-messages"
 
@@ -19,9 +10,11 @@ const LIST_OPTIONS = { timeoutMs: 15_000 }
 // A new read supersedes the previous wait, even if macOS never replies.
 const READ_OPTIONS = { timeoutMs: null, newestOnly: true }
 
-function listingOptions(parentId?: number) {
-  return parentId !== undefined ? { ...LIST_OPTIONS, parentId } : LIST_OPTIONS
+function withParent<T extends object>(options: T, parentId?: number) {
+  return parentId === undefined ? options : { ...options, parentId }
 }
+
+const listingOptions = (parentId?: number) => withParent(LIST_OPTIONS, parentId)
 
 type LaunchFields =
   | {
@@ -48,7 +41,10 @@ export class HelperCommands {
   constructor(private readonly session: CommandSession) {}
 
   getSiteStatus(host: string, parentId?: number) {
-    return this.session.ask(siteStatusMessage(host), listingOptions(parentId))
+    return this.session.ask(
+      messages.siteStatusMessage(host),
+      listingOptions(parentId),
+    )
   }
 
   getLoginNamesForUrl(
@@ -56,7 +52,7 @@ export class HelperCommands {
     parentId?: number,
     includeLoginLabels?: boolean,
   ) {
-    const { body, ...request } = loginNamesQuery(host)
+    const { body, ...request } = messages.loginNamesQuery(host)
     const options = listingOptions(parentId)
     return this.session.query(
       request,
@@ -66,35 +62,27 @@ export class HelperCommands {
   }
 
   getPasswordForLoginName(site: string, username: string, parentId?: number) {
-    const { body, ...request } = passwordQuery(site, username)
-    return this.session.query(
-      request,
-      body,
-      parentId === undefined ? READ_OPTIONS : { ...READ_OPTIONS, parentId },
-    )
+    const { body, ...request } = messages.passwordQuery(site, username)
+    return this.session.query(request, body, withParent(READ_OPTIONS, parentId))
   }
 
   getOneTimeCodes(frameURLs: string[], parentId?: number) {
-    const { body, ...request } = oneTimeCodesQuery(frameURLs)
+    const { body, ...request } = messages.oneTimeCodesQuery(frameURLs)
     return this.session.query(request, body, listingOptions(parentId))
   }
 
-  setPasswordForLogin(fields: LoginFields, parentId?: number) {
-    const { body, ...request } = saveLoginQuery(fields)
+  setPasswordForLogin(fields: messages.LoginFields, parentId?: number) {
+    const { body, ...request } = messages.saveLoginQuery(fields)
     return this.session.query(
       request,
       body,
-      parentId === undefined ? SAVE_OPTIONS : { ...SAVE_OPTIONS, parentId },
+      withParent(messages.SAVE_OPTIONS, parentId),
     )
   }
 
   getOneTimeCode(frameURLs: string[], username: string, parentId?: number) {
-    const { body, ...request } = oneTimeCodeQuery(frameURLs, username)
-    return this.session.query(
-      request,
-      body,
-      parentId === undefined ? READ_OPTIONS : { ...READ_OPTIONS, parentId },
-    )
+    const { body, ...request } = messages.oneTimeCodeQuery(frameURLs, username)
+    return this.session.query(request, body, withParent(READ_OPTIONS, parentId))
   }
 
   launchPasswordsApp(fields?: LaunchFields): void {

@@ -1,14 +1,17 @@
 // @vitest-environment happy-dom
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { fireEvent, screen, waitFor } from "@testing-library/react"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { HttpAuthView as Challenge } from "@/background/api"
+import {
+  changeValue,
+  findButton,
+  getButton,
+  render,
+} from "@/components/keyward/test-support"
+import { bitwardenAccount } from "@/lib/providers/test-support"
 import { HttpAuthView } from "./http-auth-view"
+import { background, requested } from "./test-support"
 
 const CHALLENGE: Challenge = {
   requestId: "request",
@@ -17,10 +20,7 @@ const CHALLENGE: Challenge = {
   refusedUsername: null,
   vaults: [
     {
-      id: "bitwarden:home",
-      kind: "bitwarden",
-      label: "Home",
-      status: "ready",
+      ...bitwardenAccount("bitwarden:home", "Home"),
       logins: [
         { id: "admin", username: "admin", title: "Router Admin" },
         { id: "guest", username: "guest", title: "Router Guest" },
@@ -29,38 +29,21 @@ const CHALLENGE: Challenge = {
   ],
 }
 
-/** What the view asks the background; a login it sends is never answered. */
-const background = vi.hoisted(() => ({ requests: [] as string[] }))
-
-vi.mock("@/background/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/background/api")>()),
-  callBackground: (type: string) => {
-    background.requests.push(type)
-    if (type === "popup.httpAuth") return Promise.resolve(CHALLENGE)
-    return new Promise(() => {})
-  },
-}))
-
 vi.mock("./pop-out", () => ({
   closeIfPopup: () => {},
   holdPopupPort: () => {},
 }))
 
-beforeEach(() => {
-  background.requests = []
-  // Site icons come from the browser's favicon cache, which a test does not have.
-  vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("No favicons"))
-})
-afterEach(() => {
-  cleanup()
-  vi.restoreAllMocks()
-})
-
 describe("HTTP sign-in view", () => {
+  beforeEach(() => {
+    background.answer = (type) =>
+      type === "popup.httpAuth" ? CHALLENGE : new Promise<never>(() => {})
+  })
+
   it("keeps the focus on the chosen login while it is sent, and sends it once", async () => {
     render(<HttpAuthView onConnect={() => {}} />)
-    const admin = await screen.findByRole("button", { name: /Router Admin/ })
-    const guest = screen.getByRole("button", { name: /Router Guest/ })
+    const admin = await findButton(/Router Admin/)
+    const guest = getButton(/Router Guest/)
 
     // A click on the row moves the focus to it, which a fired click does not.
     admin.focus()
@@ -71,17 +54,18 @@ describe("HTTP sign-in view", () => {
     expect(admin.matches(":disabled")).toBe(false)
     expect(document.activeElement).toBe(admin)
     expect(guest.matches(":disabled")).toBe(true)
-    expect(
-      background.requests.filter((type) => type === "popup.answerHttpAuth"),
-    ).toHaveLength(1)
+    expect(requested("popup.answerHttpAuth")).toEqual([
+      [
+        "popup.answerHttpAuth",
+        { requestId: "request", vaultId: "bitwarden:home", loginId: "admin" },
+      ],
+    ])
   })
 
   it("keeps the focus on Sign in while a typed login is sent", async () => {
     render(<HttpAuthView onConnect={() => {}} />)
-    fireEvent.change(await screen.findByLabelText("Username"), {
-      target: { value: "admin" },
-    })
-    const submit = screen.getByRole("button", { name: "Sign in" })
+    changeValue(await screen.findByLabelText("Username"), "admin")
+    const submit = getButton("Sign in")
 
     submit.focus()
     fireEvent.click(submit)

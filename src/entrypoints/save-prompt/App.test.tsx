@@ -1,16 +1,20 @@
 // @vitest-environment happy-dom
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { act, fireEvent, screen, waitFor } from "@testing-library/react"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { PromptState } from "@/background/api"
 import { Announcer } from "@/components/keyward/announcer"
-import { VaultError, type VaultInfo } from "@/lib/providers/types"
+import {
+  changeValue,
+  findButton,
+  getButton,
+  render,
+} from "@/components/keyward/test-support"
+import {
+  bitwardenAccount,
+  passwordsAccount,
+} from "@/lib/providers/test-support"
+import { VaultError } from "@/lib/providers/types"
 import { App } from "./App"
 
 /** What the frame asks the background, and how the test answers. */
@@ -37,30 +41,10 @@ vi.mock("@/components/keyward/overlay-frame", () => ({
 // The site icon reads the browser's favicon cache, which happy-dom does not have.
 vi.mock("@/components/keyward/site-icon", () => ({ SiteIcon: () => null }))
 
-const LOCKED_BITWARDEN: VaultInfo = {
-  id: "bw",
-  kind: "bitwarden",
-  label: "user@example.com",
-  status: "locked",
-}
-const PASSWORDS: VaultInfo = {
-  id: "apple",
-  kind: "apple",
-  label: "Passwords",
-  status: "ready",
-}
-const WORK: VaultInfo = {
-  id: "work",
-  kind: "bitwarden",
-  label: "work@example.com",
-  status: "ready",
-}
-const HOME: VaultInfo = {
-  id: "home",
-  kind: "bitwarden",
-  label: "home@example.com",
-  status: "ready",
-}
+const LOCKED_BITWARDEN = bitwardenAccount("bw", "user@example.com", "locked")
+const PASSWORDS = passwordsAccount()
+const WORK = bitwardenAccount("work", "work@example.com")
+const HOME = bitwardenAccount("home", "home@example.com")
 
 const requested = (type: string) =>
   overlay.requests
@@ -95,16 +79,8 @@ function showPrompt(state: Partial<PromptState>) {
 beforeEach(() => {
   overlay.requests = []
 })
-afterEach(cleanup)
 
 describe("save prompt", () => {
-  it("is a dialog named by its question", async () => {
-    showPrompt({ targets: [WORK], defaultTarget: "work" })
-    expect(
-      await screen.findByRole("dialog", { name: "Save this login?" }),
-    ).toBeTruthy()
-  })
-
   it("announces its question once the page shows its frame", async () => {
     const shownHeight = window.innerHeight
     // The content script holds the frame at a height of 0 until the prompt reports its own.
@@ -127,13 +103,6 @@ describe("save prompt", () => {
     }
   })
 
-  it("moves the focus to its first field when the content script hands it the focus", async () => {
-    showPrompt({ targets: [WORK], defaultTarget: "work" })
-    const username = await screen.findByLabelText("Username")
-    overlay.focus()
-    expect(document.activeElement).toBe(username)
-  })
-
   it("leaves the focus on the page when it asks for a locked vault's master password", async () => {
     showPrompt({ mode: "locked", lockedVaults: [LOCKED_BITWARDEN] })
     const master = await screen.findByLabelText("Master password")
@@ -146,6 +115,10 @@ describe("save prompt", () => {
       defaultTarget: "apple",
       defaultTargets: ["apple", "work"],
     })
+    await screen.findByRole("dialog", { name: "Save this login?" })
+    const username = await screen.findByLabelText("Username")
+    overlay.focus()
+    expect(document.activeElement).toBe(username)
     fireEvent.click(await screen.findByText("Passwords"))
     await waitFor(() =>
       expect(
@@ -154,19 +127,15 @@ describe("save prompt", () => {
           .map((box) => box.getAttribute("aria-checked")),
       ).toEqual(["false", "true"]),
     )
-    fireEvent.change(screen.getByLabelText("Username"), {
-      target: { value: "edited@example.com" },
-    })
+    changeValue(username, "edited@example.com")
     expect(screen.queryByLabelText("Name")).toBeNull()
-    const more = screen.getByRole("button", { name: "More options" })
+    const more = getButton("More options")
     fireEvent.click(more)
-    fireEvent.change(await screen.findByLabelText("Name"), {
-      target: { value: "Work login" },
-    })
+    changeValue(await screen.findByLabelText("Name"), "Work login")
     // What was typed counts after the section is folded again.
     fireEvent.click(more)
     await waitFor(() => expect(screen.queryByLabelText("Name")).toBeNull())
-    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    fireEvent.click(getButton("Save"))
     await waitFor(() => expect(requested("prompt.confirm")).toHaveLength(1))
     expect(requested("prompt.confirm")[0]).toEqual({
       targetId: "work",
@@ -181,7 +150,7 @@ describe("save prompt", () => {
   it("sends one save when Save is pressed again before the prompt shows it is busy", async () => {
     showPrompt({ targets: [WORK], defaultTarget: "work" })
     await screen.findByRole("heading", { name: "Save this login?" })
-    const save = screen.getByRole("button", { name: "Save" })
+    const save = getButton("Save")
 
     // Both presses land before the prompt renders again, as a fast double press can.
     act(() => {
@@ -220,10 +189,8 @@ describe("save prompt", () => {
       return null
     }
     render(<App />)
-    fireEvent.change(await screen.findByLabelText("Username"), {
-      target: { value: "edited@example.com" },
-    })
-    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    changeValue(await screen.findByLabelText("Username"), "edited@example.com")
+    fireEvent.click(getButton("Save"))
 
     await screen.findByText("Something went wrong.")
     await waitFor(() =>
@@ -233,7 +200,7 @@ describe("save prompt", () => {
       "value",
       "edited@example.com",
     )
-    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    fireEvent.click(getButton("Save"))
     await waitFor(() => expect(requested("prompt.confirm")).toHaveLength(2))
     expect(requested("prompt.confirm")[1]).toMatchObject({
       targetIds: ["home"],
@@ -253,44 +220,36 @@ describe("save prompt", () => {
     }
     render(<App />)
     const master = await screen.findByLabelText("Master password")
-    const unlock = screen.getByRole("button", { name: "Unlock and save" })
+    const unlock = getButton("Unlock and save")
     expect(unlock.getAttribute("aria-busy")).toBeNull()
-    fireEvent.change(master, { target: { value: "master secret" } })
+    changeValue(master, "master secret")
     fireEvent.click(unlock)
     await waitFor(() => expect(unlock.getAttribute("aria-busy")).toBe("true"))
     expect(master).toHaveProperty("readOnly", true)
   })
 
-  it("speaks of a confirmation on the Mac only once a save waits for one", async () => {
-    const locked: VaultInfo = { ...PASSWORDS, status: "locked" }
-    let handOver = (_answer: { completed: boolean }) => {}
-    const state = promptStateOf({
+  it("waits for a pending Mac confirmation and releases the prompt during pairing", async () => {
+    const pending = Promise.withResolvers<{ completed: boolean }>()
+    showPrompt({
       mode: "locked",
-      lockedVaults: [locked],
+      lockedVaults: [{ ...PASSWORDS, status: "locked" }],
       defaultTarget: "apple",
     })
-    overlay.answer = (type) => {
-      if (type === "prompt.state") return state
-      if (type === "prompt.unlockAndSave")
-        return new Promise((resolve) => {
-          handOver = resolve
-        })
-      return null
-    }
+    const pair = await findButton("Pair and save")
+    const answer = overlay.answer
+    overlay.answer = (type, payload) =>
+      type === "prompt.unlockAndSave" ? pending.promise : answer(type, payload)
     const notice = "Confirm saving in the window on your Mac."
-    render(<App />)
-    const pair = await screen.findByRole("button", { name: "Pair and save" })
-
     fireEvent.click(pair)
     await waitFor(() => expect(pair.getAttribute("aria-busy")).toBe("true"))
     expect(screen.queryByText(notice)).toBeNull()
-    // Pairing goes on in the popup, which frees the prompt at once.
-    await act(async () => handOver({ completed: false }))
+    await act(async () => pending.resolve({ completed: false }))
     expect(pair.getAttribute("aria-busy")).toBeNull()
     expect(screen.queryByText(notice)).toBeNull()
-
+    overlay.answer = () => new Promise(() => {})
     fireEvent.click(pair)
     await screen.findByText(notice)
+    expect(requested("prompt.unlockAndSave")).toHaveLength(2)
   })
 
   it("marks the master password the vault refused until it is changed", async () => {
@@ -306,23 +265,23 @@ describe("save prompt", () => {
     }
     render(<App />)
     const master = await screen.findByLabelText("Master password")
-    fireEvent.change(master, { target: { value: "wrong secret" } })
+    changeValue(master, "wrong secret")
     expect(master.getAttribute("aria-invalid")).toBeNull()
 
-    fireEvent.click(screen.getByRole("button", { name: "Unlock and save" }))
+    fireEvent.click(getButton("Unlock and save"))
 
     await screen.findByText("The master password is not correct.")
     expect(master.getAttribute("aria-invalid")).toBe("true")
-    fireEvent.change(master, { target: { value: "wrong secret!" } })
+    changeValue(master, "wrong secret!")
     expect(master.getAttribute("aria-invalid")).toBeNull()
   })
 
   it("unlocks the chosen Bitwarden vault with its master password and saves", async () => {
     showPrompt({ mode: "locked", lockedVaults: [LOCKED_BITWARDEN] })
     const master = await screen.findByLabelText("Master password")
-    const unlock = screen.getByRole("button", { name: "Unlock and save" })
+    const unlock = getButton("Unlock and save")
     expect(unlock).toHaveProperty("disabled", true)
-    fireEvent.change(master, { target: { value: "master secret" } })
+    changeValue(master, "master secret")
     fireEvent.click(unlock)
     await waitFor(() =>
       expect(requested("prompt.unlockAndSave")).toEqual([

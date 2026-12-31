@@ -1,11 +1,6 @@
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { ApiError, BitwardenApi, NetworkError } from "./api"
 import { serverUrls } from "./server"
-
-afterEach(() => {
-  vi.useRealTimers()
-  vi.unstubAllGlobals()
-})
 
 function replyWith(body: string, status: number): void {
   vi.stubGlobal(
@@ -61,7 +56,7 @@ describe("BitwardenApi", () => {
     const id = "id/with ?#%2F"
     await api.refreshToken("sample")
     await api.cipherDetails("sample", id)
-    await api.restoreCipher("sample", id)
+    await api.changeCipherState("sample", id, "restore")
     await api.deleteCipher("sample", id)
     await api.updateFolder("sample", id, "folder")
     const calls = vi.mocked(fetch).mock.calls

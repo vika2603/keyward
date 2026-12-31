@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from "@testing-library/react"
-import { afterEach, expect, it } from "vitest"
-import { HeldContent } from "./held-content"
 
-afterEach(cleanup)
+import { screen } from "@testing-library/react"
+import { expect, it } from "vitest"
+import { getButton, render } from "@/components/keyward/test-support"
+import { HeldContent } from "./held-content"
 
 const held = (ready: boolean, text: string) => (
   <HeldContent ready={ready}>
@@ -15,7 +15,7 @@ it("shows nothing until its first content is ready", () => {
   const { rerender } = render(held(false, "Half loaded"))
   expect(screen.queryByText("Half loaded")).toBeNull()
   rerender(held(true, "Loaded"))
-  expect(screen.getByRole("button", { name: "Loaded" })).toBeTruthy()
+  expect(getButton("Loaded")).toBeTruthy()
 })
 
 it("keeps the last content in view, out of reach, while the next loads", () => {

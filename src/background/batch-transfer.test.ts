@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import type { StoredPasskey } from "@/lib/passkeys/types"
 import { BITWARDEN_TRAITS } from "@/lib/providers/bitwarden/bitwarden-provider"
+import { bitwardenAccount } from "@/lib/providers/test-support"
 import type {
   EditableLogin,
   EditableNote,
@@ -8,14 +9,14 @@ import type {
   Folder,
   LoginDetails,
   LoginSummary,
-  NewLogin,
   NoteDetails,
   NoteSummary,
   VaultInfo,
   VaultProvider,
 } from "@/lib/providers/types"
-import { batchTransferVault } from "./batch-transfer"
+import { type BatchTransferResult, batchTransferVault } from "./batch-transfer"
 import { Providers } from "./providers"
+import { transferWrites } from "./test-support"
 import { transferLogin, transferTargets } from "./transfer"
 
 const SAMPLE_PASSKEY: StoredPasskey = {
@@ -34,18 +35,29 @@ const SAMPLE_PASSKEY: StoredPasskey = {
   creationDate: "2026-11-30T08:00:00.000Z",
 }
 
-const sourceInfo: VaultInfo = {
-  id: "bitwarden:src",
-  kind: "bitwarden",
-  label: "Source Vault",
-  status: "ready",
+const sourceInfo = bitwardenAccount("bitwarden:src", "Source Vault")
+
+const targetInfo = bitwardenAccount("bitwarden:dst", "Target Vault")
+
+function batchResult(
+  changes: Partial<BatchTransferResult> = {},
+): BatchTransferResult {
+  return {
+    created: 0,
+    updated: 0,
+    skipped: 0,
+    moved: 0,
+    kept: 0,
+    failed: 0,
+    ...changes,
+  }
 }
 
-const targetInfo: VaultInfo = {
-  id: "bitwarden:dst",
-  kind: "bitwarden",
-  label: "Target Vault",
-  status: "ready",
+function providersOf(
+  source: ReturnType<typeof makeBitwardenVault>,
+  target: ReturnType<typeof makeBitwardenVault>,
+) {
+  return new Providers([source.provider, target.provider])
 }
 
 interface ItemFixture {
@@ -70,19 +82,7 @@ function makeBitwardenVault(options: {
 }) {
   const createdFolders: Folder[] = [...(options.folders ?? [])]
   const calls = {
-    save: vi.fn<
-      (vaultId: string, login: NewLogin, attempt?: string) => Promise<void>
-    >(async () => {}),
-    update: vi.fn<VaultProvider["update"]>(async (_vaultId, loginId) => ({
-      loginId,
-      confirmed: true,
-    })),
-    remove: vi.fn<(vaultId: string, itemId: string) => Promise<void>>(
-      async () => {},
-    ),
-    saveNote: vi.fn<
-      (vaultId: string, note: EditableNote, attempt?: string) => Promise<void>
-    >(async () => {}),
+    ...transferWrites(),
     createFolder: vi.fn<(vaultId: string, name: string) => Promise<Folder>>(
       async (_vaultId, name) => {
         const folder = { id: `dst-folder-${createdFolders.length + 1}`, name }
@@ -116,7 +116,7 @@ function makeBitwardenVault(options: {
       },
     }),
     folders: async () => createdFolders,
-    createFolder: calls.createFolder,
+    ...calls,
     credential: async (_vaultId, loginId) => {
       const item = loginMap.get(loginId)
       return {
@@ -149,10 +149,6 @@ function makeBitwardenVault(options: {
     codeLogins: async () => [],
     oneTimeCode: async () => ({ code: "123456" }),
     canSave: () => true,
-    save: calls.save,
-    update: calls.update,
-    remove: calls.remove,
-    saveNote: calls.saveNote,
     findExisting: async (_vaultId, page, username) =>
       options.existingByUrl?.get(`${page.hostname}:${username}`) ?? null,
     lock: async () => {},
@@ -160,6 +156,77 @@ function makeBitwardenVault(options: {
   }
 
   return { provider, calls }
+}
+
+type LoginOptions = Partial<
+  Pick<EditableLogin, "username" | "password" | "totp" | "notes">
+> & {
+  site?: string
+  folderId?: string
+  passkeys?: StoredPasskey[]
+}
+
+function grouping(folderId?: string) {
+  return folderId
+    ? { organizationId: null, folderId, collectionIds: [] }
+    : undefined
+}
+
+/** A login of `title` whose user name, site and password may be left out, as in a vault's own list. */
+function loginFixture(
+  id: string,
+  title: string,
+  options: LoginOptions = {},
+): ItemFixture {
+  const username = options.username ?? ""
+  const uris = options.site ? [options.site] : []
+  return {
+    passkeys: options.passkeys,
+    summary: {
+      id,
+      title,
+      username,
+      grouping: grouping(options.folderId),
+      host: options.site ? new URL(options.site).hostname : undefined,
+    },
+    details: {
+      username,
+      name: title,
+      uris,
+      hasCode: !!options.totp,
+      hasPasskey: !!options.passkeys?.length,
+      secretsWithheld: false,
+      editable: true,
+    },
+    editable: {
+      name: title,
+      username,
+      password: options.password ?? "pw",
+      uris: uris.map((uri) => ({ uri, match: null })),
+      notes: options.notes ?? "",
+      totp: options.totp ?? "",
+      folderId: options.folderId,
+      customFields: [],
+    },
+  }
+}
+
+function githubLogin(options: LoginOptions = {}) {
+  return loginFixture("l-1", "GitHub", {
+    username: "alice",
+    site: "https://github.com",
+    password: "pw-1",
+    ...options,
+  })
+}
+
+function sshNote(folderId?: string): NoteFixture {
+  const note = { name: "SSH Config", text: "Host prod", customFields: [] }
+  return {
+    summary: { id: "n-1", name: note.name, grouping: grouping(folderId) },
+    details: { ...note, withheld: false, editable: true },
+    editable: { ...note, folderId },
+  }
 }
 
 describe("batchTransferVault", () => {
@@ -172,134 +239,32 @@ describe("batchTransferVault", () => {
         { id: "f-other", name: "Personal" },
       ],
       logins: [
-        {
-          summary: {
-            id: "l-1",
-            title: "GitHub",
-            username: "alice",
-            host: "github.com",
-            grouping: {
-              organizationId: null,
-              folderId: "f-work",
-              collectionIds: [],
-            },
-          },
-          details: {
-            username: "alice",
-            name: "GitHub",
-            uris: ["https://github.com"],
-            hasCode: true,
-            hasPasskey: true,
-            secretsWithheld: false,
-            editable: true,
-          },
-          editable: {
-            name: "GitHub",
-            username: "alice",
-            password: "pw-1",
-            uris: [{ uri: "https://github.com", match: null }],
-            notes: "work account",
-            totp: "JBSWY3DPEHPK3PXP",
-            customFields: [],
-            folderId: "f-work",
-          },
+        githubLogin({
+          folderId: "f-work",
+          notes: "work account",
+          totp: "JBSWY3DPEHPK3PXP",
           passkeys: [SAMPLE_PASSKEY],
-        },
-        {
-          summary: {
-            id: "l-2",
-            title: "Prod Console",
-            username: "ops",
-            host: "prod.example.com",
-            grouping: {
-              organizationId: null,
-              folderId: "f-sub",
-              collectionIds: [],
-            },
-          },
-          details: {
-            username: "ops",
-            name: "Prod Console",
-            uris: ["https://prod.example.com"],
-            hasCode: false,
-            secretsWithheld: false,
-            editable: true,
-          },
-          editable: {
-            name: "Prod Console",
-            username: "ops",
-            password: "pw-2",
-            uris: [{ uri: "https://prod.example.com", match: null }],
-            notes: "",
-            totp: "",
-            customFields: [],
-            folderId: "f-sub",
-          },
-        },
-        {
-          summary: {
-            id: "l-3",
-            title: "Personal Mail",
-            username: "me",
-            host: "mail.example.org",
-            grouping: {
-              organizationId: null,
-              folderId: "f-other",
-              collectionIds: [],
-            },
-          },
-          details: {
-            username: "me",
-            name: "Personal Mail",
-            uris: ["https://mail.example.org"],
-            hasCode: false,
-            secretsWithheld: false,
-            editable: true,
-          },
-          editable: {
-            name: "Personal Mail",
-            username: "me",
-            password: "pw-3",
-            uris: [{ uri: "https://mail.example.org", match: null }],
-            notes: "",
-            totp: "",
-            customFields: [],
-            folderId: "f-other",
-          },
-        },
+        }),
+        loginFixture("l-2", "Prod Console", {
+          username: "ops",
+          site: "https://prod.example.com",
+          password: "pw-2",
+          folderId: "f-sub",
+        }),
+        loginFixture("l-3", "Personal Mail", {
+          username: "me",
+          site: "https://mail.example.org",
+          password: "pw-3",
+          folderId: "f-other",
+        }),
       ],
-      notes: [
-        {
-          summary: {
-            id: "n-1",
-            name: "SSH Config",
-            grouping: {
-              organizationId: null,
-              folderId: "f-sub",
-              collectionIds: [],
-            },
-          },
-          details: {
-            name: "SSH Config",
-            text: "Host prod",
-            customFields: [],
-            withheld: false,
-            editable: true,
-          },
-          editable: {
-            name: "SSH Config",
-            text: "Host prod",
-            customFields: [],
-            folderId: "f-sub",
-          },
-        },
-      ],
+      notes: [sshNote("f-sub")],
     })
     const dst = makeBitwardenVault({
       info: targetInfo,
       folders: [{ id: "dst-work", name: "Work" }],
     })
-    const providers = new Providers([src.provider, dst.provider])
+    const providers = providersOf(src, dst)
 
     const result = await batchTransferVault(providers, {
       sourceVaultId: sourceInfo.id,
@@ -310,14 +275,7 @@ describe("batchTransferVault", () => {
       move: true,
     })
 
-    expect(result).toEqual({
-      created: 3,
-      updated: 0,
-      skipped: 0,
-      moved: 3,
-      kept: 0,
-      failed: 0,
-    })
+    expect(result).toEqual(batchResult({ created: 3, moved: 3 }))
     expect(dst.calls.createFolder).toHaveBeenCalledTimes(1)
     expect(dst.calls.createFolder).toHaveBeenCalledWith(
       targetInfo.id,
@@ -335,7 +293,11 @@ describe("batchTransferVault", () => {
       expect.any(String),
     )
     expect(dst.calls.saveNote).toHaveBeenCalledTimes(1)
-    expect(src.calls.remove).toHaveBeenCalledTimes(3)
+    expect(src.calls.remove.mock.calls.map(([, id]) => id).sort()).toEqual([
+      "l-1",
+      "l-2",
+      "n-1",
+    ])
     // Each item is its own attempt to be stored, so a lost reply is looked for in the run.
     const attempts = [
       ...dst.calls.save.mock.calls.map(([, , attempt]) => attempt),
@@ -349,33 +311,12 @@ describe("batchTransferVault", () => {
     const src = makeBitwardenVault({
       info: sourceInfo,
       logins: [
-        {
-          summary: {
-            id: "l-1",
-            title: "GitHub",
-            username: "alice",
-            host: "github.com",
-          },
-          details: {
-            username: "alice",
-            name: "GitHub",
-            uris: ["https://github.com"],
-            hasCode: true,
-            hasPasskey: true,
-            secretsWithheld: false,
-            editable: true,
-          },
-          editable: {
-            name: "GitHub",
-            username: "alice",
-            password: "new-password",
-            uris: [{ uri: "https://github.com", match: null }],
-            notes: "keep me safe",
-            totp: "JBSWY3DPEHPK3PXP",
-            customFields: [],
-          },
+        githubLogin({
+          password: "new-password",
+          notes: "keep me safe",
+          totp: "JBSWY3DPEHPK3PXP",
           passkeys: [SAMPLE_PASSKEY],
-        },
+        }),
       ],
     })
     const dst = makeBitwardenVault({
@@ -384,7 +325,7 @@ describe("batchTransferVault", () => {
         ["github.com:alice", { loginId: "dst-1", samePassword: false }],
       ]),
     })
-    const providers = new Providers([src.provider, dst.provider])
+    const providers = providersOf(src, dst)
 
     const result = await batchTransferVault(providers, {
       sourceVaultId: sourceInfo.id,
@@ -395,14 +336,7 @@ describe("batchTransferVault", () => {
       move: true,
     })
 
-    expect(result).toEqual({
-      created: 0,
-      updated: 1,
-      skipped: 0,
-      moved: 0,
-      kept: 0,
-      failed: 0,
-    })
+    expect(result).toEqual(batchResult({ updated: 1 }))
     expect(dst.calls.update).toHaveBeenCalledWith(
       targetInfo.id,
       "dst-1",
@@ -414,41 +348,8 @@ describe("batchTransferVault", () => {
   it("reports the logins it moved when the target vault locks before the notes", async () => {
     const src = makeBitwardenVault({
       info: sourceInfo,
-      logins: [
-        {
-          summary: { id: "l-1", title: "GitHub", username: "alice" },
-          details: {
-            username: "alice",
-            name: "GitHub",
-            uris: ["https://github.com"],
-            hasCode: false,
-            secretsWithheld: false,
-            editable: true,
-          },
-          editable: {
-            name: "GitHub",
-            username: "alice",
-            password: "pw-1",
-            uris: [{ uri: "https://github.com", match: null }],
-            notes: "",
-            totp: "",
-            customFields: [],
-          },
-        },
-      ],
-      notes: [
-        {
-          summary: { id: "n-1", name: "SSH Config" },
-          details: {
-            name: "SSH Config",
-            text: "Host prod",
-            customFields: [],
-            withheld: false,
-            editable: true,
-          },
-          editable: { name: "SSH Config", text: "Host prod", customFields: [] },
-        },
-      ],
+      logins: [githubLogin()],
+      notes: [sshNote()],
     })
     const dst = makeBitwardenVault({ info: targetInfo })
     let targetLocked = false
@@ -464,7 +365,7 @@ describe("batchTransferVault", () => {
       if (targetLocked || !listTargetItems) throw lockedError()
       return listTargetItems(vaultId)
     }
-    const providers = new Providers([src.provider, dst.provider])
+    const providers = providersOf(src, dst)
 
     const result = await batchTransferVault(providers, {
       sourceVaultId: sourceInfo.id,
@@ -475,53 +376,11 @@ describe("batchTransferVault", () => {
       move: true,
     })
 
-    expect(result).toEqual({
-      created: 1,
-      updated: 0,
-      skipped: 0,
-      moved: 1,
-      kept: 0,
-      failed: 1,
-    })
+    expect(result).toEqual(batchResult({ created: 1, moved: 1, failed: 1 }))
     expect(src.calls.remove).toHaveBeenCalledOnce()
     expect(src.calls.remove).toHaveBeenCalledWith(sourceInfo.id, "l-1")
   })
 })
-
-/** A login of `title` whose user name, site and password may be left out, as in a vault's own list. */
-function loginFixture(
-  id: string,
-  title: string,
-  options: { username?: string; site?: string; password?: string } = {},
-): ItemFixture {
-  const username = options.username ?? ""
-  const uris = options.site ? [options.site] : []
-  return {
-    summary: {
-      id,
-      title,
-      username,
-      host: options.site ? new URL(options.site).hostname : undefined,
-    },
-    details: {
-      username,
-      name: title,
-      uris,
-      hasCode: false,
-      secretsWithheld: false,
-      editable: true,
-    },
-    editable: {
-      name: title,
-      username,
-      password: options.password ?? "pw",
-      uris: uris.map((uri) => ({ uri, match: null })),
-      notes: "",
-      totp: "",
-      customFields: [],
-    },
-  }
-}
 
 describe("a batch run against what the target already holds", () => {
   const runSkip = (providers: Providers, move = false) =>
@@ -539,10 +398,7 @@ describe("a batch run against what the target already holds", () => {
     login.details.attachments = [""]
     const src = makeBitwardenVault({ info: sourceInfo, logins: [login] })
     const dst = makeBitwardenVault({ info: targetInfo })
-    const result = await runSkip(
-      new Providers([src.provider, dst.provider]),
-      true,
-    )
+    const result = await runSkip(providersOf(src, dst), true)
     expect(result).toMatchObject({ skipped: 1, created: 0, moved: 0 })
     expect(src.calls.remove).not.toHaveBeenCalled()
     expect(dst.calls.save).not.toHaveBeenCalled()
@@ -571,10 +427,7 @@ describe("a batch run against what the target already holds", () => {
       new Error("Locked"),
     )
 
-    const result = await runSkip(
-      new Providers([src.provider, dst.provider]),
-      true,
-    )
+    const result = await runSkip(providersOf(src, dst), true)
     expect(result).toMatchObject({ created: 1, moved: 1, failed: 2 })
     expect(dst.calls.save).toHaveBeenCalledOnce()
     expect(src.calls.remove).toHaveBeenCalledOnce()
@@ -599,7 +452,7 @@ describe("a batch run against what the target already holds", () => {
       ],
     })
 
-    const result = await runSkip(new Providers([src.provider, dst.provider]))
+    const result = await runSkip(providersOf(src, dst))
 
     expect(result).toMatchObject({ created: 1, skipped: 2, failed: 0 })
     expect(dst.calls.save).toHaveBeenCalledOnce()
@@ -632,7 +485,7 @@ describe("a batch run against what the target already holds", () => {
       })
     }
 
-    const result = await runSkip(new Providers([src.provider, dst.provider]))
+    const result = await runSkip(providersOf(src, dst))
 
     expect(result).toMatchObject({ created: 0, skipped: 1 })
     expect(dst.calls.save).not.toHaveBeenCalled()
@@ -648,7 +501,7 @@ describe("a batch run against what the target already holds", () => {
       throw new Error("The server did not answer")
     }
 
-    const result = await runSkip(new Providers([src.provider, dst.provider]))
+    const result = await runSkip(providersOf(src, dst))
 
     expect(result).toMatchObject({ created: 1, failed: 0 })
   })
@@ -664,19 +517,9 @@ describe("a batch run against what the target already holds", () => {
     src.calls.remove.mockRejectedValueOnce(new Error("Internal error"))
     const dst = makeBitwardenVault({ info: targetInfo })
 
-    const result = await runSkip(
-      new Providers([src.provider, dst.provider]),
-      true,
-    )
+    const result = await runSkip(providersOf(src, dst), true)
 
-    expect(result).toEqual({
-      created: 2,
-      updated: 0,
-      skipped: 0,
-      moved: 1,
-      kept: 1,
-      failed: 0,
-    })
+    expect(result).toEqual(batchResult({ created: 2, moved: 1, kept: 1 }))
   })
 })
 
@@ -707,7 +550,7 @@ describe("batch reading a login Keyward may not edit", () => {
       ],
     })
     const dst = makeBitwardenVault({ info: targetInfo })
-    const providers = new Providers([src.provider, dst.provider])
+    const providers = providersOf(src, dst)
 
     const result = await batchTransferVault(providers, {
       sourceVaultId: sourceInfo.id,
@@ -742,35 +585,7 @@ describe("lossless Bitwarden passkey transfer", () => {
   it("carries passkeys across Bitwarden vaults and blocks move on password-only update", async () => {
     const src = makeBitwardenVault({
       info: sourceInfo,
-      logins: [
-        {
-          summary: {
-            id: "l-1",
-            title: "GitHub",
-            username: "alice",
-            host: "github.com",
-          },
-          details: {
-            username: "alice",
-            name: "GitHub",
-            uris: ["https://github.com"],
-            hasCode: false,
-            hasPasskey: true,
-            secretsWithheld: false,
-            editable: true,
-          },
-          editable: {
-            name: "GitHub",
-            username: "alice",
-            password: "pw-1",
-            uris: [{ uri: "https://github.com", match: null }],
-            notes: "note",
-            totp: "",
-            customFields: [],
-          },
-          passkeys: [SAMPLE_PASSKEY],
-        },
-      ],
+      logins: [githubLogin({ notes: "note", passkeys: [SAMPLE_PASSKEY] })],
     })
     const dst = makeBitwardenVault({
       info: targetInfo,
@@ -778,7 +593,7 @@ describe("lossless Bitwarden passkey transfer", () => {
         ["github.com:alice", { loginId: "dst-1", samePassword: false }],
       ]),
     })
-    const providers = new Providers([src.provider, dst.provider])
+    const providers = providersOf(src, dst)
 
     const targets = await transferTargets(providers, sourceInfo.id, "l-1")
     expect(targets.targets[0]?.omittedFields).toEqual([])

@@ -1,20 +1,6 @@
 import { traceStep } from "@/lib/trace-method"
 import { VaultError } from "../types"
-import {
-  type AccountSession,
-  accountIdOf,
-  clearSession,
-  lastActivity,
-  loadAccounts,
-  loadSession,
-  loadSync,
-  removeAccount,
-  type StoredAccount,
-  saveAccount,
-  saveSession,
-  touchAccount,
-  updateAccount,
-} from "./account-store"
+import * as store from "./account-store"
 import { ApiError, BitwardenApi, valueAt } from "./api"
 import { type SignedIn, unwrapUserKey, userIdOf } from "./auth"
 import { masterKeySalt, type VaultCrypto, WrongPasswordError } from "./crypto"
@@ -33,7 +19,10 @@ const TOKEN_MARGIN_MS = 60_000
 /** How long an access token lasts when the server does not say. */
 const DEFAULT_TOKEN_LIFETIME_SECONDS = 3600
 
-export function apiOf(account: StoredAccount, parentId?: number): BitwardenApi {
+export function apiOf(
+  account: store.StoredAccount,
+  parentId?: number,
+): BitwardenApi {
   return new BitwardenApi(
     serverUrls(account.server, account.endpoints),
     parentId,
@@ -83,23 +72,23 @@ export class AccountSessions {
     this.onAccessEnd(accountId)
   }
 
-  async account(accountId: string): Promise<StoredAccount> {
-    const account = (await loadAccounts()).find(
+  async account(accountId: string): Promise<store.StoredAccount> {
+    const account = (await store.loadAccounts()).find(
       (stored) => stored.id === accountId,
     )
     if (!account) throw new VaultError("Unknown account", "unknownVault")
     return account
   }
 
-  async unlockedSession(accountId: string): Promise<AccountSession> {
-    const session = await loadSession(accountId)
+  async unlockedSession(accountId: string): Promise<store.AccountSession> {
+    const session = await store.loadSession(accountId)
     if (!session) throw new VaultError("The account is locked", "locked")
     return session
   }
 
   /** The account's user key, which only its master password unwraps. */
   async verifyMasterPassword(
-    account: StoredAccount,
+    account: store.StoredAccount,
     password: string,
   ): Promise<{ vaultCrypto: VaultCrypto; userKey: Uint8Array }> {
     const vaultCrypto = await this.loadCrypto()
@@ -126,7 +115,7 @@ export class AccountSessions {
   @traceStep("session.establish", { parent: 3 })
   async establish(
     server: string,
-    endpoints: StoredAccount["endpoints"],
+    endpoints: store.StoredAccount["endpoints"],
     signedIn: SignedIn,
     _parentId?: number,
   ): Promise<string> {
@@ -135,10 +124,12 @@ export class AccountSessions {
     const accessToken = String(valueAt(token, "access_token"))
     const refreshToken = String(valueAt(token, "refresh_token"))
     const userId = userIdOf(accessToken)
-    const id = accountIdOf(server, userId)
+    const id = store.accountIdOf(server, userId)
     // Signing in again to an account keeps the name the user gave it.
-    const previous = (await loadAccounts()).find((stored) => stored.id === id)
-    await saveAccount({
+    const previous = (await store.loadAccounts()).find(
+      (stored) => stored.id === id,
+    )
+    await store.saveAccount({
       id,
       userId,
       email: signedIn.email,
@@ -150,13 +141,13 @@ export class AccountSessions {
       wrappedUserKey: unlock.wrappedUserKey,
       encryptedRefreshToken: vaultCrypto.encryptString(refreshToken, userKey),
     })
-    await saveSession(id, {
+    await store.saveSession(id, {
       userKey: userKey.toBase64(),
       accessToken,
       accessTokenExpiresAt: expiryOf(token),
       refreshToken,
     })
-    await touchAccount(id)
+    await store.touchAccount(id)
     return id
   }
 
@@ -199,11 +190,11 @@ export class AccountSessions {
 
   /** The passkeys that unlock the account, from its last sync. */
   async unlockPasskeys(accountId: string): Promise<PasskeyUnlockOption[]> {
-    return passkeyUnlockOptionsOf((await loadSync(accountId))?.data)
+    return passkeyUnlockOptionsOf((await store.loadSync(accountId))?.data)
   }
 
   private async openSession(
-    account: StoredAccount,
+    account: store.StoredAccount,
     vaultCrypto: VaultCrypto,
     userKey: Uint8Array,
   ): Promise<void> {
@@ -211,36 +202,38 @@ export class AccountSessions {
       account.encryptedRefreshToken,
       userKey,
     )
-    await saveSession(account.id, {
+    await store.saveSession(account.id, {
       userKey: userKey.toBase64(),
       accessToken: "",
       accessTokenExpiresAt: 0,
       refreshToken,
     })
-    await touchAccount(account.id)
+    await store.touchAccount(account.id)
   }
 
   async lock(accountId: string): Promise<void> {
     this.endAccess(accountId)
-    await clearSession(accountId)
+    await store.clearSession(accountId)
     await dropRepromptPasses(vaultIdOf(accountId))
   }
 
   async signOut(accountId: string): Promise<void> {
     this.endAccess(accountId)
-    await removeAccount(accountId)
+    await store.removeAccount(accountId)
     await dropRepromptPasses(vaultIdOf(accountId))
   }
 
   /** The unlocked accounts that have not been used for `minutes`. */
   async idleAccounts(minutes: number): Promise<string[]> {
-    const accounts = await loadAccounts()
-    const activity = await lastActivity(accounts.map((account) => account.id))
+    const accounts = await store.loadAccounts()
+    const activity = await store.lastActivity(
+      accounts.map((account) => account.id),
+    )
     const cutoff = Date.now() - minutes * 60_000
     const idle: string[] = []
     for (const account of accounts) {
       if ((activity[account.id] ?? 0) > cutoff) continue
-      if (await loadSession(account.id)) idle.push(account.id)
+      if (await store.loadSession(account.id)) idle.push(account.id)
     }
     return idle
   }
@@ -250,11 +243,13 @@ export class AccountSessions {
    * when no account is unlocked.
    */
   async nextIdleAt(minutes: number): Promise<number | null> {
-    const accounts = await loadAccounts()
-    const activity = await lastActivity(accounts.map((account) => account.id))
+    const accounts = await store.loadAccounts()
+    const activity = await store.lastActivity(
+      accounts.map((account) => account.id),
+    )
     let earliest: number | null = null
     for (const account of accounts) {
-      if (!(await loadSession(account.id))) continue
+      if (!(await store.loadSession(account.id))) continue
       const idleAt = (activity[account.id] ?? 0) + minutes * 60_000
       if (earliest === null || idleAt < earliest) earliest = idleAt
     }
@@ -262,7 +257,10 @@ export class AccountSessions {
   }
 
   /** A valid access token, refreshed when it is about to expire. */
-  accessToken(account: StoredAccount, parentId?: number): Promise<string> {
+  accessToken(
+    account: store.StoredAccount,
+    parentId?: number,
+  ): Promise<string> {
     let running = this.refreshing.get(account.id)
     if (!running) {
       running = this.refreshAccessToken(account, parentId).finally(() =>
@@ -279,7 +277,7 @@ export class AccountSessions {
    */
   @traceStep("session.refreshAccessToken", { parent: 1 })
   private async refreshAccessToken(
-    account: StoredAccount,
+    account: store.StoredAccount,
     parentId?: number,
   ): Promise<string> {
     const check = this.accessCheck(account.id)
@@ -311,7 +309,7 @@ export class AccountSessions {
     // the session back would undo that.
     const current = await this.unlockedSession(account.id)
     check()
-    await saveSession(account.id, {
+    await store.saveSession(account.id, {
       ...current,
       accessToken,
       accessTokenExpiresAt: expiryOf(token),
@@ -324,7 +322,7 @@ export class AccountSessions {
         refreshToken,
         userKey,
       )
-      await updateAccount(account.id, (stored) => ({
+      await store.updateAccount(account.id, (stored) => ({
         ...stored,
         encryptedRefreshToken,
       }))

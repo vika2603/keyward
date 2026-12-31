@@ -1,34 +1,24 @@
 import { type ReactNode, useCallback, useId, useRef, useState } from "react"
 import { Switch } from "@/components/ui/switch"
 import { segmentItem, segmentTrack } from "@/components/ui/tabs"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle"
 import { cn } from "@/lib/utils"
-import { inPanel } from "./navigation"
+import { inPanel, usePageReady } from "./navigation"
 
-export function PageHeader({
-  title,
-  children,
-}: {
-  title: string
-  children?: ReactNode
-}) {
+export function PageHeader(props: { title: string; children?: ReactNode }) {
+  usePageReady()
   if (inPanel) return null
   return (
     <header className="flex items-center justify-between">
       <h1 className="text-2xl leading-8 font-semibold tracking-tight">
-        {title}
+        {props.title}
       </h1>
-      {children}
+      {props.children}
     </header>
   )
 }
 
-export function OptionGroup({
-  title,
-  description,
-  action,
-  children,
-}: {
+export function OptionGroup(props: {
   title: ReactNode
   description?: string
   action?: ReactNode
@@ -37,32 +27,27 @@ export function OptionGroup({
   return (
     <section className="grid grid-cols-[minmax(0,1fr)_auto] items-start border-t py-4 first:border-t-0 @min-[42rem]/settings:grid-cols-[12.5rem_minmax(0,1fr)_auto]">
       <h2 className="flex min-h-8 items-center gap-2.5 text-[17px] leading-6 font-semibold tracking-tight @min-[42rem]/settings:min-h-15 @min-[42rem]/settings:pr-6">
-        {title}
+        {props.title}
       </h2>
-      {description && (
+      {props.description && (
         <p className="col-span-full self-center py-2 text-sm text-muted-foreground @min-[42rem]/settings:col-start-2 @min-[42rem]/settings:col-end-3 @min-[42rem]/settings:row-start-1">
-          {description}
+          {props.description}
         </p>
       )}
-      {action && (
+      {props.action && (
         <div className="-col-start-2 row-start-1 flex items-center self-center pl-3">
-          {action}
+          {props.action}
         </div>
       )}
       <div className="@container/settings col-span-full min-w-0 @min-[42rem]/settings:col-start-2">
-        {children}
+        {props.children}
       </div>
     </section>
   )
 }
 
 /** One setting: its name and description on the left, its control on the right. */
-export function Option({
-  name,
-  description,
-  children,
-  className,
-}: {
+export function Option(props: {
   name: ReactNode
   description?: ReactNode
   children?: ReactNode
@@ -73,35 +58,29 @@ export function Option({
       className={cn(
         "flex flex-wrap items-center justify-between gap-x-6 gap-y-2 @max-[480px]/settings:gap-x-3 has-[>[data-slot=switch]]:flex-nowrap",
         "min-h-15 py-3.5",
-        className,
+        props.className,
       )}
     >
       <div
         className={cn(
           "flex min-w-0 grow flex-col gap-0.5 [overflow-wrap:anywhere]",
-          description && "basis-[260px]",
+          props.description && "basis-[260px]",
         )}
       >
-        <span className="text-sm font-medium">{name}</span>
-        {description && (
+        <span className="text-sm font-medium">{props.name}</span>
+        {props.description && (
           <span className="text-[0.8125rem] leading-5 text-muted-foreground">
-            {description}
+            {props.description}
           </span>
         )}
       </div>
-      {children}
+      {props.children}
     </div>
   )
 }
 
 /** The label toggles the switch. Its explanatory text stays selectable without changing a setting. */
-export function SwitchOption({
-  switchRef,
-  name,
-  description,
-  checked,
-  onCheckedChange,
-}: {
+export function SwitchOption(props: {
   name: string
   description?: ReactNode
   checked: boolean
@@ -114,18 +93,20 @@ export function SwitchOption({
     <Option
       name={
         <label htmlFor={id} className="cursor-pointer">
-          {name}
+          {props.name}
         </label>
       }
-      description={description && <span id={descriptionId}>{description}</span>}
+      description={
+        props.description && <span id={descriptionId}>{props.description}</span>
+      }
     >
       <Switch
-        ref={switchRef}
+        ref={props.switchRef}
         id={id}
-        aria-label={name}
-        aria-describedby={description ? descriptionId : undefined}
-        checked={checked}
-        onCheckedChange={onCheckedChange}
+        aria-label={props.name}
+        aria-describedby={props.description ? descriptionId : undefined}
+        checked={props.checked}
+        onCheckedChange={props.onCheckedChange}
       />
     </Option>
   )
@@ -135,23 +116,21 @@ export function SwitchOption({
  * A choice among a few values, drawn as a row of toggle buttons on a track, like a tab list. The
  * pressed button stays pressed when clicked again, as one value is always chosen.
  */
-export function Segmented<T extends string>({
-  value,
-  options,
-  onChange,
-  label,
-}: {
+export function Segmented<T extends string>(props: {
   value: T
   options: readonly (readonly [T, string])[]
   onChange: (value: T) => void
   label: string
 }) {
+  const { onChange } = props
   return (
     <ToggleGroup
-      aria-label={label}
-      value={[value]}
+      aria-label={props.label}
+      value={[props.value]}
       onValueChange={([chosen]) => {
-        const option = options.find(([optionValue]) => optionValue === chosen)
+        const option = props.options.find(
+          ([optionValue]) => optionValue === chosen,
+        )
         if (option) onChange(option[0])
       }}
       className={cn(
@@ -159,7 +138,7 @@ export function Segmented<T extends string>({
         "max-w-full min-w-0 @max-[345px]/settings:w-full",
       )}
     >
-      {options.map(([optionValue, text]) => (
+      {props.options.map(([optionValue, text]) => (
         <ToggleGroupItem
           key={optionValue}
           value={optionValue}

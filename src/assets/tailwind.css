@@ -236,6 +236,53 @@
   }
 }
 
+/* The header and navigation stay live while the two page surfaces overlap. */
+:root:active-view-transition {
+  view-transition-name: none;
+  --page-direction: 1;
+}
+
+:root:active-view-transition-type(back) {
+  --page-direction: -1;
+}
+
+:root:active-view-transition [data-page] {
+  view-transition-name: page;
+}
+
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-group(page) {
+  animation: none;
+}
+
+::view-transition-old(page),
+::view-transition-new(page) {
+  object-fit: none;
+  object-position: top left;
+  animation: page-in 150ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+::view-transition-old(page) {
+  animation-name: page-out;
+}
+
+@keyframes page-out {
+  to {
+    opacity: 0;
+    translate: calc(-5px * var(--page-direction)) 0;
+  }
+}
+
+@keyframes page-in {
+  from {
+    opacity: 0;
+    translate: calc(9px * var(--page-direction)) 0;
+  }
+}
+
 /*
  * Base UI waits for an animation to end before it removes what left the screen, so the motion is
  * shortened rather than turned off. Outside any layer, so it wins over the components' utilities.

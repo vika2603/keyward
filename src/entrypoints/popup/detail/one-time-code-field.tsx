@@ -21,15 +21,9 @@ const RING_RADIUS = 9
 const EXPIRY_WARNING_SECONDS = 5
 
 /** Seconds left of a code, drawn as a shrinking ring. */
-function Countdown({
-  remaining,
-  period,
-}: {
-  remaining: number
-  period: number
-}) {
+function Countdown(props: { remaining: number; period: number }) {
   const circumference = 2 * Math.PI * RING_RADIUS
-  const label = t("popup.detail.codeExpires", { count: remaining })
+  const label = t("popup.detail.codeExpires", { count: props.remaining })
   return (
     <span
       role="img"
@@ -60,16 +54,20 @@ function Countdown({
           strokeWidth="2"
           strokeLinecap="round"
           strokeDasharray={circumference}
-          strokeDashoffset={circumference * (1 - remaining / period)}
+          strokeDashoffset={
+            circumference * (1 - props.remaining / props.period)
+          }
           className={cn(
             "transition-[stroke-dashoffset] duration-1000 ease-linear",
-            remaining <= EXPIRY_WARNING_SECONDS
+            props.remaining <= EXPIRY_WARNING_SECONDS
               ? "text-destructive"
               : "text-brand-ink",
           )}
         />
       </svg>
-      <span className="text-[10px] font-medium tabular-nums">{remaining}</span>
+      <span className="text-[10px] font-medium tabular-nums">
+        {props.remaining}
+      </span>
     </span>
   )
 }
@@ -94,11 +92,7 @@ const CODE_MASK = "••••••"
  * the others wait for a click and Touch ID. The buttons stay active during that wait: a prompt the
  * user dismissed leaves the read waiting, and a button asks again.
  */
-export function OneTimeCodeField({
-  ids,
-  confirmsWithSystem,
-  refreshPaused,
-}: {
+export function OneTimeCodeField(props: {
   ids: { vaultId: string; loginId: string }
   confirmsWithSystem: boolean
   /** Holds back the next code while the password waits for Touch ID, so one prompt shows at a time. */
@@ -116,14 +110,14 @@ export function OneTimeCodeField({
     if (read === null) return null
     setPending(true)
     const result = await requestOrNotify(() =>
-      callBackground("popup.oneTimeCode", ids),
+      callBackground("popup.oneTimeCode", props.ids),
     )
     if (!reads.end(read)) return null
     setPending(false)
     setCode(result)
     setNow(Date.now())
     return result
-  }, [ids, reads])
+  }, [props.ids, reads])
 
   // A click can fall between expiry and the next countdown tick.
   const currentCode = useCallback(async () => {
@@ -147,8 +141,8 @@ export function OneTimeCodeField({
   }
 
   useEffect(() => {
-    if (!confirmsWithSystem) void loadCode()
-  }, [confirmsWithSystem, loadCode])
+    if (!props.confirmsWithSystem) void loadCode()
+  }, [props.confirmsWithSystem, loadCode])
 
   const expiresAt = code?.expiresAt
   useEffect(() => {
@@ -161,17 +155,17 @@ export function OneTimeCodeField({
       expiresAt !== undefined &&
       now >= expiresAt &&
       !pending &&
-      !refreshPaused
+      !props.refreshPaused
     )
       void loadCode()
-  }, [expiresAt, now, pending, refreshPaused, loadCode])
+  }, [expiresAt, now, pending, props.refreshPaused, loadCode])
 
   useCopyThrough(
     valueRef,
     useCallback(() => void copyCode(), [copyCode]),
   )
 
-  const waits = pending && !confirmsWithSystem
+  const waits = pending && !props.confirmsWithSystem
   const remaining =
     expiresAt === undefined
       ? null
@@ -212,7 +206,7 @@ export function OneTimeCodeField({
         </>
       }
     >
-      {pending && confirmsWithSystem ? (
+      {pending && props.confirmsWithSystem ? (
         <span className="text-xs text-muted-foreground">
           {t("popup.main.confirmTouchId")}
         </span>

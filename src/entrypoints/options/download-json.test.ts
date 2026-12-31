@@ -1,10 +1,6 @@
 // @vitest-environment happy-dom
-import { afterEach, expect, it, vi } from "vitest"
-import { downloadJson } from "./download-json"
-
-afterEach(() => {
-  vi.restoreAllMocks()
-})
+import { expect, it, vi } from "vitest"
+import { downloadJson } from "./download-file"
 
 it("downloads formatted JSON and releases its URL after the click", async () => {
   const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:export")

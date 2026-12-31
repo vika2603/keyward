@@ -60,25 +60,22 @@ export function usePromptState() {
     return () => removeEventListener("keydown", onKey)
   }, [])
 
+  const changeChoice = <K extends keyof VaultChoices>(
+    key: K,
+    value: VaultChoices[K],
+  ) => setChoices((current) => ({ ...current, [key]: value }))
+  const toggleChoice = (key: "saveIds" | "updateIds", id: string) =>
+    setChoices((current) => ({ ...current, [key]: toggleId(current[key], id) }))
   return {
     state,
     /** Loads the state again, as after a save that failed for some of the vaults. */
     reload: () => loadState(true),
     target: choices.target,
-    setTarget: (target: string | null) =>
-      setChoices((current) => ({ ...current, target })),
+    setTarget: (target: string | null) => changeChoice("target", target),
     selectedSaveIds: choices.saveIds,
-    toggleSaveVault: (vaultId: string) =>
-      setChoices((current) => ({
-        ...current,
-        saveIds: toggleId(current.saveIds, vaultId),
-      })),
+    toggleSaveVault: (id: string) => toggleChoice("saveIds", id),
     selectedUpdateIds: choices.updateIds,
-    toggleUpdateVault: (vaultId: string) =>
-      setChoices((current) => ({
-        ...current,
-        updateIds: toggleId(current.updateIds, vaultId),
-      })),
+    toggleUpdateVault: (id: string) => toggleChoice("updateIds", id),
     username,
     setUsername,
     password,

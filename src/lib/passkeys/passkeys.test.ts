@@ -168,8 +168,14 @@ describe("WebAuthn ECDSA P-256 authenticator", () => {
     const derSig = fromBase64Url(asserted.response.signature)
     expect(derSig[0]).toBe(0x30)
     const p1363Sig = p1363FromDerSignature(derSig)
-    // Round-trip DER encoding check.
     expect(derSignatureFromP1363(p1363Sig)).toEqual(derSig)
+    // A random signature may never exercise both sides of the DER sign byte boundary.
+    const boundary = new Uint8Array(64)
+    boundary[31] = 0x7f
+    boundary[63] = 0x80
+    expect(derSignatureFromP1363(boundary)).toEqual(
+      Uint8Array.of(0x30, 7, 2, 1, 0x7f, 2, 2, 0, 0x80),
+    )
 
     const verified = await crypto.subtle.verify(
       { name: "ECDSA", hash: "SHA-256" },

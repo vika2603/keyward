@@ -1,42 +1,21 @@
 // @vitest-environment happy-dom
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
-import { Toaster } from "@/components/ui/toast"
+import {
+  findButton,
+  findMenuItem,
+  queryButton,
+  render,
+  renderWithToasts,
+} from "@/components/keyward/test-support"
 import { announceCodeChange } from "@/lib/popup-session"
-import type { LoginDetails, VaultInfo } from "@/lib/providers/types"
+import type { LoginDetails } from "@/lib/providers/types"
+import { background, PERSONAL, requested } from "../test-support"
 import { DetailView } from "./detail-view"
 import { WebsitesSection } from "./login-sections"
 import { NoteView } from "./note-view"
-
-/** What the view asks the background, and how the test answers. */
-const background = vi.hoisted(() => ({
-  requests: [] as string[],
-  answer: (_type: string): unknown => null,
-}))
-
-vi.mock("@/background/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/background/api")>()),
-  callBackground: async (type: string) => {
-    background.requests.push(type)
-    return background.answer(type)
-  },
-}))
-
-const PERSONAL: VaultInfo = {
-  id: "bw",
-  kind: "bitwarden",
-  label: "Personal",
-  status: "ready",
-}
 
 const DETAILS: LoginDetails = {
   username: "alice",
@@ -49,24 +28,11 @@ const DETAILS: LoginDetails = {
 
 /** Presses Delete and confirms it in the dialog from the keyboard, once the details offer it. */
 async function deleteFromDetails() {
-  fireEvent.click(await screen.findByRole("button", { name: "More actions" }))
-  fireEvent.click(
-    await screen.findByRole("menuitem", { name: "Move to trash" }),
-  )
+  fireEvent.click(await findButton("More actions"))
+  fireEvent.click(await findMenuItem("Move to trash"))
   const dialog = await screen.findByRole("alertdialog")
   fireEvent.click(within(dialog).getByRole("button", { name: "Move to trash" }))
 }
-
-beforeEach(() => {
-  fakeBrowser.reset()
-  background.requests = []
-  // Site icons come from the browser's favicon cache, which a test does not have.
-  vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("No favicons"))
-})
-afterEach(() => {
-  cleanup()
-  vi.restoreAllMocks()
-})
 
 it("opens hosts with ports, respecting explicit schemes and excluding app links", () => {
   vi.spyOn(window, "close").mockImplementation(() => {})
@@ -101,53 +67,43 @@ it("discards an old code response on a push without asking for another code", as
     if (type === "popup.oneTimeCode") return pending.promise
     return null
   }
-  render(
-    <Toaster>
-      <DetailView
-        vault={{ ...PERSONAL, id: "apple", kind: "apple", label: "Passwords" }}
-        login={{ id: "login", username: "sample", title: "Team portal" }}
-        onBack={() => {}}
-        onDone={() => {}}
-        onEdit={() => {}}
-        onTransfer={() => {}}
-        onPasswordHistory={() => {}}
-        onEditCredentials={() => {}}
-      />
-    </Toaster>,
+  renderWithToasts(
+    <DetailView
+      vault={{ ...PERSONAL, id: "apple", kind: "apple", label: "Passwords" }}
+      login={{ id: "login", username: "sample", title: "Team portal" }}
+      onBack={() => {}}
+      onDone={() => {}}
+      onEdit={() => {}}
+      onTransfer={() => {}}
+      onPasswordHistory={() => {}}
+      onEditCredentials={() => {}}
+    />,
   )
   const show = { name: "Show verification code" }
   fireEvent.click(await screen.findByRole("button", show))
   await act(async () => announceCodeChange())
   await act(async () => pending.resolve({ code: "123456" }))
   await screen.findByRole("button", show)
-  expect(
-    screen.queryByRole("button", { name: "Hide verification code" }),
-  ).toBeNull()
-  expect(
-    background.requests.filter((type) => type === "popup.oneTimeCode"),
-  ).toHaveLength(1)
-  expect(
-    background.requests.filter((type) => type === "popup.details"),
-  ).toHaveLength(2)
+  expect(queryButton("Hide verification code")).toBeNull()
+  expect(requested("popup.oneTimeCode")).toHaveLength(1)
+  expect(requested("popup.details")).toHaveLength(2)
 })
 
 describe("deleting from the details", () => {
   it("says that a deleted login moved to the trash", async () => {
     background.answer = (type) => (type === "popup.details" ? DETAILS : null)
     const onDone = vi.fn()
-    render(
-      <Toaster>
-        <DetailView
-          vault={PERSONAL}
-          login={{ id: "login", username: "alice", title: "Team portal" }}
-          onBack={() => {}}
-          onDone={onDone}
-          onEdit={() => {}}
-          onTransfer={() => {}}
-          onPasswordHistory={() => {}}
-          onEditCredentials={() => {}}
-        />
-      </Toaster>,
+    renderWithToasts(
+      <DetailView
+        vault={PERSONAL}
+        login={{ id: "login", username: "alice", title: "Team portal" }}
+        onBack={() => {}}
+        onDone={onDone}
+        onEdit={() => {}}
+        onTransfer={() => {}}
+        onPasswordHistory={() => {}}
+        onEditCredentials={() => {}}
+      />,
     )
 
     await deleteFromDetails()
@@ -155,7 +111,7 @@ describe("deleting from the details", () => {
     expect(
       await screen.findByText("Moved Team portal to the trash."),
     ).toBeTruthy()
-    expect(background.requests).toContain("popup.removeLogin")
+    expect(requested("popup.removeLogin")).toHaveLength(1)
     await waitFor(() => expect(onDone).toHaveBeenCalledOnce())
   })
 
@@ -169,17 +125,15 @@ describe("deleting from the details", () => {
             editable: true,
           }
         : null
-    render(
-      <Toaster>
-        <NoteView
-          vault={PERSONAL}
-          note={{ id: "note", name: "Recovery codes" }}
-          onBack={() => {}}
-          onDone={() => {}}
-          onEdit={() => {}}
-          onTransfer={() => {}}
-        />
-      </Toaster>,
+    renderWithToasts(
+      <NoteView
+        vault={PERSONAL}
+        note={{ id: "note", name: "Recovery codes" }}
+        onBack={() => {}}
+        onDone={() => {}}
+        onEdit={() => {}}
+        onTransfer={() => {}}
+      />,
     )
 
     await deleteFromDetails()
@@ -187,7 +141,7 @@ describe("deleting from the details", () => {
     expect(
       await screen.findByText("Moved Recovery codes to the trash."),
     ).toBeTruthy()
-    expect(background.requests).toContain("popup.removeNote")
+    expect(requested("popup.removeNote")).toHaveLength(1)
   })
 })
 
@@ -211,19 +165,17 @@ describe("removing a passkey", () => {
             ],
           }
         : null
-    render(
-      <Toaster>
-        <DetailView
-          vault={PERSONAL}
-          login={{ id: "login", username: "alice", title: "Team portal" }}
-          onBack={() => {}}
-          onDone={() => {}}
-          onEdit={() => {}}
-          onTransfer={() => {}}
-          onPasswordHistory={() => {}}
-          onEditCredentials={() => {}}
-        />
-      </Toaster>,
+    renderWithToasts(
+      <DetailView
+        vault={PERSONAL}
+        login={{ id: "login", username: "alice", title: "Team portal" }}
+        onBack={() => {}}
+        onDone={() => {}}
+        onEdit={() => {}}
+        onTransfer={() => {}}
+        onPasswordHistory={() => {}}
+        onEditCredentials={() => {}}
+      />,
     )
     const [first, second] = await screen.findAllByRole("button", {
       name: "Remove passkey",
@@ -244,7 +196,7 @@ describe("removing a passkey", () => {
       key: "Escape",
     })
     await waitFor(() => expect(document.activeElement).toBe(first))
-    expect(background.requests).not.toContain("popup.removePasskey")
+    expect(requested("popup.removePasskey")).toHaveLength(0)
 
     fireEvent.click(first, { detail: 1 })
     const confirming = await screen.findByRole("alertdialog")
@@ -252,6 +204,6 @@ describe("removing a passkey", () => {
 
     expect(await screen.findByText("Passkey removed.")).toBeTruthy()
     await waitFor(() => expect(document.activeElement).toBe(second))
-    expect(background.requests).toContain("popup.removePasskey")
+    expect(requested("popup.removePasskey")).toHaveLength(1)
   })
 })

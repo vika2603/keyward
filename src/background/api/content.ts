@@ -3,6 +3,7 @@ import type { FieldChoice, FieldRule } from "@/lib/field-roles"
 import { isRecord } from "@/lib/guards"
 import type { Language } from "@/lib/i18n/language"
 import type { HintPosition, LoginMethod, MethodHint } from "@/lib/login-method"
+import type { ApiCall } from "@/lib/messaging"
 import type {
   PasskeyBridgeOutcome,
   PasskeyCreateRequest,
@@ -174,61 +175,52 @@ export interface FieldInfo {
 }
 
 export type ContentApi = {
-  "content.loginChoice": { payload: { method: LoginMethod }; result: null }
-  "content.init": { payload: null; result: ContentConfig }
-  "content.setSidePanel": { payload: { expanded: boolean }; result: null }
-  "content.movePanelButton": { payload: { offset: number }; result: null }
+  "content.loginChoice": ApiCall<{ method: LoginMethod }>
+  "content.init": ApiCall<null, ContentConfig>
+  "content.setSidePanel": ApiCall<{ expanded: boolean }>
+  "content.movePanelButton": ApiCall<{ offset: number }>
   /** What is under the pointer: a link's URI or a picture as a PNG; empty when it is neither. */
-  "content.codeCandidate": {
-    payload: { uri?: string; image?: string }
-    result: boolean
-  }
-  "content.openMenu": {
-    /**
-     * `newPassword` for a field that takes a new password, which gets a generated one offered
-     * within `fieldRules`; `passkey` when the page waits for a passkey sign-in.
-     */
-    payload: {
+  "content.codeCandidate": ApiCall<{ uri?: string; image?: string }, boolean>
+  /**
+   * `newPassword` for a field that takes a new password, which gets a generated one offered
+   * within `fieldRules`; `passkey` when the page waits for a passkey sign-in.
+   */
+  "content.openMenu": ApiCall<
+    {
       kind: FieldKind
       newPassword?: boolean
       signupField?: "email" | "username"
       fieldRules?: FieldRules
       passkey?: boolean
       passkeyRequest?: PasskeyGetRequest | null
-    }
-    result: { token: string }
-  }
-  "content.passkeyGet": {
-    payload: { requestId: string; request: PasskeyGetRequest }
-    result: PasskeyBridgeOutcome
-  }
-  "content.passkeyCreate": {
-    payload: { requestId: string; request: PasskeyCreateRequest }
-    result: PasskeyBridgeOutcome
-  }
-  "content.passkeyCancel": {
-    payload: { requestId: string }
-    result: null
-  }
+    },
+    { token: string }
+  >
+  "content.passkeyGet": ApiCall<
+    { requestId: string; request: PasskeyGetRequest },
+    PasskeyBridgeOutcome
+  >
+  "content.passkeyCreate": ApiCall<
+    { requestId: string; request: PasskeyCreateRequest },
+    PasskeyBridgeOutcome
+  >
+  "content.passkeyCancel": ApiCall<{ requestId: string }>
   /** Whether a ready vault has one-time codes for the frame, asked once the frame has a code field. */
-  "content.hasCodes": { payload: null; result: boolean }
-  "content.closeMenu": { payload: { token: string }; result: null }
+  "content.hasCodes": ApiCall<null, boolean>
+  "content.closeMenu": ApiCall<{ token: string }>
   /** The user acts on a page with a login form, so a submission may follow. */
-  "content.expectSubmission": { payload: null; result: null }
-  "content.submitted": {
-    /**
-     * `newPassword` when the password was typed into a field for a new one; `currentPassword`
-     * when a change-password form also carries the old password; `usernameOnPage` the account
-     * the page names without a field for it, for when `username` is empty.
-     */
-    payload: {
-      username: string
-      password: string
-      newPassword?: boolean
-      currentPassword?: string
-      usernameOnPage?: string
-    }
-    result: null
-  }
-  "content.ready": { payload: null; result: null }
+  "content.expectSubmission": ApiCall
+  /**
+   * `newPassword` when the password was typed into a field for a new one; `currentPassword`
+   * when a change-password form also carries the old password; `usernameOnPage` the account
+   * the page names without a field for it, for when `username` is empty.
+   */
+  "content.submitted": ApiCall<{
+    username: string
+    password: string
+    newPassword?: boolean
+    currentPassword?: string
+    usernameOnPage?: string
+  }>
+  "content.ready": ApiCall
 }

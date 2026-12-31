@@ -1,12 +1,4 @@
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  onTestFinished,
-  vi,
-} from "vitest"
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { rememberFill } from "@/background/filled-logins"
 import { Providers } from "@/background/providers"
@@ -23,7 +15,12 @@ import {
 } from "./account-store"
 import { BitwardenProvider } from "./bitwarden-provider"
 import { KdfType } from "./crypto"
-import { sdk, testVaultCrypto } from "./test-sdk"
+import {
+  loginFixtures,
+  sdk,
+  seedUnlockedAccount,
+  testVaultCrypto,
+} from "./test-sdk"
 import { vaultIdOf } from "./vault-id"
 
 // The SDK's Node build runs the same WebAssembly as the extension.
@@ -33,8 +30,7 @@ const ACCOUNT_ID = accountIdOf(SERVER, "user-1")
 const VAULT = vaultIdOf(ACCOUNT_ID)
 const ACCESS_TOKEN = "test-access-token"
 
-const userKey = sdk.make_user_key_aes256_cbc_hmac()
-const enc = (text: string) => sdk.symmetric_encrypt_string(text, userKey)
+const { userKey, enc, login: makeLogin } = loginFixtures()
 const dec = (value: unknown) =>
   sdk.symmetric_decrypt_string(String(value), userKey)
 
@@ -44,18 +40,9 @@ function cipher(
   extra: Record<string, unknown> = {},
 ) {
   return {
-    Id: id,
-    Type: 1,
-    Edit: true,
-    Reprompt: 0,
-    Name: enc(fields.name),
+    ...makeLogin(id, fields.name, fields.username, fields.password, fields.uri),
     Notes: enc("first note"),
     RevisionDate: "2026-04-02T09:30:00.000Z",
-    Login: {
-      Username: enc(fields.username),
-      Password: enc(fields.password),
-      Uris: [{ Uri: enc(fields.uri), Match: null }],
-    },
     ...extra,
   }
 }
@@ -141,27 +128,15 @@ beforeEach(async () => {
       return Response.json(url.includes("/sync") ? data : {})
     }),
   )
-  await saveAccount({
-    id: ACCOUNT_ID,
+  await seedUnlockedAccount({
     userId: "user-1",
     email: "someone@example.com",
     server: SERVER,
-    kdf: { type: KdfType.Pbkdf2Sha256, iterations: 5000 },
-    salt: "",
-    wrappedUserKey: "unused",
-    encryptedRefreshToken: "unused",
-  })
-  await saveSession(ACCOUNT_ID, {
-    userKey: userKey.toBase64(),
+    userKey,
     accessToken: ACCESS_TOKEN,
-    accessTokenExpiresAt: Date.now() + 3_600_000,
     refreshToken: "unused",
+    syncData: data,
   })
-  await saveSync(ACCOUNT_ID, { syncedAt: Date.now(), data })
-})
-
-afterEach(() => {
-  vi.unstubAllGlobals()
 })
 
 const provider = () => new BitwardenProvider(async () => testVaultCrypto)
@@ -384,43 +359,31 @@ describe("a save whose outcome the reply does not tell", () => {
     return { state, copies }
   }
 
-  it("counts as saved once a sync shows the login the lost reply was for", async () => {
-    const { state, copies } = server((attempt) =>
-      attempt === 1 ? "lost" : "stored",
-    )
-    await provider().save(VAULT, login, "attempt-1")
-    expect(state.creates).toBe(1)
-    expect(copies()).toHaveLength(1)
-    const listed = await provider().logins(VAULT, login.url)
-    expect(listed.map((each) => each.id)).toContain("created-1")
-  })
-
-  it("stores no second copy on a retry after a try the stopped service worker cut short", async () => {
-    const { state, copies } = server((attempt) =>
-      attempt === 1 ? "cut" : "stored",
-    )
-    // The first try's request reaches the server, and the service worker running it stops.
-    void provider()
-      .save(VAULT, login, "attempt-1")
-      .catch(() => {})
-    await vi.waitFor(() => expect(state.creates).toBe(1))
-
-    await provider().save(VAULT, login, "attempt-1")
-    expect(state.creates).toBe(1)
-    expect(copies()).toHaveLength(1)
-  })
-
-  it("stores the login on a retry after a request that never reached the server", async () => {
-    const { state, copies } = server((attempt) =>
-      attempt === 1 ? "unsent" : "stored",
-    )
-    await expect(
-      provider().save(VAULT, login, "attempt-1"),
-    ).rejects.toMatchObject({ code: "network" })
-    await provider().save(VAULT, login, "attempt-1")
-    expect(state.creates).toBe(2)
-    expect(copies()).toHaveLength(1)
-  })
+  it.each([
+    ["lost", 1],
+    ["cut", 1],
+    ["unsent", 2],
+  ] as const)(
+    "keeps one stored login when the first create is %s",
+    async (outcome, creates) => {
+      const { state, copies } = server((attempt) =>
+        attempt === 1 ? outcome : "stored",
+      )
+      const save = () => provider().save(VAULT, login, "attempt-1")
+      if (outcome === "cut") {
+        // The worker stops after the server accepts the request.
+        void save().catch(() => {})
+        await vi.waitFor(() => expect(state.creates).toBe(1))
+      } else if (outcome === "unsent") {
+        await expect(save()).rejects.toMatchObject({ code: "network" })
+      }
+      await save()
+      expect(state.creates).toBe(creates)
+      expect(copies()).toHaveLength(1)
+      const listed = await provider().logins(VAULT, login.url)
+      expect(listed.map((each) => each.id)).toContain(`created-${creates}`)
+    },
+  )
 
   it("counts a password change as made once a sync shows it, though its reply was lost", async () => {
     const changed = cipher("item-1", {
@@ -487,21 +450,19 @@ describe("a save whose outcome the reply does not tell", () => {
       return state
     }
 
-    it("counts as saved once a sync shows the note the lost reply was for", async () => {
-      const state = noteServer()
-      await provider().saveNote(VAULT, note, "attempt-1")
-      expect(state.creates).toBe(1)
-      const { notes } = await provider().allItems(VAULT)
-      expect(notes.map((each) => each.id)).toEqual(["note-1"])
-    })
-
-    it("fails as before without an attempt", async () => {
-      const state = noteServer()
-      await expect(provider().saveNote(VAULT, note)).rejects.toMatchObject({
-        code: "network",
-      })
-      expect(state.creates).toBe(1)
-    })
+    it.each(["attempt-1", undefined])(
+      "reconciles a lost reply only with a note attempt ID (%s)",
+      async (attempt) => {
+        const state = noteServer()
+        const saving = provider().saveNote(VAULT, note, attempt)
+        if (attempt) {
+          await saving
+          const { notes } = await provider().allItems(VAULT)
+          expect(notes.map((each) => each.id)).toEqual(["note-1"])
+        } else await expect(saving).rejects.toMatchObject({ code: "network" })
+        expect(state.creates).toBe(1)
+      },
+    )
   })
 })
 

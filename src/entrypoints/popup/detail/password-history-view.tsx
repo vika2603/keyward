@@ -18,18 +18,14 @@ import {
 } from "./detail-parts"
 
 /** A login's earlier passwords, newest first, each hidden until the user shows it. */
-export function PasswordHistoryView({
-  vault,
-  login,
-  onBack,
-}: {
+export function PasswordHistoryView(props: {
   vault: VaultInfo
   login: LoginSummary
   onBack: () => void
 }) {
   const ids = useMemo(
-    () => ({ vaultId: vault.id, loginId: login.id }),
-    [vault.id, login.id],
+    () => ({ vaultId: props.vault.id, loginId: props.login.id }),
+    [props.vault.id, props.login.id],
   )
   const {
     data: entries,
@@ -47,7 +43,7 @@ export function PasswordHistoryView({
       <BackHeader
         focusTitle
         title={t("popup.passwordHistory.title")}
-        onBack={onBack}
+        onBack={props.onBack}
       />
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-4">
         {!entries && !!error && <RetryLoad onRetry={reload} />}

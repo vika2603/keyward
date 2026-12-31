@@ -1,19 +1,11 @@
 import { SettingsIcon } from "lucide-react"
-import { BusyButton } from "@/components/keyward/busy-button"
 import {
   CheckboxOption,
   OptionRow,
 } from "@/components/keyward/generator-option-row"
-import { Button } from "@/components/ui/button"
+import { BusyButton, Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { SelectList } from "@/components/ui/select"
 import { type ForwardingService, SERVICE_NAMES } from "@/lib/email-forwarding"
 import type { UsernameOptions, UsernameType } from "@/lib/generator"
 import { type MessageKey, t } from "@/lib/i18n"
@@ -27,14 +19,7 @@ const USERNAME_TYPES: [UsernameType, MessageKey][] = [
 ]
 
 /** A username's type, and the word options, address, or forwarding service it uses. */
-export function UsernameOptionsForm({
-  options,
-  generatingAlias,
-  services,
-  onChange,
-  onGenerateAlias,
-  awaitingAlias,
-}: {
+export function UsernameOptionsForm(props: {
   options: UsernameOptions
   generatingAlias: boolean
   services: ForwardingService[]
@@ -42,12 +27,13 @@ export function UsernameOptionsForm({
   onGenerateAlias: () => void
   awaitingAlias: boolean
 }) {
+  const { options, onChange } = props
   const plusEmail = options.type === "plusEmail"
 
   return (
     <div>
       <OptionRow label={t("popup.generator.usernameType")}>
-        <Select
+        <SelectList
           value={options.type}
           onValueChange={(type) => {
             if (type) onChange({ type })
@@ -56,23 +42,9 @@ export function UsernameOptionsForm({
             value: type,
             label: t(label),
           }))}
-        >
-          <SelectTrigger
-            className="min-w-0 flex-1"
-            aria-label={t("popup.generator.usernameType")}
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              {USERNAME_TYPES.map(([type, label]) => (
-                <SelectItem key={type} value={type}>
-                  {t(label)}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
+          className="min-w-0 flex-1"
+          label={t("popup.generator.usernameType")}
+        />
       </OptionRow>
       {options.type === "word" && (
         <fieldset
@@ -80,21 +52,20 @@ export function UsernameOptionsForm({
           aria-label={t("popup.generator.options")}
         >
           <div className="flex flex-wrap gap-x-4 gap-y-1">
-            <CheckboxOption
-              checked={!!options.pairWords}
-              onChange={(pairWords) => onChange({ pairWords })}
-              label={t("assist.pair")}
-            />
-            <CheckboxOption
-              checked={options.capitalize}
-              onChange={(capitalize) => onChange({ capitalize })}
-              label={t("popup.generator.capitalize")}
-            />
-            <CheckboxOption
-              checked={options.includeNumber}
-              onChange={(includeNumber) => onChange({ includeNumber })}
-              label={t("popup.generator.includeNumber")}
-            />
+            {(
+              [
+                ["pairWords", "assist.pair"],
+                ["capitalize", "popup.generator.capitalize"],
+                ["includeNumber", "popup.generator.includeNumber"],
+              ] as const
+            ).map(([key, label]) => (
+              <CheckboxOption
+                key={key}
+                checked={!!options[key]}
+                onChange={(value) => onChange({ [key]: value })}
+                label={t(label as MessageKey)}
+              />
+            ))}
           </div>
         </fieldset>
       )}
@@ -129,26 +100,19 @@ export function UsernameOptionsForm({
       )}
       {options.type === "forwarded" && (
         <ForwardingAction
-          services={services}
+          services={props.services}
           onSelect={(forwardingService) => onChange({ forwardingService })}
           service={options.forwardingService}
-          awaitingAlias={awaitingAlias}
-          generating={generatingAlias}
-          onGenerate={onGenerateAlias}
+          awaitingAlias={props.awaitingAlias}
+          generating={props.generatingAlias}
+          onGenerate={props.onGenerateAlias}
         />
       )}
     </div>
   )
 }
 
-function ForwardingAction({
-  services,
-  onSelect,
-  service,
-  awaitingAlias,
-  generating,
-  onGenerate,
-}: {
+function ForwardingAction(props: {
   services: ForwardingService[]
   onSelect: (service: ForwardingService) => void
   service: ForwardingService
@@ -156,54 +120,46 @@ function ForwardingAction({
   generating: boolean
   onGenerate: () => void
 }) {
+  const { services, onSelect } = props
   const openOptions = useOpenOptions()
-  const ready = services.includes(service)
+  const ready = services.includes(props.service)
   const available = SERVICE_NAMES.filter(([id]) => services.includes(id))
-  const name = SERVICE_NAMES.find(([id]) => id === service)?.[1]
+  const name = SERVICE_NAMES.find(([id]) => id === props.service)?.[1]
   return (
     <>
       <OptionRow label={t("popup.generator.forwardingService")}>
         {available.length > (ready ? 1 : 0) ? (
-          <Select
-            value={ready ? service : null}
+          <SelectList
+            value={ready ? props.service : null}
             items={available.map(([value, label]) => ({ value, label }))}
             onValueChange={(next) => {
               if (next) onSelect(next)
             }}
-            disabled={generating}
-          >
-            <SelectTrigger
-              className="min-w-0 flex-1"
-              aria-label={t("popup.generator.forwardingService")}
-            >
-              <SelectValue placeholder={t("overlay.menu.chooseAlias")} />
-            </SelectTrigger>
-            <SelectContent alignItemWithTrigger={false}>
-              <SelectGroup>
-                {available.map(([value, label]) => (
-                  <SelectItem key={value} value={value}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+            disabled={props.generating}
+            className="min-w-0 flex-1"
+            label={t("popup.generator.forwardingService")}
+            placeholder={t("overlay.menu.chooseAlias")}
+            alignItemWithTrigger={false}
+          />
         ) : (
           <span className="min-w-0 flex-1 text-sm">{name}</span>
         )}
         <Button
           variant="ghost"
           size={services.length ? "icon-sm" : "sm"}
-          aria-label={t("overlay.menu.emailSettings")}
-          title={t("overlay.menu.emailSettings")}
+          actionLabel={t("overlay.menu.emailSettings")}
           onClick={() => openOptions("email")}
         >
           <SettingsIcon />
           {!services.length && t("overlay.menu.emailSettings")}
         </Button>
       </OptionRow>
-      {ready && awaitingAlias && (
-        <BusyButton className="w-full" busy={generating} onClick={onGenerate}>
+      {ready && props.awaitingAlias && (
+        <BusyButton
+          className="w-full"
+          busy={props.generating}
+          onClick={props.onGenerate}
+        >
           {t("popup.generator.generateAlias")}
         </BusyButton>
       )}

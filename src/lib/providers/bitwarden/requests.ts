@@ -1,10 +1,5 @@
 import type { StoredPasskey } from "@/lib/passkeys/types"
-import {
-  type CustomField,
-  type EditableNote,
-  VaultError,
-  type Website,
-} from "@/lib/providers/types"
+import * as Model from "@/lib/providers/types"
 import {
   RECORD_FIELDS,
   RECORD_TYPES,
@@ -12,55 +7,20 @@ import {
   type VaultRecord,
 } from "@/lib/vault-record"
 import { listOf, objectAt, valueAt } from "./api"
-import {
-  CIPHER_TYPE_LOGIN,
-  CIPHER_TYPE_SECURE_NOTE,
-  FIELD_BOOLEAN,
-  FIELD_HIDDEN,
-  FIELD_LINKED,
-  FIELD_TEXT,
-  LINKED_PASSWORD,
-  LINKED_USERNAME,
-  MAX_PASSWORD_HISTORY,
-  REPROMPT_NONE,
-  REPROMPT_PASSWORD,
-  SECURE_NOTE_TYPE_GENERIC,
-} from "./cipher-types"
+import * as Cipher from "./cipher-types"
 import { decryptCustomField } from "./decrypt"
 import type { VaultKeys } from "./keys"
 
-interface NewLoginFields {
+interface NewLoginFields extends Partial<Model.NewLoginDetails> {
   name: string
   username: string
   password: string
   uri: string
-  /** Full website list with match types; replaces single `uri` when provided. */
-  uris?: Website[]
-  notes?: string
-  /** An authenticator key, already checked. */
-  totp?: string
-  customFields?: CustomField[]
-  folderId?: string | null
-  reprompt?: boolean
-  organizationId?: string | null
-  fido2Credentials?: StoredPasskey[]
 }
 
-/** What an update changes in a login item; fields left out stay as they are, empty ones are cleared. */
-export interface ItemChange {
+/** Omitted fields survive an edit. Explicit empty values clear them. */
+export interface ItemChange extends Model.LoginEdit {
   record?: VaultRecord
-  name?: string
-  username?: string
-  password?: string
-  uris?: Website[]
-  notes?: string
-  /** An authenticator key: an `otpauth://` URI, a `steam://` key or a base32 secret. */
-  totp?: string
-  /** The item's whole list of custom fields. */
-  customFields?: CustomField[]
-  folderId?: string | null
-  reprompt?: boolean
-  /** When set, replaces the item's `Login.Fido2Credentials` list (re-encrypted with the cipher key). */
   fido2Credentials?: StoredPasskey[]
 }
 
@@ -89,35 +49,33 @@ export function encryptFido2Credential(
 
 /** A custom field as the server stores it, encrypted with the item key. */
 function encryptCustomField(
-  field: CustomField,
+  field: Model.CustomField,
   keys: VaultKeys,
   key: Uint8Array,
 ): Record<string, unknown> {
   const name = keys.encrypt(field.name, key)
-  switch (field.kind) {
-    case "text":
-    case "hidden":
-      return {
-        type: field.kind === "text" ? FIELD_TEXT : FIELD_HIDDEN,
-        name,
-        value: keys.encrypt(field.value, key),
-        linkedId: null,
-      }
-    case "checkbox":
-      return {
-        type: FIELD_BOOLEAN,
-        name,
-        value: keys.encrypt(String(field.checked), key),
-        linkedId: null,
-      }
-    case "linked":
-      return {
-        type: FIELD_LINKED,
-        name,
-        value: null,
-        linkedId:
-          field.linkedTo === "username" ? LINKED_USERNAME : LINKED_PASSWORD,
-      }
+  if (field.kind === "linked") {
+    return {
+      type: Cipher.FIELD_LINKED,
+      name,
+      value: null,
+      linkedId:
+        field.linkedTo === "username"
+          ? Cipher.LINKED_USERNAME
+          : Cipher.LINKED_PASSWORD,
+    }
+  }
+  const types = {
+    text: Cipher.FIELD_TEXT,
+    hidden: Cipher.FIELD_HIDDEN,
+    checkbox: Cipher.FIELD_BOOLEAN,
+  }
+  const value = field.kind === "checkbox" ? String(field.checked) : field.value
+  return {
+    type: types[field.kind],
+    name,
+    value: keys.encrypt(value, key),
+    linkedId: null,
   }
 }
 
@@ -128,104 +86,107 @@ function keyForOwner(
   if (!organizationId) return keys.userKey
   const orgKey = keys.forOrganization(organizationId)
   if (!orgKey)
-    throw new VaultError(
+    throw new Model.VaultError(
       `Missing key for organization ${organizationId}`,
       "bitwarden.noData",
     )
   return orgKey
 }
 
-function newLoginUris(
-  login: NewLoginFields,
+function newItem(
+  item: NewLoginFields | Model.EditableNote,
+  text: string,
+  fields: Model.CustomField[],
   keys: VaultKeys,
-  key: Uint8Array,
-): Record<string, unknown>[] {
-  if (login.uris !== undefined) {
-    return login.uris
-      .filter((website) => website.uri !== "")
-      .map(({ uri, match }) => ({ uri: keys.encrypt(uri, key), match }))
+  userId: string,
+) {
+  const organizationId = item.organizationId ?? null
+  const key = keyForOwner(keys, organizationId)
+  const common = {
+    encryptedFor: userId,
+    folderId: item.folderId ?? null,
+    organizationId,
+    name: keys.encrypt(item.name, key),
+    notes: keys.encrypt(text, key),
+    favorite: false,
+    reprompt: item.reprompt ? Cipher.REPROMPT_PASSWORD : Cipher.REPROMPT_NONE,
+    key: null,
+    fields: fields.map((field) => encryptCustomField(field, keys, key)),
   }
-  if (!login.uri) return []
-  return [{ uri: keys.encrypt(login.uri, key), match: null }]
+  return { key, common }
 }
 
-/** The request body for a new login item, encrypted with the account or organization key. */
 export function newLoginRequest(
   login: NewLoginFields,
   keys: VaultKeys,
   userId: string,
 ): Record<string, unknown> {
-  const organizationId = login.organizationId ?? null
-  const key = keyForOwner(keys, organizationId)
+  const { key, common } = newItem(
+    login,
+    login.notes ?? "",
+    login.customFields ?? [],
+    keys,
+    userId,
+  )
+  const single = login.uri ? [{ uri: login.uri, match: null }] : []
+  const sites = login.uris === undefined ? single : login.uris
+  const credentials = login.fido2Credentials
   return {
-    type: CIPHER_TYPE_LOGIN,
-    encryptedFor: userId,
-    folderId: login.folderId ?? null,
-    organizationId,
-    name: keys.encrypt(login.name, key),
-    notes: keys.encrypt(login.notes ?? "", key),
-    favorite: false,
-    reprompt: login.reprompt ? REPROMPT_PASSWORD : REPROMPT_NONE,
-    key: null,
-    fields: (login.customFields ?? []).map((field) =>
-      encryptCustomField(field, keys, key),
-    ),
+    type: Cipher.CIPHER_TYPE_LOGIN,
+    ...common,
     login: {
       username: keys.encrypt(login.username, key),
       password: keys.encrypt(login.password, key),
-      uris: newLoginUris(login, keys, key),
+      uris: sites
+        .filter((site) => site.uri !== "")
+        .map(({ uri, match }) => ({ uri: keys.encrypt(uri, key), match })),
       totp: keys.encrypt(login.totp ?? "", key),
-      ...(login.fido2Credentials?.length
-        ? {
-            fido2Credentials: login.fido2Credentials.map((credential) =>
-              encryptFido2Credential(credential, keys, key),
-            ),
-          }
-        : {}),
+      ...(credentials?.length && {
+        fido2Credentials: credentials.map((credential) =>
+          encryptFido2Credential(credential, keys, key),
+        ),
+      }),
     },
   }
 }
 
-/** The request body for a new secure note, encrypted with the account or organization key. */
+function secureNote(cipher?: Record<string, unknown>) {
+  const type =
+    valueAt(objectAt(cipher, "SecureNote"), "Type") ??
+    Cipher.SECURE_NOTE_TYPE_GENERIC
+  return { type: Cipher.CIPHER_TYPE_SECURE_NOTE, secureNote: { type } }
+}
+
 export function newNoteRequest(
-  note: EditableNote,
+  note: Model.EditableNote,
   keys: VaultKeys,
   userId: string,
 ): Record<string, unknown> {
-  const organizationId = note.organizationId ?? null
-  const key = keyForOwner(keys, organizationId)
+  const { key, common } = newItem(
+    note,
+    note.text,
+    note.customFields,
+    keys,
+    userId,
+  )
+  const { record } = note
+  if (!record) return { ...secureNote(), ...common }
   return {
-    type: note.record
-      ? RECORD_TYPES[note.record.kind]
-      : CIPHER_TYPE_SECURE_NOTE,
-    encryptedFor: userId,
-    folderId: note.folderId ?? null,
-    organizationId,
-    name: keys.encrypt(note.name, key),
-    notes: keys.encrypt(note.text, key),
-    favorite: false,
-    reprompt: note.reprompt ? REPROMPT_PASSWORD : REPROMPT_NONE,
-    key: null,
-    fields: note.customFields.map((field) =>
-      encryptCustomField(field, keys, key),
+    type: RECORD_TYPES[record.kind],
+    ...common,
+    [record.kind]: Object.fromEntries(
+      RECORD_FIELDS[record.kind].map((field) => [
+        field,
+        keys.encrypt(record.values[field] ?? "", key),
+      ]),
     ),
-    ...(note.record
-      ? {
-          [note.record.kind]: Object.fromEntries(
-            RECORD_FIELDS[note.record.kind].map((field) => [
-              field,
-              keys.encrypt(note.record?.values[field] ?? "", key),
-            ]),
-          ),
-        }
-      : { secureNote: { type: SECURE_NOTE_TYPE_GENERIC } }),
   }
 }
 
 /** A saved custom field, as stored and as read; null for a field of a kind this code does not read. */
 interface SavedField {
   stored: unknown
-  read: CustomField | null
+  read: Model.CustomField | null
 }
 
 function savedFieldRequest(field: unknown): Record<string, unknown> {
@@ -243,7 +204,7 @@ function savedFieldRequest(field: unknown): Record<string, unknown> {
  */
 function customFieldsRequest(
   saved: SavedField[],
-  next: CustomField[] | undefined,
+  next: Model.CustomField[] | undefined,
   keys: VaultKeys,
   key: Uint8Array,
 ): Record<string, unknown>[] {
@@ -263,7 +224,7 @@ function customFieldsRequest(
  */
 function replacedHiddenValues(
   saved: SavedField[],
-  next: CustomField[] | undefined,
+  next: Model.CustomField[] | undefined,
 ): string[] {
   if (next === undefined) return []
   return saved.flatMap(({ read: field }) => {
@@ -296,7 +257,7 @@ function passwordHistoryRequest(
     lastUsedDate: now,
   }))
   const history = replaced.length
-    ? [...replaced, ...kept].slice(0, MAX_PASSWORD_HISTORY)
+    ? [...replaced, ...kept].slice(0, Cipher.MAX_PASSWORD_HISTORY)
     : kept
   return history.length ? history : null
 }
@@ -319,7 +280,7 @@ async function uriHash(uri: string): Promise<string> {
  */
 async function urisRequest(
   saved: unknown,
-  next: Website[] | undefined,
+  next: Model.Website[] | undefined,
   keys: VaultKeys,
   key: Uint8Array,
 ): Promise<Record<string, unknown>[]> {
@@ -376,21 +337,13 @@ async function loginUpdate(
       : change.fido2Credentials.map((credential) =>
           encryptFido2Credential(credential, keys, key),
         )
+  const changed = (name: "Username" | "Password" | "Totp", value?: string) =>
+    changedField(value, valueAt(login, name), keys, key)
   return {
-    username: changedField(
-      change.username,
-      valueAt(login, "Username"),
-      keys,
-      key,
-    ),
-    password: changedField(
-      change.password,
-      valueAt(login, "Password"),
-      keys,
-      key,
-    ),
+    username: changed("Username", change.username),
+    password: changed("Password", change.password),
     passwordRevisionDate,
-    totp: changedField(change.totp, valueAt(login, "Totp"), keys, key),
+    totp: changed("Totp", change.totp),
     autofillOnPageLoad: valueAt(login, "AutofillOnPageLoad") ?? null,
     fido2Credentials,
     uris: await urisRequest(valueAt(login, "Uris"), change.uris, keys, key),
@@ -427,9 +380,9 @@ export async function itemUpdateRequest(
     savedFields,
     change.customFields,
   ).flatMap((text) => keys.encrypt(text, key) ?? [])
-  let reprompt = valueAt(cipher, "Reprompt") ?? REPROMPT_NONE
+  let reprompt = valueAt(cipher, "Reprompt") ?? Cipher.REPROMPT_NONE
   if (change.reprompt !== undefined)
-    reprompt = change.reprompt ? REPROMPT_PASSWORD : REPROMPT_NONE
+    reprompt = change.reprompt ? Cipher.REPROMPT_PASSWORD : Cipher.REPROMPT_NONE
   const common = {
     encryptedFor: userId,
     folderId:
@@ -454,7 +407,7 @@ export async function itemUpdateRequest(
   if (kind) {
     const saved = objectAt(cipher, kind)
     if (!saved || (change.record && change.record.kind !== kind))
-      throw new VaultError("Invalid item", "invalidInput")
+      throw new Model.VaultError("Invalid item", "invalidInput")
     const data = { ...saved }
     if (change.record) {
       for (const field of RECORD_FIELDS[kind]) {
@@ -467,19 +420,11 @@ export async function itemUpdateRequest(
     }
     return { type: RECORD_TYPES[kind], ...common, [kind]: data }
   }
-  if (valueAt(cipher, "Type") === CIPHER_TYPE_SECURE_NOTE) {
-    return {
-      type: CIPHER_TYPE_SECURE_NOTE,
-      ...common,
-      secureNote: {
-        type:
-          valueAt(objectAt(cipher, "SecureNote"), "Type") ??
-          SECURE_NOTE_TYPE_GENERIC,
-      },
-    }
+  if (valueAt(cipher, "Type") === Cipher.CIPHER_TYPE_SECURE_NOTE) {
+    return { ...secureNote(cipher), ...common }
   }
   return {
-    type: CIPHER_TYPE_LOGIN,
+    type: Cipher.CIPHER_TYPE_LOGIN,
     ...common,
     login: await loginUpdate(login, change, keys, key, now),
   }
@@ -516,7 +461,7 @@ export function cloneCipherRequest(
     name: keys.encrypt(cloneName, targetKey),
     notes: reencrypt(valueAt(cipher, "Notes")),
     favorite: false,
-    reprompt: valueAt(cipher, "Reprompt") ?? REPROMPT_NONE,
+    reprompt: valueAt(cipher, "Reprompt") ?? Cipher.REPROMPT_NONE,
     key: null,
     fields,
   }
@@ -525,7 +470,7 @@ export function cloneCipherRequest(
   if (kind) {
     const saved = objectAt(cipher, kind)
     if (!saved || valueAt(cipher, "ViewPassword") === false)
-      throw new VaultError("Cannot clone item", "notEditable")
+      throw new Model.VaultError("Cannot clone item", "notEditable")
     return {
       type: RECORD_TYPES[kind],
       ...common,
@@ -537,20 +482,12 @@ export function cloneCipherRequest(
       ),
     }
   }
-  if (valueAt(cipher, "Type") === CIPHER_TYPE_SECURE_NOTE) {
-    return {
-      type: CIPHER_TYPE_SECURE_NOTE,
-      ...common,
-      secureNote: {
-        type:
-          valueAt(objectAt(cipher, "SecureNote"), "Type") ??
-          SECURE_NOTE_TYPE_GENERIC,
-      },
-    }
+  if (valueAt(cipher, "Type") === Cipher.CIPHER_TYPE_SECURE_NOTE) {
+    return { ...secureNote(cipher), ...common }
   }
   const login = objectAt(cipher, "Login")
   return {
-    type: CIPHER_TYPE_LOGIN,
+    type: Cipher.CIPHER_TYPE_LOGIN,
     ...common,
     login: {
       username: reencrypt(valueAt(login, "Username")),

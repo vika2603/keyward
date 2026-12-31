@@ -99,10 +99,10 @@ it("offers a change only for an existing match, then targets the selected vault"
   const create = vi.spyOn(fakeBrowser.tabs, "create")
   const login = { id: "login", username: "alice", title: "Example" }
   const existing = { loginId: login.id, samePassword: false, editable: true }
-  const { providers } = fakeProviders([
+  const { providers } = fakeProviders(
     { info: appleVault, logins: [login], existing },
     { info: accountVault, logins: [login], existing },
-  ])
+  )
   await beginChange(accountVault.id, login.id, page.hostname)
   const tab = await create.mock.results[0]?.value
   const tabId = tab.id

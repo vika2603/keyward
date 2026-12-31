@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
+import { bitwardenAccount } from "@/lib/providers/test-support"
 import type { LoginSummary } from "@/lib/providers/types"
 import type { VaultView } from "./api"
 import {
@@ -12,10 +13,7 @@ import {
 /** A ready vault listing logins given as `[id, username]`. */
 function vault(id: string, ...logins: [string, string][]): VaultView {
   return {
-    id,
-    kind: "bitwarden",
-    label: id,
-    status: "ready",
+    ...bitwardenAccount(id, id),
     logins: logins.map(
       ([loginId, username]): LoginSummary => ({
         id: loginId,

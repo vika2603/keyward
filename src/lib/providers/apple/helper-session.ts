@@ -13,7 +13,6 @@ import {
   type HelperPortEvents,
   type HelperProblem,
   helperProblemOf,
-  isSetupProblem,
   payloadOf,
   type RequestOptions,
   SupersededError,
@@ -84,10 +83,9 @@ export interface AppleState {
   problem?: HelperProblem
 }
 
-/** Whether the helper cannot be reached until the one-time setup on the Mac is done. */
-export function needsSetup(state: AppleState): boolean {
-  return state.phase === "unavailable" && isSetupProblem(state.problem)
-}
+export { needsSetup } from "./setup-command"
+
+type StateListener = (state: AppleState, reason?: "pairingLocked") => void
 
 /** The parts of the helper port a session uses. */
 type HelperConnection = Pick<
@@ -112,7 +110,7 @@ export class HelperSession {
   private state: AppleState = { phase: "disabled" }
   private connecting: Promise<void> | null = null
   private readonly pairingSteps = serialQueue()
-  private readonly listeners = new Set<(state: AppleState) => void>()
+  private readonly listeners = new Set<StateListener>()
   private readonly notifications = new Set<
     (command: HelperNotification) => void
   >()
@@ -139,7 +137,7 @@ export class HelperSession {
     })
   }
 
-  onChange(listener: (state: AppleState) => void): void {
+  onChange(listener: StateListener): void {
     this.listeners.add(listener)
   }
 
@@ -333,7 +331,10 @@ export class HelperSession {
     this.endHelperProcess()
     const { phase } = this.state
     if (phase !== "disabled" && phase !== "unavailable")
-      this.setState({ phase: "unpaired" })
+      this.setState(
+        { phase: "unpaired" },
+        phase === "awaitingCode" ? "pairingLocked" : undefined,
+      )
   }
 
   /** Sends a message that has no reply, such as one that opens the Passwords app. */
@@ -444,9 +445,9 @@ export class HelperSession {
     if (this.port.connected) this.setState({ phase: "unpaired", error: reason })
   }
 
-  private setState(state: AppleState): void {
+  private setState(state: AppleState, reason?: "pairingLocked"): void {
     this.state = state
-    for (const listener of this.listeners) listener(state)
+    for (const listener of this.listeners) listener(state, reason)
   }
 }
 

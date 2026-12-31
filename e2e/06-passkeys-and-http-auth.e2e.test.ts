@@ -1,5 +1,5 @@
 import type { Page } from "playwright-core"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { describe, expect } from "vitest"
 import { PASSKEY_CONTROL_EVENT } from "@/content/passkey-events"
 import { p1363FromDerSignature } from "@/lib/passkeys/test-support"
 import {
@@ -8,15 +8,21 @@ import {
   fromBase64Url,
   toBase64Url,
 } from "@/lib/passkeys/webauthn"
+import { suiteTest as it, openSitePage } from "./fixtures"
 import {
   clickOverlay,
   clickToClose,
   type ExtensionHarness,
-  launchExtension,
   promptHeading,
 } from "./harness"
-import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
-import { startTestSite, type TestSiteServer } from "./test-site"
+import { saveShot } from "./layout-faults"
+import { buttonNamed, byRole, roleWithText } from "./locators"
+import {
+  loginCipher,
+  type MockBitwardenServer,
+  resetWithLogin,
+} from "./mock-bitwarden"
+import type { TestSiteServer } from "./test-site"
 
 /**
  * Opens the page and waits until the content script has told the page's passkey bridge whether it
@@ -76,16 +82,10 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
   let bitwarden: MockBitwardenServer
   let site: TestSiteServer
 
-  beforeAll(async () => {
-    bitwarden = await startMockBitwarden()
-    site = await startTestSite()
-    extension = await launchExtension()
-  })
-
-  afterAll(async () => {
-    await extension?.close()
-    await bitwarden?.close()
-    await site?.close()
+  it.beforeAll(({ browser, server, testSite }) => {
+    extension = browser
+    bitwarden = server
+    site = testSite
   })
 
   it("signs conditional WebAuthn passkey via inline menu and shows native system fallback", async () => {
@@ -103,36 +103,29 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
     })
     bitwarden.reset({
       ciphers: [
-        {
-          Id: "cond-passkey-login",
-          Type: 1,
-          Edit: true,
-          Reprompt: 0,
-          Name: bitwarden.encrypt("Localhost Passkey"),
-          Login: {
-            Username: bitwarden.encrypt("cond-alice@localhost"),
-            Password: bitwarden.encrypt("CondPass!2026"),
-            Uris: [{ Uri: bitwarden.encrypt(site.origin), Match: null }],
-            Fido2Credentials: [bitwarden.encryptPasskey(stored)],
-          },
-        },
+        loginCipher(bitwarden, {
+          id: "cond-passkey-login",
+          name: "Localhost Passkey",
+          username: "cond-alice@localhost",
+          password: "CondPass!2026",
+          uri: site.origin,
+          passkeys: [bitwarden.encryptPasskey(stored)],
+        }),
       ],
     })
     await extension.seedBitwarden({ server: bitwarden })
 
-    const page = await extension.context.newPage()
-    await page.goto(`${site.origin}/passkey`, { waitUntil: "networkidle" })
+    const page = await openSitePage(extension, site.origin, "passkey")
     await page.locator("#pk-user").click()
 
     const menuFrame = page.frameLocator(`iframe[src*="inline-menu.html"]`)
-    const bwRow = menuFrame
-      .getByRole("menuitem")
-      .filter({ hasText: "Passkey ·" })
-    await bwRow.waitFor({ state: "visible", timeout: 10_000 })
-    await menuFrame
-      .getByRole("menuitem")
-      .filter({ hasText: "System / Passwords App passkey" })
-      .waitFor({ state: "visible", timeout: 5000 })
+    const bwRow = roleWithText(menuFrame, "menuitem", "Passkey ·")
+    await bwRow.waitFor({ timeout: 10_000 })
+    await roleWithText(
+      menuFrame,
+      "menuitem",
+      "System / Passwords App passkey",
+    ).waitFor({ timeout: 5000 })
 
     // The row backgrounds on both sides must stop short of the divider.
     const spacing = await bwRow.evaluate((passkey) => {
@@ -215,10 +208,8 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
     const createPopup = await extension.openRequestedPopup("passkey")
     await createPopup
       .getByText("Save passkey for localhost")
-      .waitFor({ state: "visible", timeout: 10_000 })
-    await clickToClose(
-      createPopup.getByRole("button", { name: /Save as new login/ }),
-    )
+      .waitFor({ timeout: 10_000 })
+    await clickToClose(buttonNamed(createPopup, /Save as new login/))
 
     const createdJson = (await createPromise) as {
       id: string
@@ -242,19 +233,15 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
     const getPopup = await extension.openRequestedPopup("passkey")
     await getPopup
       .getByText("Sign in to localhost")
-      .waitFor({ state: "visible", timeout: 10_000 })
-    await getPopup
-      .getByRole("heading", { name: "Saved passkeys" })
-      .waitFor({ timeout: 5000 })
+      .waitFor({ timeout: 10_000 })
+    await byRole(getPopup, "heading", "Saved passkeys").waitFor({
+      timeout: 5000,
+    })
     if (process.env.KEYWARD_UI_SHOTS_DIR) {
       await getPopup.setViewportSize({ width: 380, height: 600 })
-      await getPopup.screenshot({
-        path: `${process.env.KEYWARD_UI_SHOTS_DIR}/passkey-chooser.png`,
-      })
+      await saveShot(getPopup, "passkey-chooser", { animations: "allow" })
     }
-    await clickToClose(
-      getPopup.getByRole("button", { name: /modal-alice@localhost/ }),
-    )
+    await clickToClose(buttonNamed(getPopup, /modal-alice@localhost/))
 
     const assertedJson = (await getPromise) as {
       id: string
@@ -449,16 +436,10 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
     }, toBase64Url(credentialId))
 
     const popup = await extension.openRequestedPopup("passkey")
-    await popup
-      .getByRole("heading", { name: "Locked vaults" })
-      .waitFor({ timeout: 5000 })
-    expect(await popup.getByRole("button", { name: /Passwords/ }).count()).toBe(
-      1,
-    )
+    await byRole(popup, "heading", "Locked vaults").waitFor({ timeout: 5000 })
+    expect(await buttonNamed(popup, /Passwords/).count()).toBe(1)
     await clickToClose(
-      popup
-        .locator("footer")
-        .getByRole("button", { name: /Open system passkey dialog/ }),
+      buttonNamed(popup.locator("footer"), /Open system passkey dialog/),
     )
 
     expect(await getPromise).toBe(toBase64Url(credentialId))
@@ -509,21 +490,12 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
   })
 
   it("answers HTTP Basic Auth challenges via Keyward popup chooser", async () => {
-    bitwarden.reset({
-      ciphers: [
-        {
-          Id: "basic-auth-login",
-          Type: 1,
-          Edit: true,
-          Reprompt: 0,
-          Name: bitwarden.encrypt("Router Admin"),
-          Login: {
-            Username: bitwarden.encrypt("router-admin"),
-            Password: bitwarden.encrypt("Router!Secret#42"),
-            Uris: [{ Uri: bitwarden.encrypt(site.origin), Match: null }],
-          },
-        },
-      ],
+    resetWithLogin(bitwarden, {
+      id: "basic-auth-login",
+      name: "Router Admin",
+      username: "router-admin",
+      password: "Router!Secret#42",
+      uri: site.origin,
     })
     await extension.seedBitwarden({ server: bitwarden })
 
@@ -535,8 +507,8 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
     const authPopup = await extension.openRequestedPopup("httpAuth")
     await authPopup
       .getByText(/Sign in to localhost/)
-      .waitFor({ state: "visible", timeout: 10_000 })
-    await clickToClose(authPopup.getByRole("button", { name: /router-admin/ }))
+      .waitFor({ timeout: 10_000 })
+    await clickToClose(buttonNamed(authPopup, /router-admin/))
 
     await navPromise
     await expect
@@ -559,12 +531,12 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
     const authPopup = await extension.openRequestedPopup("httpAuth")
     await authPopup
       .getByText(/Sign in to 127\.0\.0\.1/)
-      .waitFor({ state: "visible", timeout: 10_000 })
+      .waitFor({ timeout: 10_000 })
     await authPopup.getByLabel("Username", { exact: true }).fill("typed-admin")
     await authPopup
       .getByLabel("Password", { exact: true })
       .fill("Typed!Secret#7")
-    await clickToClose(authPopup.getByRole("button", { name: "Sign in" }))
+    await clickToClose(byRole(authPopup, "button", "Sign in"))
 
     await navPromise
     await expect
@@ -573,13 +545,9 @@ describe("E2E 06 — Full WebAuthn Passkeys (Conditional, Modal Create/Get, Nati
 
     const promptFrame = page.frameLocator(`iframe[src*="save-prompt.html"]`)
     await promptHeading(promptFrame, "Save this login?").waitFor({
-      state: "visible",
       timeout: 10_000,
     })
-    await clickOverlay(
-      promptFrame,
-      promptFrame.getByRole("button", { name: "Save", exact: true }),
-    )
+    await clickOverlay(promptFrame, buttonNamed(promptFrame, "Save"))
     await expect
       .poll(() => bitwarden.state.ciphers.length, { timeout: 10_000 })
       .toBe(1)

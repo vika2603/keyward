@@ -1,5 +1,5 @@
 import type { FrameLocator, Locator, Page } from "playwright-core"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { describe, expect } from "vitest"
 import {
   COSE_ALG_ES256,
   createPasskeyCredential,
@@ -13,19 +13,29 @@ import type {
   SiteEntry,
   SiteRule,
 } from "@/lib/site-rules"
+import { suiteTest as it } from "./fixtures"
 import {
   ABSENCE_WAIT_MS,
   clickOverlay,
   clickToClose,
   type ExtensionHarness,
-  launchExtension,
   promptHeading,
   savePromptClosed,
 } from "./harness"
-import { documentLayoutFaults } from "./layout-faults"
-import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
-import { startTestSite, type TestSiteServer } from "./test-site"
+import { documentLayoutFaults, saveShot } from "./layout-faults"
+import {
+  buttonNamed,
+  byRole,
+  exactText,
+  expectInput,
+  named,
+  roleWithText,
+} from "./locators"
+import { loginCipher, type MockBitwardenServer } from "./mock-bitwarden"
+import type { TestSiteServer } from "./test-site"
 import { seedTwoVaults, type TwoVaults } from "./two-vaults"
+
+declare const chrome: typeof browser
 
 const VISIBLE_TIMEOUT_MS = 10_000
 
@@ -73,16 +83,6 @@ const SHORT_PASSWORDS_RULE = {
 /** The stored settings a case writes over the harness's defaults. */
 type CaseSettings = Partial<Settings>
 
-/** What a login cipher of the mock server holds. */
-interface LoginSeed {
-  id: string
-  username: string
-  password: string
-  uri: string
-  /** Passkeys encrypted for the server, as `encryptPasskey` gives them. */
-  passkeys?: Record<string, unknown>[]
-}
-
 /**
  * One site setting checked on real pages: the control case runs without the setting, or with its
  * opposite value, and the rule case with it; each asserts what it sees, and the two differ.
@@ -104,31 +104,12 @@ function siteEntry(
   return { site, rules, behavior }
 }
 
-function loginCipher(
-  server: MockBitwardenServer,
-  login: LoginSeed,
-): Record<string, unknown> {
-  return {
-    Id: login.id,
-    Type: 1,
-    Edit: true,
-    Reprompt: 0,
-    Name: server.encrypt(login.username),
-    Login: {
-      Username: server.encrypt(login.username),
-      Password: server.encrypt(login.password),
-      Uris: [{ Uri: server.encrypt(login.uri), Match: null }],
-      Fido2Credentials: login.passkeys ?? null,
-    },
-  }
-}
-
 function menuOf(scope: Page | FrameLocator): FrameLocator {
   return scope.frameLocator(MENU_FRAME)
 }
 
 function menuRow(scope: Page | FrameLocator, text: string): Locator {
-  return menuOf(scope).getByRole("menuitem").filter({ hasText: text })
+  return roleWithText(menuOf(scope), "menuitem", text)
 }
 
 function promptTitle(page: Page, title: string): Locator {
@@ -192,21 +173,11 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
   let secondBitwarden: MockBitwardenServer
   let site: TestSiteServer
 
-  beforeAll(async () => {
-    bitwarden = await startMockBitwarden()
-    secondBitwarden = await startMockBitwarden({
-      email: "second@keyward.test",
-      userId: "user-e2e-second",
-    })
-    site = await startTestSite()
-    extension = await launchExtension()
-  })
-
-  afterAll(async () => {
-    await extension?.close()
-    await bitwarden?.close()
-    await secondBitwarden?.close()
-    await site?.close()
+  it.beforeAll(({ browser, server, secondServer, testSite }) => {
+    extension = browser
+    bitwarden = server
+    secondBitwarden = secondServer
+    site = testSite
   })
 
   it("keeps focus in site and rule editors through menu teardown and returns it on Escape", async () => {
@@ -215,8 +186,9 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       sites: [siteEntry("example.com", { askSave: false })],
       rules: [SHORT_PASSWORDS_RULE],
     })
-    const page = await extension.openExtensionPage("options.html#sites")
-    page.setDefaultTimeout(4000)
+    const page = await extension.openExtensionPage("options.html#sites", {
+      timeout: 4000,
+    })
     try {
       // Chrome may report this only in extension errors. Also observe the actual
       // focus transitions, including brief ones during opening and closing.
@@ -235,8 +207,7 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
         })
         return faults
       })
-      const button = (name: string) =>
-        page.getByRole("button", { name, exact: true })
+      const button = (name: string) => buttonNamed(page, name)
       const focused = (el: Locator) =>
         el.evaluate((node) => node === document.activeElement)
       async function checkEditor(opener: Locator) {
@@ -264,9 +235,9 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
         [SHORT_PASSWORDS_RULE.name, "Duplicate"],
       ] as const) {
         if (name !== "example.com")
-          await page.getByRole("tab", { name: "Shared rules" }).click()
+          await byRole(page, "tab", "Shared rules").click()
         const more = button(`Actions for ${name}`)
-        const item = page.getByRole("menuitem", { name: action, exact: true })
+        const item = named(page, "menuitem", action)
         await more.click()
         await item.click()
         await checkEditor(more)
@@ -289,18 +260,15 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
 
   it("keeps adding domains local until the group is explicitly saved", async () => {
     await extension.clearStorage({ language: "en" })
-    const page = await extension.openExtensionPage("options.html#sites")
-    page.setDefaultTimeout(4500)
-    const button = (name: string) =>
-      page.getByRole("button", { name, exact: true })
-    const domain = page.getByRole("textbox", {
-      name: "Equivalent domains",
-      exact: true,
+    const page = await extension.openExtensionPage("options.html#sites", {
+      timeout: 4500,
     })
+    const button = (name: string) => buttonNamed(page, name)
+    const domain = named(page, "textbox", "Equivalent domains")
     const group = page.locator("[data-domain-group]")
     try {
       await page.setViewportSize({ width: 380, height: 760 })
-      await page.getByRole("tab", { name: "Domain matching" }).click()
+      await byRole(page, "tab", "Domain matching").click()
       await button("Add group").click()
       expect(await button("Add group").count()).toBe(0)
       await domain.fill("alpha.example")
@@ -324,15 +292,11 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       expect(await button("Save group").isEnabled()).toBe(true)
       await domain.fill("gamma.example")
       expect(await page.evaluate(documentLayoutFaults)).toEqual([])
-      if (process.env.KEYWARD_UI_SHOTS_DIR)
-        await page.screenshot({
-          path: `${process.env.KEYWARD_UI_SHOTS_DIR}/domain-group-editor.png`,
-          animations: "disabled",
-        })
+      await saveShot(page, "domain-group-editor")
       await button("Save group").click()
       await group.waitFor()
       await page.reload()
-      await page.getByRole("tab", { name: "Domain matching" }).click()
+      await byRole(page, "tab", "Domain matching").click()
       await group.waitFor()
       for (const value of ["alpha.example", "beta.example", "gamma.example"])
         expect(await group.textContent()).toContain(value)
@@ -356,33 +320,24 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       sites: [linked("github.com"), untouched],
       rules: [{ id: "work", name: "工作账号", behavior: { askUpdate: false } }],
     })
-    const page = await extension.openExtensionPage("options.html#sites")
-    page.setDefaultTimeout(4500)
+    const page = await extension.openExtensionPage("options.html#sites", {
+      timeout: 4500,
+    })
     const dialog = page.getByRole("dialog")
-    const button = (name: string) =>
-      dialog.getByRole("button", { name, exact: true })
-    const input = dialog.getByRole("textbox", { name: "网站", exact: true })
+    const button = (name: string) => buttonNamed(dialog, name)
+    const input = named(dialog, "textbox", "网站")
     const snapshot = async (name: string) => {
       expect(await page.evaluate(documentLayoutFaults)).toEqual([])
-      if (process.env.KEYWARD_UI_SHOTS_DIR)
-        await dialog.screenshot({
-          path: `${process.env.KEYWARD_UI_SHOTS_DIR}/${name}.png`,
-          animations: "disabled",
-        })
+      await saveShot(dialog, name)
     }
     try {
       await page.setViewportSize({ width: 1080, height: 900 })
-      await page
-        .getByRole("button", { name: "编辑 github.com", exact: true })
-        .click()
+      await buttonNamed(page, "编辑 github.com").click()
       await button("移除 github.com").waitFor()
       expect(await input.inputValue()).toBe("")
       await input.fill("other.example")
       await button("保存").click()
-      await dialog
-        .getByRole("alert")
-        .filter({ hasText: /other.example/ })
-        .waitFor()
+      await roleWithText(dialog, "alert", /other.example/).waitFor()
       expect(await button("保存").isDisabled()).toBe(true)
       await button("移除 other.example").click()
       await input.fill("https://docs.github.com/a, github.com *.example.net")
@@ -390,7 +345,7 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       await button("移除 docs.github.com").waitFor()
       await snapshot("sites-edit-multiple")
       await button("编辑 docs.github.com").click()
-      const edit = dialog.getByRole("textbox", { name: "编辑 docs.github.com" })
+      const edit = byRole(dialog, "textbox", "编辑 docs.github.com")
       await edit.fill("wrong.example")
       await edit.press("Escape")
       await button("编辑 docs.github.com").click()
@@ -401,11 +356,9 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       await button("保存").click()
       await dialog.waitFor({ state: "hidden" })
       await page.reload()
-      await page.getByRole("button", { name: "编辑 api.github.com" }).waitFor()
+      await byRole(page, "button", "编辑 api.github.com").waitFor()
       const saved = await extension.serviceWorker.evaluate(async () => {
-        const { storage } = (
-          globalThis as unknown as { chrome: typeof browser }
-        ).chrome
+        const { storage } = chrome
         const { settings } = (await storage.local.get("settings")) as {
           settings: Settings
         }
@@ -420,24 +373,24 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
           untouched,
         ]),
       )
-      await page.getByRole("button", { name: "编辑 github.com" }).click()
+      await byRole(page, "button", "编辑 github.com").click()
       await button("移除 github.com").click()
       expect(await button("保存").isDisabled()).toBe(true)
       await button("取消").click()
       await dialog.waitFor({ state: "detached" })
-      await page.getByRole("tab", { name: "共享规则", exact: true }).click()
-      await page.getByRole("button", { name: /^编辑规则\s*工作账号$/ }).click()
+      await named(page, "tab", "共享规则").click()
+      await buttonNamed(page, /^编辑规则\s*工作账号$/).click()
       const picker = dialog.getByText("选择已有网站")
       await picker.waitFor()
       await page.mouse.move(0, 0)
       await snapshot("sites-rule-picker")
       await picker.press("Enter")
-      await dialog.getByRole("checkbox", { name: "other.example" }).waitFor()
+      await byRole(dialog, "checkbox", "other.example").waitFor()
       await snapshot("sites-rule-expanded")
       await picker.press("Space")
-      await dialog
-        .getByRole("checkbox", { name: "other.example" })
-        .waitFor({ state: "hidden" })
+      await byRole(dialog, "checkbox", "other.example").waitFor({
+        state: "hidden",
+      })
     } finally {
       await page.close()
     }
@@ -456,26 +409,21 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       ],
       rules: [SHORT_PASSWORDS_RULE],
     })
-    const page = await extension.openExtensionPage("options.html#sites")
-    page.setDefaultTimeout(4500)
+    const page = await extension.openExtensionPage("options.html#sites", {
+      timeout: 4500,
+    })
     await page.setViewportSize({ width: 1120, height: 800 })
     const shot = async (name: string) => {
       expect(await page.evaluate(documentLayoutFaults)).toEqual([])
-      if (process.env.KEYWARD_UI_SHOTS_DIR)
-        await page.screenshot({
-          path: `${process.env.KEYWARD_UI_SHOTS_DIR}/${name}.png`,
-          fullPage: name.startsWith("defaults"),
-          animations: "disabled",
-        })
+      await saveShot(page, name, { fullPage: name.startsWith("defaults") })
     }
-    const dialog = page.getByRole("dialog", { name: "生成密码" })
-    const length = dialog.getByRole("spinbutton", { name: "长度" })
-    const lookup = page.getByRole("textbox", { name: "网址", exact: true })
-    const button = (name: string) =>
-      page.getByRole("button", { name, exact: true })
+    const dialog = byRole(page, "dialog", "生成密码")
+    const length = byRole(dialog, "spinbutton", "长度")
+    const lookup = named(page, "textbox", "网址")
+    const button = (name: string) => buttonNamed(page, name)
     try {
-      const general = page.getByRole("link", { name: "通用设置" })
-      const sites = page.getByRole("link", { name: "站点规则" })
+      const general = byRole(page, "link", "通用设置")
+      const sites = byRole(page, "link", "站点规则")
       await lookup.waitFor()
       expect(
         await page
@@ -485,18 +433,18 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       ).toBe(0)
       await shot("sites")
       await button("添加网站").click()
-      const addSite = page.getByRole("dialog", { name: "添加网站" })
+      const addSite = byRole(page, "dialog", "添加网站")
       await addSite.getByRole("textbox").fill("*")
       await addSite.getByText(/请前往「通用设置」/).waitFor()
       await addSite.getByRole("textbox").press("Enter")
       expect(await addSite.getByRole("textbox").inputValue()).toBe("*")
-      await addSite.getByRole("button", { name: "取消" }).click()
+      await byRole(addSite, "button", "取消").click()
       await general.click()
-      const generator = page.getByRole("button", { name: /^生成密码:/ })
-      const submitSwitch = page.getByRole("switch", { name: "填充后自动提交" })
-      const enabled = page.getByRole("switch", { name: "默认启用 Keyward" })
-      const match = page.getByRole("combobox", { name: "默认匹配方式" })
-      const target = page.getByRole("combobox", { name: "新登录默认保存到" })
+      const generator = buttonNamed(page, /^生成密码:/)
+      const submitSwitch = byRole(page, "switch", "填充后自动提交")
+      const enabled = byRole(page, "switch", "默认启用 Keyward")
+      const match = byRole(page, "combobox", "默认匹配方式")
+      const target = byRole(page, "combobox", "新登录默认保存到")
       await generator.waitFor()
       await target.waitFor()
       await page.mouse.move(0, 0)
@@ -532,23 +480,21 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       await enabled.press("Space")
       await expect.poll(() => enabled.isChecked()).toBe(true)
       await match.click()
-      await page.getByRole("option", { name: "主机名", exact: true }).click()
+      await named(page, "option", "主机名").click()
       await submitSwitch.click()
       await target.click()
       await shot("vault-picker")
-      await page.getByRole("option", { name: "Passwords", exact: true }).click()
+      await named(page, "option", "Passwords").click()
       await button("条目来源: 全部").click()
-      expect(
-        await page
-          .getByRole("menuitemcheckbox", { name: "全部", exact: true })
-          .isChecked(),
-      ).toBe(true)
-      await page.getByRole("menuitemcheckbox", { name: "Passwords" }).click()
+      expect(await named(page, "menuitemcheckbox", "全部").isChecked()).toBe(
+        true,
+      )
+      await byRole(page, "menuitemcheckbox", "Passwords").click()
       await page.keyboard.press("Escape")
       await generator.click()
       await length.waitFor()
-      const avoid = dialog.getByRole("checkbox", { name: "避免易混淆的字符" })
-      const avoidLabel = dialog.getByText("避免易混淆的字符", { exact: true })
+      const avoid = byRole(dialog, "checkbox", "避免易混淆的字符")
+      const avoidLabel = exactText(dialog, "避免易混淆的字符")
       await avoidLabel.locator("..").click()
       expect(await avoid.isChecked()).toBe(false)
       await avoidLabel.click()
@@ -572,22 +518,16 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       expect(await submitSwitch.isChecked()).toBe(true)
       await sites.click()
       await lookup.waitFor()
-      expect(
-        await page.getByRole("listitem", { name: "*", exact: true }).count(),
-      ).toBe(0)
+      expect(await named(page, "listitem", "*").count()).toBe(0)
       await lookup.fill("https://example.com/login?redirect=local")
-      await page.getByRole("button", { name: /项沿用通用设置/ }).click()
-      await page.getByText("32 位", { exact: true }).waitFor()
-      const submit = page
-        .getByText("填充后自动提交", { exact: true })
-        .locator("..")
+      await buttonNamed(page, /项沿用通用设置/).click()
+      await exactText(page, "32 位").waitFor()
+      const submit = exactText(page, "填充后自动提交").locator("..")
       expect(await submit.textContent()).toContain("开")
-      await page.getByText("Passwords", { exact: true }).first().waitFor()
-      expect(
-        await page
-          .getByRole("button", { name: /编辑默认规则|编辑通用设置/ })
-          .count(),
-      ).toBe(0)
+      await exactText(page, "Passwords").first().waitFor()
+      expect(await buttonNamed(page, /编辑默认规则|编辑通用设置/).count()).toBe(
+        0,
+      )
       await shot("lookup")
       await general.click()
       await generator.click()
@@ -597,9 +537,9 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       await dialog.waitFor({ state: "hidden" })
       await button("生成密码: 32 位").waitFor()
       await sites.click()
-      await page.getByText("32 位", { exact: true }).waitFor()
+      await exactText(page, "32 位").waitFor()
       expect(await lookup.inputValue()).toBe("example.com")
-      const fixes = page.getByRole("switch", { name: "内置字段适配" })
+      const fixes = byRole(page, "switch", "内置字段适配")
       expect(await fixes.count()).toBe(0)
       await lookup.fill("github.com")
       await expect.poll(() => fixes.isChecked()).toBe(true)
@@ -611,7 +551,7 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       await expect.poll(() => fixes.isChecked()).toBe(false)
       await fixes.press("Space")
       await expect.poll(() => fixes.isChecked()).toBe(true)
-      await page.getByText("14 位 · 无符号", { exact: true }).waitFor()
+      await exactText(page, "14 位 · 无符号").waitFor()
       expect(await submit.textContent()).toContain("关")
       await shot("overrides")
       await page.setViewportSize({ width: 560, height: 460 })
@@ -626,7 +566,7 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       await lookup.waitFor()
       expect(await lookup.inputValue()).toBe("github.com")
       await lookup.fill("example.com")
-      await page.getByText("20 位", { exact: true }).waitFor()
+      await exactText(page, "20 位").waitFor()
       expect(await submit.textContent()).toContain("开")
     } finally {
       await page.close()
@@ -651,46 +591,31 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
         },
       ],
     })
-    const popup = await extension.openExtensionPage("popup.html")
-    popup.setDefaultTimeout(5000)
+    const popup = await extension.openExtensionPage("popup.html", {
+      timeout: 5000,
+    })
     const page = await openPage("/login", host)
     try {
       await popup.setViewportSize({ width: 380, height: 600 })
       await page.bringToFront()
-      await popup
-        .getByRole("button", { name: "Generator", exact: true })
-        .click()
-      const length = popup.getByRole("spinbutton", { name: "Length" })
-      await expect.poll(() => length.inputValue()).toBe("25")
-      const menu = popup.getByRole("button", {
-        name: `Password rules for ${host}`,
-      })
+      await buttonNamed(popup, "Generator").click()
+      const length = byRole(popup, "spinbutton", "Length")
+      await expectInput(length, "25")
+      const menu = byRole(popup, "button", `Password rules for ${host}`)
       await menu.click()
-      const inherit = popup.getByRole("menuitem", {
-        name: "Remove site override",
-      })
+      const inherit = byRole(popup, "menuitem", "Remove site override")
       await inherit.waitFor()
-      if (process.env.KEYWARD_UI_SHOTS_DIR)
-        await popup.screenshot({
-          path: `${process.env.KEYWARD_UI_SHOTS_DIR}/inherit.png`,
-          animations: "disabled",
-        })
+      await saveShot(popup, "inherit")
       await inherit.click()
-      await expect.poll(() => length.inputValue()).toBe("14")
+      await expectInput(length, "14")
       await popup
         .locator('[data-slot="dropdown-menu-content"]')
         .waitFor({ state: "detached" })
       await menu.click()
       const reopened = popup.getByRole("menu")
-      await reopened
-        .getByRole("menuitem", { name: "Save for this site" })
-        .waitFor()
+      await byRole(reopened, "menuitem", "Save for this site").waitFor()
       await expect.poll(() => menu.getAttribute("aria-expanded")).toBe("true")
-      if (process.env.KEYWARD_UI_SHOTS_DIR)
-        await popup.screenshot({
-          path: `${process.env.KEYWARD_UI_SHOTS_DIR}/inherited.png`,
-          animations: "disabled",
-        })
+      await saveShot(popup, "inherited")
       expect(await reopened.textContent()).toContain(SHORT_PASSWORDS_RULE.name)
       expect(await inherit.count()).toBe(0)
     } finally {
@@ -718,17 +643,15 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
     )
     page.setDefaultTimeout(4500)
     try {
-      const expand = page.getByRole("button", { name: "生成密码的规则优先级" })
-      const prefer = page
-        .getByRole("group", { name: "已被覆盖" })
-        .getByRole("button", { name: "优先使用" })
+      const expand = byRole(page, "button", "生成密码的规则优先级")
+      const prefer = byRole(
+        byRole(page, "group", "已被覆盖"),
+        "button",
+        "优先使用",
+      )
       await expand.click()
       expect(await page.evaluate(documentLayoutFaults)).toEqual([])
-      if (process.env.KEYWARD_UI_SHOTS_DIR)
-        await page.screenshot({
-          path: `${process.env.KEYWARD_UI_SHOTS_DIR}/tie.png`,
-          animations: "disabled",
-        })
+      await saveShot(page, "tie")
       await prefer.click()
       const confirmation = page.getByRole("alertdialog")
       await confirmation.waitFor()
@@ -736,9 +659,7 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       await confirmation.waitFor({ state: "hidden" })
       expect(await expand.locator("..").textContent()).toContain("16 位")
       await prefer.click()
-      await confirmation
-        .getByRole("button", { name: "优先使用", exact: true })
-        .press("Enter")
+      await buttonNamed(confirmation, "优先使用").press("Enter")
       await expect
         .poll(() => expand.locator("..").textContent())
         .toContain("24 位")
@@ -779,9 +700,9 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
     page.setDefaultTimeout(4500)
     try {
       await page.setViewportSize({ width: 1120, height: 800 })
-      const toggle = page.getByRole("button", { name: "生成密码的规则优先级" })
-      await page.getByText("14 位 · 无符号", { exact: true }).waitFor()
-      const other = page.getByRole("group", { name: "已被覆盖" })
+      const toggle = byRole(page, "button", "生成密码的规则优先级")
+      await exactText(page, "14 位 · 无符号").waitFor()
+      const other = byRole(page, "group", "已被覆盖")
       expect(await other.count()).toBe(0)
       await toggle.click()
       expect(await other.getByRole("button").allTextContents()).toEqual([
@@ -791,14 +712,8 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
         "example.com",
       ])
       expect(await page.evaluate(documentLayoutFaults)).toEqual([])
-      if (process.env.KEYWARD_UI_SHOTS_DIR)
-        await page.screenshot({
-          path: `${process.env.KEYWARD_UI_SHOTS_DIR}/priority.png`,
-          animations: "disabled",
-        })
-      await page
-        .getByRole("button", { name: "*.dev.example.com", exact: true })
-        .click()
+      await saveShot(page, "priority")
+      await buttonNamed(page, "*.dev.example.com").click()
       await page.getByRole("dialog").getByText(/16 位/).first().waitFor()
       await page.keyboard.press("Escape")
       await toggle.click()
@@ -825,14 +740,15 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
         { id: "long", name: "Long", behavior: optionsFor(30) },
       ],
     })
-    const page = await extension.openExtensionPage("options.html#sites")
-    page.setDefaultTimeout(4000)
-    const tab = (name: string) => page.getByRole("tab", { name }).click()
-    const siteRow = page.getByRole("button", { name: "Edit github.com" })
+    const page = await extension.openExtensionPage("options.html#sites", {
+      timeout: 4000,
+    })
+    const tab = (name: string) => byRole(page, "tab", name).click()
+    const siteRow = byRole(page, "button", "Edit github.com")
     const change = async (action: string, length: number) => {
       await tab("Shared rules")
-      await page.getByRole("button", { name: "Actions for Long" }).click()
-      await page.getByRole("menuitem", { name: action }).click()
+      await byRole(page, "button", "Actions for Long").click()
+      await byRole(page, "menuitem", action).click()
       await tab("Websites")
       await siteRow
         .getByText(new RegExp(`Generates ${length} characters`))
@@ -844,26 +760,20 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       const dialog = page.getByRole("dialog")
       await dialog.getByText("Overrides Short").waitFor()
       const checkSymbols = async () => {
-        await dialog
-          .getByRole("button", { name: /^Generated passwords:/ })
-          .click()
-        await dialog
-          .getByRole("checkbox", { name: "Symbols", exact: true })
-          .click()
+        await buttonNamed(dialog, /^Generated passwords:/).click()
+        await named(dialog, "checkbox", "Symbols").click()
         const input = dialog.getByLabel("Symbol set", { exact: true })
         await input.fill("  ")
-        const save = dialog.getByRole("button", { name: "Save", exact: true })
+        const save = buttonNamed(dialog, "Save")
         expect(await save.isDisabled()).toBe(true)
         expect(await input.getAttribute("aria-invalid")).toBe("true")
         await input.fill("!@")
         expect(await save.isEnabled()).toBe(true)
       }
       await checkSymbols()
-      await dialog.getByRole("button", { name: /^Use inherited value/ }).click()
-      await dialog
-        .getByRole("button", { name: /^Generated passwords: 10 characters/ })
-        .waitFor()
-      await dialog.getByRole("button", { name: "Save", exact: true }).click()
+      await buttonNamed(dialog, /^Use inherited value/).click()
+      await buttonNamed(dialog, /^Generated passwords: 10 characters/).waitFor()
+      await buttonNamed(dialog, "Save").click()
       await dialog.waitFor({ state: "hidden" })
       await page.reload()
       await siteRow.getByText(/Generates 10 characters/).waitFor()
@@ -872,20 +782,18 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       await change("Pause", 10)
       await change("Resume", 30)
       await tab("Shared rules")
-      await page
-        .getByRole("button", { name: "Edit rule Long", exact: true })
-        .click()
+      await buttonNamed(page, "Edit rule Long").click()
       await checkSymbols()
-      await dialog.getByRole("button", { name: "Cancel", exact: true }).click()
+      await buttonNamed(dialog, "Cancel").click()
       await dialog.waitFor({ state: "hidden" })
       await tab("Domain matching")
       await page.getByLabel("Saved URI").fill("https://example.com")
       await page.getByLabel("Page URL").fill("https://login.example.com")
-      await page.getByRole("button", { name: "Test", exact: true }).click()
-      await page.getByText("Match · Base domain", { exact: true }).waitFor()
+      await buttonNamed(page, "Test").click()
+      await exactText(page, "Match · Base domain").waitFor()
       await page.getByLabel("Page URL").fill("https://another.example")
-      await page.getByRole("button", { name: "Test", exact: true }).click()
-      await page.getByText("No match · Base domain", { exact: true }).waitFor()
+      await buttonNamed(page, "Test").click()
+      await exactText(page, "No match · Base domain").waitFor()
     } finally {
       await page.close()
     }
@@ -979,13 +887,9 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
     const page = await openPage("/sign-in")
     await page.locator("#sign-in-user").click()
     const row = menuRow(page, ALICE.username)
-    await row.waitFor({ state: "visible", timeout: VISIBLE_TIMEOUT_MS })
+    await row.waitFor({ timeout: VISIBLE_TIMEOUT_MS })
     await clickOverlay(menuOf(page), row)
-    await expect
-      .poll(() => page.locator("#sign-in-pass").inputValue(), {
-        timeout: 5000,
-      })
-      .toBe(ALICE.password)
+    await expectInput(page.locator("#sign-in-pass"), ALICE.password, 5000)
     return page
   }
 
@@ -1005,9 +909,7 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
     }
     await extension.serviceWorker.evaluate(
       async (updated) => {
-        const { storage } = (
-          globalThis as unknown as { chrome: typeof browser }
-        ).chrome
+        const { storage } = chrome
         const { settings } = (await storage.local.get("settings")) as {
           settings: Partial<Settings>
         }
@@ -1019,6 +921,7 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
     await row.waitFor({ timeout: 5000 })
     await expect.poll(() => row.textContent()).toMatch(/[A-Za-z0-9]{10}$/)
     const before = await row.textContent()
+    if (!before) throw new Error("Missing password suggestion")
     await page.keyboard.press("Escape")
     await page.locator(MENU_FRAME).waitFor({ state: "detached", timeout: 5000 })
     await page.locator("#new-pass").blur()
@@ -1026,7 +929,7 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
     await row.waitFor({ timeout: 5000 })
     await expect.poll(() => row.textContent()).toBe(before)
     await clickOverlay(menuOf(page), row)
-    await expect.poll(() => field.inputValue()).toBe(before?.slice(-10))
+    await expectInput(field, before.slice(-10))
     await page.close()
   })
 
@@ -1037,7 +940,7 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
     const page = await openPage("/signup")
     await page.locator("#new-pass").click()
     const row = menuRow(page, label)
-    await row.waitFor({ state: "visible", timeout: VISIBLE_TIMEOUT_MS })
+    await row.waitFor({ timeout: VISIBLE_TIMEOUT_MS })
     await clickOverlay(menuOf(page), row)
     const field = page.locator("#new-pass")
     await expect.poll(() => field.inputValue(), { timeout: 5000 }).not.toBe("")
@@ -1053,10 +956,7 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
   async function menuUsernames(expectedFirst: string): Promise<string[]> {
     const page = await openPage("/login")
     await page.locator("#username").click()
-    await menuRow(page, expectedFirst).waitFor({
-      state: "visible",
-      timeout: VISIBLE_TIMEOUT_MS,
-    })
+    await menuRow(page, expectedFirst).waitFor({ timeout: VISIBLE_TIMEOUT_MS })
     const rows = await menuOf(page).getByRole("menuitem").allInnerTexts()
     await page.close()
     return [FIRST_VAULT_USER, SECOND_VAULT_USER].filter((username) =>
@@ -1070,15 +970,9 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
   ): Promise<void> {
     const page = await openPage("/login")
     await submitNewLogin(page)
-    await promptTitle(page, SAVE_TITLE).waitFor({
-      state: "visible",
-      timeout: VISIBLE_TIMEOUT_MS,
-    })
+    await promptTitle(page, SAVE_TITLE).waitFor({ timeout: VISIBLE_TIMEOUT_MS })
     const prompt = page.frameLocator(SAVE_PROMPT_FRAME)
-    await clickOverlay(
-      prompt,
-      prompt.getByRole("button", { name: "Save", exact: true }),
-    )
+    await clickOverlay(prompt, buttonNamed(prompt, "Save"))
     await savePromptClosed(page)
     await expect
       .poll(() => expectedServer.state.ciphers.length, { timeout: 10_000 })
@@ -1106,10 +1000,7 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
     shown: boolean,
   ): Promise<void> {
     if (shown) {
-      await promptTitle(page, title).waitFor({
-        state: "visible",
-        timeout: VISIBLE_TIMEOUT_MS,
-      })
+      await promptTitle(page, title).waitFor({ timeout: VISIBLE_TIMEOUT_MS })
       return
     }
     await page.waitForTimeout(ABSENCE_WAIT_MS)
@@ -1142,29 +1033,23 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
     page.setDefaultTimeout(5000)
     try {
       await page.setViewportSize({ width: 400, height: 720 })
-      const target = page.getByRole("combobox", { name: "Save new logins to" })
+      const target = byRole(page, "combobox", "Save new logins to")
       await target.click()
-      const option = page.getByRole("option", { name: second })
+      const option = byRole(page, "option", second)
       await option.waitFor()
       expect(await page.evaluate(documentLayoutFaults)).toEqual([])
-      if (process.env.KEYWARD_UI_SHOTS_DIR)
-        await page.screenshot({
-          path: `${process.env.KEYWARD_UI_SHOTS_DIR}/long-vaults.png`,
-          animations: "disabled",
-        })
+      await saveShot(page, "long-vaults")
       await option.click()
-      const sources = page.getByRole("button", { name: /^Show items from:/ })
+      const sources = buttonNamed(page, /^Show items from:/)
       await sources.click()
-      await page.getByRole("menuitemcheckbox", { name: first }).click()
+      await byRole(page, "menuitemcheckbox", first).click()
       await page.keyboard.press("Escape")
       await expect.poll(() => sources.textContent()).toContain(first)
       await page.reload()
       await expect.poll(() => sources.textContent()).toContain(first)
       expect(await target.textContent()).toContain(second)
       await sources.click()
-      await page
-        .getByRole("menuitemcheckbox", { name: "All", exact: true })
-        .click()
+      await named(page, "menuitemcheckbox", "All").click()
       await expect.poll(() => sources.textContent()).toBe("All")
       expect(await target.textContent()).toContain(second)
     } finally {
@@ -1179,12 +1064,13 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       { server: bitwarden, name: `${account}.one` },
       { server: secondBitwarden, name: `${account}.two` },
     )
-    const popup = await extension.openExtensionPage("popup.html")
-    popup.setDefaultTimeout(5000)
+    const popup = await extension.openExtensionPage("popup.html", {
+      timeout: 5000,
+    })
     try {
       await popup.setViewportSize({ width: 380, height: 600 })
-      await popup.getByRole("button", { name: "Add item" }).click()
-      const field = popup.getByRole("combobox", { name: "Save to" })
+      await byRole(popup, "button", "Add item").click()
+      const field = byRole(popup, "combobox", "Save to")
       await field.click()
       const chosen = popup.getByRole("option", { selected: true })
       await chosen.waitFor()
@@ -1258,12 +1144,12 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
           box,
         )
       expect(await atIcon()).toBe("input")
-      await settings
-        .getByRole("textbox", { name: "Web address" })
-        .fill("github.com")
-      const control = settings.getByRole("switch", {
-        name: "Built-in field detection fixes",
-      })
+      await byRole(settings, "textbox", "Web address").fill("github.com")
+      const control = byRole(
+        settings,
+        "switch",
+        "Built-in field detection fixes",
+      )
       await control.click()
       await page.bringToFront()
       await field.focus()
@@ -1286,7 +1172,6 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
         const page = await openPage("/login")
         await page.locator("#username").click()
         await menuRow(page, ALICE.username).waitFor({
-          state: "visible",
           timeout: VISIBLE_TIMEOUT_MS,
         })
         expect(await page.locator(FIELD_ICONS).count()).toBe(1)
@@ -1318,7 +1203,6 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
         const page = await openPage("/login")
         await page.locator("#username").click()
         await menuRow(page, ALICE.username).waitFor({
-          state: "visible",
           timeout: VISIBLE_TIMEOUT_MS,
         })
         await page.close()
@@ -1338,7 +1222,6 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
         expect(await page.locator(MENU_FRAME).count()).toBe(0)
         await page.mouse.click(icon.x, icon.y)
         await menuRow(page, ALICE.username).waitFor({
-          state: "visible",
           timeout: VISIBLE_TIMEOUT_MS,
         })
         await page.close()
@@ -1385,7 +1268,6 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
         const frame = page.frameLocator("#sign-in-frame")
         await frame.locator("#sign-in-user").click()
         await menuRow(frame, ALICE.username).waitFor({
-          state: "visible",
           timeout: VISIBLE_TIMEOUT_MS,
         })
         expect(await frame.locator(FIELD_ICONS).count()).toBe(1)
@@ -1419,11 +1301,10 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
           waitUntil: "domcontentloaded",
         })
         const popup = await extension.openRequestedPopup("httpAuth")
-        await popup.getByText("Sign in to localhost").waitFor({
-          state: "visible",
-          timeout: VISIBLE_TIMEOUT_MS,
-        })
-        await clickToClose(popup.getByRole("button", { name: ALICE.username }))
+        await popup
+          .getByText("Sign in to localhost")
+          .waitFor({ timeout: VISIBLE_TIMEOUT_MS })
+        await clickToClose(byRole(popup, "button", ALICE.username))
         await navigation
         await expect
           .poll(() => page.locator("#auth-ok").textContent(), {
@@ -1447,10 +1328,9 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
           )
         expect(navigationError).toContain("ERR_INVALID_AUTH_CREDENTIALS")
         const popup = await extension.openExtensionPage("popup.html")
-        await popup.getByPlaceholder("Search").waitFor({
-          state: "visible",
-          timeout: VISIBLE_TIMEOUT_MS,
-        })
+        await popup
+          .getByPlaceholder("Search")
+          .waitFor({ timeout: VISIBLE_TIMEOUT_MS })
         expect(await popup.getByText("Sign in to localhost").count()).toBe(0)
         await popup.close()
         await page.close()
@@ -1465,7 +1345,6 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
         const page = await openPage("/passkey")
         await page.locator("#pk-user").click()
         await menuRow(page, "Passkey ·").waitFor({
-          state: "visible",
           timeout: VISIBLE_TIMEOUT_MS,
         })
         await page.close()
@@ -1477,7 +1356,6 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
         const page = await openPage("/passkey")
         await page.locator("#pk-user").click()
         await menuRow(page, PASSKEY_USER).waitFor({
-          state: "visible",
           timeout: VISIBLE_TIMEOUT_MS,
         })
         expect(await menuRow(page, "Passkey ·").count()).toBe(0)
@@ -1591,7 +1469,6 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
         const page = await openPage("/login", "login.example.localhost")
         await page.locator("#username").click()
         await menuRow(page, ALICE.username).waitFor({
-          state: "visible",
           timeout: VISIBLE_TIMEOUT_MS,
         })
         await page.close()
@@ -1613,7 +1490,7 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
         await menuOf(page)
           .getByRole("menu")
           .getByText("No logins for login.example.localhost")
-          .waitFor({ state: "visible", timeout: VISIBLE_TIMEOUT_MS })
+          .waitFor({ timeout: VISIBLE_TIMEOUT_MS })
         expect(await menuRow(page, ALICE.username).count()).toBe(0)
         await page.close()
       },

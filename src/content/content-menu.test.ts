@@ -40,16 +40,20 @@ describe("opening the menu while an earlier opening waits for the background", (
   }
 
   async function openOnFirstThenSecondForm() {
-    document.body.innerHTML = TWO_SIGN_INS
-    const page = await startContentScript({ holdMenuSessions: true })
+    const page = await startContentScript({
+      html: TWO_SIGN_INS,
+      holdMenuSessions: true,
+    })
     moveFocusTo(input("[name=first-username]"))
     moveFocusTo(input("[name=second-password]"))
     return page
   }
 
   it("discards an opening that answers after the user submits the form", async () => {
-    document.body.innerHTML = SIGN_IN
-    const page = await startContentScript({ holdMenuSessions: true })
+    const page = await startContentScript({
+      html: SIGN_IN,
+      holdMenuSessions: true,
+    })
     const username = input("[name=username]")
     username.value = "user@example.com"
     input("[name=password]").value = "submitted-password"
@@ -72,8 +76,10 @@ describe("opening the menu while an earlier opening waits for the background", (
   })
 
   it("requests one session while repeated focus and ArrowDown events wait for the first reply", async () => {
-    document.body.innerHTML = SIGN_IN
-    const page = await startContentScript({ holdMenuSessions: true })
+    const page = await startContentScript({
+      html: SIGN_IN,
+      holdMenuSessions: true,
+    })
     const username = input("[name=username]")
     moveFocusTo(username)
     focusByUser(username)
@@ -91,8 +97,10 @@ describe("opening the menu while an earlier opening waits for the background", (
   })
 
   it("uses the latest username when typing overtakes the opening, without taking focus", async () => {
-    document.body.innerHTML = SIGN_IN
-    const page = await startContentScript({ holdMenuSessions: true })
+    const page = await startContentScript({
+      html: SIGN_IN,
+      holdMenuSessions: true,
+    })
     const field = input("[name=username]")
     moveFocusTo(field)
     field.dispatchEvent(
@@ -126,8 +134,10 @@ describe("opening the menu while an earlier opening waits for the background", (
   it.each(["typing a password", "pressing Escape"])(
     "cancels a delayed opening after %s",
     async (action) => {
-      document.body.innerHTML = SIGN_IN
-      const page = await startContentScript({ holdMenuSessions: true })
+      const page = await startContentScript({
+        html: SIGN_IN,
+        holdMenuSessions: true,
+      })
       const field = input("[name=password]")
       moveFocusTo(field)
       if (action === "typing a password") {
@@ -163,8 +173,10 @@ describe("opening the menu while an earlier opening waits for the background", (
   })
 
   it("leaves the focus on the control the page moved it to in the meantime", async () => {
-    document.body.innerHTML = SIGN_IN
-    const page = await startContentScript({ holdMenuSessions: true })
+    const page = await startContentScript({
+      html: SIGN_IN,
+      holdMenuSessions: true,
+    })
     moveFocusTo(input("[name=username]"))
     const button = document.querySelector("button")
     button?.focus()
@@ -175,8 +187,10 @@ describe("opening the menu while an earlier opening waits for the background", (
   })
 
   it("asks again when a scan finds the field to be of another kind before the first reply", async () => {
-    document.body.innerHTML = SIGN_IN
-    const page = await startContentScript({ holdMenuSessions: true })
+    const page = await startContentScript({
+      html: SIGN_IN,
+      holdMenuSessions: true,
+    })
     moveFocusTo(input("[name=password]"))
     completeSignUp()
     await vi.advanceTimersByTimeAsync(SETTLE_MS)
@@ -204,8 +218,7 @@ describe("opening the menu while an earlier opening waits for the background", (
 
 describe("moving keyboard focus between the field and the menu", () => {
   it("skips repeated layout reads while the menu has no suggestions and resumes when visible", async () => {
-    document.body.innerHTML = SIGN_IN
-    const page = await startContentScript()
+    const page = await startContentScript({ html: SIGN_IN })
     const username = input("[name=username]")
     username.focus()
     await openMenuOn(username)
@@ -223,8 +236,7 @@ describe("moving keyboard focus between the field and the menu", () => {
   })
 
   it("hands focus to the menu with the session token on a trusted ArrowDown, and returns it to the field", async () => {
-    document.body.innerHTML = SIGN_IN
-    const page = await startContentScript()
+    const page = await startContentScript({ html: SIGN_IN })
     const username = input("[name=username]")
     username.focus()
     await openMenuOn(username)
@@ -280,8 +292,7 @@ describe("moving keyboard focus between the field and the menu", () => {
   })
 
   it("keeps the focus in the field when the user types on before the menu shows", async () => {
-    document.body.innerHTML = SIGN_IN
-    const page = await startContentScript()
+    const page = await startContentScript({ html: SIGN_IN })
     const username = input("[name=username]")
     username.focus()
     await openMenuOn(username)
@@ -324,8 +335,7 @@ describe("opening the menu from the keyboard", () => {
     )
 
   it("opens on ArrowDown after Escape closed it, and keeps the key from the caret", async () => {
-    document.body.innerHTML = SIGN_IN
-    await startContentScript()
+    await startContentScript({ html: SIGN_IN })
     const username = input("[name=username]")
     username.focus()
     await openMenuOn(username)
@@ -359,8 +369,7 @@ describe("opening the menu from the keyboard", () => {
 
 describe("moving the focus into the save prompt", () => {
   it("hands the focus to the open prompt with its token, and leaves it where it is without one", async () => {
-    document.body.innerHTML = SIGN_IN
-    const page = await startContentScript()
+    const page = await startContentScript({ html: SIGN_IN })
     const username = input("[name=username]")
     username.focus()
     await page.send({ type: "prompt.focus" })
@@ -399,8 +408,7 @@ describe("moving the focus into the save prompt", () => {
   }
 
   it("gives the focus back to the page's field once the prompt that holds it closes", async () => {
-    document.body.innerHTML = SIGN_IN
-    const page = await startContentScript()
+    const page = await startContentScript({ html: SIGN_IN })
     input("[name=username]").focus()
     const prompt = await showPrompt(page)
     const password = input("[name=password]")
@@ -412,8 +420,7 @@ describe("moving the focus into the save prompt", () => {
   })
 
   it("does not open the menu on the empty field it gives the focus back to", async () => {
-    document.body.innerHTML = SIGN_IN
-    const page = await startContentScript()
+    const page = await startContentScript({ html: SIGN_IN })
     const password = input("[name=password]")
     password.focus()
     const prompt = await showPrompt(page)
@@ -436,8 +443,7 @@ describe("moving the focus into the save prompt", () => {
   })
 
   it("leaves the focus alone when the prompt no longer holds it as it closes", async () => {
-    document.body.innerHTML = SIGN_IN
-    const page = await startContentScript()
+    const page = await startContentScript({ html: SIGN_IN })
     const password = input("[name=password]")
     password.focus()
     const prompt = await showPrompt(page)
@@ -501,8 +507,7 @@ describe("opening the menu for a field the page focused itself", () => {
   })
 
   it("offers a new password once the rest of the form shows that the field takes one", async () => {
-    document.body.innerHTML = SIGN_IN
-    const page = await startContentScript()
+    const page = await startContentScript({ html: SIGN_IN })
     const password = input("[name=password]")
     password.focus()
     await openMenuOn(password)
@@ -541,8 +546,7 @@ describe("opening the menu for a field the page focused itself", () => {
 
 describe("closing the menu when its field loses the focus", () => {
   it("closes when the focus moves on to the page, as with the Tab key", async () => {
-    document.body.innerHTML = SIGN_IN
-    await startContentScript()
+    await startContentScript({ html: SIGN_IN })
     const username = input("[name=username]")
     username.focus()
     await openMenuOn(username)
@@ -552,8 +556,7 @@ describe("closing the menu when its field loses the focus", () => {
   })
 
   it("closes when the field's frame loses the focus, as on a click outside a sign-in iframe", async () => {
-    document.body.innerHTML = SIGN_IN
-    await startContentScript()
+    await startContentScript({ html: SIGN_IN })
     const username = input("[name=username]")
     username.focus()
     await openMenuOn(username)
@@ -569,8 +572,7 @@ describe("closing the menu when its field loses the focus", () => {
   ])(
     "stays open on the copy a page renders of its focused field when it %s",
     async (_what, focuses) => {
-      document.body.innerHTML = SIGN_IN
-      const page = await startContentScript()
+      const page = await startContentScript({ html: SIGN_IN })
       const username = input("[name=username]")
       username.focus()
       await openMenuOn(username)
@@ -596,8 +598,7 @@ describe("closing the menu when its field loses the focus", () => {
   )
 
   it("closes when the page renders the field again as the focus moves on to another control", async () => {
-    document.body.innerHTML = SIGN_IN
-    await startContentScript()
+    await startContentScript({ html: SIGN_IN })
     const username = input("[name=username]")
     username.focus()
     await openMenuOn(username)
@@ -608,8 +609,7 @@ describe("closing the menu when its field loses the focus", () => {
   })
 
   it("stays open while the focus is in the menu", async () => {
-    document.body.innerHTML = SIGN_IN
-    await startContentScript()
+    await startContentScript({ html: SIGN_IN })
     const username = input("[name=username]")
     username.focus()
     await openMenuOn(username)
@@ -705,8 +705,7 @@ describe("closing the menu when its field loses the focus", () => {
   })
 
   it("closes the menu when the user types and reopens when cleared or clicked again", async () => {
-    document.body.innerHTML = SIGN_IN
-    await startContentScript()
+    await startContentScript({ html: SIGN_IN })
     const username = input("[name=username]")
     username.focus()
     await openMenuOn(username)
@@ -813,8 +812,7 @@ describe("closing the menu when its field loses the focus", () => {
   it.each([0, 120])(
     "only consumes Escape when a menu is visible (height %i)",
     async (height) => {
-      document.body.innerHTML = SIGN_IN
-      const page = await startContentScript()
+      const page = await startContentScript({ html: SIGN_IN })
       const username = input("[name=username]")
       username.focus()
       await openMenuOn(username)
@@ -833,15 +831,13 @@ describe("closing the menu when its field loses the focus", () => {
 })
 describe("naming the overlay frames", () => {
   it("names the menu's frame in the language of the settings", async () => {
-    document.body.innerHTML = SIGN_IN
-    await startContentScript({ config: { language: "zh-CN" } })
+    await startContentScript({ html: SIGN_IN, config: { language: "zh-CN" } })
     await openMenuOn(input("[name=username]"))
     expect(document.querySelector("iframe")?.title).toBe("Keyward 密码菜单")
   })
 
   it("names the save prompt's frame", async () => {
-    document.body.innerHTML = SIGN_IN
-    const page = await startContentScript()
+    const page = await startContentScript({ html: SIGN_IN })
     await page.send({ type: "prompt.show", token: "prompt-token" })
     expect(document.querySelector("iframe")?.title).toBe("Keyward save prompt")
   })

@@ -1,32 +1,15 @@
-import {
-  CopyIcon,
-  ExternalLinkIcon,
-  FolderInputIcon,
-  InfoIcon,
-  KeyRoundIcon,
-  LayersIcon,
-  PencilIcon,
-  PinIcon,
-  PinOffIcon,
-  StarIcon,
-  StarOffIcon,
-  TimerIcon,
-  Trash2Icon,
-  UserIcon,
-} from "lucide-react"
+import * as Icons from "lucide-react"
 import { createContext, useContext } from "react"
 import { callBackground } from "@/background/api"
 import { errorCodeOf, isUnsupportedRequest } from "@/components/keyward/errors"
 import { notify, notifyError } from "@/components/keyward/notify"
-import {
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu"
+import * as Menu from "@/components/ui/dropdown-menu"
 import { useAction } from "@/hooks/use-action"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { t } from "@/lib/i18n"
 import type { View } from "../views"
-import { copyLoginField, copyNoteText } from "./item-rows"
+import { itemView } from "./item-list"
+import { copyActions, copyLoginField, copyNoteText } from "./item-rows"
 import {
   type DestinationActions,
   destinations,
@@ -40,23 +23,16 @@ export const OpenPasswordsContext = createContext<
   await callBackground("apple.openPasswordsApp", { site })
 })
 
-export function EntryActions({
-  row,
-  selected,
-  folders,
-  onNavigate,
-  onChanged,
-  askDelete,
-  pick,
-}: {
+export function EntryActions(props: {
   row: EntryRow
   selected: Entry[]
   folders: DestinationActions
-  onNavigate?: (view: View) => void
-  onChanged?: () => void
+  onNavigate: (view: View) => void
+  onChanged: () => void
   askDelete: () => void
   pick: (picker: Picker) => void
 }) {
+  const { row, selected } = props
   const { run } = useAction()
   const { vault } = row
   const { vaultId, itemId, grouping } = entryOf(row)
@@ -83,7 +59,7 @@ export function EntryActions({
     ? []
     : destinations(
         row,
-        folders,
+        props.folders,
         vault.groups ?? groups,
         batch ? selected : undefined,
       )
@@ -92,36 +68,27 @@ export function EntryActions({
     return (
       <>
         {move && (
-          <DropdownMenuItem onClick={() => pick(move)}>
-            <FolderInputIcon />
+          <Menu.Item onClick={() => props.pick(move)}>
+            <Icons.FolderInput />
             {move.title}
-          </DropdownMenuItem>
+          </Menu.Item>
         )}
-        {selected.some((item) => !item.favorite) && (
-          <DropdownMenuItem
-            onClick={() => void folders.setFavorites(selected, true)}
-          >
-            <StarIcon />
-            {t("popup.detail.favorite")}
-          </DropdownMenuItem>
-        )}
-        {selected.some((item) => item.favorite) && (
-          <DropdownMenuItem
-            onClick={() => void folders.setFavorites(selected, false)}
-          >
-            <StarOffIcon />
-            {t("popup.detail.unfavorite")}
-          </DropdownMenuItem>
-        )}
+        {selected.some((item) => !item.favorite) &&
+          Menu.action(
+            Icons.Star,
+            t("popup.detail.favorite"),
+            () => void props.folders.setFavorites(selected, true),
+          )}
+        {selected.some((item) => item.favorite) &&
+          Menu.action(
+            Icons.StarOff,
+            t("popup.detail.unfavorite"),
+            () => void props.folders.setFavorites(selected, false),
+          )}
       </>
     )
   }
-  const detail = () =>
-    onNavigate?.(
-      row.type === "login"
-        ? { name: "detail", vault, login: row.login }
-        : { name: "note", vault, note: row.note },
-    )
+  const detail = () => props.onNavigate(itemView(row))
   function copy(what: "username" | "password" | "code" | "note") {
     void run(async () => {
       try {
@@ -130,84 +97,53 @@ export function EntryActions({
         else if (!(await copyNoteText(vaultId, itemId))) return
         notify(t("popup.copied"), "success")
       } catch (error) {
-        if (errorCodeOf(error) !== "bitwarden.reprompt" || !onNavigate)
-          throw error
+        if (errorCodeOf(error) !== "bitwarden.reprompt") throw error
         detail()
       }
     })
   }
   return (
     <>
-      {row.type === "login" ? (
-        <>
-          {row.login.username && (
-            <DropdownMenuItem onClick={() => copy("username")}>
-              <UserIcon />
-              {t("popup.copyUsername")}
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem onClick={() => copy("password")}>
-            <KeyRoundIcon />
-            {t("popup.copyPassword")}
-          </DropdownMenuItem>
-          {row.login.hasCode && (
-            <DropdownMenuItem onClick={() => copy("code")}>
-              <TimerIcon />
-              {t("popup.copyCode")}
-            </DropdownMenuItem>
-          )}
-        </>
-      ) : (
-        !row.note.recordKind && (
-          <DropdownMenuItem onClick={() => copy("note")}>
-            <CopyIcon />
-            {t("popup.note.copy")}
-          </DropdownMenuItem>
-        )
-      )}
-      <DropdownMenuSeparator />
-      {onNavigate && (
-        <DropdownMenuItem onClick={detail}>
-          <InfoIcon />
-          {t("popup.main.viewDetails")}
-        </DropdownMenuItem>
-      )}
+      {row.type === "login"
+        ? copyActions(row.login, ["username", "password", "code"]).map(
+            ({ field, label, Icon }) => (
+              <Menu.Item key={field} onClick={() => copy(field)}>
+                <Icon />
+                {t(label)}
+              </Menu.Item>
+            ),
+          )
+        : !row.note.recordKind &&
+          Menu.action(Icons.Copy, t("popup.note.copy"), () => copy("note"))}
+      <Menu.Separator />
+      {Menu.action(Icons.Info, t("popup.main.viewDetails"), detail)}
       {apple && (
         <>
-          {onNavigate && row.login.canUpdatePassword && (
-            <DropdownMenuItem
-              onClick={() =>
-                onNavigate({ name: "editCredentials", vault, login: row.login })
-              }
-            >
-              <PencilIcon />
-              {t("popup.detail.edit")}
-            </DropdownMenuItem>
+          {row.login.canUpdatePassword &&
+            Menu.action(Icons.Pencil, t("popup.detail.edit"), () =>
+              props.onNavigate({
+                name: "editCredentials",
+                vault,
+                login: row.login,
+              }),
+            )}
+          {Menu.action(
+            Icons.ExternalLink,
+            t("popup.detail.openInPasswordsApp"),
+            () => void run(() => openPasswords(row.login.host)),
           )}
-          <DropdownMenuItem
-            onClick={() => void run(() => openPasswords(row.login.host))}
-          >
-            <ExternalLinkIcon />
-            {t("popup.detail.openInPasswordsApp")}
-          </DropdownMenuItem>
         </>
       )}
-      {editable && onNavigate && (
-        <DropdownMenuItem
-          onClick={() =>
-            onNavigate(
-              row.type === "login"
-                ? { name: "edit", vault, login: row.login }
-                : { name: "editNote", vault, note: row.note },
-            )
-          }
-        >
-          <PencilIcon />
-          {t("popup.detail.edit")}
-        </DropdownMenuItem>
-      )}
+      {editable &&
+        Menu.action(Icons.Pencil, t("popup.detail.edit"), () =>
+          props.onNavigate(
+            row.type === "login"
+              ? { name: "edit", vault, login: row.login }
+              : { name: "editNote", vault, note: row.note },
+          ),
+        )}
       {pinHost && row.type === "login" && (
-        <DropdownMenuItem
+        <Menu.Item
           onClick={() =>
             void run(() =>
               callBackground("popup.pin", {
@@ -219,12 +155,12 @@ export function EntryActions({
             )
           }
         >
-          {row.login.pinned ? <PinOffIcon /> : <PinIcon />}
+          {row.login.pinned ? <Icons.PinOff /> : <Icons.Pin />}
           {t(row.login.pinned ? "popup.main.unpin" : "popup.main.pin")}
-        </DropdownMenuItem>
+        </Menu.Item>
       )}
       {!apple && (
-        <DropdownMenuItem
+        <Menu.Item
           onClick={() =>
             void run(async () => {
               await callBackground("popup.setFavorite", {
@@ -232,27 +168,29 @@ export function EntryActions({
                 itemId,
                 favorite: !favorite,
               })
-              onChanged?.()
+              props.onChanged()
             })
           }
         >
-          {favorite ? <StarOffIcon /> : <StarIcon />}
+          {favorite ? <Icons.StarOff /> : <Icons.Star />}
           {t(favorite ? "popup.detail.unfavorite" : "popup.detail.favorite")}
-        </DropdownMenuItem>
+        </Menu.Item>
       )}
       {choices.map((picker) => (
-        <DropdownMenuItem key={picker.title} onClick={() => pick(picker)}>
-          {picker.kind === "folder" ? <FolderInputIcon /> : <LayersIcon />}
+        <Menu.Item key={picker.title} onClick={() => props.pick(picker)}>
+          {picker.kind === "folder" ? <Icons.FolderInput /> : <Icons.Layers />}
           {picker.title}
-        </DropdownMenuItem>
+        </Menu.Item>
       ))}
       {editable && (
         <>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onClick={askDelete}>
-            <Trash2Icon />
-            {t("popup.detail.moveToTrash")}
-          </DropdownMenuItem>
+          <Menu.Separator />
+          {Menu.action(
+            Icons.Trash2,
+            t("popup.detail.moveToTrash"),
+            props.askDelete,
+            { variant: "destructive" },
+          )}
         </>
       )}
     </>

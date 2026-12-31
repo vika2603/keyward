@@ -280,19 +280,14 @@ describe("withSiteEntries", () => {
   })
 
   it("puts an edited site in place of the one it was, under its new name", () => {
-    const sites = [
-      site("a.example", {}),
-      site("b.example", {}),
-      site("c.example", {}),
-    ]
-    expect(
-      withSiteEntries(sites, "b.example", [
-        site("d.example", { enabled: false }),
-      ]),
-    ).toEqual([
-      site("a.example", {}),
-      site("d.example", { enabled: false }),
-      site("c.example", {}),
+    const first = site("a.example", {})
+    const last = site("c.example", {})
+    const edited = site("d.example", { enabled: false })
+    const all = [first, site("b.example", {}), last]
+    expect(withSiteEntries(all, "b.example", [edited])).toEqual([
+      first,
+      edited,
+      last,
     ])
   })
 })
@@ -384,78 +379,48 @@ describe("upgradeLegacyRules", () => {
   })
 })
 
-describe("parseSiteEntry", () => {
-  it("keeps a typed address as its host, a wildcard host as written, and text between slashes as a regular expression", () => {
-    expect(parseSiteEntry(" https://Vault.Example.cc/login ")).toBe(
-      "vault.example.cc",
-    )
-    expect(parseSiteEntry("*.Example.net")).toBe("*.example.net")
-    expect(parseSiteEntry("/^app-\\d+\\./")).toBe("/^app-\\d+\\./")
-    expect(parseSiteEntry("^app\\.", true)).toBe("/^app\\./")
-  })
-
-  it("reads a wildcard host only from the host, not from an address's path or query", () => {
-    expect(parseSiteEntry("https://example.com/login?next=1")).toBe(
-      "example.com",
-    )
-    expect(parseSiteEntry("https://example.com/*")).toBe("example.com")
-    expect(parseSiteEntry("*.example.com/login?next=1")).toBe("*.example.com")
-  })
-
-  it("takes a single-label host only with a scheme, a port or a loopback name", () => {
-    expect(parseSiteEntry("nas")).toBeNull()
-    expect(parseSiteEntry("http://nas/")).toBe("nas")
-    expect(parseSiteEntry("nas:5000")).toBe("nas")
-    expect(parseSiteEntry("localhost")).toBe("localhost")
-  })
-
-  it("keeps an IPv6 address in brackets, as a page's host has it", () => {
-    expect(parseSiteEntry("http://[::1]:3000/login")).toBe("[::1]")
-    expect(parseSiteEntry("[::1]")).toBe("[::1]")
-  })
-
-  it("takes no text that names no site", () => {
-    expect(parseSiteEntry("not a host")).toBeNull()
-    expect(parseSiteEntry("(", true)).toBeNull()
-    expect(parseSiteEntry("*")).toBeNull()
-    expect(parseSiteEntry("")).toBeNull()
-  })
+it("normalizes hosts and patterns without treating paths or bare words as sites", () => {
+  for (const [input, expected] of [
+    [" https://Vault.Example.cc/login?next=1 ", "vault.example.cc"],
+    ["*.Example.net", "*.example.net"],
+    ["https://example.com/*", "example.com"],
+    ["*.example.com/login?next=1", "*.example.com"],
+    ["/^app-\\d+\\./", "/^app-\\d+\\./"],
+    ["http://nas/", "nas"],
+    ["nas:5000", "nas"],
+    ["localhost", "localhost"],
+    ["http://[::1]:3000/login", "[::1]"],
+    ["[::1]", "[::1]"],
+  ] as const)
+    expect(parseSiteEntry(input), input).toBe(expected)
+  for (const invalid of ["nas", "not a host", "*", ""])
+    expect(parseSiteEntry(invalid), invalid).toBeNull()
+  expect(parseSiteEntry("^app\\.", true)).toBe("/^app\\./")
+  expect(parseSiteEntry("(", true)).toBeNull()
 })
 
 describe("siteEntriesFrom", () => {
   it("keeps password options and vaults only when they are whole and in range", () => {
     const short = { ...defaultGeneratorOptions, length: 12, symbols: false }
+    const raw = (name: string, behavior: unknown) => ({
+      site: name,
+      rules: [],
+      behavior,
+    })
     const read = siteEntriesFrom(
       [
-        {
-          site: "a.example",
-          rules: [],
-          behavior: {
-            generator: { ...short, note: "from a file" },
-            vaults: ["bitwarden", "apple"],
-          },
-        },
-        {
-          site: "b.example",
-          rules: [],
-          behavior: {
-            generator: { ...short, length: 2 },
-            vaults: [],
-            askUpdate: "no",
-          },
-        },
-        {
-          site: "c.example",
-          rules: [],
-          behavior: {
-            generator: {
-              ...short,
-              upper: false,
-              lower: false,
-              digits: false,
-            },
-          },
-        },
+        raw("a.example", {
+          generator: { ...short, note: "from a file" },
+          vaults: ["bitwarden", "apple"],
+        }),
+        raw("b.example", {
+          generator: { ...short, length: 2 },
+          vaults: [],
+          askUpdate: "no",
+        }),
+        raw("c.example", {
+          generator: { ...short, upper: false, lower: false, digits: false },
+        }),
       ],
       [],
     )

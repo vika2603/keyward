@@ -1,14 +1,15 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { afterEach, expect, it, vi } from "vitest"
+
+import { cleanup, fireEvent, screen } from "@testing-library/react"
+import { expect, it } from "vitest"
 import type { VaultView } from "@/background/api"
+import {
+  findButton,
+  getButton,
+  render,
+} from "@/components/keyward/test-support"
+import { background } from "../test-support"
 import { SiteAccounts } from "./site-accounts"
-
-vi.mock("@/background/api", () => ({
-  callBackground: async () => "same",
-}))
-
-afterEach(cleanup)
 
 function vault(kind: "apple" | "bitwarden", pinned: boolean): VaultView {
   return {
@@ -21,6 +22,7 @@ function vault(kind: "apple" | "bitwarden", pinned: boolean): VaultView {
 }
 
 async function shownAfterComparing(views: readonly VaultView[]) {
+  background.answer = (type) => (type === "popup.compareSite" ? "same" : null)
   render(
     <SiteAccounts
       views={views}
@@ -28,8 +30,8 @@ async function shownAfterComparing(views: readonly VaultView[]) {
       render={(view) => <p key={view.id}>{`Vault ${view.id}`}</p>}
     />,
   )
-  fireEvent.click(screen.getByRole("button", { name: "Compare passwords" }))
-  await screen.findByRole("button", { name: "Identical · Show all" })
+  fireEvent.click(getButton("Compare passwords"))
+  await findButton("Identical · Show all")
   return screen.getAllByText(/^Vault /).map((shown) => shown.textContent)
 }
 

@@ -25,7 +25,7 @@ import {
   type AccountFilters,
   NO_ACCOUNT_FILTERS,
   narrowed,
-} from "./group-filter"
+} from "./account-filters"
 import { type ItemFilter, offeredFilters, shownFilter } from "./item-list"
 import type { ListPlace } from "./list-place"
 import { mainLists, type ProviderTab } from "./lists"

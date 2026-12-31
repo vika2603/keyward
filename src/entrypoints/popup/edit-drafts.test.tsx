@@ -1,27 +1,20 @@
 // @vitest-environment happy-dom
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
-import { Toaster } from "@/components/ui/toast"
+import {
+  changeValue,
+  getButton,
+  renderWithToasts,
+} from "@/components/keyward/test-support"
 import { generateForHost } from "@/lib/password-profile"
 import { VIEW_CACHE_KEY } from "@/lib/popup-session"
-import type {
-  EditableLogin,
-  EditableNote,
-  VaultInfo,
-} from "@/lib/providers/types"
+import type { EditableLogin, EditableNote } from "@/lib/providers/types"
 import { MatchType } from "@/lib/settings"
 import { EditView } from "./edit-view"
 import { NoteForm } from "./note-form"
-
-/** What the view asks the background. */
-const background = vi.hoisted(() => ({ requests: [] as string[] }))
+import { background, PERSONAL } from "./test-support"
 
 vi.mock("@/lib/password-profile", () => ({ generateForHost: vi.fn() }))
 
@@ -41,50 +34,28 @@ const SAVED_NOTE: EditableNote = {
   customFields: [],
 }
 
-vi.mock("@/background/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/background/api")>()),
-  callBackground: async (type: string) => {
-    background.requests.push(type)
-    if (type === "popup.editable") return SAVED_LOGIN
-    if (type === "popup.editableNote") return SAVED_NOTE
-    if (type === "popup.folders") return []
-    return null
-  },
-}))
-
-const PERSONAL: VaultInfo = {
-  id: "bw",
-  kind: "bitwarden",
-  label: "Personal",
-  status: "ready",
-}
-
 function renderEdit(onDone: () => void) {
-  render(
-    <Toaster>
-      <EditView
-        vault={PERSONAL}
-        login={{ id: "login", username: "alice", title: "Example" }}
-        onBack={onDone}
-        onDone={onDone}
-      />
-    </Toaster>,
+  renderWithToasts(
+    <EditView
+      vault={PERSONAL}
+      login={{ id: "login", username: "alice", title: "Example" }}
+      onBack={onDone}
+      onDone={onDone}
+    />,
   )
 }
 
 function renderNoteEdit(onDone: () => void) {
-  render(
-    <Toaster>
-      <NoteForm
-        target={{
-          mode: "edit",
-          vault: PERSONAL,
-          note: { id: "note", name: "Door code" },
-        }}
-        onDone={onDone}
-        onCancel={onDone}
-      />
-    </Toaster>,
+  renderWithToasts(
+    <NoteForm
+      target={{
+        mode: "edit",
+        vault: PERSONAL,
+        note: { id: "note", name: "Door code" },
+      }}
+      onDone={onDone}
+      onCancel={onDone}
+    />,
   )
 }
 
@@ -95,10 +66,8 @@ async function abandonName(
 ): Promise<HTMLInputElement> {
   const left = vi.fn()
   open(left)
-  fireEvent.change(await screen.findByDisplayValue(/Example|Door code/), {
-    target: { value: "Abandoned" },
-  })
-  fireEvent.click(screen.getByRole("button", { name: exit }))
+  changeValue(await screen.findByDisplayValue(/Example|Door code/), "Abandoned")
+  fireEvent.click(getButton(exit))
   await waitFor(() => expect(left).toHaveBeenCalledOnce())
   cleanup()
 
@@ -109,14 +78,12 @@ async function abandonName(
 }
 
 beforeEach(() => {
-  fakeBrowser.reset()
-  background.requests = []
-  // Site icons come from the browser's favicon cache, which a test does not have.
-  vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("No favicons"))
-})
-afterEach(() => {
-  cleanup()
-  vi.restoreAllMocks()
+  background.answer = (type) => {
+    if (type === "popup.editable") return SAVED_LOGIN
+    if (type === "popup.editableNote") return SAVED_NOTE
+    if (type === "popup.folders") return []
+    return null
+  }
 })
 
 describe("leaving an edit without saving", () => {
@@ -159,7 +126,7 @@ it("restores older draft addresses and uses the first literal website only when 
   renderEdit(vi.fn())
   await screen.findByDisplayValue("https://draft.example/login")
   expect(generateForHost).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole("button", { name: "Generate password" }))
+  fireEvent.click(getButton("Generate password"))
   await screen.findByDisplayValue("new-password")
   expect(generateForHost).toHaveBeenCalledWith("draft.example")
 })
@@ -170,7 +137,7 @@ describe("saving an edit", () => {
     renderEdit(onDone)
     await screen.findByDisplayValue("Example")
 
-    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    fireEvent.click(getButton("Save"))
 
     expect(await screen.findByText("Login updated.")).toBeTruthy()
     expect(onDone).toHaveBeenCalledOnce()
@@ -181,7 +148,7 @@ describe("saving an edit", () => {
     renderNoteEdit(onDone)
     await screen.findByDisplayValue("Door code")
 
-    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    fireEvent.click(getButton("Save"))
 
     expect(await screen.findByText("Saved Door code.")).toBeTruthy()
     expect(onDone).toHaveBeenCalledOnce()

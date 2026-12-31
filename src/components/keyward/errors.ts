@@ -1,84 +1,10 @@
-import type { ErrorCode } from "@/lib/error-codes"
-import { type MessageKey, t } from "@/lib/i18n"
+import { ERROR_MESSAGES, type ErrorCode } from "@/lib/error-codes"
+import { t } from "@/lib/i18n"
 import { RequestError } from "@/lib/messaging"
 import { VaultError } from "@/lib/providers/types"
 
-/** Codes that mean the user replaced or closed the action; they need no message. */
-type SilentCode = "cancelled" | "overlay.closed"
-
-const SILENT_CODES: ReadonlySet<string> = new Set<SilentCode>([
-  "cancelled",
-  "overlay.closed",
-])
-
-/**
- * Codes without a message of their own: an unexpected failure, which gets a general message, and a
- * server error, which quotes what the server said, when it said anything.
- */
-type GeneralCode = "internal" | "bitwarden.api"
-
-type MessagedCode = Exclude<ErrorCode, SilentCode | GeneralCode>
-
-const MESSAGES: Record<MessagedCode, MessageKey> = {
-  forbidden: "error.forbidden",
-  locked: "error.locked",
-  network: "error.network",
-  "alias.auth": "error.alias.auth",
-  "alias.rate": "error.alias.rate",
-  "alias.timeout": "error.alias.timeout",
-  "alias.response": "error.alias.response",
-  interrupted: "error.interrupted",
-  invalidInput: "error.invalidInput",
-  invalidSite: "error.invalidSite",
-  notFound: "error.notFound",
-  unknownLogin: "error.notFound",
-  unknownVault: "error.unknownVault",
-  notWebPage: "error.notWebPage",
-  fillDisabled: "error.fillDisabled",
-  linkIneffective: "error.linkIneffective",
-  insecureHttp: "error.insecureHttp",
-  pageChanged: "error.pageChanged",
-  clipboard: "error.clipboard",
-  noResponse: "error.unsupported.detail",
-  unsupported: "error.unsupported.detail",
-  noCode: "error.noCode",
-  noPassword: "error.noPassword",
-  invalidCodeKey: "error.invalidCodeKey",
-  noSetup: "error.noSetup",
-  ambiguousLogin: "error.ambiguousLogin",
-  notEditable: "error.notEditable",
-  "apple.unavailable": "error.apple.unavailable",
-  "apple.disabled": "error.apple.disabled",
-  "apple.wrongCode": "error.apple.wrongCode",
-  "apple.refused": "error.apple.refused",
-  "apple.protocol": "error.apple.protocol",
-  "apple.unsupported": "error.apple.unsupported",
-  "apple.noPairing": "error.apple.noPairing",
-  "apple.notSaved": "error.apple.notSaved",
-  "apple.usernameUnchanged": "error.apple.usernameUnchanged",
-  "apple.saveUnconfirmed": "error.apple.saveUnconfirmed",
-  "apple.emptyUsername": "error.apple.emptyUsername",
-  "apple.emptyPassword": "error.apple.emptyPassword",
-  "apple.unsupportedSite": "error.apple.unsupportedSite",
-  "apple.passwordMismatch": "error.apple.passwordMismatch",
-  "apple.ambiguousCode": "error.apple.ambiguousCode",
-  "apple.query": "error.apple.query",
-  "bitwarden.wrongPassword": "error.bitwarden.wrongPassword",
-  "bitwarden.auth": "error.bitwarden.auth",
-  "bitwarden.signedOut": "error.bitwarden.signedOut",
-  "bitwarden.noPendingSignIn": "error.bitwarden.noPendingSignIn",
-  "bitwarden.method": "error.bitwarden.method",
-  "bitwarden.reprompt": "error.bitwarden.reprompt",
-  "bitwarden.noData": "error.bitwarden.noData",
-  "bitwarden.passkeyRejected": "error.bitwarden.passkeyRejected",
-  "bitwarden.passkeyNoEncryption": "error.bitwarden.passkeyNoEncryption",
-  "bitwarden.securityKeyRejected": "error.bitwarden.securityKeyRejected",
-  "bitwarden.noMasterPassword": "error.bitwarden.noMasterPassword",
-  "bitwarden.signInFailed": "error.bitwarden.signInFailed",
-}
-
-function isMessagedCode(code: string): code is MessagedCode {
-  return Object.hasOwn(MESSAGES, code)
+function isErrorCode(code: string): code is ErrorCode {
+  return Object.hasOwn(ERROR_MESSAGES, code)
 }
 
 /**
@@ -99,18 +25,9 @@ export function errorMessage(error: unknown): string | null {
  * message of its own, such as one from a newer background, gets the general message.
  */
 export function failureMessage(code: string | null): string | null {
-  if (code === null) return t("error.internal")
-  if (SILENT_CODES.has(code)) return null
-  if (code === "bitwarden.api") return t("error.bitwarden.apiWithoutMessage")
-  return codeMessage(code) ?? t("error.internal")
-}
-
-/**
- * The translated message of an error code; null for a code without one of its own, such as one
- * whose message quotes the error's text.
- */
-function codeMessage(code: string): string | null {
-  return isMessagedCode(code) ? t(MESSAGES[code]) : null
+  const key =
+    code !== null && isErrorCode(code) ? ERROR_MESSAGES[code] : "error.internal"
+  return key === null ? null : t(key)
 }
 
 /**
@@ -128,7 +45,7 @@ const LOAD_FAILURE_CODES: ReadonlySet<string> = new Set<ErrorCode>([
 /** Why a vault did not load, translated; null when its error has no code that says so. */
 export function loadFailureMessage(code: string | undefined): string | null {
   if (code === undefined || !LOAD_FAILURE_CODES.has(code)) return null
-  return codeMessage(code)
+  return failureMessage(code)
 }
 
 /**

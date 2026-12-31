@@ -9,18 +9,15 @@ export const FADE_IN =
 const ROW_WIDTHS = ["w-32", "w-24", "w-36"]
 
 /** Placeholder rows shaped like a list of logins, shown while the logins load. */
-export function LoginListSkeleton({
-  compact,
-  heading = true,
-  className,
-}: {
+export function LoginListSkeleton(props: {
   compact: boolean
   heading?: boolean
   className?: string
 }) {
+  const { heading = true } = props
   return (
     // Each placeholder sits where the heading, the icon or the text it stands for appears.
-    <div role="status" className={cn("flex flex-col gap-0.5", className)}>
+    <div role="status" className={cn("flex flex-col gap-0.5", props.className)}>
       <span className="sr-only">{t("common.loading")}</span>
       {heading && (
         <div className="-mb-0.5 flex h-12 items-center px-2">
@@ -32,19 +29,19 @@ export function LoginListSkeleton({
           key={width}
           className={cn(
             "flex items-center gap-2.5 px-2",
-            compact ? "min-h-9" : "min-h-13",
+            props.compact ? "min-h-9" : "min-h-13",
           )}
         >
           <Skeleton
             className={cn(
               "shrink-0 rounded-full",
-              compact ? "mx-0.5 size-6" : "size-7",
+              props.compact ? "mx-0.5 size-6" : "size-7",
             )}
           />
           <div
             className={cn(
               "flex min-w-0 flex-1",
-              compact ? "items-center gap-2" : "flex-col gap-1.5",
+              props.compact ? "items-center gap-2" : "flex-col gap-1.5",
             )}
           >
             <Skeleton className={cn("h-3.5", width)} />

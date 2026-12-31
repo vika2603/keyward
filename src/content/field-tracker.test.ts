@@ -94,17 +94,59 @@ describe("tracking the fields while the page changes", () => {
     expect(walks()).toBe(2)
   })
 
-  it("finds a username step once the class of the modal around it shows it", async () => {
-    document.body.innerHTML = `
-      <style>.modal:not(.open) { display: none }</style>
-      <div class="modal"><div class="body">${USERNAME_STEP}</div></div>`
-    const scans = trackFields()
-    expect(loginNames(scans)).toEqual([])
-
-    document.querySelector(".modal")?.classList.add("open")
-    await vi.advanceTimersByTimeAsync(SETTLE_MS)
-    expect(loginNames(scans)).toEqual(["username"])
-  })
+  it.each([
+    [
+      "modal class",
+      () => {
+        document.body.innerHTML = `<style>.modal:not(.open) { display: none }</style><div class="modal"><div class="body">${USERNAME_STEP}</div></div>`
+      },
+      ".modal",
+      ["username"],
+    ],
+    [
+      "dropdown layout",
+      () => {
+        vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(
+          200,
+        )
+        vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(
+          32,
+        )
+        vi.spyOn(
+          HTMLElement.prototype,
+          "getBoundingClientRect",
+        ).mockImplementation(function (this: HTMLElement) {
+          return this.closest(".dropdown:not(.open)")
+            ? new DOMRect(10, 10, 0, 0)
+            : new DOMRect(10, 10, 200, 32)
+        })
+        document.body.innerHTML = `<div class="dropdown">${SIGN_IN}</div>`
+      },
+      ".dropdown",
+      ["password", "username"],
+    ],
+    [
+      "wrapper hide",
+      () => {
+        document.body.innerHTML = `<style>.closed { display: none }</style><div class="dialog">${SIGN_IN}</div>`
+      },
+      ".dialog",
+      [],
+    ],
+  ] as const)(
+    "finds or drops fields after a %s change",
+    async (_kind, setup, selector, expected) => {
+      setup()
+      const scans = trackFields()
+      const initial = expected.length ? expected : ["password", "username"]
+      expect(loginNames(scans)).toEqual(selector === ".dialog" ? initial : [])
+      document
+        .querySelector(selector)
+        ?.classList.add(selector === ".dialog" ? "closed" : "open")
+      await vi.advanceTimersByTimeAsync(SETTLE_MS)
+      expect(loginNames(scans)).toEqual(expected)
+    },
+  )
 
   it("does not scan again while the page restyles its root and body around a shown form", async () => {
     document.body.innerHTML = SIGN_IN
@@ -118,26 +160,6 @@ describe("tracking the fields while the page changes", () => {
     }
     await vi.advanceTimersByTimeAsync(SETTLE_MS)
     expect(scans).toHaveLength(1)
-  })
-
-  it("finds a login form once the class of a dropdown scaled to nothing shows it", async () => {
-    // A transform leaves the layout box in place and shrinks only the drawn one.
-    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(200)
-    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(32)
-    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(
-      function (this: HTMLElement) {
-        return this.closest(".dropdown:not(.open)")
-          ? new DOMRect(10, 10, 0, 0)
-          : new DOMRect(10, 10, 200, 32)
-      },
-    )
-    document.body.innerHTML = `<div class="dropdown">${SIGN_IN}</div>`
-    const scans = trackFields()
-    expect(loginNames(scans)).toEqual([])
-
-    document.querySelector(".dropdown")?.classList.add("open")
-    await vi.advanceTimersByTimeAsync(SETTLE_MS)
-    expect(loginNames(scans)).toEqual(["password", "username"])
   })
 
   it("finds a username step shown after more hidden checkboxes than it watches inputs", async () => {
@@ -156,18 +178,6 @@ describe("tracking the fields while the page changes", () => {
     document.querySelector(".modal")?.classList.add("open")
     await vi.advanceTimersByTimeAsync(SETTLE_MS)
     expect(loginNames(scans)).toEqual(["username"])
-  })
-
-  it("drops the fields once the class of a wrapper hides them", async () => {
-    document.body.innerHTML = `
-      <style>.closed { display: none }</style>
-      <div class="dialog">${SIGN_IN}</div>`
-    const scans = trackFields()
-    expect(loginNames(scans)).toEqual(["password", "username"])
-
-    document.querySelector(".dialog")?.classList.add("closed")
-    await vi.advanceTimersByTimeAsync(SETTLE_MS)
-    expect(loginNames(scans)).toEqual([])
   })
 })
 

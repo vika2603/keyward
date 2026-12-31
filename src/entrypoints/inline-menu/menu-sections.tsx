@@ -1,14 +1,4 @@
-import {
-  FingerprintPatternIcon,
-  KeyRoundIcon,
-  MailIcon,
-  PlusIcon,
-  RefreshCwIcon,
-  SearchIcon,
-  ShieldAlertIcon,
-  UserRoundIcon,
-  XIcon,
-} from "lucide-react"
+import * as Icons from "lucide-react"
 import {
   type ComponentProps,
   type ReactNode,
@@ -18,9 +8,8 @@ import {
 } from "react"
 import type { FieldKind } from "@/background/api"
 import type { LoginRef } from "@/background/recent-usernames"
-import { BusyButton } from "@/components/keyward/busy-button"
 import { LoginLabel, rowDetailClass } from "@/components/keyward/login-label"
-import { Button } from "@/components/ui/button"
+import { BusyButton, Button, ToolButton } from "@/components/ui/button"
 import { t } from "@/lib/i18n"
 import type { PasskeyOption } from "@/lib/passkeys/types"
 import { cn } from "@/lib/utils"
@@ -33,40 +22,34 @@ export const menuSectionDivider =
  * A row that fills something into the page: a login, the suggested password or a passkey. The
  * menu's keyboard moves between its items by their `menuitem` role, so they take no Tab stops.
  */
-export function MenuRow({
-  compact,
-  disabled,
-  busy,
-  login,
-  onClick,
-  children,
-}: {
-  compact: boolean
+export function MenuRow(props: {
+  compact?: boolean
   /** Set while any row is busy, so that one fill runs at a time. */
-  disabled: boolean
+  disabled?: boolean
   /** Whether this row's fill is running. */
-  busy: boolean
+  busy?: boolean
   /** The login the row fills, by which the menu finds the row again. */
   login?: LoginRef
   onClick: () => void
   children: ReactNode
 }) {
+  const { compact = false, disabled = false, busy = false } = props
   return (
     <button
       type="button"
       role="menuitem"
       tabIndex={-1}
-      data-vault-id={login?.vaultId}
-      data-login-id={login?.loginId}
+      data-vault-id={props.login?.vaultId}
+      data-login-id={props.login?.loginId}
       disabled={disabled}
-      onClick={onClick}
+      onClick={props.onClick}
       className={cn(
         "group/row flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left outline-hidden hover:bg-accent focus-visible:bg-accent-pressed focus-visible:text-brand-ink focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-ink/25 disabled:cursor-wait",
         compact ? "min-h-9" : "min-h-12",
         busy && "bg-muted",
       )}
     >
-      {children}
+      {props.children}
     </button>
   )
 }
@@ -81,17 +64,14 @@ export function RowIcon({ children }: { children?: ReactNode }) {
 }
 
 /** A row that ends in a button of its own, highlighted as one. */
-export function RowWithAction({
-  action,
-  children,
-}: {
+export function RowWithAction(props: {
   action: ReactNode
   children: ReactNode
 }) {
   return (
     <div className="flex items-center rounded-md pr-0.5 hover:bg-accent has-focus-visible:bg-accent">
-      <div className="min-w-0 flex-1">{children}</div>
-      {action}
+      <div className="min-w-0 flex-1">{props.children}</div>
+      {props.action}
     </div>
   )
 }
@@ -127,7 +107,7 @@ export function EmbeddedFrameNotice({ host }: { host: string | undefined }) {
   if (!host) return null
   return (
     <div className="flex items-center gap-1.5 border-b border-border/60 px-3 py-1.5 text-xs text-muted-foreground">
-      <ShieldAlertIcon className="size-3.5 shrink-0" />
+      <Icons.ShieldAlert className="size-3.5 shrink-0" />
       <span className="truncate">
         {t("overlay.menu.embeddedFrame", { host })}
       </span>
@@ -138,9 +118,9 @@ export function EmbeddedFrameNotice({ host }: { host: string | undefined }) {
 /** The row that opens a new login for the site when the vaults have none. */
 function NewLoginRow({ onClick }: { onClick: () => void }) {
   return (
-    <MenuRow compact disabled={false} busy={false} onClick={onClick}>
+    <MenuRow compact onClick={onClick}>
       <RowIcon>
-        <PlusIcon className="text-brand-ink" />
+        <Icons.Plus className="text-brand-ink" />
       </RowIcon>
       <span className="truncate text-sm">{t("overlay.menu.newLogin")}</span>
     </MenuRow>
@@ -151,23 +131,24 @@ function NewLoginRow({ onClick }: { onClick: () => void }) {
  * Says the site has no logins or codes, and offers a new login for a login field while a vault is
  * open to keep it.
  */
-export function EmptyMenu({
-  kind,
-  host,
-  canAddLogin,
-  onNewLogin,
-}: {
+export function EmptyMenu(props: {
   kind: FieldKind
   host: string
   canAddLogin: boolean
   onNewLogin: () => void
 }) {
-  if (kind === "code")
-    return <MenuMessage>{t("overlay.menu.noCodes", { host })}</MenuMessage>
+  if (props.kind === "code")
+    return (
+      <MenuMessage>
+        {t("overlay.menu.noCodes", { host: props.host })}
+      </MenuMessage>
+    )
   return (
     <>
-      <MenuMessage>{t("overlay.menu.noLogins", { host })}</MenuMessage>
-      {canAddLogin && <NewLoginRow onClick={onNewLogin} />}
+      <MenuMessage>
+        {t("overlay.menu.noLogins", { host: props.host })}
+      </MenuMessage>
+      {props.canAddLogin && <NewLoginRow onClick={props.onNewLogin} />}
     </>
   )
 }
@@ -176,12 +157,7 @@ export function EmptyMenu({
  * Confirmation card shown before filling an HTTPS-saved login onto an unencrypted HTTP page. It
  * takes the focus on Cancel, the choice that fills nothing.
  */
-export function InsecureHttpConfirm({
-  host,
-  filling,
-  onCancel,
-  onConfirm,
-}: {
+export function InsecureHttpConfirm(props: {
   host: string
   /** The confirmed fill runs; Fill anyway shows it and keeps the focus meanwhile. */
   filling: boolean
@@ -200,13 +176,13 @@ export function InsecureHttpConfirm({
       className="flex flex-col gap-2.5 p-3"
     >
       <div className="flex items-start gap-2">
-        <ShieldAlertIcon className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+        <Icons.ShieldAlert className="mt-0.5 size-4 shrink-0 text-amber-600 dark:text-amber-400" />
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <p id={titleId} className="text-sm font-medium">
             {t("overlay.menu.insecureHttpTitle")}
           </p>
           <p id={bodyId} className="text-xs text-muted-foreground">
-            {t("overlay.menu.insecureHttpBody", { host })}
+            {t("overlay.menu.insecureHttpBody", { host: props.host })}
           </p>
         </div>
       </div>
@@ -215,12 +191,12 @@ export function InsecureHttpConfirm({
           ref={cancel}
           variant="outline"
           size="sm"
-          disabled={filling}
-          onClick={onCancel}
+          disabled={props.filling}
+          onClick={props.onCancel}
         >
           {t("overlay.menu.cancel")}
         </Button>
-        <BusyButton size="sm" busy={filling} onClick={onConfirm}>
+        <BusyButton size="sm" busy={props.filling} onClick={props.onConfirm}>
           {t("overlay.menu.fillAnyway")}
         </BusyButton>
       </div>
@@ -232,12 +208,7 @@ export function InsecureHttpConfirm({
  * The menu's own filter, above the rows. Escape clears it before it closes the menu, the arrow down
  * key moves to the likeliest of the matching logins, else the first, and Enter chooses it.
  */
-export function MenuFilterBar({
-  value,
-  onChange,
-  onFocusRow,
-  onChooseRow,
-}: {
+export function MenuFilterBar(props: {
   value: string
   onChange: (next: string) => void
   onFocusRow: () => void
@@ -247,26 +218,26 @@ export function MenuFilterBar({
   return (
     <div className="flex items-center border-b pr-1 focus-within:border-brand-ink">
       <label className="flex min-w-0 flex-1 items-center gap-2 pl-3">
-        <SearchIcon className="size-4 shrink-0 text-muted-foreground" />
+        <Icons.Search className="size-4 shrink-0 text-muted-foreground" />
         <input
           ref={input}
           type="search"
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
+          value={props.value}
+          onChange={(event) => props.onChange(event.target.value)}
           onKeyDown={(event) => {
             // While an input method composes text, Enter, Escape and the arrows belong to it.
             if (event.nativeEvent.isComposing) return
-            if (event.key === "Escape" && value) {
+            if (event.key === "Escape" && props.value) {
               event.preventDefault()
               event.stopPropagation()
-              onChange("")
+              props.onChange("")
             } else if (event.key === "ArrowDown") {
               event.preventDefault()
               event.stopPropagation()
-              onFocusRow()
+              props.onFocusRow()
             } else if (event.key === "Enter") {
               event.preventDefault()
-              onChooseRow()
+              props.onChooseRow()
             }
           }}
           placeholder={t("overlay.menu.filterPlaceholder")}
@@ -276,37 +247,23 @@ export function MenuFilterBar({
           className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-hidden placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:appearance-none"
         />
       </label>
-      {value && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t("overlay.menu.clearFilter")}
-          title={t("overlay.menu.clearFilter")}
+      {props.value && (
+        <ToolButton
+          actionLabel={t("overlay.menu.clearFilter")}
           onClick={() => {
-            onChange("")
+            props.onChange("")
             input.current?.focus()
           }}
         >
-          <XIcon />
-        </Button>
+          <Icons.X />
+        </ToolButton>
       )}
     </div>
   )
 }
 
 /** Generated suggestion row with a regenerate action button. */
-export function GeneratorSuggestionRow({
-  field,
-  suggestion,
-  sitePassword,
-  reuse,
-  reveal,
-  compact,
-  disabled,
-  busy,
-  onFill,
-  onRegenerate,
-}: {
+export function GeneratorSuggestionRow(props: {
   field?: "email" | "username"
   suggestion: string
   sitePassword: boolean
@@ -318,59 +275,64 @@ export function GeneratorSuggestionRow({
   onFill: () => void
   onRegenerate: () => void
 }) {
+  const { field } = props
   let label = t("overlay.menu.suggest")
-  let Icon = KeyRoundIcon
+  let Icon = Icons.KeyRound
   let refresh = t("overlay.menu.regenerate")
   if (field === "username") {
-    Icon = UserRoundIcon
+    Icon = Icons.UserRound
     label = t("overlay.menu.randomName")
     refresh = t("overlay.menu.regenerateName")
   } else if (field === "email") {
-    Icon = MailIcon
+    Icon = Icons.Mail
     label = t("overlay.menu.emailAlias")
     refresh = t("overlay.menu.regenerateEmail")
-  } else if (reuse) label = t("overlay.menu.reuse")
-  else if (sitePassword)
-    label = t("overlay.menu.suggestSite", { length: [...suggestion].length })
+  } else if (props.reuse) label = t("overlay.menu.reuse")
+  else if (props.sitePassword)
+    label = t("overlay.menu.suggestSite", {
+      length: [...props.suggestion].length,
+    })
   return (
     <RowWithAction
       action={
         <RowAction
-          disabled={disabled}
+          disabled={props.disabled}
           aria-label={refresh}
           title={refresh}
-          onClick={onRegenerate}
+          onClick={props.onRegenerate}
         >
-          <RefreshCwIcon />
+          <Icons.RefreshCw />
         </RowAction>
       }
     >
       <MenuRow
-        compact={compact}
-        disabled={disabled}
-        busy={busy}
-        onClick={onFill}
+        compact={props.compact}
+        disabled={props.disabled}
+        busy={props.busy}
+        onClick={props.onFill}
       >
         <RowIcon>
           <Icon />
         </RowIcon>
         <span className="flex min-w-0 flex-1 flex-col">
           <span
-            className={field && compact ? "sr-only" : "text-sm font-medium"}
+            className={
+              field && props.compact ? "sr-only" : "text-sm font-medium"
+            }
           >
             {label}
           </span>
-          {(!compact || field) && !reuse && (
+          {(!props.compact || field) && !props.reuse && (
             <span
               className={cn(
                 "font-mono",
                 field === "email"
                   ? "wrap-anywhere whitespace-normal"
                   : "truncate",
-                compact ? "text-sm" : ["text-xs", rowDetailClass],
+                props.compact ? "text-sm" : ["text-xs", rowDetailClass],
               )}
             >
-              {reveal ? suggestion : "••••••••"}
+              {props.reveal ? props.suggestion : "••••••••"}
             </span>
           )}
         </span>
@@ -380,15 +342,7 @@ export function GeneratorSuggestionRow({
 }
 
 /** Matching Bitwarden passkeys and native system / Apple Passwords passkey fallback row. */
-export function PasskeyMenuSection({
-  passkeys,
-  compact,
-  disabled,
-  busyId,
-  nativeBusy,
-  onSignPasskey,
-  onUseNative,
-}: {
+export function PasskeyMenuSection(props: {
   passkeys: readonly PasskeyOption[]
   compact: boolean
   disabled: boolean
@@ -399,16 +353,16 @@ export function PasskeyMenuSection({
 }) {
   return (
     <div className={cn("flex flex-col", menuSectionDivider)}>
-      {passkeys.map((option) => (
+      {props.passkeys.map((option) => (
         <MenuRow
           key={`${option.vaultId}:${option.credentialId}`}
-          compact={compact}
-          disabled={disabled}
-          busy={busyId === `passkey:${option.credentialId}`}
-          onClick={() => onSignPasskey(option)}
+          compact={props.compact}
+          disabled={props.disabled}
+          busy={props.busyId === `passkey:${option.credentialId}`}
+          onClick={() => props.onSignPasskey(option)}
         >
           <RowIcon>
-            <FingerprintPatternIcon />
+            <Icons.FingerprintPattern />
           </RowIcon>
           <LoginLabel
             primary={
@@ -417,21 +371,21 @@ export function PasskeyMenuSection({
             detail={t("overlay.menu.passkeyFromVault", {
               vault: option.vaultName,
             })}
-            compact={compact}
+            compact={props.compact}
           />
         </MenuRow>
       ))}
       <MenuRow
-        compact={compact}
-        disabled={disabled}
-        busy={nativeBusy}
-        onClick={onUseNative}
+        compact={props.compact}
+        disabled={props.disabled}
+        busy={props.nativeBusy}
+        onClick={props.onUseNative}
       >
         <RowIcon>
-          <FingerprintPatternIcon />
+          <Icons.FingerprintPattern />
         </RowIcon>
         <span className="truncate text-sm font-medium">
-          {passkeys.length > 0
+          {props.passkeys.length > 0
             ? t("overlay.menu.systemPasskey")
             : t("overlay.menu.passkey")}
         </span>

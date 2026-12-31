@@ -350,6 +350,11 @@ async function createMenus(
   const add: AddMenu = (properties) => {
     pending.push(create({ contexts: CONTEXTS, ...properties }))
   }
+  const addItem = (
+    id: string,
+    title: string,
+    properties: Omit<Parameters<AddMenu>[0], "id" | "title"> = {},
+  ) => add({ id, title, ...properties })
   const separator = (key: string, parentId?: string) =>
     add({
       id: `loginMenus.${renderId}.separator.${key}`,
@@ -359,14 +364,12 @@ async function createMenus(
   let index = 0
   for (const [vaultIndex, group] of menu.groups.entries()) {
     if (vaultIndex > 0) separator(String(vaultIndex))
-    add({
-      id: `loginMenus.${renderId}.vault.${vaultIndex}`,
-      title: group.title,
+    addItem(`loginMenus.${renderId}.vault.${vaultIndex}`, group.title, {
       enabled: false,
     })
     for (const entry of group.entries) {
       const parentId = `loginMenus.${renderId}.login.${index}`
-      add({ id: parentId, title: entry.name })
+      addItem(parentId, entry.name)
       for (const action of actionsOf(entry)) {
         if (
           action === "copyUsername" ||
@@ -374,61 +377,47 @@ async function createMenus(
         )
           separator(`copy.${index}`, parentId)
         if (action === "detail") separator(`details.${index}`, parentId)
-        add({
-          id: itemId(action, renderId, index),
-          parentId,
-          title: titles[action === "pin" && entry.pinned ? "unpin" : action],
-          contexts: action === "fillField" ? ["editable"] : CONTEXTS,
-        })
+        addItem(
+          itemId(action, renderId, index),
+          titles[action === "pin" && entry.pinned ? "unpin" : action],
+          {
+            parentId,
+            contexts: action === "fillField" ? ["editable"] : CONTEXTS,
+          },
+        )
       }
       index++
     }
   }
   if (menu.groups.length) separator("end")
   for (const [i, vault] of menu.locked.entries()) {
-    add({
-      id: `loginMenus.unlock.${renderId}.${i}`,
-      title: `${titles.unlock} ${vault.title}…`,
-    })
+    addItem(
+      `loginMenus.unlock.${renderId}.${i}`,
+      `${titles.unlock} ${vault.title}…`,
+    )
   }
   if (menu.canAdd)
-    add({
-      id: "loginMenus.search",
-      title: menu.overflow ? titles.all : titles.search,
-    })
-  if (menu.canAdd && !menu.groups.length)
-    add({ id: "loginMenus.add", title: titles.add })
+    addItem("loginMenus.search", menu.overflow ? titles.all : titles.search)
+  if (menu.canAdd && !menu.groups.length) addItem("loginMenus.add", titles.add)
   if (menu.canAdd || menu.locked.length)
     add({ id: "loginMenus.tools", type: "separator" })
   if (!paused)
-    add({
-      id: GENERATE_FILL_ID,
-      title: titles.generateFill,
-      contexts: ["editable"],
-    })
-  add({ id: GENERATE_ID, title: titles.generate })
+    addItem(GENERATE_FILL_ID, titles.generateFill, { contexts: ["editable"] })
+  addItem(GENERATE_ID, titles.generate)
   const more = "loginMenus.more"
-  if (paused) add({ id: "loginMenus.pause.resume", title: titles.resume })
+  if (paused) addItem("loginMenus.pause.resume", titles.resume)
   else if (menu.canAdd || menu.locked.length) addFieldMenu(add, language)
   add({ id: more, title: titles.more })
   if (menu.canAdd || menu.locked.length) addPauseMenu(add, language, more)
   if (menu.groups.length)
-    add({ id: "loginMenus.add", parentId: more, title: titles.add })
-  add({
-    id: "loginMenus.generator",
+    addItem("loginMenus.add", titles.add, { parentId: more })
+  addItem("loginMenus.generator", titles.generator, { parentId: more })
+  addItem("loginMenus.site", titles.site, {
     parentId: more,
-    title: titles.generator,
-  })
-  add({
-    id: "loginMenus.site",
-    parentId: more,
-    title: titles.site,
     documentUrlPatterns: ["http://*/*", "https://*/*"],
   })
-  add({
-    id: COPY_IDENTIFIER_ID,
+  addItem(COPY_IDENTIFIER_ID, titles.copyIdentifier, {
     parentId: more,
-    title: titles.copyIdentifier,
     contexts: ["editable"],
   })
   await Promise.all(pending)

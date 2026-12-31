@@ -1,7 +1,7 @@
 import { type MouseEvent, useEffect, useMemo, useState } from "react"
 import { hasOpenPopupLayer } from "@/components/keyward/open-layer"
 import type { ItemGrouping } from "@/lib/providers/types"
-import type { ListRow } from "./item-list"
+import { itemOf, type ListRow } from "./item-list"
 
 export type EntryRow = Extract<ListRow, { type: "login" | "note" }>
 export type Entry = {
@@ -42,7 +42,7 @@ export function useRowSelection(rows: readonly ListRow[]) {
           row.vault.id !== current.vaultId
         )
           continue
-        const id = row.type === "login" ? row.login.id : row.note.id
+        const id = itemOf(row).id
         if (current.ids.has(id)) result.set(id, entryOf(row))
       }
     return [...result.values()]
@@ -90,7 +90,7 @@ export function useRowSelection(rows: readonly ListRow[]) {
             candidate.dragKind !== row.dragKind
           )
             continue
-          ids.add(entryOf(candidate).itemId)
+          ids.add(itemOf(candidate).id)
         }
       } else if (!ids.delete(entry.itemId)) ids.add(entry.itemId)
       setSelection(

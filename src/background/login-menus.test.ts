@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
+import { passwordsAccount } from "@/lib/providers/test-support"
 import { updateSettings } from "@/lib/settings"
 import type { VaultView } from "./api"
 import {
@@ -33,6 +34,15 @@ vi.mock("./clipboard", () => ({ copyText: vi.fn() }))
 const TAB = 4
 const PAGE_URL = "https://example.com/login"
 const tab = { id: TAB, url: PAGE_URL }
+
+function clickMenu(
+  menuItemId: string,
+  clickedTab: typeof tab = tab,
+  frameId?: number,
+): void {
+  const info = frameId === undefined ? { menuItemId } : { menuItemId, frameId }
+  contextMenus.click(info, clickedTab)
+}
 const credential = { username: "someone", password: "{{SECRET_kctwy60h}}" }
 const someone = {
   id: "item-1",
@@ -79,9 +89,11 @@ function localChanges(): string[] {
 }
 
 function setUp() {
-  const { providers, calls } = fakeProviders([
-    { info: accountVault, credential, logins: [someone, shared] },
-  ])
+  const { providers, calls } = fakeProviders({
+    info: accountVault,
+    credential,
+    logins: [someone, shared],
+  })
   const vaults: VaultView[] = [{ ...accountVault, logins: [someone, shared] }]
   return { menus: new LoginMenus(providers), calls, vaults }
 }
@@ -90,10 +102,7 @@ describe("LoginMenus", () => {
   it("routes a single-field command to the exact frame and replaces choices with resume on pause", async () => {
     const { menus, vaults } = setUp()
     await menus.show(vaults, tab)
-    contextMenus.click(
-      { menuItemId: id("fillField", "someone"), frameId: 3 },
-      tab,
-    )
+    clickMenu(id("fillField", "someone"), tab, 3)
     await vi.waitFor(() =>
       expect(fillOneField).toHaveBeenCalledWith(
         expect.anything(),
@@ -103,7 +112,7 @@ describe("LoginMenus", () => {
         someone.id,
       ),
     )
-    contextMenus.click({ menuItemId: "loginMenus.pause.tab", frameId: 0 }, tab)
+    clickMenu("loginMenus.pause.tab", tab, 0)
     await vi.waitFor(async () =>
       expect(await isPaused(TAB, "example.com")).toBe(true),
     )
@@ -111,10 +120,7 @@ describe("LoginMenus", () => {
     await menus.show(vaults, tab)
     expect(loginMenu("someone")).toBeUndefined()
     expect(loginMenu("Resume Keyward on This Site")).toBeDefined()
-    contextMenus.click(
-      { menuItemId: "loginMenus.pause.resume", frameId: 0 },
-      tab,
-    )
+    clickMenu("loginMenus.pause.resume", tab, 0)
     await vi.waitFor(async () =>
       expect(await isPaused(TAB, "example.com")).toBe(false),
     )
@@ -204,7 +210,7 @@ describe("LoginMenus", () => {
     expect(fakeBrowser.contextMenus.removeAll).not.toHaveBeenCalled()
     expect(changed).toEqual([])
 
-    contextMenus.click({ menuItemId: copyUsername, frameId: 0 }, nextStep)
+    clickMenu(copyUsername, nextStep, 0)
     await vi.waitFor(() =>
       expect(copyText).toHaveBeenCalledWith("someone", false),
     )
@@ -272,14 +278,8 @@ describe("LoginMenus", () => {
   it("fills into the frame that was right-clicked, and copies a password as a secret", async () => {
     const { menus, vaults, calls } = setUp()
     await menus.show(vaults, tab)
-    contextMenus.click(
-      { menuItemId: id("fill", "Shared account"), frameId: 2 },
-      tab,
-    )
-    contextMenus.click(
-      { menuItemId: id("copyPassword", "someone"), frameId: 0 },
-      tab,
-    )
+    clickMenu(id("fill", "Shared account"), tab, 2)
+    clickMenu(id("copyPassword", "someone"), tab, 0)
     // The listener starts the work without waiting for it.
     await vi.waitFor(() => {
       expect(fillLogin).toHaveBeenCalledWith(
@@ -296,19 +296,14 @@ describe("LoginMenus", () => {
   })
 
   it("leaves the clipboard as it is for a login without a password", async () => {
-    const { providers, calls } = fakeProviders([
-      {
-        info: accountVault,
-        credential: { username: "someone", password: "" },
-        logins: [someone],
-      },
-    ])
+    const { providers, calls } = fakeProviders({
+      info: accountVault,
+      credential: { username: "someone", password: "" },
+      logins: [someone],
+    })
     const menus = new LoginMenus(providers)
     await menus.show([{ ...accountVault, logins: [someone] }], tab)
-    contextMenus.click(
-      { menuItemId: id("copyPassword", "someone"), frameId: 0 },
-      tab,
-    )
+    clickMenu(id("copyPassword", "someone"), tab, 0)
     await vi.waitFor(() => expect(calls.credential).toHaveBeenCalled())
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(copyText).not.toHaveBeenCalled()
@@ -322,10 +317,7 @@ describe("LoginMenus", () => {
     )
     expect(generateFill?.contexts).toEqual(["editable"])
     vi.mocked(fillNewPassword).mockResolvedValueOnce(true)
-    contextMenus.click(
-      { menuItemId: "loginMenus.generateFill", frameId: 2 },
-      tab,
-    )
+    clickMenu("loginMenus.generateFill", tab, 2)
     // The password is made for the frame's field, within what the field and its site allow.
     await vi.waitFor(() =>
       expect(fillNewPassword).toHaveBeenCalledWith(
@@ -342,18 +334,12 @@ describe("LoginMenus", () => {
     const { menus } = setUp()
     await menus.show([], tab)
     vi.mocked(fillNewPassword).mockResolvedValueOnce(false)
-    contextMenus.click(
-      { menuItemId: "loginMenus.generateFill", frameId: 0 },
-      tab,
-    )
+    clickMenu("loginMenus.generateFill", tab, 0)
     await vi.waitFor(() => expect(copyText).toHaveBeenCalledTimes(1))
     const unfilled = vi.mocked(fillNewPassword).mock.calls[0]?.[2]
     expect(copyText).toHaveBeenLastCalledWith(unfilled, true)
     vi.mocked(fillNewPassword).mockRejectedValueOnce(new Error("turned off"))
-    contextMenus.click(
-      { menuItemId: "loginMenus.generateFill", frameId: 0 },
-      tab,
-    )
+    clickMenu("loginMenus.generateFill", tab, 0)
     await vi.waitFor(() => expect(copyText).toHaveBeenCalledTimes(2))
     expect(copyText).toHaveBeenLastCalledWith(
       vi.mocked(fillNewPassword).mock.calls[1]?.[2],
@@ -365,21 +351,12 @@ describe("LoginMenus", () => {
     const { menus, vaults } = setUp()
     await menus.show(vaults, tab)
     const earlier = id("copyPassword", "someone")
-    contextMenus.click(
-      { menuItemId: earlier, frameId: 0 },
-      { id: TAB + 1, url: PAGE_URL },
-    )
-    contextMenus.click(
-      { menuItemId: earlier, frameId: 0 },
-      { id: TAB, url: "https://other.example/" },
-    )
+    clickMenu(earlier, { id: TAB + 1, url: PAGE_URL }, 0)
+    clickMenu(earlier, { id: TAB, url: "https://other.example/" }, 0)
     contextMenus.created.length = 0
     await menus.show([{ ...accountVault, logins: [shared, someone] }], tab)
-    contextMenus.click({ menuItemId: earlier, frameId: 0 }, tab)
-    contextMenus.click(
-      { menuItemId: id("copyUsername", "someone"), frameId: 0 },
-      tab,
-    )
+    clickMenu(earlier, tab, 0)
+    clickMenu(id("copyUsername", "someone"), tab, 0)
     await vi.waitFor(() =>
       expect(copyText).toHaveBeenCalledWith("someone", false),
     )
@@ -390,12 +367,9 @@ describe("LoginMenus", () => {
     const { menus, vaults } = setUp()
     await menus.show(vaults, tab)
     // A new worker has the stored entries but none of the earlier one's memory.
-    const { providers } = fakeProviders([{ info: accountVault, credential }])
+    const { providers } = fakeProviders({ info: accountVault, credential })
     new LoginMenus(providers)
-    contextMenus.click(
-      { menuItemId: id("copyUsername", "someone"), frameId: 0 },
-      tab,
-    )
+    clickMenu(id("copyUsername", "someone"), tab, 0)
     await vi.waitFor(() =>
       expect(copyText).toHaveBeenCalledWith("someone", false),
     )
@@ -422,10 +396,7 @@ describe("LoginMenus", () => {
     const { menus } = setUp()
     await menus.show([], tab)
     pageModule.sendToFrame.mockResolvedValueOnce("tenant_code")
-    contextMenus.click(
-      { menuItemId: "loginMenus.copyIdentifier", frameId: 2 },
-      tab,
-    )
+    clickMenu("loginMenus.copyIdentifier", tab, 2)
     await vi.waitFor(() =>
       expect(copyText).toHaveBeenCalledWith("tenant_code", false),
     )
@@ -482,7 +453,7 @@ describe("right-click shortcuts", () => {
     expect(loginMenu("someone")).toBeUndefined()
     const unlock = loginMenu("Unlock Bitwarden…")
     expect(unlock).toBeDefined()
-    contextMenus.click({ menuItemId: unlock?.id ?? "" }, tab)
+    clickMenu(unlock?.id ?? "")
     await vi.waitFor(() => expect(open).toHaveBeenCalled())
     expect(await takeRequestedView()).toEqual({
       name: "connect",
@@ -524,10 +495,7 @@ describe("right-click shortcuts", () => {
       [
         { ...accountVault, logins: [{ ...someone, grouping }] },
         {
-          id: "apple",
-          label: "Passwords",
-          kind: "apple",
-          status: "ready",
+          ...passwordsAccount(),
           logins: [shared],
         },
       ],
@@ -545,8 +513,8 @@ describe("right-click shortcuts", () => {
       const open = vi.spyOn(fakeBrowser.action, "openPopup").mockResolvedValue()
       await menus.show(vaults, tab)
       const menuItemId = id(action, "someone")
-      contextMenus.click({ menuItemId }, { ...tab, id: TAB + 1 })
-      contextMenus.click({ menuItemId }, tab)
+      clickMenu(menuItemId, { ...tab, id: TAB + 1 })
+      clickMenu(menuItemId)
       await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1))
       expect(await takeRequestedView()).toEqual({
         name: "menuLogin",
@@ -568,7 +536,7 @@ describe("right-click shortcuts", () => {
     const { menus, vaults } = setUp()
     const open = vi.spyOn(fakeBrowser.action, "openPopup").mockResolvedValue()
     await menus.show(vaults, tab)
-    contextMenus.click({ menuItemId: `loginMenus.${action}` }, tab)
+    clickMenu(`loginMenus.${action}`)
     await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1))
     expect(await takeRequestedView()).toEqual(view)
   })
@@ -576,10 +544,10 @@ describe("right-click shortcuts", () => {
     const { menus, vaults } = setUp()
     const create = vi.spyOn(fakeBrowser.tabs, "create")
     await menus.show(vaults, tab)
-    contextMenus.click(
-      { menuItemId: "loginMenus.site" },
-      { ...tab, url: "https://auth.example.com/private?query=value" },
-    )
+    clickMenu("loginMenus.site", {
+      ...tab,
+      url: "https://auth.example.com/private?query=value",
+    })
     expect(create).toHaveBeenCalledWith({
       url: expect.stringMatching(
         /options\.html#sites\?host=auth\.example\.com$/,

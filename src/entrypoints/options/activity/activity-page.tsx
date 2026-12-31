@@ -1,22 +1,8 @@
-import {
-  ArrowDownToLineIcon,
-  ArrowLeftIcon,
-  ArrowUpToLineIcon,
-  CircleIcon,
-  CopyIcon,
-  DownloadIcon,
-  EyeIcon,
-  LayersIcon,
-  type LucideIcon,
-  PauseIcon,
-  PlayIcon,
-  ScrollTextIcon,
-  SquareIcon,
-  Trash2Icon,
-} from "lucide-react"
+import type { LucideIcon } from "lucide-react"
+import * as Icons from "lucide-react"
 import { useEffect, useState } from "react"
 import { notify, notifyError } from "@/components/keyward/notify"
-import { Button } from "@/components/ui/button"
+import { Button, ToolButton } from "@/components/ui/button"
 import { currentLanguage } from "@/lib/i18n"
 import { FieldHelp } from "../field-help"
 import { LogLevelSelect } from "../log-options"
@@ -52,8 +38,7 @@ function LogAction({
       size="sm"
       className="px-2 @max-[64rem]/log:size-7 @max-[64rem]/log:p-0 @max-[25rem]/log:size-6"
       disabled={disabled}
-      aria-label={label}
-      title={label}
+      actionLabel={label}
       onClick={onClick}
     >
       <Icon />
@@ -77,7 +62,9 @@ function ScrollControls({
   ]
     .filter(Boolean)
     .join(" · ")
-  const LatestIcon = view.newestFirst ? ArrowUpToLineIcon : ArrowDownToLineIcon
+  const LatestIcon = view.newestFirst
+    ? Icons.ArrowUpToLine
+    : Icons.ArrowDownToLine
   return (
     <div className="flex min-w-0 items-center gap-1">
       {recording && (
@@ -91,7 +78,7 @@ function ScrollControls({
           aria-label={paused ? text.resume : text.pause}
           title={paused ? text.resume : text.pauseHint}
         >
-          {paused ? <PlayIcon /> : <PauseIcon />}
+          {paused ? <Icons.Play /> : <Icons.Pause />}
           <span className="@max-[66rem]/log:sr-only">
             {paused ? text.resume : text.pause}
           </span>
@@ -102,8 +89,7 @@ function ScrollControls({
           size="sm"
           variant="ghost"
           onClick={view.resume}
-          title={text.follow}
-          aria-label={text.follow}
+          actionLabel={text.follow}
           className="min-w-0 shrink px-1.5 text-brand-ink tabular-nums"
         >
           <LatestIcon />
@@ -187,16 +173,15 @@ export default function ActivityPage() {
               size="sm"
               variant="ghost"
               className="px-2 aria-pressed:text-destructive aria-pressed:hover:bg-destructive/10"
-              aria-label={recording ? text.stop : text.start}
               aria-pressed={recording}
-              title={recording ? text.stop : text.start}
+              actionLabel={recording ? text.stop : text.start}
               disabled={!snapshot}
               onClick={() => send(recording ? "stop" : "start")}
             >
               {recording ? (
-                <SquareIcon className="size-2.5 fill-current" />
+                <Icons.Square className="size-2.5 fill-current" />
               ) : (
-                <CircleIcon className="size-2.5 fill-current text-destructive" />
+                <Icons.Circle className="size-2.5 fill-current text-destructive" />
               )}
               <span className="@max-[30rem]/log:hidden">
                 {recording ? text.stop : text.start}
@@ -213,7 +198,7 @@ export default function ActivityPage() {
         {!disconnected && (
           <div className="ml-auto flex items-center gap-0.5 text-muted-foreground">
             <LogAction
-              icon={Trash2Icon}
+              icon={Icons.Trash2}
               label={text.clear}
               disabled={!entries.length}
               onClick={() => {
@@ -222,7 +207,7 @@ export default function ActivityPage() {
               }}
             />
             <LogAction
-              icon={EyeIcon}
+              icon={Icons.Eye}
               label={text.preview}
               disabled={noReport}
               onClick={() => {
@@ -234,7 +219,7 @@ export default function ActivityPage() {
               }}
             />
             <LogAction
-              icon={ScrollTextIcon}
+              icon={Icons.ScrollText}
               label={text.copyText}
               disabled={noReport}
               onClick={() =>
@@ -242,7 +227,7 @@ export default function ActivityPage() {
               }
             />
             <LogAction
-              icon={DownloadIcon}
+              icon={Icons.Download}
               label={text.download}
               disabled={noReport}
               onClick={() =>
@@ -253,7 +238,7 @@ export default function ActivityPage() {
               }
             />
             <LogAction
-              icon={CopyIcon}
+              icon={Icons.Copy}
               label={text.copy}
               disabled={noReport}
               onClick={() =>
@@ -274,7 +259,7 @@ export default function ActivityPage() {
         <div className="flex flex-wrap items-center gap-2 border-b px-3 py-1.5 text-xs">
           {view.inChain && (
             <Button size="xs" variant="ghost" onClick={view.back}>
-              <ArrowLeftIcon />
+              <Icons.ArrowLeft />
               {text.back}
             </Button>
           )}
@@ -355,18 +340,16 @@ export default function ActivityPage() {
               : text.retained(matches.length.toLocaleString(currentLanguage()))}
           </span>
         )}
-        <Button
-          variant="ghost"
+        <ToolButton
           size="icon-xs"
-          aria-label={foldLabel}
-          title={foldLabel}
+          actionLabel={foldLabel}
           aria-pressed={fold}
           disabled={view.inChain}
           className="aria-pressed:bg-accent aria-pressed:text-brand-ink"
           onClick={() => setFold(!fold)}
         >
-          <LayersIcon />
-        </Button>
+          <Icons.Layers />
+        </ToolButton>
         {entries.length > 0 && <ActivityTimings view={view} />}
         <FieldHelp name={text.privacyTitle} hint={text.privacy} />
         {snapshot && (

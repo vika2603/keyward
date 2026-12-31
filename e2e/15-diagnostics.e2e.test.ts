@@ -1,18 +1,28 @@
 import { readFile } from "node:fs/promises"
 import type { Page } from "playwright-core"
-import { expect, it } from "vitest"
+import { expect } from "vitest"
 import { enableLogging } from "./enable-logging"
+import { it, openSitePage } from "./fixtures"
 import {
   clickOverlay,
   type ExtensionHarness,
-  launchExtension,
   openPopupWindow,
   restartWorker,
 } from "./harness"
-import { documentLayoutFaults } from "./layout-faults"
-import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
-import { MockPasswordsHelper, PAIRING_CODE } from "./mock-passwords-helper"
-import { startTestSite } from "./test-site"
+import { layoutCapture, saveShot } from "./layout-faults"
+import {
+  buttonNamed,
+  byRole,
+  exactText,
+  expectCount,
+  expectInput,
+  named,
+  roleWithText,
+} from "./locators"
+import { type MockBitwardenServer, resetWithLogin } from "./mock-bitwarden"
+import { PAIRING_CODE } from "./mock-passwords-helper"
+
+declare const chrome: typeof browser
 
 const debug = process.env.KEYWARD_DEBUG === "1"
 const path = "options.html#diagnostics"
@@ -24,38 +34,12 @@ const host = "127.0.0.1"
 
 async function openLog(extension: ExtensionHarness) {
   const page = await enableLogging(extension)
-  await page
-    .getByRole("navigation")
-    .getByRole("link", { name: /^(Logs|日志)$/ })
-    .click()
-  await page
-    .getByRole("button", { name: /^(Stop recording|停止记录)$/ })
-    .waitFor()
+  await named(page.getByRole("navigation"), "link", /^(Logs|日志)$/).click()
+  await buttonNamed(page, /^(Stop recording|停止记录)$/).waitFor()
   return page
 }
 
-async function capture(page: Page, name: string) {
-  await page.evaluate(async () => {
-    await document.fonts.ready
-    await new Promise((resolve) =>
-      requestAnimationFrame(() => requestAnimationFrame(resolve)),
-    )
-    await Promise.allSettled(
-      document
-        .getAnimations()
-        .filter(
-          (animation) => animation.effect?.getTiming().iterations !== Infinity,
-        )
-        .map((animation) => animation.finished),
-    )
-  })
-  if (process.env.KEYWARD_UI_SHOTS_DIR)
-    await page.screenshot({
-      path: `${process.env.KEYWARD_UI_SHOTS_DIR}/diagnostics-${name}.png`,
-      fullPage: true,
-    })
-  expect(await page.evaluate(documentLayoutFaults), name).toEqual([])
-}
+const capture = layoutCapture("diagnostics")
 
 // Keep the local site active in its normal window while the extension queries it.
 async function visitPopup(
@@ -74,13 +58,13 @@ async function visitPopup(
       .waitFor()
     if (!sync) return
     const before = sync.state.syncCount
-    const button = popup.getByRole("button", { name: "Sync vaults" })
+    const button = byRole(popup, "button", "Sync vaults")
     await button.click()
     await expect.poll(() => sync.state.syncCount).toBeGreaterThan(before)
     await expect.poll(() => button.getAttribute("aria-busy")).not.toBe("true")
     const search = popup.getByRole("searchbox")
     await search.fill(privateQuery)
-    await popup.getByText("No matches", { exact: true }).waitFor()
+    await exactText(popup, "No matches").waitFor()
     await search.press("Escape")
     await popup
       .locator("[data-row]")
@@ -88,10 +72,7 @@ async function visitPopup(
       .first()
       .waitFor()
   } catch (error) {
-    if (process.env.KEYWARD_UI_SHOTS_DIR)
-      await popup.screenshot({
-        path: `${process.env.KEYWARD_UI_SHOTS_DIR}/diagnostics-popup-failed.png`,
-      })
+    await saveShot(popup, "diagnostics-popup-failed", { animations: "allow" })
     throw error
   } finally {
     await popup.close()
@@ -108,108 +89,86 @@ async function copyReport(page: Page) {
       },
     })
   })
-  await page.getByRole("button", { name: "Copy report", exact: true }).click()
+  await buttonNamed(page, "Copy report").click()
   const report = await page.locator("body").getAttribute("data-report")
   if (!report) throw new Error("No report copied")
   return report
 }
 
-it("keeps logs off until explicitly enabled and hides settings without resetting them", async () => {
-  const extension = await launchExtension()
-  try {
-    await extension.clearStorage()
-    const page = await extension.openExtensionPage(path)
-    await page
-      .getByRole("heading", { name: "General", exact: true })
-      .waitFor({ timeout: 4000 })
-    expect(await page.locator('a[href="#diagnostics"]').count()).toBe(0)
-    expect(
-      await page
-        .getByRole("button", { name: /^(Start|Stop) recording$/ })
-        .count(),
-    ).toBe(0)
-    const toggle = page.getByRole("switch", { name: "Enable logging" })
-    const size = page.getByRole("combobox", { name: "Size limit" })
-    const logs = page.getByRole("link", { name: "Logs", exact: true })
-    expect(await toggle.getAttribute("aria-checked")).toBe("false")
-    expect(await size.count()).toBe(0)
-    await toggle.click()
-    await logs.waitFor()
-    await expect.poll(() => size.textContent()).toContain("5 MiB")
-    for (const [name, option] of [
-      ["Log level", "ERROR"],
-      ["Size limit", "10 MiB"],
-      ["Auto-stop", "After 15 minutes"],
-    ] as const) {
-      await page.getByRole("combobox", { name }).click()
-      await page.getByRole("option", { name: option, exact: true }).click()
-    }
-    const other = await extension.openExtensionPage(path)
-    const stop = other.getByRole("button", { name: "Stop recording" })
-    await stop.waitFor()
-    const generalLevel = page.getByRole("combobox", { name: "Log level" })
-    const logLevel = other.getByRole("combobox", { name: "Log level" })
-    expect(await logLevel.textContent()).toContain("ERROR")
-    await logLevel.click()
-    await expect
-      .poll(() => other.getByRole("option").allTextContents())
-      .toEqual(["ERROR", "WARN", "INFO", "DEBUG", "TRACE"])
-    await other.getByRole("option", { name: "TRACE", exact: true }).click()
-    await expect.poll(() => generalLevel.textContent()).toContain("TRACE")
-    await stop.click()
-    const start = other.getByRole("button", { name: "Start recording" })
-    await start.waitFor()
-    await logLevel.click()
-    await other.getByRole("option", { name: "ERROR", exact: true }).click()
-    await expect.poll(() => generalLevel.textContent()).toContain("ERROR")
-    expect(await start.getAttribute("aria-pressed")).toBe("false")
-    await page.bringToFront()
-    await toggle.click()
-    await logs.waitFor({ state: "hidden" })
-    expect(await size.count()).toBe(0)
-    await other.getByRole("switch", { name: "Enable logging" }).waitFor()
-    await page.reload()
-    await toggle.waitFor()
-    expect(await logs.count()).toBe(0)
-    await toggle.press("Space")
-    await logs.waitFor()
-    expect(await size.textContent()).toContain("10 MiB")
-    expect(
-      await page.getByRole("combobox", { name: "Auto-stop" }).textContent(),
-    ).toContain("After 15 minutes")
-    expect(
-      await page.getByRole("combobox", { name: "Log level" }).textContent(),
-    ).toContain("ERROR")
-  } finally {
-    await extension.close()
+it("keeps logs off until explicitly enabled and hides settings without resetting them", async ({
+  extension,
+}) => {
+  await extension.clearStorage()
+  const page = await extension.openExtensionPage(path)
+  await named(page, "heading", "General").waitFor({ timeout: 4000 })
+  expect(await page.locator('a[href="#diagnostics"]').count()).toBe(0)
+  expect(await buttonNamed(page, /^(Start|Stop) recording$/).count()).toBe(0)
+  const toggle = byRole(page, "switch", "Enable logging")
+  const size = byRole(page, "combobox", "Size limit")
+  const logs = named(page, "link", "Logs")
+  expect(await toggle.getAttribute("aria-checked")).toBe("false")
+  expect(await size.count()).toBe(0)
+  await toggle.click()
+  await logs.waitFor()
+  await expect.poll(() => size.textContent()).toContain("5 MiB")
+  for (const [name, option] of [
+    ["Log level", "ERROR"],
+    ["Size limit", "10 MiB"],
+    ["Auto-stop", "After 15 minutes"],
+  ] as const) {
+    await byRole(page, "combobox", name).click()
+    await named(page, "option", option).click()
   }
+  const other = await extension.openExtensionPage(path)
+  const stop = byRole(other, "button", "Stop recording")
+  await stop.waitFor()
+  const generalLevel = byRole(page, "combobox", "Log level")
+  const logLevel = byRole(other, "combobox", "Log level")
+  expect(await logLevel.textContent()).toContain("ERROR")
+  await logLevel.click()
+  await expect
+    .poll(() => other.getByRole("option").allTextContents())
+    .toEqual(["ERROR", "WARN", "INFO", "DEBUG", "TRACE"])
+  await named(other, "option", "TRACE").click()
+  await expect.poll(() => generalLevel.textContent()).toContain("TRACE")
+  await stop.click()
+  const start = byRole(other, "button", "Start recording")
+  await start.waitFor()
+  await logLevel.click()
+  await named(other, "option", "ERROR").click()
+  await expect.poll(() => generalLevel.textContent()).toContain("ERROR")
+  expect(await start.getAttribute("aria-pressed")).toBe("false")
+  await page.bringToFront()
+  await toggle.click()
+  await logs.waitFor({ state: "hidden" })
+  expect(await size.count()).toBe(0)
+  await byRole(other, "switch", "Enable logging").waitFor()
+  await page.reload()
+  await toggle.waitFor()
+  expect(await logs.count()).toBe(0)
+  await toggle.press("Space")
+  await logs.waitFor()
+  expect(await size.textContent()).toContain("10 MiB")
+  expect(await byRole(page, "combobox", "Auto-stop").textContent()).toContain(
+    "After 15 minutes",
+  )
+  expect(await byRole(page, "combobox", "Log level").textContent()).toContain(
+    "ERROR",
+  )
 })
 
 it("records activity away from settings and exports a frozen, redacted report", async ({
-  onTestFinished,
+  site,
+  server,
+  scrollableExtension: extension,
 }) => {
-  const site = await startTestSite()
-  onTestFinished(() => site.close())
-  const server = await startMockBitwarden()
-  onTestFinished(() => server.close())
-  const extension = await launchExtension({ showsScrollbars: true })
-  onTestFinished(() => extension.close())
   const origin = site.origin.replace("localhost", host)
-  server.reset({
-    ciphers: [
-      {
-        Id: "fixture-item-id",
-        Type: 1,
-        Edit: true,
-        Reprompt: 0,
-        Name: server.encrypt(itemName),
-        Login: {
-          Username: server.encrypt(username),
-          Password: server.encrypt(password),
-          Uris: [{ Uri: server.encrypt(origin), Match: null }],
-        },
-      },
-    ],
+  resetWithLogin(server, {
+    id: "fixture-item-id",
+    name: itemName,
+    username,
+    password,
+    uri: origin,
   })
   await extension.seedBitwarden({
     server,
@@ -219,16 +178,11 @@ it("records activity away from settings and exports a frozen, redacted report", 
   const page = await openLog(extension)
   page.setDefaultTimeout(5000)
   await page.setViewportSize({ width: 1440, height: 900 })
-  const heading = page.getByRole("heading", {
-    name: "Logs",
-    exact: true,
-  })
-  const toggle = page.getByRole("button", {
-    name: /^(Start|Stop) recording$/,
-  })
+  const heading = named(page, "heading", "Logs")
+  const toggle = buttonNamed(page, /^(Start|Stop) recording$/)
   const rows = page.locator("[data-activity-row]")
   const operation = (name: string) => rows.filter({ hasText: name })
-  const search = page.getByRole("textbox", { name: "Filter activity" })
+  const search = byRole(page, "textbox", "Filter activity")
   const recording = () => toggle.getAttribute("aria-pressed")
 
   await heading.waitFor()
@@ -236,13 +190,11 @@ it("records activity away from settings and exports a frozen, redacted report", 
   await toggle.click()
   await expect.poll(recording).toBe("false")
   if (await rows.count()) {
-    await page.getByRole("button", { name: "Clear log", exact: true }).click()
-    await expect.poll(() => rows.count()).toBe(0)
+    await buttonNamed(page, "Clear log").click()
+    await expectCount(rows, 0)
   }
   expect(await page.getByRole("switch").count()).toBe(0)
-  expect(
-    await page.getByRole("button", { name: "Download log" }).isDisabled(),
-  ).toBe(true)
+  expect(await byRole(page, "button", "Download log").isDisabled()).toBe(true)
   const localPage = await extension.context.newPage()
   const loginUrl = `${origin}/login`
   await localPage.goto(
@@ -258,11 +210,11 @@ it("records activity away from settings and exports a frozen, redacted report", 
 
   await toggle.click()
   await expect.poll(recording).toBe("true")
-  await page.getByRole("link", { name: "General", exact: true }).click()
-  await page.getByRole("heading", { name: "General", exact: true }).waitFor()
+  await named(page, "link", "General").click()
+  await named(page, "heading", "General").waitFor()
   await visitPopup(extension, localPage, server)
   await page.bringToFront()
-  await page.getByRole("link", { name: "Logs", exact: true }).click()
+  await named(page, "link", "Logs").click()
   await heading.waitFor()
   await expect.poll(recording).toBe("true")
   await operation("vault.match").filter({ hasText: host }).first().waitFor()
@@ -274,10 +226,7 @@ it("records activity away from settings and exports a frozen, redacted report", 
   await expect.poll(recording).toBe("false")
   const count = await rows.count()
   await capture(page, "activity")
-  const allFields = page.getByRole("button", {
-    name: "All fields",
-    exact: true,
-  })
+  const allFields = buttonNamed(page, "All fields")
   await allFields.click()
   expect(await allFields.getAttribute("aria-pressed")).toBe("true")
   await capture(page, "verbose")
@@ -285,15 +234,13 @@ it("records activity away from settings and exports a frozen, redacted report", 
   if ((await state.getAttribute("aria-expanded")) !== "true")
     await state.click()
   expect(await state.getAttribute("aria-expanded")).toBe("true")
-  const inspector = page.getByRole("region", { name: "Details" })
-  const fields = inspector.getByRole("tab", { name: "Fields" })
-  await inspector.getByRole("heading", { name: "Input", exact: true }).waitFor()
-  await inspector
-    .getByRole("heading", { name: "Outcome", exact: true })
-    .waitFor()
+  const inspector = byRole(page, "region", "Details")
+  const fields = byRole(inspector, "tab", "Fields")
+  await named(inspector, "heading", "Input").waitFor()
+  await named(inspector, "heading", "Outcome").waitFor()
   expect(await inspector.textContent()).toContain(loginUrl)
   await capture(page, "detail")
-  await inspector.getByRole("tab", { name: "JSON" }).click()
+  await byRole(inspector, "tab", "JSON").click()
   const stateJson = (await page.locator("section pre").textContent()) ?? ""
   expect(JSON.parse(stateJson)).toMatchObject({
     operation: "popup.state",
@@ -302,7 +249,7 @@ it("records activity away from settings and exports a frozen, redacted report", 
   expect(stateJson).not.toMatch(/private-path-fixture|private-fragment/)
   await capture(page, "json")
   await fields.click()
-  await page.getByRole("button", { name: /Related requests/ }).click()
+  await buttonNamed(page, /Related requests/).click()
   expect(await operation("popup.state").count()).toBe(1)
   expect(await operation("vault.match").count()).toBe(1)
   const related = JSON.parse(await copyReport(page)).entries
@@ -345,7 +292,7 @@ it("records activity away from settings and exports a frozen, redacted report", 
   await expect.poll(() => middle.getAttribute("aria-expanded")).toBe("true")
   await middle.press("ArrowDown")
   await expect.poll(() => lookup.getAttribute("aria-expanded")).toBe("true")
-  await inspector.getByRole("tab", { name: "JSON" }).click()
+  await byRole(inspector, "tab", "JSON").click()
   await page.keyboard.press("Escape")
   await expect.poll(() => lookup.getAttribute("aria-expanded")).toBe("false")
   expect(await lookup.evaluate((item) => item === document.activeElement)).toBe(
@@ -360,7 +307,7 @@ it("records activity away from settings and exports a frozen, redacted report", 
   expect(JSON.stringify(related)).not.toContain(username)
   expect(JSON.stringify(related)).not.toContain(loginUrl)
   expect(parent.result.url).toBe("[REDACTED]")
-  await page.getByRole("button", { name: "Copy log", exact: true }).click()
+  await buttonNamed(page, "Copy log").click()
   const lines = await page.locator("body").getAttribute("data-report")
   expect(lines?.split("\n")).toHaveLength(related.length)
   expect(lines).toContain("vault.lookup")
@@ -371,9 +318,7 @@ it("records activity away from settings and exports a frozen, redacted report", 
     Reflect.deleteProperty(navigator.clipboard, "writeText")
   })
   await search.fill("vault.match")
-  await expect
-    .poll(() => rows.filter({ hasNotText: "vault.match" }).count())
-    .toBe(0)
+  await expectCount(rows.filter({ hasNotText: "vault.match" }), 0)
   await operation("vault.match").first().waitFor()
   await page.setViewportSize({ width: 390, height: 840 })
   await capture(page, "filtered-narrow")
@@ -433,46 +378,38 @@ it("records activity away from settings and exports a frozen, redacted report", 
     ]),
   )
 
-  await page
-    .getByRole("button", { name: "Preview report", exact: true })
-    .click()
+  await buttonNamed(page, "Preview report").click()
   await page
     .getByText(/site-\d+/)
     .first()
     .waitFor()
   await capture(page, "report")
   await page.keyboard.press("Escape")
-  await page.getByRole("button", { name: "Clear log", exact: true }).click()
-  await expect.poll(() => rows.count()).toBe(0)
+  await buttonNamed(page, "Clear log").click()
+  await expectCount(rows, 0)
   expect(await recording()).toBe("false")
 })
 
 it("records before the first visit, remembers log settings and respects a stop after clearing and restarting", async ({
-  onTestFinished,
+  extension,
 }) => {
-  const extension = await launchExtension()
-  onTestFinished(() => extension.close())
   await extension.clearStorage({ theme: "light", appleEnabled: false })
   const page = await enableLogging(extension)
   const popup = await extension.openExtensionPage("popup.html")
   await popup.waitForLoadState("networkidle")
   await page.bringToFront()
-  await page
-    .getByRole("navigation")
-    .getByRole("link", { name: "Logs", exact: true })
-    .click()
+  await named(page.getByRole("navigation"), "link", "Logs").click()
   page.setDefaultTimeout(5000)
-  const settings = page.getByRole("button", { name: "Log settings" })
-  const button = (name: string) =>
-    page.getByRole("button", { name, exact: true })
+  const settings = byRole(page, "button", "Log settings")
+  const button = (name: string) => buttonNamed(page, name)
   const rows = page.locator("[data-activity-row]")
   await rows.filter({ hasText: "popup.state" }).first().waitFor()
   await button("Stop recording").click()
   await button("Start recording").waitFor()
   expect(await settings.textContent()).toContain("/ 5 MiB")
   await settings.click()
-  const dialog = page.getByRole("dialog", { name: "Log settings" })
-  const limit = dialog.getByRole("combobox", { name: "Size limit" })
+  const dialog = byRole(page, "dialog", "Log settings")
+  const limit = byRole(dialog, "combobox", "Size limit")
   expect(await limit.textContent()).toContain("5 MiB (default)")
   expect(await button("Apply").isDisabled()).toBe(true)
   await limit.click()
@@ -480,20 +417,20 @@ it("records before the first visit, remembers log settings and respects a stop a
   await expect
     .poll(() => options.allTextContents())
     .toEqual(["1 MiB", "2 MiB", "5 MiB (default)", "10 MiB", "20 MiB"])
-  await page.getByRole("option", { name: "2 MiB", exact: true }).click()
+  await named(page, "option", "2 MiB").click()
   await button("Cancel").click()
   expect(await settings.textContent()).toContain("/ 5 MiB")
   await settings.click()
   expect(await limit.textContent()).toContain("5 MiB (default)")
   await limit.click()
-  await page.getByRole("option", { name: "10 MiB", exact: true }).click()
+  await named(page, "option", "10 MiB").click()
   await capture(page, "log-settings")
   await page.setViewportSize({ width: 360, height: 640 })
   await capture(page, "log-settings-narrow")
   await button("Apply").click()
   await expect.poll(() => settings.textContent()).toContain("/ 10 MiB")
   await button("Clear log").click()
-  await expect.poll(() => rows.count()).toBe(0)
+  await expectCount(rows, 0)
   await restartWorker(extension, popup, extension.serviceWorker)
   await page.bringToFront()
   await button("Reconnect").click()
@@ -509,10 +446,8 @@ it("records before the first visit, remembers log settings and respects a stop a
 })
 
 it("shares recording state, survives worker restart and clears a stale preview", async ({
-  onTestFinished,
+  extension,
 }) => {
-  const extension = await launchExtension()
-  onTestFinished(() => extension.close())
   await extension.clearStorage({
     theme: "dark",
     language: "zh-CN",
@@ -521,63 +456,55 @@ it("shares recording state, survives worker restart and clears a stale preview",
   const page = await openLog(extension)
   page.setDefaultTimeout(5000)
   await page.setViewportSize({ width: 1440, height: 900 })
-  const toggle = page.getByRole("button", { name: /^(开始|停止)记录$/ })
+  const toggle = buttonNamed(page, /^(开始|停止)记录$/)
   await expect.poll(() => toggle.getAttribute("aria-pressed")).toBe("true")
   const other = await extension.openExtensionPage("popup.html")
   await page.locator("[data-activity-row]").first().waitFor()
   await restartWorker(extension, other, extension.serviceWorker)
   await page.bringToFront()
-  await page.getByRole("button", { name: "重新连接" }).click()
-  await page.getByText("worker.restart", { exact: true }).first().waitFor()
+  await byRole(page, "button", "重新连接").click()
+  await exactText(page, "worker.restart").first().waitFor()
   expect(await toggle.getAttribute("aria-pressed")).toBe("true")
   await capture(page, "zh-recording")
-  await page.getByRole("button", { name: "日志设置" }).click()
-  await page
-    .getByRole("dialog", { name: "日志设置" })
+  await byRole(page, "button", "日志设置").click()
+  await byRole(page, "dialog", "日志设置")
     .getByText(/预计可保留约/)
     .waitFor()
   await capture(page, "zh-log-settings")
-  await page.getByRole("button", { name: "取消", exact: true }).click()
+  await buttonNamed(page, "取消").click()
   const second = await extension.openExtensionPage(path)
   await expect
     .poll(() =>
-      second
-        .getByRole("button", { name: /^(开始|停止)记录$/ })
-        .getAttribute("aria-pressed"),
+      buttonNamed(second, /^(开始|停止)记录$/).getAttribute("aria-pressed"),
     )
     .toBe("true")
-  await second.getByRole("button", { name: /^(开始|停止)记录$/ }).click()
+  await buttonNamed(second, /^(开始|停止)记录$/).click()
   await expect.poll(() => toggle.getAttribute("aria-pressed")).toBe("false")
   await page.bringToFront()
-  await page.getByRole("button", { name: "预览报告" }).click()
+  await byRole(page, "button", "预览报告").click()
   const dialog = page.getByRole("dialog")
   await dialog.waitFor()
   await capture(page, "zh-report")
-  await second.getByRole("button", { name: "清空日志" }).click()
+  await byRole(second, "button", "清空日志").click()
   await dialog.waitFor({ state: "hidden" })
   expect(await page.locator("[data-activity-row]").count()).toBe(0)
 })
 
 it("filters a failed Bitwarden sync and copies only the redacted HTTP error", async ({
-  onTestFinished,
+  server,
+  extension,
 }) => {
-  const server = await startMockBitwarden()
-  onTestFinished(() => server.close())
-  const extension = await launchExtension()
-  onTestFinished(() => extension.close())
   await extension.seedBitwarden({ server, name: "Private sync fixture" })
   const page = await openLog(extension)
   page.setDefaultTimeout(5000)
-  const toggle = page.getByRole("button", {
-    name: /^(Start|Stop) recording$/,
-  })
+  const toggle = buttonNamed(page, /^(Start|Stop) recording$/)
   const rows = page.locator("[data-activity-row]")
   const syncs = rows.filter({ hasText: "GET vault.sync" })
   await expect.poll(() => toggle.getAttribute("aria-pressed")).toBe("true")
 
   // Record both outcomes so an unfiltered copy cannot pass the error-only check.
   const popup = await extension.openExtensionPage("popup.html")
-  const sync = popup.getByRole("button", { name: "Sync vaults" })
+  const sync = byRole(popup, "button", "Sync vaults")
   await sync.click()
   await syncs.filter({ hasText: "200 · OK" }).first().waitFor()
   server.failNext({ method: "GET", path: "/api/sync", kind: "500" })
@@ -589,18 +516,16 @@ it("filters a failed Bitwarden sync and copies only the redacted HTTP error", as
   await expect.poll(() => toggle.getAttribute("aria-pressed")).toBe("false")
 
   const all = await rows.count()
-  const channel = page.getByRole("combobox", { name: "Channel" })
-  const errors = page.getByRole("button", { name: /^Errors \d+/ })
-  const search = page.getByRole("textbox", { name: "Filter activity" })
+  const channel = byRole(page, "combobox", "Channel")
+  const errors = buttonNamed(page, /^Errors \d+/)
+  const search = byRole(page, "textbox", "Filter activity")
   await page.keyboard.press("/")
   const focused = () =>
     search.evaluate((input) => document.activeElement === input)
   await expect.poll(focused).toBe(true)
   await page.keyboard.type("vault.sync")
   expect(await search.inputValue()).toBe("vault.sync")
-  await expect
-    .poll(() => rows.filter({ hasNotText: "vault.sync" }).count())
-    .toBe(0)
+  await expectCount(rows.filter({ hasNotText: "vault.sync" }), 0)
   expect(await syncs.count()).toBeGreaterThanOrEqual(2)
   await page.keyboard.press("Escape")
   expect(await search.inputValue()).toBe("")
@@ -610,11 +535,11 @@ it("filters a failed Bitwarden sync and copies only the redacted HTTP error", as
   expect(await focused()).toBe(false)
 
   await search.fill("op:vault.sync http:5xx method:get")
-  await expect.poll(() => rows.count()).toBe(1)
+  await expectCount(rows, 1)
   expect(await rows.textContent()).toContain("500 · Error")
   await search.fill("")
   await channel.click()
-  await page.getByRole("option", { name: "HTTP", exact: true }).click()
+  await named(page, "option", "HTTP").click()
   expect(await rows.count()).toBeLessThan(all)
   expect(await rows.filter({ hasNotText: "HTTP" }).count()).toBe(0)
   expect(await syncs.count()).toBeGreaterThanOrEqual(2)
@@ -626,40 +551,36 @@ it("filters a failed Bitwarden sync and copies only the redacted HTTP error", as
   expect(await errors.getAttribute("aria-pressed")).toBe("true")
   expect(await syncs.filter({ hasText: "200 · OK" }).count()).toBe(0)
   await search.fill("vault.sync")
-  await expect.poll(() => rows.count()).toBe(1)
+  await expectCount(rows, 1)
   expect(await rows.textContent()).toContain("500 · Error")
   expect(await rows.getAttribute("data-level")).toBe("ERROR")
   const failureId = await rows.getAttribute("data-activity-row")
   await rows.click()
-  const details = page.getByRole("region", { name: "Details" })
+  const details = byRole(page, "region", "Details")
   // Compare against the preceding success even though the error filter hides it.
-  await details
-    .getByRole("tab", { name: `Compare with #${successId}`, exact: true })
-    .click()
-  await details
-    .getByText(`Previous call #${successId}`, { exact: true })
-    .waitFor()
-  await details.getByText(`This call #${failureId}`, { exact: true }).waitFor()
-  const status = details
-    .getByRole("tabpanel", { name: /Compare with/ })
-    .getByText("httpStatus", { exact: true })
-    .locator("..")
+  await named(details, "tab", `Compare with #${successId}`).click()
+  await exactText(details, `Previous call #${successId}`).waitFor()
+  await exactText(details, `This call #${failureId}`).waitFor()
+  const status = exactText(
+    named(details, "tabpanel", /Compare with/),
+    "httpStatus",
+  ).locator("..")
   expect(await status.locator("span").allTextContents()).toEqual([
     "httpStatus",
     "200",
     "500",
   ])
   await capture(page, "compare")
-  await details.getByRole("button", { name: /Related requests #/ }).click()
+  await buttonNamed(details, /Related requests #/).click()
   await rows.filter({ hasText: "popup.syncAll" }).waitFor()
   expect(await search.inputValue()).toMatch(/^#\d+$/)
   expect(await channel.textContent()).toContain("All channels")
   expect(await errors.getAttribute("aria-pressed")).toBe("false")
-  await page.getByRole("button", { name: "Back to results" }).click()
+  await byRole(page, "button", "Back to results").click()
   expect(await search.inputValue()).toBe("vault.sync")
   expect(await channel.textContent()).toContain("HTTP")
   expect(await errors.getAttribute("aria-pressed")).toBe("true")
-  await expect.poll(() => rows.count()).toBe(1)
+  await expectCount(rows, 1)
   expect(await rows.getAttribute("data-activity-row")).toBe(failureId)
   expect(await rows.getAttribute("aria-expanded")).toBe("true")
 
@@ -689,8 +610,8 @@ it("filters a failed Bitwarden sync and copies only the redacted HTTP error", as
     expect(report).not.toContain(sensitive)
 
   await search.fill("no-such-operation")
-  await page.getByText("No matching entries", { exact: true }).waitFor()
-  await page.getByRole("button", { name: "Reset filters" }).click()
+  await exactText(page, "No matching entries").waitFor()
+  await byRole(page, "button", "Reset filters").click()
   await expect.poll(() => rows.count()).toBe(all)
   expect(await search.inputValue()).toBe("")
   expect(await channel.textContent()).toContain("All channels")
@@ -699,13 +620,10 @@ it("filters a failed Bitwarden sync and copies only the redacted HTTP error", as
 
 it.runIf(debug)(
   "shows and exports the disabled Apple session state without starting pairing",
-  async ({ onTestFinished }) => {
-    const extension = await launchExtension()
-    onTestFinished(() => extension.close())
+  async ({ extension }) => {
     // Block all native access, including the fresh profile's independent setup check.
     await extension.serviceWorker.evaluate(() => {
-      const { runtime } = (globalThis as unknown as { chrome: typeof browser })
-        .chrome
+      const { runtime } = chrome
       runtime.connectNative = () => {
         performance.mark("unexpected-native-connection")
         throw new Error("Native connections are disabled in this test")
@@ -726,16 +644,16 @@ it.runIf(debug)(
     )
     const page = await openLog(extension)
     page.setDefaultTimeout(5000)
-    const toggle = page.getByRole("button", { name: /^(开始|停止)记录$/ })
+    const toggle = buttonNamed(page, /^(开始|停止)记录$/)
     await expect.poll(() => toggle.getAttribute("aria-pressed")).toBe("true")
     const scripts: string[] = []
     page.on("request", (request) => {
       if (request.resourceType() === "script") scripts.push(request.url())
     })
-    await page.getByRole("link", { name: "协议调试" }).click()
+    await byRole(page, "link", "协议调试").click()
     await page.getByText("Passwords 已关闭，请在密码库中启用。").waitFor()
-    expect(await page.getByRole("button", { name: "开始配对" }).count()).toBe(0)
-    await page.getByRole("link", { name: "日志" }).click()
+    expect(await byRole(page, "button", "开始配对").count()).toBe(0)
+    await byRole(page, "link", "日志").click()
 
     const rows = page.locator("[data-activity-row]")
     expect(scripts).toEqual([])
@@ -746,14 +664,14 @@ it.runIf(debug)(
     if ((await session.getAttribute("aria-expanded")) !== "true")
       await session.click()
     await capture(page, "zh-session")
-    await page.getByRole("tab", { name: "JSON" }).click()
+    await byRole(page, "tab", "JSON").click()
     const details = page.locator("section pre")
     await details.first().waitFor()
     const json = (await details.allTextContents()).join("\n")
     expect(json).toMatch(/"kind"\s*:\s*"state"/)
     expect(json).toMatch(/"phase"\s*:\s*"disabled"/)
 
-    const search = page.getByRole("textbox", { name: "筛选日志" })
+    const search = byRole(page, "textbox", "筛选日志")
     await search.fill("startPairing")
     await page.getByText("没有符合条件的记录").waitFor()
     await search.fill("phase")
@@ -766,7 +684,7 @@ it.runIf(debug)(
         },
       })
     })
-    await page.getByRole("button", { name: "复制报告", exact: true }).click()
+    await buttonNamed(page, "复制报告").click()
     const report = await page.locator("body").getAttribute("data-report")
     if (!report) throw new Error("No session report copied")
     expect(JSON.parse(report).entries).toContainEqual(
@@ -788,33 +706,25 @@ it.runIf(debug)(
 
 it.runIf(debug)(
   "links a popup lookup to Apple commands and explains a duplicate without copying local login names",
-  async ({ onTestFinished }) => {
-    const extension = await launchExtension()
-    onTestFinished(() => extension.close())
-    const helper = await MockPasswordsHelper.install(extension)
-    onTestFinished(() => helper.close())
-    const site = await startTestSite()
-    onTestFinished(() => site.close())
+  async ({ extension, helper, site }) => {
     const login = { username, password, site: host }
     helper.logins = [login, { ...login }]
     await extension.clearStorage({ language: "en", appleEnabled: true })
     const page = await enableLogging(extension)
-    await page.getByRole("link", { name: "Protocol debug" }).click()
+    await byRole(page, "link", "Protocol debug").click()
     page.setDefaultTimeout(5000)
-    await page.getByRole("button", { name: "Start pairing" }).click()
+    await byRole(page, "button", "Start pairing").click()
     const pin = page.getByLabel("Pairing code", { exact: true })
     await pin.fill(PAIRING_CODE)
     await pin.press("Enter")
-    await page.getByRole("button", { name: "Lock", exact: true }).waitFor()
+    await buttonNamed(page, "Lock").waitFor()
     const local = await extension.context.newPage()
     await local.goto(`${site.origin.replace("localhost", host)}/login`, {
       waitUntil: "networkidle",
     })
     await page.bringToFront()
-    await page.getByRole("link", { name: "Logs", exact: true }).click()
-    const toggle = page.getByRole("button", {
-      name: /^(Start|Stop) recording$/,
-    })
+    await named(page, "link", "Logs").click()
+    const toggle = buttonNamed(page, /^(Start|Stop) recording$/)
     await expect.poll(() => toggle.getAttribute("aria-pressed")).toBe("true")
     await visitPopup(extension, local)
     await page.bringToFront()
@@ -833,13 +743,10 @@ it.runIf(debug)(
     const search = popup.getByRole("searchbox")
     await popup.locator("[data-row]").first().waitFor()
     await search.fill("synthetic words")
-    await popup.getByText("No matches", { exact: true }).waitFor()
+    await exactText(popup, "No matches").waitFor()
     expect(await rows.filter({ hasText: "synthetic words" }).count()).toBe(0)
     // A direct background search still records why it skipped the helper.
     await popup.evaluate(() => {
-      const { chrome } = globalThis as unknown as {
-        chrome: { runtime: { sendMessage(message: object): Promise<unknown> } }
-      }
       return chrome.runtime.sendMessage({
         keyward: 1,
         type: "popup.search",
@@ -865,20 +772,20 @@ it.runIf(debug)(
     await expect.poll(() => toggle.getAttribute("aria-pressed")).toBe("false")
     await page.setViewportSize({ width: 1440, height: 1024 })
     await searchRoot.click()
-    await page.getByRole("button", { name: /Related requests/ }).click()
+    await buttonNamed(page, /Related requests/).click()
     const merged = rows
       .filter({ hasText: "vault.search" })
       .filter({ hasText: "differed only by port" })
     await merged.waitFor()
     expect(await merged.getAttribute("aria-expanded")).toBe("true")
     expect(await merged.getAttribute("data-level")).toBe("WARN")
-    const view = page.getByRole("region", { name: "Details" })
+    const view = byRole(page, "region", "Details")
     expect(await view.textContent()).toContain(ipQuery)
     const command = rows.filter({ hasText: "GetLoginNamesForUrl" })
     expect(await command.textContent()).toContain(`url="${host}"`)
     expect(await command.textContent()).toContain("Helper returned 2 entries")
     await capture(page, "port-merge")
-    const explain = view.getByRole("button", { name: "portCollisions · Help" })
+    const explain = byRole(view, "button", "portCollisions · Help")
     await explain.hover()
     await page.getByText(/Only the saved port differed/).waitFor()
     await capture(page, "port-explanation")
@@ -939,17 +846,17 @@ it.runIf(debug)(
     )
     for (const sensitive of [username, password, host, primary, ipQuery])
       expect(searchReport).not.toContain(sensitive)
-    await page.getByRole("button", { name: "Back to results" }).click()
+    await byRole(page, "button", "Back to results").click()
     // Only check this request's children. The toolbar can refresh concurrently.
     await rows.filter({ hasText: "Not a site address" }).first().click()
-    await page.getByRole("button", { name: /Related requests/ }).click()
+    await buttonNamed(page, /Related requests/).click()
     await rows.filter({ hasText: "non-site query" }).first().waitFor()
     expect(await rows.filter({ hasText: "GetLoginNamesForUrl" }).count()).toBe(
       0,
     )
-    await page.getByRole("button", { name: "Back to results" }).click()
+    await byRole(page, "button", "Back to results").click()
     await rows.filter({ hasText: username }).first().click()
-    await page.getByRole("button", { name: /Related requests/ }).click()
+    await buttonNamed(page, /Related requests/).click()
     await capture(page, "apple-lookup")
     const report = await copyReport(page)
     const { entries } = JSON.parse(report)
@@ -978,14 +885,10 @@ it.runIf(debug)(
 )
 
 it("explains why a locked vault skipped matching directly in the log and in copied text", async ({
-  onTestFinished,
+  extension,
+  site,
+  server,
 }) => {
-  const extension = await launchExtension()
-  onTestFinished(() => extension.close())
-  const site = await startTestSite()
-  onTestFinished(() => site.close())
-  const server = await startMockBitwarden()
-  onTestFinished(() => server.close())
   await extension.seedBitwarden({
     server,
     name: "Fixture locked vault",
@@ -995,7 +898,7 @@ it("explains why a locked vault skipped matching directly in the log and in copi
   const page = await openLog(extension)
   page.setDefaultTimeout(6000)
   await page.setViewportSize({ width: 1440, height: 900 })
-  const toggle = page.getByRole("button", { name: /^(开始|停止)记录$/ })
+  const toggle = buttonNamed(page, /^(开始|停止)记录$/)
   await expect.poll(() => toggle.getAttribute("aria-pressed")).toBe("true")
   const local = await extension.context.newPage()
   await local.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
@@ -1011,12 +914,12 @@ it("explains why a locked vault skipped matching directly in the log and in copi
   await capture(page, "zh-locked")
   await locked.first().click()
   await capture(page, "zh-dark-detail")
-  await page.getByRole("button", { name: "收起详情" }).click()
-  await page.getByRole("button", { name: /^警告/ }).click()
+  await byRole(page, "button", "收起详情").click()
+  await buttonNamed(page, /^警告/).click()
   await locked.first().waitFor()
   expect(await logs.filter({ hasNotText: "WARN" }).count()).toBe(0)
   expect(await locked.first().getAttribute("aria-expanded")).toBe("false")
-  await page.getByRole("textbox", { name: "筛选日志" }).fill("锁定")
+  await byRole(page, "textbox", "筛选日志").fill("锁定")
   await page.evaluate(() => {
     Object.defineProperty(navigator.clipboard, "writeText", {
       configurable: true,
@@ -1025,7 +928,7 @@ it("explains why a locked vault skipped matching directly in the log and in copi
       },
     })
   })
-  await page.getByRole("button", { name: "复制日志", exact: true }).click()
+  await buttonNamed(page, "复制日志").click()
   const plain = await page.locator("body").getAttribute("data-plain")
   expect(plain).toContain("WARN")
   expect(plain).toContain("未查询登录项")
@@ -1036,14 +939,10 @@ it("explains why a locked vault skipped matching directly in the log and in copi
 })
 
 it("shows fill details locally and masks credentials, sites and menu tokens in both copies", async ({
-  onTestFinished,
+  site,
+  server,
+  extension,
 }) => {
-  const site = await startTestSite()
-  onTestFinished(() => site.close())
-  const server = await startMockBitwarden()
-  onTestFinished(() => server.close())
-  const extension = await launchExtension()
-  onTestFinished(() => extension.close())
   const origin = site.origin.replace("localhost", host)
   server.addLogin({ username, password, uri: origin })
   await extension.seedBitwarden({
@@ -1053,9 +952,7 @@ it("shows fill details locally and masks credentials, sites and menu tokens in b
 
   const page = await openLog(extension)
   page.setDefaultTimeout(6000)
-  const toggle = page.getByRole("button", {
-    name: /^(Start|Stop) recording$/,
-  })
+  const toggle = buttonNamed(page, /^(Start|Stop) recording$/)
   await expect.poll(() => toggle.getAttribute("aria-pressed")).toBe("true")
   const local = await extension.context.newPage()
   local.setDefaultTimeout(6000)
@@ -1074,10 +971,8 @@ it("shows fill details locally and masks credentials, sites and menu tokens in b
   })
   await local.locator("#password").click()
   const menu = local.frameLocator('iframe[src*="inline-menu.html"]')
-  await menu.getByRole("menuitem").filter({ hasText: username }).click()
-  await expect
-    .poll(() => local.locator("#password").inputValue())
-    .toBe(password)
+  await roleWithText(menu, "menuitem", username).click()
+  await expectInput(local.locator("#password"), password)
   expect(await local.locator("#username").inputValue()).toBe(username)
   await menu.owner().waitFor({ state: "detached" })
 
@@ -1088,7 +983,7 @@ it("shows fill details locally and masks credentials, sites and menu tokens in b
     .filter({ hasText: "content.closeMenu" })
     .filter({ hasText: "hasMenuToken=true" })
     .first()
-  await page.getByRole("button", { name: "All fields", exact: true }).click()
+  await buttonNamed(page, "All fields").click()
   await close.filter({ hasText: "dismissed=" }).waitFor()
   await fill.waitFor()
   await toggle.click()
@@ -1100,12 +995,12 @@ it("shows fill details locally and masks credentials, sites and menu tokens in b
 
   const details = page.locator("section pre")
   await fill.click()
-  const inspector = page.getByRole("region", { name: "Details" })
+  const inspector = byRole(page, "region", "Details")
   expect(await inspector.textContent()).toContain("[PASSWORD]")
   expect(await inspector.textContent()).toContain(username)
   expect(await inspector.textContent()).not.toContain(password)
   await capture(page, "fill")
-  await inspector.getByRole("tab", { name: "JSON" }).click()
+  await byRole(inspector, "tab", "JSON").click()
   const fillJson = (await details.textContent()) ?? ""
   expect(JSON.parse(fillJson)).toMatchObject({
     channel: "page",
@@ -1116,7 +1011,7 @@ it("shows fill details locally and masks credentials, sites and menu tokens in b
   })
   expect(fillJson).not.toContain(password)
   await close.click()
-  await inspector.getByRole("tab", { name: "JSON" }).click()
+  await byRole(inspector, "tab", "JSON").click()
   const closeJson = (await details.textContent()) ?? ""
   const closed = JSON.parse(closeJson)
   expect(closed).toMatchObject({
@@ -1149,20 +1044,17 @@ it("shows fill details locally and masks credentials, sites and menu tokens in b
       }),
     }),
   )
-  await page.getByRole("button", { name: "Copy log", exact: true }).click()
+  await buttonNamed(page, "Copy log").click()
   const lines = await page.locator("body").getAttribute("data-report")
   expect(lines).toContain("[background/page] fill")
   const file = page.waitForEvent("download")
-  await page.getByRole("button", { name: "Download log", exact: true }).click()
+  await buttonNamed(page, "Download log").click()
   const log = await file
   expect(log.suggestedFilename()).toMatch(/^keyward-[0-9.TZ-]+\.log$/)
   expect(await readFile(await log.path(), "utf8")).toBe(lines)
-  await page.getByRole("button", { name: "Preview report" }).click()
+  await byRole(page, "button", "Preview report").click()
   const json = page.waitForEvent("download")
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Download JSON" })
-    .click()
+  await byRole(page.getByRole("dialog"), "button", "Download JSON").click()
   const attachment = await json
   expect(attachment.suggestedFilename()).toMatch(/^keyward-[0-9.TZ-]+\.json$/)
   expect(await readFile(await attachment.path(), "utf8")).toBe(report)
@@ -1177,27 +1069,22 @@ it("shows fill details locally and masks credentials, sites and menu tokens in b
 })
 
 it("follows an HTTP rejection back to the submitted form without sharing its values", async ({
-  onTestFinished,
+  site,
+  server,
+  extension,
 }) => {
-  const site = await startTestSite()
-  onTestFinished(() => site.close())
-  const server = await startMockBitwarden()
-  onTestFinished(() => server.close())
   server.reset({ ciphers: [] })
-  const extension = await launchExtension()
-  onTestFinished(() => extension.close())
   await extension.seedBitwarden({ server })
   const log = await openLog(extension)
-  const page = await extension.context.newPage()
-  await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+  const page = await openSitePage(extension, site.origin, "login")
   await page.locator("#fail-user").fill(username)
   await page.locator("#fail-pass").fill(password)
   await page.locator("#submit-fail").click()
   await log.bringToFront()
-  const search = log.getByRole("textbox", { name: "Filter activity" })
+  const search = byRole(log, "textbox", "Filter activity")
   await search.fill("op:submission.http http:401")
   const rows = log.locator("[data-activity-row]")
-  await expect.poll(() => rows.count()).toBe(1)
+  await expectCount(rows, 1)
   expect(await rows.textContent()).toContain("discarded submission")
   const failed = JSON.parse(await copyReport(log)).entries[0]
   expect(failed).toMatchObject({
@@ -1215,29 +1102,16 @@ it("follows an HTTP rejection back to the submitted form without sharing its val
 })
 
 it("traces a menu fill through vault access, document delivery and menu dismissal", async ({
-  onTestFinished,
+  site,
+  server,
+  extension,
 }) => {
-  const site = await startTestSite()
-  onTestFinished(() => site.close())
-  const server = await startMockBitwarden()
-  onTestFinished(() => server.close())
-  const extension = await launchExtension()
-  onTestFinished(() => extension.close())
-  server.reset({
-    ciphers: [
-      {
-        Id: "private-fill-id",
-        Type: 1,
-        Edit: true,
-        Reprompt: 0,
-        Name: server.encrypt(itemName),
-        Login: {
-          Username: server.encrypt(username),
-          Password: server.encrypt(password),
-          Uris: [{ Uri: server.encrypt(site.origin), Match: null }],
-        },
-      },
-    ],
+  resetWithLogin(server, {
+    id: "private-fill-id",
+    name: itemName,
+    username,
+    password,
+    uri: site.origin,
   })
   await extension.seedBitwarden({ server })
   const log = await openLog(extension)
@@ -1246,18 +1120,15 @@ it("traces a menu fill through vault access, document delivery and menu dismissa
   await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
   await page.locator("#username").click()
   const menu = page.frameLocator('iframe[src*="inline-menu.html"]')
-  await clickOverlay(
-    menu,
-    menu.getByRole("menuitem").filter({ hasText: username }),
-  )
-  await expect.poll(() => page.locator("#username").inputValue()).toBe(username)
+  await clickOverlay(menu, roleWithText(menu, "menuitem", username))
+  await expectInput(page.locator("#username"), username)
   expect(await page.locator("#password").inputValue()).toBe(password)
   await log.bringToFront()
-  const search = log.getByRole("textbox", { name: "Filter activity" })
+  const search = byRole(log, "textbox", "Filter activity")
   await search.fill("op:content.openMenu")
   const opened = log.locator("[data-activity-row]").first()
   await opened.click()
-  const details = log.getByRole("region", { name: "Details" })
+  const details = byRole(log, "region", "Details")
   await details.waitFor()
   expect(await details.getByRole("heading").allTextContents()).toEqual([
     "Context",
@@ -1269,14 +1140,14 @@ it("traces a menu fill through vault access, document delivery and menu dismissa
   expect(await details.textContent()).not.toContain("fieldCount")
   await capture(log, "menu-detail")
   await search.fill("level:trace op:fill.deliver")
-  await expect.poll(() => log.locator('[data-level="TRACE"]').count()).toBe(1)
+  await expectCount(log.locator('[data-level="TRACE"]'), 1)
   await search.fill("op:menu.fill")
   const rows = log.locator("[data-activity-row]")
-  await expect.poll(() => rows.count()).toBe(1)
+  await expectCount(rows, 1)
   const id = Number(await rows.getAttribute("data-activity-row"))
   await rows.click()
-  await details.getByRole("button", { name: /vault.readCredential/ }).click()
-  await expect.poll(() => search.inputValue()).toBe(`#${id}`)
+  await buttonNamed(details, /vault.readCredential/).click()
+  await expectInput(search, `#${id}`)
   await rows.filter({ hasText: "menu.close" }).first().waitFor()
   const report = await copyReport(log)
   const chain = JSON.parse(report).entries

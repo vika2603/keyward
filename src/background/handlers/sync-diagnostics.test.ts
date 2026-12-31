@@ -10,6 +10,7 @@ import {
   seedUnlockedAccount,
   testVaultCrypto,
 } from "@/lib/providers/bitwarden/test-sdk"
+import { expectErrorCode } from "@/lib/test-support"
 import { Providers } from "../providers"
 import { bitwardenHandlers } from "./bitwarden"
 import { popupItemHandlers } from "./popup-items"
@@ -167,7 +168,7 @@ it.each(["TRACE", "INFO"] as const)(
     diagnostics.configure(level)
     diagnostics.setRecording(true)
 
-    await expect(
+    await expectErrorCode(
       bitwardenHandlers(bw, providers)["bitwarden.signIn"].handle(
         {
           server: "https://vault.example.test",
@@ -176,7 +177,8 @@ it.each(["TRACE", "INFO"] as const)(
         },
         { kind: "options", activityId: 321 },
       ),
-    ).rejects.toMatchObject({ code: "network" })
+      "network",
+    )
     const entries = diagnostics.snapshot.entries
     const [http, login] = entries
     expect(entries).toHaveLength(level === "TRACE" ? 2 : 1)

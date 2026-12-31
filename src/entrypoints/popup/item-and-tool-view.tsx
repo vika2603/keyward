@@ -18,12 +18,7 @@ import { itemDraftKey, saveNoteDraft } from "./view-cache"
 import type { View } from "./views"
 
 /** A secure note's form, to change it; going back returns to the note. */
-function EditNoteView({
-  vault,
-  note,
-  onBack,
-  onDone,
-}: {
+function EditNoteView(props: {
   vault: VaultInfo
   note: NoteSummary
   onBack: () => void
@@ -31,24 +26,24 @@ function EditNoteView({
 }) {
   /** Leaves without saving: the change is dropped, so the form opens on the saved note again. */
   const leave = async () => {
-    await saveNoteDraft(itemDraftKey(vault.id, note.id), null)
-    onBack()
+    await saveNoteDraft(itemDraftKey(props.vault.id, props.note.id), null)
+    props.onBack()
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <BackHeader
         focusTitle
         title={
-          note.recordKind
-            ? t(`popup.record.${note.recordKind}`)
+          props.note.recordKind
+            ? t(`popup.record.${props.note.recordKind}`)
             : t("popup.note.editTitle")
         }
         onBack={() => void leave()}
       />
       <NoteForm
-        target={{ mode: "edit", vault, note }}
-        onDone={onDone}
-        onCancel={onBack}
+        target={{ mode: "edit", vault: props.vault, note: props.note }}
+        onDone={props.onDone}
+        onCancel={props.onBack}
       />
     </div>
   )
@@ -68,119 +63,67 @@ export interface ItemAndToolProps {
   onOpenPasswords: (site?: string) => Promise<void>
 }
 
-export function ItemAndToolView({
-  view,
-  back,
-  onChanged,
-  onNavigate,
-  onOpenPasswords,
-}: ItemAndToolProps) {
+export function ItemAndToolView(props: ItemAndToolProps) {
+  const { view, back, onNavigate } = props
   const done = () => {
-    onChanged()
+    props.onChanged()
     back()
   }
   const moved = () => {
-    onChanged()
+    props.onChanged()
     onNavigate({ name: "main" })
   }
+  const editor = { onBack: back, onDone: done }
+  const transfer = { onBack: done, onMoved: moved }
   const openPasswords =
     "login" in view && view.vault.kind === "apple"
-      ? () => onOpenPasswords(view.login.host)
+      ? () => props.onOpenPasswords(view.login.host)
       : undefined
   switch (view.name) {
     case "add":
-      return <AddView onBack={back} onDone={done} {...view} />
-    case "detail":
+      return <AddView {...view} {...editor} />
+    case "detail": {
+      const go =
+        (name: "edit" | "transfer" | "passwordHistory" | "editCredentials") =>
+        () =>
+          onNavigate({ ...view, name })
       return (
         <DetailView
-          vault={view.vault}
-          login={view.login}
-          trashed={view.trashed}
-          archived={view.archived}
-          onBack={back}
-          onDone={done}
-          onEdit={() => onNavigate({ ...view, name: "edit" })}
-          onTransfer={() =>
-            onNavigate({
-              ...view,
-              name: "transfer",
-            })
-          }
-          onPasswordHistory={() =>
-            onNavigate({ ...view, name: "passwordHistory" })
-          }
-          onEditCredentials={() =>
-            onNavigate({
-              ...view,
-              name: "editCredentials",
-            })
-          }
+          {...view}
+          {...editor}
+          onEdit={go("edit")}
+          onTransfer={go("transfer")}
+          onPasswordHistory={go("passwordHistory")}
+          onEditCredentials={go("editCredentials")}
           onOpenPasswords={openPasswords}
         />
       )
-    case "note":
+    }
+    case "note": {
+      const { vault, note } = view
       return (
         <NoteView
-          vault={view.vault}
-          note={view.note}
-          trashed={view.trashed}
-          archived={view.archived}
-          onBack={back}
-          onDone={done}
-          onEdit={() =>
-            onNavigate({ name: "editNote", vault: view.vault, note: view.note })
-          }
-          onTransfer={() =>
-            onNavigate({
-              name: "transferNote",
-              vault: view.vault,
-              note: view.note,
-            })
-          }
+          {...view}
+          {...editor}
+          onEdit={() => onNavigate({ name: "editNote", vault, note })}
+          onTransfer={() => onNavigate({ name: "transferNote", vault, note })}
         />
       )
+    }
     case "editNote":
-      return (
-        <EditNoteView
-          vault={view.vault}
-          note={view.note}
-          onBack={back}
-          onDone={done}
-        />
-      )
+      return <EditNoteView {...view} {...editor} />
     case "transferNote":
-      return (
-        <TransferNoteView
-          vault={view.vault}
-          note={view.note}
-          onBack={done}
-          onMoved={moved}
-        />
-      )
+      return <TransferNoteView {...view} {...transfer} />
     case "passwordHistory":
-      return (
-        <PasswordHistoryView
-          vault={view.vault}
-          login={view.login}
-          onBack={back}
-        />
-      )
+      return <PasswordHistoryView {...view} onBack={back} />
     case "edit":
-      return (
-        <EditView
-          vault={view.vault}
-          login={view.login}
-          onBack={back}
-          onDone={done}
-        />
-      )
+      return <EditView {...view} {...editor} />
     case "editCredentials":
       return (
         <CredentialsEditView
-          vault={view.vault}
-          login={view.login}
+          {...view}
           onDone={(login) => {
-            onChanged()
+            props.onChanged()
             onNavigate({ ...view, name: "detail", login })
           }}
           onCancel={back}
@@ -188,14 +131,7 @@ export function ItemAndToolView({
         />
       )
     case "transfer":
-      return (
-        <TransferView
-          vault={view.vault}
-          login={view.login}
-          onBack={done}
-          onMoved={moved}
-        />
-      )
+      return <TransferView {...view} {...transfer} />
     case "generator":
       return (
         <GeneratorView

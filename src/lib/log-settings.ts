@@ -1,7 +1,20 @@
 import { storage } from "wxt/utils/storage"
-import { LOG_LEVELS, type LogLevel } from "./activity-log"
-import { DEFAULT_LOG_MB, isLogCapacity } from "./diagnostics"
 import { isRecord } from "./guards"
+
+import {
+  DEFAULT_LOG_MB,
+  isLogCapacity,
+  LOG_LEVELS,
+  type LogLevel,
+} from "./setting-values"
+
+export {
+  DEFAULT_LOG_MB,
+  isLogCapacity,
+  LOG_CAPACITIES,
+  LOG_LEVELS,
+  type LogLevel,
+} from "./setting-values"
 
 export const LOG_DURATIONS = ["15m", "1h", "session", "manual"] as const
 export type LogPreferences = {

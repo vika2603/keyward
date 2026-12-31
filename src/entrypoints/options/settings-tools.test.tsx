@@ -1,15 +1,14 @@
 // @vitest-environment happy-dom
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
-import { Toaster } from "@/components/ui/toast"
+import {
+  findButton,
+  getButton,
+  render,
+  renderWithToasts,
+} from "@/components/keyward/test-support"
 import { defaultGeneratorOptions, getGeneratorOptions } from "@/lib/generator"
 import { getSettings, settingsFile } from "@/lib/settings"
 import { SettingsTools } from "./settings-tools"
@@ -21,10 +20,6 @@ beforeEach(() => {
     (async () => []) as never,
   )
 })
-afterEach(() => {
-  cleanup()
-  vi.restoreAllMocks()
-})
 
 it("refreshes assigned shortcuts on returning from the browser shortcut editor", async () => {
   let shortcut = "Ctrl+Shift+J"
@@ -33,7 +28,7 @@ it("refreshes assigned shortcuts on returning from the browser shortcut editor",
   ]) as never)
   render(<SettingsTools />)
   expect(fakeBrowser.commands.getAll).not.toHaveBeenCalled()
-  fireEvent.click(screen.getByRole("button", { name: "Keyboard shortcuts" }))
+  fireEvent.click(getButton("Keyboard shortcuts"))
   await screen.findByText("J")
   shortcut = "Ctrl+Shift+K"
   fireEvent.focus(window)
@@ -67,15 +62,9 @@ describe("importing settings", () => {
       "keyward-settings.json",
       { type: "application/json" },
     )
-    const { container } = render(
-      <Toaster>
-        <SettingsTools />
-      </Toaster>,
-    )
-    fireEvent.click(
-      screen.getByRole("button", { name: "Back up and restore settings" }),
-    )
-    await screen.findByRole("button", { name: "Choose file" })
+    const { container } = renderWithToasts(<SettingsTools />)
+    fireEvent.click(getButton("Back up and restore settings"))
+    await findButton("Choose file")
     const input =
       container.querySelector<HTMLInputElement>('input[type="file"]')
     if (!input) throw new Error("No file input")

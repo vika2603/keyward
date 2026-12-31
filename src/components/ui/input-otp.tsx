@@ -3,6 +3,7 @@
 import { cn } from "cn"
 import { OTPInput, OTPInputContext } from "input-otp"
 import * as React from "react"
+import { slot } from "./slot"
 
 function InputOTP({
   className,
@@ -25,18 +26,11 @@ function InputOTP({
   )
 }
 
-function InputOTPGroup({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="input-otp-group"
-      className={cn(
-        "flex -space-x-px items-center rounded-lg has-aria-invalid:border-destructive",
-        className,
-      )}
-      {...props}
-    />
-  )
-}
+const InputOTPGroup = slot(
+  "div",
+  "input-otp-group",
+  "flex -space-x-px items-center rounded-lg has-aria-invalid:border-destructive",
+)
 
 function InputOTPSlot({
   index,

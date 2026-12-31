@@ -1,9 +1,10 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from "@testing-library/react"
-import { afterEach, describe, expect, it } from "vitest"
-import { ConnectCard, LockedVaultCard } from "./connect-card"
 
-afterEach(cleanup)
+import { screen } from "@testing-library/react"
+import { describe, expect, it } from "vitest"
+import { getButton, render } from "@/components/keyward/test-support"
+import { bitwardenAccount } from "@/lib/providers/test-support"
+import { ConnectCard, LockedVaultCard } from "./connect-card"
 
 describe("connect cards", () => {
   it("name a card by its title and describe it by its hint", () => {
@@ -27,20 +28,11 @@ describe("connect cards", () => {
   it("keep a locked account's address in its card's name", () => {
     render(
       <LockedVaultCard
-        vault={{
-          id: "bw",
-          kind: "bitwarden",
-          label: "alice@example.com",
-          status: "locked",
-        }}
+        vault={bitwardenAccount("bw", "alice@example.com", "locked")}
         onClick={() => {}}
       />,
     )
 
-    expect(
-      screen.getByRole("button", {
-        name: "Unlock Bitwarden alice@example.com",
-      }),
-    ).toBeTruthy()
+    expect(getButton("Unlock Bitwarden alice@example.com")).toBeTruthy()
   })
 })

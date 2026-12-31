@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { beforeEach, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { rolesFor, setFieldRole } from "@/lib/saved-fields"
 import { forgetRecentVault, recentFills, recordFill } from "./recent-fills"
@@ -20,9 +20,6 @@ import {
 
 vi.mock("./page", async () => (await import("./test-support")).pageModule)
 beforeEach(() => resetBackground())
-afterEach(() => {
-  vi.useRealTimers()
-})
 
 it("keeps corrections specific to an origin and removes a reset choice", async () => {
   const origin = "https://a.example.com"

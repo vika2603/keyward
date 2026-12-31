@@ -1,5 +1,6 @@
 import type { ErrorCode } from "@/lib/error-codes"
 import type { LoginMethod, MethodHint } from "@/lib/login-method"
+import type { ApiCall } from "@/lib/messaging"
 import type { PasskeyPromptView } from "@/lib/passkeys/types"
 import type { SecurityAuditReport } from "@/lib/providers/audit"
 import type {
@@ -86,11 +87,11 @@ interface PageInfo {
 }
 
 export type PopupApi = {
-  "options.toolbarMode": { payload: { mode: ToolbarMode }; result: null }
-  "popup.loginHint": {
-    payload: { origin: string; choice?: LoginMethod | "off" | "clear" }
-    result: MethodHint | null
-  }
+  "options.toolbarMode": ApiCall<{ mode: ToolbarMode }>
+  "popup.loginHint": ApiCall<
+    { origin: string; choice?: LoginMethod | "off" | "clear" },
+    MethodHint | null
+  >
   "popup.state": {
     /**
      * A lock check asks only for vault status, without reading items or resetting idle timers. A
@@ -103,62 +104,61 @@ export type PopupApi = {
       | { deferCodes: true }
     result: { page: PageInfo | null; vaults: VaultView[] }
   }
-  "popup.resume": { payload: { host: string }; result: null }
-  "popup.clearSearch": { payload: { searchId: string }; result: null }
-  "popup.pin": {
-    payload: { host: string; vaultId: string; loginId: string; pinned: boolean }
-    result: null
-  }
-  "options.clearLoginChoices": { payload: null; result: null }
-  "options.rankLogins": { payload: { enabled: boolean }; result: null }
-  "options.rememberRecent": {
-    payload: { enabled: boolean }
-    result: null
-  }
-  "popup.recent": {
-    payload: { action: "list" | "clear" }
-    result: { enabled: boolean; entries: (RecentFill & { vault: VaultInfo })[] }
-  }
-  "popup.takeView": { payload: null; result: PopupView | PopupLoginView }
+  "popup.resume": ApiCall<{ host: string }>
+  "popup.clearSearch": ApiCall<{ searchId: string }>
+  "popup.pin": ApiCall<{
+    host: string
+    vaultId: string
+    loginId: string
+    pinned: boolean
+  }>
+  "options.clearLoginChoices": ApiCall
+  "options.rankLogins": ApiCall<{ enabled: boolean }>
+  "options.rememberRecent": ApiCall<{ enabled: boolean }>
+  "popup.recent": ApiCall<
+    { action: "list" | "clear" },
+    { enabled: boolean; entries: (RecentFill & { vault: VaultInfo })[] }
+  >
+  "popup.takeView": ApiCall<null, PopupView | PopupLoginView>
   /** The site waiting for a login through the browser's sign-in dialog; null once it stopped. */
-  "popup.httpAuth": { payload: null; result: HttpAuthView | null }
+  "popup.httpAuth": ApiCall<null, HttpAuthView | null>
   /** Signs in to the waiting site with a login of its own. */
-  "popup.answerHttpAuth": {
-    payload: { requestId: string; vaultId: string; loginId: string }
-    result: null
-  }
+  "popup.answerHttpAuth": ApiCall<{
+    requestId: string
+    vaultId: string
+    loginId: string
+  }>
   /** Signs in to the waiting site with a login the user typed. */
-  "popup.answerTypedHttpAuth": {
-    payload: { requestId: string; username: string; password: string }
-    result: null
-  }
+  "popup.answerTypedHttpAuth": ApiCall<{
+    requestId: string
+    username: string
+    password: string
+  }>
   /** Leaves the waiting site to the browser's own sign-in dialog. */
-  "popup.declineHttpAuth": { payload: null; result: null }
+  "popup.declineHttpAuth": ApiCall
   /** Active WebAuthn passkey prompt waiting on the user's choice, or null once settled. */
-  "popup.passkey": { payload: null; result: PasskeyPromptView | null }
+  "popup.passkey": ApiCall<null, PasskeyPromptView | null>
   /** Signs the pending WebAuthn get request with the chosen Bitwarden passkey. */
-  "popup.answerPasskeyGet": {
-    payload: { vaultId: string; loginId: string; credentialId: string }
-    result: null
-  }
+  "popup.answerPasskeyGet": ApiCall<{
+    vaultId: string
+    loginId: string
+    credentialId: string
+  }>
   /** Creates and saves a passkey for the pending WebAuthn create request in Bitwarden. */
-  "popup.answerPasskeyCreate": {
-    payload: { vaultId: string; loginId?: string | null }
-    result: null
-  }
+  "popup.answerPasskeyCreate": ApiCall<{
+    vaultId: string
+    loginId?: string | null
+  }>
   /** Hands the pending WebAuthn request off to native browser / Apple Passwords. */
-  "popup.fallbackPasskey": { payload: null; result: null }
+  "popup.fallbackPasskey": ApiCall
   /** Every login and note of each vault that can list itself whole, for browsing in the popup. */
-  "popup.allItems": { payload: null; result: VaultView[] }
+  "popup.allItems": ApiCall<null, VaultView[]>
   /** Logins of the whole vault matching the query, per vault. */
-  "popup.search": {
-    payload: { query: string; scope?: string }
-    result: VaultView[]
-  }
+  "popup.search": ApiCall<{ query: string; scope?: string }, VaultView[]>
   /** The authenticator key picked from a page: what it is for and where it can go. */
-  "popup.codeSetup": {
-    payload: null
-    result: {
+  "popup.codeSetup": ApiCall<
+    null,
+    {
       host: string
       issuer?: string
       account?: string
@@ -171,18 +171,15 @@ export type PopupApi = {
       /** Vaults that could take the key once paired or unlocked. */
       locked: VaultInfo[]
     }
-  }
+  >
   /** Stores the picked key: in a Bitwarden login, or through the Passwords app. */
-  "popup.setUpCode": {
-    payload: { vaultId: string; loginId?: string }
-    result: null
-  }
+  "popup.setUpCode": ApiCall<{ vaultId: string; loginId?: string }>
   /** Locks one Bitwarden account, or ends the Apple pairing. */
-  "popup.lock": { payload: { vaultId: string }; result: null }
+  "popup.lock": ApiCall<{ vaultId: string }>
   /** Locks every account and ends the Apple pairing, as the lock-all shortcut does. */
-  "popup.lockAll": { payload: null; result: null }
+  "popup.lockAll": ApiCall
   /** Forces a fresh sync of all unlocked Bitwarden vaults. */
-  "popup.syncAll": { payload: null; result: null }
+  "popup.syncAll": ApiCall
   /** Runs a local password hygiene audit across unlocked Bitwarden vaults. */
-  "popup.securityAudit": { payload: null; result: SecurityAuditReport }
+  "popup.securityAudit": ApiCall<null, SecurityAuditReport>
 }

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { updateSettings } from "@/lib/settings"
+import { expectErrorCode } from "@/lib/test-support"
 import { VaultError } from "../types"
 import { AppleProvider } from "./apple-provider"
 import type { SiteListing } from "./helper-api"
@@ -516,9 +517,10 @@ describe("Apple services sharing a host and username", () => {
     const [remaining] = await apple.logins("apple", page)
     expect(remaining?.id).toBe(loginId("demo", "localhost"))
     for (const context of [page, null]) {
-      await expect(
+      await expectErrorCode(
         apple.credential("apple", row?.id ?? "", context),
-      ).rejects.toMatchObject({ code: "notFound" })
+        "notFound",
+      )
     }
     expect(
       query.mock.calls.every(
@@ -540,9 +542,10 @@ describe("Apple services sharing a host and username", () => {
     ]) {
       const { apple } = services([a, b], reply)
       const [row] = await apple.logins("apple", page)
-      await expect(
+      await expectErrorCode(
         apple.credential("apple", row?.id ?? "", page),
-      ).rejects.toMatchObject({ code: "apple.passwordMismatch" })
+        "apple.passwordMismatch",
+      )
     }
   })
 
@@ -562,9 +565,10 @@ describe("Apple services sharing a host and username", () => {
       "selected",
     )
     passwords.pop()
-    await expect(apple.credential("apple", id, page)).rejects.toMatchObject({
-      code: "apple.passwordMismatch",
-    })
+    await expectErrorCode(
+      apple.credential("apple", id, page),
+      "apple.passwordMismatch",
+    )
   })
 
   it("does not attach a deferred code or send an ambiguous save or update", async () => {
@@ -573,16 +577,16 @@ describe("Apple services sharing a host and username", () => {
     expect(row).toMatchObject({ hasCode: false, canUpdatePassword: false })
     const id = row?.id ?? ""
     const login = { url: page, username: "demo", password: "fixture" }
-    await expect(apple.oneTimeCode("apple", id, page)).rejects.toMatchObject({
-      code: "apple.ambiguousCode",
-    })
+    await expectErrorCode(
+      apple.oneTimeCode("apple", id, page),
+      "apple.ambiguousCode",
+    )
     for (const target of [id, loginId("demo", "localhost")])
-      await expect(apple.update("apple", target, login)).rejects.toMatchObject({
-        code: "apple.passwordMismatch",
-      })
-    await expect(apple.save("apple", login)).rejects.toMatchObject({
-      code: "apple.passwordMismatch",
-    })
+      await expectErrorCode(
+        apple.update("apple", target, login),
+        "apple.passwordMismatch",
+      )
+    await expectErrorCode(apple.save("apple", login), "apple.passwordMismatch")
     expect(
       query.mock.calls.every(
         ([request]) => request.cmd === Cmd.GetLoginNamesForUrl,
@@ -594,23 +598,21 @@ describe("Apple services sharing a host and username", () => {
 describe("AppleProvider.search", () => {
   beforeEach(() => fakeBrowser.reset())
 
-  it("searches an IPv4 address as a website", async () => {
-    const { apple, listLogins } = providerListing((host) =>
-      host === "192.0.2.10" ? listing(["test-user", "192.0.2.10"]) : listing(),
-    )
-    const result = await apple.search("apple", "192.0.2.10")
-    expect(result.logins.map((login) => login.username)).toEqual(["test-user"])
-    expect(listLogins.mock.calls[0]?.[0]).toBe("192.0.2.10")
-  })
-
-  it("accepts a local address with a port", async () => {
-    const { apple, listLogins } = providerListing((host) =>
-      host === "192.0.2.10" ? listing(["test-user", "192.0.2.10"]) : listing(),
-    )
-    const result = await apple.search("apple", "192.0.2.10:8080")
-    expect(result.logins.map((login) => login.username)).toEqual(["test-user"])
-    expect(listLogins.mock.calls[0]?.[0]).toBe("192.0.2.10")
-  })
+  it.each(["192.0.2.10", "192.0.2.10:8080"])(
+    "looks up just the IPv4 host for %s",
+    async (query) => {
+      const { apple, listLogins } = providerListing((host) =>
+        host === "192.0.2.10"
+          ? listing(["test-user", "192.0.2.10"])
+          : listing(),
+      )
+      const result = await apple.search("apple", query)
+      expect(result.logins.map((login) => login.username)).toEqual([
+        "test-user",
+      ])
+      expect(listLogins.mock.calls[0]?.[0]).toBe("192.0.2.10")
+    },
+  )
 
   it("finds an address when the saved site includes a port", async () => {
     const apple = new AppleProvider()
@@ -809,9 +811,7 @@ describe("AppleProvider.oneTimeCode", () => {
   it("reads no code for a login whose subdomain or parent domain alone has one", async () => {
     const { apple, readCode } = providerCoding("ha.nas.example.com")
     for (const site of ["nas.example.com", "x.ha.nas.example.com"]) {
-      await expect(codeOf(apple, site)).rejects.toMatchObject({
-        code: "noCode",
-      })
+      await expectErrorCode(codeOf(apple, site), "noCode")
     }
     expect(readCode).not.toHaveBeenCalled()
   })
@@ -830,9 +830,10 @@ describe("AppleProvider.oneTimeCode", () => {
       "nas.example.com:8443",
       "nas.example.com:5001",
     )
-    await expect(codeOf(apple, "nas.example.com")).rejects.toMatchObject({
-      code: "apple.ambiguousCode",
-    })
+    await expectErrorCode(
+      codeOf(apple, "nas.example.com"),
+      "apple.ambiguousCode",
+    )
     expect(readCode).not.toHaveBeenCalled()
   })
 })
@@ -855,42 +856,39 @@ describe("AppleProvider.keepsLoginsFor", () => {
 })
 
 describe("AppleProvider.findExisting", () => {
+  const bare = "example.com"
+  const www = "www.example.com"
   const page = new URL("https://panel.example.com/")
 
-  it("only offers an update for the matching website, even when a parent login comes first", async () => {
-    const { apple } = providerListing(() =>
-      listing(["me", "example.com"], ["me", page.hostname]),
-    )
-    expect(await apple.findExisting("apple", page, " me ")).toMatchObject({
-      loginId: loginId("me", page.hostname),
-    })
-  })
+  it.each([
+    [page.hostname, [bare, page.hostname], " me ", page.hostname],
+    [www, [bare], "me", bare],
+    [bare, [www], "me", null],
+  ] as const)(
+    "chooses the update target on %s from %j for %j",
+    async (host, sites, user, expected) => {
+      const { apple } = providerListing(() =>
+        listing(...sites.map((site): [string, string] => ["me", site])),
+      )
+      const found = await apple.findExisting(
+        "apple",
+        new URL(`https://${host}/`),
+        user,
+      )
+      if (expected === null) expect(found).toBeNull()
+      else expect(found).toMatchObject({ loginId: loginId("me", expected) })
+    },
+  )
 
-  it("finds a login of a www page under the bare domain macOS keeps it for", async () => {
-    const { apple } = providerListing(() => listing(["me", "example.com"]))
-    const wwwPage = new URL("https://www.example.com/")
-    expect(await apple.findExisting("apple", wwwPage, "me")).toMatchObject({
-      loginId: loginId("me", "example.com"),
-    })
-  })
-
-  it("does not look up a bare domain under www", async () => {
-    const { apple } = providerListing(() => listing(["me", "www.example.com"]))
-    const barePage = new URL("https://example.com/")
-    expect(await apple.findExisting("apple", barePage, "me")).toBeNull()
-  })
-
-  it("prefers the login saved for the exact host over one that differs by www", async () => {
-    const { apple } = providerListing(() =>
-      listing(["me", "example.com"], ["me", "www.example.com"]),
-    )
-    for (const host of ["example.com", "www.example.com"]) {
-      const existing = await apple.findExisting(
+  it("prefers the exact host when alternating between a bare domain and www", async () => {
+    const { apple } = providerListing(() => listing(["me", bare], ["me", www]))
+    for (const host of [bare, www]) {
+      const result = await apple.findExisting(
         "apple",
         new URL(`https://${host}/`),
         "me",
       )
-      expect(existing?.loginId).toBe(loginId("me", host))
+      expect(result?.loginId).toBe(loginId("me", host))
     }
   })
 
@@ -898,67 +896,75 @@ describe("AppleProvider.findExisting", () => {
     const { apple } = providerListing(() =>
       listing(["me", page.hostname], ["me", page.hostname]),
     )
-    await expect(apple.findExisting("apple", page, "me")).rejects.toMatchObject(
-      {
-        code: "apple.passwordMismatch",
-      },
+    await expectErrorCode(
+      apple.findExisting("apple", page, "me"),
+      "apple.passwordMismatch",
     )
   })
 })
 
+/** Only the operations supported by this helper change the next listing. */
+function listingAfterWrite(
+  site: string,
+  before: string[],
+  after: string[],
+  canSave = false,
+) {
+  const listed = (usernames: string[]) =>
+    listing(...usernames.map((name): [string, string] => [name, site]))
+  let current = listed(before)
+  const fake = providerListing(
+    () => current,
+    canSave ? { canSaveAccountWithEmptyUserName: true } : {},
+  )
+  const store = async () => {
+    current = listed(after)
+  }
+  if (canSave) fake.saveLogin.mockImplementation(store)
+  fake.changeLogin.mockImplementation(store)
+  return fake
+}
+
+async function confirmedWrite<T>(request: () => Promise<T>) {
+  vi.useFakeTimers()
+  try {
+    const result = request().catch((error: { code: string }) => error.code)
+    await vi.runAllTimersAsync()
+    return await result
+  } finally {
+    vi.useRealTimers()
+  }
+}
+
 describe("AppleProvider.save", () => {
   const url = new URL("https://example.com/")
-
-  /** A helper whose listing turns from `before` into `after` once asked to save. */
-  function saving(before: string[], after: string[], site = "example.com") {
-    const listed = (usernames: string[]) =>
-      listing(...usernames.map((name): [string, string] => [name, site]))
-    let current = listed(before)
-    const fake = providerListing(() => current, {
-      canSaveAccountWithEmptyUserName: true,
-    })
-    const store = async () => {
-      current = listed(after)
-    }
-    fake.saveLogin.mockImplementation(store)
-    fake.changeLogin.mockImplementation(store)
-    return fake
-  }
-
-  async function saveOutcome(
-    apple: AppleProvider,
-    username: string,
-    page: URL = url,
-  ) {
-    vi.useFakeTimers()
-    try {
-      const outcome = apple
+  const saving = (before: string[], after: string[], site = "example.com") =>
+    listingAfterWrite(site, before, after, true)
+  const saveOutcome = (apple: AppleProvider, username: string, page = url) =>
+    confirmedWrite(() =>
+      apple
         .save("apple", { url: page, username, password: "pw" })
-        .then(
-          () => "stored",
-          (error: { code: string }) => error.code,
-        )
-      await vi.runAllTimersAsync()
-      return await outcome
-    } finally {
-      vi.useRealTimers()
-    }
-  }
+        .then(() => "stored"),
+    )
 
-  it("does not confirm a named save from a row that already existed", async () => {
-    const { apple } = saving(["demo"], ["demo"])
-    expect(await saveOutcome(apple, "demo")).toBe("apple.saveUnconfirmed")
-  })
-
-  it("takes a new entry as stored when macOS asked for the user name", async () => {
-    const { apple } = saving(["someone"], ["someone", "typed-on-the-mac"])
-    expect(await saveOutcome(apple, "")).toBe("stored")
-  })
-
-  it("cannot tell an unchanged listing apart when no user name was sent", async () => {
-    const { apple } = saving(["someone"], ["someone"])
-    expect(await saveOutcome(apple, "")).toBe("apple.saveUnconfirmed")
-  })
+  it.each([
+    ["demo", ["demo"], "apple.saveUnconfirmed"],
+    ["me", ["demo"], "apple.notSaved"],
+    ["", ["demo"], "apple.saveUnconfirmed"],
+    ["  ", ["demo"], "apple.saveUnconfirmed"],
+    ["", ["demo", "typed-on-the-mac"], "stored"],
+  ] as const)(
+    "confirms a save for %j only when the listing changes to %j",
+    async (username, after, outcome) => {
+      const { apple, saveLogin } = saving(["demo"], [...after])
+      expect(await saveOutcome(apple, username)).toBe(outcome)
+      expect(saveLogin).toHaveBeenCalledExactlyOnceWith(
+        "example.com",
+        username.trim(),
+        "pw",
+      )
+    },
+  )
 
   it("saves a login for an address with a port under its host, which is all the helper stores", async () => {
     const { apple, listLogins, saveLogin } = saving([], ["me"], "192.168.1.1")
@@ -994,65 +1000,32 @@ describe("AppleProvider.save", () => {
     expect(await saveOutcome(apple, "", page)).toBe("apple.saveUnconfirmed")
   })
 
-  it("takes a user name of only spaces as none, which macOS asks for", async () => {
-    const { apple, saveLogin } = saving(["someone"], ["someone"])
-    expect(await saveOutcome(apple, "  ")).toBe("apple.saveUnconfirmed")
-    expect(saveLogin).toHaveBeenCalledExactlyOnceWith("example.com", "", "pw")
-  })
-
   it("refuses a login without a password before asking the helper", async () => {
     const { apple, listLogins, saveLogin } = saving([], ["me"])
-    await expect(
+    await expectErrorCode(
       apple.save("apple", { url, username: "me", password: "" }),
-    ).rejects.toMatchObject({ code: "apple.emptyPassword" })
+      "apple.emptyPassword",
+    )
     expect(listLogins).not.toHaveBeenCalled()
     expect(saveLogin).not.toHaveBeenCalled()
-  })
-
-  it("reports a named login the listing lacks as not stored", async () => {
-    const { apple } = saving(["someone"], ["someone"])
-    expect(await saveOutcome(apple, "me")).toBe("apple.notSaved")
   })
 })
 
 describe("AppleProvider.update", () => {
-  /** A helper listing `before` for parent.example.com until a change makes it list `after`. */
-  function changing(before: string[], after: string[]) {
-    const listed = (usernames: string[]) =>
-      listing(
-        ...usernames.map((name): [string, string] => [
-          name,
-          "parent.example.com",
-        ]),
-      )
-    let current = listed(before)
-    const fake = providerListing(() => current)
-    fake.changeLogin.mockImplementation(async () => {
-      current = listed(after)
-    })
-    return fake
-  }
-
-  async function updateOutcome(
+  const changing = (before: string[], after: string[]) =>
+    listingAfterWrite("parent.example.com", before, after)
+  const updateOutcome = (
     apple: AppleProvider,
     username: string,
     site = "parent.example.com",
-  ) {
-    vi.useFakeTimers()
-    try {
-      const outcome = apple
-        .update("apple", loginId("old", site), {
-          url: new URL("https://accounts.example.com/"),
-          username,
-          password: "new-pw",
-        })
-        .catch((error: { code: string }) => error.code)
-      await vi.runAllTimersAsync()
-      return await outcome
-    } finally {
-      vi.useRealTimers()
-    }
-  }
+  ) =>
+    confirmedWrite(() =>
+      apple.update("apple", loginId("old", site), {
+        url: new URL("https://accounts.example.com/"),
+        username,
+        password: "new-pw",
+      }),
+    )
 
   it("changes the login its ID names, on that login's site, to the username given", async () => {
     const { apple, changeLogin, listLogins, saveLogin } = changing(
@@ -1093,21 +1066,20 @@ describe("AppleProvider.update", () => {
     expect(changeLogin).not.toHaveBeenCalled()
   })
 
-  it("does not confirm a cancelled rename from a login on the www host", async () => {
-    const { apple } = providerListing(() =>
-      listing(["old", "parent.example.com"], ["new", "www.parent.example.com"]),
-    )
-    expect(await updateOutcome(apple, "new")).toBe("apple.usernameUnchanged")
-  })
-
-  it("requires the original www host when confirming a rename", async () => {
-    const { apple } = providerListing(() =>
-      listing(["old", "www.example.com"], ["new", "example.com"]),
-    )
-    expect(await updateOutcome(apple, "new", "www.example.com")).toBe(
-      "apple.usernameUnchanged",
-    )
-  })
+  it.each([
+    ["parent.example.com", "www.parent.example.com"],
+    ["www.example.com", "example.com"],
+  ])(
+    "does not confirm a rename on %s from a new login on %s",
+    async (original, other) => {
+      const { apple } = providerListing(() =>
+        listing(["old", original], ["new", other]),
+      )
+      expect(await updateOutcome(apple, "new", original)).toBe(
+        "apple.usernameUnchanged",
+      )
+    },
+  )
 
   it("reports a username the listing does not show as unchanged", async () => {
     const { apple } = changing(["old"], ["old"])
@@ -1158,11 +1130,10 @@ describe("AppleProvider.credential", () => {
     const [login] = logins
     if (!login) throw new Error("Expected a test login")
     for (const context of [page, null]) {
-      await expect(
+      await expectErrorCode(
         apple.credential("apple", login.id, context),
-      ).rejects.toMatchObject({
-        code: "apple.passwordMismatch",
-      })
+        "apple.passwordMismatch",
+      )
     }
   })
 
@@ -1197,13 +1168,12 @@ describe("AppleProvider.credential", () => {
     )
     const read = vi.spyOn(apple.api, "readPassword")
     const id = loginId("", host)
-    await expect(apple.credential("apple", id, null)).rejects.toMatchObject({
-      code: "notFound",
-    })
+    await expectErrorCode(apple.credential("apple", id, null), "notFound")
     listLogins.mockResolvedValue(listing(["", host], ["", host]))
-    await expect(apple.credential("apple", id, null)).rejects.toMatchObject({
-      code: "apple.passwordMismatch",
-    })
+    await expectErrorCode(
+      apple.credential("apple", id, null),
+      "apple.passwordMismatch",
+    )
     expect(read).not.toHaveBeenCalled()
   })
 
@@ -1283,8 +1253,9 @@ describe("AppleProvider.username", () => {
     )
     if (!login) throw new Error("Expected a test login")
 
-    await expect(
+    await expectErrorCode(
       apple.username("apple", login.id, new URL("https://attacker.net/")),
-    ).rejects.toMatchObject({ code: "notFound" })
+      "notFound",
+    )
   })
 })

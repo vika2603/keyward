@@ -1,8 +1,22 @@
+import { createContext, useContext, useLayoutEffect } from "react"
 import { currentLanguage } from "@/lib/i18n"
+import { PANEL_SETTINGS_READY } from "@/lib/side-panel"
 
 export const inPanel =
   globalThis.window?.parent !== globalThis.window &&
   new URLSearchParams(location.search).has("panel")
+
+// A document load event says nothing about the settings and accounts still being fetched.
+export const PageReady = createContext<(() => void) | null>(null)
+
+export function usePageReady() {
+  const ready = useContext(PageReady)
+  useLayoutEffect(() => {
+    if (ready) ready()
+    else if (inPanel)
+      window.parent.postMessage(PANEL_SETTINGS_READY, location.origin)
+  }, [ready])
+}
 
 /** The settings page shown, named by the address's hash, such as "vaults" or "onboard". */
 export function currentHash(): string {

@@ -1,19 +1,16 @@
 // @vitest-environment happy-dom
+
 import { act, cleanup, renderHook } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest"
 import { callBackground, type SaveTarget } from "@/background/api"
 import { notifyError } from "@/components/keyward/notify"
+import { bitwardenAccount } from "@/lib/providers/test-support"
 import { useSaveTargets } from "./use-save-targets"
 
 vi.mock("@/background/api", () => ({ callBackground: vi.fn() }))
 vi.mock("@/components/keyward/notify", () => ({ notifyError: vi.fn() }))
 
-const TARGET: SaveTarget = {
-  id: "bitwarden:account",
-  kind: "bitwarden",
-  label: "Personal",
-  status: "ready",
-}
+const TARGET: SaveTarget = bitwardenAccount("bitwarden:account", "Personal")
 const RESPONSE = {
   targets: [TARGET],
   unsupported: [],

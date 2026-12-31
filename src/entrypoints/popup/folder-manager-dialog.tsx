@@ -1,40 +1,21 @@
-import {
-  CheckIcon,
-  FolderPlusIcon,
-  PencilIcon,
-  PlusIcon,
-  Trash2Icon,
-  XIcon,
-} from "lucide-react"
+import * as Icons from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
-import { BusyButton } from "@/components/keyward/busy-button"
 import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
 import {
   folderPathInput,
   nestedFolderChoices,
 } from "@/components/keyward/folder-tree"
-import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { ActionForm } from "@/components/keyward/form-field"
+import { BusyButton, ToolButton } from "@/components/ui/button"
+import * as Dialog from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { useAction } from "@/hooks/use-action"
 import { t } from "@/lib/i18n"
 import type { Folder } from "@/lib/providers/types"
 
 /** Create, rename, and delete Bitwarden folders (with `/` nesting support) inside the popup. */
-export function FolderManagerDialog({
-  open,
-  onOpenChange,
-  vaultId,
-  folders,
-  onChanged,
-  onCreated,
-}: {
+export function FolderManagerDialog(props: {
   open: boolean
   onOpenChange: (open: boolean) => void
   vaultId: string
@@ -60,19 +41,23 @@ export function FolderManagerDialog({
   useEffect(() => {
     if (busy || !focusNameWhenDone.current) return
     focusNameWhenDone.current = false
-    if (open) nameRef.current?.focus()
-  }, [busy, open])
+    if (props.open) nameRef.current?.focus()
+  }, [busy, props.open])
 
-  const creating = folderPathInput(folders, newName)
-  const editing = folderPathInput(folders, editingName, editingId ?? undefined)
-  const choices = open ? nestedFolderChoices(folders) : []
+  const creating = folderPathInput(props.folders, newName)
+  const editing = folderPathInput(
+    props.folders,
+    editingName,
+    editingId ?? undefined,
+  )
+  const choices = props.open ? nestedFolderChoices(props.folders) : []
 
   const runAction = (key: string, task: () => Promise<void>) =>
     run(async () => {
       setRunningKey(key)
       try {
         await task()
-        onChanged()
+        props.onChanged()
       } finally {
         setRunningKey(null)
       }
@@ -82,7 +67,7 @@ export function FolderManagerDialog({
     if (!creating.valid) return
     void runAction("create", async () => {
       const created = await callBackground("popup.createFolder", {
-        vaultId,
+        vaultId: props.vaultId,
         name: creating.path,
       })
       lastCreated.current = created?.id ?? null
@@ -95,7 +80,7 @@ export function FolderManagerDialog({
     if (!editing.valid) return
     void runAction(`rename:${folderId}`, async () => {
       await callBackground("popup.renameFolder", {
-        vaultId,
+        vaultId: props.vaultId,
         folderId,
         name: editing.path,
       })
@@ -105,37 +90,35 @@ export function FolderManagerDialog({
 
   const remove = (folderId: string) => {
     void runAction(`remove:${folderId}`, async () => {
-      await callBackground("popup.deleteFolder", { vaultId, folderId })
+      await callBackground("popup.deleteFolder", {
+        vaultId: props.vaultId,
+        folderId,
+      })
       if (editingId === folderId) setEditingId(null)
       focusNameWhenDone.current = true
     })
   }
 
   return (
-    <Dialog
-      open={open}
+    <Dialog.Root
+      open={props.open}
       onOpenChange={(next) => {
-        onOpenChange(next)
+        props.onOpenChange(next)
         if (!next) {
           const id = lastCreated.current
           lastCreated.current = null
-          if (id && folders.some((folder) => folder.id === id)) onCreated?.(id)
+          if (id && props.folders.some((folder) => folder.id === id))
+            props.onCreated?.(id)
         }
       }}
     >
-      <DialogContent className="max-w-[330px] gap-3 p-4">
-        <DialogHeader>
-          <DialogTitle className="text-sm">
+      <Dialog.Content className="max-w-[330px] gap-3 p-4">
+        <Dialog.Header>
+          <Dialog.Title className="text-sm">
             {t("popup.folders.title")}
-          </DialogTitle>
-        </DialogHeader>
-        <form
-          className="flex gap-1.5"
-          onSubmit={(event) => {
-            event.preventDefault()
-            create()
-          }}
-        >
+          </Dialog.Title>
+        </Dialog.Header>
+        <ActionForm className="flex gap-1.5" onSubmit={create}>
           <Input
             ref={nameRef}
             value={newName}
@@ -150,11 +133,10 @@ export function FolderManagerDialog({
             size="icon"
             busy={runningKey === "create"}
             disabled={busy || !creating.valid}
-            icon={<PlusIcon />}
-            aria-label={t("popup.folders.create")}
-            title={t("popup.folders.create")}
+            icon={<Icons.Plus />}
+            actionLabel={t("popup.folders.create")}
           />
-        </form>
+        </ActionForm>
         {(creating.duplicate || (editingId && editing.duplicate)) && (
           <p className="text-xs text-destructive">
             {t("popup.folders.duplicate")}
@@ -168,11 +150,10 @@ export function FolderManagerDialog({
           ) : (
             choices.map((folder) =>
               editingId === folder.id ? (
-                <form
+                <ActionForm
                   key={folder.id}
                   className="flex items-center gap-1"
-                  onSubmit={(event) => {
-                    event.preventDefault()
+                  onSubmit={() => {
                     rename(folder.id)
                   }}
                 >
@@ -189,20 +170,18 @@ export function FolderManagerDialog({
                     size="icon-xs"
                     busy={runningKey === `rename:${folder.id}`}
                     disabled={busy || !editing.valid}
-                    icon={<CheckIcon />}
+                    icon={<Icons.Check />}
                     aria-label={t("popup.folders.save")}
                   />
-                  <Button
-                    type="button"
-                    variant="ghost"
+                  <ToolButton
                     size="icon-xs"
                     disabled={busy}
                     aria-label={t("popup.cancel")}
                     onClick={() => setEditingId(null)}
                   >
-                    <XIcon />
-                  </Button>
-                </form>
+                    <Icons.X />
+                  </ToolButton>
+                </ActionForm>
               ) : (
                 <div
                   key={folder.id}
@@ -214,43 +193,36 @@ export function FolderManagerDialog({
                   >
                     {folder.label}
                   </span>
-                  <Button
-                    type="button"
-                    variant="ghost"
+                  <ToolButton
                     size="icon-xs"
                     disabled={busy}
-                    aria-label={t("popup.folders.sub")}
-                    title={t("popup.folders.sub")}
+                    actionLabel={t("popup.folders.sub")}
                     onClick={() => {
                       setNewName(`${folder.name}/`)
                       nameRef.current?.focus()
                     }}
                   >
-                    <FolderPlusIcon />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
+                    <Icons.FolderPlus />
+                  </ToolButton>
+                  <ToolButton
                     size="icon-xs"
                     disabled={busy}
-                    aria-label={t("popup.folders.rename")}
-                    title={t("popup.folders.rename")}
+                    actionLabel={t("popup.folders.rename")}
                     onClick={() => {
                       setEditingId(folder.id)
                       setEditingName(folder.name)
                     }}
                   >
-                    <PencilIcon />
-                  </Button>
+                    <Icons.Pencil />
+                  </ToolButton>
                   <BusyButton
                     type="button"
                     variant="ghost"
                     size="icon-xs"
                     busy={runningKey === `remove:${folder.id}`}
                     disabled={busy}
-                    icon={<Trash2Icon />}
-                    aria-label={t("popup.folders.delete")}
-                    title={t("popup.folders.delete")}
+                    icon={<Icons.Trash2 />}
+                    actionLabel={t("popup.folders.delete")}
                     onClick={() => {
                       setDeleting(folder)
                       setAskingToDelete(true)
@@ -271,7 +243,7 @@ export function FolderManagerDialog({
             if (deleting) remove(deleting.id)
           }}
         />
-      </DialogContent>
-    </Dialog>
+      </Dialog.Content>
+    </Dialog.Root>
   )
 }

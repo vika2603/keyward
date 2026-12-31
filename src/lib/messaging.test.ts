@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
+import { expectErrorCode } from "@/lib/test-support"
 import { createRequestClient, RequestRouter, senderKind } from "./messaging"
 
 type Api = { "test.echo": { payload: { text: string }; result: string } }
@@ -17,20 +18,17 @@ async function deliver(
   sender = popupSender(),
 ): Promise<unknown[]> {
   const replies: unknown[] = []
-  let answered: () => void = () => {}
-  const reply = new Promise<void>((resolve) => {
-    answered = resolve
-  })
+  const reply = Promise.withResolvers<void>()
   const results = await fakeBrowser.runtime.onMessage.trigger(
     message,
     sender,
     (response: unknown) => {
       replies.push(response)
-      answered()
+      reply.resolve()
     },
   )
   // A listener that returns true answers later.
-  if ((results as unknown[]).includes(true)) await reply
+  if ((results as unknown[]).includes(true)) await reply.promise
   return replies
 }
 
@@ -117,37 +115,21 @@ describe("RequestRouter", () => {
     ).toEqual([])
   })
 
-  it("answers a request it knows", async () => {
-    const replies = await deliver({
-      keyward: 1,
-      type: "test.echo",
-      payload: { text: "hello" },
-    })
-    expect(replies).toEqual([{ ok: true, value: "hello" }])
-  })
-
-  it("gives a handler a payload without fields when the message has none", async () => {
-    for (const payload of [null, "hello", 7]) {
-      const replies = await deliver({ keyward: 1, type: "test.echo", payload })
-      expect(replies).toEqual([{ ok: true, value: "undefined" }])
+  it("passes object payloads through and normalizes missing or invalid payloads", async () => {
+    for (const [payload, value] of [
+      [{ text: "hello" }, "hello"],
+      [null, "undefined"],
+      ["hello", "undefined"],
+      [7, "undefined"],
+    ] as const) {
+      const reply = await deliver({ keyward: 1, type: "test.echo", payload })
+      expect(reply).toEqual([{ ok: true, value }])
     }
   })
 
-  it("says a request it does not know is unsupported", async () => {
-    const replies = await deliver({
-      keyward: 1,
-      type: "test.later",
-      payload: null,
-    })
-    expect(replies).toEqual([
-      { ok: false, error: "Unsupported request", code: "unsupported" },
-    ])
-  })
-
-  it("says a request named like an inherited property is unsupported", async () => {
-    for (const type of ["constructor", "toString", "__proto__"]) {
-      const replies = await deliver({ keyward: 1, type, payload: null })
-      expect(replies).toEqual([
+  it("rejects unknown methods including inherited properties", async () => {
+    for (const type of ["test.later", "constructor", "toString", "__proto__"]) {
+      expect(await deliver({ keyward: 1, type, payload: null }), type).toEqual([
         { ok: false, error: "Unsupported request", code: "unsupported" },
       ])
     }
@@ -210,8 +192,9 @@ describe("request client", () => {
         "A listener indicated an asynchronous response by returning true, but the message channel closed before a response was received",
       ),
     )
-    await expect(request("test.echo", { text: "hello" })).rejects.toMatchObject(
-      { code: "interrupted" },
+    await expectErrorCode(
+      request("test.echo", { text: "hello" }),
+      "interrupted",
     )
   })
 })

@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { beforeEach, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { updateSettings } from "@/lib/settings"
 import {
   accountVault,
   fakeProviders,
+  liveProviders,
   pageModule,
   resetBackground,
 } from "./test-support"
@@ -30,10 +31,6 @@ beforeEach(() => {
     id: TAB,
     url: "https://accounts.example.com/login",
   })
-})
-
-afterEach(() => {
-  vi.useRealTimers()
 })
 
 /** The active tab, navigated to `url`, as the browser describes it to its listeners. */
@@ -72,9 +69,10 @@ async function loadAgain(tab: Browser.tabs.Tab, frameId: number) {
 
 it("shows the page's number of logins on the badge until the setting turns it off", async () => {
   const login = { id: "item-1", username: "someone", title: "Example" }
-  const { providers } = fakeProviders([
-    { info: accountVault, logins: [login, { ...login, id: "item-2" }] },
-  ])
+  const { providers } = fakeProviders({
+    info: accountVault,
+    logins: [login, { ...login, id: "item-2" }],
+  })
   const refresh = watchToolbar(providers)
   await vi.waitFor(() =>
     expect(setBadgeText).toHaveBeenLastCalledWith({ tabId: TAB, text: "2" }),
@@ -90,14 +88,14 @@ it("shows the page's number of logins on the badge until the setting turns it of
 it("leaves the button as drawn when the worker starts again within the browser session", async () => {
   const login = { id: "item-1", username: "someone", title: "Example" }
   const vaults = [{ info: accountVault, logins: [login] }]
-  watchToolbar(fakeProviders(vaults).providers)
+  watchToolbar(liveProviders(vaults).providers)
   await vi.waitFor(async () => {
     expect(setBadgeText).toHaveBeenLastCalledWith({ tabId: TAB, text: "1" })
     expect(await fakeBrowser.storage.session.get(null)).not.toEqual({})
   })
 
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
-  const restarted = fakeProviders(vaults).providers
+  const restarted = liveProviders(vaults).providers
   const loginsForPage = vi.spyOn(restarted, "loginsForPage")
   watchToolbar(restarted)
   await vi.runAllTimersAsync()
@@ -112,7 +110,7 @@ it("leaves the button as drawn when the worker starts again within the browser s
 
 it("reads the page's logins once for a navigation that finishes loading late, and draws the badge after each event", async () => {
   const login = { id: "item-1", username: "someone", title: "Example" }
-  const { providers } = fakeProviders([{ info: accountVault, logins: [login] }])
+  const { providers } = fakeProviders({ info: accountVault, logins: [login] })
   const loginsForPage = vi.spyOn(providers, "loginsForPage")
   const onLogins = vi.fn()
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
@@ -139,7 +137,7 @@ it("reads the page's logins once for a navigation that finishes loading late, an
 })
 
 it("reads the logins again when asked to, as after an unlock, or for another page", async () => {
-  const { providers } = fakeProviders([{ info: accountVault, logins: [] }])
+  const { providers } = fakeProviders({ info: accountVault, logins: [] })
   const loginsForPage = vi.spyOn(providers, "loginsForPage")
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
   const refresh = watchToolbar(providers)
@@ -159,7 +157,7 @@ it("reads the logins again when asked to, as after an unlock, or for another pag
 it("reads the logins again for a reload and for the focus coming back, as they may have changed in another app", async () => {
   const login = { id: "item-1", username: "someone", title: "Example" }
   const vault = { info: accountVault, logins: [login] }
-  const { providers } = fakeProviders([vault])
+  const { providers } = fakeProviders(vault)
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
   watchToolbar(providers)
   await vi.runAllTimersAsync()
@@ -177,7 +175,7 @@ it("reads the logins again for a reload and for the focus coming back, as they m
 })
 
 it("reuses the logins read for the page when only a frame in it loads", async () => {
-  const { providers } = fakeProviders([{ info: accountVault, logins: [] }])
+  const { providers } = fakeProviders({ info: accountVault, logins: [] })
   const loginsForPage = vi.spyOn(providers, "loginsForPage")
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
   watchToolbar(providers)
@@ -192,7 +190,7 @@ it("reuses the logins read for the page when only a frame in it loads", async ()
 })
 
 it("does not refresh when the focus leaves the browser", async () => {
-  const { providers } = fakeProviders([{ info: accountVault, logins: [] }])
+  const { providers } = fakeProviders({ info: accountVault, logins: [] })
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
   watchToolbar(providers)
   await vi.runAllTimersAsync()

@@ -2,24 +2,11 @@ import { SettingsIcon, TriangleAlertIcon } from "lucide-react"
 import { useId, useState } from "react"
 import { ChoiceSelect } from "@/components/keyward/choice-select"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog"
-import { Label } from "@/components/ui/label"
-import {
-  type ActivitySnapshot,
-  DEFAULT_LOG_MB,
-  LOG_CAPACITIES,
-  MAX_ENTRIES,
-  MEBIBYTE,
-} from "@/lib/diagnostics"
+import * as Dialog from "@/components/ui/dialog"
+import { Label } from "@/components/ui/field"
+import { type ActivitySnapshot, MAX_ENTRIES, MEBIBYTE } from "@/lib/diagnostics"
 import { currentLanguage } from "@/lib/i18n"
+import { DEFAULT_LOG_MB, LOG_CAPACITIES } from "@/lib/log-settings"
 import { activityLabels } from "./activity-labels"
 
 function formatSize(bytes: number) {
@@ -28,17 +15,14 @@ function formatSize(bytes: number) {
   return `${(bytes / MEBIBYTE).toFixed(2)} MiB`
 }
 
-export function ActivitySettings({
-  snapshot,
-  onApply,
-}: {
+export function ActivitySettings(props: {
   snapshot: ActivitySnapshot
   onApply: (limitMb: number) => void
 }) {
   const text = activityLabels()
   const language = currentLanguage()
   const id = useId()
-  const { limitMb, bytesUsed, entries, dropped } = snapshot
+  const { limitMb, bytesUsed, entries, dropped } = props.snapshot
   const [open, setOpen] = useState(false)
   const [limit, setLimit] = useState(limitMb)
   const used = `${formatSize(bytesUsed)} / ${limitMb} MiB`
@@ -50,34 +34,33 @@ export function ActivitySettings({
     )
   const trimming = bytesUsed > limit * MEBIBYTE
   return (
-    <Dialog
+    <Dialog.Root
       open={open}
       onOpenChange={(next) => {
         if (next) setLimit(limitMb)
         setOpen(next)
       }}
     >
-      <DialogTrigger
+      <Dialog.Trigger
         render={
           <Button
             variant="ghost"
             size="sm"
             className="ml-auto tabular-nums"
-            aria-label={text.settings}
-            title={text.settings}
+            actionLabel={text.settings}
           />
         }
       >
         {used}
         <SettingsIcon />
-      </DialogTrigger>
-      <DialogContent className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-md">
-        <DialogHeader className="pr-6">
-          <DialogTitle>{text.settings}</DialogTitle>
-          <DialogDescription className="leading-5">
+      </Dialog.Trigger>
+      <Dialog.Content className="max-h-[calc(100svh-2rem)] overflow-y-auto sm:max-w-md">
+        <Dialog.Header className="pr-6">
+          <Dialog.Title>{text.settings}</Dialog.Title>
+          <Dialog.Description className="leading-5">
             {text.retention}
-          </DialogDescription>
-        </DialogHeader>
+          </Dialog.Description>
+        </Dialog.Header>
         <div className="flex flex-col gap-2 rounded-lg bg-muted/60 p-3 tabular-nums">
           <div className="flex flex-wrap items-center justify-between gap-1 font-medium">
             <span>{text.usage}</span>
@@ -132,21 +115,21 @@ export function ActivitySettings({
             </p>
           )}
         </div>
-        <DialogFooter className="flex-row justify-end">
+        <Dialog.Footer className="flex-row justify-end">
           <Button variant="outline" onClick={() => setOpen(false)}>
             {text.cancel}
           </Button>
           <Button
             disabled={limit === limitMb}
             onClick={() => {
-              onApply(limit)
+              props.onApply(limit)
               setOpen(false)
             }}
           >
             {text.apply}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </Dialog.Footer>
+      </Dialog.Content>
+    </Dialog.Root>
   )
 }

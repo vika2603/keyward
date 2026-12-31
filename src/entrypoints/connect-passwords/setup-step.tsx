@@ -108,15 +108,12 @@ export function useSetupStatus() {
 /**
  * The Terminal command that sets up this Mac, and where checking it stands.
  */
-export function SetUpStep({
-  status,
-  message,
-  onCheckAgain,
-}: {
+export function SetUpStep(props: {
   status: SetupStatus
   message: string | null
   onCheckAgain: () => void
 }) {
+  const { status } = props
   if (status === "notMac") {
     return (
       <p className="text-sm text-muted-foreground">
@@ -150,9 +147,9 @@ export function SetUpStep({
           <FormError className="min-w-0 flex-1">
             {status === "helperStopped"
               ? t("options.passwordsSetup.helperStopped")
-              : (message ?? t("error.apple.unavailable"))}
+              : (props.message ?? t("error.apple.unavailable"))}
           </FormError>
-          <Button variant="outline" size="sm" onClick={onCheckAgain}>
+          <Button variant="outline" size="sm" onClick={props.onCheckAgain}>
             <RotateCwIcon />
             {t("options.passwordsSetup.checkAgain")}
           </Button>

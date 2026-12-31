@@ -1,13 +1,8 @@
 // @vitest-environment happy-dom
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react"
-import { afterEach, describe, expect, it } from "vitest"
+
+import { act, fireEvent, screen, waitFor } from "@testing-library/react"
+import { describe, expect, it } from "vitest"
+import { render } from "@/components/keyward/test-support"
 import {
   Select,
   SelectContent,
@@ -29,8 +24,6 @@ function FolderSelect() {
     </Select>
   )
 }
-
-afterEach(cleanup)
 
 describe("open popup layers", () => {
   it("ignores a select whose list stays mounted closed after its trigger had the focus", async () => {

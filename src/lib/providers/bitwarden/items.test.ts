@@ -16,7 +16,7 @@ import {
   decryptTotp,
   type LoginItem,
   loginCiphers,
-  noteCiphers,
+  partitionCiphers,
 } from "./decrypt"
 import { itemSearch } from "./item-search"
 import { VaultKeys } from "./keys"
@@ -540,7 +540,14 @@ describe("secure notes", () => {
     const sync = {
       Ciphers: [
         note,
-        { ...note, Id: "note-2", DeletedDate: "2026-05-01T00:00:00.000Z" },
+        {
+          ...note,
+          Id: "note-2",
+          DeletedDate: "2026-05-01T00:00:00.000Z",
+          ArchivedDate: "2026-04-30T00:00:00.000Z",
+        },
+        null,
+        { type: 999, deletedDate: "2026-05-01" },
         { ...note, Id: "note-3", ArchivedDate: "2026-05-01T00:00:00.000Z" },
         { Id: "login-1", Type: 1, Login: {} },
         {
@@ -551,7 +558,14 @@ describe("secure notes", () => {
         },
       ],
     }
-    expect(noteCiphers(sync).map((cipher) => cipher.Id)).toEqual(["note-1"])
+    const lists = partitionCiphers(sync.Ciphers)
+    expect(lists.noteCiphers.map((cipher) => cipher.Id)).toEqual(["note-1"])
+    expect(lists.trashedCiphers.map((cipher) => cipher.Id)).toEqual(["note-2"])
+    expect(lists.archivedCiphers.map((cipher) => cipher.Id)).toEqual([
+      "note-3",
+      "login-2",
+    ])
+    expect(lists.ciphers).toEqual(loginCiphers(sync))
     expect(loginCiphers(sync).map((cipher) => cipher.Id)).toEqual(["login-1"])
     expect(decryptNote(note, keys)).toEqual({
       id: "note-1",

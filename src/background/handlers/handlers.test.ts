@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { defaultGeneratorOptions } from "@/lib/generator"
-import type { Sender } from "@/lib/messaging"
+import type { Handlers, Sender } from "@/lib/messaging"
 import { AppleProvider } from "@/lib/providers/apple/apple-provider"
 import type { AppleState } from "@/lib/providers/apple/helper-session"
 import { loginId } from "@/lib/providers/apple/listing"
 import { APPLE_VAULT_ID } from "@/lib/providers/apple/vault-id"
 import { getSettings, updateSettings } from "@/lib/settings"
+import { expectErrorCode } from "@/lib/test-support"
 import type { BackgroundApi } from "../api"
 import { listHistory } from "../history"
 import { HttpAuth } from "../http-auth"
@@ -38,10 +39,10 @@ function request<Type extends keyof BackgroundApi>(
   type: Type,
   payload: Record<string, unknown>,
   sender: Sender,
-  providers = fakeProviders([{ info: accountVault }]).providers,
-): Promise<unknown> {
+  providers = fakeProviders(accountVault).providers,
+): Promise<BackgroundApi[Type]["result"]> {
   const named = idleNamedProviders()
-  const handlers = createHandlers(
+  const handlers: Handlers<BackgroundApi> = createHandlers(
     providers,
     named,
     new HttpAuth(
@@ -57,6 +58,17 @@ function request<Type extends keyof BackgroundApi>(
   )
 }
 
+function asSender(sender: Sender) {
+  return <Type extends keyof BackgroundApi>(
+    type: Type,
+    payload: Record<string, unknown>,
+    providers?: Providers,
+  ) => request(type, payload, sender, providers)
+}
+
+const fromPopup = asSender(popup)
+const fromMenu = asSender(menuFrame)
+
 beforeEach(() => {
   fakeBrowser.reset()
 })
@@ -65,7 +77,7 @@ describe("popup state", () => {
   it("keeps panel site lookups in their own window without extending idle time", async () => {
     const url = "https://example.test/"
     pageModule.activeTab.mockResolvedValueOnce({ id: TAB, url })
-    const { providers } = fakeProviders([{ info: accountVault }])
+    const { providers } = fakeProviders(accountVault)
     const listed = vi.spyOn(providers, "loginsForPage")
     await request(
       "popup.state",
@@ -85,10 +97,10 @@ describe("popup state", () => {
       id: TAB,
       url: "https://example.com/login",
     })
-    const { providers } = fakeProviders([{ info: accountVault }])
+    const { providers } = fakeProviders(accountVault)
     const listed = vi.spyOn(providers, "loginsForPage")
     expect(
-      await request("popup.state", { pageOnly: true }, popup, providers),
+      await fromPopup("popup.state", { pageOnly: true }, providers),
     ).toEqual({
       page: { url: "https://example.com/login", host: "example.com" },
       vaults: [],
@@ -111,7 +123,7 @@ describe("compare current site", () => {
         url: `https://${host}`,
       })
       const login = { id: "a", username: "alice", title: host }
-      const { providers, calls } = fakeProviders([
+      const { providers, calls } = fakeProviders(
         {
           info: accountVault,
           logins: [login],
@@ -122,16 +134,15 @@ describe("compare current site", () => {
           logins: [login],
           credential: { username: "alice", password },
         },
-      ])
+      )
       const entries = [accountVault, appleVault].map((vault) => ({
         vaultId: vault.id,
         loginId: "a",
       }))
       expect(
-        await request(
+        await fromPopup(
           "popup.compareSite",
           { host, username: "alice", entries },
-          popup,
           providers,
         ),
       ).toBe(expected)
@@ -143,15 +154,15 @@ describe("compare current site", () => {
       id: TAB,
       url: "https://example.com",
     })
-    const { providers, calls } = fakeProviders([
+    const { providers, calls } = fakeProviders(
       {
         info: accountVault,
         logins: [{ username: "alice", title: "A", id: "a" }],
       },
-      { info: appleVault },
-    ])
-    await expect(
-      request(
+      appleVault,
+    )
+    await expectErrorCode(
+      fromPopup(
         "popup.compareSite",
         {
           host: "example.com",
@@ -161,10 +172,10 @@ describe("compare current site", () => {
             loginId: "a",
           })),
         },
-        popup,
         providers,
       ),
-    ).rejects.toMatchObject({ code: "pageChanged" })
+      "pageChanged",
+    )
     expect(calls.credential).not.toHaveBeenCalled()
   })
 })
@@ -196,7 +207,7 @@ describe("rapid registration field changes", () => {
       else
         await request("content.closeMenu", { token: password.token }, content)
       expect(await menuSessions.get(TAB)).toMatchObject({
-        ...(email as { token: string }),
+        ...email,
         signupField: "email",
       })
     },
@@ -208,7 +219,7 @@ describe("connecting from a field menu", () => {
     "keeps the original field menu while connecting $kind",
     async (vault) => {
       vi.spyOn(fakeBrowser.action, "openPopup").mockResolvedValue()
-      const { providers } = fakeProviders([{ info: vault }])
+      const { providers } = fakeProviders(vault)
       const session = {
         tabId: TAB,
         frameId: 2,
@@ -217,14 +228,13 @@ describe("connecting from a field menu", () => {
         token: "original",
       } as const
       await menuSessions.set(session)
-      await request(
+      await fromMenu(
         "menu.connect",
         { token: session.token, vaultId: vault.id },
-        menuFrame,
         providers,
       )
       expect(await menuSessions.get(TAB)).toEqual(session)
-      expect(await request("popup.takeView", {}, popup, providers)).toEqual({
+      expect(await fromPopup("popup.takeView", {}, providers)).toEqual({
         name: "connect",
         kind: vault.kind,
         vaultId: vault.id,
@@ -243,7 +253,7 @@ describe("connecting from a field menu", () => {
       .spyOn(named.apple.helper, "startPairing")
       .mockResolvedValue()
     vi.spyOn(named.apple.helper, "getState").mockReturnValue(state)
-    const { providers } = fakeProviders([])
+    const { providers } = fakeProviders()
     const handlers = createHandlers(
       providers,
       named,
@@ -296,7 +306,7 @@ describe("connecting from a field menu", () => {
 
 describe("the welcome page", () => {
   const handlers = () => {
-    const { providers } = fakeProviders([])
+    const { providers } = fakeProviders()
     const named = idleNamedProviders()
     return createHandlers(
       providers,
@@ -376,34 +386,50 @@ describe("the welcome page", () => {
 
 describe("request checks", () => {
   it("takes a security key's token only from Keyward's own window of the web vault", async () => {
-    await expect(
-      request(
-        "bitwarden.submitSecondStep",
-        { method: "securityKey", code: "{}" },
-        popup,
-      ),
-    ).rejects.toMatchObject({ code: "invalidInput" })
+    await expectErrorCode(
+      fromPopup("bitwarden.submitSecondStep", {
+        method: "securityKey",
+        code: "{}",
+      }),
+      "invalidInput",
+    )
+  })
+
+  it("runs item actions on the provider owning the named vault with its trace context", async () => {
+    const { providers } = fakeProviders(accountVault)
+    const provider = providers.providerOf(accountVault.id)
+    const archive = vi.fn(async function (this: typeof provider) {
+      expect(this).toBe(provider)
+    })
+    provider.archive = archive
+    await request(
+      "popup.archiveItem",
+      { vaultId: accountVault.id, itemId: "entry" },
+      { ...popup, activityId: 17 },
+      providers,
+    )
+    expect(archive).toHaveBeenCalledWith(accountVault.id, "entry", 17)
   })
 
   it("refuses a vault ID that is not text as invalid input", async () => {
     for (const vaultId of [42, null, { id: accountVault.id }]) {
-      await expect(
-        request("popup.details", { vaultId, loginId: "item-1" }, popup),
-      ).rejects.toMatchObject({ code: "invalidInput" })
+      await expectErrorCode(
+        fromPopup("popup.details", { vaultId, loginId: "item-1" }),
+        "invalidInput",
+      )
     }
   })
 
   it("takes a long site address alike for save targets, saving and the generator's history", async () => {
     const site = `https://example.com/${"path/".repeat(300)}`
-    const { providers, calls } = fakeProviders([{ info: accountVault }])
-    const { targets } = (await request(
+    const { providers, calls } = fakeProviders(accountVault)
+    const { targets } = await fromPopup(
       "popup.saveTargets",
       { site },
-      popup,
       providers,
-    )) as { targets: unknown[] }
+    )
     expect(targets).toHaveLength(1)
-    await request(
+    await fromPopup(
       "popup.saveLogin",
       {
         vaultId: accountVault.id,
@@ -411,31 +437,25 @@ describe("request checks", () => {
         username: "someone",
         password: "typed-password",
       },
-      popup,
       providers,
     )
     expect(calls.save).toHaveBeenCalledOnce()
-    await request(
-      "generator.record",
-      { password: "generated-password", site },
-      popup,
-    )
+    await fromPopup("generator.record", {
+      password: "generated-password",
+      site,
+    })
     expect(await listHistory()).toEqual([
       expect.objectContaining({ host: "example.com" }),
     ])
   })
 
   it("tells for each save target whether it keeps a login's details and needs a password", async () => {
-    const { providers } = fakeProviders([
-      { info: appleVault },
-      { info: accountVault },
-    ])
-    const { targets } = (await request(
+    const { providers } = fakeProviders(appleVault, accountVault)
+    const { targets } = await fromPopup(
       "popup.saveTargets",
       { site: "https://example.com/" },
-      popup,
       providers,
-    )) as BackgroundApi["popup.saveTargets"]["result"]
+    )
     expect(targets).toEqual([
       {
         ...appleVault,
@@ -453,26 +473,19 @@ describe("request checks", () => {
   })
 
   it("allows only named Bitwarden logins to omit the website", async () => {
-    const { providers, calls } = fakeProviders([
-      { info: accountVault },
-      { info: appleVault },
-    ])
+    const { providers, calls } = fakeProviders(accountVault, appleVault)
     const save = (vaultId: string, site: string, name: string) =>
-      request(
+      fromPopup(
         "popup.saveLogin",
         { vaultId, site, username: "", password: "secret", details: { name } },
-        popup,
         providers,
       )
-    await expect(save(appleVault.id, "", "Server")).rejects.toMatchObject({
-      code: "invalidSite",
-    })
-    await expect(
+    await expectErrorCode(save(appleVault.id, "", "Server"), "invalidSite")
+    await expectErrorCode(
       save(accountVault.id, "bad host", "Server"),
-    ).rejects.toMatchObject({ code: "invalidSite" })
-    await expect(save(accountVault.id, " ", " ")).rejects.toMatchObject({
-      code: "invalidInput",
-    })
+      "invalidSite",
+    )
+    await expectErrorCode(save(accountVault.id, " ", " "), "invalidInput")
     await save(accountVault.id, " ", "Server")
     expect(calls.save).toHaveBeenCalledOnce()
     expect(calls.save).toHaveBeenCalledWith(
@@ -484,12 +497,11 @@ describe("request checks", () => {
 
   it("saves a login with a username and no password, but not one with neither", async () => {
     const site = "https://example.com/"
-    const { providers, calls } = fakeProviders([{ info: accountVault }])
+    const { providers, calls } = fakeProviders(accountVault)
     const save = (username: string) =>
-      request(
+      fromPopup(
         "popup.saveLogin",
         { vaultId: accountVault.id, site, username, password: "" },
-        popup,
         providers,
       )
     await save("someone")
@@ -498,12 +510,12 @@ describe("request checks", () => {
       expect.objectContaining({ username: "someone", password: "" }),
       undefined,
     )
-    await expect(save("  ")).rejects.toMatchObject({ code: "invalidInput" })
+    await expectErrorCode(save("  "), "invalidInput")
     expect(calls.save).toHaveBeenCalledOnce()
   })
 
   it("hands the vault the attempt a form's Save names, so a repeated Save can find an earlier copy", async () => {
-    const { providers, calls } = fakeProviders([{ info: accountVault }])
+    const { providers, calls } = fakeProviders(accountVault)
     const payload = {
       vaultId: accountVault.id,
       site: "https://example.com/",
@@ -511,7 +523,7 @@ describe("request checks", () => {
       password: "secret",
       attempt: "form-1",
     }
-    await request("popup.saveLogin", payload, popup, providers)
+    await fromPopup("popup.saveLogin", payload, providers)
     expect(calls.save).toHaveBeenCalledWith(
       accountVault.id,
       expect.objectContaining({ username: "someone" }),
@@ -520,15 +532,14 @@ describe("request checks", () => {
   })
 
   it("hands the vault the attempt a note form's Save names", async () => {
-    const { providers } = fakeProviders([{ info: accountVault }])
+    const { providers } = fakeProviders(accountVault)
     const saveNote = vi.fn(async () => {})
     providers.providerOf(accountVault.id).saveNote = saveNote
     const note = { name: "Door", text: "Code 1234", customFields: [] }
 
-    await request(
+    await fromPopup(
       "popup.saveNote",
       { vaultId: accountVault.id, note, attempt: "note-form-1" },
-      popup,
       providers,
     )
 
@@ -541,7 +552,7 @@ describe("request checks", () => {
 
   it("hands the target vault the attempt a transfer names, for a login and a note", async () => {
     const otherAccount = { ...accountVault, id: "bitwarden:b" }
-    const { providers, calls } = fakeProviders([
+    const { providers, calls } = fakeProviders(
       {
         info: accountVault,
         credential: { username: "alice", password: "secret" },
@@ -553,8 +564,8 @@ describe("request checks", () => {
           editable: false,
         },
       },
-      { info: otherAccount },
-    ])
+      otherAccount,
+    )
     providers.providerOf(accountVault.id).note = async () => ({
       name: "Door",
       text: "Code 1234",
@@ -569,7 +580,7 @@ describe("request checks", () => {
       move: false,
     }
 
-    await request(
+    await fromPopup(
       "popup.transferLogin",
       {
         ...between,
@@ -577,13 +588,11 @@ describe("request checks", () => {
         conflict: "create",
         attempt: "login-transfer-1",
       },
-      popup,
       providers,
     )
-    await request(
+    await fromPopup(
       "popup.transferNote",
       { ...between, noteId: "door", attempt: "note-transfer-1" },
-      popup,
       providers,
     )
 
@@ -602,7 +611,7 @@ describe("request checks", () => {
   it("offers to save a submitted login with a password as long as a vault keeps, and saves it", async () => {
     setFrame(TAB, 0, "https://example.com/login")
     const password = "p".repeat(MAX_PASSWORD_LENGTH)
-    const { providers, calls } = fakeProviders([{ info: accountVault }])
+    const { providers, calls } = fakeProviders(accountVault)
     const contentScript = {
       kind: "contentScript",
       tab: { id: TAB },
@@ -643,41 +652,36 @@ describe("request checks", () => {
   })
 
   it("does not copy the empty password of a login without one", async () => {
-    const { providers } = fakeProviders([
-      {
-        info: accountVault,
-        credential: { username: "someone", password: "" },
-      },
-    ])
-    await expect(
-      request(
+    const { providers } = fakeProviders({
+      info: accountVault,
+      credential: { username: "someone", password: "" },
+    })
+    await expectErrorCode(
+      fromPopup(
         "popup.copyPassword",
         { vaultId: accountVault.id, loginId: "item-1" },
-        popup,
         providers,
       ),
-    ).rejects.toMatchObject({ code: "noPassword" })
+      "noPassword",
+    )
   })
 
   it("updates a login's password with the username typed, or else the login's own", async () => {
-    const { providers, calls } = fakeProviders([
-      {
-        info: appleVault,
-        details: {
-          username: "old",
-          uris: ["example.com"],
-          hasCode: false,
-          secretsWithheld: false,
-          editable: false,
-          canUpdatePassword: true,
-        },
+    const { providers, calls } = fakeProviders({
+      info: appleVault,
+      details: {
+        username: "old",
+        uris: ["example.com"],
+        hasCode: false,
+        secretsWithheld: false,
+        editable: false,
+        canUpdatePassword: true,
       },
-    ])
+    })
     const update = (username?: string) =>
-      request(
+      fromPopup(
         "popup.updatePassword",
         { vaultId: appleVault.id, loginId: "item-1", password: "pw", username },
-        popup,
         providers,
       )
     expect(await update("new")).toEqual({ loginId: "item-1", confirmed: true })
@@ -689,30 +693,28 @@ describe("request checks", () => {
   })
 
   it("requires a web address for password edits but allows syncing to a login without one", async () => {
-    const { providers, calls } = fakeProviders([
-      {
-        info: accountVault,
-        credential: { username: "alice", password: "newest" },
-        details: {
-          username: "alice",
-          uris: ["ssh://bastion"],
-          hasCode: false,
-          secretsWithheld: false,
-          editable: true,
-        },
+    const { providers, calls } = fakeProviders({
+      info: accountVault,
+      credential: { username: "alice", password: "newest" },
+      details: {
+        username: "alice",
+        uris: ["ssh://bastion"],
+        hasCode: false,
+        secretsWithheld: false,
+        editable: true,
       },
-    ])
-    await expect(
-      request(
+    })
+    await expectErrorCode(
+      fromPopup(
         "popup.updatePassword",
         { vaultId: accountVault.id, loginId: "target", password: "newest" },
-        popup,
         providers,
       ),
-    ).rejects.toMatchObject({ code: "invalidSite" })
+      "invalidSite",
+    )
     expect(calls.update).not.toHaveBeenCalled()
 
-    await request(
+    await fromPopup(
       "popup.syncConflict",
       {
         sourceVaultId: accountVault.id,
@@ -720,7 +722,6 @@ describe("request checks", () => {
         targetVaultId: accountVault.id,
         targetLoginId: "target",
       },
-      popup,
       providers,
     )
     expect(calls.update).toHaveBeenCalledWith(accountVault.id, "target", {
@@ -732,22 +733,19 @@ describe("request checks", () => {
 
   describe("setting up a login's code", () => {
     function setUpCode(uris: string[], key: string) {
-      const { providers, calls } = fakeProviders([
-        {
-          info: appleVault,
-          details: {
-            username: "alice",
-            uris,
-            hasCode: false,
-            secretsWithheld: false,
-            editable: false,
-          },
+      const { providers, calls } = fakeProviders({
+        info: appleVault,
+        details: {
+          username: "alice",
+          uris,
+          hasCode: false,
+          secretsWithheld: false,
+          editable: false,
         },
-      ])
-      const result = request(
+      })
+      const result = fromPopup(
         "popup.setUpLoginCode",
         { vaultId: appleVault.id, loginId: "item-1", key },
-        popup,
         providers,
       )
       return { result, calls }
@@ -755,7 +753,7 @@ describe("request checks", () => {
 
     it("refuses a login without a web address", async () => {
       const { result, calls } = setUpCode(["ssh://bastion"], "JBSWY3DPEHPK3PXP")
-      await expect(result).rejects.toMatchObject({ code: "invalidSite" })
+      await expectErrorCode(result, "invalidSite")
       expect(calls.setUpCode).not.toHaveBeenCalled()
     })
 
@@ -764,7 +762,7 @@ describe("request checks", () => {
         ["https://example.com", "x".repeat(MAX_URL_LENGTH + 1)],
         "JBSWY3DPEHPK3PXP",
       )
-      await expect(result).rejects.toMatchObject({ code: "invalidInput" })
+      await expectErrorCode(result, "invalidInput")
       expect(calls.setUpCode).not.toHaveBeenCalled()
     })
 
@@ -773,7 +771,7 @@ describe("request checks", () => {
         ["https://example.com/login"],
         "steam://JBSWY3DPEHPK3PXP",
       )
-      await expect(result).rejects.toMatchObject({ code: "invalidCodeKey" })
+      await expectErrorCode(result, "invalidCodeKey")
       expect(calls.setUpCode).not.toHaveBeenCalled()
     })
 
@@ -804,15 +802,15 @@ describe("request checks", () => {
   })
 
   it("does not give a login's password to another when it has none", async () => {
-    const { providers, calls } = fakeProviders([
+    const { providers, calls } = fakeProviders(
       {
         info: appleVault,
         credential: { username: "someone", password: "" },
       },
-      { info: accountVault },
-    ])
-    await expect(
-      request(
+      accountVault,
+    )
+    await expectErrorCode(
+      fromPopup(
         "popup.syncConflict",
         {
           sourceVaultId: appleVault.id,
@@ -820,29 +818,27 @@ describe("request checks", () => {
           targetVaultId: accountVault.id,
           targetLoginId: "item-2",
         },
-        popup,
         providers,
       ),
-    ).rejects.toMatchObject({ code: "noPassword" })
+      "noPassword",
+    )
     expect(calls.update).not.toHaveBeenCalled()
   })
 
   it("gives a login's password to another login of its own vault, but not to itself", async () => {
-    const { providers, calls } = fakeProviders([
-      {
-        info: accountVault,
-        credential: { username: "alice", password: "newest" },
-        details: {
-          username: "alice",
-          uris: ["https://example.com"],
-          hasCode: false,
-          secretsWithheld: false,
-          editable: true,
-        },
+    const { providers, calls } = fakeProviders({
+      info: accountVault,
+      credential: { username: "alice", password: "newest" },
+      details: {
+        username: "alice",
+        uris: ["https://example.com"],
+        hasCode: false,
+        secretsWithheld: false,
+        editable: true,
       },
-    ])
+    })
     const sync = (targetLoginId: string) =>
-      request(
+      fromPopup(
         "popup.syncConflict",
         {
           sourceVaultId: accountVault.id,
@@ -850,12 +846,11 @@ describe("request checks", () => {
           targetVaultId: accountVault.id,
           targetLoginId,
         },
-        popup,
         providers,
       )
 
     await sync("bank")
-    await expect(sync("mail")).rejects.toMatchObject({ code: "invalidInput" })
+    await expectErrorCode(sync("mail"), "invalidInput")
     expect(
       calls.update.mock.calls.map(([vaultId, updatedId, updated]) => [
         vaultId,
@@ -866,12 +861,10 @@ describe("request checks", () => {
   })
 
   it("checks a password the popup has read without asking the vault for it again", async () => {
-    const { providers, calls } = fakeProviders([
-      {
-        info: appleVault,
-        credential: { username: "someone", password: "read-from-the-vault" },
-      },
-    ])
+    const { providers, calls } = fakeProviders({
+      info: appleVault,
+      credential: { username: "someone", password: "read-from-the-vault" },
+    })
     vi.stubGlobal(
       "fetch",
       vi.fn(async () => new Response("")),
@@ -879,16 +872,15 @@ describe("request checks", () => {
     try {
       const login = { vaultId: appleVault.id, loginId: "login" }
       expect(
-        await request(
+        await fromPopup(
           "popup.checkBreach",
           { ...login, password: "read-by-the-popup" },
-          popup,
           providers,
         ),
       ).toEqual({ count: 0 })
       expect(calls.credential).not.toHaveBeenCalled()
 
-      await request("popup.checkBreach", login, popup, providers)
+      await fromPopup("popup.checkBreach", login, providers)
       expect(calls.credential).toHaveBeenCalledOnce()
     } finally {
       vi.unstubAllGlobals()
@@ -896,11 +888,11 @@ describe("request checks", () => {
   })
 
   it("opens the popup on the connect view of a vault waiting for the user", async () => {
-    const { providers } = fakeProviders([
-      { info: { ...appleVault, status: "locked", awaitingUser: true } },
-      { info: accountVault },
-    ])
-    expect(await request("popup.takeView", {}, popup, providers)).toEqual({
+    const { providers } = fakeProviders(
+      { ...appleVault, status: "locked", awaitingUser: true },
+      accountVault,
+    )
+    expect(await fromPopup("popup.takeView", {}, providers)).toEqual({
       name: "connect",
       kind: "apple",
     })
@@ -920,29 +912,19 @@ describe("request checks", () => {
       status: "locked" as const,
     }
     const noCodes = { ...accountVault, id: "bitwarden:c" }
-    const { providers, calls } = fakeProviders([
+    const { providers, calls } = fakeProviders(
       { info: appleVault, codeSetup: "app" },
       { info: accountVault, codeSetup: "login" },
       { info: lockedAccount, codeSetup: "login" },
-      { info: noCodes },
-    ])
-    const setup = (await request("popup.codeSetup", {}, popup, providers)) as {
-      apple: boolean
-      appVaultIds: string[]
-      vaults: { id: string }[]
-      locked: { id: string }[]
-    }
+      noCodes,
+    )
+    const setup = await fromPopup("popup.codeSetup", {}, providers)
     expect(setup.apple).toBe(true)
     expect(setup.appVaultIds).toEqual([appleVault.id])
     expect(setup.vaults.map((vault) => vault.id)).toEqual([accountVault.id])
     expect(setup.locked.map((vault) => vault.id)).toEqual([lockedAccount.id])
 
-    await request(
-      "popup.setUpCode",
-      { vaultId: appleVault.id },
-      popup,
-      providers,
-    )
+    await fromPopup("popup.setUpCode", { vaultId: appleVault.id }, providers)
     expect(calls.setUpCode).toHaveBeenCalledWith(
       appleVault.id,
       null,
@@ -963,14 +945,11 @@ describe("request checks", () => {
       newPassword: true,
     } as const
     await menuSessions.set(session)
-    const { providers } = fakeProviders([
-      { info: { ...accountVault, status: "locked" } },
-    ])
+    const { providers } = fakeProviders({ ...accountVault, status: "locked" })
     const list = vi.spyOn(providers, "loginsForPage")
-    const data = await request(
+    const data = await fromMenu(
       "menu.state",
       { token: session.token, part: "accounts" },
-      menuFrame,
       providers,
     )
     expect(data).toMatchObject({ vaults: [{ status: "locked", logins: [] }] })
@@ -993,11 +972,9 @@ describe("request checks", () => {
       loginId: "entry",
     }
     await menuSessions.set(session)
-    await expect(
-      request("menu.viewLogin", choice, menuFrame),
-    ).rejects.toMatchObject({ code: "invalidInput" })
+    await expectErrorCode(fromMenu("menu.viewLogin", choice), "invalidInput")
     await menuSessions.set({ ...session, newPassword: true })
-    await request("menu.viewLogin", choice, menuFrame)
+    await fromMenu("menu.viewLogin", choice)
     expect(await takeRequestedView()).toEqual({
       name: "menuLogin",
       tabId: TAB,
@@ -1015,7 +992,7 @@ describe("request checks", () => {
       tab: { id: TAB },
       frameId: 0,
     } as Sender
-    const { token } = (await request(
+    const { token } = await request(
       "content.openMenu",
       {
         kind: "login",
@@ -1024,32 +1001,24 @@ describe("request checks", () => {
         fieldRules: { rules: 5, minLength: -1, maxLength: 12 },
       },
       contentScript,
-    )) as { token: string }
-    const state = (await request("menu.state", { token }, menuFrame)) as {
-      suggestion?: string
-    }
+    )
+    const state = await fromMenu("menu.state", { token })
     // Apple's list allows 6 to 16 characters on 163.com; the field allows 12.
     expect(state.suggestion).toHaveLength(12)
 
     // Reopening the menu on the same tab/site (e.g. confirm password) reuses the cached suggestion.
-    const { token: secondToken } = (await request(
+    const { token: secondToken } = await request(
       "content.openMenu",
       { kind: "login", newPassword: true },
       contentScript,
-    )) as { token: string }
-    const secondState = (await request(
-      "menu.state",
-      { token: secondToken },
-      menuFrame,
-    )) as { suggestion?: string }
+    )
+    const secondState = await fromMenu("menu.state", { token: secondToken })
     expect(secondState.suggestion).toBe(state.suggestion)
 
     // Regenerating produces a fresh password and updates the tab cache.
-    const regen = (await request(
-      "menu.regenerateSuggestion",
-      { token: secondToken },
-      menuFrame,
-    )) as { suggestion: string }
+    const regen = await fromMenu("menu.regenerateSuggestion", {
+      token: secondToken,
+    })
     expect(regen.suggestion).toBeTruthy()
     expect(regen.suggestion).not.toBe(state.suggestion)
     expect(regen).toMatchObject({ unfilledPreview: true })
@@ -1072,12 +1041,12 @@ describe("request checks", () => {
         },
       ],
     })
-    const confirmation = (await request(
+    const confirmation = await request(
       "content.openMenu",
       { kind: "login", newPassword: true },
       contentScript,
-    )) as { token: string }
-    expect(await request("menu.state", confirmation, menuFrame)).toMatchObject({
+    )
+    expect(await fromMenu("menu.state", confirmation)).toMatchObject({
       suggestion: regen.suggestion,
       unfilledPreview: false,
     })
@@ -1091,17 +1060,13 @@ describe("request checks", () => {
       frameId: 0,
     } as Sender
     const open = async () =>
-      (await request(
+      await request(
         "content.openMenu",
         { kind: "login", newPassword: true },
         content,
-      )) as { token: string }
+      )
     const read = async (session: { token: string }) =>
-      (
-        (await request("menu.state", session, menuFrame)) as {
-          suggestion: string
-        }
-      ).suggestion
+      (await fromMenu("menu.state", session)).suggestion
     const first = await open()
     expect(await read(first)).toHaveLength(20)
     const generator = { ...defaultGeneratorOptions, length: 10, symbols: false }
@@ -1128,7 +1093,7 @@ describe("request checks", () => {
       tab: { id: TAB },
       frameId: 0,
     } as Sender
-    const { token } = (await request(
+    const { token } = await request(
       "content.openMenu",
       {
         kind: "login",
@@ -1136,24 +1101,19 @@ describe("request checks", () => {
         fieldRules: { hints: { min: 8, max: 16, alphanumeric: true } },
       },
       content,
-    )) as { token: string }
-    const preview = (await request(
-      "menu.state",
-      { token, part: "initial" },
-      menuFrame,
-    )) as { suggestion: string }
+    )
+    const preview = await fromMenu("menu.state", { token, part: "initial" })
     expect(preview.suggestion).toMatch(/^[a-zA-Z0-9]{16}$/)
     expect((await getSettings()).sites).toEqual([])
-    await request(
-      "menu.rememberRule",
-      { token, suggestion: preview.suggestion },
-      menuFrame,
-    )
+    await fromMenu("menu.rememberRule", {
+      token,
+      suggestion: preview.suggestion,
+    })
     expect((await getSettings()).sites).toMatchObject([
       { site: host, behavior: { generator: { length: 16, symbols: false } } },
     ])
     expect(
-      await request("menu.state", { token, part: "initial" }, menuFrame),
+      await fromMenu("menu.state", { token, part: "initial" }),
     ).toMatchObject({ suggestion: preview.suggestion, sitePassword: true })
     await updateSettings({
       sites: [
@@ -1164,15 +1124,12 @@ describe("request checks", () => {
         },
       ],
     })
-    await expect(
-      request(
-        "menu.rememberRule",
-        { token, suggestion: preview.suggestion },
-        menuFrame,
-      ),
-    ).rejects.toMatchObject({ code: "pageChanged" })
+    await expectErrorCode(
+      fromMenu("menu.rememberRule", { token, suggestion: preview.suggestion }),
+      "pageChanged",
+    )
     expect(
-      await request("menu.state", { token, part: "initial" }, menuFrame),
+      await fromMenu("menu.state", { token, part: "initial" }),
     ).toMatchObject({ suggestion: expect.stringMatching(/^.{23}$/) })
   })
 
@@ -1192,21 +1149,21 @@ describe("request checks", () => {
       tab: { id: TAB },
       frameId: 0,
     } as Sender
-    const { token } = (await request(
+    const { token } = await request(
       "content.openMenu",
       { kind: "login", newPassword: true },
       content,
-    )) as { token: string }
-    expect(await request("menu.state", { token }, menuFrame)).toMatchObject({
+    )
+    expect(await fromMenu("menu.state", { token })).toMatchObject({
       suggestion: expect.stringMatching(/^.{22}$/),
     })
-    const constrained = (await request(
+    const constrained = await request(
       "content.openMenu",
       { kind: "login", newPassword: true, fieldRules: { maxLength: 12 } },
       content,
-    )) as { token: string }
+    )
     expect(
-      await request("menu.state", { token: constrained.token }, menuFrame),
+      await fromMenu("menu.state", { token: constrained.token }),
     ).toMatchObject({ suggestion: expect.stringMatching(/^.{12}$/) })
   })
 
@@ -1218,12 +1175,12 @@ describe("request checks", () => {
       frameId: 0,
     } as Sender
     async function preview(rules: string) {
-      const session = (await request(
+      const session = await request(
         "content.openMenu",
         { kind: "login", newPassword: true, fieldRules: { rules } },
         content,
-      )) as { token: string }
-      return request("menu.state", session, menuFrame)
+      )
+      return fromMenu("menu.state", session)
     }
     expect(await preview("allowed: digit;")).toMatchObject({
       suggestion: expect.stringMatching(/^[0-9]+$/),
@@ -1241,13 +1198,10 @@ describe("request checks", () => {
       overlayFrameId: null,
       kind: "login",
     })
-    await expect(
-      request(
-        "menu.resize",
-        { token: "menu-token", height: "tall" },
-        menuFrame,
-      ),
-    ).rejects.toMatchObject({ code: "invalidInput" })
+    await expectErrorCode(
+      fromMenu("menu.resize", { token: "menu-token", height: "tall" }),
+      "invalidInput",
+    )
     expect(pageModule.sendToFrame).not.toHaveBeenCalled()
   })
 })
@@ -1283,7 +1237,7 @@ describe("using a login found by search on the active page", () => {
 
   it("does not link a site after the panel switched to a different page", async () => {
     const providers = passwordsWithOneLogin()
-    await expect(
+    await expectErrorCode(
       request(
         "popup.linkToPage",
         {
@@ -1294,22 +1248,23 @@ describe("using a login found by search on the active page", () => {
         { ...popup, panelWindowId: 8 },
         providers,
       ),
-    ).rejects.toMatchObject({ code: "pageChanged" })
+      "pageChanged",
+    )
     expect((await getSettings()).equivalentDomains).toEqual([])
   })
 
   it("makes the two sites equivalent domains, after which the page offers the login", async () => {
     const providers = passwordsWithOneLogin()
     const ids = { vaultId: APPLE_VAULT_ID, loginId: appleLogin }
-    expect(await request("popup.pageLink", ids, popup, providers)).toEqual({
+    expect(await fromPopup("popup.pageLink", ids, providers)).toEqual({
       pageHost: "vault.alpha.ts.net",
       loginHost: "vault.example.cc",
     })
-    await request("popup.linkToPage", ids, popup, providers)
+    await fromPopup("popup.linkToPage", ids, providers)
     expect((await getSettings()).equivalentDomains).toEqual([
       ["alpha.ts.net", "example.cc"],
     ])
-    expect(await request("popup.pageLink", ids, popup, providers)).toBeNull()
+    expect(await fromPopup("popup.pageLink", ids, providers)).toBeNull()
   })
 
   it("offers no link on a page whose site rules leave out the login's vault", async () => {
@@ -1324,31 +1279,29 @@ describe("using a login found by search on the active page", () => {
       ],
     })
     const ids = { vaultId: APPLE_VAULT_ID, loginId: appleLogin }
-    expect(await request("popup.pageLink", ids, popup, providers)).toBeNull()
+    expect(await fromPopup("popup.pageLink", ids, providers)).toBeNull()
   })
 
   it("joins the page only with a web address the login is saved for", async () => {
     const savedFor = (uris: string[]) =>
-      fakeProviders([
-        {
-          info: accountVault,
-          details: {
-            username: "me",
-            uris,
-            hasCode: false,
-            secretsWithheld: false,
-            editable: true,
-          },
+      fakeProviders({
+        info: accountVault,
+        details: {
+          username: "me",
+          uris,
+          hasCode: false,
+          secretsWithheld: false,
+          editable: true,
         },
-      ]).providers
+      }).providers
     const ids = { vaultId: accountVault.id, loginId: "item-1" }
     const appOnly = savedFor(["androidapp://com.example.app"])
-    expect(await request("popup.pageLink", ids, popup, appOnly)).toBeNull()
+    expect(await fromPopup("popup.pageLink", ids, appOnly)).toBeNull()
     const appAndSite = savedFor([
       "androidapp://com.example.app",
       "vault.example.cc/login",
     ])
-    expect(await request("popup.pageLink", ids, popup, appAndSite)).toEqual({
+    expect(await fromPopup("popup.pageLink", ids, appAndSite)).toEqual({
       pageHost: "vault.alpha.ts.net",
       loginHost: "vault.example.cc",
     })
@@ -1367,10 +1320,9 @@ describe("using a login found by search on the active page", () => {
         throw new Error("Lookup interrupted")
       })
     await expect(
-      request(
+      fromPopup(
         "popup.linkToPage",
         { vaultId: APPLE_VAULT_ID, loginId: appleLogin },
-        popup,
         providers,
       ),
     ).rejects.toThrow("Lookup interrupted")
@@ -1380,26 +1332,24 @@ describe("using a login found by search on the active page", () => {
   it("takes the group back when the page would still not offer the login", async () => {
     const before = [["other.org", "other.net"]]
     await updateSettings({ equivalentDomains: before })
-    const { providers } = fakeProviders([
-      {
-        info: accountVault,
-        details: {
-          username: "me",
-          uris: ["https://vault.example.cc"],
-          hasCode: false,
-          secretsWithheld: false,
-          editable: true,
-        },
+    const { providers } = fakeProviders({
+      info: accountVault,
+      details: {
+        username: "me",
+        uris: ["https://vault.example.cc"],
+        hasCode: false,
+        secretsWithheld: false,
+        editable: true,
       },
-    ])
-    await expect(
-      request(
+    })
+    await expectErrorCode(
+      fromPopup(
         "popup.linkToPage",
         { vaultId: accountVault.id, loginId: "item-1" },
-        popup,
         providers,
       ),
-    ).rejects.toMatchObject({ code: "linkIneffective" })
+      "linkIneffective",
+    )
     expect((await getSettings()).equivalentDomains).toEqual(before)
   })
 })
@@ -1419,7 +1369,7 @@ describe("opening a right-clicked login", () => {
   it.each([appleVault, accountVault])(
     "resolves the current $kind login and respects a change in permissions",
     async (info) => {
-      const { providers } = fakeProviders([{ info }])
+      const { providers } = fakeProviders(info)
       pageModule.activeTab.mockResolvedValue({
         id: TAB,
         url: "https://example.com/login",
@@ -1434,7 +1384,7 @@ describe("opening a right-clicked login", () => {
         .spyOn(providers.providerOf(info.id), "logins")
         .mockResolvedValue([login])
       await open(info.id)
-      expect(await request("popup.takeView", {}, popup, providers)).toEqual({
+      expect(await fromPopup("popup.takeView", {}, providers)).toEqual({
         name: info.kind === "apple" ? "editCredentials" : "edit",
         vault: info,
         login,
@@ -1452,20 +1402,20 @@ describe("opening a right-clicked login", () => {
         },
       ])
       await open(info.id)
-      expect(
-        await request("popup.takeView", {}, popup, providers),
-      ).toMatchObject({ name: "detail" })
+      expect(await fromPopup("popup.takeView", {}, providers)).toMatchObject({
+        name: "detail",
+      })
     },
   )
   it("does not revive a stale menu on another page or after a lock", async () => {
-    const { providers } = fakeProviders([{ info: accountVault }])
+    const { providers } = fakeProviders(accountVault)
     const list = vi.spyOn(providers.providerOf(accountVault.id), "logins")
     pageModule.activeTab.mockResolvedValue({
       id: TAB,
       url: "https://other.example.com/",
     })
     await open(accountVault.id)
-    expect(await request("popup.takeView", {}, popup, providers)).toEqual({
+    expect(await fromPopup("popup.takeView", {}, providers)).toEqual({
       name: "main",
       fresh: true,
     })
@@ -1477,7 +1427,7 @@ describe("opening a right-clicked login", () => {
       { ...accountVault, status: "locked" },
     ])
     await open(accountVault.id)
-    expect(await request("popup.takeView", {}, popup, providers)).toEqual({
+    expect(await fromPopup("popup.takeView", {}, providers)).toEqual({
       name: "main",
       fresh: true,
     })

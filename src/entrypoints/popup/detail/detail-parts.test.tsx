@@ -1,15 +1,14 @@
 // @vitest-environment happy-dom
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
 import { Announcer } from "@/components/keyward/announcer"
+import {
+  findMenuItem,
+  getButton,
+  render,
+} from "@/components/keyward/test-support"
+import { holdAnswers } from "../test-support"
 import {
   ArchiveActions,
   CopyButton,
@@ -17,28 +16,6 @@ import {
   TrashActions,
 } from "./detail-parts"
 import { ItemActionsMenu } from "./item-actions-menu"
-
-/** Holds the background's answers until `release` is called. */
-const background = vi.hoisted(() => ({
-  release: () => {},
-  answer: (): Promise<unknown> => Promise.resolve(null),
-}))
-
-vi.mock("@/background/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/background/api")>()),
-  callBackground: () => background.answer(),
-}))
-
-beforeEach(() => {
-  const released = new Promise<void>((resolve) => {
-    background.release = resolve
-  })
-  background.answer = async () => {
-    await released
-    return null
-  }
-})
-afterEach(cleanup)
 
 /** Presses `button` from the keyboard and checks that it keeps the focus, marked busy. */
 async function pressAndExpectBusy(button: HTMLElement) {
@@ -58,11 +35,11 @@ describe("details view parts", () => {
       </>,
     )
 
-    fireEvent.click(screen.getByRole("button", { name: "Copy password" }))
+    fireEvent.click(getButton("Copy password"))
 
     const region = screen.getByRole("status")
     await within(region).findByText("Copied")
-    expect(screen.getByRole("button", { name: "Copy password" })).toBeTruthy()
+    expect(getButton("Copy password")).toBeTruthy()
   })
 
   it("moves an item to the trash only once the dialog is confirmed, and once for a repeated confirmation", async () => {
@@ -82,12 +59,10 @@ describe("details view parts", () => {
         onDelete={onDelete}
       />,
     )
-    const remove = screen.getByRole("button", { name: "More actions" })
+    const remove = getButton("More actions")
     remove.focus()
     fireEvent.click(remove)
-    const action = await screen.findByRole("menuitem", {
-      name: "Move to trash",
-    })
+    const action = await findMenuItem("Move to trash")
     fireEvent.click(action, { detail: 1 })
     fireEvent.click(action, { detail: 2 })
     const dialog = await screen.findByRole("alertdialog", {
@@ -121,7 +96,7 @@ describe("details view parts", () => {
         onDone={() => {}}
       />,
     )
-    const purge = screen.getByRole("button", { name: "Delete permanently" })
+    const purge = getButton("Delete permanently")
 
     purge.focus()
     fireEvent.click(purge, { detail: 1 })
@@ -139,6 +114,7 @@ describe("details view parts", () => {
   })
 
   it("keeps the focus on a running Restore and leaves Delete permanently idle", async () => {
+    const release = holdAnswers()
     render(
       <TrashActions
         vaultId="bw"
@@ -148,15 +124,16 @@ describe("details view parts", () => {
         onDone={() => {}}
       />,
     )
-    const purge = screen.getByRole("button", { name: "Delete permanently" })
+    const purge = getButton("Delete permanently")
 
-    await pressAndExpectBusy(screen.getByRole("button", { name: "Restore" }))
+    await pressAndExpectBusy(getButton("Restore"))
 
     expect(purge.getAttribute("aria-busy")).toBeNull()
-    background.release()
+    release()
   })
 
   it("keeps the focus on a running Unarchive", async () => {
+    const release = holdAnswers()
     render(
       <ArchiveActions
         vaultId="bw"
@@ -167,11 +144,12 @@ describe("details view parts", () => {
       />,
     )
 
-    await pressAndExpectBusy(screen.getByRole("button", { name: "Unarchive" }))
-    background.release()
+    await pressAndExpectBusy(getButton("Unarchive"))
+    release()
   })
 
   it("keeps the focus on the favorite star while the vault takes the change", async () => {
+    const release = holdAnswers()
     render(
       <FavoriteButton
         vaultId="bw"
@@ -181,9 +159,7 @@ describe("details view parts", () => {
       />,
     )
 
-    await pressAndExpectBusy(
-      screen.getByRole("button", { name: "Add to favorites" }),
-    )
-    background.release()
+    await pressAndExpectBusy(getButton("Add to favorites"))
+    release()
   })
 })

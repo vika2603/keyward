@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import {
   NAV_MAX_WAIT_MS,
   NO_REQUEST_TIMEOUT_MS,
@@ -13,6 +13,11 @@ vi.mock("./page", async () => (await import("./test-support")).pageModule)
 const TAB = 12
 const LOGIN_URL = "https://accounts.example.com/login"
 const login = { username: "alice", password: "secret" }
+function newGate() {
+  const onReady = vi.fn()
+  return { onReady, gate: new SubmissionGate(onReady) }
+}
+
 const signInRequest = {
   tabId: TAB,
   url: "https://api.example.com/v1/login",
@@ -33,14 +38,9 @@ beforeEach(() => {
   setFrame(TAB, 0, LOGIN_URL)
 })
 
-afterEach(() => {
-  vi.useRealTimers()
-})
-
 describe("SubmissionGate", () => {
   it("passes username-only steps through immediately without waiting", async () => {
-    const onReady = vi.fn()
-    const gate = new SubmissionGate(onReady)
+    const { onReady, gate } = newGate()
     await gate.submit(TAB, 0, { username: "alice", password: "" })
     expect(onReady).toHaveBeenCalledWith(
       TAB,
@@ -53,8 +53,7 @@ describe("SubmissionGate", () => {
 
   it("discards a submission when a same-site XHR POST fails with 4xx or 5xx", async () => {
     for (const statusCode of [400, 401, 403, 422, 500]) {
-      const onReady = vi.fn()
-      const gate = new SubmissionGate(onReady)
+      const { onReady, gate } = newGate()
       await gate.submit(TAB, 0, login)
       gate.onBeforeRequest({
         tabId: TAB,
@@ -75,8 +74,7 @@ describe("SubmissionGate", () => {
   })
 
   it("flushes shortly after a 2xx same-site XHR POST succeeds", async () => {
-    const onReady = vi.fn()
-    const gate = new SubmissionGate(onReady)
+    const { onReady, gate } = newGate()
     await gate.submit(TAB, 0, login)
     gate.onCompleted({
       tabId: TAB,
@@ -91,8 +89,7 @@ describe("SubmissionGate", () => {
   })
 
   it("ignores third-party POST failures and falls back after the short timeout", async () => {
-    const onReady = vi.fn()
-    const gate = new SubmissionGate(onReady)
+    const { onReady, gate } = newGate()
     await gate.submit(TAB, 0, login)
     gate.onCompleted({
       tabId: TAB,
@@ -108,8 +105,7 @@ describe("SubmissionGate", () => {
   })
 
   it("waits for the next page during a Post-Redirect-Get login and keeps the original page URL", async () => {
-    const onReady = vi.fn()
-    const gate = new SubmissionGate(onReady)
+    const { onReady, gate } = newGate()
     await gate.submit(TAB, 0, login)
     gate.onBeforeRequest({
       tabId: TAB,
@@ -153,8 +149,7 @@ describe("SubmissionGate", () => {
   })
 
   it("passes a login on when the page changes its address without loading another document", async () => {
-    const onReady = vi.fn()
-    const gate = new SubmissionGate(onReady)
+    const { onReady, gate } = newGate()
     await gate.submit(TAB, 0, login)
     gate.onBeforeRequest(signInRequest)
     gate.onTabUpdated(TAB, "loading")
@@ -169,8 +164,7 @@ describe("SubmissionGate", () => {
       url: string,
       submitted: Parameters<SubmissionGate["submit"]>[2] = login,
     ) {
-      const onReady = vi.fn()
-      const gate = new SubmissionGate(onReady)
+      const { onReady, gate } = newGate()
       await gate.submit(TAB, 0, submitted)
       gate.onBeforeRequest({ ...signInRequest, type: "main_frame" })
       gate.onTabUpdated(TAB, "loading")
@@ -264,8 +258,7 @@ describe("SubmissionGate", () => {
     })
 
     it("keeps a login while a slow site leaves its sign-in page in the tab", async () => {
-      const onReady = vi.fn()
-      const gate = new SubmissionGate(onReady)
+      const { onReady, gate } = newGate()
       await gate.submit(TAB, 0, login)
       gate.onBeforeRequest({ ...signInRequest, type: "main_frame" })
       gate.onTabUpdated(TAB, "loading")
@@ -275,8 +268,7 @@ describe("SubmissionGate", () => {
     })
 
     it("does not take the page's own script starting for an answer to the login", async () => {
-      const onReady = vi.fn()
-      const gate = new SubmissionGate(onReady)
+      const { onReady, gate } = newGate()
       await gate.submit(TAB, 0, login)
       gate.onPageReady(TAB)
       await vi.advanceTimersByTimeAsync(NO_REQUEST_TIMEOUT_MS - 1)
@@ -285,8 +277,7 @@ describe("SubmissionGate", () => {
   })
 
   it("discards on real network errors but survives ERR_ABORTED from redirects", async () => {
-    const onReady = vi.fn()
-    const gate = new SubmissionGate(onReady)
+    const { onReady, gate } = newGate()
     await gate.submit(TAB, 0, login)
     gate.onErrorOccurred({
       tabId: TAB,
@@ -311,8 +302,7 @@ describe("SubmissionGate", () => {
   })
 
   it("discards a submission whose request failed while its page was looked up", async () => {
-    const onReady = vi.fn()
-    const gate = new SubmissionGate(onReady)
+    const { onReady, gate } = newGate()
     const answerLookup = delayPageLookup()
     const submitting = gate.submit(TAB, 0, login)
     gate.onBeforeRequest(signInRequest)
@@ -324,8 +314,7 @@ describe("SubmissionGate", () => {
   })
 
   it("flushes shortly after a request that succeeded while the page was looked up", async () => {
-    const onReady = vi.fn()
-    const gate = new SubmissionGate(onReady)
+    const { onReady, gate } = newGate()
     const answerLookup = delayPageLookup()
     const submitting = gate.submit(TAB, 0, login)
     gate.onBeforeRequest(signInRequest)
@@ -337,8 +326,7 @@ describe("SubmissionGate", () => {
   })
 
   it("leaves out the requests of a tab from before the submission", async () => {
-    const onReady = vi.fn()
-    const gate = new SubmissionGate(onReady)
+    const { onReady, gate } = newGate()
     gate.onCompleted({ ...signInRequest, statusCode: 401 })
     const answerLookup = delayPageLookup()
     const submitting = gate.submit(TAB, 0, login)

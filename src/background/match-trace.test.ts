@@ -11,7 +11,7 @@ function setup(recording = true) {
   const journal = new Diagnostics()
   journal.setRecording(recording)
   const trace = new VaultQueries(81, journal)
-  const { providers } = fakeProviders([{ info: accountVault }])
+  const { providers } = fakeProviders(accountVault)
   const provider = providers.providerOf(accountVault.id)
   const logins = vi.spyOn(provider, "logins")
   return { journal, trace, provider, logins }
@@ -110,7 +110,7 @@ it("forwards the original options with no trace when recording is off", async ()
 it("keeps each provider search independent and reports only totals or the stable failure code", async () => {
   const journal = new Diagnostics()
   const trace = new VaultQueries(90, journal)
-  const { providers } = fakeProviders([{ info: accountVault }])
+  const { providers } = fakeProviders(accountVault)
   const provider = providers.providerOf(accountVault.id)
   const search = vi.spyOn(provider, "search")
   const result = {

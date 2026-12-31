@@ -80,8 +80,7 @@ export class HelperListings {
   constructor(private readonly commands: HelperCommands) {}
 
   clear() {
-    this.logins.clear()
-    this.codes.clear()
+    for (const cache of [this.logins, this.codes]) cache.clear()
   }
 
   /**
@@ -114,12 +113,10 @@ export class HelperListings {
       countListing(latest.observation, options.trace)
       return structuredClone(result)
     }
-    for (const cache of [this.logins, this.codes]) {
-      for (const [name, listing] of cache) {
+    for (const cache of [this.logins, this.codes])
+      for (const [name, listing] of cache)
         if (listing.answeredAt !== null && !isRecent(listing))
           cache.delete(name)
-      }
-    }
     detail?.log("apple.list", { kind })
     const observation = { enabled: !!options.trace }
     const listing: SentListing<T> = {

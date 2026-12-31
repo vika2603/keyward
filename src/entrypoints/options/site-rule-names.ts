@@ -23,32 +23,7 @@ function menuTriggerNames(): [MenuTrigger, string][] {
 }
 
 export function itemName(key: SiteBehaviorKey): string {
-  switch (key) {
-    case "enabled":
-      return t("options.sites.item.enabled")
-    case "menuTrigger":
-      return t("options.sites.item.menuTrigger")
-    case "autoSubmit":
-      return t("options.sites.item.autoSubmit")
-    case "crossSiteFrames":
-      return t("options.sites.item.crossSiteFrames")
-    case "httpAuth":
-      return t("options.sites.item.httpAuth")
-    case "takeOverPasskeys":
-      return t("options.sites.item.takeOverPasskeys")
-    case "askSave":
-      return t("options.sites.item.askSave")
-    case "askUpdate":
-      return t("options.sites.item.askUpdate")
-    case "saveTargets":
-      return t("options.sites.item.saveTargets")
-    case "generator":
-      return t("options.sites.item.generator")
-    case "vaults":
-      return t("options.sites.item.vaults")
-    case "match":
-      return t("options.sites.item.match")
-  }
+  return t(`options.sites.item.${key}`)
 }
 
 /** Where an item is set, as the lookup names it: the site, or the rule and the site that takes it on. */
@@ -106,34 +81,30 @@ export function generatorSummary(options: GeneratorOptions): string {
   return parts.join(" · ")
 }
 
-type OnOffKey =
-  | "enabled"
-  | "autoSubmit"
-  | "crossSiteFrames"
-  | "httpAuth"
-  | "takeOverPasskeys"
-  | "askSave"
-  | "askUpdate"
+type OnOffKey = {
+  [K in SiteBehaviorKey]: Required<SiteBehavior>[K] extends boolean ? K : never
+}[SiteBehaviorKey]
 
 /** The chip of each on/off item: when it is on, then when it is off. */
-const ON_OFF_CHIPS: Record<OnOffKey, readonly [MessageKey, MessageKey]> = {
-  enabled: ["options.sites.chip.enabled", "options.sites.chip.disabled"],
-  autoSubmit: [
-    "options.sites.chip.autoSubmit",
-    "options.sites.chip.noAutoSubmit",
-  ],
-  crossSiteFrames: [
-    "options.sites.chip.crossSiteFrames",
-    "options.sites.chip.noCrossSiteFrames",
-  ],
-  httpAuth: ["options.sites.chip.httpAuth", "options.sites.chip.noHttpAuth"],
-  takeOverPasskeys: [
-    "options.sites.chip.passkeysMenu",
-    "options.sites.chip.passkeysBrowser",
-  ],
-  askSave: ["options.sites.chip.askSave", "options.sites.chip.noSave"],
-  askUpdate: ["options.sites.chip.askUpdate", "options.sites.chip.noUpdate"],
-}
+export const ON_OFF_CHIPS: Record<OnOffKey, readonly [MessageKey, MessageKey]> =
+  {
+    enabled: ["options.sites.chip.enabled", "options.sites.chip.disabled"],
+    autoSubmit: [
+      "options.sites.chip.autoSubmit",
+      "options.sites.chip.noAutoSubmit",
+    ],
+    crossSiteFrames: [
+      "options.sites.chip.crossSiteFrames",
+      "options.sites.chip.noCrossSiteFrames",
+    ],
+    httpAuth: ["options.sites.chip.httpAuth", "options.sites.chip.noHttpAuth"],
+    takeOverPasskeys: [
+      "options.sites.chip.passkeysMenu",
+      "options.sites.chip.passkeysBrowser",
+    ],
+    askSave: ["options.sites.chip.askSave", "options.sites.chip.noSave"],
+    askUpdate: ["options.sites.chip.askUpdate", "options.sites.chip.noUpdate"],
+  }
 
 function onOffChip(
   on: boolean | undefined,
@@ -154,23 +125,18 @@ function valueChip(
       return behavior.menuTrigger === undefined
         ? null
         : menuTriggerChip(behavior.menuTrigger)
-    case "saveTargets":
-      return behavior.saveTargets === undefined
+    case "vaults":
+    case "saveTargets": {
+      const ids = behavior[key]
+      return ids === undefined
         ? null
-        : t("options.sites.chip.saveTargets", {
-            vaults: vaultListName(behavior.saveTargets, vaults),
-          })
+        : t(`options.sites.chip.${key}`, { vaults: vaultListName(ids, vaults) })
+    }
     case "generator":
       return behavior.generator === undefined
         ? null
         : t("options.sites.chip.generator", {
             summary: generatorSummary(behavior.generator),
-          })
-    case "vaults":
-      return behavior.vaults === undefined
-        ? null
-        : t("options.sites.chip.vaults", {
-            vaults: vaultListName(behavior.vaults, vaults),
           })
     case "match":
       return behavior.match === undefined
@@ -193,7 +159,7 @@ export function behaviorChips(
   )
 }
 
-function menuTriggerChip(trigger: MenuTrigger): string {
+export function menuTriggerChip(trigger: MenuTrigger): string {
   if (trigger === "focus") return t("options.sites.chip.menuFocus")
   if (trigger === "click") return t("options.sites.chip.menuClick")
   return t("options.sites.chip.menuOff")
@@ -207,21 +173,17 @@ export function effectiveValueName(
 ): string {
   switch (key) {
     case "enabled":
-      return onOffName(site.enabled)
+    case "autoSubmit":
+    case "crossSiteFrames":
+    case "httpAuth":
+      return onOffName(site[key])
     case "menuTrigger":
       return nameOf(menuTriggerNames(), site.menuTrigger)
-    case "autoSubmit":
-      return onOffName(site.autoSubmit)
-    case "crossSiteFrames":
-      return onOffName(site.crossSiteFrames)
-    case "httpAuth":
-      return onOffName(site.httpAuth)
     case "takeOverPasskeys":
       return passkeysName(site.takeOverPasskeys)
     case "askSave":
-      return askName(site.askSave)
     case "askUpdate":
-      return askName(site.askUpdate)
+      return askName(site[key])
     case "saveTargets":
       return site.saveTargets.length
         ? vaultListName(site.saveTargets, vaults)

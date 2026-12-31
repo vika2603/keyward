@@ -10,7 +10,7 @@ import {
   transferTargets,
 } from "../transfer"
 import { namedVault } from "./capabilities"
-import { connectPages, popupOnly } from "./request-context"
+import { connectPages, popupOnly } from "./senders"
 import {
   batchConflict,
   optionalFolderId,
@@ -22,20 +22,16 @@ import {
 
 export function transferHandlers(providers: Providers) {
   return {
-    "popup.transferTargets": {
-      allow: popupOnly,
-      handle: async ({ vaultId, loginId }) => {
-        const vault = namedVault(providers, vaultId)
-        return transferTargets(
-          providers,
-          vault.vaultId,
-          requireText(loginId, "loginId"),
-        )
-      },
-    },
-    "popup.transferLogin": {
-      allow: popupOnly,
-      handle: async (
+    "popup.transferTargets": popupOnly(async ({ vaultId, loginId }) => {
+      const vault = namedVault(providers, vaultId)
+      return transferTargets(
+        providers,
+        vault.vaultId,
+        requireText(loginId, "loginId"),
+      )
+    }),
+    "popup.transferLogin": popupOnly(
+      async (
         {
           sourceVaultId,
           loginId,
@@ -68,21 +64,17 @@ export function transferHandlers(providers: Providers) {
           sender.activityId,
         )
       },
-    },
-    "popup.transferNoteTargets": {
-      allow: popupOnly,
-      handle: async ({ vaultId, noteId }) => {
-        const vault = namedVault(providers, vaultId)
-        return transferNoteTargets(
-          providers,
-          vault.vaultId,
-          requireText(noteId, "noteId"),
-        )
-      },
-    },
-    "popup.transferNote": {
-      allow: popupOnly,
-      handle: async (
+    ),
+    "popup.transferNoteTargets": popupOnly(async ({ vaultId, noteId }) => {
+      const vault = namedVault(providers, vaultId)
+      return transferNoteTargets(
+        providers,
+        vault.vaultId,
+        requireText(noteId, "noteId"),
+      )
+    }),
+    "popup.transferNote": popupOnly(
+      async (
         { sourceVaultId, noteId, targetVaultId, move, folderId, attempt },
         sender,
       ) => {
@@ -101,22 +93,15 @@ export function transferHandlers(providers: Providers) {
           sender.activityId,
         )
       },
-    },
-    "options.vaultFolders": {
-      allow: connectPages,
-      handle: async ({ vaultId }, sender) => {
-        const vault = namedVault(providers, vaultId)
-        return vault.provider.folders
-          ? vault.provider.folders(
-              vault.vaultId,
-              ...parentArg(sender.activityId),
-            )
-          : []
-      },
-    },
-    "options.batchTransfer": {
-      allow: connectPages,
-      handle: async (
+    ),
+    "options.vaultFolders": connectPages(async ({ vaultId }, sender) => {
+      const vault = namedVault(providers, vaultId)
+      return vault.provider.folders
+        ? vault.provider.folders(vault.vaultId, ...parentArg(sender.activityId))
+        : []
+    }),
+    "options.batchTransfer": connectPages(
+      async (
         {
           sourceVaultId,
           targetVaultId,
@@ -145,6 +130,6 @@ export function transferHandlers(providers: Providers) {
           sender.activityId,
         )
       },
-    },
+    ),
   } satisfies Partial<Handlers<BackgroundApi>>
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { concat, fromUtf8, randomBytes, utf8 } from "@/lib/bytes"
+import { expectErrorCode } from "@/lib/test-support"
 import { SecureSession } from "./protocol"
 import { BinaryCodec, SrpClient, verifyServerProof } from "./srp"
 import { serverHandshake } from "./test-support"
@@ -36,9 +37,10 @@ describe("SrpClient", () => {
 
   it("refuses a server key that would make the session key known", async () => {
     const client = new SrpClient(new BinaryCodec(false))
-    await expect(
+    await expectErrorCode(
       client.computeProof(randomBytes(16), 0n, "123456"),
-    ).rejects.toMatchObject({ code: "apple.protocol" })
+      "apple.protocol",
+    )
   })
 
   it("encodes the identity as 0x-prefixed hex or base64", () => {

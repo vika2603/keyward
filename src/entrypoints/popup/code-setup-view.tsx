@@ -2,13 +2,12 @@ import { CheckIcon } from "lucide-react"
 import { type ReactNode, useEffect, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
-import { BusyButton } from "@/components/keyward/busy-button"
 import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
 import { LoginListSkeleton } from "@/components/keyward/loading"
 import { LoginLabel } from "@/components/keyward/login-label"
 import { notifyError } from "@/components/keyward/notify"
 import { SiteIcon } from "@/components/keyward/site-icon"
-import { Button } from "@/components/ui/button"
+import { BusyButton, Button } from "@/components/ui/button"
 import { useAction } from "@/hooks/use-action"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { t } from "@/lib/i18n"
@@ -29,23 +28,15 @@ function choiceId(choice: Choice): string {
   return `${choice.vaultId}\n${choice.loginId ?? ""}`
 }
 
-function Group({
-  icon,
-  title,
-  children,
-}: {
-  icon: ReactNode
-  title: string
-  children: ReactNode
-}) {
+function Group(props: { icon: ReactNode; title: string; children: ReactNode }) {
   return (
     <section className="flex flex-col gap-1.5">
       <h2 className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-        {icon}
-        <span className="min-w-0 truncate">{title}</span>
+        {props.icon}
+        <span className="min-w-0 truncate">{props.title}</span>
       </h2>
       <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-2xs">
-        {children}
+        {props.children}
       </div>
     </section>
   )
@@ -55,10 +46,7 @@ function Group({
  * Where an authenticator key picked from a page goes: the Passwords app, which asks on the Mac
  * which login gets it, or a Bitwarden login of the site. The key itself stays in the background.
  */
-export function CodeSetupView({
-  onBack,
-  onConnect,
-}: {
+export function CodeSetupView(props: {
   onBack: () => void
   /** Pairs or unlocks a vault, then comes back here; the key waits in the background. */
   onConnect: (vault: VaultInfo) => void
@@ -70,7 +58,7 @@ export function CodeSetupView({
     {
       onError: (error) => {
         notifyError(error)
-        onBack()
+        props.onBack()
       },
     },
   )
@@ -157,7 +145,7 @@ export function CodeSetupView({
       <BackHeader
         focusTitle
         title={t("popup.codeSetup.title")}
-        onBack={onBack}
+        onBack={props.onBack}
       />
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto bg-canvas px-4 py-3">
         {setup && (
@@ -193,7 +181,7 @@ export function CodeSetupView({
             <Button
               ref={doneButton}
               variant="outline"
-              onClick={() => (isToolbarPopup ? window.close() : onBack())}
+              onClick={() => (isToolbarPopup ? window.close() : props.onBack())}
             >
               {t("popup.codeSetup.done")}
             </Button>
@@ -246,7 +234,7 @@ export function CodeSetupView({
                 <LockedVaultCard
                   key={vault.id}
                   vault={vault}
-                  onClick={() => onConnect(vault)}
+                  onClick={() => props.onConnect(vault)}
                 />
               ))}
             </div>

@@ -10,22 +10,16 @@ const SETTLE_MS = 500
  * AnnounceOnce reads the first status as the menu shows, so until it has, the status is left to
  * it; a status the screen reader read out last is not read again.
  */
-export function AnnounceFilterResult({
-  status,
-  query,
-}: {
-  status: string
-  query: string
-}) {
-  const settledQuery = useRef(query)
+export function AnnounceFilterResult(props: { status: string; query: string }) {
+  const settledQuery = useRef(props.query)
   useEffect(() => {
-    if (!status || query === settledQuery.current) return
+    if (!props.status || props.query === settledQuery.current) return
     const timer = setTimeout(() => {
-      settledQuery.current = query
+      settledQuery.current = props.query
       const heard = lastAnnouncement()
-      if (heard !== null && heard !== status) announce(status)
+      if (heard !== null && heard !== props.status) announce(props.status)
     }, SETTLE_MS)
     return () => clearTimeout(timer)
-  }, [status, query])
+  }, [props.status, props.query])
   return null
 }

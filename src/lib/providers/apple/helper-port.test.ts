@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { Diagnostics, diagnostics } from "@/lib/diagnostics"
+import { expectErrorCode } from "@/lib/test-support"
 import {
   checkHelper,
   type HelperMessage,
@@ -375,14 +376,12 @@ describe("HelperPort.request", () => {
     vi.useFakeTimers()
     const { helper, port } = openPort()
     const unanswered = port.request({ cmd: listingCmd }, { timeoutMs: 1000 })
-    const timedOut = expect(unanswered).rejects.toMatchObject({
-      code: "apple.unavailable",
-    })
+    const timedOut = expectErrorCode(unanswered, "apple.unavailable")
     await vi.advanceTimersByTimeAsync(1000)
     await timedOut
     const waiting = port.request({ cmd: listingCmd }, { timeoutMs: 1000 })
     helper.close("Native host has exited.")
-    await expect(waiting).rejects.toMatchObject({ code: "apple.unavailable" })
+    await expectErrorCode(waiting, "apple.unavailable")
   })
 
   it("takes a reply without a frame ID as the answer to the oldest request for it", async () => {
@@ -556,13 +555,14 @@ describe("encrypted command activity", () => {
     const { helper } = await recording(async () => {
       throw new Error("private-failure")
     })
-    await expect(
+    await expectErrorCode(
       helper.query(
         { cmd: Cmd.GetPasswordForLoginName, url: "private-site.test" },
         { USR: "private-user" },
         { timeoutMs: null },
       ),
-    ).rejects.toMatchObject({ code: "locked" })
+      "locked",
+    )
     expect(helper.getState().phase).toBe("unpaired")
     expect(diagnostics.snapshot.entries).toMatchObject([
       { status: "error", error: "invalidResponse" },

@@ -1,29 +1,17 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
-import type { VaultInfo } from "@/lib/providers/types"
+import {
+  bitwardenAccount,
+  passwordsAccount,
+} from "@/lib/providers/test-support"
 import { updateSettings } from "@/lib/settings"
 import { defaultTarget, defaultTargetsForPage } from "./save-targets"
 
-const appleVault: VaultInfo = {
-  id: "apple",
-  kind: "apple",
-  label: "Passwords",
-  status: "ready",
-}
+const appleVault = passwordsAccount()
 
-const personalVault: VaultInfo = {
-  id: "bitwarden:personal",
-  kind: "bitwarden",
-  label: "Personal",
-  status: "ready",
-}
+const personalVault = bitwardenAccount("bitwarden:personal", "Personal")
 
-const workVault: VaultInfo = {
-  id: "bitwarden:work",
-  kind: "bitwarden",
-  label: "Work",
-  status: "ready",
-}
+const workVault = bitwardenAccount("bitwarden:work", "Work")
 
 describe("save-targets site rule routing", () => {
   beforeEach(() => {

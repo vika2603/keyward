@@ -6,22 +6,25 @@ import { HelperCapabilities } from "@/lib/providers/apple/helper-capabilities"
 import { Cmd } from "@/lib/providers/apple/protocol"
 import { vaultIdOf } from "@/lib/providers/bitwarden/vault-id"
 import {
+  bitwardenAccount,
+  passwordsAccount,
+} from "@/lib/providers/test-support"
+import {
   type LoginSummary,
   VaultError,
   type VaultInfo,
   type VaultProvider,
 } from "@/lib/providers/types"
 import { updateSettings } from "@/lib/settings"
+import { expectErrorCode } from "@/lib/test-support"
 import { popupItemHandlers } from "./handlers/popup-items"
 import { Providers } from "./providers"
 import { appleVault, fakeProviders } from "./test-support"
 
-const VAULT: VaultInfo = {
-  id: vaultIdOf("account"),
-  kind: "bitwarden",
-  label: "someone@example.com",
-  status: "ready",
-}
+const VAULT: VaultInfo = bitwardenAccount(
+  vaultIdOf("account"),
+  "someone@example.com",
+)
 
 /** A provider whose methods read its own fields, as the real ones do. */
 class ListingProvider {
@@ -49,9 +52,7 @@ describe("Providers.search", () => {
   it("searches only the selected vault or provider, including secure notes", async () => {
     const other = { ...VAULT, id: vaultIdOf("other") }
     const apple: VaultInfo = { ...VAULT, id: "apple", kind: "apple" }
-    const { providers } = fakeProviders(
-      [VAULT, other, apple].map((info) => ({ info })),
-    )
+    const { providers } = fakeProviders(VAULT, other, apple)
     const all = [VAULT, other, apple].map((vault) =>
       providers.providerOf(vault.id),
     )
@@ -89,9 +90,7 @@ describe("popup search activity", () => {
 
   it("traces only the ready vaults in scope, preserving the original call shape while disabled", async () => {
     const locked: VaultInfo = { ...VAULT, id: "locked", status: "locked" }
-    const { providers } = fakeProviders(
-      [VAULT, locked, appleVault].map((info) => ({ info })),
-    )
+    const { providers } = fakeProviders(VAULT, locked, appleVault)
     const selected = providers.providerOf(VAULT.id)
     const other = providers.providerOf(appleVault.id)
     const idle = providers.providerOf(locked.id)
@@ -253,12 +252,7 @@ describe("Providers.loginsForPage", () => {
   beforeEach(() => fakeBrowser.reset())
 
   it("marks a vault that is not open when it keeps logins for the page", async () => {
-    const locked: VaultInfo = {
-      id: "apple",
-      kind: "apple",
-      label: "Passwords",
-      status: "locked",
-    }
+    const locked = passwordsAccount("locked")
     const provider = {
       ownsVault: (vaultId: string) => vaultId === locked.id,
       vaults: async () => [locked],
@@ -279,12 +273,7 @@ describe("Providers.loginsForPage", () => {
 
 describe("Providers.vaults", () => {
   it("says which vaults keep folders by whether their provider creates them", async () => {
-    const passwords: VaultInfo = {
-      id: "apple",
-      kind: "apple",
-      label: "Passwords",
-      status: "ready",
-    }
+    const passwords = passwordsAccount()
     const providers = new Providers([
       { ownsVault: () => false, vaults: async () => [passwords] },
       {
@@ -306,7 +295,7 @@ describe("optional provider capabilities", () => {
 
   const other: VaultInfo = { ...VAULT, kind: "apple", id: "apple" }
   function sources() {
-    const { providers } = fakeProviders([{ info: VAULT }, { info: other }])
+    const { providers } = fakeProviders(VAULT, other)
     return [
       providers.providerOf(VAULT.id),
       providers.providerOf(other.id),
@@ -390,9 +379,10 @@ describe("optional provider capabilities", () => {
       allowCredentials: [],
       crossOrigin: false,
     }
-    await expect(
+    await expectErrorCode(
       providers.signPasskey(page, other.id, "login", "credential", request),
-    ).rejects.toMatchObject({ code: "unknownVault" })
+      "unknownVault",
+    )
     expect(two.signPasskey).not.toHaveBeenCalled()
     expect(one.signPasskey).not.toHaveBeenCalled()
   })

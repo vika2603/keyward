@@ -1,34 +1,16 @@
 import { Collapsible as CollapsiblePrimitive } from "@base-ui/react/collapsible"
-import { cn } from "cn"
+import { slot } from "./slot"
 
-function Collapsible({ ...props }: CollapsiblePrimitive.Root.Props) {
-  return <CollapsiblePrimitive.Root data-slot="collapsible" {...props} />
-}
+export const Root = slot(CollapsiblePrimitive.Root, "collapsible")
 
-function CollapsibleTrigger({ ...props }: CollapsiblePrimitive.Trigger.Props) {
-  return (
-    <CollapsiblePrimitive.Trigger data-slot="collapsible-trigger" {...props} />
-  )
-}
+export const Trigger = slot(CollapsiblePrimitive.Trigger, "collapsible-trigger")
 
 /**
  * Unfolds to the height of its content. It clips a little outside its edges, so the focus ring of a
  * field at an edge stays whole.
  */
-function CollapsibleContent({
-  className,
-  ...props
-}: CollapsiblePrimitive.Panel.Props) {
-  return (
-    <CollapsiblePrimitive.Panel
-      data-slot="collapsible-content"
-      className={cn(
-        "h-(--collapsible-panel-height) overflow-clip transition-[height,opacity] duration-200 ease-out [overflow-clip-margin:4px] data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0",
-        className,
-      )}
-      {...props}
-    />
-  )
-}
-
-export { Collapsible, CollapsibleContent, CollapsibleTrigger }
+export const Content = slot(
+  CollapsiblePrimitive.Panel,
+  "collapsible-content",
+  "h-(--collapsible-panel-height) overflow-clip transition-[height,opacity] duration-200 ease-out [overflow-clip-margin:4px] data-ending-style:h-0 data-ending-style:opacity-0 data-starting-style:h-0 data-starting-style:opacity-0",
+)

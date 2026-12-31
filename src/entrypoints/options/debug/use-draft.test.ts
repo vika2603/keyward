@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-import { act, cleanup, renderHook } from "@testing-library/react"
-import { afterEach, describe, expect, it } from "vitest"
+
+import { act } from "@testing-library/react"
+import { describe, expect, it } from "vitest"
+import { renderHook } from "@/components/keyward/test-support"
 import { draftFor, type Transport, templates, toRequest } from "./request"
 import { useDraft } from "./use-draft"
-
-afterEach(cleanup)
 
 function openDraft(kind: Transport) {
   const { result } = renderHook(useDraft)

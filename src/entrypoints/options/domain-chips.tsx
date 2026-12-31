@@ -1,6 +1,6 @@
 import { CheckIcon, XIcon } from "lucide-react"
 import { useRef, useState } from "react"
-import { Button } from "@/components/ui/button"
+import { ToolButton } from "@/components/ui/button"
 import { t } from "@/lib/i18n"
 import { parseRegexDomainEntry } from "@/lib/site"
 import { DomainChipContent, PatternInput } from "./pattern-input"
@@ -128,24 +128,20 @@ export function DomainChips({
                 className="h-7 text-xs"
                 autoFocus
               />
-              <Button
-                type="button"
-                variant="ghost"
+              <ToolButton
                 size="icon-xs"
                 aria-label={t("options.sites.dialog.applyEdit")}
                 onClick={() => finish(true)}
               >
                 <CheckIcon />
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
+              </ToolButton>
+              <ToolButton
                 size="icon-xs"
                 aria-label={t("options.sites.dialog.cancelEdit")}
                 onClick={() => finish(false)}
               >
                 <XIcon />
-              </Button>
+              </ToolButton>
             </div>
           )
         const note = noteOf?.(entry)

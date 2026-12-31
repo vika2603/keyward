@@ -103,23 +103,19 @@ export function promptSelection(
     ? vaultChoices.find((vault) => vault.id === target)
     : undefined
   const lockedBitwarden = locked && selectedLockedVault?.kind === "bitwarden"
-  const systemConfirms = (() => {
-    if (update) return selectedUpdateVaults.some(confirmsWithSystem)
-    if (locked)
-      return (
-        selectedLockedVault !== undefined &&
-        confirmsWithSystem(selectedLockedVault)
-      )
-    return selectedSaveVaults.some(confirmsWithSystem)
-  })()
+  const systemConfirms =
+    (update && selectedUpdateVaults.some(confirmsWithSystem)) ||
+    (locked &&
+      selectedLockedVault !== undefined &&
+      confirmsWithSystem(selectedLockedVault)) ||
+    (saving && selectedSaveVaults.some(confirmsWithSystem))
   const chosenIds = update
     ? [...selectedUpdateIds]
     : selectedSaveVaults.map((vault) => vault.id)
-  const hasSelection = (() => {
-    if (update) return selectedUpdateVaults.length > 0
-    if (locked) return Boolean(target)
-    return selectedSaveVaults.length > 0
-  })()
+  const hasSelection =
+    (update && selectedUpdateVaults.length > 0) ||
+    (locked && Boolean(target)) ||
+    (saving && selectedSaveVaults.length > 0)
   return {
     update,
     locked,

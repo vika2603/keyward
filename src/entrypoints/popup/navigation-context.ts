@@ -1,6 +1,6 @@
 import { createContext, type RefObject } from "react"
 import type { GeneratorOptions } from "@/lib/generator"
-import type { GroupFilter } from "./main/group-filter"
+import type { GroupFilter } from "./main/account-filters"
 
 /** Only the options, never a generated secret. Keep a preview across history and window changes. */
 export interface GeneratorPreview {

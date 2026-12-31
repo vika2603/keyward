@@ -1,6 +1,6 @@
 import { EyeIcon, EyeOffIcon } from "lucide-react"
 import { type ComponentProps, type ReactNode, useState } from "react"
-import { Button } from "@/components/ui/button"
+import { ToolButton } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
@@ -48,17 +48,13 @@ export function SecretInput({
         {...props}
       />
       <div className="absolute inset-y-0 right-0.5 flex items-center">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
+        <ToolButton
           className="text-muted-foreground hover:text-foreground"
-          aria-label={eyeLabel}
-          title={eyeLabel}
+          actionLabel={eyeLabel}
           onClick={toggle}
         >
           {shown ? <EyeOffIcon /> : <EyeIcon />}
-        </Button>
+        </ToolButton>
         {action}
       </div>
     </div>

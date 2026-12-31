@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
+import { bitwardenAccount } from "@/lib/providers/test-support"
 import { newListPlace } from "./main/list-place"
 import {
   clearViewCache,
@@ -18,10 +19,6 @@ import {
 beforeEach(() => {
   vi.useFakeTimers()
   fakeBrowser.reset()
-})
-
-afterEach(() => {
-  vi.useRealTimers()
 })
 
 describe("popup view cache", () => {
@@ -95,10 +92,7 @@ describe("popup view cache", () => {
   it("caches the selected item and account metadata without the rest of the library", async () => {
     const login = { id: "1", username: "alice", title: "Example" }
     const account = {
-      id: "personal",
-      label: "Me",
-      kind: "bitwarden",
-      status: "ready",
+      ...bitwardenAccount("personal", "Me"),
       keepsFolders: true,
       labelLines: ["Me", "test"],
     } as const

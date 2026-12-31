@@ -35,18 +35,12 @@ it("shares only sites and rules, preserving paused rules and rejecting partial r
     importedSitePreferences(settingsFile(settings, defaultGeneratorOptions)),
   ).toEqual(data)
   expect(importedSettings(file)).toEqual(data)
-  expect(
-    importedSitePreferences({
-      ...file,
-      settings: { sites: data.sites, rules: [] },
-    }),
-  ).toBeNull()
-  expect(
-    importedSitePreferences({ ...file, settings: { rules: data.rules } }),
-  ).toBeNull()
-  expect(
-    importedSitePreferences({ ...file, settings: { ...data, sites: [null] } }),
-  ).toBeNull()
+  for (const partial of [
+    { sites: data.sites, rules: [] },
+    { rules: data.rules },
+    { ...data, sites: [null] },
+  ])
+    expect(importedSitePreferences({ ...file, settings: partial })).toBeNull()
 })
 
 it("shares corrections only on request and never clears them with an older file", async () => {
@@ -160,17 +154,19 @@ const upgradedSites: SiteEntry[] = [
 ]
 
 describe("site rules saved by earlier versions", () => {
-  it("become sites setting their items themselves, a backend read as the vaults of its kind", async () => {
+  it("preserves equivalent domains and writes the upgraded sites on the next change", async () => {
+    const equivalentDomains = [["example.com", "example.org"]]
     await fakeBrowser.storage.local.set({
-      settings: {
-        siteRules: oldRules,
-        equivalentDomains: [["example.com", "example.org"]],
-      },
+      settings: { siteRules: oldRules, equivalentDomains },
     })
-    const settings = await getSettings()
-    expect(settings.sites).toEqual(upgradedSites)
-    expect(settings.rules).toEqual([])
-    expect(settings.equivalentDomains).toEqual([["example.com", "example.org"]])
+    const migrated = { sites: upgradedSites, rules: [], equivalentDomains }
+    const first = await getSettings()
+    expect(first).toMatchObject(migrated)
+    expect(await getSettings()).toEqual(first)
+    await updateSettings({ askSave: false })
+    const { settings } = await fakeBrowser.storage.local.get("settings")
+    expect(settings).not.toHaveProperty("siteRules")
+    expect(settings).toMatchObject(migrated)
   })
 
   it("keep the general settings in force when they were saved", async () => {
@@ -183,43 +179,26 @@ describe("site rules saved by earlier versions", () => {
       askUpdate: true,
     })
   })
-
-  it("read the same each time, and are saved in this version's form with the next change", async () => {
-    await fakeBrowser.storage.local.set({ settings: { siteRules: oldRules } })
-    const first = await getSettings()
-    expect(await getSettings()).toEqual(first)
-    await updateSettings({ askSave: false })
-    const { settings } = await fakeBrowser.storage.local.get("settings")
-    expect(settings).not.toHaveProperty("siteRules")
-    expect(settings).toMatchObject({ sites: upgradedSites, rules: [] })
-  })
 })
 
-describe("stored settings", () => {
-  it("keep a setting only with a value it can hold", async () => {
-    await fakeBrowser.storage.local.set({
-      settings: {
-        askSave: false,
-        theme: "dark",
-        clipboardClearSeconds: null,
-        defaultSaveTarget: "apple",
-        menuTrigger: "hover",
-        autoLockMinutes: 7,
-        density: 1,
-        askUpdate: "no",
-      },
-    })
-    expect(await getSettings()).toMatchObject({
-      askSave: false,
-      theme: "dark",
-      clipboardClearSeconds: null,
-      defaultSaveTarget: "apple",
-      menuTrigger: defaultSettings.menuTrigger,
-      autoLockMinutes: defaultSettings.autoLockMinutes,
-      density: defaultSettings.density,
-      askUpdate: defaultSettings.askUpdate,
-    })
-  })
+it("uses defaults only for invalid stored values", async () => {
+  const valid = {
+    askSave: false,
+    theme: "dark",
+    clipboardClearSeconds: null,
+    defaultSaveTarget: "apple",
+  }
+  const invalid = {
+    menuTrigger: "hover",
+    autoLockMinutes: 7,
+    density: 1,
+    askUpdate: "no",
+  }
+  await fakeBrowser.storage.local.set({ settings: { ...valid, ...invalid } })
+  const stored = await getSettings()
+  expect(stored).toMatchObject(valid)
+  for (const key of Object.keys(invalid) as (keyof typeof invalid)[])
+    expect(stored[key], key).toEqual(defaultSettings[key])
 })
 
 describe("siteSettingsFor", () => {
@@ -397,10 +376,13 @@ describe("a settings file", () => {
         ],
       },
     })
-    expect(imported).not.toHaveProperty("menuTrigger")
-    expect(imported).not.toHaveProperty("askSave")
-    expect(imported).not.toHaveProperty("clipboardClearSeconds")
-    expect(imported).not.toHaveProperty("defaultMatch")
+    for (const key of [
+      "menuTrigger",
+      "askSave",
+      "clipboardClearSeconds",
+      "defaultMatch",
+    ])
+      expect(imported).not.toHaveProperty(key)
     // A rule keeps the items it holds valid values for.
     expect(imported?.rules).toEqual([
       rule,

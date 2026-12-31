@@ -1,6 +1,6 @@
 import { callBackground } from "@/background/api"
 import { requestPasskeyAssertion } from "@/lib/passkeys/passkey-assertion"
-import { passkeyPrfSalt } from "@/lib/providers/bitwarden/passkey-login"
+import { passkeyPrfSalt } from "@/lib/providers/bitwarden/crypto"
 import type { PasskeyUnlockRequest } from "@/lib/providers/types"
 import { VaultError } from "@/lib/providers/types"
 

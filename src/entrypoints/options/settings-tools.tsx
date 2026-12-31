@@ -1,19 +1,10 @@
-import {
-  ChevronDownIcon,
-  ExternalLinkIcon,
-  FileJsonIcon,
-  KeyboardIcon,
-  type LucideIcon,
-} from "lucide-react"
+import type { LucideIcon } from "lucide-react"
+import * as Icons from "lucide-react"
 import { type ReactNode, useEffect, useRef, useState } from "react"
 import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible"
+import * as Collapsible from "@/components/ui/collapsible"
 import { Kbd, KbdGroup } from "@/components/ui/kbd"
 import { getGeneratorOptions } from "@/lib/generator"
 import { t } from "@/lib/i18n"
@@ -26,7 +17,7 @@ import {
   updateSettings,
 } from "@/lib/settings"
 import { cn } from "@/lib/utils"
-import { downloadJson } from "./download-json"
+import { downloadJson } from "./download-file"
 import { JsonFileInput } from "./json-file-input"
 import { currentHash } from "./navigation"
 import { Option } from "./parts"
@@ -39,12 +30,12 @@ export function SettingsTools() {
     <div className="border-y">
       <ToolRow
         title={t("options.keys.shortcuts.title")}
-        icon={KeyboardIcon}
+        icon={Icons.Keyboard}
         initiallyOpen={currentHash() === "keys"}
       >
         <Shortcuts />
       </ToolRow>
-      <ToolRow title={t("options.keys.file.title")} icon={FileJsonIcon}>
+      <ToolRow title={t("options.keys.file.title")} icon={Icons.FileJson}>
         <SettingsFile />
       </ToolRow>
     </div>
@@ -85,30 +76,30 @@ function ToolRow({
   }, [open])
 
   return (
-    <Collapsible
+    <Collapsible.Root
       ref={row}
       open={open}
       onOpenChange={setOpen}
       className="border-t first:border-t-0"
     >
-      <CollapsibleTrigger
+      <Collapsible.Trigger
         ref={trigger}
         className="flex w-full items-center gap-3 py-3.5 text-left text-sm font-medium hover:bg-muted/50 focus-visible:-outline-offset-2"
       >
         <Icon aria-hidden="true" className="size-4 text-muted-foreground" />
         {title}
-        <ChevronDownIcon
+        <Icons.ChevronDown
           aria-hidden="true"
           className={cn(
             "ml-auto size-4 text-muted-foreground transition-transform",
             open && "rotate-180",
           )}
         />
-      </CollapsibleTrigger>
-      <CollapsibleContent>
+      </Collapsible.Trigger>
+      <Collapsible.Content>
         <div className="border-t [&>div]:py-3">{children}</div>
-      </CollapsibleContent>
-    </Collapsible>
+      </Collapsible.Content>
+    </Collapsible.Root>
   )
 }
 
@@ -185,7 +176,7 @@ function Shortcuts() {
             void browser.tabs.create({ url: "chrome://extensions/shortcuts" })
           }
         >
-          <ExternalLinkIcon />
+          <Icons.ExternalLink />
           {t("options.keys.shortcuts.change")}
         </Button>
       </div>

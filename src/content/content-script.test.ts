@@ -69,8 +69,7 @@ describe("watching the page for fields", () => {
   })
 
   it("does not scan again while its menu opens, moves and grows", async () => {
-    document.body.innerHTML = SIGN_IN
-    const page = await startContentScript()
+    const page = await startContentScript({ html: SIGN_IN })
     const walks = countDocumentWalks()
 
     focusByUser(input("[name=username]"))
@@ -119,109 +118,73 @@ describe("watching the page for fields", () => {
     expect(walks()).toBe(0)
   })
 
-  it("takes a sign-in form for a sign-up once its button says so", async () => {
-    document.body.innerHTML = `
-      <form>
-        <input type="email" name="email">
-        <input type="password" name="password">
-        <button>Sign in</button>
-      </form>`
-    const page = await startContentScript()
-
-    const button = document.querySelector("button")
-    if (button) button.textContent = "Create account"
-    await vi.advanceTimersByTimeAsync(SETTLE_MS)
-    await openMenuOn(input("[name=password]"))
-    expect(
-      page.requests.find((request) => request.type === "content.openMenu")
-        ?.payload,
-    ).toMatchObject({ newPassword: true })
-  })
-
-  it("takes a sign-in form for a sign-up once a tab rewrites its button's text in place", async () => {
-    document.body.innerHTML = `
-      <div class="tabs"><span class="tab active">Sign in</span><span class="tab">Sign up</span></div>
-      <form>
-        <input type="email" name="email">
-        <input type="password" name="password">
-        <button>Sign in</button>
-      </form>`
-    const page = await startContentScript()
-
-    const [signIn, signUp] = document.querySelectorAll(".tab")
-    signIn?.classList.remove("active")
-    signUp?.classList.add("active")
-    const label = document.querySelector("button")?.firstChild
-    if (label) label.nodeValue = "Create account"
-    await vi.advanceTimersByTimeAsync(SETTLE_MS)
-    await openMenuOn(input("[name=password]"))
-    expect(
-      page.requests.find((request) => request.type === "content.openMenu")
-        ?.payload,
-    ).toMatchObject({ newPassword: true })
-  })
-
-  it("takes a sign-in form for a sign-up once the page's heading says so", async () => {
-    document.body.innerHTML = `
-      <h1>Sign in</h1>
-      <form>
-        <input type="email" name="email">
-        <input type="password" name="password">
-        <button>Continue</button>
-      </form>`
-    const page = await startContentScript()
-
-    const heading = document.querySelector("h1")
-    if (heading) heading.textContent = "Create your account"
-    await vi.advanceTimersByTimeAsync(SETTLE_MS)
-    await openMenuOn(input("[name=password]"))
-    expect(
-      page.requests.find((request) => request.type === "content.openMenu")
-        ?.payload,
-    ).toMatchObject({ newPassword: true })
-  })
-
-  it("takes a sign-in form for a sign-up once the page replaces its heading", async () => {
-    document.body.innerHTML = `
-      <header><h1>Sign in</h1></header>
-      <form>
-        <input type="email" name="email">
-        <input type="password" name="password">
-        <button>Continue</button>
-      </form>`
-    const page = await startContentScript()
-
-    const heading = document.createElement("h1")
-    heading.textContent = "Create your account"
-    document.querySelector("header h1")?.replaceWith(heading)
-    await vi.advanceTimersByTimeAsync(SETTLE_MS)
-    await openMenuOn(input("[name=password]"))
-    expect(
-      page.requests.find((request) => request.type === "content.openMenu")
-        ?.payload,
-    ).toMatchObject({ newPassword: true })
-  })
-
-  it("takes a sign-in form for a sign-up once the page replaces its title", async () => {
-    document.head.innerHTML = "<title>Sign in</title>"
-    document.body.innerHTML = `
-      <form>
-        <input type="email" name="email">
-        <input type="password" name="password">
-        <button>Continue</button>
-      </form>`
-    const page = await startContentScript()
-
-    const title = document.createElement("title")
-    title.textContent = "Create your account"
-    document.querySelector("title")?.replaceWith(title)
-    await vi.advanceTimersByTimeAsync(SETTLE_MS)
-    await openMenuOn(input("[name=password]"))
-    expect(
-      page.requests.find((request) => request.type === "content.openMenu")
-        ?.payload,
-    ).toMatchObject({ newPassword: true })
-  })
+  it.each([
+    [
+      "button text",
+      `<form><input type="email" name="email"><input type="password" name="password"><button>Sign in</button></form>`,
+      () => {
+        {
+          const button = document.querySelector("button")
+          if (button) button.textContent = "Create account"
+        }
+      },
+    ],
+    [
+      "active tab text",
+      `<div class="tabs"><span class="tab active">Sign in</span><span class="tab">Sign up</span></div><form><input type="email" name="email"><input type="password" name="password"><button>Sign in</button></form>`,
+      () => {
+        document.querySelector(".tab.active")?.classList.remove("active")
+        document.querySelector(".tab:not(.active)")?.classList.add("active")
+        {
+          const node = document.querySelector("button")?.firstChild
+          if (node) node.nodeValue = "Create account"
+        }
+      },
+    ],
+    [
+      "heading text",
+      `<h1>Sign in</h1><form><input type="email" name="email"><input type="password" name="password"><button>Continue</button></form>`,
+      () => {
+        {
+          const heading = document.querySelector("h1")
+          if (heading) heading.textContent = "Create your account"
+        }
+      },
+    ],
+    [
+      "replaced heading",
+      `<header><h1>Sign in</h1></header><form><input type="email" name="email"><input type="password" name="password"><button>Continue</button></form>`,
+      () => {
+        const heading = document.createElement("h1")
+        heading.textContent = "Create your account"
+        document.querySelector("header h1")?.replaceWith(heading)
+      },
+    ],
+    [
+      "replaced title",
+      `<form><input type="email" name="email"><input type="password" name="password"><button>Continue</button></form>`,
+      () => {
+        const title = document.createElement("title")
+        title.textContent = "Create your account"
+        document.querySelector("title")?.replaceWith(title)
+      },
+    ],
+  ] as const)(
+    "takes a sign-in form for a sign-up once its %s changes",
+    async (_kind, html, change) => {
+      if (_kind === "replaced title")
+        document.head.innerHTML = "<title>Sign in</title>"
+      document.body.innerHTML = html
+      const page = await startContentScript()
+      change()
+      await vi.advanceTimersByTimeAsync(SETTLE_MS)
+      await openMenuOn(input("[name=password]"))
+      expect(
+        page.requests.find((request) => request.type === "content.openMenu")
+          ?.payload,
+      ).toMatchObject({ newPassword: true })
+    },
+  )
 
   it("finds a sign-in form the page inserts later", async () => {
     await startContentScript()
@@ -403,8 +366,7 @@ describe("following a change of the vaults", () => {
   })
 
   it("does not scan the page again when its configuration comes back the same", async () => {
-    document.body.innerHTML = SIGN_IN
-    const page = await startContentScript()
+    const page = await startContentScript({ html: SIGN_IN })
     const walks = countDocumentWalks()
 
     await announceVaultChange(page)
@@ -416,8 +378,7 @@ describe("following a change of the vaults", () => {
   })
 
   it("adds and takes away the code field's icon as the page's codes come and go, and keeps it otherwise", async () => {
-    document.body.innerHTML = CODE_STEP
-    const page = await startContentScript({ hasCodes: false })
+    const page = await startContentScript({ html: CODE_STEP, hasCodes: false })
     await vi.advanceTimersByTimeAsync(0)
     expect(iconHost()).toBeNull()
 
@@ -481,8 +442,10 @@ describe("placing the field icons", () => {
   })
 
   it("leaves the fields without the icon and the menu while the menu is off, and still fills", async () => {
-    document.body.innerHTML = SIGN_IN
-    const page = await startContentScript({ config: { menuTrigger: "off" } })
+    const page = await startContentScript({
+      html: SIGN_IN,
+      config: { menuTrigger: "off" },
+    })
     focusByUser(input("[name=username]"))
     input("[name=username]").focus()
     await vi.advanceTimersByTimeAsync(SETTLE_MS)
@@ -679,8 +642,7 @@ describe("fields in shadow roots", () => {
   })
 
   it("keeps the menu open while the focus is on the field's icon", async () => {
-    document.body.innerHTML = SIGN_IN
-    await startContentScript()
+    await startContentScript({ html: SIGN_IN })
     const username = input("[name=username]")
     username.focus()
     await openMenuOn(username)

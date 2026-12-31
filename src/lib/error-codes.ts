@@ -1,68 +1,68 @@
-/**
- * The code a failed request reports. The pages turn each into a message, so every code has one in
- * `components/keyward/errors.ts` or is listed there as needing none. A provider's own codes start
- * with its kind.
+import type { MessageKey } from "@/lib/i18n"
+
+/** Stable wire codes and their fallback UI messages. Silent outcomes never create a toast.
+ * Only public identifiers belong here. Diagnostic exports also use these keys as an allowlist.
  */
-export type ErrorCode =
-  | "forbidden"
-  | "unsupported"
-  | "noResponse"
-  /** The background stopped before it answered, so whether the request took effect is unknown. */
-  | "interrupted"
-  | "internal"
-  | "network"
-  | "alias.auth"
-  | "alias.rate"
-  | "alias.timeout"
-  | "alias.response"
-  | "invalidInput"
-  | "invalidSite"
-  | "locked"
-  | "notFound"
-  | "unknownLogin"
-  | "unknownVault"
-  | "ambiguousLogin"
-  | "notEditable"
-  | "noCode"
-  | "noPassword"
-  | "invalidCodeKey"
-  | "noSetup"
-  | "notWebPage"
-  | "fillDisabled"
-  | "linkIneffective"
-  | "insecureHttp"
-  | "pageChanged"
-  | "clipboard"
-  | "cancelled"
-  | "overlay.closed"
-  | `apple.${
-      | "unavailable"
-      | "disabled"
-      | "wrongCode"
-      | "refused"
-      | "protocol"
-      | "unsupported"
-      | "noPairing"
-      | "notSaved"
-      | "usernameUnchanged"
-      | "saveUnconfirmed"
-      | "emptyUsername"
-      | "emptyPassword"
-      | "unsupportedSite"
-      | "passwordMismatch"
-      | "ambiguousCode"
-      | "query"}`
-  | `bitwarden.${
-      | "wrongPassword"
-      | "auth"
-      | "api"
-      | "signedOut"
-      | "noPendingSignIn"
-      | "method"
-      | "reprompt"
-      | "noData"
-      | "passkeyRejected"
-      | "passkeyNoEncryption"
-      | "securityKeyRejected"
-      | "noMasterPassword"
-      | "signInFailed"}`
+export const ERROR_MESSAGES = {
+  cancelled: null,
+  "overlay.closed": null,
+  internal: "error.internal",
+  "bitwarden.api": "error.bitwarden.apiWithoutMessage",
+  forbidden: "error.forbidden",
+  locked: "error.locked",
+  network: "error.network",
+  "alias.auth": "error.alias.auth",
+  "alias.rate": "error.alias.rate",
+  "alias.timeout": "error.alias.timeout",
+  "alias.response": "error.alias.response",
+  // A worker interruption leaves the outcome of a write unknown.
+  interrupted: "error.interrupted",
+  invalidInput: "error.invalidInput",
+  invalidSite: "error.invalidSite",
+  notFound: "error.notFound",
+  unknownLogin: "error.notFound",
+  unknownVault: "error.unknownVault",
+  notWebPage: "error.notWebPage",
+  fillDisabled: "error.fillDisabled",
+  linkIneffective: "error.linkIneffective",
+  insecureHttp: "error.insecureHttp",
+  pageChanged: "error.pageChanged",
+  clipboard: "error.clipboard",
+  noResponse: "error.unsupported.detail",
+  unsupported: "error.unsupported.detail",
+  noCode: "error.noCode",
+  noPassword: "error.noPassword",
+  invalidCodeKey: "error.invalidCodeKey",
+  noSetup: "error.noSetup",
+  ambiguousLogin: "error.ambiguousLogin",
+  notEditable: "error.notEditable",
+  "apple.unavailable": "error.apple.unavailable",
+  "apple.disabled": "error.apple.disabled",
+  "apple.wrongCode": "error.apple.wrongCode",
+  "apple.refused": "error.apple.refused",
+  "apple.protocol": "error.apple.protocol",
+  "apple.unsupported": "error.apple.unsupported",
+  "apple.noPairing": "error.apple.noPairing",
+  "apple.notSaved": "error.apple.notSaved",
+  "apple.usernameUnchanged": "error.apple.usernameUnchanged",
+  "apple.saveUnconfirmed": "error.apple.saveUnconfirmed",
+  "apple.emptyUsername": "error.apple.emptyUsername",
+  "apple.emptyPassword": "error.apple.emptyPassword",
+  "apple.unsupportedSite": "error.apple.unsupportedSite",
+  "apple.passwordMismatch": "error.apple.passwordMismatch",
+  "apple.ambiguousCode": "error.apple.ambiguousCode",
+  "apple.query": "error.apple.query",
+  "bitwarden.wrongPassword": "error.bitwarden.wrongPassword",
+  "bitwarden.auth": "error.bitwarden.auth",
+  "bitwarden.signedOut": "error.bitwarden.signedOut",
+  "bitwarden.noPendingSignIn": "error.bitwarden.noPendingSignIn",
+  "bitwarden.method": "error.bitwarden.method",
+  "bitwarden.reprompt": "error.bitwarden.reprompt",
+  "bitwarden.noData": "error.bitwarden.noData",
+  "bitwarden.passkeyRejected": "error.bitwarden.passkeyRejected",
+  "bitwarden.passkeyNoEncryption": "error.bitwarden.passkeyNoEncryption",
+  "bitwarden.securityKeyRejected": "error.bitwarden.securityKeyRejected",
+  "bitwarden.noMasterPassword": "error.bitwarden.noMasterPassword",
+  "bitwarden.signInFailed": "error.bitwarden.signInFailed",
+} as const satisfies Record<string, MessageKey | null>
+export type ErrorCode = keyof typeof ERROR_MESSAGES

@@ -1,3 +1,4 @@
+import type { ApiCall } from "@/lib/messaging"
 import type { AppleState } from "@/lib/providers/apple/helper-session"
 
 export const HELPER_NOTIFICATIONS_PORT = "debug.helper-notifications"
@@ -24,13 +25,10 @@ export type ProtocolRequest =
   | { kind: "rawPost"; cmd: number; message: Record<string, unknown> }
 
 export type DebugApi = {
-  "options.appleSession": { payload: SessionRequest; result: AppleState }
-  "options.appleProtocol": {
-    payload: ProtocolRequest & { requestId: string }
-    result: Record<string, unknown> | null
-  }
-  "options.cancelAppleProtocol": {
-    payload: { requestId: string }
-    result: boolean
-  }
+  "options.appleSession": ApiCall<SessionRequest, AppleState>
+  "options.appleProtocol": ApiCall<
+    ProtocolRequest & { requestId: string },
+    Record<string, unknown> | null
+  >
+  "options.cancelAppleProtocol": ApiCall<{ requestId: string }, boolean>
 }

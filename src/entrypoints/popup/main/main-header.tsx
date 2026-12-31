@@ -1,35 +1,15 @@
 import { ContextMenu } from "@base-ui/react/context-menu"
 import { Tooltip } from "@base-ui/react/tooltip"
-import {
-  AppWindowIcon,
-  CheckIcon,
-  ClipboardXIcon,
-  CloudAlertIcon,
-  EllipsisIcon,
-  ExternalLinkIcon,
-  GlobeIcon,
-  HistoryIcon,
-  LockIcon,
-  LogInIcon,
-  type LucideIcon,
-  PanelRightCloseIcon,
-  RefreshCwIcon,
-  SettingsIcon,
-} from "lucide-react"
+import type { LucideIcon } from "lucide-react"
+import * as Icons from "lucide-react"
 import { type ReactNode, useCallback, useContext, useState } from "react"
 import { callBackground, type VaultView } from "@/background/api"
 import { vaultLabel } from "@/components/keyward/brand-icon"
 import { loadFailureMessage } from "@/components/keyward/errors"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { ViewHeader } from "@/components/keyward/view-header"
-import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { ToolButton } from "@/components/ui/button"
+import * as Menu from "@/components/ui/dropdown-menu"
 import { useSavedValue } from "@/hooks/use-saved-value"
 import { secretCopied } from "@/lib/clipboard-state"
 import { t } from "@/lib/i18n"
@@ -59,36 +39,27 @@ type HeaderAction = {
 
 function menuItem({ label, Icon, onClick, title }: HeaderAction) {
   return (
-    <DropdownMenuItem key={label} title={title} onClick={onClick}>
+    <Menu.Item key={label} title={title} onClick={onClick}>
       <Icon />
       {label}
-    </DropdownMenuItem>
+    </Menu.Item>
   )
 }
 
 function HeaderButton({ label, Icon, onClick }: HeaderAction) {
   return (
-    <Button
-      variant="ghost"
-      size="icon-sm"
+    <ToolButton
       className="text-muted-foreground hover:text-foreground"
-      aria-label={label}
-      title={label}
+      actionLabel={label}
       onClick={onClick}
     >
       <Icon />
-    </Button>
+    </ToolButton>
   )
 }
 
-function MainMenu({
-  account,
-  onLocked,
-  host,
-  siteUrl,
-  ready,
-  onRecent,
-}: MenuActions & { ready: readonly VaultView[] }) {
+function MainMenu(props: MenuActions & { ready: readonly VaultView[] }) {
+  const { siteUrl, account, host } = props
   const [origin, setOrigin] = useState("")
   const close = useCallback(() => setOrigin(""), [])
   const rememberMethods = useSavedValue(rememberLoginMethods)
@@ -98,30 +69,30 @@ function MainMenu({
   const openPasswords = useContext(OpenPasswordsContext)
   const vault: HeaderAction[] = []
   const extra: HeaderAction[] = []
-  if (ready.length) {
+  if (props.ready.length) {
     vault.push({
-      Icon: HistoryIcon,
+      Icon: Icons.History,
       label: t("popup.recent.title"),
-      onClick: onRecent,
+      onClick: props.onRecent,
     })
     if (host)
       vault.push({
-        Icon: GlobeIcon,
+        Icon: Icons.Globe,
         label: t("popup.main.siteRules"),
         title: t("options.sites.forHost", { host }),
         onClick: () => openOptions(`sites?host=${encodeURIComponent(host)}`),
       })
   }
-  const lock = account?.status === "ready" && ready.length > 1
+  const lock = account?.status === "ready" && props.ready.length > 1
   if (rememberMethods && siteUrl)
     extra.push({
-      Icon: LogInIcon,
+      Icon: Icons.LogIn,
       label: t("popup.method.title"),
       onClick: () => setOrigin(new URL(siteUrl).origin),
     })
   if (copied)
     extra.push({
-      Icon: ClipboardXIcon,
+      Icon: Icons.ClipboardX,
       label: t("assist.clear"),
       onClick: () =>
         void callBackground("popup.clearClipboard", null).then(
@@ -131,19 +102,19 @@ function MainMenu({
     })
   if (popOut)
     extra.push({
-      Icon: AppWindowIcon,
+      Icon: Icons.AppWindow,
       label: t("popup.popOut"),
       onClick: popOut,
     })
-  if (ready.some((item) => item.kind === "apple"))
+  if (props.ready.some((item) => item.kind === "apple"))
     extra.push({
-      Icon: ExternalLinkIcon,
+      Icon: Icons.ExternalLink,
       label: t("popup.main.openPasswordsApp"),
       onClick: () => void openPasswords().catch(notifyError),
     })
   if (closePanel)
     extra.push({
-      Icon: PanelRightCloseIcon,
+      Icon: Icons.PanelRightClose,
       label: t("popup.main.closePanel"),
       onClick: () => void closePanel?.().catch(notifyError),
     })
@@ -154,39 +125,35 @@ function MainMenu({
     <>
       <HeaderButton
         label={t("popup.settings")}
-        Icon={SettingsIcon}
+        Icon={Icons.Settings}
         onClick={() => openOptions()}
       />
       {single && <HeaderButton key={single.label} {...single} />}
       {count > 1 && (
-        <DropdownMenu>
-          <DropdownMenuTrigger
+        <Menu.Root>
+          <Menu.Trigger
             aria-label={label}
             title={label}
             render={
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="text-muted-foreground hover:text-foreground"
-              />
+              <ToolButton className="text-muted-foreground hover:text-foreground" />
             }
           >
-            <EllipsisIcon />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
+            <Icons.Ellipsis />
+          </Menu.Trigger>
+          <Menu.Content
             align="end"
             className="w-auto min-w-40 max-w-[min(20rem,var(--available-width))] [&_[role=menuitem]]:min-h-8 [&_[role=menuitem]]:gap-2 [&_[role=menuitem]]:px-2 [&_svg]:text-muted-foreground"
           >
             {vault.map(menuItem)}
             {lock && (
-              <LockVaultButton menu vault={account} onLocked={onLocked} />
+              <LockVaultButton menu vault={account} onLocked={props.onLocked} />
             )}
             {vault.length > 0 && extra.length > 0 && (
-              <DropdownMenuSeparator className="mx-2" />
+              <Menu.Separator className="mx-2" />
             )}
             {extra.map(menuItem)}
-          </DropdownMenuContent>
-        </DropdownMenu>
+          </Menu.Content>
+        </Menu.Root>
       )}
       {rememberMethods && origin && (
         <LoginHintDialog origin={origin} close={close} />
@@ -195,77 +162,66 @@ function MainMenu({
   )
 }
 
-function LockAction({
-  ready,
-  onLockAll,
-  onLocked,
-}: {
+function LockAction(props: {
   ready: readonly VaultView[]
   onLockAll: () => void
   onLocked: () => void
 }) {
-  if (!ready.length) return null
+  if (!props.ready.length) return null
   const button = (
-    <Button
-      variant="ghost"
-      size="icon-sm"
+    <ToolButton
       className="text-muted-foreground hover:text-foreground"
       aria-label={t("popup.main.lockAll")}
-      title={t(ready.length > 1 ? "popup.main.lockHint" : "popup.main.lockAll")}
-      onClick={onLockAll}
+      title={t(
+        props.ready.length > 1 ? "popup.main.lockHint" : "popup.main.lockAll",
+      )}
+      onClick={props.onLockAll}
     >
-      <LockIcon />
-    </Button>
+      <Icons.Lock />
+    </ToolButton>
   )
-  if (ready.length === 1) return button
+  if (props.ready.length === 1) return button
   // A vault without matches has no group header on This site.
   return (
     <ContextMenu.Root>
       <ContextMenu.Trigger render={button} />
-      <DropdownMenuContent className="w-auto min-w-44 max-w-80">
-        {ready.map((vault) => (
+      <Menu.Content className="w-auto min-w-44 max-w-80">
+        {props.ready.map((vault) => (
           <LockVaultButton
             menu
             key={vault.id}
             vault={vault}
-            onLocked={onLocked}
+            onLocked={props.onLocked}
           />
         ))}
-      </DropdownMenuContent>
+      </Menu.Content>
     </ContextMenu.Root>
   )
 }
 
 /** Use the sync button itself for recovery so a failure never displaces the list. */
-function SyncAction({
-  ready,
-  enabled,
-  syncing,
-  synced,
-  onSync,
-}: {
+function SyncAction(props: {
   ready: readonly VaultView[]
   enabled: boolean
   syncing: boolean
   synced: boolean
   onSync: () => void
 }) {
-  const failures = ready.filter(
+  const { syncing } = props
+  const failures = props.ready.filter(
     (vault) => vault.kind === "bitwarden" && vault.syncError,
   )
   const failed = failures.length > 0 && !syncing
   const label = failed ? t("popup.main.retrySync") : t("popup.main.sync")
-  let icon = <RefreshCwIcon className={cn(syncing && "animate-spin")} />
-  if (failed) icon = <CloudAlertIcon />
-  else if (synced) icon = <CheckIcon className="text-success" />
+  let icon = <Icons.RefreshCw className={cn(syncing && "animate-spin")} />
+  if (failed) icon = <Icons.CloudAlert />
+  else if (props.synced) icon = <Icons.Check className="text-success" />
   return (
     <Tooltip.Root disabled={!failed}>
       <Tooltip.Trigger
         delay={150}
         render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
+          <ToolButton
             className={cn(
               "text-muted-foreground hover:text-foreground data-disabled:pointer-events-none data-disabled:opacity-50",
               failed &&
@@ -273,10 +229,10 @@ function SyncAction({
             )}
             aria-label={label}
             title={failed ? undefined : label}
-            disabled={!enabled || syncing}
+            disabled={!props.enabled || syncing}
             focusableWhenDisabled={syncing}
             aria-busy={syncing || undefined}
-            onClick={onSync}
+            onClick={props.onSync}
           />
         }
       >
@@ -317,6 +273,7 @@ function SyncAction({
 
 /** Vault controls stay in the header while the item list scrolls. */
 export function MainHeader({
+  pending,
   tabs,
   search,
   syncEnabled,
@@ -328,6 +285,7 @@ export function MainHeader({
   onLockAll,
   ...actions
 }: MenuActions & {
+  pending: boolean
   tabs?: ReactNode
   search?: ReactNode
   syncEnabled: boolean
@@ -340,8 +298,11 @@ export function MainHeader({
   const ready = vaults.filter((vault) => vault.status === "ready")
   return (
     <ViewHeader
-      icon={!search && <GlobeIcon className="size-5 text-muted-foreground" />}
-      title={t("options.vaults.title")}
+      icon={
+        !pending &&
+        !search && <Icons.Globe className="size-5 text-muted-foreground" />
+      }
+      title={pending ? undefined : t("options.vaults.title")}
       tabs={tabs}
       search={search}
     >

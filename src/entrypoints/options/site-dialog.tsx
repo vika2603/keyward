@@ -1,7 +1,6 @@
 import { useId, useState } from "react"
 import { Checkbox } from "@/components/ui/checkbox"
-import { Field } from "@/components/ui/field"
-import { Label } from "@/components/ui/label"
+import { Field, Label } from "@/components/ui/field"
 import { needsSymbols } from "@/lib/generator"
 import { t } from "@/lib/i18n"
 import type { VaultInfo } from "@/lib/providers/types"
@@ -57,15 +56,7 @@ function behaviorWithout(
 }
 
 /** Each chip saves a separate site with the same overrides and shared rule links. */
-export function SiteDialog({
-  editing,
-  settings,
-  vaults,
-  vaultNames,
-  onClose,
-  saving,
-  onSave,
-}: {
+export function SiteDialog(props: {
   editing: SiteEditing | null
   settings: Settings
   vaults: VaultInfo[]
@@ -75,10 +66,11 @@ export function SiteDialog({
   /** Saves `entries` in place of the site `replaced`, or as added sites when it is null. */
   onSave: (replaced: string | null, entries: SiteEntry[]) => void
 }) {
+  const { settings, onSave } = props
   const editor = useSitesEditor([])
   const [ruleIds, setRuleIds] = useState<string[]>([])
   const [behavior, setBehavior] = useState<SiteBehavior>({})
-  const opened = useDialogOpening(editing, (opening) => {
+  const opened = useDialogOpening(props.editing, (opening) => {
     const entry = opening.entry
     editor.reset(entry ? [entry.site] : opening.sites)
     setRuleIds(entry?.rules ?? [])
@@ -103,12 +95,12 @@ export function SiteDialog({
   const fallback = !editor.draftIsRegex && editor.draft.trim() === "*"
   const invalid = fallback || !!conflict || needsSymbols(behavior.generator)
   const submit = () => {
-    if (saving || invalid) return
+    if (props.saving || invalid) return
     const sites = editor.commit()
     if (!sites?.length) return
     if (saved && sites.some((site) => site !== saved.site && isListed(site)))
       return
-    const kept = keptBehavior(behavior, vaults)
+    const kept = keptBehavior(behavior, props.vaults)
     const rules = settings.rules
       .map((rule) => rule.id)
       .filter((id) => ruleIds.includes(id))
@@ -127,19 +119,19 @@ export function SiteDialog({
 
   return (
     <SiteEditorDialog
-      open={editing !== null}
+      open={props.editing !== null}
       title={
         saved
           ? t("options.sites.siteDialog.editTitle")
           : t("options.sites.sites.add")
       }
       description={t("options.sites.siteDialog.description")}
-      saving={saving}
+      saving={props.saving}
       canSubmit={
         !invalid && Boolean(editor.sites.length || editor.draft.trim())
       }
       submitLabel={t("options.sites.dialog.save")}
-      onClose={onClose}
+      onClose={props.onClose}
       onSubmit={submit}
     >
       <SitesEditor
@@ -163,7 +155,7 @@ export function SiteDialog({
           <div className="-mx-1 flex max-h-36 flex-col gap-0.5 overflow-y-auto">
             {settings.rules.map((rule) => {
               const checkboxId = `${ids}-rule-${rule.id}`
-              const chips = behaviorChips(rule.behavior, vaultNames)
+              const chips = behaviorChips(rule.behavior, props.vaultNames)
               return (
                 <label
                   key={rule.id}
@@ -200,8 +192,8 @@ export function SiteDialog({
         settings={settings}
         behavior={behavior}
         onChange={setBehavior}
-        vaults={vaults}
-        vaultNames={vaultNames}
+        vaults={props.vaults}
+        vaultNames={props.vaultNames}
         inherited={inherited}
         host={host}
       />

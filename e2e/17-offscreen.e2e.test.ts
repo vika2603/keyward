@@ -1,14 +1,13 @@
-import { expect, it } from "vitest"
-import { launchExtension } from "./harness"
+import { expect } from "vitest"
+import { it } from "./fixtures"
+
+declare const chrome: typeof browser
 
 it("loads the clipboard listener in a real offscreen document without storage access", async ({
-  onTestFinished,
+  extension,
 }) => {
-  const extension = await launchExtension()
-  onTestFinished(() => extension.close())
   const { context, serviceWorker } = extension
   await serviceWorker.evaluate(async () => {
-    const { chrome } = globalThis as unknown as { chrome: typeof browser }
     await chrome.offscreen.createDocument({
       url: "/offscreen.html",
       reasons: ["CLIPBOARD" as Browser.offscreen.Reason],

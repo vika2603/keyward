@@ -3,14 +3,7 @@ import { useId, useState } from "react"
 import { FormField } from "@/components/keyward/form-field"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { SelectList } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { t } from "@/lib/i18n"
 import type { Folder, VaultGroups } from "@/lib/providers/types"
@@ -20,27 +13,22 @@ import { FolderPicker } from "./folder-picker"
 const PERSONAL_OWNER = "personal"
 
 /** Folder picker using Bitwarden's slash-delimited nested tree formatting. */
-export function FolderSelectField({
-  vaultId,
-  onCreated,
-  folders,
-  value,
-  onChange,
-}: {
+export function FolderSelectField(props: {
   vaultId: string
   onCreated: () => void
   folders: readonly Folder[]
   value: string | null
   onChange: (folderId: string | null) => void
 }) {
+  const { onCreated, onChange } = props
   const [creating, setCreating] = useState(false)
   const title = t("popup.folders.create")
   return (
     <FormField label={t("popup.add.folder")}>
       <div className="flex items-center gap-2">
         <FolderPicker
-          folders={folders}
-          value={value}
+          folders={props.folders}
+          value={props.value}
           onChange={onChange}
           label={t("popup.add.folder")}
           empty={t("popup.main.filter.noFolder")}
@@ -49,8 +37,7 @@ export function FolderSelectField({
           type="button"
           variant="outline"
           size="icon"
-          title={title}
-          aria-label={title}
+          actionLabel={title}
           onClick={() => setCreating(true)}
         >
           <FolderPlusIcon />
@@ -58,8 +45,8 @@ export function FolderSelectField({
       </div>
       {creating && (
         <FolderForm
-          vaultId={vaultId}
-          folders={folders}
+          vaultId={props.vaultId}
+          folders={props.folders}
           close={() => setCreating(false)}
           onSaved={(folder) => {
             onCreated()
@@ -72,12 +59,7 @@ export function FolderSelectField({
 }
 
 /** Owner (personal vs organization) and collection checkboxes for creating Bitwarden items. */
-export function OwnerAndCollectionsField({
-  groups,
-  organizationId,
-  collectionIds,
-  onChange,
-}: {
+export function OwnerAndCollectionsField(props: {
   groups: VaultGroups
   organizationId: string | null
   collectionIds: string[]
@@ -86,65 +68,55 @@ export function OwnerAndCollectionsField({
     collectionIds: string[]
   }) => void
 }) {
-  if (!groups.organizations.length) return null
+  const { organizationId } = props
+  if (!props.groups.organizations.length) return null
   const ownerChoices = [
     { value: PERSONAL_OWNER, label: t("popup.main.filter.myVault") },
-    ...groups.organizations.map((organization) => ({
+    ...props.groups.organizations.map((organization) => ({
       value: organization.id,
       label: organization.name,
     })),
   ]
   const orgCollections = organizationId
-    ? groups.collections.filter(
+    ? props.groups.collections.filter(
         (collection) => collection.organizationId === organizationId,
       )
     : []
 
   const toggleCollection = (id: string, checked: boolean) => {
     const next = checked
-      ? [...new Set([...collectionIds, id])]
-      : collectionIds.filter((existing) => existing !== id)
-    onChange({ organizationId, collectionIds: next })
+      ? [...new Set([...props.collectionIds, id])]
+      : props.collectionIds.filter((existing) => existing !== id)
+    props.onChange({ organizationId, collectionIds: next })
   }
 
   return (
     <>
       <FormField label={t("popup.add.owner")}>
-        <Select
+        <SelectList
           value={organizationId ?? PERSONAL_OWNER}
           onValueChange={(next) => {
             const nextOrganization = next === PERSONAL_OWNER ? null : next
-            const choices = groups.collections.filter(
+            const choices = props.groups.collections.filter(
               (collection) => collection.organizationId === nextOrganization,
             )
             // A shared item should never go to an arbitrary first collection.
             const only = choices.length === 1 ? choices[0] : undefined
-            onChange({
+            props.onChange({
               organizationId: nextOrganization,
               collectionIds: only ? [only.id] : [],
             })
           }}
           items={ownerChoices}
-        >
-          <SelectTrigger className="w-full" aria-label={t("popup.add.owner")}>
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              {ownerChoices.map((choice) => (
-                <SelectItem key={choice.value} value={choice.value}>
-                  {choice.label}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
+          className="w-full"
+          label={t("popup.add.owner")}
+        />
       </FormField>
       {organizationId && (
         <FormField label={t("popup.add.collections")}>
           <div className="flex flex-col gap-1">
             {orgCollections.map((collection) => {
-              const checked = collectionIds.includes(collection.id)
+              const checked = props.collectionIds.includes(collection.id)
               return (
                 <label
                   key={collection.id}
@@ -162,7 +134,7 @@ export function OwnerAndCollectionsField({
                 </label>
               )
             })}
-            {!collectionIds.length && (
+            {!props.collectionIds.length && (
               <p className="text-xs text-muted-foreground">
                 {t("popup.add.needCollection")}
               </p>
@@ -175,10 +147,7 @@ export function OwnerAndCollectionsField({
 }
 
 /** Master password re-prompt toggle for Bitwarden login and secure note forms. */
-export function RepromptSwitchField({
-  checked,
-  onChange,
-}: {
+export function RepromptSwitchField(props: {
   checked: boolean
   onChange: (checked: boolean) => void
 }) {
@@ -195,8 +164,8 @@ export function RepromptSwitchField({
       </div>
       <Switch
         id={id}
-        checked={checked}
-        onCheckedChange={(value) => onChange(value === true)}
+        checked={props.checked}
+        onCheckedChange={(value) => props.onChange(value === true)}
       />
     </div>
   )

@@ -3,14 +3,17 @@ import { useId } from "react"
 import type { PromptState } from "@/background/api"
 import { AnnounceOnce } from "@/components/keyward/announcer"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
-import { BusyButton } from "@/components/keyward/busy-button"
 import { nestedFolderChoices } from "@/components/keyward/folder-tree"
 import { FormField } from "@/components/keyward/form-field"
-import { InlineButton } from "@/components/keyward/inline-button"
 import { SecretInput } from "@/components/keyward/secret-input"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { VaultSelect } from "@/components/keyward/vault-select"
-import { Button } from "@/components/ui/button"
+import {
+  BusyButton,
+  Button,
+  InlineButton,
+  ToolButton,
+} from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import {
@@ -37,32 +40,25 @@ function promptTitle(mode: PromptState["mode"]): string {
  * The prompt's question, which names its dialog and is announced as the prompt shows, and its close
  * button.
  */
-export function PromptHeading({
-  id,
-  mode,
-  onClose,
-}: {
+export function PromptHeading(props: {
   id: string
   mode: PromptState["mode"]
   onClose: () => void
 }) {
   return (
     <div className="flex items-center gap-2">
-      <AnnounceOnce text={promptTitle(mode)} />
-      <h1 id={id} className="flex-1 text-sm font-medium">
-        {promptTitle(mode)}
+      <AnnounceOnce text={promptTitle(props.mode)} />
+      <h1 id={props.id} className="flex-1 text-sm font-medium">
+        {promptTitle(props.mode)}
       </h1>
-      <Button
-        type="button"
-        variant="ghost"
-        size="icon-sm"
+      <ToolButton
         // In line with the icons inside the fields below.
         className="mr-0.5"
         aria-label={t("overlay.prompt.close")}
-        onClick={onClose}
+        onClick={props.onClose}
       >
         <XIcon />
-      </Button>
+      </ToolButton>
     </div>
   )
 }
@@ -80,12 +76,7 @@ export function PromptSite({ host }: { host: string }) {
 }
 
 /** The username and password the page sent, which the user may correct before saving. */
-export function CredentialFields({
-  username,
-  onUsernameChange,
-  password,
-  onPasswordChange,
-}: {
+export function CredentialFields(props: {
   username: string
   onUsernameChange: (value: string) => void
   password: string
@@ -102,8 +93,8 @@ export function CredentialFields({
       >
         <Input
           id={usernameId}
-          value={username}
-          onChange={(event) => onUsernameChange(event.target.value)}
+          value={props.username}
+          onChange={(event) => props.onUsernameChange(event.target.value)}
           autoComplete="off"
         />
       </FormField>
@@ -114,8 +105,8 @@ export function CredentialFields({
       >
         <SecretInput
           id={passwordId}
-          value={password}
-          onChange={(event) => onPasswordChange(event.target.value)}
+          value={props.password}
+          onChange={(event) => props.onPasswordChange(event.target.value)}
         />
       </FormField>
     </div>
@@ -123,12 +114,7 @@ export function CredentialFields({
 }
 
 /** Vaults to check, each with its provider's mark. */
-function VaultChecklist({
-  vaults,
-  checkedIds,
-  disabled,
-  onToggle,
-}: {
+function VaultChecklist(props: {
   vaults: readonly VaultInfo[]
   checkedIds: readonly string[]
   disabled: boolean
@@ -136,15 +122,15 @@ function VaultChecklist({
 }) {
   return (
     <div className="flex flex-col overflow-hidden rounded-lg border border-border/80 bg-card">
-      {vaults.map((vault) => (
+      {props.vaults.map((vault) => (
         <label
           key={vault.id}
           className="flex cursor-pointer items-center gap-2.5 border-t px-2.5 py-2 text-sm first:border-t-0 hover:bg-muted/50 has-data-checked:bg-accent"
         >
           <Checkbox
-            checked={checkedIds.includes(vault.id)}
-            disabled={disabled}
-            onCheckedChange={() => onToggle(vault.id)}
+            checked={props.checkedIds.includes(vault.id)}
+            disabled={props.disabled}
+            onCheckedChange={() => props.onToggle(vault.id)}
           />
           <BrandIcon kind={vault.kind} className="size-3.5 shrink-0" />
           <span className="min-w-0 flex-1 truncate">{vaultLabel(vault)}</span>
@@ -155,19 +141,14 @@ function VaultChecklist({
 }
 
 /** Where an update goes: the one vault holding the login, or a choice among several. */
-export function UpdateVaultChoice({
-  vaults,
-  checkedIds,
-  disabled,
-  onToggle,
-}: {
+export function UpdateVaultChoice(props: {
   vaults: readonly VaultInfo[]
   checkedIds: readonly string[]
   disabled: boolean
   onToggle: (vaultId: string) => void
 }) {
-  const [only] = vaults
-  if (vaults.length === 1 && only)
+  const [only] = props.vaults
+  if (props.vaults.length === 1 && only)
     return (
       <p className="flex items-center gap-2 text-sm text-muted-foreground">
         <BrandIcon kind={only.kind} />
@@ -176,33 +157,21 @@ export function UpdateVaultChoice({
         </span>
       </p>
     )
-  if (vaults.length < 2) return null
+  if (props.vaults.length < 2) return null
   return (
     <FormField size="sm" label={t("overlay.prompt.updateIn")}>
       <VaultChecklist
-        vaults={vaults}
-        checkedIds={checkedIds}
-        disabled={disabled}
-        onToggle={onToggle}
+        vaults={props.vaults}
+        checkedIds={props.checkedIds}
+        disabled={props.disabled}
+        onToggle={props.onToggle}
       />
     </FormField>
   )
 }
 
 /** The locked vault to save to and what unlocks it: a Bitwarden vault's master password or passkey. */
-export function LockedVaultUnlock({
-  vaults,
-  target,
-  onTargetChange,
-  selectProps,
-  asksMasterPassword,
-  masterPassword,
-  masterPasswordRefused,
-  onMasterPasswordChange,
-  canUsePasskey,
-  disabled,
-  onPasskeyUnlock,
-}: {
+export function LockedVaultUnlock(props: {
   vaults: VaultInfo[]
   target: string | null
   onTargetChange: (vaultId: string) => void
@@ -219,19 +188,19 @@ export function LockedVaultUnlock({
   const masterId = useId()
   return (
     <div className="flex flex-col gap-3">
-      {vaults.length > 0 && (
+      {props.vaults.length > 0 && (
         <FormField size="sm" label={t("overlay.prompt.saveTo")}>
           <VaultSelect
-            vaults={vaults}
-            value={target}
-            onChange={onTargetChange}
+            vaults={props.vaults}
+            value={props.target}
+            onChange={props.onTargetChange}
             label={t("overlay.prompt.saveTo")}
             alignItemWithTrigger={false}
-            {...selectProps}
+            {...props.selectProps}
           />
         </FormField>
       )}
-      {asksMasterPassword && (
+      {props.asksMasterPassword && (
         <FormField
           size="sm"
           label={t("overlay.prompt.masterPassword")}
@@ -239,21 +208,23 @@ export function LockedVaultUnlock({
         >
           <SecretInput
             id={masterId}
-            value={masterPassword}
+            value={props.masterPassword}
             // Read-only rather than disabled: a disabled field drops the focus of a user who submitted from it.
-            readOnly={disabled}
-            aria-invalid={masterPasswordRefused || undefined}
-            onChange={(event) => onMasterPasswordChange(event.target.value)}
+            readOnly={props.disabled}
+            aria-invalid={props.masterPasswordRefused || undefined}
+            onChange={(event) =>
+              props.onMasterPasswordChange(event.target.value)
+            }
           />
         </FormField>
       )}
-      {asksMasterPassword && canUsePasskey && (
+      {props.asksMasterPassword && props.canUsePasskey && (
         <Button
           type="button"
           variant="outline"
           className="w-full"
-          disabled={disabled}
-          onClick={onPasskeyUnlock}
+          disabled={props.disabled}
+          onClick={props.onPasskeyUnlock}
         >
           <KeyRoundIcon />
           {t("unlock.passkey")}
@@ -264,16 +235,7 @@ export function LockedVaultUnlock({
 }
 
 /** The vaults a new login is saved to: checked in a list when there are several, else picked. */
-export function SaveTargetChoice({
-  vaults,
-  multiSave,
-  checkedIds,
-  target,
-  disabled,
-  onToggle,
-  onTargetChange,
-  selectProps,
-}: {
+export function SaveTargetChoice(props: {
   vaults: VaultInfo[]
   multiSave: boolean
   checkedIds: readonly string[]
@@ -285,21 +247,21 @@ export function SaveTargetChoice({
 }) {
   return (
     <FormField size="sm" label={t("overlay.prompt.saveTo")}>
-      {multiSave ? (
+      {props.multiSave ? (
         <VaultChecklist
-          vaults={vaults}
-          checkedIds={checkedIds}
-          disabled={disabled}
-          onToggle={onToggle}
+          vaults={props.vaults}
+          checkedIds={props.checkedIds}
+          disabled={props.disabled}
+          onToggle={props.onToggle}
         />
       ) : (
         <VaultSelect
-          vaults={vaults}
-          value={target}
-          onChange={onTargetChange}
+          vaults={props.vaults}
+          value={props.target}
+          onChange={props.onTargetChange}
           label={t("overlay.prompt.saveTo")}
           alignItemWithTrigger={false}
-          {...selectProps}
+          {...props.selectProps}
         />
       )}
     </FormField>
@@ -307,11 +269,7 @@ export function SaveTargetChoice({
 }
 
 /** The new login's name; left empty, the login is named after its site. */
-export function LoginNameField({
-  host,
-  value,
-  onChange,
-}: {
+export function LoginNameField(props: {
   host: string
   value: string
   onChange: (value: string) => void
@@ -321,9 +279,9 @@ export function LoginNameField({
     <FormField size="sm" label={t("overlay.prompt.name")} htmlFor={nameId}>
       <Input
         id={nameId}
-        value={value}
-        placeholder={host}
-        onChange={(event) => onChange(event.target.value)}
+        value={props.value}
+        placeholder={props.host}
+        onChange={(event) => props.onChange(event.target.value)}
         autoComplete="off"
       />
     </FormField>
@@ -331,12 +289,7 @@ export function LoginNameField({
 }
 
 /** The folder of the Bitwarden vault the new login goes in; null for none. */
-export function FolderField({
-  folders,
-  folderId,
-  onChange,
-  selectProps,
-}: {
+export function FolderField(props: {
   folders: readonly Folder[]
   folderId: string | null
   onChange: (folderId: string | null) => void
@@ -344,7 +297,7 @@ export function FolderField({
 }) {
   const folderChoices = [
     { value: NO_FOLDER, label: t("overlay.prompt.noFolder") },
-    ...nestedFolderChoices(folders).map((folder) => ({
+    ...nestedFolderChoices(props.folders).map((folder) => ({
       value: folder.id,
       label: folder.label,
     })),
@@ -352,9 +305,11 @@ export function FolderField({
   return (
     <FormField size="sm" label={t("overlay.prompt.folder")}>
       <Select
-        value={folderId ?? NO_FOLDER}
-        {...selectProps}
-        onValueChange={(value) => onChange(value === NO_FOLDER ? null : value)}
+        value={props.folderId ?? NO_FOLDER}
+        {...props.selectProps}
+        onValueChange={(value) =>
+          props.onChange(value === NO_FOLDER ? null : value)
+        }
         items={folderChoices}
       >
         <SelectTrigger
@@ -378,13 +333,7 @@ export function FolderField({
 }
 
 /** "Never for this site" and the button that saves, updates or unlocks. */
-export function PromptActions({
-  submitLabel,
-  readyToSubmit,
-  busy,
-  waitingFor,
-  onNever,
-}: {
+export function PromptActions(props: {
   submitLabel: string
   /** Whether the prompt holds all it needs to submit, whether or not a submit is running. */
   readyToSubmit: boolean
@@ -395,15 +344,15 @@ export function PromptActions({
 }) {
   return (
     <div className="flex items-center gap-3">
-      {waitingFor ? (
+      {props.waitingFor ? (
         <p className="min-w-0 flex-1 text-xs text-muted-foreground">
-          {waitingFor}
+          {props.waitingFor}
         </p>
       ) : (
         <InlineButton
           className="text-xs text-muted-foreground hover:text-foreground"
-          disabled={busy}
-          onClick={onNever}
+          disabled={props.busy}
+          onClick={props.onNever}
         >
           {t("overlay.prompt.never")}
         </InlineButton>
@@ -411,10 +360,10 @@ export function PromptActions({
       <BusyButton
         type="submit"
         className="ml-auto"
-        busy={busy}
-        disabled={!readyToSubmit}
+        busy={props.busy}
+        disabled={!props.readyToSubmit}
       >
-        {submitLabel}
+        {props.submitLabel}
       </BusyButton>
     </div>
   )

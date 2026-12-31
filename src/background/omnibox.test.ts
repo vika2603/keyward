@@ -1,6 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { AppleProvider } from "@/lib/providers/apple/apple-provider"
+import { bitwardenAccount } from "@/lib/providers/test-support"
 import { formatOmniboxDescription, watchOmnibox } from "./omnibox"
 import { Providers } from "./providers"
 import { appleVault } from "./test-support"
@@ -59,18 +60,11 @@ describe("omnibox", () => {
       ]) as never)
     })
 
-    afterEach(() => {
-      vi.restoreAllMocks()
-    })
-
     it("suggests deduplicated URLs from unlocked vaults and opens chosen or first match", async () => {
       const providers = {
         search: vi.fn(async () => [
           {
-            id: "bw:1",
-            kind: "bitwarden" as const,
-            label: "Work",
-            status: "ready" as const,
+            ...bitwardenAccount("bw:1", "Work"),
             logins: [
               { id: "1", title: "GitHub", username: "a", host: "github.com" },
               { id: "2", title: "GitHub 2", username: "b", host: "github.com" },
@@ -83,10 +77,7 @@ describe("omnibox", () => {
             ],
           },
           {
-            id: "bw:2",
-            kind: "bitwarden" as const,
-            label: "Locked",
-            status: "locked" as const,
+            ...bitwardenAccount("bw:2", "Locked", "locked"),
             logins: [
               { id: "4", title: "Hidden", username: "d", host: "hidden.com" },
             ],
@@ -198,10 +189,7 @@ describe("omnibox", () => {
           query === "site"
             ? [
                 {
-                  id: "bw:1",
-                  kind: "bitwarden" as const,
-                  label: "Work",
-                  status: "ready" as const,
+                  ...bitwardenAccount("bw:1", "Work"),
                   logins,
                 },
               ]

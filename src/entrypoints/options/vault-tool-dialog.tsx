@@ -1,30 +1,11 @@
 import type { ReactNode } from "react"
-import { BusyButton } from "@/components/keyward/busy-button"
-import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { ActionForm } from "@/components/keyward/form-field"
+import { BusyButton, Button } from "@/components/ui/button"
+import * as Dialog from "@/components/ui/dialog"
 import { t } from "@/lib/i18n"
 
 /** Keep the active tool open while it runs. A nested confirmation stays outside the form. */
-export function VaultToolDialog({
-  open,
-  busy,
-  onClose,
-  onSubmit,
-  title,
-  description,
-  submitLabel,
-  icon,
-  disabled,
-  children,
-  confirmation,
-}: {
+export function VaultToolDialog(props: {
   open: boolean
   busy: boolean
   onClose: () => void
@@ -37,42 +18,40 @@ export function VaultToolDialog({
   children: ReactNode
   confirmation?: ReactNode
 }) {
+  const { onClose, onSubmit } = props
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && !busy && onClose()}>
-      <DialogContent>
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(event) => {
-            event.preventDefault()
-            onSubmit()
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>{title}</DialogTitle>
-            <DialogDescription>{description}</DialogDescription>
-          </DialogHeader>
-          {children}
-          <DialogFooter>
+    <Dialog.Root
+      open={props.open}
+      onOpenChange={(next) => !next && !props.busy && onClose()}
+    >
+      <Dialog.Content>
+        <ActionForm className="flex flex-col gap-4" onSubmit={onSubmit}>
+          <Dialog.Header>
+            <Dialog.Title>{props.title}</Dialog.Title>
+            <Dialog.Description>{props.description}</Dialog.Description>
+          </Dialog.Header>
+          {props.children}
+          <Dialog.Footer>
             <Button
               type="button"
               variant="outline"
-              disabled={busy}
+              disabled={props.busy}
               onClick={onClose}
             >
               {t("options.sites.dialog.cancel")}
             </Button>
             <BusyButton
               type="submit"
-              busy={busy}
-              disabled={disabled}
-              icon={icon}
+              busy={props.busy}
+              disabled={props.disabled}
+              icon={props.icon}
             >
-              {submitLabel}
+              {props.submitLabel}
             </BusyButton>
-          </DialogFooter>
-        </form>
-        {confirmation}
-      </DialogContent>
-    </Dialog>
+          </Dialog.Footer>
+        </ActionForm>
+        {props.confirmation}
+      </Dialog.Content>
+    </Dialog.Root>
   )
 }

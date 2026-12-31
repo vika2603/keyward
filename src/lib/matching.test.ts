@@ -9,283 +9,137 @@ const options = {
 }
 
 describe("uriMatches", () => {
-  it("matches the registrable domain by default, including other subdomains", () => {
-    expect(uriMatches("https://www.example.co.uk", null, page, options)).toBe(
-      true,
-    )
-    expect(uriMatches("example.co.uk", null, page, options)).toBe(true)
-    expect(uriMatches("https://example.com", null, page, options)).toBe(false)
-    expect(uriMatches("https://other.co.uk", null, page, options)).toBe(false)
-  })
-
-  it("does not take a host that only ends with the domain as the same site", () => {
-    const evil = new URL("https://example.co.uk.attacker.net/")
-    expect(uriMatches("https://example.co.uk", null, evil, options)).toBe(false)
-  })
-
-  it("treats equivalent domains as one site", () => {
-    const grouped = {
-      ...options,
-      equivalentDomains: [["example.co.uk", "example.org"]],
+  it("respects the saved match mode including port, path and query", () => {
+    const { Host, StartsWith, Exact, RegularExpression, Never } = MatchType
+    for (const [mode, saved, matches] of [
+      [null, "https://www.example.co.uk", true],
+      [null, "example.co.uk", true],
+      [null, "https://other.co.uk", false],
+      [Host, page.origin, true],
+      [Host, "https://accounts.example.co.uk", false],
+      [Host, "https://www.example.co.uk:8443", false],
+      [StartsWith, `${page.origin}/log`, true],
+      [Exact, page.href, true],
+      [Exact, `${page.origin}/login`, false],
+      [RegularExpression, "^https://accounts\\.", true],
+      [RegularExpression, "(", false],
+      [Never, page.href, false],
+    ] as const) {
+      expect(uriMatches(saved, mode, page, options), `${mode} ${saved}`).toBe(
+        matches,
+      )
     }
-    expect(uriMatches("https://example.org", null, page, grouped)).toBe(true)
-    expect(uriMatches("https://example.net", null, page, grouped)).toBe(false)
-  })
-
-  it("reads a host in an equivalent domain group as its whole site", () => {
-    const grouped = {
-      ...options,
-      equivalentDomains: [["www.example.co.uk", "login.example.org"]],
-    }
-    expect(uriMatches("https://example.org", null, page, grouped)).toBe(true)
-    expect(
-      equivalentDomainsOf("accounts.example.co.uk", grouped.equivalentDomains),
-    ).toEqual(["example.org"])
-  })
-
-  it("supports regex entries in equivalent domain groups for both matching and concrete lookup", () => {
-    const grouped = {
-      ...options,
-      equivalentDomains: [
-        ["example.com", "/^app-\\d+\\.internal\\.net$/"],
-        ["/^preview-[a-z0-9]+\\.dev\\d+\\.example$/"],
-      ],
-    }
-    const stagingPage = new URL("https://app-42.internal.net/login")
-    expect(uriMatches("https://example.com", null, stagingPage, grouped)).toBe(
-      true,
-    )
-    expect(
-      uriMatches(
-        "https://app-99.internal.net",
-        null,
-        new URL("https://example.com/login"),
-        grouped,
-      ),
-    ).toBe(true)
-    expect(
-      equivalentDomainsOf("app-42.internal.net", grouped.equivalentDomains),
-    ).toEqual(["example.com"])
-    expect(
-      uriMatches(
-        "https://preview-abc.dev1.example",
-        null,
-        new URL("https://preview-xyz.dev2.example/"),
-        grouped,
-      ),
-    ).toBe(true)
-    expect(
-      uriMatches(
-        "https://preview-abc.dev1.example",
-        null,
-        new URL("https://other.dev2.example/"),
-        grouped,
-      ),
-    ).toBe(false)
-  })
-
-  it("shares logins among the sites Apple's list groups, both ways", () => {
-    const aliexpress = new URL("https://www.aliexpress.com/")
-    expect(
-      uriMatches("https://login.alibaba.com", null, aliexpress, options),
-    ).toBe(true)
-    expect(
-      uriMatches(
-        "https://aliexpress.com",
-        null,
-        new URL("https://alibaba.com/"),
-        options,
-      ),
-    ).toBe(true)
-    // A host match compares hosts only.
-    expect(
-      uriMatches("https://alibaba.com", MatchType.Host, aliexpress, options),
-    ).toBe(false)
-  })
-
-  it("lets a moved site use the logins saved for its old domain, not the other way", () => {
-    const newSite = new URL("https://account.mi.com/")
-    const oldSite = new URL("https://account.xiaomi.com/")
-    expect(uriMatches("https://xiaomi.com", null, newSite, options)).toBe(true)
-    expect(uriMatches("https://mi.com", null, oldSite, options)).toBe(false)
-  })
-
-  it("takes a host in Apple's list as that host, not its whole site", () => {
-    const atlassianId = new URL("https://id.atlassian.com/login")
-    expect(uriMatches("https://trello.com", null, atlassianId, options)).toBe(
-      true,
-    )
-    expect(
-      uriMatches(
-        "https://trello.com",
-        null,
-        new URL("https://status.atlassian.com/"),
-        options,
-      ),
-    ).toBe(false)
-  })
-
-  it("names the sites a page may use logins of, from the settings and from Apple's list", () => {
-    expect(
-      equivalentDomainsOf("www.aliexpress.com", [
-        ["aliexpress.com", "example.org"],
-      ]),
-    ).toEqual(["example.org", "alibaba.com", "aliexpress.us"])
-    expect(equivalentDomainsOf("account.mi.com", [])).toEqual(["xiaomi.com"])
-    expect(equivalentDomainsOf("xiaomi.com", [])).toEqual([])
-  })
-
-  it("compares host and port for a host match", () => {
-    expect(
-      uriMatches(
-        "https://accounts.example.co.uk:8443",
-        MatchType.Host,
-        page,
-        options,
-      ),
-    ).toBe(true)
-    expect(
-      uriMatches(
-        "https://accounts.example.co.uk",
-        MatchType.Host,
-        page,
-        options,
-      ),
-    ).toBe(false)
-    expect(
-      uriMatches(
-        "https://www.example.co.uk:8443",
-        MatchType.Host,
-        page,
-        options,
-      ),
-    ).toBe(false)
-  })
-
-  it("supports starts-with, exact, regular expression and never", () => {
-    expect(
-      uriMatches(
-        "https://accounts.example.co.uk:8443/log",
-        MatchType.StartsWith,
-        page,
-        options,
-      ),
-    ).toBe(true)
-    expect(uriMatches(page.href, MatchType.Exact, page, options)).toBe(true)
-    expect(
-      uriMatches(
-        "https://accounts.example.co.uk:8443/login",
-        MatchType.Exact,
-        page,
-        options,
-      ),
-    ).toBe(false)
-    expect(
-      uriMatches(
-        "^https://accounts\\.",
-        MatchType.RegularExpression,
-        page,
-        options,
-      ),
-    ).toBe(true)
-    expect(uriMatches("(", MatchType.RegularExpression, page, options)).toBe(
-      false,
-    )
-    expect(uriMatches(page.href, MatchType.Never, page, options)).toBe(false)
-  })
-
-  it("does not offer an https login to an http page", () => {
-    const http = new URL("http://accounts.example.co.uk/login")
-    expect(uriMatches("https://example.co.uk", null, http, options)).toBe(false)
-    expect(uriMatches("example.co.uk", null, http, options)).toBe(true)
-  })
-
-  it("uses the default match type when the entry has none", () => {
-    const hostDefault = { ...options, defaultMatch: MatchType.Host }
+    const hostDefault = { ...options, defaultMatch: Host }
     expect(
       uriMatches("https://www.example.co.uk", null, page, hostDefault),
     ).toBe(false)
   })
+
+  it("rejects misleading suffixes and HTTPS downgrades but allows a bare domain on HTTP", () => {
+    const saved = "https://example.co.uk"
+    const unrelated = new URL("https://example.co.uk.attacker.net/")
+    const http = new URL("http://accounts.example.co.uk/login")
+    expect(uriMatches(saved, null, unrelated, options)).toBe(false)
+    expect(uriMatches(saved, null, http, options)).toBe(false)
+    expect(uriMatches("example.co.uk", null, http, options)).toBe(true)
+  })
+
+  it("distinguishes Apple's two-way groups, one-way moves and host-only entries", () => {
+    for (const [saved, host, matches] of [
+      ["login.alibaba.com", "www.aliexpress.com", true],
+      ["aliexpress.com", "alibaba.com", true],
+      ["xiaomi.com", "account.mi.com", true],
+      ["mi.com", "account.xiaomi.com", false],
+      ["trello.com", "id.atlassian.com", true],
+      ["trello.com", "status.atlassian.com", false],
+    ] as const) {
+      expect(
+        uriMatches(
+          `https://${saved}`,
+          null,
+          new URL(`https://${host}/`),
+          options,
+        ),
+        `${saved} → ${host}`,
+      ).toBe(matches)
+    }
+    const ali = new URL("https://www.aliexpress.com/")
+    expect(
+      uriMatches("https://alibaba.com", MatchType.Host, ali, options),
+    ).toBe(false)
+    expect(
+      equivalentDomainsOf(ali.hostname, [["aliexpress.com", "example.org"]]),
+    ).toEqual(["example.org", "alibaba.com", "aliexpress.us"])
+    expect(equivalentDomainsOf("account.mi.com", [])).toEqual(["xiaomi.com"])
+    expect(equivalentDomainsOf("xiaomi.com", [])).toEqual([])
+  })
 })
 
 describe("equivalent domain groups", () => {
-  it("supports glob wildcards", () => {
-    const grouped = {
-      ...options,
-      equivalentDomains: [
-        ["example.com", "*-staging.internal.net"],
-        ["10.0.*.*"],
-      ],
-    }
-    expect(
-      uriMatches(
-        "https://example.com",
-        null,
-        new URL("https://api-staging.internal.net/login"),
-        grouped,
-      ),
-    ).toBe(true)
-    expect(
-      equivalentDomainsOf(
-        "web-staging.internal.net",
-        grouped.equivalentDomains,
-      ),
-    ).toEqual(["example.com"])
-    expect(
-      uriMatches(
-        "http://10.0.1.5",
-        null,
-        new URL("http://10.0.99.12/login"),
-        grouped,
-      ),
-    ).toBe(true)
-    expect(
-      uriMatches(
-        "http://10.0.1.5",
-        null,
-        new URL("http://10.1.1.5/login"),
-        grouped,
-      ),
-    ).toBe(false)
-    // IPv4 globs match digits only, not attacker domains sharing the prefix.
-    expect(
-      uriMatches(
-        "http://10.0.1.5",
-        null,
-        new URL("http://10.0.evil.com/login"),
-        grouped,
-      ),
-    ).toBe(false)
+  it("expands a concrete host to its site without admitting unrelated sites", () => {
+    const equivalentDomains = [["www.example.co.uk", "login.example.org"]]
+    const grouped = { ...options, equivalentDomains }
+    expect(uriMatches("https://example.org", null, page, grouped)).toBe(true)
+    expect(uriMatches("https://example.net", null, page, grouped)).toBe(false)
+    expect(equivalentDomainsOf(page.hostname, equivalentDomains)).toEqual([
+      "example.org",
+    ])
   })
 
-  it("ignores unsafe wildcard patterns in equivalent domain groups", () => {
-    const unsafe = {
-      ...options,
-      equivalentDomains: [["example.*"], ["*.com"], ["*.github.io"]],
+  it("expands regex and glob groups both ways and returns only concrete hosts", () => {
+    const equivalentDomains = [
+      [
+        "example.com",
+        "/^app-\\d+\\.internal\\.net$/",
+        "*-staging.internal.net",
+      ],
+      ["/^preview-[a-z0-9]+\\.dev\\d+\\.example$/"],
+    ]
+    for (const [saved, host, matches] of [
+      ["example.com", "app-42.internal.net", true],
+      ["app-99.internal.net", "example.com", true],
+      ["preview-abc.dev1.example", "preview-xyz.dev2.example", true],
+      ["preview-abc.dev1.example", "other.dev2.example", false],
+      ["example.com", "api-staging.internal.net", true],
+    ] as const) {
+      const url = new URL(`https://${host}/login`)
+      expect(
+        uriMatches(`https://${saved}`, null, url, {
+          ...options,
+          equivalentDomains,
+        }),
+        host,
+      ).toBe(matches)
     }
-    expect(
-      uriMatches(
-        "https://example.com",
-        null,
-        new URL("https://example.attacker.net/"),
-        unsafe,
-      ),
-    ).toBe(false)
-    expect(
-      uriMatches(
-        "https://bank.com",
-        null,
-        new URL("https://attacker.com/"),
-        unsafe,
-      ),
-    ).toBe(false)
-    expect(
-      uriMatches(
-        "https://me.github.io",
-        null,
-        new URL("https://attacker.github.io/"),
-        unsafe,
-      ),
-    ).toBe(false)
+    for (const host of ["app-42.internal.net", "web-staging.internal.net"])
+      expect(equivalentDomainsOf(host, equivalentDomains)).toEqual([
+        "example.com",
+      ])
+  })
+
+  it("limits IPv4 globs to digits and ignores broad or public suffix patterns", () => {
+    const equivalentDomains = [
+      ["10.0.*.*"],
+      ["example.*"],
+      ["*.com"],
+      ["*.github.io"],
+    ]
+    for (const [saved, host, matches] of [
+      ["10.0.1.5", "10.0.99.12", true],
+      ["10.0.1.5", "10.1.1.5", false],
+      ["10.0.1.5", "10.0.evil.com", false],
+      ["example.com", "example.attacker.net", false],
+      ["bank.com", "attacker.com", false],
+      ["me.github.io", "attacker.github.io", false],
+    ] as const) {
+      const url = new URL(`http://${host}/login`)
+      expect(
+        uriMatches(`http://${saved}`, null, url, {
+          ...options,
+          equivalentDomains,
+        }),
+        host,
+      ).toBe(matches)
+    }
   })
 })

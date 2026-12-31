@@ -12,23 +12,7 @@ import {
 import { emailOf, masterPasswordUnlockOf, type SignedIn } from "./auth"
 import { stretchKey, type VaultCrypto } from "./crypto"
 
-/**
- * Bitwarden evaluates a passkey's PRF with the SHA-256 of this text; the output stretched like a
- * master key unwraps the passkey's own private key, which in turn decrypts the user key.
- */
-const PRF_SALT_TEXT = "passwordless-login"
-
-/** The PRF input every Bitwarden client asks a sign-in passkey for, in base64url. */
-export async function passkeyPrfSalt(): Promise<string> {
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(PRF_SALT_TEXT),
-  )
-  return new Uint8Array(digest).toBase64({
-    alphabet: "base64url",
-    omitPadding: true,
-  })
-}
+export { passkeyPrfSalt } from "./crypto"
 
 /** The parts of the server's assertion options that the browser call needs. */
 export interface PasskeyRequest {

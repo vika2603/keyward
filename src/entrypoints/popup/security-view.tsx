@@ -1,24 +1,13 @@
-import {
-  ArrowRightLeftIcon,
-  CheckCircle2Icon,
-  EllipsisIcon,
-  ExternalLinkIcon,
-  ShieldAlertIcon,
-} from "lucide-react"
+import * as Icons from "lucide-react"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
 import { type CrossVaultConflict, callBackground } from "@/background/api"
 import { BrandIcon, vaultLabel } from "@/components/keyward/brand-icon"
-import { BusyButton } from "@/components/keyward/busy-button"
 import { formatDate } from "@/components/keyward/format"
 import { rowDetailClass } from "@/components/keyward/login-label"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { SiteIcon } from "@/components/keyward/site-icon"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { BusyButton } from "@/components/ui/button"
+import * as Menu from "@/components/ui/dropdown-menu"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useAction } from "@/hooks/use-action"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
@@ -38,17 +27,13 @@ import type { CheckupFilter, CheckupPosition } from "./views"
 const findingKey = (vault: VaultInfo, login: LoginSummary, conflict = false) =>
   JSON.stringify([vault.id, login.id, conflict])
 
-function FindingRow({
-  finding,
-  reasons,
-  showVault,
-  onOpen,
-}: {
+function FindingRow(props: {
   finding: SecurityAuditFinding
   reasons: string
   showVault: boolean
   onOpen: (vault: VaultInfo, login: LoginSummary) => void
 }) {
+  const { finding } = props
   const { busy: checking, run } = useAction()
   const [breachCount, setBreachCount] = useState<number | null>(null)
 
@@ -71,7 +56,7 @@ function FindingRow({
       <button
         type="button"
         data-finding={findingKey(finding.vault, finding.login)}
-        onClick={() => onOpen(finding.vault, finding.login)}
+        onClick={() => props.onOpen(finding.vault, finding.login)}
         className="flex min-w-0 flex-1 items-center gap-2.5 text-left outline-none"
       >
         <SiteIcon
@@ -87,18 +72,18 @@ function FindingRow({
           </span>
           <span
             className="truncate text-xs text-muted-foreground"
-            title={showVault ? vaultLabel(finding.vault) : undefined}
+            title={props.showVault ? vaultLabel(finding.vault) : undefined}
           >
             {[
               (finding.login.title && finding.login.username) ||
                 finding.login.host,
-              showVault && vaultLabel(finding.vault),
+              props.showVault && vaultLabel(finding.vault),
             ]
               .filter(Boolean)
               .join(" · ")}
           </span>
           <span className="text-xs font-medium text-brand-ink">
-            {reasons}
+            {props.reasons}
             {breachCount !== null &&
               ` · ${
                 breachCount > 0
@@ -108,8 +93,8 @@ function FindingRow({
           </span>
         </span>
       </button>
-      <DropdownMenu disabled={checking}>
-        <DropdownMenuTrigger
+      <Menu.Root disabled={checking}>
+        <Menu.Trigger
           aria-label={t("popup.detail.more")}
           title={t("popup.detail.more")}
           render={
@@ -117,15 +102,17 @@ function FindingRow({
               variant="ghost"
               size="icon"
               busy={checking}
-              icon={<EllipsisIcon />}
+              icon={<Icons.Ellipsis />}
               className="text-muted-foreground hover:text-foreground"
             />
           }
         />
-        <DropdownMenuContent align="end" className="w-auto max-w-72">
-          {finding.changePasswordUrl && (
-            <DropdownMenuItem
-              onClick={() => {
+        <Menu.Content align="end" className="w-auto max-w-72">
+          {finding.changePasswordUrl &&
+            Menu.action(
+              Icons.ExternalLink,
+              t("popup.security.changePassword"),
+              () => {
                 if (!finding.changePasswordUrl) return
                 const host = finding.login.host
                 if (host)
@@ -134,26 +121,19 @@ function FindingRow({
                     vaultId: finding.vault.id,
                     loginId: finding.login.id,
                   }).then(() => closeIfPopup(), notifyError)
-              }}
-            >
-              <ExternalLinkIcon />
-              {t("popup.security.changePassword")}
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem
-            className="items-start"
-            onClick={() => void checkBreach()}
-          >
-            <ShieldAlertIcon className="mt-0.5" />
+              },
+            )}
+          <Menu.Item className="items-start" onClick={() => void checkBreach()}>
+            <Icons.ShieldAlert className="mt-0.5" />
             <span className="flex flex-col gap-0.5">
               {t("popup.security.checkBreach")}
               <span className="text-xs text-muted-foreground">
                 {t("popup.security.hibpHint")}
               </span>
             </span>
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+          </Menu.Item>
+        </Menu.Content>
+      </Menu.Root>
     </div>
   )
 }
@@ -234,15 +214,12 @@ async function syncNewestPassword(conflict: CrossVaultConflict): Promise<{
   return { synced, failures }
 }
 
-function CrossVaultSection({
-  conflicts,
-  onOpen,
-  onSynced,
-}: {
+function CrossVaultSection(props: {
   conflicts: readonly CrossVaultConflict[]
   onOpen: (vault: VaultInfo, login: LoginSummary) => void
   onSynced: () => void
 }) {
+  const { conflicts } = props
   const { busy: syncing, run } = useAction()
   /** The conflict whose newer password is being synced, whose button shows the run. */
   const [syncingKey, setSyncingKey] = useState<string | null>(null)
@@ -284,7 +261,7 @@ function CrossVaultSection({
         )
         const keys = conflicts.map(conflictKeyOf)
         focusAfterSync.current = keys.slice(keys.indexOf(key) + 1)
-        onSynced()
+        props.onSynced()
       } finally {
         setSyncingKey(null)
       }
@@ -345,7 +322,7 @@ function CrossVaultSection({
                     key={`${entry.vault.id}:${entry.login.id}`}
                     type="button"
                     data-finding={findingKey(entry.vault, entry.login, true)}
-                    onClick={() => onOpen(entry.vault, entry.login)}
+                    onClick={() => props.onOpen(entry.vault, entry.login)}
                     className="group/row flex items-center gap-1.5 rounded-md px-1.5 py-1 text-left text-xs transition-colors hover:bg-muted/70"
                   >
                     <BrandIcon
@@ -390,7 +367,7 @@ function CrossVaultSection({
                     variant="outline"
                     busy={syncingKey === key}
                     disabled={syncing}
-                    icon={<ArrowRightLeftIcon />}
+                    icon={<Icons.ArrowRightLeft />}
                     onClick={() => syncNewer(conflict, key)}
                   >
                     {t("popup.security.syncNewer")}
@@ -406,11 +383,7 @@ function CrossVaultSection({
 }
 
 /** Local security checkup for weak, reused, HTTP, and cross-vault conflicting logins. */
-export function SecurityView({
-  onBack,
-  onOpenLogin,
-  position,
-}: {
+export function SecurityView(props: {
   onBack: () => void
   position?: CheckupPosition
   onOpenLogin: (
@@ -426,11 +399,13 @@ export function SecurityView({
   } = useBackgroundQuery("popup.securityAudit", null, { onError: notifyError })
 
   // The report can combine logins from several accounts. Drop it on any vault lock.
-  useDraftLock(null, onBack)
+  useDraftLock(null, props.onBack)
 
-  const [choice, setChoice] = useState<CheckupFilter>(position?.filter ?? "all")
+  const [choice, setChoice] = useState<CheckupFilter>(
+    props.position?.filter ?? "all",
+  )
   const list = useRef<HTMLDivElement>(null)
-  const restore = useRef(position)
+  const restore = useRef(props.position)
   const rows = useMemo(() => (report ? auditRows(report) : []), [report])
   const showVault =
     new Set(rows.map(([, row]) => row.finding.vault.id)).size > 1
@@ -453,7 +428,7 @@ export function SecurityView({
     }
   }, [report])
   const open = (vault: VaultInfo, login: LoginSummary, conflict = false) =>
-    onOpenLogin(vault, login, {
+    props.onOpenLogin(vault, login, {
       filter: selected,
       focusKey: findingKey(vault, login, conflict),
       scrollTop: list.current?.scrollTop ?? 0,
@@ -463,7 +438,7 @@ export function SecurityView({
       <BackHeader
         focusTitle
         title={t("popup.security.title")}
-        onBack={onBack}
+        onBack={props.onBack}
       />
       {report && filters.length > 1 && (
         <div className="flex shrink-0 flex-wrap items-center gap-1 px-4 pt-3">
@@ -501,7 +476,7 @@ export function SecurityView({
           <div className="flex flex-col gap-3">
             {filters.length === 0 ? (
               <div className="flex flex-col items-center gap-2 px-4 py-6 text-center">
-                <CheckCircle2Icon className="size-7 text-emerald-600" />
+                <Icons.CheckCircle2 className="size-7 text-emerald-600" />
                 <p className="text-sm font-medium">
                   {t("popup.security.allClear")}
                 </p>

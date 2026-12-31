@@ -4,6 +4,7 @@ import type {
   HelperMessage,
   RequestOptions,
 } from "@/lib/providers/apple/helper-port"
+import { expectErrorCode } from "@/lib/test-support"
 import { debugHandlers } from "./debug"
 
 const sender: Sender = { kind: "options", documentId: "first" }
@@ -112,7 +113,7 @@ describe("debug protocol handler", () => {
     expect(cancel(plain, other)).toBe(false)
     expect(cancel(plain, sender)).toBe(true)
     expect(cancel(plain, sender)).toBe(false)
-    await expect(waiting).rejects.toMatchObject({ code: "cancelled" })
+    await expectErrorCode(Promise.resolve(waiting), "cancelled")
     expect(cancel(plain, sender)).toBe(false)
     await expect(send(plain, sender)).resolves.toMatchObject({ cmd: 3 })
     expect(helper.lock).not.toHaveBeenCalled()
@@ -159,9 +160,10 @@ describe("debug protocol handler", () => {
     { requestId: "" },
   ])("rejects malformed transport parameters %o", async (invalid) => {
     const { send, helper } = setup()
-    await expect(send({ ...plain, ...invalid }, sender)).rejects.toMatchObject({
-      code: "invalidInput",
-    })
+    await expectErrorCode(
+      Promise.resolve(send({ ...plain, ...invalid }, sender)),
+      "invalidInput",
+    )
     expect(helper.ask).not.toHaveBeenCalled()
     await expect(send(plain, sender)).resolves.toMatchObject({ cmd: 3 })
   })

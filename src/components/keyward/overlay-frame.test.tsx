@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
+
+import { act, cleanup, fireEvent, screen } from "@testing-library/react"
 import { useRef } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { getButton, render } from "@/components/keyward/test-support"
 import { useClickGuard } from "./overlay-frame"
 
 /** Reports the frame's visibility as IntersectionObserver v2 does, when the test says so. */
@@ -102,7 +104,7 @@ afterEach(() => {
   visibility.mockReset()
 })
 
-const fillButton = () => screen.getByRole("button", { name: "Fill" })
+const fillButton = () => getButton("Fill")
 
 describe("click guard", () => {
   it("settles after the shorter time a caller asks for, and starts over when moved", () => {
@@ -194,7 +196,7 @@ describe("click guard", () => {
     reportVisible(true)
     advance(200)
     pressEnter(fillButton())
-    screen.getByRole("button", { name: "Other" }).focus()
+    getButton("Other").focus()
     advance(1000)
     expect(action).not.toHaveBeenCalled()
     expect(refused).not.toHaveBeenCalled()
@@ -208,7 +210,7 @@ describe("click guard", () => {
     // Enter in a field submits the form by clicking its submit button with a detail of 0.
     const field = screen.getByRole("textbox")
     field.focus()
-    fireEvent.click(screen.getByRole("button", { name: "Save" }), { detail: 0 })
+    fireEvent.click(getButton("Save"), { detail: 0 })
     expect(refused).not.toHaveBeenCalled()
     advance(300)
     expect(action).toHaveBeenCalledTimes(1)

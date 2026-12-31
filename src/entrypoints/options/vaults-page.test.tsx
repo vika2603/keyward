@@ -1,16 +1,21 @@
 // @vitest-environment happy-dom
+
 import {
   cleanup,
   fireEvent,
-  render,
   screen,
   waitFor,
   within,
 } from "@testing-library/react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { Announcer } from "@/components/keyward/announcer"
 import { usePasswordsAvailability } from "@/components/keyward/passwords-setup"
+import {
+  findButton,
+  mockBackground,
+  render,
+} from "@/components/keyward/test-support"
 import { t } from "@/lib/i18n"
 import type { AccountSummary } from "@/lib/providers/bitwarden/bitwarden-provider"
 import { updateSettings } from "@/lib/settings"
@@ -22,21 +27,18 @@ function VaultsPage() {
 }
 
 /** The accounts the page's request for Bitwarden accounts answers with, and how a sync ends. */
-const background = vi.hoisted(() => ({
+const background = {
   accounts: [] as unknown[],
   sync: (): Promise<unknown> => Promise.resolve(null),
   appleSetup: { reached: true } as unknown,
-}))
+}
 
-vi.mock("@/background/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/background/api")>()),
-  callBackground: async (type: string) => {
-    if (type === "bitwarden.accounts") return background.accounts
-    if (type === "apple.checkSetup") return background.appleSetup
-    if (type === "bitwarden.sync") return background.sync()
-    return null
-  },
-}))
+mockBackground(async (type) => {
+  if (type === "bitwarden.accounts") return background.accounts
+  if (type === "apple.checkSetup") return background.appleSetup
+  if (type === "bitwarden.sync") return background.sync()
+  return null
+})
 
 const NOW = new Date(2026, 11, 5, 15, 0)
 
@@ -58,10 +60,6 @@ beforeEach(() => {
   fakeBrowser.reset()
   vi.useFakeTimers({ toFake: ["Date"] })
   vi.setSystemTime(NOW)
-})
-afterEach(() => {
-  cleanup()
-  vi.useRealTimers()
 })
 
 describe("Vaults settings", () => {
@@ -120,7 +118,7 @@ describe("Vaults settings", () => {
         <Announcer />
       </>,
     )
-    const sync = await screen.findByRole("button", { name: "Sync now" })
+    const sync = await findButton("Sync now")
     const region = screen.getByRole("status")
 
     sync.focus()
@@ -170,7 +168,7 @@ describe("the Passwords section", () => {
       error: "Not set up",
     }
     await renderOn("mac")
-    await screen.findByRole("button", { name: t("options.vaults.apple.setUp") })
+    await findButton(t("options.vaults.apple.setUp"))
     expect(passwordsSwitch()).toBeNull()
     cleanup()
 

@@ -1,5 +1,11 @@
 import { isRecord } from "./guards"
 
+/**
+ * The save prompt card's width in CSS pixels. The content script sizes the prompt's frame from it
+ * and the prompt page sizes its card, so the two must agree.
+ */
+export const PROMPT_WIDTH = 340
+
 /** One message from the content script to its overlay frame. */
 interface OverlayFields {
   keywardOverlay: string

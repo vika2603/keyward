@@ -10,9 +10,11 @@ import {
   type Worker,
 } from "playwright-core"
 import type { PopupView } from "@/background/api"
-import * as overlayMessages from "@/lib/i18n/messages/overlays"
+import { overlays } from "@/lib/i18n/messages/overlays"
 import type { StoredAccount } from "@/lib/providers/bitwarden/account-store"
 import type { MockBitwardenServer } from "./mock-bitwarden"
+
+declare const chrome: typeof browser
 
 const DEBUG_BUILD = process.env.KEYWARD_DEBUG === "1"
 const EXTENSION_DIR = path.resolve(
@@ -35,11 +37,20 @@ const OVERLAY_CLICK_TIMEOUT_MS = 10_000
 const CLICK_GUARD_NOTICE_MS = 150
 const OVERLAY_CLICK_RETRY_MS = 100
 
+const DEFAULT_SETTINGS = {
+  appleEnabled: false,
+  menuTrigger: "focus",
+  takeOverPasskeys: true,
+  askSave: true,
+  askUpdate: true,
+  httpAuth: true,
+  language: "en",
+} as const
+
 // Only the save prompt still shows a guard notice while settling. A rejected
 // menu click must fail the test instead of silently retrying a user's action.
 const CLICK_GUARD_NOTICE = new RegExp(
-  `^(?:${[overlayMessages.en, overlayMessages.zhCN]
-    .map((messages) => messages["overlay.prompt.guard"])
+  `^(?:${overlays["overlay.prompt.guard"]
     .map((text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
     .join("|")})$`,
 )
@@ -195,7 +206,13 @@ export interface ExtensionHarness {
     settings?: Record<string, unknown>
   }) => Promise<string>
   clearStorage: (settings?: Record<string, unknown>) => Promise<void>
-  openExtensionPage: (pagePath: string) => Promise<Page>
+  openExtensionPage: (
+    pagePath: string,
+    options?: {
+      timeout?: number
+      viewport?: { width: number; height: number }
+    },
+  ) => Promise<Page>
   openRequestedPopup: (view: PopupView["name"]) => Promise<Page>
   close: () => Promise<void>
 }
@@ -236,26 +253,6 @@ export async function restartWorker(
   if (fresh.started <= previous || fresh.marks !== 0)
     throw new Error("The previous worker is still running")
   return current
-}
-
-export interface ChromeStorageGlobal {
-  chrome: {
-    storage: {
-      local: {
-        clear(): Promise<void>
-        set(items: Record<string, unknown>): Promise<void>
-      }
-      session: {
-        clear(): Promise<void>
-        get(key: string): Promise<Record<string, unknown>>
-        set(items: Record<string, unknown>): Promise<void>
-      }
-    }
-  }
-}
-
-interface ChromeActionGlobal {
-  chrome: { action: { openPopup(): Promise<void> } }
 }
 
 /**
@@ -302,7 +299,7 @@ export async function launchExtension({
   // Headless Chrome opens the toolbar popup unseen, and a test opening popup.html in a tab closes
   // it, which ends the prompt it shows. Tests open popup.html themselves, so it stays shut.
   await serviceWorker.evaluate(() => {
-    const { action } = (globalThis as unknown as ChromeActionGlobal).chrome
+    const { action } = chrome
     action.openPopup = async () => {}
   })
 
@@ -346,9 +343,9 @@ export async function launchExtension({
         sync,
         isUnlocked,
         nextSettings,
+        defaultSettings,
       }) => {
-        const storage = (globalThis as unknown as ChromeStorageGlobal).chrome
-          .storage
+        const storage = chrome.storage
         const now = Date.now()
         await storage.local.clear()
         await storage.session.clear()
@@ -356,16 +353,7 @@ export async function launchExtension({
           "bitwarden.accounts": [storedAccount],
           [`bitwarden.sync.${storedAccount.id}`]: { syncedAt: now, data: sync },
           [`bitwarden.syncedAt.${storedAccount.id}`]: now,
-          settings: {
-            appleEnabled: false,
-            menuTrigger: "focus",
-            takeOverPasskeys: true,
-            askSave: true,
-            askUpdate: true,
-            httpAuth: true,
-            language: "en",
-            ...(nextSettings ?? {}),
-          },
+          settings: { ...defaultSettings, ...(nextSettings ?? {}) },
           "sources.changedAt": now,
         })
         if (isUnlocked) {
@@ -387,6 +375,7 @@ export async function launchExtension({
         sync: syncData,
         isUnlocked: unlocked,
         nextSettings: settings,
+        defaultSettings: DEFAULT_SETTINGS,
       },
     )
     return accountId
@@ -394,40 +383,34 @@ export async function launchExtension({
 
   const clearStorage: ExtensionHarness["clearStorage"] = async (settings) => {
     await serviceWorker.evaluate(
-      async ({ nextSettings }) => {
-        const storage = (globalThis as unknown as ChromeStorageGlobal).chrome
-          .storage
+      async ({ nextSettings, defaultSettings }) => {
+        const storage = chrome.storage
         await storage.local.clear()
         await storage.session.clear()
         await storage.local.set({
-          settings: {
-            appleEnabled: false,
-            menuTrigger: "focus",
-            takeOverPasskeys: true,
-            askSave: true,
-            askUpdate: true,
-            httpAuth: true,
-            language: "en",
-            ...(nextSettings ?? {}),
-          },
+          settings: { ...defaultSettings, ...(nextSettings ?? {}) },
           "sources.changedAt": Date.now(),
         })
       },
-      { nextSettings: settings },
+      { nextSettings: settings, defaultSettings: DEFAULT_SETTINGS },
     )
   }
 
-  const openExtensionPage = async (pagePath: string): Promise<Page> => {
+  const openExtensionPage: ExtensionHarness["openExtensionPage"] = async (
+    pagePath,
+    options,
+  ) => {
     const page = await context.newPage()
     await page.goto(extensionUrl(pagePath), { waitUntil: "networkidle" })
+    if (options?.timeout !== undefined) page.setDefaultTimeout(options.timeout)
+    if (options?.viewport) await page.setViewportSize(options.viewport)
     return page
   }
 
   /** The name of the view the background last asked the popup to open on, until a popup takes it. */
   const requestedPopupView = () =>
     serviceWorker.evaluate(async () => {
-      const storage = (globalThis as unknown as ChromeStorageGlobal).chrome
-        .storage
+      const storage = chrome.storage
       const view = (await storage.session.get("popup.view"))["popup.view"]
       const hasName =
         typeof view === "object" && view !== null && "name" in view
@@ -455,13 +438,7 @@ export async function launchExtension({
   async function lockFromElsewhere(): Promise<void> {
     const window = await openExtensionPage("popup.html?window=1")
     await window.evaluate(() =>
-      (
-        globalThis as unknown as {
-          chrome: {
-            runtime: { sendMessage(message: object): Promise<unknown> }
-          }
-        }
-      ).chrome.runtime.sendMessage({
+      chrome.runtime.sendMessage({
         keyward: 1,
         type: "popup.lockAll",
         payload: null,
@@ -490,19 +467,6 @@ export async function launchExtension({
   }
 }
 
-interface ChromeWindowsGlobal {
-  chrome: {
-    windows: {
-      create(options: {
-        url: string
-        type: "popup"
-        width: number
-        height: number
-      }): Promise<unknown>
-    }
-  }
-}
-
 /** Keep the site active in its normal window while the popup receives input and animation frames. */
 export async function openPopupWindow(
   extension: ExtensionHarness,
@@ -513,7 +477,7 @@ export async function openPopupWindow(
   const opened = extension.context.waitForEvent("page", { timeout: 5000 })
   await extension.serviceWorker.evaluate(
     async (options) => {
-      const { windows } = (globalThis as unknown as ChromeWindowsGlobal).chrome
+      const { windows } = chrome
       await windows.create({ ...options, type: "popup" })
     },
     { url: extension.extensionUrl(pagePath), width, height },

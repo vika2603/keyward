@@ -4,6 +4,7 @@ import { AppleProvider } from "@/lib/providers/apple/apple-provider"
 import { Cmd } from "@/lib/providers/apple/protocol"
 import { setFieldFixes } from "@/lib/saved-fields"
 import { updateSettings } from "@/lib/settings"
+import { expectErrorCode } from "@/lib/test-support"
 import {
   contentConfig,
   fillCode,
@@ -24,6 +25,7 @@ import { pauseSite } from "./site-pause"
 import {
   accountVault,
   appleVault,
+  type FakeVault,
   fakeProviders,
   pageModule,
   resetBackground,
@@ -40,6 +42,13 @@ const TOP_DOCUMENT = [
   `${TAB}:0 https://accounts.example.com/login`,
 ] as const
 const credential = { username: "someone", password: "stored-password" }
+
+function withCredential(logins?: FakeVault["logins"]) {
+  return fakeProviders({ info: accountVault, credential, logins })
+}
+function fillAccountLogin(providers: Providers, id = "item-1") {
+  return fillLogin(providers, TAB, 0, accountVault.id, id)
+}
 
 beforeEach(() => {
   resetBackground()
@@ -69,15 +78,16 @@ describe("freshCode", () => {
     }
   })
   it("does not send a stale replacement", async () => {
-    await expect(
+    await expectErrorCode(
       freshCode(async () => ({ code: "expired", expiresAt: Date.now() - 1 })),
-    ).rejects.toMatchObject({ code: "invalidInput" })
+      "invalidInput",
+    )
   })
 })
 describe("fillOneField", () => {
   it("requests only the code and leaves the account history alone", async () => {
     const code = { code: "123456", period: 30, expiresAt: Date.now() + 60_000 }
-    const { providers, calls } = fakeProviders([{ info: accountVault, code }])
+    const { providers, calls } = fakeProviders({ info: accountVault, code })
     await recentFills("enable")
     pageModule.sendToDocument
       .mockResolvedValueOnce({ kind: "code", token: "otp" })
@@ -97,9 +107,7 @@ describe("fillOneField", () => {
     expect((await recentFills("list")).entries).toEqual([])
   })
   it("stops if the site was paused while the vault was confirming", async () => {
-    const { providers, calls } = fakeProviders([
-      { info: accountVault, credential },
-    ])
+    const { providers, calls } = withCredential()
     pageModule.sendToDocument.mockResolvedValueOnce({
       kind: "password",
       token: "target",
@@ -115,13 +123,11 @@ describe("fillOneField", () => {
   })
 
   it("sends just the chosen username and never reads a password", async () => {
-    const { providers, calls } = fakeProviders([
-      {
-        info: accountVault,
-        credential,
-        logins: [{ id: "id", title: "Example", username: "someone" }],
-      },
-    ])
+    const { providers, calls } = fakeProviders({
+      info: accountVault,
+      credential,
+      logins: [{ id: "id", title: "Example", username: "someone" }],
+    })
     pageModule.sendToDocument
       .mockResolvedValueOnce({ kind: "username", token: "target" })
       .mockResolvedValueOnce(true)
@@ -139,9 +145,7 @@ describe("fillOneField", () => {
     )
   })
   it("does not read a secret when the target is gone", async () => {
-    const { providers, calls } = fakeProviders([
-      { info: accountVault, credential },
-    ])
+    const { providers, calls } = withCredential()
     pageModule.sendToDocument.mockResolvedValueOnce(false)
     await fillOneField(providers, TAB, 0, accountVault.id, "id")
     expect(calls.credential).not.toHaveBeenCalled()
@@ -149,26 +153,28 @@ describe("fillOneField", () => {
   })
   it("checks HTTPS restrictions before sending the password", async () => {
     setFrame(TAB, 0, "http://accounts.example.com/login")
-    const { providers } = fakeProviders([
-      { info: accountVault, credential: { ...credential, hasHttpsUri: true } },
-    ])
+    const { providers } = fakeProviders({
+      info: accountVault,
+      credential: { ...credential, hasHttpsUri: true },
+    })
     pageModule.sendToDocument.mockResolvedValueOnce({
       kind: "password",
       token: "target",
     })
-    await expect(
+    await expectErrorCode(
       fillOneField(providers, TAB, 0, accountVault.id, "id"),
-    ).rejects.toMatchObject({ code: "insecureHttp" })
+      "insecureHttp",
+    )
     expect(pageModule.sendToDocument).toHaveBeenCalledTimes(1)
   })
 })
 
 describe("fillLogin", () => {
   it("waits for the appended code even with global submit on, respecting an explicit site choice", async () => {
-    const { providers } = fakeProviders([{ info: accountVault, credential }])
+    const { providers } = withCredential()
     await updateSettings({ autoSubmit: true })
     setFrame(TAB, 0, "https://auth.redhat.com/login")
-    await fillLogin(providers, TAB, 0, accountVault.id, "item-1")
+    await fillAccountLogin(providers)
     expect(pageModule.sendToDocument).toHaveBeenLastCalledWith(
       TAB,
       expect.any(String),
@@ -177,7 +183,7 @@ describe("fillLogin", () => {
     await updateSettings({
       sites: [siteEntry({ autoSubmit: true }, { site: "auth.redhat.com" })],
     })
-    await fillLogin(providers, TAB, 0, accountVault.id, "item-1")
+    await fillAccountLogin(providers)
     expect(pageModule.sendToDocument).toHaveBeenLastCalledWith(
       TAB,
       expect.any(String),
@@ -185,21 +191,19 @@ describe("fillLogin", () => {
     )
   })
   it("remembers who signed in, so a code step that follows offers that login first", async () => {
-    const { providers } = fakeProviders([{ info: accountVault, credential }])
-    await fillLogin(providers, TAB, 0, accountVault.id, "item-1")
+    const { providers } = withCredential()
+    await fillAccountLogin(providers)
     expect(await recallSignIn(TAB, "example.com")).toMatchObject({
       username: "someone",
     })
   })
 
   it("replaces a previous username with the chosen password-only entry", async () => {
-    const { providers } = fakeProviders([
-      {
-        info: appleVault,
-        username: "",
-        credential: { ...credential, username: "" },
-      },
-    ])
+    const { providers } = fakeProviders({
+      info: appleVault,
+      username: "",
+      credential: { ...credential, username: "" },
+    })
     await rememberUsername(TAB, "example.com", "earlier")
     await fillLogin(providers, TAB, 0, appleVault.id, "no-name")
     expect(await recallSignIn(TAB, "example.com")).toEqual({
@@ -209,8 +213,8 @@ describe("fillLogin", () => {
   })
 
   it("keeps what it filled, so a login submitted with another password is told apart", async () => {
-    const { providers } = fakeProviders([{ info: accountVault, credential }])
-    await fillLogin(providers, TAB, 0, accountVault.id, "item-1")
+    const { providers } = withCredential()
+    await fillAccountLogin(providers)
     const filled = (password: string) =>
       isFilledPassword(TAB, "example.com", accountVault.id, "item-1", password)
     expect(await filled(credential.password)).toBe(true)
@@ -218,10 +222,8 @@ describe("fillLogin", () => {
   })
 
   it("sends the login to the frame together with the origin it was checked for", async () => {
-    const { providers, calls } = fakeProviders([
-      { info: accountVault, credential },
-    ])
-    await fillLogin(providers, TAB, 0, accountVault.id, "item-1")
+    const { providers, calls } = withCredential()
+    await fillAccountLogin(providers)
     expect(calls.credential).toHaveBeenCalledWith(
       accountVault.id,
       "item-1",
@@ -238,8 +240,8 @@ describe("fillLogin", () => {
 
   it("submits after filling where the site's rule says so, whatever the settings say", async () => {
     await updateSettings({ sites: [siteEntry({ autoSubmit: true })] })
-    const { providers } = fakeProviders([{ info: accountVault, credential }])
-    await fillLogin(providers, TAB, 0, accountVault.id, "item-1")
+    const { providers } = withCredential()
+    await fillAccountLogin(providers)
     expect(pageModule.sendToDocument).toHaveBeenCalledWith(
       ...TOP_DOCUMENT,
       expect.objectContaining({ type: "fill", autoSubmit: true }),
@@ -247,40 +249,26 @@ describe("fillLogin", () => {
   })
 
   it("delivers nothing when the frame navigated while the password was read", async () => {
-    const { providers, calls } = fakeProviders([
-      { info: accountVault, credential },
-    ])
+    const { providers, calls } = withCredential()
     calls.credential.mockImplementation(() =>
       setFrame(TAB, 0, "https://attacker.net/"),
     )
-    await expect(
-      fillLogin(providers, TAB, 0, accountVault.id, "item-1"),
-    ).rejects.toMatchObject({
-      code: "pageChanged",
-    })
+    await expectErrorCode(fillAccountLogin(providers), "pageChanged")
     expect(pageModule.sendToFrame).not.toHaveBeenCalled()
   })
 
   it("delivers nothing to a reloaded page of the same site", async () => {
-    const { providers, calls } = fakeProviders([
-      { info: accountVault, credential },
-    ])
+    const { providers, calls } = withCredential()
     calls.credential.mockImplementation(() =>
       setFrame(TAB, 0, "https://accounts.example.com/login?again"),
     )
-    await expect(
-      fillLogin(providers, TAB, 0, accountVault.id, "item-1"),
-    ).rejects.toMatchObject({
-      code: "pageChanged",
-    })
+    await expectErrorCode(fillAccountLogin(providers), "pageChanged")
   })
 
   it("passes on a failed send to a frame that still shows the document", async () => {
-    const { providers } = fakeProviders([{ info: accountVault, credential }])
+    const { providers } = withCredential()
     pageModule.sendToDocument.mockRejectedValueOnce(new Error("no listener"))
-    await expect(
-      fillLogin(providers, TAB, 0, accountVault.id, "item-1"),
-    ).rejects.toThrow("no listener")
+    await expect(fillAccountLogin(providers)).rejects.toThrow("no listener")
   })
 
   describe("from a vault that asks the user before it gives a password", () => {
@@ -296,7 +284,7 @@ describe("fillLogin", () => {
       pageModule.sendToDocument.mock.calls.map(([, , message]) => message)
 
     it("reads no password for a form without a password field", async () => {
-      const { providers, calls } = fakeProviders([asking])
+      const { providers, calls } = fakeProviders(asking)
       pageModule.sendToDocument.mockResolvedValueOnce(false)
       await fillLogin(providers, TAB, 0, appleVault.id, "item-1")
       expect(calls.username).toHaveBeenCalledWith(
@@ -318,7 +306,7 @@ describe("fillLogin", () => {
 
     it("keeps the chosen Passwords entry through a formatted username step without reading a password", async () => {
       const username = "+12025550123"
-      const { providers, calls } = fakeProviders([{ ...asking, username }])
+      const { providers, calls } = fakeProviders({ ...asking, username })
       pageModule.sendToDocument.mockResolvedValueOnce(false)
       await fillLogin(providers, TAB, 0, appleVault.id, "phone-entry")
       await onSubmitted(providers, TAB, 0, {
@@ -339,7 +327,7 @@ describe("fillLogin", () => {
       "fills the user name first, then the password it reads, for a form that %s",
       async (_form, answer) => {
         await updateSettings({ sites: [siteEntry({ autoSubmit: true })] })
-        const { providers, calls } = fakeProviders([asking])
+        const { providers, calls } = fakeProviders(asking)
         pageModule.sendToDocument.mockResolvedValueOnce(answer)
         await fillLogin(providers, TAB, 0, appleVault.id, "item-1")
         expect(calls.credential).toHaveBeenCalledOnce()
@@ -356,7 +344,7 @@ describe("fillLogin", () => {
     )
 
     it("reads the password when the frame cannot be asked", async () => {
-      const { providers, calls } = fakeProviders([asking])
+      const { providers, calls } = fakeProviders(asking)
       pageModule.sendToDocument.mockRejectedValueOnce(new Error("no listener"))
       await fillLogin(providers, TAB, 0, appleVault.id, "item-1")
       expect(calls.credential).toHaveBeenCalledOnce()
@@ -367,7 +355,7 @@ describe("fillLogin", () => {
     })
 
     it("has filled the user name and remembered the sign-in while the user is asked", async () => {
-      const { providers, calls } = fakeProviders([asking])
+      const { providers, calls } = fakeProviders(asking)
       // A prompt the user dismisses is never answered.
       calls.credential.mockReturnValue(new Promise(() => {}))
       void fillLogin(providers, TAB, 0, appleVault.id, "item-1")
@@ -379,7 +367,7 @@ describe("fillLogin", () => {
     })
 
     it("asks for nothing when the login does not match the page", async () => {
-      const { providers, calls } = fakeProviders([asking])
+      const { providers, calls } = fakeProviders(asking)
       calls.username.mockImplementation(() => {
         throw new Error("The login does not match this page")
       })
@@ -392,8 +380,8 @@ describe("fillLogin", () => {
   })
 
   it("does not ask the frame for a vault that gives its password without asking the user", async () => {
-    const { providers } = fakeProviders([{ info: accountVault, credential }])
-    await fillLogin(providers, TAB, 0, accountVault.id, "item-1")
+    const { providers } = withCredential()
+    await fillAccountLogin(providers)
     expect(pageModule.sendToDocument).toHaveBeenCalledOnce()
     expect(pageModule.sendToDocument).not.toHaveBeenCalledWith(
       ...TOP_DOCUMENT,
@@ -402,26 +390,22 @@ describe("fillLogin", () => {
   })
 
   it("refuses a vault that does not serve the site", async () => {
-    const { providers } = fakeProviders([{ info: accountVault, credential }])
-    await expect(
+    const { providers } = withCredential()
+    await expectErrorCode(
       fillLogin(providers, TAB, 0, appleVault.id, "x"),
-    ).rejects.toMatchObject({
-      code: "unknownVault",
-    })
+      "unknownVault",
+    )
     expect(pageModule.sendToFrame).not.toHaveBeenCalled()
   })
 
   it("refuses filling an HTTPS-saved login onto an HTTP page until confirmed", async () => {
     setFrame(TAB, 0, "http://accounts.example.com/login")
     const httpsCredential = { ...credential, hasHttpsUri: true }
-    const { providers } = fakeProviders([
-      { info: accountVault, credential: httpsCredential },
-    ])
-    await expect(
-      fillLogin(providers, TAB, 0, accountVault.id, "item-1"),
-    ).rejects.toMatchObject({
-      code: "insecureHttp",
+    const { providers } = fakeProviders({
+      info: accountVault,
+      credential: httpsCredential,
     })
+    await expectErrorCode(fillAccountLogin(providers), "insecureHttp")
     expect(pageModule.sendToDocument).not.toHaveBeenCalled()
 
     await fillLogin(providers, TAB, 0, accountVault.id, "item-1", {
@@ -432,7 +416,7 @@ describe("fillLogin", () => {
 
   it("fills a frame from another site until the setting turns that off", async () => {
     setFrame(TAB, 4, "https://widget.other.net/login")
-    const { providers } = fakeProviders([{ info: accountVault, credential }])
+    const { providers } = withCredential()
     await fillLogin(providers, TAB, 4, accountVault.id, "item-1")
     expect(pageModule.sendToDocument).toHaveBeenCalledWith(
       TAB,
@@ -442,25 +426,25 @@ describe("fillLogin", () => {
       }),
     )
     await updateSettings({ crossSiteFrames: false })
-    await expect(
+    await expectErrorCode(
       fillLogin(providers, TAB, 4, accountVault.id, "item-1"),
-    ).rejects.toMatchObject({
-      code: "fillDisabled",
-    })
+      "fillDisabled",
+    )
   })
 
   it("lets the rules of the page, not of the frame, decide on frames from other sites", async () => {
     setFrame(TAB, 4, "https://widget.other.net/login")
-    const { providers } = fakeProviders([{ info: accountVault, credential }])
+    const { providers } = withCredential()
     await updateSettings({
       sites: [
         siteEntry({ crossSiteFrames: false }),
         siteEntry({ crossSiteFrames: true }, { site: "other.net" }),
       ],
     })
-    await expect(
+    await expectErrorCode(
       fillLogin(providers, TAB, 4, accountVault.id, "item-1"),
-    ).rejects.toMatchObject({ code: "fillDisabled" })
+      "fillDisabled",
+    )
     await updateSettings({
       crossSiteFrames: false,
       sites: [siteEntry({ crossSiteFrames: true })],
@@ -475,18 +459,19 @@ describe("fillLogin", () => {
 
   it("fills no frame of any site on a page where Keyward is off", async () => {
     setFrame(TAB, 4, "https://widget.other.net/login")
-    const { providers } = fakeProviders([{ info: accountVault, credential }])
+    const { providers } = withCredential()
     await updateSettings({ sites: [siteEntry({ enabled: false })] })
-    await expect(
+    await expectErrorCode(
       fillLogin(providers, TAB, 4, accountVault.id, "item-1"),
-    ).rejects.toMatchObject({ code: "fillDisabled" })
+      "fillDisabled",
+    )
     expect(pageModule.sendToDocument).not.toHaveBeenCalled()
   })
 
   it("fills a frame of the page's own site with that setting off", async () => {
     await updateSettings({ crossSiteFrames: false })
     setFrame(TAB, 5, "https://idmsa.example.com/signin")
-    const { providers } = fakeProviders([{ info: accountVault, credential }])
+    const { providers } = withCredential()
     await fillLogin(providers, TAB, 5, accountVault.id, "item-1")
     expect(pageModule.sendToDocument).toHaveBeenCalledWith(
       TAB,
@@ -501,12 +486,8 @@ describe("fillLogin", () => {
     await updateSettings({
       sites: [siteEntry({ enabled: false })],
     })
-    const { providers } = fakeProviders([{ info: accountVault, credential }])
-    await expect(
-      fillLogin(providers, TAB, 0, accountVault.id, "item-1"),
-    ).rejects.toMatchObject({
-      code: "fillDisabled",
-    })
+    const { providers } = withCredential()
+    await expectErrorCode(fillAccountLogin(providers), "fillDisabled")
   })
 })
 
@@ -528,9 +509,7 @@ describe("fillNewPassword", () => {
   it("sends nothing to a frame from another site while the setting is off", async () => {
     await updateSettings({ crossSiteFrames: false })
     setFrame(TAB, 4, "https://widget.other.net/signup")
-    await expect(fillNewPassword(TAB, 4, generated)).rejects.toMatchObject({
-      code: "fillDisabled",
-    })
+    await expectErrorCode(fillNewPassword(TAB, 4, generated), "fillDisabled")
     expect(pageModule.sendToDocument).not.toHaveBeenCalled()
     expect(await listHistory()).toEqual([])
   })
@@ -596,13 +575,11 @@ describe("fillFirst", () => {
 
   it("keeps multiple choices on the page and announces just the position", async () => {
     await updateSettings({ sites: [siteEntry({ autoSubmit: true })] })
-    const { providers } = fakeProviders([
-      {
-        info: accountVault,
-        credential,
-        logins: [login, { ...login, id: "other" }],
-      },
-    ])
+    const { providers } = fakeProviders({
+      info: accountVault,
+      credential,
+      logins: [login, { ...login, id: "other" }],
+    })
     for (const index of [1, 2, 1]) {
       await fillFirst(providers)
       expect(pageModule.sendToDocument).toHaveBeenLastCalledWith(
@@ -623,9 +600,7 @@ describe("fillFirst", () => {
   })
 
   it("fills the first login a ready vault lists for the page", async () => {
-    const { providers } = fakeProviders([
-      { info: accountVault, credential, logins: [login] },
-    ])
+    const { providers } = withCredential([login])
     await expect(fillFirst(providers)).resolves.toBe("filled")
     expect(pageModule.sendToDocument).toHaveBeenCalledWith(
       ...TOP_DOCUMENT,
@@ -634,9 +609,7 @@ describe("fillFirst", () => {
   })
 
   it("fills the account typed on the first step of a two-step login", async () => {
-    const { providers, calls } = fakeProviders([
-      { info: accountVault, credential, logins: [login, second] },
-    ])
+    const { providers, calls } = withCredential([login, second])
     await rememberUsername(TAB, "example.com", "another")
     await fillFirst(providers)
     expect(calls.credential).toHaveBeenCalledWith(
@@ -650,10 +623,10 @@ describe("fillFirst", () => {
     { reason: "used on the step before", login: { ...second } },
     { reason: "pinned on the site", login: { ...second, pinned: true } },
   ])("goes to a login $reason even in a later vault", async (chosen) => {
-    const { providers, calls } = fakeProviders([
+    const { providers, calls } = fakeProviders(
       { info: appleVault, credential, logins: [login] },
       { info: accountVault, credential, logins: [login, chosen.login] },
-    ])
+    )
     if (!("pinned" in chosen.login))
       await rememberUsername(TAB, "example.com", "another")
     await fillFirst(providers)
@@ -665,9 +638,7 @@ describe("fillFirst", () => {
   })
 
   it("continues the chosen account on a password step at the same URL, then cycles", async () => {
-    const { providers, calls } = fakeProviders([
-      { info: accountVault, credential, logins: [login, second] },
-    ])
+    const { providers, calls } = withCredential([login, second])
     const step = (fillsPassword: boolean) =>
       pageModule.sendToFrame.mockResolvedValue({
         hasField: true,
@@ -687,14 +658,12 @@ describe("fillFirst", () => {
   })
 
   it("does not skip the chosen account when retrying a failed shortcut fill", async () => {
-    const { providers, calls } = fakeProviders([
-      {
-        info: appleVault,
-        username: "someone",
-        credential,
-        logins: [login, second],
-      },
-    ])
+    const { providers, calls } = fakeProviders({
+      info: appleVault,
+      username: "someone",
+      credential,
+      logins: [login, second],
+    })
     calls.credential.mockRejectedValueOnce(new Error("Canceled"))
     await expect(fillFirst(providers)).rejects.toThrow("Canceled")
     await fillFirst(providers)
@@ -708,9 +677,11 @@ describe("fillFirst", () => {
     vi.useFakeTimers({ toFake: ["Date"] })
     try {
       const third = { id: "item-3", username: "third", title: "Example" }
-      const { providers, calls } = fakeProviders([
-        { info: accountVault, credential, logins: [login, second, third] },
-      ])
+      const { providers, calls } = fakeProviders({
+        info: accountVault,
+        credential,
+        logins: [login, second, third],
+      })
       const filled: string[] = []
       calls.credential.mockImplementation(async (_vault, loginId) => {
         filled.push(loginId)
@@ -729,9 +700,7 @@ describe("fillFirst", () => {
   })
 
   it("fills a different login for each of two presses at once", async () => {
-    const { providers, calls } = fakeProviders([
-      { info: accountVault, credential, logins: [login, second] },
-    ])
+    const { providers, calls } = withCredential([login, second])
     await Promise.all([fillFirst(providers), fillFirst(providers)])
     expect(calls.credential.mock.calls.map((call) => call[1])).toEqual([
       "item-1",
@@ -740,9 +709,7 @@ describe("fillFirst", () => {
   })
 
   it("starts over on another page of the tab", async () => {
-    const { providers, calls } = fakeProviders([
-      { info: accountVault, credential, logins: [login, second] },
-    ])
+    const { providers, calls } = withCredential([login, second])
     await fillFirst(providers)
     setFrame(TAB, 0, "https://accounts.example.com/other")
     await fillFirst(providers)
@@ -756,9 +723,11 @@ describe("fillFirst", () => {
     const third = { ...login, id: "third" }
     const added = { ...login, id: "new" }
     const logins = [login, second, third]
-    const { providers, calls } = fakeProviders([
-      { info: accountVault, credential, logins },
-    ])
+    const { providers, calls } = fakeProviders({
+      info: accountVault,
+      credential,
+      logins,
+    })
     await fillFirst(providers)
     logins.splice(0, logins.length, added, third, login)
     await fillFirst(providers)
@@ -771,13 +740,11 @@ describe("fillFirst", () => {
   })
 
   it("reports a login field with nothing to fill when the vaults are locked", async () => {
-    const { providers } = fakeProviders([
-      {
-        info: { ...accountVault, status: "locked" },
-        credential,
-        logins: [login],
-      },
-    ])
+    const { providers } = fakeProviders({
+      info: { ...accountVault, status: "locked" },
+      credential,
+      logins: [login],
+    })
     await expect(fillFirst(providers)).resolves.toBe("noLogin")
     expect(pageModule.sendToDocument).not.toHaveBeenCalled()
   })
@@ -787,9 +754,7 @@ describe("fillFirst", () => {
       hasField: false,
       focused: false,
     })
-    const { providers } = fakeProviders([
-      { info: accountVault, credential, logins: [login] },
-    ])
+    const { providers } = withCredential([login])
     await expect(fillFirst(providers)).resolves.toBe("noField")
   })
 })
@@ -799,7 +764,7 @@ describe("fillCode", () => {
   const codeLogin = { id: "item-1", username: "someone", title: "Example" }
 
   it("sends the current code to the frame with the origin it was checked for", async () => {
-    const { providers, calls } = fakeProviders([{ info: accountVault, code }])
+    const { providers, calls } = fakeProviders({ info: accountVault, code })
     await fillCode(providers, TAB, 0, accountVault.id, "item-1")
     expect(calls.oneTimeCode).toHaveBeenCalledWith(
       accountVault.id,
@@ -815,41 +780,43 @@ describe("fillCode", () => {
   })
 
   it("delivers nothing when the frame navigated while the code was read", async () => {
-    const { providers, calls } = fakeProviders([{ info: accountVault, code }])
+    const { providers, calls } = fakeProviders({ info: accountVault, code })
     calls.oneTimeCode.mockImplementation(() =>
       setFrame(TAB, 0, "https://attacker.net/"),
     )
-    await expect(
+    await expectErrorCode(
       fillCode(providers, TAB, 0, accountVault.id, "item-1"),
-    ).rejects.toMatchObject({ code: "pageChanged" })
+      "pageChanged",
+    )
   })
 
   it("tells a frame whether a ready vault has codes for it", async () => {
-    const withCodes = fakeProviders([
-      { info: accountVault, codeLogins: [codeLogin] },
-    ])
+    const withCodes = fakeProviders({
+      info: accountVault,
+      codeLogins: [codeLogin],
+    })
     expect(await hasCodes(withCodes.providers, TAB, 0)).toBe(true)
-    const withoutCodes = fakeProviders([
+    const withoutCodes = fakeProviders(
       { info: accountVault, codeLogins: [] },
-      { info: { ...appleVault, status: "locked" } },
-    ])
+      { ...appleVault, status: "locked" },
+    )
     expect(await hasCodes(withoutCodes.providers, TAB, 0)).toBe(false)
   })
 
   it("gives code fields the icon while no vault is ready, to offer unlocking", async () => {
-    const locked = fakeProviders([
-      { info: { ...accountVault, status: "locked" } },
-      { info: { ...appleVault, status: "locked" } },
-    ])
+    const locked = fakeProviders(
+      { ...accountVault, status: "locked" },
+      { ...appleVault, status: "locked" },
+    )
     expect(await hasCodes(locked.providers, TAB, 0)).toBe(true)
-    const none = fakeProviders([])
+    const none = fakeProviders()
     expect(await hasCodes(none.providers, TAB, 0)).toBe(false)
   })
 })
 
 describe("contentConfig", () => {
   const configFor = async () =>
-    contentConfig(fakeProviders([{ info: accountVault }]).providers, TAB, 0)
+    contentConfig(fakeProviders(accountVault).providers, TAB, 0)
 
   it("sends the built-in opt-out to the chosen host only", async () => {
     setFrame(TAB, 0, "https://github.com/login")
@@ -901,7 +868,7 @@ describe("contentConfig", () => {
   })
 
   it("leaves passkey requests to the browser on a site whose rule names no Bitwarden vault", async () => {
-    const both = fakeProviders([{ info: appleVault }, { info: accountVault }])
+    const both = fakeProviders(appleVault, accountVault)
     await updateSettings({ sites: [siteEntry({ vaults: ["apple"] })] })
     expect(await contentConfig(both.providers, TAB, 0)).toMatchObject({
       active: true,

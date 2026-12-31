@@ -1,29 +1,15 @@
 // @vitest-environment happy-dom
+
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
 import {
-  act,
-  cleanup,
-  fireEvent,
+  changeValue,
+  findButton,
+  getButton,
   render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react"
-import { afterEach, describe, expect, it, vi } from "vitest"
+} from "@/components/keyward/test-support"
 import { FolderManagerDialog } from "./folder-manager-dialog"
-
-/** What the dialog asks the background, and how it answers a new folder. */
-const background = vi.hoisted(() => ({
-  requests: [] as string[],
-  createFolder: async (): Promise<unknown> => null,
-}))
-
-vi.mock("@/background/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/background/api")>()),
-  callBackground: async (type: string) => {
-    background.requests.push(type)
-    return type === "popup.createFolder" ? background.createFolder() : null
-  },
-}))
+import { background, holdAnswers } from "./test-support"
 
 /** Renders the dialog open or closed, with no folders yet. */
 function Dialog({ open }: { open: boolean }) {
@@ -37,13 +23,6 @@ function Dialog({ open }: { open: boolean }) {
     />
   )
 }
-
-afterEach(() => {
-  cleanup()
-  vi.restoreAllMocks()
-  background.createFolder = async () => null
-  background.requests = []
-})
 
 describe("folder manager", () => {
   it("starts a subfolder at the selected path and rejects empty or duplicate segments", async () => {
@@ -68,14 +47,16 @@ describe("folder manager", () => {
     )
     expect(input.value).toBe("Work/")
     expect(document.activeElement).toBe(input)
-    const create = screen.getByRole("button", { name: "Create folder" })
+    const create = getButton("Create folder")
     expect(create.hasAttribute("disabled")).toBe(true)
-    fireEvent.change(input, { target: { value: "Work/ Lab " } })
+    changeValue(input, "Work/ Lab ")
     expect(create.hasAttribute("disabled")).toBe(true)
-    fireEvent.change(input, { target: { value: "Work/Servers" } })
+    changeValue(input, "Work/Servers")
     fireEvent.click(create)
     await waitFor(() =>
-      expect(background.requests).toEqual(["popup.createFolder"]),
+      expect(background.requests).toEqual([
+        ["popup.createFolder", { vaultId: "test", name: "Work/Servers" }],
+      ]),
     )
   })
 
@@ -91,7 +72,7 @@ describe("folder manager", () => {
         onChanged={onChanged}
       />,
     )
-    const remove = await screen.findByRole("button", { name: "Delete folder" })
+    const remove = await findButton("Delete folder")
 
     remove.focus()
     fireEvent.click(remove, { detail: 1 })
@@ -122,7 +103,9 @@ describe("folder manager", () => {
     )
 
     await waitFor(() => expect(onChanged).toHaveBeenCalledOnce())
-    expect(background.requests).toEqual(["popup.deleteFolder"])
+    expect(background.requests).toEqual([
+      ["popup.deleteFolder", { vaultId: "bw", folderId: "qa" }],
+    ])
     await waitFor(() =>
       expect(document.activeElement).toBe(
         screen.getByLabelText("Folder name (e.g. Work/Infra)"),
@@ -142,10 +125,10 @@ describe("folder manager", () => {
       />,
     )
     const name = await screen.findByLabelText("Folder name (e.g. Work/Infra)")
-    fireEvent.change(name, { target: { value: "Work" } })
+    changeValue(name, "Work")
 
     // A click on the button moves the focus to it, which a fired click does not.
-    const create = screen.getByRole("button", { name: "Create folder" })
+    const create = getButton("Create folder")
     create.focus()
     fireEvent.click(create)
 
@@ -155,14 +138,10 @@ describe("folder manager", () => {
   })
 
   it("keeps the focus in the name field while a folder created with Enter is saved", async () => {
-    let finishCreate = () => {}
-    background.createFolder = () =>
-      new Promise((resolve) => {
-        finishCreate = () => resolve(null)
-      })
+    const finishCreate = holdAnswers()
     render(<Dialog open />)
     const name = await screen.findByLabelText("Folder name (e.g. Work/Infra)")
-    fireEvent.change(name, { target: { value: "Work" } })
+    changeValue(name, "Work")
     name.focus()
 
     const form = name.closest("form")
@@ -177,17 +156,13 @@ describe("folder manager", () => {
   })
 
   it("leaves the focus alone when the dialog closed while a folder was created", async () => {
-    let finishCreate = () => {}
-    background.createFolder = () =>
-      new Promise((resolve) => {
-        finishCreate = () => resolve(null)
-      })
+    const finishCreate = holdAnswers()
     const outside = document.createElement("button")
     document.body.append(outside)
     const { rerender } = render(<Dialog open />)
     const name = await screen.findByLabelText("Folder name (e.g. Work/Infra)")
-    fireEvent.change(name, { target: { value: "Work" } })
-    fireEvent.click(screen.getByRole("button", { name: "Create folder" }))
+    changeValue(name, "Work")
+    fireEvent.click(getButton("Create folder"))
     outside.focus()
     // A closing dialog stays on the page while it animates out, which happy-dom does not do.
     const exitAnimation = {

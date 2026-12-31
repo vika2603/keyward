@@ -12,10 +12,7 @@ import { BackHeader, useOpenOptions } from "./header"
 import { RetryLoad } from "./retry-load"
 import type { View } from "./views"
 
-export function RecentView({
-  onBack,
-  onNavigate,
-}: {
+export function RecentView(props: {
   onBack: () => void
   onNavigate: (view: View) => void
 }) {
@@ -51,7 +48,11 @@ export function RecentView({
 
   return (
     <>
-      <BackHeader focusTitle title={t("popup.recent.title")} onBack={onBack}>
+      <BackHeader
+        focusTitle
+        title={t("popup.recent.title")}
+        onBack={props.onBack}
+      >
         {!!data?.entries.length && (
           <Button
             variant="ghost"
@@ -93,7 +94,7 @@ export function RecentView({
                 key={JSON.stringify([vault.id, loginId])}
                 className="group/row mt-1 flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left outline-none hover:bg-accent focus-visible:bg-accent-pressed focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-ink/25"
                 onClick={() =>
-                  onNavigate({
+                  props.onNavigate({
                     name: "detail",
                     fromRecent: true,
                     vault,

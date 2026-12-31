@@ -16,14 +16,8 @@ import {
 import { parseUrl } from "@/lib/site"
 import { hasFieldFix, matchingFixes } from "@/lib/site-fixes"
 
-export function FieldFixSwitch({
-  host,
-  className,
-}: {
-  host: string
-  className: string
-}) {
-  const fixes = matchingFixes(host).filter(hasFieldFix)
+export function FieldFixSwitch(props: { host: string; className: string }) {
+  const fixes = matchingFixes(props.host).filter(hasFieldFix)
   if (!fixes.length) return null
   const names = fieldLabels[currentLanguage()]
   const roles = FIELD_ROLES.filter(
@@ -34,7 +28,7 @@ export function FieldFixSwitch({
   )
   const paths = fixes.flatMap((rule) => rule.pathPrefix ?? [])
   return (
-    <div className={className}>
+    <div className={props.className}>
       <span className="text-muted-foreground">
         {t("options.sites.fieldFixes")}
       </span>
@@ -42,7 +36,7 @@ export function FieldFixSwitch({
         <span className="min-w-0 [overflow-wrap:anywhere]">
           {[...summary, ...paths].join(" · ")}
         </span>
-        <FieldFixControl host={host} />
+        <FieldFixControl host={props.host} />
       </span>
     </div>
   )

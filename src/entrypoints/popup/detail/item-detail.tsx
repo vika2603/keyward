@@ -10,7 +10,7 @@ import type {
 } from "@/lib/providers/types"
 import { cn } from "@/lib/utils"
 import { BackHeader } from "../header"
-import type { GroupFilter } from "../main/group-filter"
+import type { GroupFilter } from "../main/account-filters"
 import { BrowseLocationContext, PanelSelection } from "../navigation-context"
 import type { ArchiveInfo, TrashInfo } from "../views"
 import {
@@ -28,21 +28,7 @@ import { ItemActionsMenu } from "./item-actions-menu"
 /**
  * Keep the item identity beside its actions in a wide panel. In a popup, the title scrolls with the fields.
  */
-export function ItemDetail({
-  children,
-  icon,
-  title,
-  vault,
-  itemId,
-  details,
-  onFavoriteChange,
-  onBack,
-  onDone,
-  onEdit,
-  name,
-  onDelete,
-  onTransfer,
-}: {
+export function ItemDetail(props: {
   children: ReactNode
   icon: ReactNode
   title: string
@@ -62,6 +48,7 @@ export function ItemDetail({
   onDelete?: () => Promise<boolean>
   onTransfer?: () => void
 }) {
+  const { vault, details } = props
   const split = useContext(PanelSelection) !== null
   const identity = (
     <div
@@ -71,7 +58,7 @@ export function ItemDetail({
           "flex-1 items-center gap-3.5 @max-[380px]/detail:gap-2 @max-[380px]/detail:[&>span]:size-9 [&>span]:size-12 [&>span]:rounded-xl [&>span]:bg-muted [&>span]:text-lg",
       )}
     >
-      {icon}
+      {props.icon}
       <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
         <h2
           className={cn(
@@ -79,9 +66,9 @@ export function ItemDetail({
             split &&
               "truncate text-xl tracking-tight @max-[380px]/detail:text-lg",
           )}
-          title={name}
+          title={props.name}
         >
-          {name}
+          {props.name}
         </h2>
         <div className="mt-1 flex items-start gap-1.5 text-xs text-muted-foreground">
           <span className="sr-only">{t("popup.detail.vault")}</span>
@@ -101,23 +88,23 @@ export function ItemDetail({
       {details?.favorite !== undefined && (
         <FavoriteButton
           vaultId={vault.id}
-          itemId={itemId}
+          itemId={props.itemId}
           favorite={details.favorite}
-          onChange={onFavoriteChange}
+          onChange={props.onFavoriteChange}
         />
       )}
       {(details?.editable || details?.canUpdatePassword) && (
-        <IconButton label={t("popup.detail.edit")} onClick={onEdit}>
+        <IconButton label={t("popup.detail.edit")} onClick={props.onEdit}>
           <PencilIcon />
         </IconButton>
       )}
       <ItemActionsMenu
         vaultId={vault.id}
-        itemId={itemId}
-        name={name}
-        onDone={onDone}
-        onTransfer={onTransfer}
-        onDelete={details?.editable ? onDelete : undefined}
+        itemId={props.itemId}
+        name={props.name}
+        onDone={props.onDone}
+        onTransfer={props.onTransfer}
+        onDelete={details?.editable ? props.onDelete : undefined}
       />
     </>
   )
@@ -125,12 +112,12 @@ export function ItemDetail({
     <div className="flex min-h-0 flex-1 flex-col">
       {split ? (
         <div className="flex shrink-0 items-center gap-1 px-6 pb-2 @max-[380px]/detail:px-4">
-          <h1 className="sr-only">{title}</h1>
+          <h1 className="sr-only">{props.title}</h1>
           {identity}
           {actions}
         </div>
       ) : (
-        <BackHeader focusTitle title={title} onBack={onBack}>
+        <BackHeader focusTitle title={props.title} onBack={props.onBack}>
           {actions}
         </BackHeader>
       )}
@@ -141,17 +128,14 @@ export function ItemDetail({
         )}
       >
         {!split && identity}
-        {children}
+        {props.children}
       </div>
     </div>
   )
 }
 
 /** The item's custom fields, each hidden one masked until it is shown. */
-export function CustomFieldsSection({
-  fields,
-  title,
-}: {
+export function CustomFieldsSection(props: {
   fields: CustomField[]
   title?: string
 }) {
@@ -159,10 +143,10 @@ export function CustomFieldsSection({
   const [shownFields, setShownFields] = useState<ReadonlySet<number>>(
     () => new Set(),
   )
-  if (!fields.length) return null
+  if (!props.fields.length) return null
   return (
-    <Section title={title ?? t("popup.detail.customFields")}>
-      {fields.map((field, index) => (
+    <Section title={props.title ?? t("popup.detail.customFields")}>
+      {props.fields.map((field, index) => (
         <CustomFieldRow
           // biome-ignore lint/suspicious/noArrayIndexKey: field names may repeat; their position is their identity.
           key={index}
@@ -175,55 +159,45 @@ export function CustomFieldsSection({
   )
 }
 
-function LocationLink({
-  name,
-  filter,
-}: {
-  name: string
-  filter?: Partial<GroupFilter>
-}) {
+function LocationLink(props: { name: string; filter?: Partial<GroupFilter> }) {
+  const { filter } = props
   const browse = useContext(BrowseLocationContext)
-  if (!browse || !filter) return <span className="min-w-0">{name}</span>
+  if (!browse || !filter) return <span className="min-w-0">{props.name}</span>
   return (
     <button
       type="button"
       onClick={() => browse(filter)}
       className="-my-1 flex min-h-7 min-w-0 max-w-full items-center gap-1 rounded-md text-right font-medium outline-none hover:text-brand-ink focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <span className="min-w-0">{name}</span>
+      <span className="min-w-0">{props.name}</span>
       <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
     </button>
   )
 }
 
 /** Location and dates, with rows of the item's kind before and after them. */
-export function ItemInfoSection({
-  location,
-  modified,
-  created,
-  leading,
-  children,
-}: {
+export function ItemInfoSection(props: {
   location?: ItemLocation
   modified?: number
   created?: number
   leading?: ReactNode
   children?: ReactNode
 }) {
+  const { location } = props
   const hasLocation = Boolean(
     location?.folder || location?.organization || location?.collections.length,
   )
-  const hasDates = modified !== undefined || created !== undefined
+  const hasDates = props.modified !== undefined || props.created !== undefined
   if (
-    !leading &&
+    !props.leading &&
     !hasLocation &&
     !hasDates &&
-    !Children.toArray(children).length
+    !Children.toArray(props.children).length
   )
     return null
   return (
     <Section title={t("popup.detail.info")} hideTitle>
-      {leading}
+      {props.leading}
       {location?.folder && (
         <InfoRow label={t("popup.add.folder")}>
           <LocationLink
@@ -267,36 +241,29 @@ export function ItemInfoSection({
         <div
           className={cn(
             "text-muted-foreground",
-            (hasLocation || Boolean(leading)) &&
+            (hasLocation || Boolean(props.leading)) &&
               "mt-2 border-t border-border/70 pt-2",
           )}
         >
-          {modified !== undefined && (
+          {props.modified !== undefined && (
             <InfoRow label={t("popup.detail.modified")}>
-              {formatDate(modified)}
+              {formatDate(props.modified)}
             </InfoRow>
           )}
-          {created !== undefined && (
+          {props.created !== undefined && (
             <InfoRow label={t("popup.detail.created")}>
-              {formatDate(created)}
+              {formatDate(props.created)}
             </InfoRow>
           )}
         </div>
       )}
-      {children}
+      {props.children}
     </Section>
   )
 }
 
 /** Keep recovery actions visible on archived and trashed items. */
-export function ItemLifecycleActions({
-  vaultId,
-  itemId,
-  name,
-  trashed,
-  archived,
-  onDone,
-}: {
+export function ItemLifecycleActions(props: {
   vaultId: string
   itemId: string
   name: string
@@ -304,39 +271,14 @@ export function ItemLifecycleActions({
   archived?: ArchiveInfo
   onDone: () => void
 }) {
-  if (trashed) {
-    return (
-      <TrashActions
-        vaultId={vaultId}
-        itemId={itemId}
-        name={name}
-        editable={trashed.editable}
-        onDone={onDone}
-      />
-    )
-  }
-  if (archived) {
-    return (
-      <ArchiveActions
-        vaultId={vaultId}
-        itemId={itemId}
-        name={name}
-        editable={archived.editable}
-        onDone={onDone}
-      />
-    )
-  }
-  return null
+  const item = props.trashed ?? props.archived
+  if (!item) return null
+  const Actions = props.trashed ? TrashActions : ArchiveActions
+  return <Actions {...props} editable={item.editable} />
 }
 
 /** Fallback shown when a trashed item's details could not be loaded (e.g. older background). */
-export function TrashedFallbackSection({
-  vault,
-  itemId,
-  name,
-  trashed,
-  onDone,
-}: {
+export function TrashedFallbackSection(props: {
   vault: VaultInfo
   itemId: string
   name: string
@@ -346,18 +288,18 @@ export function TrashedFallbackSection({
   return (
     <div className="flex flex-col gap-3">
       <ItemInfoSection>
-        {trashed.deletedAt !== undefined && (
+        {props.trashed.deletedAt !== undefined && (
           <InfoRow label={t("popup.detail.deleted")}>
-            {formatDate(trashed.deletedAt)}
+            {formatDate(props.trashed.deletedAt)}
           </InfoRow>
         )}
       </ItemInfoSection>
       <TrashActions
-        vaultId={vault.id}
-        itemId={itemId}
-        name={name}
-        editable={trashed.editable}
-        onDone={onDone}
+        vaultId={props.vault.id}
+        itemId={props.itemId}
+        name={props.name}
+        editable={props.trashed.editable}
+        onDone={props.onDone}
       />
     </div>
   )

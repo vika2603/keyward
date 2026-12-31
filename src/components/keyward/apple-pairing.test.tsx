@@ -1,20 +1,21 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from "@testing-library/react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { screen } from "@testing-library/react"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
-import { Toaster } from "@/components/ui/toast"
+import {
+  mockBackground,
+  renderWithToasts,
+} from "@/components/keyward/test-support"
 import { RequestError } from "@/lib/messaging"
 import { ApplePairing } from "./apple-pairing"
 
 /** How the test answers what the view asks the background. */
-const background = vi.hoisted(() => ({
+const background = {
   answer: (_type: string): unknown => null,
-}))
+}
 
-vi.mock("@/background/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/background/api")>()),
-  callBackground: async (type: string) => background.answer(type),
-}))
+mockBackground(async (type) => background.answer(type))
 
 beforeEach(() => {
   fakeBrowser.reset()
@@ -22,10 +23,6 @@ beforeEach(() => {
   vi.spyOn(fakeBrowser.runtime, "connect").mockReturnValue({
     disconnect: () => {},
   } as unknown as Browser.runtime.Port)
-})
-afterEach(() => {
-  cleanup()
-  vi.restoreAllMocks()
 })
 
 describe("Passwords pairing", () => {
@@ -37,11 +34,7 @@ describe("Passwords pairing", () => {
         return { phase: "unavailable", problem: "helperStopped" }
       return null
     }
-    render(
-      <Toaster>
-        <ApplePairing onPaired={() => {}} onSetUp={() => {}} />
-      </Toaster>,
-    )
+    renderWithToasts(<ApplePairing onPaired={() => {}} onSetUp={() => {}} />)
 
     await screen.findByText("Can't connect to Passwords.")
     // Gives a toast time to appear, which would show the same sentence a second time.
@@ -56,11 +49,7 @@ describe("Passwords pairing", () => {
       if (type === "apple.state") return { phase: "unpaired" }
       return null
     }
-    render(
-      <Toaster>
-        <ApplePairing onPaired={() => {}} onSetUp={() => {}} />
-      </Toaster>,
-    )
+    renderWithToasts(<ApplePairing onPaired={() => {}} onSetUp={() => {}} />)
 
     const shown = await screen.findByText("Pairing failed.")
     expect(shown.closest('[data-slot="toast"]')).not.toBeNull()

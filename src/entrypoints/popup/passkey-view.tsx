@@ -1,10 +1,4 @@
-import {
-  ChevronRightIcon,
-  FingerprintPatternIcon,
-  KeyRoundIcon,
-  MonitorIcon,
-  PlusIcon,
-} from "lucide-react"
+import * as Icons from "lucide-react"
 import { useEffect, useState } from "react"
 import { callBackground, PASSKEY_PORT } from "@/background/api"
 import { BrandIcon } from "@/components/keyward/brand-icon"
@@ -53,15 +47,11 @@ export function PasskeyView({
     })
   }, [])
 
-  const signWith = async (option: PasskeyOption) => {
+  const answer = async (key: string, request: () => Promise<unknown>) => {
     if (busy !== null) return
-    setBusy(option.credentialId)
+    setBusy(key)
     try {
-      await callBackground("popup.answerPasskeyGet", {
-        vaultId: option.vaultId,
-        loginId: option.loginId,
-        credentialId: option.credentialId,
-      })
+      await request()
       closeIfPopup()
     } catch (error) {
       notifyError(error)
@@ -70,18 +60,20 @@ export function PasskeyView({
     }
   }
 
+  const signWith = (option: PasskeyOption) =>
+    answer(option.credentialId, () =>
+      callBackground("popup.answerPasskeyGet", {
+        vaultId: option.vaultId,
+        loginId: option.loginId,
+        credentialId: option.credentialId,
+      }),
+    )
+
   const saveTo = async (vaultId: string, loginId: string | null) => {
-    if (busy !== null) return
     const key = `${vaultId}:${loginId ?? "new"}`
-    setBusy(key)
-    try {
-      await callBackground("popup.answerPasskeyCreate", { vaultId, loginId })
-      closeIfPopup()
-    } catch (error) {
-      notifyError(error)
-    } finally {
-      setBusy(null)
-    }
+    return answer(key, () =>
+      callBackground("popup.answerPasskeyCreate", { vaultId, loginId }),
+    )
   }
 
   const fallbackToSystem = () => {
@@ -115,7 +107,7 @@ export function PasskeyView({
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex flex-col gap-1.5 px-6 pt-6 pb-4">
         <div className="flex items-center gap-2">
-          <FingerprintPatternIcon className="size-4 shrink-0 text-muted-foreground" />
+          <Icons.FingerprintPattern className="size-4 shrink-0 text-muted-foreground" />
           <h1 className="text-base leading-6 font-semibold tracking-tight [overflow-wrap:anywhere]">
             <BreakAfterDots
               text={
@@ -150,7 +142,7 @@ export function PasskeyView({
                 title={option.userName}
                 detail={`${option.itemName} · ${option.vaultName}`}
                 action={
-                  <KeyRoundIcon className="size-4 shrink-0 text-muted-foreground" />
+                  <Icons.KeyRound className="size-4 shrink-0 text-muted-foreground" />
                 }
                 onChoose={() => void signWith(option)}
               />
@@ -177,7 +169,7 @@ export function PasskeyView({
                   running={busy}
                   icon={
                     <span className="flex size-8 shrink-0 items-center justify-center text-muted-foreground">
-                      <PlusIcon className="size-4" />
+                      <Icons.Plus className="size-4" />
                     </span>
                   }
                   primary={t("popup.passkey.saveAsNew")}
@@ -235,7 +227,7 @@ export function PasskeyView({
           {prompt.offersPasswords ? (
             <BrandIcon kind="apple" className="size-5" />
           ) : (
-            <MonitorIcon className="size-4 text-muted-foreground" />
+            <Icons.Monitor className="size-4 text-muted-foreground" />
           )}
           <span className="flex min-w-0 flex-1 flex-col">
             <span>{t("popup.passkey.useSystem")}</span>
@@ -245,7 +237,7 @@ export function PasskeyView({
               </span>
             )}
           </span>
-          <ChevronRightIcon className="size-4 text-muted-foreground" />
+          <Icons.ChevronRight className="size-4 text-muted-foreground" />
         </Button>
       </footer>
     </div>

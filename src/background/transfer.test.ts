@@ -1,17 +1,20 @@
 import { describe, expect, it, vi } from "vitest"
+import {
+  bitwardenAccount,
+  passwordsAccount,
+} from "@/lib/providers/test-support"
 import type {
   Credential,
   EditableLogin,
   EditableNote,
   ExistingLogin,
   LoginDetails,
-  NewLogin,
   NoteDetails,
   VaultInfo,
   VaultProvider,
 } from "@/lib/providers/types"
 import { Providers } from "./providers"
-import { traitsOf } from "./test-support"
+import { traitsOf, transferWrites } from "./test-support"
 import {
   transferLogin,
   transferNote,
@@ -21,44 +24,21 @@ import {
 
 interface MockVaultConfig {
   info: VaultInfo
-  details?: LoginDetails
+  details?: Partial<LoginDetails>
   editableLogin?: EditableLogin
   credential?: Credential
   noteDetails?: NoteDetails
   editableNote?: EditableNote
-  existing?: ExistingLogin | null
-  canSave?: (url: URL) => boolean
-  supportsRemove?: boolean
-  supportsNotes?: boolean
+  existing?: ExistingLogin
   supportsAppleCodeSetup?: boolean
 }
 
 function makeProviders(configs: MockVaultConfig[]) {
   const calls = {
-    save: vi.fn<
-      (vaultId: string, login: NewLogin, attempt?: string) => Promise<void>
-    >(async () => {}),
-    update: vi.fn<VaultProvider["update"]>(async (_vaultId, loginId) => ({
-      loginId,
-      confirmed: true,
-    })),
-    remove: vi.fn<(vaultId: string, itemId: string) => Promise<void>>(
-      async () => {},
-    ),
-    saveNote: vi.fn<
-      (vaultId: string, note: EditableNote, attempt?: string) => Promise<void>
-    >(async () => {}),
-    setUpCode: vi.fn<
-      (
-        vaultId: string,
-        loginId: string | null,
-        page: URL,
-        uri: string,
-      ) => Promise<void>
-    >(async () => {}),
+    ...transferWrites(),
+    setUpCode: vi.fn<NonNullable<VaultProvider["setUpCode"]>>(async () => {}),
   }
 
-  const byId = new Map(configs.map((config) => [config.info.id, config]))
   const list: VaultProvider[] = configs.map((config) => {
     const base: VaultProvider = {
       kind: config.info.kind,
@@ -69,36 +49,30 @@ function makeProviders(configs: MockVaultConfig[]) {
       search: async () => ({ logins: [] }),
       credential: async () =>
         config.credential ?? { username: "alice", password: "secret" },
-      details: async () =>
-        config.details ?? {
-          username: "alice",
-          name: "GitHub",
-          uris: ["https://github.com"],
-          hasCode: false,
-          secretsWithheld: false,
-          editable: config.info.kind === "bitwarden",
-        },
+      details: async () => ({
+        username: "alice",
+        name: "GitHub",
+        uris: ["https://github.com"],
+        hasCode: false,
+        secretsWithheld: false,
+        editable: config.info.kind === "bitwarden",
+        ...config.details,
+      }),
       codeLogins: async () => [],
       oneTimeCode: async () => ({ code: "123456" }),
       canSave: (url) =>
-        config.canSave
-          ? config.canSave(url)
-          : config.info.kind === "bitwarden" ||
-            !url.hostname.endsWith(".local"),
+        config.info.kind === "bitwarden" || !url.hostname.endsWith(".local"),
       save: calls.save,
       update: calls.update,
       findExisting: async () => config.existing ?? null,
       lock: async () => {},
       lockAll: async () => {},
     }
-    if (config.editableLogin) {
-      base.editable = async () => config.editableLogin as EditableLogin
-    }
-    if (config.info.kind === "bitwarden") base.folders = async () => []
-    if (config.supportsRemove ?? config.info.kind === "bitwarden") {
+    const { editableLogin } = config
+    if (editableLogin) base.editable = async () => editableLogin
+    if (config.info.kind === "bitwarden") {
+      base.folders = async () => []
       base.remove = calls.remove
-    }
-    if (config.supportsNotes ?? config.info.kind === "bitwarden") {
       base.note = async () =>
         config.noteDetails ?? {
           name: "Recovery codes",
@@ -124,40 +98,47 @@ function makeProviders(configs: MockVaultConfig[]) {
     return base
   })
 
-  return { providers: new Providers(list), calls, byId }
+  return { providers: new Providers(list), calls }
 }
 
-const appleInfo: VaultInfo = {
-  id: "apple",
-  kind: "apple",
-  label: "Passwords",
-  status: "ready",
+const appleInfo = passwordsAccount()
+
+const personalBw = bitwardenAccount(
+  "bitwarden:personal",
+  "personal@example.com",
+)
+
+const workBw = bitwardenAccount("bitwarden:work", "work@example.com")
+
+function githubLogin(totp = ""): EditableLogin {
+  return {
+    name: "GitHub",
+    username: "alice",
+    password: "pw",
+    uris: [{ uri: "https://github.com", match: null }],
+    notes: "",
+    totp,
+    customFields: [],
+  }
 }
 
-const personalBw: VaultInfo = {
-  id: "bitwarden:personal",
-  kind: "bitwarden",
-  label: "personal@example.com",
-  status: "ready",
-}
-
-const workBw: VaultInfo = {
-  id: "bitwarden:work",
-  kind: "bitwarden",
-  label: "work@example.com",
-  status: "ready",
-}
+const copyLogin = {
+  sourceVaultId: personalBw.id,
+  loginId: "login-1",
+  targetVaultId: workBw.id,
+  conflict: "create",
+  move: false,
+  folderId: null,
+} as const
 
 it("warns about attachments and blocks moves even when the popup requests one", async () => {
   const { providers, calls } = makeProviders([
     {
       info: personalBw,
       details: {
-        username: "alice",
+        name: undefined,
         uris: ["https://example.com"],
         editable: true,
-        hasCode: false,
-        secretsWithheld: false,
         attachments: ["invoice.pdf"],
       },
       noteDetails: {
@@ -200,14 +181,11 @@ describe("transferTargets", () => {
       {
         info: personalBw,
         details: {
-          username: "alice",
-          name: "GitHub",
           uris: ["https://github.com", "https://gist.github.com"],
           notes: "recovery note",
           customFields: [{ kind: "text", name: "pin", value: "42" }],
           hasCode: true,
           hasPasskey: true,
-          secretsWithheld: false,
           editable: true,
         },
         editableLogin: {
@@ -227,10 +205,7 @@ describe("transferTargets", () => {
         info: appleInfo,
         existing: { loginId: "apple-1", samePassword: undefined },
       },
-      {
-        info: workBw,
-        existing: null,
-      },
+      { info: workBw },
     ])
 
     const result = await transferTargets(providers, personalBw.id, "login-1")
@@ -254,7 +229,7 @@ describe("transferTargets", () => {
   it("allows moving Bitwarden to Apple when Apple does not have an existing entry yet", async () => {
     const { providers } = makeProviders([
       { info: personalBw },
-      { info: appleInfo, existing: null },
+      { info: appleInfo },
     ])
 
     const result = await transferTargets(providers, personalBw.id, "login-1")
@@ -269,16 +244,9 @@ describe("transferTargets", () => {
     const { providers } = makeProviders([
       {
         info: appleInfo,
-        details: {
-          username: "alice",
-          name: "GitHub",
-          uris: ["github.com"],
-          hasCode: true,
-          secretsWithheld: false,
-          editable: false,
-        },
+        details: { uris: ["github.com"], hasCode: true, editable: false },
       },
-      { info: personalBw, existing: null },
+      { info: personalBw },
     ])
 
     const result = await transferTargets(providers, appleInfo.id, "apple-1")
@@ -329,25 +297,10 @@ describe("transferTargets", () => {
     const { providers } = makeProviders([
       {
         info: personalBw,
-        details: {
-          username: "alice",
-          name: "GitHub",
-          uris: ["https://github.com"],
-          hasCode: true,
-          secretsWithheld: false,
-          editable: false,
-        },
-        editableLogin: {
-          name: "GitHub",
-          username: "alice",
-          password: "pw",
-          uris: [{ uri: "https://github.com", match: null }],
-          notes: "",
-          totp: "JBSWY3DPEHPK3PXP",
-          customFields: [],
-        },
+        details: { hasCode: true, editable: false },
+        editableLogin: githubLogin("JBSWY3DPEHPK3PXP"),
       },
-      { info: workBw, existing: null },
+      { info: workBw },
     ])
 
     const result = await transferTargets(providers, personalBw.id, "login-1")
@@ -373,14 +326,11 @@ describe("transferLogin", () => {
     }
     const { providers, calls } = makeProviders([
       { info: personalBw, editableLogin },
-      { info: workBw, existing: null },
+      { info: workBw },
     ])
 
     const result = await transferLogin(providers, {
-      sourceVaultId: personalBw.id,
-      loginId: "login-1",
-      targetVaultId: workBw.id,
-      conflict: "create",
+      ...copyLogin,
       move: true,
       folderId: "work-folder",
       attempt: "transfer-1",
@@ -410,18 +360,11 @@ describe("transferLogin", () => {
   it("reports a login the target took but whose original stays when trashing the original fails", async () => {
     const { providers, calls } = makeProviders([
       { info: personalBw },
-      { info: workBw, existing: null },
+      { info: workBw },
     ])
     calls.remove.mockRejectedValueOnce(new Error("Internal error injected"))
 
-    const result = await transferLogin(providers, {
-      sourceVaultId: personalBw.id,
-      loginId: "login-1",
-      targetVaultId: workBw.id,
-      conflict: "create",
-      move: true,
-      folderId: null,
-    })
+    const result = await transferLogin(providers, { ...copyLogin, move: true })
 
     expect(result).toEqual({
       outcome: "created",
@@ -429,6 +372,7 @@ describe("transferLogin", () => {
       originalKept: true,
     })
     expect(calls.save).toHaveBeenCalledOnce()
+    expect(calls.remove).toHaveBeenCalledWith(personalBw.id, "login-1")
   })
 
   it("reports an unverified update without claiming a copy or deleting the source", async () => {
@@ -444,12 +388,10 @@ describe("transferLogin", () => {
       confirmed: false,
     })
     const result = await transferLogin(providers, {
-      sourceVaultId: personalBw.id,
+      ...copyLogin,
       loginId: "sample",
       targetVaultId: appleInfo.id,
       conflict: "update",
-      move: false,
-      folderId: null,
     })
     expect(result).toEqual({ outcome: "unconfirmed", moved: false })
     expect(calls.remove).not.toHaveBeenCalled()
@@ -459,14 +401,7 @@ describe("transferLogin", () => {
     const { providers, calls } = makeProviders([
       {
         info: appleInfo,
-        details: {
-          username: "alice",
-          name: "GitHub",
-          uris: ["github.com"],
-          hasCode: false,
-          secretsWithheld: false,
-          editable: false,
-        },
+        details: { uris: ["github.com"], editable: false },
         credential: { username: "alice", password: "apple-password" },
       },
       {
@@ -476,12 +411,11 @@ describe("transferLogin", () => {
     ])
 
     const result = await transferLogin(providers, {
+      ...copyLogin,
       sourceVaultId: appleInfo.id,
       loginId: "apple-1",
       targetVaultId: personalBw.id,
       conflict: "update",
-      move: false,
-      folderId: null,
     })
 
     expect(result).toEqual({ outcome: "updated", moved: false })
@@ -500,15 +434,7 @@ describe("transferLogin", () => {
     const { providers, calls } = makeProviders([
       {
         info: personalBw,
-        editableLogin: {
-          name: "GitHub",
-          username: "alice",
-          password: "pw",
-          uris: [{ uri: "https://github.com", match: null }],
-          notes: "",
-          totp: "",
-          customFields: [],
-        },
+        editableLogin: githubLogin(),
       },
       { info: appleInfo },
       { info: workBw },
@@ -525,12 +451,9 @@ describe("transferLogin", () => {
     expect(targets.map(({ vault }) => vault.id)).toEqual([workBw.id])
     await expect(
       transferLogin(providers, {
-        sourceVaultId: personalBw.id,
-        loginId: "login-1",
+        ...copyLogin,
         targetVaultId: appleInfo.id,
-        conflict: "create",
         move: true,
-        folderId: null,
       }),
     ).rejects.toThrow("Target unavailable")
     expect(calls.save).not.toHaveBeenCalled()
@@ -544,15 +467,7 @@ describe("transferLogin", () => {
       const { providers, calls } = makeProviders([
         {
           info: personalBw,
-          editableLogin: {
-            name: "GitHub",
-            username: "alice",
-            password: "pw",
-            uris: [{ uri: "https://github.com", match: null }],
-            notes: "",
-            totp: "",
-            customFields: [],
-          },
+          editableLogin: githubLogin(),
         },
         {
           info: appleInfo,
@@ -562,15 +477,14 @@ describe("transferLogin", () => {
 
       await expect(
         transferLogin(providers, {
-          sourceVaultId: personalBw.id,
-          loginId: "login-1",
+          ...copyLogin,
           targetVaultId: appleInfo.id,
           conflict: importTotp ? "create" : "update",
           move: true,
-          folderId: null,
           importTotp,
         }),
       ).rejects.toThrow(/Cannot move/)
+      expect(calls.save).not.toHaveBeenCalled()
       expect(calls.update).not.toHaveBeenCalled()
       expect(calls.remove).not.toHaveBeenCalled()
     },
@@ -580,37 +494,19 @@ describe("transferLogin", () => {
     const { providers, calls } = makeProviders([
       {
         info: personalBw,
-        details: {
-          username: "alice",
-          name: "GitHub",
-          uris: ["https://github.com"],
-          hasCode: true,
-          secretsWithheld: false,
-          editable: true,
-        },
-        editableLogin: {
-          name: "GitHub",
-          username: "alice",
-          password: "pw",
-          uris: [{ uri: "https://github.com", match: null }],
-          notes: "",
-          totp: "JBSWY3DPEHPK3PXP",
-          customFields: [],
-        },
+        details: { hasCode: true, editable: true },
+        editableLogin: githubLogin("JBSWY3DPEHPK3PXP"),
       },
-      { info: appleInfo, existing: null, supportsAppleCodeSetup: true },
+      { info: appleInfo, supportsAppleCodeSetup: true },
     ])
 
     const targets = await transferTargets(providers, personalBw.id, "login-1")
     expect(targets.targets[0]?.canImportTotp).toBe(true)
 
     const result = await transferLogin(providers, {
-      sourceVaultId: personalBw.id,
-      loginId: "login-1",
+      ...copyLogin,
       targetVaultId: appleInfo.id,
-      conflict: "create",
       move: true,
-      folderId: null,
       importTotp: true,
     })
 
@@ -635,24 +531,15 @@ describe("reading a login Keyward may not edit", () => {
       {
         info: personalBw,
         details: {
-          username: "alice",
+          name: undefined,
           uris: ["https://github.com/login", "gist.github.com"],
-          hasCode: false,
-          secretsWithheld: false,
           editable: false,
         },
       },
-      { info: workBw, existing: null },
+      { info: workBw },
     ])
 
-    await transferLogin(providers, {
-      sourceVaultId: personalBw.id,
-      loginId: "login-1",
-      targetVaultId: workBw.id,
-      conflict: "create",
-      move: false,
-      folderId: null,
-    })
+    await transferLogin(providers, copyLogin)
 
     expect(calls.save).toHaveBeenCalledWith(
       workBw.id,
@@ -739,5 +626,6 @@ describe("note transfer", () => {
 
     expect(result).toEqual({ moved: false, originalKept: true })
     expect(calls.saveNote).toHaveBeenCalledOnce()
+    expect(calls.remove).toHaveBeenCalledWith(personalBw.id, "n-1")
   })
 })

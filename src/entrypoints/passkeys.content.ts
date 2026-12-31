@@ -1,23 +1,5 @@
-import {
-  PASSKEY_BRIDGE_REQUEST_EVENT,
-  PASSKEY_BRIDGE_RESPONSE_EVENT,
-  PASSKEY_CONTROL_EVENT,
-  PASSKEY_STATE_EVENT,
-  type PasskeyBridgeRequestDetail,
-  type PasskeyBridgeResponseDetail,
-  type PasskeyControlDetail,
-  type PasskeyStateDetail,
-} from "@/content/passkey-events"
-import {
-  buildAssertionCredential,
-  buildAttestationCredential,
-  isWebAuthnFeatureAllowed,
-  matchesRequest,
-  serializeCreateRequest,
-  serializeGetRequest,
-  supportsCreate,
-  supportsGet,
-} from "@/content/passkey-wire"
+import * as events from "@/content/passkey-events"
+import * as wire from "@/content/passkey-wire"
 import type {
   PasskeyBridgeOutcome,
   PasskeyGetRequest,
@@ -29,7 +11,10 @@ const UNDECIDED_CONDITIONAL_MS = 2000
 /** How long a modal request waits for initial content script config before native passthrough. */
 const UNDECIDED_MODAL_MS = 800
 
-type ModalRequest = Exclude<PasskeyBridgeRequestDetail, { kind: "cancel" }>
+type ModalRequest = Exclude<
+  events.PasskeyBridgeRequestDetail,
+  { kind: "cancel" }
+>
 
 interface HeldConditional {
   options: CredentialRequestOptions
@@ -73,11 +58,13 @@ export default defineContentScript({
     >()
 
     const reportState = () => {
-      const detail: PasskeyStateDetail =
+      const detail: events.PasskeyStateDetail =
         held && !held.attempt
           ? { state: "waiting", request: held.serialized }
           : { state: "none" }
-      document.dispatchEvent(new CustomEvent(PASSKEY_STATE_EVENT, { detail }))
+      document.dispatchEvent(
+        new CustomEvent(events.PASSKEY_STATE_EVENT, { detail }),
+      )
     }
 
     const finishConditional = (
@@ -162,11 +149,11 @@ export default defineContentScript({
         const onAbort = () => {
           if (!bridgePending.delete(detail.requestId)) return
           document.dispatchEvent(
-            new CustomEvent(PASSKEY_BRIDGE_REQUEST_EVENT, {
+            new CustomEvent(events.PASSKEY_BRIDGE_REQUEST_EVENT, {
               detail: {
                 requestId: detail.requestId,
                 kind: "cancel",
-              } satisfies PasskeyBridgeRequestDetail,
+              } satisfies events.PasskeyBridgeRequestDetail,
             }),
           )
           reject(
@@ -180,7 +167,7 @@ export default defineContentScript({
         })
         signal.addEventListener("abort", onAbort, { once: true })
         document.dispatchEvent(
-          new CustomEvent(PASSKEY_BRIDGE_REQUEST_EVENT, { detail }),
+          new CustomEvent(events.PASSKEY_BRIDGE_REQUEST_EVENT, { detail }),
         )
       })
     }
@@ -217,9 +204,9 @@ export default defineContentScript({
         clearTimeout(timer)
       }
       if (outcome.kind === "asserted")
-        return buildAssertionCredential(outcome.credential)
+        return wire.buildAssertionCredential(outcome.credential)
       if (outcome.kind === "created")
-        return buildAttestationCredential(outcome.credential, resident)
+        return wire.buildAttestationCredential(outcome.credential, resident)
       if (outcome.kind === "fallback") return fallback()
       if (outcome.kind === "error")
         throw new DOMException(outcome.message, outcome.name)
@@ -235,8 +222,8 @@ export default defineContentScript({
       if (!options?.publicKey) return browserGet(options)
       const canIntercept =
         window.isSecureContext &&
-        isWebAuthnFeatureAllowed("publickey-credentials-get")
-      if (!canIntercept || !supportsGet(options, options.publicKey))
+        wire.isWebAuthnFeatureAllowed("publickey-credentials-get")
+      if (!canIntercept || !wire.supportsGet(options, options.publicKey))
         return browserGet(options)
 
       // Conditional UI request: held for Keyward's inline menu (Bitwarden + native fallback).
@@ -253,7 +240,7 @@ export default defineContentScript({
             ),
           )
         }
-        const serialized = serializeGetRequest(options.publicKey)
+        const serialized = wire.serializeGetRequest(options.publicKey)
         return new Promise((resolve, reject) => {
           const request: HeldConditional = {
             options,
@@ -287,7 +274,7 @@ export default defineContentScript({
         {
           requestId: crypto.randomUUID(),
           kind: "get",
-          request: serializeGetRequest(publicKey),
+          request: wire.serializeGetRequest(publicKey),
         },
         options.signal,
         () => browserGet(options),
@@ -301,8 +288,8 @@ export default defineContentScript({
       if (!options?.publicKey) return browserCreate(options)
       const canIntercept =
         window.isSecureContext &&
-        isWebAuthnFeatureAllowed("publickey-credentials-create")
-      if (!canIntercept || !supportsCreate(options, options.publicKey))
+        wire.isWebAuthnFeatureAllowed("publickey-credentials-create")
+      if (!canIntercept || !wire.supportsCreate(options, options.publicKey))
         return browserCreate(options)
 
       const publicKey = options.publicKey
@@ -310,7 +297,7 @@ export default defineContentScript({
         {
           requestId: crypto.randomUUID(),
           kind: "create",
-          request: serializeCreateRequest(publicKey),
+          request: wire.serializeCreateRequest(publicKey),
         },
         options.signal,
         () => browserCreate(options),
@@ -322,7 +309,7 @@ export default defineContentScript({
     }
 
     const applyConfig = (
-      config: Extract<PasskeyControlDetail, { type: "config" }>,
+      config: Extract<events.PasskeyControlDetail, { type: "config" }>,
     ) => {
       holdConditional = config.holdConditional
       interceptModal = config.interceptModal
@@ -337,19 +324,19 @@ export default defineContentScript({
     }
 
     const resolveHeld = (credential: SerializedGetResult) => {
-      if (!held || !matchesRequest(credential, held.serialized)) return
+      if (!held || !wire.matchesRequest(credential, held.serialized)) return
       const target = held
       const controller = target.attempt?.controller
       target.attempt = null
       controller?.abort()
       finishConditional(target, () =>
-        target.resolve(buildAssertionCredential(credential)),
+        target.resolve(wire.buildAssertionCredential(credential)),
       )
     }
 
-    document.addEventListener(PASSKEY_CONTROL_EVENT, (event) => {
+    document.addEventListener(events.PASSKEY_CONTROL_EVENT, (event) => {
       const control = (event as CustomEvent<unknown>)
-        .detail as PasskeyControlDetail | null
+        .detail as events.PasskeyControlDetail | null
       if (!control || typeof control !== "object") return
       if (control.type === "config") applyConfig(control)
       else if (control.type === "useNative") passHeldToBrowser()
@@ -357,9 +344,9 @@ export default defineContentScript({
         resolveHeld(control.credential)
     })
 
-    document.addEventListener(PASSKEY_BRIDGE_RESPONSE_EVENT, (event) => {
+    document.addEventListener(events.PASSKEY_BRIDGE_RESPONSE_EVENT, (event) => {
       const detail = (event as CustomEvent<unknown>)
-        .detail as PasskeyBridgeResponseDetail | null
+        .detail as events.PasskeyBridgeResponseDetail | null
       if (!detail || typeof detail.requestId !== "string") return
       const settle = bridgePending.get(detail.requestId)
       if (!settle) return

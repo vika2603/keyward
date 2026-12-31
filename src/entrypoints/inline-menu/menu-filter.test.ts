@@ -1,12 +1,10 @@
 import { expect, it } from "vitest"
 import type { VaultView } from "@/background/api"
+import { bitwardenAccount } from "@/lib/providers/test-support"
 import { vaultsMatchingFilter, vaultsWithUsernames } from "./menu-filter"
 
 const ready: VaultView = {
-  id: "work",
-  label: "Work",
-  kind: "bitwarden",
-  status: "ready",
+  ...bitwardenAccount("work", "Work"),
   logins: [
     { id: "1", title: "Café", username: "Alice", host: "example.org" },
     { id: "2", title: "Home", username: "Bob" },

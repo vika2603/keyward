@@ -4,6 +4,23 @@ import { CIPHER_TYPE_LOGIN, CIPHER_TYPE_SECURE_NOTE } from "./cipher-types"
 import { decryptLogin, decryptNote, isNonLogin } from "./decrypt"
 import type { Vault } from "./vault-cache"
 
+type Cipher = Record<string, unknown>
+
+/** Vault snapshots replace changed arrays. Cache the first entry for each string ID on that array. */
+const indices = new WeakMap<readonly Cipher[], Map<string, Cipher>>()
+export function cipherFor(list: readonly Cipher[], id: string) {
+  let index = indices.get(list)
+  if (!index) {
+    index = new Map()
+    for (const entry of list) {
+      const key = valueAt(entry, "Id")
+      if (typeof key === "string" && !index.has(key)) index.set(key, entry)
+    }
+    indices.set(list, index)
+  }
+  return index.get(id)
+}
+
 /** Indexes raw Bitwarden ciphers by their string `Id` for O(1) lookups. */
 export function ciphersById(
   ciphers: readonly Record<string, unknown>[],
@@ -39,8 +56,7 @@ export function isNoteId(vault: Vault, id: string): boolean {
 /** The extension's own views may open archived and trashed logins. Page fills must use active matches. */
 export function findLogin(vault: Vault, id: string) {
   const cipher =
-    vault.ciphers.find((entry) => valueAt(entry, "Id") === id) ??
-    inactiveCipher(vault, id, CIPHER_TYPE_LOGIN)
+    cipherFor(vault.ciphers, id) ?? inactiveCipher(vault, id, CIPHER_TYPE_LOGIN)
   if (!cipher)
     throw new VaultError("The login does not match this page", "notFound")
   const item =
@@ -52,7 +68,7 @@ export function findLogin(vault: Vault, id: string) {
 /** Look up the encrypted note alongside its listing, including the archive and trash. */
 export function findNote(vault: Vault, id: string) {
   const cipher =
-    vault.noteCiphers.find((entry) => valueAt(entry, "Id") === id) ??
+    cipherFor(vault.noteCiphers, id) ??
     inactiveCipher(vault, id, CIPHER_TYPE_SECURE_NOTE)
   if (!cipher) throw new VaultError("Unknown note", "notFound")
   const note =

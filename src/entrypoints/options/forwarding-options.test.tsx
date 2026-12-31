@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+
+import { cleanup, fireEvent, screen } from "@testing-library/react"
 import { afterEach, describe, expect, it } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
+import { findButton, render } from "@/components/keyward/test-support"
 import { forwardingItem } from "@/lib/forwarding-settings"
 import { ServiceSettings } from "./forwarding-options"
 
@@ -21,9 +23,7 @@ describe("forwarded alias options", () => {
       baseUrl: "",
     })
     const { rerender } = render(options("simplelogin"))
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Show password" }),
-    )
+    fireEvent.click(await findButton("Show password"))
     expect(screen.getByDisplayValue("first")).toHaveProperty("type", "text")
     rerender(options("duckduckgo"))
     const input = await screen.findByLabelText("API key")

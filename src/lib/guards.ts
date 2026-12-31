@@ -27,3 +27,25 @@ export function isStringArray(value: unknown): value is string[] {
 export function isOptionalString(value: unknown): value is string | undefined {
   return value === undefined || typeof value === "string"
 }
+
+/** Use the same field definitions to type preferences and to filter stored or imported data. */
+export function checkedFields<T extends object>(
+  checks: {
+    [K in keyof T]: (value: unknown) => value is T[K]
+  },
+) {
+  const keys = Object.keys(checks) as (keyof T & string)[]
+  function read(
+    input: Record<string, unknown>,
+    selected: readonly (keyof T & string)[] = keys,
+  ) {
+    const result: Partial<T> = {}
+    function take<K extends keyof T & string>(key: K) {
+      const value = input[key]
+      if (checks[key](value)) result[key] = value
+    }
+    for (const key of selected) take(key)
+    return result
+  }
+  return { keys, read }
+}

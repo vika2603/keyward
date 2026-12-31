@@ -1,6 +1,6 @@
 import { Popover } from "@base-ui/react/popover"
 import { InfoIcon } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { ToolButton } from "@/components/ui/button"
 import { currentLanguage } from "@/lib/i18n"
 
 export function FieldHelp({ name, hint }: { name: string; hint: string }) {
@@ -12,9 +12,7 @@ export function FieldHelp({ name, hint }: { name: string; hint: string }) {
         closeDelay={100}
         aria-label={`${name} · ${currentLanguage() === "zh-CN" ? "说明" : "Help"}`}
         render={
-          <Button
-            type="button"
-            variant="ghost"
+          <ToolButton
             size="icon-xs"
             className="size-5 text-muted-foreground hover:text-brand-ink"
           />

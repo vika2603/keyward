@@ -1,29 +1,22 @@
 import { IDBFactory } from "fake-indexeddb"
 import { promisifyRequest } from "idb-keyval"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import type { BitwardenProvider } from "./bitwarden-provider"
-import { sdk, seedUnlockedAccount, testVaultCrypto } from "./test-sdk"
+import { loginFixtures, seedUnlockedAccount, testVaultCrypto } from "./test-sdk"
 
-const userKey = sdk.make_user_key_aes256_cbc_hmac()
-const encrypt = (text: string) => sdk.symmetric_encrypt_string(text, userKey)
-
+const { userKey, login: makeLogin } = loginFixtures()
 const syncData = {
   Profile: {},
   Folders: [],
   Ciphers: [
-    {
-      Id: "login-1",
-      Type: 1,
-      Edit: true,
-      Reprompt: 0,
-      Name: encrypt("First"),
-      Login: {
-        Username: encrypt("first@example.test"),
-        Password: encrypt("secret"),
-        Uris: [{ Uri: encrypt("https://first.example.test"), Match: null }],
-      },
-    },
+    makeLogin(
+      "login-1",
+      "First",
+      "first@example.test",
+      "secret",
+      "https://first.example.test",
+    ),
   ],
 }
 
@@ -95,10 +88,6 @@ function syncingServer(): { syncs: () => number } {
 
 beforeEach(() => {
   fakeBrowser.reset()
-})
-
-afterEach(() => {
-  vi.unstubAllGlobals()
 })
 
 it("reads, replaces and removes the existing v1 record without migrating the database", async () => {

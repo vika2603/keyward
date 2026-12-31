@@ -2,9 +2,8 @@ import { PlusIcon, Trash2Icon } from "lucide-react"
 import { useId, useLayoutEffect, useRef } from "react"
 import { ChoiceSelect } from "@/components/keyward/choice-select"
 import { FormError, FormField } from "@/components/keyward/form-field"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
+import { Button, ToolButton } from "@/components/ui/button"
+import { Input, Textarea } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 import { FieldHelp } from "../field-help"
 import { fieldHint, labels } from "./messages"
@@ -17,19 +16,14 @@ import type {
 const columns =
   "@min-[22rem]:grid-cols-[minmax(min(var(--key-width),24cqw),1fr)_5.75rem_minmax(0,1.65fr)_1.75rem]"
 
-function MessageRow({
-  field,
-  single,
-  error,
-  update,
-  remove,
-}: {
+function MessageRow(props: {
   field: FieldRow
   single: boolean
   error?: FormFieldError
   update: (change: Partial<MessageField>) => void
   remove: () => void
 }) {
+  const { field, single, error } = props
   const text = labels()
   const keyId = useId()
   const typeId = useId()
@@ -71,7 +65,7 @@ function MessageRow({
             autoComplete="off"
             spellCheck={false}
             placeholder={text.fieldName}
-            onChange={(event) => update({ key: event.target.value })}
+            onChange={(event) => props.update({ key: event.target.value })}
             {...validation("key")}
           />
           <div className="absolute top-1.5 right-1.5">
@@ -100,7 +94,7 @@ function MessageRow({
           value={field.type}
           label={text.fieldType}
           className="w-full border-transparent bg-muted/60 text-[13px] text-muted-foreground hover:border-input"
-          onChange={(type) => update({ type })}
+          onChange={(type) => props.update({ type })}
         />
       </FormField>
       <div
@@ -113,7 +107,7 @@ function MessageRow({
           {multiline ? (
             <Textarea
               {...valueProps}
-              onChange={(event) => update({ value: event.target.value })}
+              onChange={(event) => props.update({ value: event.target.value })}
               rows={1}
               placeholder={
                 optional ? field.suggestion?.value || text.optional : undefined
@@ -133,7 +127,7 @@ function MessageRow({
               placeholder={
                 field.type === "boolean" ? "true / false" : undefined
               }
-              onChange={(event) => update({ value: event.target.value })}
+              onChange={(event) => props.update({ value: event.target.value })}
               className="font-mono text-[13px] read-only:bg-muted read-only:text-muted-foreground"
             />
           )}
@@ -142,42 +136,34 @@ function MessageRow({
           )}
         </FormField>
       </div>
-      <Button
-        type="button"
-        size="icon-sm"
-        variant="ghost"
+      <ToolButton
         className={cn(
           "col-start-3 row-start-1 mt-5.5 text-muted-foreground hover:text-destructive",
           !single && "@min-[22rem]:col-start-4 @min-[22rem]:mt-0.5",
         )}
-        aria-label={text.removeField}
-        title={text.removeField}
-        onClick={remove}
+        actionLabel={text.removeField}
+        onClick={props.remove}
       >
         <Trash2Icon />
-      </Button>
+      </ToolButton>
     </div>
   )
 }
 
-export function MessageFieldsEditor({
-  fields,
-  error,
-  onChange,
-  defaults,
-}: {
+export function MessageFieldsEditor(props: {
   defaults: MessageField[]
   fields: FieldRow[]
   error: FormFieldError | null
   onChange: (fields: FieldRow[]) => void
 }) {
+  const { fields } = props
   const text = labels()
-  const missing = defaults.filter(
+  const missing = props.defaults.filter(
     (item) => !fields.some((field) => field.key === item.key),
   )
   function append(field: MessageField) {
     focusIndex.current = fields.length
-    onChange([...fields, { ...field, id: crypto.randomUUID() }])
+    props.onChange([...fields, { ...field, id: crypto.randomUUID() }])
   }
   const list = useRef<HTMLDivElement>(null)
   const add = useRef<HTMLButtonElement>(null)
@@ -227,13 +213,13 @@ export function MessageFieldsEditor({
               key={field.id}
               field={field}
               single={fields.length === 1}
-              error={error?.index === index ? error : undefined}
+              error={props.error?.index === index ? props.error : undefined}
               update={(change) =>
-                onChange(fields.with(index, { ...field, ...change }))
+                props.onChange(fields.with(index, { ...field, ...change }))
               }
               remove={() => {
                 focusIndex.current = Math.min(index, fields.length - 2)
-                onChange(fields.filter((item) => item.id !== field.id))
+                props.onChange(fields.filter((item) => item.id !== field.id))
               }}
             />
           ))}

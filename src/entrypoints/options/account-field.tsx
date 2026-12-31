@@ -9,14 +9,7 @@ import { accountLabel, type PasswordsAccount } from "./passwords-accounts"
  * it. The list opens only while it has accounts: an open list hides the rest of the form from
  * assistive technology.
  */
-export function AccountField({
-  field,
-  value,
-  onValueChange,
-  accounts,
-  readOnly,
-  onChoose,
-}: {
+export function AccountField(props: {
   /** The input, without its value. */
   field: ReactElement
   value: string
@@ -26,23 +19,24 @@ export function AccountField({
   readOnly: boolean
   onChoose: (account: PasswordsAccount) => void
 }) {
+  const { onValueChange, onChoose } = props
   const [open, setOpen] = useState(false)
   return (
     <Autocomplete.Root
-      items={accounts}
+      items={props.accounts}
       itemToStringValue={(account) => account.email}
       mode="none"
-      open={open && accounts.length > 0}
+      open={open && props.accounts.length > 0}
       onOpenChange={setOpen}
-      value={value}
+      value={props.value}
       onValueChange={(next, { reason }) => {
         const isTyped = reason === "input-change" || reason === "input-clear"
         if (isTyped) onValueChange(next)
       }}
       openOnInputClick
-      readOnly={readOnly}
+      readOnly={props.readOnly}
     >
-      <Autocomplete.Input render={field} />
+      <Autocomplete.Input render={props.field} />
       <Autocomplete.Portal>
         <Autocomplete.Positioner sideOffset={4} className="isolate z-50">
           {/* The dark theme's controls are lighter than the list over them, so its shadow is darkened to show. */}

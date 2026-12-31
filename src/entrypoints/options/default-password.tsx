@@ -1,14 +1,7 @@
 import { RotateCcwIcon } from "lucide-react"
 import { useState } from "react"
-import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog"
+import { Button, ToolButton } from "@/components/ui/button"
+import * as Dialog from "@/components/ui/dialog"
 import { useAction } from "@/hooks/use-action"
 import {
   defaultGeneratorOptions,
@@ -31,7 +24,7 @@ export function DefaultPassword({ saved }: { saved: GeneratorOptions }) {
   const summary = generatorSummary(saved)
   return (
     <Option name={label}>
-      <Dialog
+      <Dialog.Root
         open={open}
         onOpenChange={(next) => {
           if (busy) return
@@ -39,7 +32,7 @@ export function DefaultPassword({ saved }: { saved: GeneratorOptions }) {
           setOpen(next)
         }}
       >
-        <DialogTrigger
+        <Dialog.Trigger
           render={
             <Button
               variant="outline"
@@ -49,11 +42,11 @@ export function DefaultPassword({ saved }: { saved: GeneratorOptions }) {
           aria-label={`${label}: ${summary}`}
         >
           {summary}
-        </DialogTrigger>
-        <DialogContent className="flex max-h-[calc(100svh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
-          <DialogHeader className="shrink-0 border-b px-5 py-4 pr-12">
-            <DialogTitle>{label}</DialogTitle>
-          </DialogHeader>
+        </Dialog.Trigger>
+        <Dialog.Content className="flex max-h-[calc(100svh-2rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
+          <Dialog.Header className="shrink-0 border-b px-5 py-4 pr-12">
+            <Dialog.Title>{label}</Dialog.Title>
+          </Dialog.Header>
           <div inert={busy} className="min-h-0 overflow-y-auto px-5">
             <PasswordFields
               scope="general"
@@ -62,20 +55,17 @@ export function DefaultPassword({ saved }: { saved: GeneratorOptions }) {
               onChange={setDraft}
             />
           </div>
-          <DialogFooter className="m-0 shrink-0 flex-row items-center justify-end bg-popover px-5 py-3">
-            <Button
-              variant="ghost"
-              size="icon-sm"
+          <Dialog.Footer className="m-0 shrink-0 flex-row items-center justify-end bg-popover px-5 py-3">
+            <ToolButton
               className="mr-auto"
-              title={t("options.sites.defaults.resetPassword")}
-              aria-label={t("options.sites.defaults.resetPassword")}
+              actionLabel={t("options.sites.defaults.resetPassword")}
               disabled={
                 busy || samePasswordOptions(draft, defaultGeneratorOptions)
               }
               onClick={() => setDraft(defaultGeneratorOptions)}
             >
               <RotateCcwIcon />
-            </Button>
+            </ToolButton>
             <Button
               variant="outline"
               disabled={busy}
@@ -96,9 +86,9 @@ export function DefaultPassword({ saved }: { saved: GeneratorOptions }) {
             >
               {t("options.sites.dialog.save")}
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </Dialog.Footer>
+        </Dialog.Content>
+      </Dialog.Root>
     </Option>
   )
 }

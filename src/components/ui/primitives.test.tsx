@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { afterEach, describe, expect, it, vi } from "vitest"
+
+import { fireEvent, screen } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
+import { getButton, render } from "@/components/keyward/test-support"
 import { Button } from "./button"
 import { Input } from "./input"
-
-afterEach(cleanup)
 
 describe("form primitives", () => {
   it("forwards the input type and accessible state to the native field", () => {
@@ -23,7 +23,7 @@ describe("form primitives", () => {
       </Button>,
     )
 
-    const button = screen.getByRole("button", { name: "Send" })
+    const button = getButton("Send")
     expect(button.matches(":disabled")).toBe(true)
     fireEvent.click(button)
     expect(onClick).not.toHaveBeenCalled()

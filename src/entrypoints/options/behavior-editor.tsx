@@ -1,21 +1,9 @@
 import { ChevronDownIcon, RotateCcwIcon } from "lucide-react"
 import { useState } from "react"
 import { matchNames } from "@/components/keyward/match-names"
-import { Button } from "@/components/ui/button"
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { ToolButton } from "@/components/ui/button"
+import * as Collapsible from "@/components/ui/collapsible"
+import * as Menu from "@/components/ui/dropdown-menu"
 import { needsSymbols } from "@/lib/generator"
 import { type MessageKey, t } from "@/lib/i18n"
 import type { VaultInfo } from "@/lib/providers/types"
@@ -30,6 +18,8 @@ import { PasswordFields } from "./password-fields"
 import {
   effectiveValueName,
   itemName,
+  menuTriggerChip,
+  ON_OFF_CHIPS,
   type VaultNames,
 } from "./site-rule-names"
 import { useSitePreview } from "./use-site-preview"
@@ -40,15 +30,6 @@ type ChoiceKey = Exclude<
   SiteBehaviorKey,
   "saveTargets" | "vaults" | "generator"
 >
-
-/** A menu choice for a setting with a single value. */
-type ItemChoice = {
-  [K in ChoiceKey]: {
-    key: K
-    value: NonNullable<SiteBehavior[K]>
-    label: string
-  }
-}[ChoiceKey]
 
 /** Settings grouped by task, below the password preview. */
 const ITEM_GROUPS: readonly {
@@ -77,78 +58,24 @@ function isChoiceKey(key: SiteBehaviorKey): key is ChoiceKey {
   return key !== "saveTargets" && key !== "vaults" && key !== "generator"
 }
 
-function onOrOff<K extends ChoiceKey>(
-  key: K,
-  whenOn: MessageKey,
-  whenOff: MessageKey,
-): { key: K; value: boolean; label: string }[] {
-  return [
-    { key, value: true, label: t(whenOn) },
-    { key, value: false, label: t(whenOff) },
-  ]
-}
-
-function choicesOf(key: ChoiceKey): ItemChoice[] {
+function choicesOf(key: ChoiceKey) {
   switch (key) {
-    case "enabled":
-      return onOrOff(
-        key,
-        "options.sites.chip.enabled",
-        "options.sites.chip.disabled",
-      )
     case "menuTrigger":
-      return [
-        { key, value: "focus", label: t("options.sites.chip.menuFocus") },
-        { key, value: "click", label: t("options.sites.chip.menuClick") },
-        { key, value: "off", label: t("options.sites.chip.menuOff") },
-      ]
-    case "autoSubmit":
-      return onOrOff(
-        key,
-        "options.sites.chip.autoSubmit",
-        "options.sites.chip.noAutoSubmit",
-      )
-    case "crossSiteFrames":
-      return onOrOff(
-        key,
-        "options.sites.chip.crossSiteFrames",
-        "options.sites.chip.noCrossSiteFrames",
-      )
-    case "httpAuth":
-      return onOrOff(
-        key,
-        "options.sites.chip.httpAuth",
-        "options.sites.chip.noHttpAuth",
-      )
-    case "takeOverPasskeys":
-      return onOrOff(
-        key,
-        "options.sites.chip.passkeysMenu",
-        "options.sites.chip.passkeysBrowser",
-      )
-    case "askSave":
-      return onOrOff(
-        key,
-        "options.sites.chip.askSave",
-        "options.sites.chip.noSave",
-      )
-    case "askUpdate":
-      return onOrOff(
-        key,
-        "options.sites.chip.askUpdate",
-        "options.sites.chip.noUpdate",
-      )
-    case "match":
-      return matchNames().map(([value, name]) => ({
-        key,
+      return (["focus", "click", "off"] as const).map((value) => ({
         value,
-        label: t("options.sites.chip.match", { match: name }),
+        label: menuTriggerChip(value),
+      }))
+    case "match":
+      return matchNames().map(([value, match]) => ({
+        value,
+        label: t("options.sites.chip.match", { match }),
+      }))
+    default:
+      return ON_OFF_CHIPS[key].map((label, index) => ({
+        value: index === 0,
+        label: t(label),
       }))
   }
-}
-
-function withChoice(behavior: SiteBehavior, choice: ItemChoice): SiteBehavior {
-  return { ...behavior, [choice.key]: choice.value }
 }
 
 function without(behavior: SiteBehavior, key: SiteBehaviorKey): SiteBehavior {
@@ -190,16 +117,13 @@ type EditorProps = {
 const triggerStyle =
   "inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md py-1.5 pr-1 pl-2 text-right text-sm hover:bg-muted aria-expanded:bg-accent aria-expanded:text-accent-foreground"
 
-function ValueMenu({
-  setting,
-  label,
-  editor,
-}: {
+function ValueMenu(props: {
   setting: Exclude<SiteBehaviorKey, "generator">
   label: string
   editor: EditorProps
 }) {
-  const { behavior, onChange, vaults, vaultNames, inherited } = editor
+  const { setting } = props
+  const { behavior, onChange, vaults, vaultNames, inherited } = props.editor
   function items() {
     if (isChoiceKey(setting)) {
       const choices = choicesOf(setting)
@@ -207,23 +131,23 @@ function ValueMenu({
         (choice) => choice.value === behavior[setting],
       )
       return (
-        <DropdownMenuRadioGroup
+        <Menu.RadioGroup
           value={String(selected)}
           onValueChange={(value) => {
             const choice = choices[Number(value)]
-            if (choice) onChange(withChoice(behavior, choice))
+            if (choice) onChange({ ...behavior, [setting]: choice.value })
           }}
         >
           {choices.map((choice, index) => (
-            <DropdownMenuRadioItem
+            <Menu.RadioItem
               key={choice.label}
               value={String(index)}
               closeOnClick
             >
               {choice.label}
-            </DropdownMenuRadioItem>
+            </Menu.RadioItem>
           ))}
-        </DropdownMenuRadioGroup>
+        </Menu.RadioGroup>
       )
     }
     return (
@@ -244,30 +168,29 @@ function ValueMenu({
     )
   }
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
+    <Menu.Root>
+      <Menu.Trigger
         className={triggerStyle}
-        aria-label={`${itemName(setting)}: ${label}`}
-        title={label}
+        aria-label={`${itemName(setting)}: ${props.label}`}
+        title={props.label}
       >
-        <span className="truncate">{label}</span>
+        <span className="truncate">{props.label}</span>
         <ChevronDownIcon className="size-3.5 shrink-0 text-muted-foreground" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-auto min-w-44">
+      </Menu.Trigger>
+      <Menu.Content align="end" className="w-auto min-w-44">
         {items()}
         {behavior[setting] !== undefined && (
           <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onClick={() => onChange(without(behavior, setting))}
-            >
-              <RotateCcwIcon />
-              {t(inherited ? "options.sites.reset" : "options.sites.unset")}
-            </DropdownMenuItem>
+            <Menu.Separator />
+            {Menu.action(
+              RotateCcwIcon,
+              t(inherited ? "options.sites.reset" : "options.sites.unset"),
+              () => onChange(without(behavior, setting)),
+            )}
           </>
         )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </Menu.Content>
+    </Menu.Root>
   )
 }
 
@@ -301,7 +224,7 @@ export function BehaviorEditor(editor: EditorProps) {
     const reset = t(inherited ? "options.sites.reset" : "options.sites.unset")
     const editable = key === "generator" && expanded && effective.generator
     return (
-      <Collapsible
+      <Collapsible.Root
         key={key}
         open={Boolean(editable)}
         onOpenChange={setExpanded}
@@ -325,10 +248,8 @@ export function BehaviorEditor(editor: EditorProps) {
             {key === "generator" ? (
               <>
                 {own && (
-                  <Button
-                    type="button"
+                  <ToolButton
                     size="icon-xs"
-                    variant="ghost"
                     title={reset}
                     aria-label={`${reset} · ${itemName(key)}`}
                     onClick={() => {
@@ -337,9 +258,9 @@ export function BehaviorEditor(editor: EditorProps) {
                     }}
                   >
                     <RotateCcwIcon />
-                  </Button>
+                  </ToolButton>
                 )}
-                <CollapsibleTrigger
+                <Collapsible.Trigger
                   className={triggerStyle}
                   aria-label={`${itemName(key)}: ${label}`}
                   disabled={needsSymbols(behavior.generator)}
@@ -352,7 +273,7 @@ export function BehaviorEditor(editor: EditorProps) {
                       expanded && "rotate-180",
                     )}
                   />
-                </CollapsibleTrigger>
+                </Collapsible.Trigger>
               </>
             ) : (
               <ValueMenu setting={key} label={label} editor={editor} />
@@ -360,16 +281,16 @@ export function BehaviorEditor(editor: EditorProps) {
           </div>
         </div>
         {key === "generator" && effective.generator && (
-          <CollapsibleContent>
+          <Collapsible.Content>
             <PasswordFields
               scope="site"
               options={effective.generator}
               limits={limits}
               onChange={(generator) => onChange({ ...behavior, generator })}
             />
-          </CollapsibleContent>
+          </Collapsible.Content>
         )}
-      </Collapsible>
+      </Collapsible.Root>
     )
   }
   return (

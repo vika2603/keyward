@@ -5,16 +5,8 @@ import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
 import { nestedFolderChoices } from "@/components/keyward/folder-tree"
 import { notify } from "@/components/keyward/notify"
 import { VaultSelect } from "@/components/keyward/vault-select"
-import { Field } from "@/components/ui/field"
-import { Label } from "@/components/ui/label"
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { Field, Label } from "@/components/ui/field"
+import { SelectList } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useAction } from "@/hooks/use-action"
@@ -24,15 +16,12 @@ import { useDialogOpening } from "./parts"
 import { VaultToolDialog } from "./vault-tool-dialog"
 
 /** Dialog for batch migrating folders (or whole vaults) between unlocked Bitwarden accounts. */
-export function BatchMigrateDialog({
-  open,
-  vaults,
-  onClose,
-}: {
+export function BatchMigrateDialog(props: {
   open: boolean
   vaults: VaultInfo[]
   onClose: () => void
 }) {
+  const { vaults } = props
   const ids = useId()
   const [sourceId, setSourceId] = useState<string | null>(null)
   const [targetId, setTargetId] = useState<string | null>(null)
@@ -44,7 +33,7 @@ export function BatchMigrateDialog({
   const [askingToMigrate, setAskingToMigrate] = useState(false)
   const { busy, run } = useAction()
 
-  useDialogOpening(open ? true : null, () => {
+  useDialogOpening(props.open ? true : null, () => {
     setSourceId(vaults[0]?.id ?? null)
     setTargetId(vaults[1]?.id ?? null)
     setFolderId("all")
@@ -64,7 +53,7 @@ export function BatchMigrateDialog({
     null
 
   useEffect(() => {
-    if (!open || !activeSourceId) {
+    if (!props.open || !activeSourceId) {
       setFolders([])
       return
     }
@@ -82,7 +71,7 @@ export function BatchMigrateDialog({
     return () => {
       current = false
     }
-  }, [open, activeSourceId])
+  }, [props.open, activeSourceId])
 
   const folderChoices = [
     { value: "all", label: t("options.vaults.migrate.allItems") },
@@ -123,7 +112,7 @@ export function BatchMigrateDialog({
         : t("options.vaults.migrate.done", counts)
       const wentThrough = result.failed === 0 && kept === 0
       notify(summary, wentThrough ? "success" : "error")
-      onClose()
+      props.onClose()
     })
   }
 
@@ -135,8 +124,8 @@ export function BatchMigrateDialog({
 
   return (
     <VaultToolDialog
-      open={open}
-      onClose={onClose}
+      open={props.open}
+      onClose={props.onClose}
       busy={busy}
       title={t("options.vaults.migrate.title")}
       description={t("options.vaults.migrate.description")}
@@ -183,27 +172,13 @@ export function BatchMigrateDialog({
       </div>
       <Field>
         <Label>{t("options.vaults.migrate.folder")}</Label>
-        <Select
+        <SelectList
           value={folderId}
           onValueChange={(value) => setFolderId(value ?? "all")}
           items={folderChoices}
-        >
-          <SelectTrigger
-            className="w-full min-w-0"
-            aria-label={t("options.vaults.migrate.folder")}
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              {folderChoices.map((item) => (
-                <SelectItem key={item.value} value={item.value}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
+          className="w-full min-w-0"
+          label={t("options.vaults.migrate.folder")}
+        />
       </Field>
       {specificFolder && (
         <label

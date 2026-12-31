@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { beforeEach, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import {
   announceVaultLock,
@@ -16,9 +16,6 @@ beforeEach(() => {
   vi.setSystemTime(start)
   fakeBrowser.reset()
   watchPopupSession()
-})
-afterEach(() => {
-  vi.useRealTimers()
 })
 
 async function readCache() {

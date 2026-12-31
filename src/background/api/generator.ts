@@ -1,5 +1,6 @@
 import type { ForwardingService } from "@/lib/email-forwarding"
 import type { GeneratorKind } from "@/lib/generator"
+import type { ApiCall } from "@/lib/messaging"
 
 export interface HistoryEntry {
   id: string
@@ -29,31 +30,26 @@ export function historyEntryOf({
 }
 
 export type GeneratorApi = {
-  "generator.forwardingStatus": {
-    payload: null
-    result: ForwardingService[]
-  }
+  "generator.forwardingStatus": ApiCall<null, ForwardingService[]>
   /** Creates a forwarded email alias via the user's configured forwarding service API. */
-  "generator.forwardedEmail": {
-    payload: { service: ForwardingService }
-    result: { alias: string }
-  }
-  "generator.copy": { payload: { password: string }; result: null }
+  "generator.forwardedEmail": ApiCall<
+    { service: ForwardingService },
+    { alias: string }
+  >
+  "generator.copy": ApiCall<{ password: string }>
   /**
    * A value the generator view shows. It enters the history at once, or with `settle` once no other
    * value of its kind follows it for a moment, as while an option changes.
    */
-  "generator.shown": {
-    payload: { value: string; kind: GeneratorKind; settle?: boolean }
-    result: null
-  }
+  "generator.shown": ApiCall<{
+    value: string
+    kind: GeneratorKind
+    settle?: boolean
+  }>
   /** Keeps a password generated in the add view in the history; the popup may close before it is saved. */
-  "generator.record": {
-    payload: { password: string; site: string }
-    result: null
-  }
-  "generator.host": { payload: null; result: string | null }
-  "history.list": { payload: null; result: HistoryEntry[] }
-  "history.copy": { payload: { id: string }; result: null }
-  "history.clear": { payload: null; result: null }
+  "generator.record": ApiCall<{ password: string; site: string }>
+  "generator.host": ApiCall<null, string | null>
+  "history.list": ApiCall<null, HistoryEntry[]>
+  "history.copy": ApiCall<{ id: string }>
+  "history.clear": ApiCall
 }

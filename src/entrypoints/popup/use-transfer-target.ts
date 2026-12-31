@@ -19,7 +19,22 @@ export function useChosenTarget<Target extends { vault: VaultInfo }>(
     targets.find((candidate) => candidate.vault.id === targetVaultId) ??
     targets[0] ??
     null
-  return { selected, select: setTargetVaultId }
+  const [move, setMove] = useState(false)
+  const [folderId, setFolderId] = useState<string | null>(null)
+  useEffect(() => {
+    if (!selected) return
+    setMove(false)
+    setFolderId(null)
+  }, [selected])
+  return {
+    targets,
+    selected,
+    select: setTargetVaultId,
+    move,
+    setMove,
+    folderId,
+    setFolderId,
+  }
 }
 
 /**
@@ -33,19 +48,15 @@ export function useTransferTarget(vaultId: string, loginId: string) {
     { vaultId, loginId },
     { onError: notifyError },
   )
-  const targets = data?.targets ?? []
-  const { selected, select } = useChosenTarget(targets)
+  const choice = useChosenTarget(data?.targets ?? [])
+  const { selected } = choice
   const [chosenConflict, setConflict] = useState<TransferConflict>("update")
-  const [move, setMove] = useState(false)
   const [importTotp, setImportTotp] = useState(true)
-  const [folderId, setFolderId] = useState<string | null>(null)
 
   useEffect(() => {
     if (!selected) return
     setConflict(initialConflictOf(selected))
-    setMove(false)
     setImportTotp(selected.canImportTotp === true)
-    setFolderId(null)
   }, [selected])
 
   const conflict = selected ? conflictOf(selected, chosenConflict) : "create"
@@ -56,24 +67,20 @@ export function useTransferTarget(vaultId: string, loginId: string) {
     selected !== null && keepsFolders(selected) && conflict === "create"
   return {
     loading: data === null && error === null,
-    targets,
-    selected,
-    select,
+    ...choice,
     /** The user's choice between updating the existing login and saving a copy. */
     chosenConflict,
     setConflict,
     /** What the transfer does, after what the target allows. */
     conflict,
     canMove,
-    move: move && canMove,
-    setMove,
+    move: choice.move && canMove,
     importTotp: requestsCodeSetup,
     setImportTotp: (enabled: boolean) => {
       setImportTotp(enabled)
-      if (enabled) setMove(false)
+      if (enabled) choice.setMove(false)
     },
     showsFolders,
-    folderId: showsFolders ? folderId : null,
-    setFolderId,
+    folderId: showsFolders ? choice.folderId : null,
   }
 }

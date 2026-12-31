@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import {
   forgetGenerated,
@@ -13,7 +13,6 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.setSystemTime(new Date("2026-01-01T00:00:00Z"))
 })
-afterEach(() => vi.useRealTimers())
 
 describe("recent generated passwords", () => {
   it("keeps concurrent tab writes and forgets only the closed tab", async () => {

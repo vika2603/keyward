@@ -1,32 +1,11 @@
 import { ChevronDownIcon } from "lucide-react"
 import { useId, useState } from "react"
 import { Button } from "@/components/ui/button"
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { Field } from "@/components/ui/field"
+import * as Collapsible from "@/components/ui/collapsible"
+import * as Dialog from "@/components/ui/dialog"
+import * as Menu from "@/components/ui/dropdown-menu"
+import { Field, Label } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { t } from "@/lib/i18n"
 import {
@@ -115,14 +94,7 @@ function selfHostedValue(server: SelfHostedServer): string {
  * known so far, and an entry that sets up another one. Until a first one is known, setting one up
  * also stands beside the menu, which does not show by itself that there can be one.
  */
-export function ServerPicker({
-  disabled = false,
-  choice,
-  selfHosted,
-  known,
-  onChoose,
-  onSelfHosted,
-}: {
+export function ServerPicker(props: {
   disabled?: boolean
   choice: ServerChoice
   selfHosted: SelfHostedServer
@@ -132,19 +104,20 @@ export function ServerPicker({
   /** A self-hosted server was chosen or set up; it becomes the choice. */
   onSelfHosted: (server: SelfHostedServer) => void
 }) {
+  const { disabled = false } = props
   const [editing, setEditing] = useState(false)
-  const servers = selfHostedChoices(known, selfHosted)
+  const servers = selfHostedChoices(props.known, props.selfHosted)
   const host =
-    choice === "selfHosted" && !selfHosted.address
+    props.choice === "selfHosted" && !props.selfHosted.address
       ? t("options.onboard.signIn.selfHosted")
-      : serverHost(serverAddressOf(choice, selfHosted))
+      : serverHost(serverAddressOf(props.choice, props.selfHosted))
 
   return (
     // A full-width colon brings its own space.
     <div className="flex flex-wrap items-center justify-center gap-1 text-sm text-muted-foreground [&:lang(zh)]:gap-0">
       <span>{t("options.onboard.server.prefix")}</span>
-      <DropdownMenu>
-        <DropdownMenuTrigger
+      <Menu.Root>
+        <Menu.Trigger
           disabled={disabled}
           render={
             <Button
@@ -157,28 +130,30 @@ export function ServerPicker({
         >
           <span className="truncate">{host}</span>
           <ChevronDownIcon data-icon="inline-end" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="center" className="w-auto min-w-40">
-          <DropdownMenuRadioGroup
+        </Menu.Trigger>
+        <Menu.Content align="center" className="w-auto min-w-40">
+          <Menu.RadioGroup
             value={
-              choice === "selfHosted" ? selfHostedValue(selfHosted) : choice
+              props.choice === "selfHosted"
+                ? selfHostedValue(props.selfHosted)
+                : props.choice
             }
             onValueChange={(value) => {
-              if (value === "us" || value === "eu") onChoose(value)
+              if (value === "us" || value === "eu") props.onChoose(value)
               const server = servers.find(
                 (candidate) => selfHostedValue(candidate) === value,
               )
-              if (server) onSelfHosted(server)
+              if (server) props.onSelfHosted(server)
             }}
           >
-            <DropdownMenuRadioItem value="us" closeOnClick>
+            <Menu.RadioItem value="us" closeOnClick>
               bitwarden.com
-            </DropdownMenuRadioItem>
-            <DropdownMenuRadioItem value="eu" closeOnClick>
+            </Menu.RadioItem>
+            <Menu.RadioItem value="eu" closeOnClick>
               bitwarden.eu
-            </DropdownMenuRadioItem>
+            </Menu.RadioItem>
             {servers.map((server) => (
-              <DropdownMenuRadioItem
+              <Menu.RadioItem
                 key={server.address}
                 value={selfHostedValue(server)}
                 closeOnClick
@@ -186,19 +161,19 @@ export function ServerPicker({
                 <span className="max-w-64 truncate">
                   {serverHost(server.address)}
                 </span>
-              </DropdownMenuRadioItem>
+              </Menu.RadioItem>
             ))}
-          </DropdownMenuRadioGroup>
-          <DropdownMenuSeparator />
-          <DropdownMenuGroup>
-            <DropdownMenuItem onClick={() => setEditing(true)}>
+          </Menu.RadioGroup>
+          <Menu.Separator />
+          <Menu.Group>
+            <Menu.Item onClick={() => setEditing(true)}>
               {servers.length
                 ? t("options.onboard.server.addSelfHosted")
                 : t("options.onboard.signIn.selfHosted")}
-            </DropdownMenuItem>
-          </DropdownMenuGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
+            </Menu.Item>
+          </Menu.Group>
+        </Menu.Content>
+      </Menu.Root>
       {servers.length === 0 && (
         <>
           <Separator
@@ -222,18 +197,14 @@ export function ServerPicker({
         onClose={() => setEditing(false)}
         onSave={(server) => {
           setEditing(false)
-          onSelfHosted(server)
+          props.onSelfHosted(server)
         }}
       />
     </div>
   )
 }
 
-function SelfHostedDialog({
-  open,
-  onClose,
-  onSave,
-}: {
+function SelfHostedDialog(props: {
   open: boolean
   onClose: () => void
   onSave: (server: SelfHostedServer) => void
@@ -243,7 +214,7 @@ function SelfHostedDialog({
   const [identity, setIdentity] = useState("")
   const [customOpen, setCustomOpen] = useState(false)
   // Each opening sets up a new server.
-  useDialogOpening(open || null, () => {
+  useDialogOpening(props.open || null, () => {
     setAddress("")
     setApi("")
     setIdentity("")
@@ -261,8 +232,11 @@ function SelfHostedDialog({
     checked.identity !== null
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent>
+    <Dialog.Root
+      open={props.open}
+      onOpenChange={(next) => !next && props.onClose()}
+    >
+      <Dialog.Content>
         <form
           className="flex flex-col gap-4"
           onSubmit={(event) => {
@@ -274,15 +248,17 @@ function SelfHostedDialog({
             const endpoints: CustomEndpoints = {}
             if (checked.api) endpoints.api = checked.api
             if (checked.identity) endpoints.identity = checked.identity
-            onSave({ address: checked.address, endpoints })
+            props.onSave({ address: checked.address, endpoints })
           }}
         >
-          <DialogHeader>
-            <DialogTitle>{t("options.onboard.server.dialogTitle")}</DialogTitle>
-            <DialogDescription>
+          <Dialog.Header>
+            <Dialog.Title>
+              {t("options.onboard.server.dialogTitle")}
+            </Dialog.Title>
+            <Dialog.Description>
               {t("options.onboard.server.dialogDescription")}
-            </DialogDescription>
-          </DialogHeader>
+            </Dialog.Description>
+          </Dialog.Header>
           <AddressField
             label={t("options.onboard.signIn.serverUrl")}
             value={address}
@@ -291,8 +267,8 @@ function SelfHostedDialog({
             placeholder="https://vault.example.com"
             autoFocus
           />
-          <Collapsible open={customOpen} onOpenChange={setCustomOpen}>
-            <CollapsibleTrigger className="flex items-center gap-1 rounded-md text-sm font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
+          <Collapsible.Root open={customOpen} onOpenChange={setCustomOpen}>
+            <Collapsible.Trigger className="flex items-center gap-1 rounded-md text-sm font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring">
               <ChevronDownIcon
                 className={cn(
                   "size-4 transition-transform",
@@ -300,8 +276,8 @@ function SelfHostedDialog({
                 )}
               />
               {t("options.onboard.server.custom")}
-            </CollapsibleTrigger>
-            <CollapsibleContent>
+            </Collapsible.Trigger>
+            <Collapsible.Content>
               <div className="flex flex-col gap-4 pt-3">
                 <p className="text-sm text-muted-foreground">
                   {t("options.onboard.server.customDescription")}
@@ -321,30 +297,23 @@ function SelfHostedDialog({
                   placeholder="https://identity.example.com"
                 />
               </div>
-            </CollapsibleContent>
-          </Collapsible>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+            </Collapsible.Content>
+          </Collapsible.Root>
+          <Dialog.Footer>
+            <Button type="button" variant="outline" onClick={props.onClose}>
               {t("options.onboard.server.cancel")}
             </Button>
             <Button type="submit" disabled={!valid}>
               {t("options.onboard.server.save")}
             </Button>
-          </DialogFooter>
+          </Dialog.Footer>
         </form>
-      </DialogContent>
-    </Dialog>
+      </Dialog.Content>
+    </Dialog.Root>
   )
 }
 
-function AddressField({
-  label,
-  value,
-  invalid,
-  onChange,
-  placeholder,
-  autoFocus = false,
-}: {
+function AddressField(props: {
   label: string
   value: string
   invalid: boolean
@@ -352,24 +321,25 @@ function AddressField({
   placeholder: string
   autoFocus?: boolean
 }) {
+  const { onChange, autoFocus = false } = props
   const id = useId()
   const invalidId = `${id}-invalid`
   return (
     <Field>
-      <Label htmlFor={id}>{label}</Label>
+      <Label htmlFor={id}>{props.label}</Label>
       <Input
         id={id}
         inputMode="url"
         spellCheck={false}
         autoComplete="off"
-        value={value}
+        value={props.value}
         onChange={(event) => onChange(event.target.value)}
-        placeholder={placeholder}
-        aria-invalid={invalid}
-        aria-describedby={invalid ? invalidId : undefined}
+        placeholder={props.placeholder}
+        aria-invalid={props.invalid}
+        aria-describedby={props.invalid ? invalidId : undefined}
         autoFocus={autoFocus}
       />
-      {invalid && (
+      {props.invalid && (
         <span id={invalidId} className="text-xs text-destructive">
           {t("options.onboard.server.invalid")}
         </span>

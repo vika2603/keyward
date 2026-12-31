@@ -1,13 +1,10 @@
 // @vitest-environment happy-dom
 import { renderHook } from "@testing-library/react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { useReplaceableRequest } from "./replaceable-request"
 
 beforeEach(() => {
   vi.useFakeTimers()
-})
-afterEach(() => {
-  vi.useRealTimers()
 })
 
 describe("useReplaceableRequest", () => {

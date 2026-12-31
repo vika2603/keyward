@@ -82,72 +82,50 @@ function lookupSummary(result: ActivityStats, zh: boolean) {
           : quantity(result.candidates, "candidate"),
       )
   }
-  if (result.invalidEntries)
-    steps.push(
-      zh
-        ? `忽略 ${result.invalidEntries} 条格式异常记录`
-        : `${result.invalidEntries} malformed, skipped`,
-    )
-  if (result.neverSavedEntries)
-    steps.push(
-      zh
-        ? `排除 ${result.neverSavedEntries} 条「永不保存」标记`
-        : `${result.neverSavedEntries} never-save markers excluded`,
-    )
-  if (result.siteFiltered)
-    steps.push(
-      zh
-        ? `等效域名不符，排除 ${result.siteFiltered} 条`
-        : `${result.siteFiltered} outside the equivalent site`,
-    )
+  const report = (
+    value: number | boolean | undefined,
+    describe: (n: number | boolean) => string,
+  ) => {
+    if (value) steps.push(describe(value))
+  }
+  report(result.invalidEntries, (n) =>
+    zh ? `忽略 ${n} 条格式异常记录` : `${n} malformed, skipped`,
+  )
+  report(result.neverSavedEntries, (n) =>
+    zh ? `排除 ${n} 条「永不保存」标记` : `${n} never-save markers excluded`,
+  )
+  report(result.siteFiltered, (n) =>
+    zh ? `等效域名不符，排除 ${n} 条` : `${n} outside the equivalent site`,
+  )
   if (count(result.duplicates) && result.duplicates > 0)
     steps.push(
       zh
         ? `按用户名和主机合并了 ${result.duplicates} 条重复登录项`
         : `Merged ${quantity(result.duplicates, "duplicate login")} by username and host`,
     )
-  if (result.portCollisions)
-    steps.push(
-      zh
-        ? `其中 ${result.portCollisions} 条仅端口不同`
-        : `${result.portCollisions} differed only by port`,
+  report(result.portCollisions, (n) =>
+    zh ? `其中 ${n} 条仅端口不同` : `${n} differed only by port`,
+  )
+  report(result.secondaryHostMatches, (n) =>
+    zh ? `通过备用站点命中 ${n} 条` : `${n} matched via another saved site`,
+  )
+  report(result.unreadable, (n) => (zh ? `${n} 条读取失败` : `${n} unreadable`))
+  report(result.cachedUnreadable, (n) =>
+    zh
+      ? `缓存缺少 ${n} 条不可读记录`
+      : `${n} unreadable items absent from cache`,
+  )
+  report(result.portMismatches, (n) =>
+    zh ? `${n} 条主机相同但端口不符` : `${n} same host, different port`,
+  )
+  if (result.matches === 0) {
+    report(result.noAddresses, (n) =>
+      zh ? `${n} 条未保存地址` : `${n} without saved URLs`,
     )
-  if (result.secondaryHostMatches)
-    steps.push(
-      zh
-        ? `通过备用站点命中 ${result.secondaryHostMatches} 条`
-        : `${result.secondaryHostMatches} matched via another saved site`,
+    report(result.disabledLogins, (n) =>
+      zh ? `${n} 条已禁用匹配` : `${n} with matching disabled`,
     )
-  if (result.unreadable)
-    steps.push(
-      zh
-        ? `${result.unreadable} 条读取失败`
-        : `${result.unreadable} unreadable`,
-    )
-  if (result.cachedUnreadable)
-    steps.push(
-      zh
-        ? `缓存缺少 ${result.cachedUnreadable} 条不可读记录`
-        : `${result.cachedUnreadable} unreadable items absent from cache`,
-    )
-  if (result.portMismatches)
-    steps.push(
-      zh
-        ? `${result.portMismatches} 条主机相同但端口不符`
-        : `${result.portMismatches} same host, different port`,
-    )
-  if (result.matches === 0 && result.noAddresses)
-    steps.push(
-      zh
-        ? `${result.noAddresses} 条未保存地址`
-        : `${result.noAddresses} without saved URLs`,
-    )
-  if (result.matches === 0 && result.disabledLogins)
-    steps.push(
-      zh
-        ? `${result.disabledLogins} 条已禁用匹配`
-        : `${result.disabledLogins} with matching disabled`,
-    )
+  }
   if (result.codeLookupFailed)
     steps.push(
       zh
@@ -196,7 +174,95 @@ const fillOutcomes = {
   submitAttempted: ["Attempted auto-submit", "已尝试自动提交"],
 } satisfies Record<NonNullable<ActivityStats["fillOutcome"]>, [string, string]>
 
+/** Resolve only known protocol values, including for older log entries. */
+function messages(values: Record<string, [string, string]>) {
+  return (key: string | undefined, zh: boolean) =>
+    key && Object.hasOwn(values, key) ? values[key]?.[zh ? 1 : 0] : ""
+}
+
+const problems = messages({
+  notSetUp: ["Apple Passwords helper is not set up", "尚未设置 Apple 密码助手"],
+  otherExtension: [
+    "Apple Passwords helper does not allow this extension",
+    "Apple 密码助手未授权此扩展",
+  ],
+  helperStopped: [
+    "Apple Passwords helper stopped or did not respond",
+    "Apple 密码助手未响应或已退出",
+  ],
+})
+
+const phases = messages({
+  disabled: ["Apple Passwords disabled", "Apple 密码已停用"],
+  unavailable: ["Apple Passwords helper unavailable", "Apple 密码助手不可用"],
+  connecting: ["Connecting to Apple Passwords", "正在连接 Apple 密码助手"],
+  unpaired: ["Apple Passwords not paired", "Apple 密码尚未配对"],
+  awaitingCode: ["Waiting for pairing code", "等待输入配对码"],
+  paired: ["Apple Passwords paired", "Apple 密码已配对"],
+})
+
+const passkeyOutcomes = messages({
+  fallback: ["Handed passkey request to the browser", "交由浏览器处理通行密钥"],
+  asserted: ["Passkey assertion completed", "已完成通行密钥验证"],
+  created: ["Passkey created", "已创建通行密钥"],
+  cancel: ["Passkey request cancelled", "通行密钥请求已取消"],
+  error: ["Passkey request failed", "通行密钥请求失败"],
+})
+
+const failures = messages({
+  invalidResponse: ["Could not read a valid reply", "无法读取有效回复"],
+  "apple.query": ["Unexpected Apple helper status", "Apple 助手返回异常状态"],
+  locked: ["Vault locked", "密码库已锁定"],
+  network: ["Network connection failed", "网络连接失败"],
+  disconnected: ["Connection lost", "连接已断开"],
+  "apple.passwordMismatch": [
+    "Helper reply did not identify a unique login",
+    "助手回复无法唯一确定登录项",
+  ],
+  pageChanged: [
+    "Target page changed, stopped the operation",
+    "目标页面已变化，已中止操作",
+  ],
+  http: ["Server returned an error", "服务器返回错误"],
+})
+
+const availability = messages({
+  ready: ["Apple Passwords can list accounts", "可从 Apple 密码读取账号"],
+  locked: [
+    "Pair Apple Passwords to list accounts",
+    "读取账号前需配对 Apple 密码",
+  ],
+  off: [
+    "Apple Passwords unavailable for this server",
+    "此服务器无法使用 Apple 密码",
+  ],
+})
+
+const activeMenu = messages({
+  off: ["Filling active, field menu disabled", "已启用填充，输入框菜单已关闭"],
+  focus: ["Filling active, menu opens on focus", "已启用填充，聚焦时打开菜单"],
+  click: ["Filling active, menu opens on click", "已启用填充，点击时打开菜单"],
+})
+
+const pageMessages = messages({
+  "content.ready": ["Content script ready", "页面脚本已就绪"],
+  "config.changed": ["Sent settings change to page", "已通知页面刷新配置"],
+  "menu.close": ["Requested field menu dismissal", "已请求关闭填充菜单"],
+  "content.expectSubmission": ["Expecting form submission", "等待表单提交"],
+  "content.submitted": ["Received form submission", "已收到表单提交"],
+  "content.loginChoice": [
+    "Received sign-in method selection",
+    "已收到登录方式选择",
+  ],
+  "content.passkeyCancel": [
+    "Requested passkey cancellation",
+    "已请求取消通行密钥操作",
+  ],
+})
+
 function pageSummary(operation: string, result: ActivityStats, zh: boolean) {
+  const message = pageMessages(operation, zh)
+  if (message) return message
   const answer = result.booleanResult
   switch (operation) {
     case "content.init": {
@@ -204,24 +270,11 @@ function pageSummary(operation: string, result: ActivityStats, zh: boolean) {
         return zh ? "此页面未启用填充" : "Filling inactive on this page"
       if (result.active !== true)
         return zh ? "已读取页面配置" : "Read page settings"
-      if (result.menuTrigger === "off")
-        return zh
-          ? "已启用填充，输入框菜单已关闭"
-          : "Filling active, field menu disabled"
-      if (result.menuTrigger === "focus")
-        return zh
-          ? "已启用填充，聚焦时打开菜单"
-          : "Filling active, menu opens on focus"
-      if (result.menuTrigger === "click")
-        return zh
-          ? "已启用填充，点击时打开菜单"
-          : "Filling active, menu opens on click"
-      return zh ? "已启用填充" : "Filling active"
+      return (
+        activeMenu(result.menuTrigger, zh) ||
+        (zh ? "已启用填充" : "Filling active")
+      )
     }
-    case "content.ready":
-      return zh ? "页面脚本已就绪" : "Content script ready"
-    case "config.changed":
-      return zh ? "已通知页面刷新配置" : "Sent settings change to page"
     case "content.openMenu":
       if (result.hasMenuToken === false)
         return zh ? "未返回菜单令牌" : "No menu token returned"
@@ -234,33 +287,9 @@ function pageSummary(operation: string, result: ActivityStats, zh: boolean) {
           ? "请求与当前菜单不匹配或菜单已关闭，已忽略"
           : "Ignored close request, menu changed or was already closed"
       return zh ? "已请求关闭填充菜单" : "Requested field menu dismissal"
-    case "menu.close":
-      return zh ? "已请求关闭填充菜单" : "Requested field menu dismissal"
-    case "content.expectSubmission":
-      return zh ? "等待表单提交" : "Expecting form submission"
-    case "content.submitted":
-      return zh ? "已收到表单提交" : "Received form submission"
-    case "content.loginChoice":
-      return zh ? "已收到登录方式选择" : "Received sign-in method selection"
     case "content.passkeyCreate":
     case "content.passkeyGet":
-      switch (result.passkeyOutcome) {
-        case "fallback":
-          return zh
-            ? "交由浏览器处理通行密钥"
-            : "Handed passkey request to the browser"
-        case "asserted":
-          return zh ? "已完成通行密钥验证" : "Passkey assertion completed"
-        case "created":
-          return zh ? "已创建通行密钥" : "Passkey created"
-        case "cancel":
-          return zh ? "通行密钥请求已取消" : "Passkey request cancelled"
-        case "error":
-          return zh ? "通行密钥请求失败" : "Passkey request failed"
-      }
-      break
-    case "content.passkeyCancel":
-      return zh ? "已请求取消通行密钥操作" : "Requested passkey cancellation"
+      return passkeyOutcomes(result.passkeyOutcome, zh) ?? ""
     case "content.hasCodes":
       if (answer === true)
         return zh ? "可显示验证码菜单" : "Code menu available"
@@ -306,34 +335,8 @@ function pageSummary(operation: string, result: ActivityStats, zh: boolean) {
 }
 
 function appleSummary(result: ActivityStats, zh: boolean) {
-  switch (result.problem) {
-    case "notSetUp":
-      return zh
-        ? "尚未设置 Apple 密码助手"
-        : "Apple Passwords helper is not set up"
-    case "otherExtension":
-      return zh
-        ? "Apple 密码助手未授权此扩展"
-        : "Apple Passwords helper does not allow this extension"
-    case "helperStopped":
-      return zh
-        ? "Apple 密码助手未响应或已退出"
-        : "Apple Passwords helper stopped or did not respond"
-  }
-  switch (result.phase) {
-    case "disabled":
-      return zh ? "Apple 密码已停用" : "Apple Passwords disabled"
-    case "unavailable":
-      return zh ? "Apple 密码助手不可用" : "Apple Passwords helper unavailable"
-    case "connecting":
-      return zh ? "正在连接 Apple 密码助手" : "Connecting to Apple Passwords"
-    case "unpaired":
-      return zh ? "Apple 密码尚未配对" : "Apple Passwords not paired"
-    case "awaitingCode":
-      return zh ? "等待输入配对码" : "Waiting for pairing code"
-    case "paired":
-      return zh ? "Apple 密码已配对" : "Apple Passwords paired"
-  }
+  const state = problems(result.problem, zh) || phases(result.phase, zh)
+  if (state) return state
   if (result.queryStatus === QueryStatus.NoResults)
     return zh ? "助手未找到匹配项" : "Helper found no matches"
   if (result.queryStatus === QueryStatus.Success)
@@ -365,25 +368,8 @@ export function activitySummary(entry: LogEntry, language: Language): string {
     return zh ? "后台中断，请求结果未知" : "Worker interrupted, outcome unknown"
   if (result.queryStatus === QueryStatus.InvalidSession)
     return zh ? "Apple 密码会话已失效" : "Apple Passwords session expired"
-  if (entry.error === "invalidResponse")
-    return zh ? "无法读取有效回复" : "Could not read a valid reply"
-  if (entry.error === "apple.query")
-    return zh ? "Apple 助手返回异常状态" : "Unexpected Apple helper status"
-  if (entry.error === "locked") return zh ? "密码库已锁定" : "Vault locked"
-  if (entry.error === "network")
-    return zh ? "网络连接失败" : "Network connection failed"
-  if (entry.error === "disconnected")
-    return zh ? "连接已断开" : "Connection lost"
-  if (entry.error === "apple.passwordMismatch")
-    return zh
-      ? "助手回复无法唯一确定登录项"
-      : "Helper reply did not identify a unique login"
-  if (entry.error === "pageChanged")
-    return zh
-      ? "目标页面已变化，已中止操作"
-      : "Target page changed, stopped the operation"
-  if (entry.error === "http")
-    return zh ? "服务器返回错误" : "Server returned an error"
+  const failure = failures(entry.error, zh)
+  if (failure) return failure
   if (entry.error || (entry.status === "error" && !result.failed))
     return zh ? "请求失败" : "Request failed"
   if (knownStep(operation)) return TRACE_STEPS[operation][zh ? "zh" : "en"]
@@ -425,18 +411,8 @@ export function activitySummary(entry: LogEntry, language: Language): string {
       ? "无法连接 Apple 密码助手"
       : "Could not reach the Apple Passwords helper"
   if (operation === "bitwarden.passwordsAvailability") {
-    if (result.availability === "ready")
-      return zh
-        ? "可从 Apple 密码读取账号"
-        : "Apple Passwords can list accounts"
-    if (result.availability === "locked")
-      return zh
-        ? "读取账号前需配对 Apple 密码"
-        : "Pair Apple Passwords to list accounts"
-    if (result.availability === "off")
-      return zh
-        ? "此服务器无法使用 Apple 密码"
-        : "Apple Passwords unavailable for this server"
+    const status = availability(result.availability, zh)
+    if (status) return status
   }
   if (operation === "popup.loginHint") {
     if (result.responseType === "null")

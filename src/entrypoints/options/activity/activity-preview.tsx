@@ -1,14 +1,7 @@
 import { CopyIcon, DownloadIcon } from "lucide-react"
 import { useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import * as Dialog from "@/components/ui/dialog"
 import { currentLanguage } from "@/lib/i18n"
 import { JsonCode } from "../json-code"
 import { Segmented } from "../parts"
@@ -20,31 +13,29 @@ import { type prepareReport, reportText } from "./activity-report"
 type Report = ReturnType<typeof prepareReport>
 type Copy = (value: string) => Promise<void>
 
-export function ActivityPreview({
-  report,
-  onClose,
-  copy,
-}: {
+export function ActivityPreview(props: {
   report: Report | undefined
   onClose: () => void
   copy: Copy
 }) {
   const text = activityLabels()
   return (
-    <Dialog
-      open={!!report}
+    <Dialog.Root
+      open={!!props.report}
       onOpenChange={(open) => {
-        if (!open) onClose()
+        if (!open) props.onClose()
       }}
     >
-      <DialogContent className="max-h-[calc(100svh-2rem)] grid-rows-[auto_auto_minmax(0,1fr)_auto] overflow-y-auto sm:max-w-3xl">
-        <DialogHeader className="pr-6">
-          <DialogTitle>{text.report}</DialogTitle>
-          <DialogDescription>{text.review}</DialogDescription>
-        </DialogHeader>
-        {report && <ReportContents report={report} copy={copy} />}
-      </DialogContent>
-    </Dialog>
+      <Dialog.Content className="max-h-[calc(100svh-2rem)] grid-rows-[auto_auto_minmax(0,1fr)_auto] overflow-y-auto sm:max-w-3xl">
+        <Dialog.Header className="pr-6">
+          <Dialog.Title>{text.report}</Dialog.Title>
+          <Dialog.Description>{text.review}</Dialog.Description>
+        </Dialog.Header>
+        {props.report && (
+          <ReportContents report={props.report} copy={props.copy} />
+        )}
+      </Dialog.Content>
+    </Dialog.Root>
   )
 }
 
@@ -92,7 +83,7 @@ function ReportContents({ report, copy }: { report: Report; copy: Copy }) {
       >
         {json ? <JsonCode value={visible} /> : reportText(visible, language)}
       </pre>
-      <DialogFooter className="flex-row flex-wrap items-center justify-between sm:justify-between">
+      <Dialog.Footer className="flex-row flex-wrap items-center justify-between sm:justify-between">
         <span className="text-xs text-muted-foreground">
           {zh
             ? "复制和下载包含全部筛选结果"
@@ -119,7 +110,7 @@ function ReportContents({ report, copy }: { report: Report; copy: Copy }) {
             {json ? text.copy : text.copyText}
           </Button>
         </div>
-      </DialogFooter>
+      </Dialog.Footer>
     </>
   )
 }

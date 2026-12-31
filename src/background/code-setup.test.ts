@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { Sender } from "@/lib/messaging"
+import { expectErrorCode } from "@/lib/test-support"
 import {
   offerCandidate,
   pendingSetup,
@@ -33,7 +34,7 @@ beforeEach(() => {
 
 /** Tells the background, as a content script does, that it runs in a frame's new page. */
 const pageReady = (tabId: number, frameId = 0) =>
-  contentHandlers(fakeProviders([]).providers)["content.ready"].handle(null, {
+  contentHandlers(fakeProviders().providers)["content.ready"].handle(null, {
     kind: "contentScript",
     tab: { id: tabId },
     frameId,
@@ -41,14 +42,18 @@ const pageReady = (tabId: number, frameId = 0) =>
 
 const itemShows = () =>
   contextMenus.created.findLast(({ id }) => id === "setUpCode")?.visible
+const clickSetup = (
+  frameId = 0,
+  tab: { id: number; url?: string } = {
+    id: TAB,
+    url: "https://bank.example.com/settings",
+  },
+) => contextMenus.click({ menuItemId: "setUpCode", frameId }, tab)
 
 describe("watchCodeSetup", () => {
   it("sets a key up for the site of the frame it was picked in, not the top page's", async () => {
     expect(await offerCandidate(TAB, 3, { uri: KEY })).toBe(true)
-    await contextMenus.click(
-      { menuItemId: "setUpCode", frameId: 3 },
-      { id: TAB, url: "https://bank.example.com/settings" },
-    )
+    await clickSetup(3)
     const pending = await pendingSetup()
     expect(pending.page.hostname).toBe("widget.example.net")
     expect(pending.uri).toBe(KEY)
@@ -85,10 +90,7 @@ describe("watchCodeSetup", () => {
     restarted.watchCodeSetup(openPopup)
     await vi.waitFor(() => expect(contextMenus.created).toHaveLength(2))
     expect(itemShows()).toBe(true)
-    await contextMenus.click(
-      { menuItemId: "setUpCode", frameId: 0 },
-      { id: TAB },
-    )
+    await clickSetup(0, { id: TAB })
     expect((await restarted.pendingSetup()).uri).toBe(KEY)
     expect(openPopup).toHaveBeenCalledWith({ name: "codeSetup" })
   })
@@ -103,32 +105,23 @@ describe("watchCodeSetup", () => {
     restarted.watchCodeSetup(openPopup)
     await vi.waitFor(() => expect(contextMenus.created).toHaveLength(2))
     expect(itemShows()).toBe(false)
-    await contextMenus.click(
-      { menuItemId: "setUpCode", frameId: 0 },
-      { id: TAB, url: "https://other-site.example.net/" },
-    )
-    await expect(pendingSetup()).rejects.toMatchObject({ code: "noSetup" })
+    await clickSetup(0, { id: TAB, url: "https://other-site.example.net/" })
+    await expectErrorCode(pendingSetup(), "noSetup")
   })
 
   it("keeps the key under the pointer while another tab or a frame loads a page", async () => {
     await offerCandidate(TAB, 0, { uri: KEY })
     await pageReady(TAB + 1)
     await pageReady(TAB, 3)
-    await contextMenus.click(
-      { menuItemId: "setUpCode", frameId: 0 },
-      { id: TAB, url: "https://bank.example.com/settings" },
-    )
+    await clickSetup()
     expect((await pendingSetup()).uri).toBe(KEY)
     expect(itemShows()).toBe(true)
   })
 
   it("ignores a click in another frame than the one that offered the key", async () => {
     await offerCandidate(TAB, 3, { uri: KEY })
-    await contextMenus.click(
-      { menuItemId: "setUpCode", frameId: 0 },
-      { id: TAB, url: "https://bank.example.com/settings" },
-    )
-    await expect(pendingSetup()).rejects.toMatchObject({ code: "noSetup" })
+    await clickSetup()
+    await expectErrorCode(pendingSetup(), "noSetup")
     expect(openPopup).not.toHaveBeenCalled()
   })
 
@@ -136,10 +129,7 @@ describe("watchCodeSetup", () => {
     expect(
       await offerCandidate(TAB, 0, { uri: "otpauth://hotp/Example?secret=x" }),
     ).toBe(false)
-    await contextMenus.click(
-      { menuItemId: "setUpCode", frameId: 0 },
-      { id: TAB },
-    )
-    await expect(pendingSetup()).rejects.toMatchObject({ code: "noSetup" })
+    await clickSetup(0, { id: TAB })
+    await expectErrorCode(pendingSetup(), "noSetup")
   })
 })

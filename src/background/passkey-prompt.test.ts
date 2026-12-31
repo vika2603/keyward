@@ -1,77 +1,41 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { PasskeyPrompt } from "@/background/passkey-prompt"
 import { diagnostics } from "@/lib/diagnostics"
 import { COSE_ALG_ES256 } from "@/lib/passkeys/webauthn"
-import { accountIdOf } from "@/lib/providers/bitwarden/account-store"
 import { BitwardenProvider } from "@/lib/providers/bitwarden/bitwarden-provider"
-import {
-  makeSync,
-  stubPasskeyServer,
-} from "@/lib/providers/bitwarden/test-passkey-server"
-import {
-  sdk,
-  seedUnlockedAccount,
-  testVaultCrypto,
-} from "@/lib/providers/bitwarden/test-sdk"
-import { vaultIdOf } from "@/lib/providers/bitwarden/vault-id"
+import { passkeyVault } from "@/lib/providers/bitwarden/test-passkey-server"
+import { testVaultCrypto } from "@/lib/providers/bitwarden/test-sdk"
 import { updateSettings } from "@/lib/settings"
+import { expectErrorCode } from "@/lib/test-support"
 import { Providers } from "./providers"
 
 vi.mock("@/background/page", () => ({
   frameUrl: vi.fn(async () => new URL("https://example.com/login")),
 }))
 
-const SERVER = "https://vault.example.test"
-const ACCOUNT_ID = accountIdOf(SERVER, "user-p6")
-const VAULT = vaultIdOf(ACCOUNT_ID)
-
-const userKey = sdk.make_user_key_aes256_cbc_hmac()
-const encUser = (text: string) => sdk.symmetric_encrypt_string(text, userKey)
+const site = {
+  rpId: "example.com",
+  challenge: "AAAA",
+  origin: "https://example.com",
+  crossOrigin: false,
+}
+const assertion = { ...site, allowCredentials: [] }
+const registration = {
+  ...site,
+  rpName: "Example",
+  userId: "BBBB",
+  userName: "alice",
+  userDisplayName: "Alice",
+  pubKeyCredParams: [COSE_ALG_ES256],
+  excludeCredentials: [],
+}
 
 describe("PasskeyPrompt with Bitwarden and Passwords side by side", () => {
-  let ciphers: Record<string, unknown>[]
-  let provider: BitwardenProvider
-
-  beforeEach(async () => {
-    fakeBrowser.reset()
-    ciphers = [
-      {
-        Id: "login-1",
-        Type: 1,
-        Edit: true,
-        Reprompt: 0,
-        Name: encUser("Example"),
-        Login: {
-          Username: encUser("alice@example.com"),
-          Password: encUser("secret"),
-          Uris: [{ Uri: encUser("https://example.com"), Match: null }],
-        },
-      },
-    ]
-
-    stubPasskeyServer(ciphers)
-    provider = new BitwardenProvider(async () => testVaultCrypto)
-  })
-
-  afterEach(() => {
-    vi.unstubAllGlobals()
-  })
-
-  async function seedUnlockedBitwarden() {
-    await seedUnlockedAccount({
-      server: SERVER,
-      userId: "user-p6",
-      email: "alice@example.test",
-      userKey,
-      syncData: makeSync(ciphers),
-    })
-  }
-
   it("traces cancellation and native fallback without logging WebAuthn request data", async ({
     onTestFinished,
   }) => {
-    await seedUnlockedBitwarden()
+    const { provider } = await passkeyVault()
     const prompt = new PasskeyPrompt(
       new Providers([provider]),
       vi.fn(async () => {}),
@@ -121,21 +85,10 @@ describe("PasskeyPrompt with Bitwarden and Passwords side by side", () => {
     )
   })
   it("cancels during discovery and allows a retry without a stale chooser", async () => {
-    await seedUnlockedBitwarden()
+    const { provider } = await passkeyVault()
     const open = vi.fn(async () => {})
     const prompt = new PasskeyPrompt(new Providers([provider]), open)
-    const request = {
-      rpId: "example.com",
-      rpName: "Example",
-      challenge: "AAAA",
-      userId: "BBBB",
-      userName: "a",
-      userDisplayName: "A",
-      pubKeyCredParams: [COSE_ALG_ES256],
-      excludeCredentials: [],
-      origin: "https://example.com",
-      crossOrigin: false,
-    }
+    const request = registration
     const first = prompt.handleCreate(1, 0, "first", request)
     prompt.cancelRequest({ tabId: 1, frameId: 0 }, "first")
     expect(await first).toEqual({ kind: "cancel" })
@@ -164,77 +117,39 @@ describe("PasskeyPrompt with Bitwarden and Passwords side by side", () => {
   })
 
   it("passes pure Apple Passwords users straight through to native WebAuthn without opening popup", async () => {
+    fakeBrowser.reset()
+    const provider = new BitwardenProvider(async () => testVaultCrypto)
     const openChooser = vi.fn(async () => {})
     const prompt = new PasskeyPrompt(new Providers([provider]), openChooser)
 
-    // Zero Bitwarden accounts configured -> immediate native fallback.
-    const getOutcome = await prompt.handleGet(1, 0, "req-1", {
-      rpId: "example.com",
-      challenge: "AAAA",
-      allowCredentials: [],
-      origin: "https://example.com",
-      crossOrigin: false,
-    })
+    const getOutcome = await prompt.handleGet(1, 0, "req-1", assertion)
     expect(getOutcome).toEqual({ kind: "fallback" })
 
-    const createOutcome = await prompt.handleCreate(1, 0, "req-2", {
-      rpId: "example.com",
-      rpName: "Example",
-      challenge: "AAAA",
-      userId: "BBBB",
-      userName: "alice",
-      userDisplayName: "Alice",
-      pubKeyCredParams: [COSE_ALG_ES256],
-      excludeCredentials: [],
-      origin: "https://example.com",
-      crossOrigin: false,
-    })
+    const createOutcome = await prompt.handleCreate(1, 0, "req-2", registration)
     expect(createOutcome).toEqual({ kind: "fallback" })
     expect(openChooser).not.toHaveBeenCalled()
   })
 
   it("falls back automatically when Bitwarden has no matching passkey, and supports one-click system fallback", async () => {
-    await seedUnlockedBitwarden()
+    const { provider } = await passkeyVault()
     const openChooser = vi.fn(async () => {})
     const prompt = new PasskeyPrompt(new Providers([provider]), openChooser)
 
     // Unlocked Bitwarden has no passkeys for example.com yet -> immediate fallback to Apple Passwords / hardware key.
-    const noMatch = await prompt.handleGet(1, 0, "req-none", {
-      rpId: "example.com",
-      challenge: "AAAA",
-      allowCredentials: [],
-      origin: "https://example.com",
-      crossOrigin: false,
-    })
+    const noMatch = await prompt.handleGet(1, 0, "req-none", assertion)
     expect(noMatch).toEqual({ kind: "fallback" })
     expect(openChooser).not.toHaveBeenCalled()
 
     // Spoofed RP ID is rejected with SecurityError.
     const spoofed = await prompt.handleGet(1, 0, "req-spoof", {
+      ...assertion,
       rpId: "evil.com",
-      challenge: "AAAA",
-      allowCredentials: [],
-      origin: "https://example.com",
-      crossOrigin: false,
     })
     expect(spoofed).toMatchObject({ kind: "error", name: "SecurityError" })
 
     // Create flow opens popup and supports explicit one-click system fallback.
-    const pendingCreate = prompt.handleCreate(1, 0, "req-create", {
-      rpId: "example.com",
-      rpName: "Example",
-      challenge: "AAAA",
-      userId: "BBBB",
-      userName: "alice",
-      userDisplayName: "Alice",
-      pubKeyCredParams: [COSE_ALG_ES256],
-      excludeCredentials: [],
-      origin: "https://example.com",
-      crossOrigin: false,
-    })
-    // Wait a microtask for popup open.
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    expect(openChooser).toHaveBeenCalledTimes(1)
+    const pendingCreate = prompt.handleCreate(1, 0, "req-create", registration)
+    await vi.waitFor(() => expect(openChooser).toHaveBeenCalledOnce())
     prompt.showing()
     prompt.cancelRequest({ tabId: 2, frameId: 0 }, "req-create")
     prompt.cancelRequest({ tabId: 1, frameId: 2 }, "req-create")
@@ -248,21 +163,10 @@ describe("PasskeyPrompt with Bitwarden and Passwords side by side", () => {
   })
 
   it("saves no passkey to a vault the site's rules left out after the prompt opened", async () => {
-    await seedUnlockedBitwarden()
+    const { provider, ciphers, vaultId } = await passkeyVault()
     const openChooser = vi.fn(async () => {})
     const prompt = new PasskeyPrompt(new Providers([provider]), openChooser)
-    const pendingCreate = prompt.handleCreate(1, 0, "req-moved", {
-      rpId: "example.com",
-      rpName: "Example",
-      challenge: "AAAA",
-      userId: "BBBB",
-      userName: "alice",
-      userDisplayName: "Alice",
-      pubKeyCredParams: [COSE_ALG_ES256],
-      excludeCredentials: [],
-      origin: "https://example.com",
-      crossOrigin: false,
-    })
+    const pendingCreate = prompt.handleCreate(1, 0, "req-moved", registration)
     await vi.waitFor(() => expect(openChooser).toHaveBeenCalledTimes(1))
     prompt.showing()
     await updateSettings({
@@ -271,16 +175,14 @@ describe("PasskeyPrompt with Bitwarden and Passwords side by side", () => {
       ],
     })
     const before = ciphers.length
-    await expect(prompt.savePasskey(VAULT, null)).rejects.toMatchObject({
-      code: "unknownVault",
-    })
+    await expectErrorCode(prompt.savePasskey(vaultId, null), "unknownVault")
     expect(ciphers).toHaveLength(before)
     prompt.fallback()
     expect(await pendingCreate).toEqual({ kind: "fallback" })
   })
 
   it("leaves passkeys to the browser on a site whose rules name only Passwords", async () => {
-    await seedUnlockedBitwarden()
+    const { provider } = await passkeyVault()
     await updateSettings({
       sites: [
         { site: "example.com", rules: [], behavior: { vaults: ["apple"] } },
@@ -288,18 +190,7 @@ describe("PasskeyPrompt with Bitwarden and Passwords side by side", () => {
     })
     const openChooser = vi.fn(async () => {})
     const prompt = new PasskeyPrompt(new Providers([provider]), openChooser)
-    const outcome = await prompt.handleCreate(1, 0, "req-apple", {
-      rpId: "example.com",
-      rpName: "Example",
-      challenge: "AAAA",
-      userId: "BBBB",
-      userName: "alice",
-      userDisplayName: "Alice",
-      pubKeyCredParams: [COSE_ALG_ES256],
-      excludeCredentials: [],
-      origin: "https://example.com",
-      crossOrigin: false,
-    })
+    const outcome = await prompt.handleCreate(1, 0, "req-apple", registration)
     expect(outcome).toEqual({ kind: "fallback" })
     expect(openChooser).not.toHaveBeenCalled()
   })

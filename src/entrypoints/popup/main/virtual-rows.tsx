@@ -10,7 +10,6 @@ import {
   useState,
 } from "react"
 import { createPortal } from "react-dom"
-import type { VaultView } from "@/background/api"
 import {
   BrandIcon,
   vaultHeading,
@@ -18,17 +17,11 @@ import {
 } from "@/components/keyward/brand-icon"
 import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
 import { useTransientValue } from "@/hooks/use-transient-value"
-import type {
-  ArchivedItem,
-  LoginSummary,
-  NoteSummary,
-  TrashedItem,
-} from "@/lib/providers/types"
 import type { Settings } from "@/lib/settings"
 import type { View } from "../views"
 import { FoldToggle } from "./fold-toggle"
 import { FolderHeading, type FolderView } from "./folder-view"
-import { type ListRow, relatedRow, rowKey } from "./item-list"
+import { itemView, type ListRow, relatedRow, rowKey } from "./item-list"
 import { ArchivedRow, LoginRow, NoteRow, TrashedRow } from "./item-rows"
 import { ListMenu } from "./list-menu"
 import { LockVaultButton } from "./lock-vault"
@@ -60,10 +53,6 @@ export function VirtualRows({
   onToggleVault,
   folderView,
   onNavigate,
-  onOpenLogin,
-  onOpenNote,
-  onOpenTrashed,
-  onOpenArchived,
   onChanged,
 }: {
   rows: readonly ListRow[]
@@ -77,13 +66,9 @@ export function VirtualRows({
   folderView?: FolderView
   /** Folds or unfolds an account's part of the rows, from its heading. */
   onToggleVault?: (vaultId: string) => void
-  onNavigate?: (view: View) => void
-  onOpenLogin: (vault: VaultView, login: LoginSummary) => void
-  onOpenNote: (vault: VaultView, note: NoteSummary) => void
-  onOpenTrashed?: (vault: VaultView, item: TrashedItem) => void
-  onOpenArchived?: (vault: VaultView, item: ArchivedItem) => void
+  onNavigate: (view: View) => void
   /** An item left the trash or an account locked; the list loads again. */
-  onChanged?: () => void
+  onChanged: () => void
 }) {
   const [highlight, setHighlight] = useState<ListRow | null>(null)
   const selection = useRowSelection(rows)
@@ -229,10 +214,6 @@ export function VirtualRows({
       open={highlight !== null}
       onToggleFolder={folderView?.toggle}
       onToggleVault={onToggleVault}
-      onOpenStored={(row) => {
-        if (row.type === "trashed") onOpenTrashed?.(row.vault, row.item)
-        else onOpenArchived?.(row.vault, row.item)
-      }}
       onHighlight={setHighlight}
       onNavigate={onNavigate}
       onChanged={onChanged}
@@ -290,6 +271,10 @@ export function VirtualRows({
         {virtualizer.getVirtualItems().map((item) => {
           const row = rows[item.index]
           if (!row) return null
+          const open = () => {
+            if (row.type !== "folder" && row.type !== "vault")
+              onNavigate(itemView(row))
+          }
           const choice =
             (row.type === "login" || row.type === "note") &&
             (row.dragKind ||
@@ -370,40 +355,31 @@ export function VirtualRows({
               )}
               {row.type === "login" && (
                 <LoginRow
+                  {...row}
                   drag={drag}
-                  vault={row.vault}
-                  login={row.login}
                   density={density}
                   nameFirst={nameFirst}
-                  onOpen={() => onOpenLogin(row.vault, row.login)}
+                  onOpen={open}
                 />
               )}
               {row.type === "trashed" && (
                 <TrashedRow
-                  vault={row.vault}
-                  item={row.item}
+                  {...row}
                   density={density}
-                  onOpen={() => onOpenTrashed?.(row.vault, row.item)}
-                  onChanged={() => onChanged?.()}
+                  onOpen={open}
+                  onChanged={onChanged}
                 />
               )}
               {row.type === "archived" && (
                 <ArchivedRow
-                  vault={row.vault}
-                  item={row.item}
+                  {...row}
                   density={density}
-                  onOpen={() => onOpenArchived?.(row.vault, row.item)}
-                  onChanged={() => onChanged?.()}
+                  onOpen={open}
+                  onChanged={onChanged}
                 />
               )}
               {row.type === "note" && (
-                <NoteRow
-                  drag={drag}
-                  vault={row.vault}
-                  note={row.note}
-                  density={density}
-                  onOpen={() => onOpenNote(row.vault, row.note)}
-                />
+                <NoteRow {...row} drag={drag} density={density} onOpen={open} />
               )}
             </div>
           )

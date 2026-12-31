@@ -33,16 +33,7 @@ import {
 } from "./item-detail"
 
 /** One secure note: its text, custom fields and dates. */
-export function NoteView({
-  vault,
-  note,
-  trashed,
-  archived,
-  onBack,
-  onDone,
-  onEdit,
-  onTransfer,
-}: {
+export function NoteView(props: {
   vault: VaultInfo
   note: NoteSummary
   trashed?: TrashInfo
@@ -53,6 +44,7 @@ export function NoteView({
   onEdit: () => void
   onTransfer: () => void
 }) {
+  const { vault, note, trashed, archived } = props
   const ids = useMemo(
     () => ({ vaultId: vault.id, noteId: note.id }),
     [vault.id, note.id],
@@ -74,7 +66,7 @@ export function NoteView({
     (await requestOrNotify(async () => {
       await callBackground("popup.removeNote", ids)
       notify(t("popup.detail.deletedNotice", { name }), "success")
-      onDone()
+      props.onDone()
       return true
     })) === true
 
@@ -104,12 +96,12 @@ export function NoteView({
       onFavoriteChange={(favorite) =>
         updateDetails((current) => ({ ...current, favorite }))
       }
-      onBack={onBack}
-      onDone={onDone}
-      onEdit={onEdit}
+      onBack={props.onBack}
+      onDone={props.onDone}
+      onEdit={props.onEdit}
       name={name}
       onDelete={!trashed && !archived ? remove : undefined}
-      onTransfer={canTransfer ? onTransfer : undefined}
+      onTransfer={canTransfer ? props.onTransfer : undefined}
     >
       {slow && (
         <div role="status" className="flex flex-col gap-1.5">
@@ -181,7 +173,7 @@ export function NoteView({
             name={name}
             trashed={trashed}
             archived={archived}
-            onDone={onDone}
+            onDone={props.onDone}
           />
         </div>
       )}
@@ -191,7 +183,7 @@ export function NoteView({
           itemId={note.id}
           name={name}
           trashed={trashed}
-          onDone={onDone}
+          onDone={props.onDone}
         />
       )}
     </ItemDetail>

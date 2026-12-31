@@ -6,7 +6,8 @@ import type {
   NoteSummary,
   TrashedItem,
 } from "@/lib/providers/types"
-import { RECORD_KINDS, type RecordKind } from "@/lib/vault-record"
+import { isRecordKind, RECORD_KINDS, type RecordKind } from "@/lib/vault-record"
+import { storedItemView, type View } from "../views"
 import { type FolderRow, folderRows } from "./folder-rows"
 
 export type ItemKind =
@@ -25,6 +26,28 @@ type ItemRow =
   | { type: "note"; vault: VaultView; note: NoteSummary; name: string }
   | { type: "trashed"; vault: VaultView; item: TrashedItem; name: string }
   | { type: "archived"; vault: VaultView; item: ArchivedItem; name: string }
+
+/** Row clicks and context-menu actions must open the same view, including its read-only state. */
+export function itemView(row: ItemRow): View {
+  const { vault } = row
+  switch (row.type) {
+    case "login":
+      return { name: "detail", vault, login: row.login }
+    case "note":
+      return { name: "note", vault, note: row.note }
+    case "trashed":
+      return storedItemView(vault, row.item, {
+        trashed: { editable: row.item.editable, deletedAt: row.item.deletedAt },
+      })
+    case "archived":
+      return storedItemView(vault, row.item, {
+        archived: {
+          editable: row.item.editable,
+          archivedAt: row.item.archivedAt,
+        },
+      })
+  }
+}
 
 export type ListRow =
   | (ItemRow & {
@@ -63,7 +86,7 @@ function itemsOf(vault: VaultView, kind: ItemKind) {
           .map((item) => ({ type: "archived", vault, item, name: item.name })),
     }
   }
-  const onlyNonLogin = kind === "notes" || RECORD_KINDS.some((k) => k === kind)
+  const onlyNonLogin = kind === "notes" || isRecordKind(kind)
   let logins = onlyNonLogin ? [] : vault.logins
   let notes = kind === "logins" ? [] : (vault.notes ?? [])
   if (onlyNonLogin)
@@ -135,7 +158,7 @@ export function rowsOf(
         ? folderRows(items, {
             vaultId: vault.id,
             groups: vault.groups,
-            groupingOf: itemGrouping,
+            groupingOf: (row) => itemOf(row).grouping,
             overrides: branchOverrides,
             collections: byCollection,
             allowMoves: kind !== "archive" && kind !== "trash",
@@ -146,10 +169,10 @@ export function rowsOf(
   return { rows, itemCount }
 }
 
-function itemGrouping(row: ItemRow) {
-  if (row.type === "login") return row.login.grouping
-  if (row.type === "note") return row.note.grouping
-  return row.item.grouping
+export function itemOf(row: ItemRow) {
+  if (row.type === "login") return row.login
+  if (row.type === "note") return row.note
+  return row.item
 }
 
 /** A vault's logins, then its notes, in the order the background listed them. */
@@ -158,21 +181,10 @@ export function rowsOfVault(vault: VaultView): ListRow[] {
 }
 
 export function rowKey(row: ListRow): string {
+  if (row.type === "folder") return `folder:${row.key}`
+  if (row.type === "vault") return `vault:${row.vault.id}`
   const suffix = "branchKey" in row ? `:${row.branchKey}` : ""
-  switch (row.type) {
-    case "folder":
-      return `folder:${row.key}`
-    case "vault":
-      return `vault:${row.vault.id}`
-    case "login":
-      return `login:${row.vault.id}:${row.login.id}${suffix}`
-    case "note":
-      return `note:${row.vault.id}:${row.note.id}${suffix}`
-    case "trashed":
-      return `trashed:${row.vault.id}:${row.item.id}${suffix}`
-    case "archived":
-      return `archived:${row.vault.id}:${row.item.id}${suffix}`
-  }
+  return `${row.type}:${row.vault.id}:${itemOf(row).id}${suffix}`
 }
 
 /** After a heading handles expand/collapse, the other arrow follows the tree. */

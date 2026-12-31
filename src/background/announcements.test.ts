@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { beforeEach, expect, it, vi } from "vitest"
 import { announceChanges, BURST_GAP_MS } from "./announcements"
 
 const publish = vi.fn()
@@ -7,10 +7,6 @@ const onSettled = vi.fn()
 beforeEach(() => {
   vi.useFakeTimers()
   vi.clearAllMocks()
-})
-
-afterEach(() => {
-  vi.useRealTimers()
 })
 
 it("publishes a change that comes alone at once, and only once", async () => {

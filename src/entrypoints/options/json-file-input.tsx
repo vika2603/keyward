@@ -3,11 +3,7 @@ import { notify } from "@/components/keyward/notify"
 import { t } from "@/lib/i18n"
 
 /** Both settings importers clear the picker so choosing the same file again fires a change. */
-export function JsonFileInput<T>({
-  ref,
-  parse,
-  onSelect,
-}: {
+export function JsonFileInput<T>(props: {
   ref: Ref<HTMLInputElement>
   parse: (data: unknown) => T | null
   onSelect: (fileName: string, data: T) => void
@@ -21,16 +17,16 @@ export function JsonFileInput<T>({
     if (!file) return
     const data = await file
       .text()
-      .then((text) => parse(JSON.parse(text)))
+      .then((text) => props.parse(JSON.parse(text)))
       .catch(() => null)
     if (read !== latestRead.current) return
     if (!data) return notify(t("options.keys.import.failed"), "error")
-    onSelect(file.name, data)
+    props.onSelect(file.name, data)
   }
 
   return (
     <input
-      ref={ref}
+      ref={props.ref}
       hidden
       type="file"
       accept="application/json,.json"

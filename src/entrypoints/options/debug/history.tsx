@@ -1,20 +1,9 @@
-import {
-  CheckIcon,
-  ChevronRightIcon,
-  CopyIcon,
-  EyeIcon,
-  HistoryIcon,
-  Trash2Icon,
-} from "lucide-react"
+import * as Icons from "lucide-react"
 import { memo, type RefObject, useLayoutEffect, useRef, useState } from "react"
 import type { ProtocolRequest } from "@/background/api/debug"
 import { notifyError } from "@/components/keyward/notify"
-import { Button } from "@/components/ui/button"
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible"
+import { Button, ToolButton } from "@/components/ui/button"
+import * as Collapsible from "@/components/ui/collapsible"
 import {
   COPIED_FEEDBACK_MS,
   useTransientValue,
@@ -127,14 +116,14 @@ const LogEntry = memo(function LogEntryView({
   const { title, detail } = summary(entry)
   const copyLabel = copied ? text.copied : text.copy
   return (
-    <Collapsible
+    <Collapsible.Root
       open={expanded}
       onOpenChange={setExpanded}
       className={cn("border-b last:border-0", expanded && "bg-muted/25")}
     >
       <div className="flex min-w-0 items-center gap-1 pr-2">
-        <CollapsibleTrigger className="flex min-h-11 min-w-0 flex-1 items-center gap-2 px-3 py-2.5 text-left text-sm outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
-          <ChevronRightIcon
+        <Collapsible.Trigger className="flex min-h-11 min-w-0 flex-1 items-center gap-2 px-3 py-2.5 text-left text-sm outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring">
+          <Icons.ChevronRight
             className={cn(
               "size-4 shrink-0 text-muted-foreground",
               expanded && "rotate-90",
@@ -167,19 +156,17 @@ const LogEntry = memo(function LogEntryView({
               </span>
             )}
           </span>
-        </CollapsibleTrigger>
-        <Button
-          size="icon-sm"
-          variant="ghost"
+        </Collapsible.Trigger>
+        <ToolButton
           disabled={status === "running"}
           aria-label={copyLabel}
           title={copied ? copyLabel : text.sensitive}
           onClick={() => void copy()}
         >
-          {copied ? <CheckIcon className="text-success" /> : <CopyIcon />}
-        </Button>
+          {copied ? <Icons.Check className="text-success" /> : <Icons.Copy />}
+        </ToolButton>
       </div>
-      <CollapsibleContent>
+      <Collapsible.Content>
         <div className="divide-y border-t bg-canvas/60">
           {previous && status !== "running" && (
             <Compare key={previous.id} previous={previous} entry={entry} />
@@ -197,25 +184,20 @@ const LogEntry = memo(function LogEntryView({
           )}
           <RequestJson title={text.request} request={request} />
         </div>
-      </CollapsibleContent>
-    </Collapsible>
+      </Collapsible.Content>
+    </Collapsible.Root>
   )
 })
 
-export function History({
-  entries,
-  clear,
-  pending,
-  titleRef,
-  preview,
-  previewing,
-  onTogglePreview,
-}: Protocol & {
-  titleRef: RefObject<HTMLHeadingElement | null>
-  preview: ProtocolRequest | null
-  previewing: boolean
-  onTogglePreview: () => void
-}) {
+export function History(
+  props: Protocol & {
+    titleRef: RefObject<HTMLHeadingElement | null>
+    preview: ProtocolRequest | null
+    previewing: boolean
+    onTogglePreview: () => void
+  },
+) {
+  const { entries, previewing } = props
   const text = labels()
   const recentId = entries[0]?.id
   const list = useRef<HTMLDivElement>(null)
@@ -226,7 +208,7 @@ export function History({
     <div className="flex min-h-0 min-w-0 flex-col border-t @min-[54rem]/page:border-t-0 @min-[54rem]/page:border-l">
       <div className="flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
         <h2
-          ref={titleRef}
+          ref={props.titleRef}
           tabIndex={-1}
           className="flex scroll-mt-28 items-center gap-2 text-sm font-semibold outline-none"
         >
@@ -243,10 +225,10 @@ export function History({
               size="sm"
               variant="ghost"
               aria-pressed={previewing}
-              onClick={onTogglePreview}
+              onClick={props.onTogglePreview}
               className="aria-pressed:bg-accent aria-pressed:text-brand-ink"
             >
-              {previewing ? <HistoryIcon /> : <EyeIcon />}
+              {previewing ? <Icons.History /> : <Icons.Eye />}
               {previewing ? text.history : text.preview}
             </Button>
           )}
@@ -254,10 +236,10 @@ export function History({
             <Button
               size="sm"
               variant="ghost"
-              disabled={!!pending}
-              onClick={clear}
+              disabled={!!props.pending}
+              onClick={props.clear}
             >
-              <Trash2Icon />
+              <Icons.Trash2 />
               {text.clear}
             </Button>
           )}
@@ -269,8 +251,11 @@ export function History({
       >
         {previewing && (
           <section aria-label={text.previewTitle}>
-            {preview ? (
-              <RequestJson title={text[preview.kind]} request={preview} />
+            {props.preview ? (
+              <RequestJson
+                title={text[props.preview.kind]}
+                request={props.preview}
+              />
             ) : (
               <p className="p-3 text-sm text-muted-foreground">
                 {text.invalidPreview}

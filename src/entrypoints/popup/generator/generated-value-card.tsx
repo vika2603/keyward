@@ -1,11 +1,10 @@
 import { CheckIcon, CopyIcon, RefreshCwIcon } from "lucide-react"
 import { Fragment, useCallback, useRef } from "react"
 import { callBackground } from "@/background/api"
-import { BusyButton } from "@/components/keyward/busy-button"
 import { useCopyThrough } from "@/components/keyward/copy-through"
 import { notifyError } from "@/components/keyward/notify"
 import { PasswordStrengthMeter } from "@/components/keyward/password-strength-meter"
-import { Button } from "@/components/ui/button"
+import { BusyButton, Button } from "@/components/ui/button"
 import { useCopiedFeedback } from "@/hooks/use-copied-feedback"
 import type { GeneratorKind } from "@/lib/generator"
 import { t } from "@/lib/i18n"
@@ -25,13 +24,7 @@ function WrappingText({ value }: { value: string }) {
 }
 
 /** The value generated for the kind, with the buttons that regenerate and copy it. */
-export function GeneratedValueCard({
-  kind,
-  value,
-  missingInputHint,
-  onRegenerate,
-  busy,
-}: {
+export function GeneratedValueCard(props: {
   kind: GeneratorKind
   /** Null while it cannot be generated yet. */
   value: string | null
@@ -40,6 +33,7 @@ export function GeneratedValueCard({
   onRegenerate: (() => void) | undefined
   busy: boolean
 }) {
+  const { kind, value } = props
   const [copiedValue, showCopied] = useCopiedFeedback<string>()
   const copied = value !== null && copiedValue === value
   const valueRef = useRef<HTMLDivElement>(null)
@@ -84,7 +78,7 @@ export function GeneratedValueCard({
           </div>
         ) : (
           <span className="text-sm text-muted-foreground">
-            {missingInputHint ?? "…"}
+            {props.missingInputHint ?? "…"}
           </span>
         )}
         {kind === "passphrase" && value !== null && (
@@ -100,10 +94,10 @@ export function GeneratedValueCard({
         <BusyButton
           variant="outline"
           size="lg"
-          busy={busy}
+          busy={props.busy}
           icon={<RefreshCwIcon />}
-          disabled={value === null || !onRegenerate}
-          onClick={onRegenerate}
+          disabled={value === null || !props.onRegenerate}
+          onClick={props.onRegenerate}
         >
           {t("popup.generator.regenerate")}
         </BusyButton>

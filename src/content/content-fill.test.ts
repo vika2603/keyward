@@ -38,8 +38,7 @@ const CODE_BOXES = `
 
 describe("filling a login", () => {
   it("does nothing for a frame that is now at another origin, not even close the menu", async () => {
-    document.body.innerHTML = TWO_SIGN_INS
-    const page = await startContentScript()
+    const page = await startContentScript({ html: TWO_SIGN_INS })
     await openMenuOn(input("[name=second-username]"))
 
     await page.send(login(OTHER_ORIGIN))
@@ -47,62 +46,37 @@ describe("filling a login", () => {
     expect(menuIsOpen()).toBe(true)
   })
 
-  it("fills the form whose field has the menu, and closes the menu", async () => {
-    document.body.innerHTML = TWO_SIGN_INS
-    const page = await startContentScript()
-    await openMenuOn(input("[name=second-username]"))
-
-    await page.send(login())
-    expect(filled()).toEqual({
-      "second-username": "user@example.com",
-      "second-password": "{{SECRET_xbfqywla}}",
-    })
-    expect(menuIsOpen()).toBe(false)
-  })
-
-  it("fills the menu's form even when another field has the focus", async () => {
-    document.body.innerHTML = TWO_SIGN_INS
-    const page = await startContentScript()
-    await openMenuOn(input("[name=second-username]"))
-    input("[name=first-password]").focus()
-
-    await page.send(login())
-    expect(filled()).toEqual({
-      "second-username": "user@example.com",
-      "second-password": "{{SECRET_xbfqywla}}",
-    })
-  })
-
-  it("fills the form last used after its menu closed and the field lost the focus", async () => {
-    document.body.innerHTML = TWO_SIGN_INS
-    const page = await startContentScript()
-    await openMenuOn(input("[name=second-username]"))
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))
-    input("[name=second-username]").blur()
-    expect(menuIsOpen()).toBe(false)
-
-    await page.send(login())
-    expect(filled()).toEqual({
-      "second-username": "user@example.com",
-      "second-password": "{{SECRET_xbfqywla}}",
-    })
-  })
-
-  it("fills the focused field's form while no menu is open", async () => {
-    document.body.innerHTML = TWO_SIGN_INS
-    const page = await startContentScript({ config: { menuTrigger: "click" } })
-    input("[name=second-password]").focus()
-
-    await page.send(login())
-    expect(filled()).toEqual({
-      "second-username": "user@example.com",
-      "second-password": "{{SECRET_xbfqywla}}",
-    })
-  })
+  it.each(["open", "focus moved", "closed", "focus only"])(
+    "fills only the selected second form with the menu %s",
+    async (state) => {
+      const page = await startContentScript({
+        html: TWO_SIGN_INS,
+        config: { menuTrigger: state === "focus only" ? "click" : "focus" },
+      })
+      const username = input("[name=second-username]")
+      if (state === "focus only") input("[name=second-password]").focus()
+      else {
+        await openMenuOn(username)
+        if (state === "focus moved") input("[name=first-password]").focus()
+        if (state === "closed") {
+          document.dispatchEvent(
+            new KeyboardEvent("keydown", { key: "Escape" }),
+          )
+          username.blur()
+          expect(menuIsOpen()).toBe(false)
+        }
+      }
+      await page.send(login())
+      expect(filled()).toEqual({
+        "second-username": "user@example.com",
+        "second-password": "{{SECRET_xbfqywla}}",
+      })
+      expect(menuIsOpen()).toBe(false)
+    },
+  )
 
   it("fills the first form with a password when no field was used", async () => {
-    document.body.innerHTML = TWO_SIGN_INS
-    const page = await startContentScript()
+    const page = await startContentScript({ html: TWO_SIGN_INS })
 
     await page.send(login())
     expect(filled()).toEqual({
@@ -112,8 +86,7 @@ describe("filling a login", () => {
   })
 
   it("submits the form when the login asks for it", async () => {
-    document.body.innerHTML = SIGN_IN
-    const page = await startContentScript()
+    const page = await startContentScript({ html: SIGN_IN })
     const submitted = vi.fn((event: Event) => event.preventDefault())
     document.addEventListener("submit", submitted)
 
@@ -144,8 +117,7 @@ describe("filling a login", () => {
   })
 
   it("fills only the username of a login without a password and leaves the form to the user", async () => {
-    document.body.innerHTML = SIGN_IN
-    const page = await startContentScript()
+    const page = await startContentScript({ html: SIGN_IN })
     input("[name=password]").value = "typed-by-the-user"
     const submitted = vi.fn((event: Event) => event.preventDefault())
     document.addEventListener("submit", submitted)
@@ -167,8 +139,7 @@ describe("telling whether a login's password would be filled", () => {
     </form>`
 
   it("says so for a form with a password field", async () => {
-    document.body.innerHTML = SIGN_IN
-    const page = await startContentScript()
+    const page = await startContentScript({ html: SIGN_IN })
     await openMenuOn(input("[name=username]"))
 
     expect(await page.send({ type: "fillsPassword" })).toBe(true)
@@ -185,8 +156,7 @@ describe("telling whether a login's password would be filled", () => {
   })
 
   it("says not for the username step of a two-step sign-in", async () => {
-    document.body.innerHTML = USERNAME_STEP
-    const page = await startContentScript()
+    const page = await startContentScript({ html: USERNAME_STEP })
     await openMenuOn(input("[name=identifier]"))
 
     expect(await page.send({ type: "fillsPassword" })).toBe(false)
@@ -246,8 +216,7 @@ describe("telling whether a login's password would be filled", () => {
 
 describe("filling a one-time code", () => {
   it("does nothing for a frame that is now at another origin", async () => {
-    document.body.innerHTML = CODE_BOXES
-    const page = await startContentScript({ hasCodes: true })
+    const page = await startContentScript({ html: CODE_BOXES, hasCodes: true })
     await vi.advanceTimersByTimeAsync(0)
     await openMenuOn(input("[name=digit-0]"))
 
@@ -257,8 +226,7 @@ describe("filling a one-time code", () => {
   })
 
   it("fills the boxes of the menu's field", async () => {
-    document.body.innerHTML = CODE_BOXES
-    const page = await startContentScript({ hasCodes: true })
+    const page = await startContentScript({ html: CODE_BOXES, hasCodes: true })
     await vi.advanceTimersByTimeAsync(0)
     await openMenuOn(input("[name=digit-0]"))
 
@@ -308,60 +276,44 @@ describe("filling a one-time code", () => {
       token: "menu-token",
     } as const
 
-    async function openCodeMenu() {
-      document.body.innerHTML = `<form><input id="otp" autocomplete="one-time-code"></form><p>Page</p>`
+    async function openCodeMenu(withBackup = false) {
+      document.body.innerHTML = withBackup
+        ? `<form><input id="otp" autocomplete="one-time-code"></form><form><input id="backup" autocomplete="one-time-code" value="777"></form>`
+        : `<form><input id="otp" autocomplete="one-time-code"></form><p>Page</p>`
       const page = await startContentScript({ hasCodes: true })
       await vi.advanceTimersByTimeAsync(0)
       await openMenuOn(input("#otp"))
       return page
     }
-    const pressPage = () =>
-      document
-        .querySelector("p")
-        ?.dispatchEvent(new Event("pointerdown", { bubbles: true }))
 
-    it("fills when only the focus or a press went elsewhere", async () => {
-      const page = await openCodeMenu()
-      pressPage()
+    it.each([
+      ["press", "123456"],
+      ["escape", ""],
+      ["other", "123456"],
+      ["typed", "654321"],
+    ] as const)("fills the original field after %s", async (kind, expected) => {
+      const page = await openCodeMenu(kind === "other")
+      const field = input("#otp")
+      if (kind === "escape")
+        field.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+        )
+      else if (kind === "other") {
+        input("#backup").dispatchEvent(
+          new Event("pointerdown", { bubbles: true }),
+        )
+        input("#backup").focus()
+      } else
+        document
+          .querySelector("p")
+          ?.dispatchEvent(new Event("pointerdown", { bubbles: true }))
+      if (kind === "typed") field.value = expected
       expect(menuIsOpen()).toBe(false)
       await page.send(code)
-      expect(input("#otp").value).toBe("123456")
-    })
-
-    it("fills nothing once the user closed the menu with Escape", async () => {
-      const page = await openCodeMenu()
-      input("#otp").dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
-      )
-      expect(menuIsOpen()).toBe(false)
-      await page.send(code)
-      expect(input("#otp").value).toBe("")
-      expect(document.querySelector("keyward-hint")).toBeNull()
-    })
-
-    it("fills its own field alone after the user moved on to another", async () => {
-      document.body.innerHTML = `
-        <form><input id="otp" autocomplete="one-time-code"></form>
-        <form><input id="backup" autocomplete="one-time-code" value="777"></form>`
-      const page = await startContentScript({ hasCodes: true })
-      await vi.advanceTimersByTimeAsync(0)
-      await openMenuOn(input("#otp"))
-      input("#backup").dispatchEvent(
-        new Event("pointerdown", { bubbles: true }),
-      )
-      input("#backup").focus()
-      expect(menuIsOpen()).toBe(false)
-      await page.send(code)
-      expect(input("#otp").value).toBe("123456")
-      expect(input("#backup").value).toBe("777")
-    })
-
-    it("keeps what the user typed since", async () => {
-      const page = await openCodeMenu()
-      pressPage()
-      input("#otp").value = "654321"
-      await page.send(code)
-      expect(input("#otp").value).toBe("654321")
+      expect(field.value).toBe(expected)
+      if (kind === "other") expect(input("#backup").value).toBe("777")
+      if (kind === "escape")
+        expect(document.querySelector("keyward-hint")).toBeNull()
     })
   })
 
@@ -384,8 +336,7 @@ describe("filling a one-time code", () => {
   })
 
   it("does not fill a field that does not take a code", async () => {
-    document.body.innerHTML = SIGN_IN
-    const page = await startContentScript({ hasCodes: true })
+    const page = await startContentScript({ html: SIGN_IN, hasCodes: true })
     input("[name=password]").focus()
 
     await page.send({
@@ -402,8 +353,7 @@ describe("filling a generated password", () => {
     ({ type: "fillNew", origin, password: "{{SECRET_0rjx6wrn}}" }) as const
 
   it("fills nothing for a frame that is now at another origin", async () => {
-    document.body.innerHTML = SIGN_UP
-    const page = await startContentScript()
+    const page = await startContentScript({ html: SIGN_UP })
     await openMenuOn(input("[name=password]"))
 
     expect(await page.send(generated(OTHER_ORIGIN))).toBe(false)
@@ -412,8 +362,7 @@ describe("filling a generated password", () => {
   })
 
   it("only accepts an alias for the original, unchanged email field", async () => {
-    document.body.innerHTML = SIGN_UP
-    const page = await startContentScript()
+    const page = await startContentScript({ html: SIGN_UP })
     const email = input("[name=email]")
     await openMenuOn(email)
     const check = {
@@ -433,8 +382,7 @@ describe("filling a generated password", () => {
   })
 
   it("fills the menu's field and its confirmation", async () => {
-    document.body.innerHTML = SIGN_UP
-    const page = await startContentScript()
+    const page = await startContentScript({ html: SIGN_UP })
     await openMenuOn(input("[name=password]"))
 
     expect(await page.send(generated())).toBe(true)
@@ -459,8 +407,10 @@ describe("filling a generated password", () => {
   })
 
   it("fills a focused sign-in password field alone", async () => {
-    document.body.innerHTML = SIGN_IN
-    const page = await startContentScript({ config: { menuTrigger: "click" } })
+    const page = await startContentScript({
+      html: SIGN_IN,
+      config: { menuTrigger: "click" },
+    })
     input("[name=password]").focus()
 
     expect(await page.send(generated())).toBe(true)
@@ -468,8 +418,10 @@ describe("filling a generated password", () => {
   })
 
   it("passes from a focused email field to its form's new password fields", async () => {
-    document.body.innerHTML = SIGN_UP
-    const page = await startContentScript({ config: { menuTrigger: "click" } })
+    const page = await startContentScript({
+      html: SIGN_UP,
+      config: { menuTrigger: "click" },
+    })
     input("[name=email]").focus()
 
     expect(await page.send(generated())).toBe(true)
@@ -502,8 +454,7 @@ describe("filling a generated password", () => {
   })
 
   it("reports that no field took it when no field was used", async () => {
-    document.body.innerHTML = SIGN_UP
-    const page = await startContentScript()
+    const page = await startContentScript({ html: SIGN_UP })
 
     expect(await page.send(generated())).toBe(false)
     expect(filled()).toEqual({})
@@ -583,8 +534,7 @@ describe("native field actions", () => {
     expect(password.value).toBe("test")
   })
   it("only fills the trusted right-click target and rejects a changed field", async () => {
-    document.body.innerHTML = SIGN_IN
-    const page = await startContentScript()
+    const page = await startContentScript({ html: SIGN_IN })
     const user = input("[name=username]")
     const password = input("[name=password]")
     const origin = location.origin
@@ -676,8 +626,7 @@ describe("native field actions", () => {
 })
 
 it("reports only the fill outcome when requested and keeps boolean replies for older callers", async () => {
-  document.body.innerHTML = SIGN_IN
-  const page = await startContentScript()
+  const page = await startContentScript({ html: SIGN_IN })
   expect(await page.send(login(OTHER_ORIGIN))).toBe(false)
   expect(await page.send({ ...login(OTHER_ORIGIN), diagnose: true })).toEqual({
     filled: false,

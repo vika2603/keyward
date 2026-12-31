@@ -2,14 +2,16 @@ import { CheckIcon, CopyIcon } from "lucide-react"
 import { Fragment, useEffect, useState } from "react"
 import { callBackground } from "@/background/api"
 import { Details } from "@/components/keyward/details"
-import { Button } from "@/components/ui/button"
+import { ToolButton } from "@/components/ui/button"
 import {
   COPIED_FEEDBACK_MS,
   useTransientValue,
 } from "@/hooks/use-transient-value"
 import { t } from "@/lib/i18n"
-import { isSetupProblem } from "@/lib/providers/apple/helper-port"
-import { REMOVAL_COMMAND } from "@/lib/providers/apple/setup-command"
+import {
+  isSetupProblem,
+  REMOVAL_COMMAND,
+} from "@/lib/providers/apple/setup-command"
 
 /** Whether the browser runs on macOS, the only system that comes with the Passwords helper. */
 export async function runsOnMac(): Promise<boolean> {
@@ -101,15 +103,9 @@ export function CommandBox({ command }: { command: string }) {
           </Fragment>
         ))}
       </code>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={label}
-        title={label}
-        onClick={() => void copy()}
-      >
+      <ToolButton actionLabel={label} onClick={() => void copy()}>
         {copied ? <CheckIcon /> : <CopyIcon />}
-      </Button>
+      </ToolButton>
     </div>
   )
 }

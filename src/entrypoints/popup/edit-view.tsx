@@ -1,24 +1,19 @@
 import { PlusIcon, XIcon } from "lucide-react"
 import { useEffect, useEffectEvent, useState } from "react"
 import { callBackground } from "@/background/api"
-import { BusyButton } from "@/components/keyward/busy-button"
-import { FormField } from "@/components/keyward/form-field"
-import { InlineButton } from "@/components/keyward/inline-button"
+import { ActionForm, FormField } from "@/components/keyward/form-field"
 import { matchNames } from "@/components/keyward/match-names"
 import { notify, notifyError } from "@/components/keyward/notify"
-import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+  BusyButton,
+  Button,
+  InlineButton,
+  ToolButton,
+} from "@/components/ui/button"
+import { Input, Textarea } from "@/components/ui/input"
+import { SelectList } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Textarea } from "@/components/ui/textarea"
 import { useAction } from "@/hooks/use-action"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { t } from "@/lib/i18n"
@@ -44,10 +39,7 @@ import { itemDraftKey, loadEditDraft, saveEditDraft } from "./view-cache"
 const DEFAULT_MATCH = "default"
 
 /** How pages are compared with one website; the default follows the site rules and settings. */
-function MatchSelect({
-  value,
-  onChange,
-}: {
+function MatchSelect(props: {
   value: MatchType | null
   onChange: (match: MatchType | null) => void
 }) {
@@ -59,30 +51,20 @@ function MatchSelect({
     ]),
   ]
   return (
-    <Select
-      value={value === null ? DEFAULT_MATCH : String(value)}
+    <SelectList
+      value={props.value === null ? DEFAULT_MATCH : String(props.value)}
       onValueChange={(next) =>
-        onChange(next === DEFAULT_MATCH ? null : (Number(next) as MatchType))
+        props.onChange(
+          next === DEFAULT_MATCH ? null : (Number(next) as MatchType),
+        )
       }
       items={choices.map(([choice, label]) => ({ value: choice, label }))}
-    >
-      <SelectTrigger
-        className="w-32 shrink-0 max-[370px]:w-24"
-        aria-label={t("popup.edit.match")}
-        title={t("popup.edit.match")}
-      >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent align="end" className="w-auto min-w-(--anchor-width)">
-        <SelectGroup>
-          {choices.map(([choice, label]) => (
-            <SelectItem key={choice} value={choice}>
-              {label}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-      </SelectContent>
-    </Select>
+      className="w-32 shrink-0 max-[370px]:w-24"
+      label={t("popup.edit.match")}
+      title={t("popup.edit.match")}
+      align="end"
+      listClassName="w-auto min-w-(--anchor-width)"
+    />
   )
 }
 
@@ -121,17 +103,13 @@ function websitesFor(websites: Website[], bare: boolean): Website[] {
 }
 
 /** Changes a login's name, username, password, addresses, notes, authenticator key and custom fields. */
-export function EditView({
-  vault,
-  login,
-  onBack,
-  onDone,
-}: {
+export function EditView(props: {
   vault: VaultInfo
   login: LoginSummary
   onBack: () => void
   onDone: () => void
 }) {
+  const { vault, login } = props
   const [form, setForm] = useState<EditableLogin | null>(null)
   const { busy, run } = useAction()
   /** The password shows only when asked for, or once a new one was generated. */
@@ -149,7 +127,7 @@ export function EditView({
   // Without the login there is nothing to edit; its draft stays for the next try.
   const leaveUnloaded = useEffectEvent((error: unknown) => {
     notifyError(error)
-    onDone()
+    props.onDone()
   })
   useEffect(() => {
     let active = true
@@ -201,24 +179,18 @@ export function EditView({
       })
       await saveEditDraft(draftKey, null)
       notify(t("popup.detail.loginUpdated"), "success")
-      onDone()
+      props.onDone()
     })
   }
 
   /** Leaves without saving: the change is dropped, so Edit opens on the saved login again. */
   const leave = async () => {
     await saveEditDraft(draftKey, null)
-    onBack()
+    props.onBack()
   }
 
   return (
-    <form
-      className="flex min-h-0 flex-1 flex-col"
-      onSubmit={(event) => {
-        event.preventDefault()
-        void save()
-      }}
-    >
+    <ActionForm className="flex min-h-0 flex-1 flex-col" onSubmit={save}>
       <BackHeader
         focusTitle
         title={t("popup.edit.title")}
@@ -287,12 +259,8 @@ export function EditView({
                           onChange={(match) => setWebsite(index, { match })}
                         />
                       )}
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={t("popup.edit.removeWebsite")}
-                        title={t("popup.edit.removeWebsite")}
+                      <ToolButton
+                        actionLabel={t("popup.edit.removeWebsite")}
                         className="mr-0.5"
                         onClick={() =>
                           update({
@@ -303,7 +271,7 @@ export function EditView({
                         }
                       >
                         <XIcon />
-                      </Button>
+                      </ToolButton>
                     </div>
                     {website.match === MatchType.RegularExpression && (
                       <p className="text-xs text-muted-foreground">
@@ -379,6 +347,6 @@ export function EditView({
           {t("popup.add.save")}
         </BusyButton>
       </div>
-    </form>
+    </ActionForm>
   )
 }

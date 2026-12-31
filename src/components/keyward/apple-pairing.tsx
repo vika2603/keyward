@@ -13,10 +13,8 @@ import {
   InputOTPSlot,
 } from "@/components/ui/input-otp"
 import { t } from "@/lib/i18n"
-import {
-  type AppleState,
-  needsSetup,
-} from "@/lib/providers/apple/helper-session"
+import type { AppleState } from "@/lib/providers/apple/helper-session"
+import { needsSetup } from "@/lib/providers/apple/setup-command"
 import { errorCodeOf } from "./errors"
 import { FormError } from "./form-field"
 import { notifyError } from "./notify"
@@ -36,10 +34,7 @@ function pairingStatus(phase: AppleState["phase"] | undefined): string {
  * Pairs with Apple Passwords: the helper shows a six-digit code on the Mac, which the user types
  * here. A wrong code ends the attempt, so one new attempt starts and the Mac shows a new code.
  */
-export function ApplePairing({
-  onPaired,
-  onSetUp,
-}: {
+export function ApplePairing(props: {
   onPaired: () => void
   /** Opens the setup page, where pairing goes at once while this Mac is not set up yet. */
   onSetUp: () => void
@@ -65,7 +60,7 @@ export function ApplePairing({
     try {
       const next = await callBackground("apple.startPairing", { restart })
       setState(next)
-      if (next.phase === "paired") onPaired()
+      if (next.phase === "paired") props.onPaired()
     } catch (error) {
       await recover(error)
     } finally {
@@ -93,7 +88,7 @@ export function ApplePairing({
     try {
       const next = await callBackground("apple.submitCode", { code: value })
       setState(next)
-      if (next.phase === "paired") onPaired()
+      if (next.phase === "paired") props.onPaired()
     } catch (error) {
       setCode("")
       if (errorCodeOf(error) === "apple.wrongCode") {
@@ -113,8 +108,8 @@ export function ApplePairing({
   useEffect(() => {
     if (!setupMissing || sentToSetup.current) return
     sentToSetup.current = true
-    onSetUp()
-  }, [onSetUp, setupMissing])
+    props.onSetUp()
+  }, [props.onSetUp, setupMissing])
 
   const phase = state?.phase
   const waiting = phase === "awaitingCode"

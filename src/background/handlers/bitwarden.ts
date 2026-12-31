@@ -21,7 +21,7 @@ import {
 } from "../master-password"
 import { signInWithPasskey, signInWithSecurityKey } from "../passkey-sign-in"
 import type { Providers } from "../providers"
-import { connectPages, signInPages } from "./request-context"
+import { connectPages, optionsOnly, signInPages } from "./senders"
 import {
   codeSecondStepMethod,
   customEndpointsOf,
@@ -33,6 +33,12 @@ export function bitwardenHandlers(
   bitwarden: BitwardenProvider,
   providers: Providers,
 ) {
+  const { signInFlow } = bitwarden
+  const serverArgs = (server: unknown, endpoints: unknown) =>
+    [
+      normalizeServerAddress(requireText(server, "server")),
+      customEndpointsOf(endpoints),
+    ] as const
   const knownAccount = async (accountId: unknown): Promise<AccountSummary> => {
     const checkedId = requireText(accountId, "accountId")
     const account = (await bitwarden.accounts()).find(
@@ -43,183 +49,122 @@ export function bitwardenHandlers(
   }
 
   return {
-    "bitwarden.accounts": {
-      allow: signInPages,
-      handle: () => bitwarden.accounts(),
-    },
-    "bitwarden.unlock": {
-      allow: connectPages,
-      handle: async ({ accountId, password }, sender) => {
-        await bitwarden.unlock(
-          requireText(accountId, "accountId"),
-          requireText(password, "password"),
-          sender.activityId,
-        )
-        return null
-      },
-    },
-    "bitwarden.masterPasswordLogins": {
-      allow: connectPages,
-      handle: async ({ accountId }, sender) =>
+    "bitwarden.accounts": signInPages(() => bitwarden.accounts()),
+    "bitwarden.unlock": connectPages.ack(({ accountId, password }, sender) =>
+      bitwarden.unlock(
+        requireText(accountId, "accountId"),
+        requireText(password, "password"),
+        sender.activityId,
+      ),
+    ),
+    "bitwarden.masterPasswordLogins": connectPages(
+      async ({ accountId }, sender) =>
         masterPasswordLogins(
           providers,
           await knownAccount(accountId),
           sender.activityId,
         ),
-    },
-    "bitwarden.pairableMasterPasswordVaults": {
-      allow: connectPages,
-      handle: async ({ accountId }) =>
+    ),
+    "bitwarden.pairableMasterPasswordVaults": connectPages(
+      async ({ accountId }) =>
         pairableMasterPasswordVaults(providers, await knownAccount(accountId)),
-    },
-    "bitwarden.unlockFromVault": {
-      allow: connectPages,
-      handle: async ({ accountId, vaultId, loginId }, sender) => {
-        await unlockFromVault(
+    ),
+    "bitwarden.unlockFromVault": connectPages.ack(
+      async ({ accountId, vaultId, loginId }, sender) =>
+        unlockFromVault(
           providers,
           await knownAccount(accountId),
           requireText(vaultId, "vaultId"),
           requireText(loginId, "loginId"),
           sender.activityId,
-        )
-        return null
-      },
-    },
-    "bitwarden.passkeyUnlock": {
-      allow: connectPages,
-      handle: async ({ accountId }) =>
-        bitwarden.passkeyUnlock((await knownAccount(accountId)).id),
-    },
-    "bitwarden.unlockWithPasskey": {
-      allow: connectPages,
-      handle: async ({ accountId, credentialId, prfOutput }, sender) => {
-        await bitwarden.unlockWithPasskey(
+        ),
+    ),
+    "bitwarden.passkeyUnlock": connectPages(async ({ accountId }) =>
+      bitwarden.passkeyUnlock((await knownAccount(accountId)).id),
+    ),
+    "bitwarden.unlockWithPasskey": connectPages.ack(
+      async ({ accountId, credentialId, prfOutput }, sender) =>
+        bitwarden.unlockWithPasskey(
           (await knownAccount(accountId)).id,
           requireText(credentialId, "credentialId", MAX_PASSKEY_PART_LENGTH),
           prfOutputOf(prfOutput),
           sender.activityId,
-        )
-        return null
-      },
-    },
-    "bitwarden.signOut": {
-      allow: ["options"],
-      handle: async ({ accountId }, sender) => {
-        await bitwarden.signOut(
-          requireText(accountId, "accountId"),
-          sender.activityId,
-        )
-        return null
-      },
-    },
-    "bitwarden.sync": {
-      allow: ["options"],
-      handle: async ({ accountId }, sender) => {
-        const account = await knownAccount(accountId)
-        if (!account.unlocked) throw new VaultError("Locked", "locked")
-        await bitwarden.sync(account.id, sender.activityId)
-        return null
-      },
-    },
-    "bitwarden.renameAccount": {
-      allow: ["options"],
-      handle: async ({ accountId, name }) => {
-        const account = await knownAccount(accountId)
-        await bitwarden.renameAccount(
-          account.id,
-          requireText(name, "name", MAX_ACCOUNT_NAME_LENGTH),
-        )
-        return null
-      },
-    },
-    "bitwarden.passwordsLogins": {
-      allow: signInPages,
-      handle: ({ server, endpoints }, sender) =>
-        passwordsLogins(
-          providers,
-          normalizeServerAddress(requireText(server, "server")),
-          customEndpointsOf(endpoints),
-          sender.activityId,
         ),
-    },
-    "bitwarden.passwordsAvailability": {
-      allow: signInPages,
-      handle: ({ server, endpoints }) =>
-        passwordsAvailability(
-          providers,
-          normalizeServerAddress(requireText(server, "server")),
-          customEndpointsOf(endpoints),
-        ),
-    },
-    "bitwarden.signInFromPasswords": {
-      allow: signInPages,
-      handle: ({ server, endpoints, loginId }, sender) =>
+    ),
+    "bitwarden.signOut": optionsOnly.ack(({ accountId }, sender) =>
+      bitwarden.signOut(requireText(accountId, "accountId"), sender.activityId),
+    ),
+    "bitwarden.sync": optionsOnly.ack(async ({ accountId }, sender) => {
+      const account = await knownAccount(accountId)
+      if (!account.unlocked) throw new VaultError("Locked", "locked")
+      await bitwarden.sync(account.id, sender.activityId)
+    }),
+    "bitwarden.renameAccount": optionsOnly.ack(async ({ accountId, name }) => {
+      const account = await knownAccount(accountId)
+      await bitwarden.renameAccount(
+        account.id,
+        requireText(name, "name", MAX_ACCOUNT_NAME_LENGTH),
+      )
+    }),
+    "bitwarden.passwordsLogins": signInPages(({ server, endpoints }, sender) =>
+      passwordsLogins(
+        providers,
+        ...serverArgs(server, endpoints),
+        sender.activityId,
+      ),
+    ),
+    "bitwarden.passwordsAvailability": signInPages(({ server, endpoints }) =>
+      passwordsAvailability(providers, ...serverArgs(server, endpoints)),
+    ),
+    "bitwarden.signInFromPasswords": signInPages(
+      ({ server, endpoints, loginId }, sender) =>
         signInFromPasswords(
           providers,
-          bitwarden,
-          normalizeServerAddress(requireText(server, "server")),
-          customEndpointsOf(endpoints),
+          signInFlow,
+          ...serverArgs(server, endpoints),
           requireText(loginId, "loginId"),
           sender.activityId,
         ),
-    },
-    "bitwarden.signIn": {
-      allow: signInPages,
-      handle: ({ server, endpoints, email, password }, sender) =>
-        bitwarden.signIn(
-          normalizeServerAddress(requireText(server, "server")),
+    ),
+    "bitwarden.signIn": signInPages(
+      ({ server, endpoints, email, password }, sender) => {
+        const [address, customEndpoints] = serverArgs(server, endpoints)
+        return signInFlow.signIn(
+          address,
           {
             email: requireText(email, "email").trim(),
             password: requireText(password, "password"),
           },
-          customEndpointsOf(endpoints),
+          customEndpoints,
           sender.activityId,
-        ),
-    },
-    "bitwarden.signInWithPasskey": {
-      allow: signInPages,
-      handle: async ({ server, endpoints }, sender) => ({
+        )
+      },
+    ),
+    "bitwarden.signInWithPasskey": signInPages(
+      async ({ server, endpoints }, sender) => ({
         accountId: await signInWithPasskey(
-          bitwarden,
-          normalizeServerAddress(requireText(server, "server")),
-          customEndpointsOf(endpoints),
+          signInFlow,
+          ...serverArgs(server, endpoints),
           sender.activityId,
         ),
       }),
-    },
-    "bitwarden.pendingSignIn": {
-      allow: signInPages,
-      handle: () => bitwarden.pendingSignIn(),
-    },
-    "bitwarden.sendEmailCode": {
-      allow: signInPages,
-      handle: async (_, sender) => {
-        await bitwarden.sendEmailCode(sender.activityId)
-        return null
-      },
-    },
-    "bitwarden.submitSecondStep": {
-      allow: signInPages,
-      handle: async ({ method, code }, sender) => ({
-        accountId: await bitwarden.submitSecondStep(
+    ),
+    "bitwarden.pendingSignIn": signInPages(() => signInFlow.pendingSignIn()),
+    "bitwarden.sendEmailCode": signInPages.ack((_, sender) =>
+      signInFlow.sendEmailCode(sender.activityId),
+    ),
+    "bitwarden.submitSecondStep": signInPages(
+      async ({ method, code }, sender) => ({
+        accountId: await signInFlow.submitSecondStep(
           codeSecondStepMethod(method),
           requireText(code, "code", MAX_SECOND_STEP_CODE_LENGTH),
           sender.activityId,
         ),
       }),
-    },
-    "bitwarden.signInWithSecurityKey": {
-      allow: signInPages,
-      handle: async (_, sender) => ({
-        accountId: await signInWithSecurityKey(bitwarden, sender.activityId),
-      }),
-    },
-    "bitwarden.cancelSignIn": {
-      allow: signInPages,
-      handle: async () => {
-        await bitwarden.cancelSignIn()
-        return null
-      },
-    },
+    ),
+    "bitwarden.signInWithSecurityKey": signInPages(async (_, sender) => ({
+      accountId: await signInWithSecurityKey(signInFlow, sender.activityId),
+    })),
+    "bitwarden.cancelSignIn": signInPages.ack(() => signInFlow.cancelSignIn()),
   } satisfies Partial<Handlers<BackgroundApi>>
 }

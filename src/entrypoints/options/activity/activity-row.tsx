@@ -1,6 +1,6 @@
 import { BracesIcon, ChevronUpIcon, CopyIcon } from "lucide-react"
 import { type KeyboardEvent, useLayoutEffect, useMemo, useRef } from "react"
-import { Button } from "@/components/ui/button"
+import { ToolButton } from "@/components/ui/button"
 import { currentLanguage } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import {
@@ -162,30 +162,26 @@ export function ActivityRow({
                 "[@media(hover:hover)]:opacity-0 group-hover/line:opacity-100 group-focus-within/line:opacity-100",
             )}
           >
-            <Button
+            <ToolButton
               ref={button}
               data-activity-trigger=""
               size="icon-xs"
-              variant="ghost"
               className="h-5.5"
               onClick={toggle}
               onKeyDown={navigate}
-              aria-label={expanded ? text.collapse : text.viewJson}
-              title={expanded ? text.collapse : text.viewJson}
+              actionLabel={expanded ? text.collapse : text.viewJson}
               aria-expanded={expanded}
             >
               {expanded ? <ChevronUpIcon /> : <BracesIcon />}
-            </Button>
-            <Button
+            </ToolButton>
+            <ToolButton
               size="icon-xs"
-              variant="ghost"
               className="h-5.5"
               onClick={inspector.copyRow}
-              title={text.copyRow}
-              aria-label={text.copyRow}
+              actionLabel={text.copyRow}
             >
               <CopyIcon />
-            </Button>
+            </ToolButton>
           </div>
         </div>
       )}

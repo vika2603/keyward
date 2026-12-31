@@ -128,6 +128,65 @@ export interface MockBitwardenServer {
   close: () => Promise<void>
 }
 
+interface LoginSeed {
+  id: string
+  name?: string
+  username: string
+  password: string
+  uri?: string
+  match?: number
+  reprompt?: number
+  totp?: string
+  favorite?: boolean
+  folderId?: string
+  organizationId?: string
+  collectionIds?: string[]
+  fields?: { name: string; value: string; type?: number }[]
+  notes?: string
+  passkeys?: Record<string, unknown>[]
+}
+
+/** The same encrypted record shape used by full sync and by single-login fixtures. */
+export function loginCipher(
+  { encrypt }: Pick<MockBitwardenServer, "encrypt">,
+  login: LoginSeed,
+) {
+  return {
+    Id: login.id,
+    Type: 1,
+    Edit: true,
+    Reprompt: login.reprompt ?? 0,
+    ...(login.favorite !== undefined && { Favorite: login.favorite }),
+    ...(login.folderId && { FolderId: login.folderId }),
+    ...(login.organizationId && { OrganizationId: login.organizationId }),
+    ...(login.collectionIds && { CollectionIds: login.collectionIds }),
+    Name: encrypt(login.name ?? login.username),
+    ...(login.notes !== undefined && { Notes: encrypt(login.notes) }),
+    ...(login.fields && {
+      Fields: login.fields.map((field) => ({
+        Type: field.type ?? 0,
+        Name: encrypt(field.name),
+        Value: encrypt(field.value),
+        LinkedId: null,
+      })),
+    }),
+    Login: {
+      Username: encrypt(login.username),
+      Password: encrypt(login.password),
+      ...(login.totp && { Totp: encrypt(login.totp) }),
+      Uris:
+        login.uri === undefined
+          ? []
+          : [{ Uri: encrypt(login.uri), Match: login.match ?? null }],
+      ...(login.passkeys && { Fido2Credentials: login.passkeys }),
+    },
+  }
+}
+
+export function resetWithLogin(server: MockBitwardenServer, login: LoginSeed) {
+  server.reset({ ciphers: [loginCipher(server, login)] })
+}
+
 function newChallenge(): string {
   return crypto
     .getRandomValues(new Uint8Array(16))
@@ -763,18 +822,17 @@ export async function startMockBitwarden(options?: {
       if (failure.kind === "reset") server.closeIdleConnections()
     },
     addLogin({ username: loginName, password, uri }) {
-      state.ciphers.push({
-        Id: `cipher-created-${nextCipherSeq++}`,
-        Type: 1,
-        Edit: true,
-        Reprompt: 0,
-        Name: encrypt(loginName),
-        Login: {
-          Username: encrypt(loginName),
-          Password: encrypt(password),
-          Uris: [{ Uri: encrypt(uri), Match: null }],
-        },
-      })
+      state.ciphers.push(
+        loginCipher(
+          { encrypt },
+          {
+            id: `cipher-created-${nextCipherSeq++}`,
+            username: loginName,
+            password,
+            uri,
+          },
+        ),
+      )
       touchRevision()
     },
     state,

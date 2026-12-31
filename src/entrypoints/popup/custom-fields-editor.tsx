@@ -1,17 +1,9 @@
 import { PlusIcon, XIcon } from "lucide-react"
-import { InlineButton } from "@/components/keyward/inline-button"
 import { SecretInput } from "@/components/keyward/secret-input"
-import { Button } from "@/components/ui/button"
+import { InlineButton, ToolButton } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
+import { SelectList } from "@/components/ui/select"
 import { type MessageKey, t } from "@/lib/i18n"
 import type { CustomField } from "@/lib/providers/types"
 
@@ -48,24 +40,24 @@ function withKind(field: CustomField, kind: CustomFieldKind): CustomField {
 }
 
 /** A login's custom fields as a list of small forms, each with a name, a type and a value. */
-export function CustomFieldsEditor({
-  fields,
-  onChange,
-}: {
+export function CustomFieldsEditor(props: {
   fields: CustomField[]
   onChange: (fields: CustomField[]) => void
 }) {
   const replace = (index: number, next: CustomField) =>
-    onChange(
-      fields.map((field, position) => (position === index ? next : field)),
+    props.onChange(
+      props.fields.map((field, position) =>
+        position === index ? next : field,
+      ),
     )
   const remove = (index: number) =>
-    onChange(fields.filter((_, position) => position !== index))
-  const add = () => onChange([...fields, { kind: "text", name: "", value: "" }])
+    props.onChange(props.fields.filter((_, position) => position !== index))
+  const add = () =>
+    props.onChange([...props.fields, { kind: "text", name: "", value: "" }])
 
   return (
     <div className="flex flex-col gap-1.5">
-      {fields.map((field, index) => (
+      {props.fields.map((field, index) => (
         <CustomFieldEditor
           // biome-ignore lint/suspicious/noArrayIndexKey: field names may repeat while typed; their position is their identity.
           key={index}
@@ -82,15 +74,12 @@ export function CustomFieldsEditor({
   )
 }
 
-function CustomFieldEditor({
-  field,
-  onChange,
-  onRemove,
-}: {
+function CustomFieldEditor(props: {
   field: CustomField
   onChange: (field: CustomField) => void
   onRemove: () => void
 }) {
+  const { field } = props
   return (
     <div className="flex flex-col gap-1.5 rounded-lg border border-border/80 bg-muted/25 p-2">
       <div className="flex items-center gap-1">
@@ -98,50 +87,35 @@ function CustomFieldEditor({
           value={field.name}
           placeholder={t("popup.edit.fieldName")}
           aria-label={t("popup.edit.fieldName")}
-          onChange={(event) => onChange({ ...field, name: event.target.value })}
+          onChange={(event) =>
+            props.onChange({ ...field, name: event.target.value })
+          }
           autoComplete="off"
           spellCheck={false}
           required
         />
-        <Select
+        <SelectList
           value={field.kind}
           onValueChange={(kind) => {
-            if (kind) onChange(withKind(field, kind))
+            if (kind) props.onChange(withKind(field, kind))
           }}
           items={KINDS.map((kind) => ({
             value: kind,
             label: t(KIND_LABELS[kind]),
           }))}
-        >
-          <SelectTrigger
-            className="w-28 shrink-0"
-            aria-label={t("popup.edit.fieldKind")}
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="end">
-            <SelectGroup>
-              {KINDS.map((kind) => (
-                <SelectItem key={kind} value={kind}>
-                  {t(KIND_LABELS[kind])}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          aria-label={t("popup.edit.removeField")}
-          title={t("popup.edit.removeField")}
+          className="w-28 shrink-0"
+          label={t("popup.edit.fieldKind")}
+          align="end"
+        />
+        <ToolButton
+          actionLabel={t("popup.edit.removeField")}
           className="mr-0.5"
-          onClick={onRemove}
+          onClick={props.onRemove}
         >
           <XIcon />
-        </Button>
+        </ToolButton>
       </div>
-      <FieldValueEditor field={field} onChange={onChange} />
+      <FieldValueEditor field={field} onChange={props.onChange} />
     </div>
   )
 }
@@ -195,7 +169,7 @@ function FieldValueEditor({
           <span className="text-muted-foreground">
             {t("popup.edit.linkedTo")}
           </span>
-          <Select
+          <SelectList
             value={field.linkedTo}
             onValueChange={(linkedTo) => {
               if (linkedTo) onChange({ ...field, linkedTo })
@@ -204,24 +178,10 @@ function FieldValueEditor({
               value: target,
               label: t(LINK_LABELS[target]),
             }))}
-          >
-            <SelectTrigger
-              size="sm"
-              className="w-28"
-              aria-label={t("popup.edit.linkedTo")}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {LINK_TARGETS.map((target) => (
-                  <SelectItem key={target} value={target}>
-                    {t(LINK_LABELS[target])}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+            size="sm"
+            className="w-28"
+            label={t("popup.edit.linkedTo")}
+          />
         </div>
       )
   }

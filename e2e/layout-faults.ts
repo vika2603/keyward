@@ -1,3 +1,40 @@
+import type { Locator, Page } from "playwright-core"
+import { expect } from "vitest"
+
+/**
+ * Resolves in a document once it has drawn its latest changes, its fonts have loaded and its
+ * animations that end, such as a view's fade-in, have ended. Endless ones, as a spinner's, are
+ * left running. Passed to `evaluate`, so it uses nothing from this file.
+ */
+export async function animationsEnded(): Promise<void> {
+  await new Promise((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(resolve)),
+  )
+  await document.fonts.ready
+  const ending = document
+    .getAnimations()
+    .filter(
+      (animation) =>
+        animation.effect?.getComputedTiming().endTime !==
+        Number.POSITIVE_INFINITY,
+    )
+  await Promise.all(
+    ending.map((animation) => animation.finished.catch(() => undefined)),
+  )
+}
+
+/** Check layout on every run and retain screenshots only when requested. */
+export function layoutCapture(section: string) {
+  return async (page: Page, name: string) => {
+    await page.evaluate(animationsEnded)
+    await saveShot(page, `${section}-${name}`, {
+      fullPage: true,
+      animations: "allow",
+    })
+    expect(await page.evaluate(documentLayoutFaults), name).toEqual([])
+  }
+}
+
 /**
  * The layout faults a reader would see in the document the function runs in:
  * - the page, or a list meant to scroll only up and down, scrolls sideways;
@@ -190,4 +227,22 @@ export function documentLayoutFaults(): string[] {
   for (const match of shownText.matchAll(strayText))
     faults.push(`stray text "${match[0]}"`)
   return faults
+}
+
+/** Leave live animations enabled only for shots that need them. */
+export async function saveShot(
+  target: Page | Locator,
+  name: string,
+  options?: Pick<
+    NonNullable<Parameters<Page["screenshot"]>[0]>,
+    "animations" | "clip" | "fullPage"
+  >,
+) {
+  const dir = process.env.KEYWARD_UI_SHOTS_DIR
+  if (dir)
+    await target.screenshot({
+      path: `${dir}/${name}.png`,
+      animations: "disabled",
+      ...options,
+    })
 }

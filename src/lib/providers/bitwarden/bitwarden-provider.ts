@@ -1,16 +1,7 @@
 import { hasAppendedCode } from "@/lib/appended-code"
 import { isStringArray } from "@/lib/guards"
 import { uriMatches } from "@/lib/matching"
-import type {
-  PasskeyCreateRequest,
-  PasskeyDescriptor,
-  PasskeyGetRequest,
-  PasskeyOption,
-  PasskeySaveTarget,
-  SerializedCreateResult,
-  SerializedGetResult,
-  StoredPasskey,
-} from "@/lib/passkeys/types"
+import type * as Passkeys from "@/lib/passkeys/types"
 import {
   assertPasskeyCredential,
   createPasskeyCredential,
@@ -21,42 +12,9 @@ import { getSettings, MatchType, siteSettingsFor } from "@/lib/settings"
 import { savedWebUrl } from "@/lib/site"
 import { oneTimeCode } from "@/lib/totp"
 import { traceStep } from "@/lib/trace-method"
-import { RECORD_FIELDS, type VaultRecord } from "@/lib/vault-record"
 import type { SecurityAuditReport } from "../audit"
-import type {
-  IdleLock,
-  PasskeyUnlockRequest,
-  VaultPasskeys,
-  VaultUnlock,
-} from "../types"
-import {
-  type CodeSetup,
-  type Credential,
-  type EditableLogin,
-  type EditableNote,
-  type ExistingLogin,
-  type Folder,
-  type FrameRef,
-  type ItemGrouping,
-  type ListOptions,
-  type LoginDetails,
-  type LoginEdit,
-  type LoginSelection,
-  type LoginSummary,
-  type LoginUpdate,
-  type NewLogin,
-  type NoteDetails,
-  type OneTimeCode,
-  type PastPassword,
-  type SearchResults,
-  type TrashedItem,
-  type VaultContents,
-  VaultError,
-  type VaultGroups,
-  type VaultInfo,
-  type VaultProvider,
-  type VaultTraits,
-} from "../types"
+import type { ProviderArgs } from "../types"
+import * as Model from "../types"
 import { AccountSessions, apiOf } from "./account-session"
 import {
   loadAccounts,
@@ -81,7 +39,6 @@ import {
 import { credentialOf, loginDetailsOf, noteDetailsOf } from "./item-details"
 import {
   accountLabelLines,
-  createOwnedCipher,
   editableLoginOf,
   editableNoteOf,
   isEditable,
@@ -93,11 +50,12 @@ import {
   refuseReprompt,
   requireCodeKey,
   requireFolder,
+  sameRecord,
   searchSummaryOf,
   summaryOf,
   unreadableCodeKey,
 } from "./item-helpers"
-import { findLogin, findNote, isNoteId } from "./item-lookup"
+import { cipherFor, findLogin, findNote, isNoteId } from "./item-lookup"
 import {
   type PersonalChange,
   personalFields,
@@ -105,14 +63,13 @@ import {
 } from "./item-organization"
 import { type ItemOutcome, savedItem } from "./item-outcomes"
 import { itemSearch } from "./item-search"
-import type { VaultKeys } from "./keys"
 import {
   collectVaultPasskeys,
   hasExcludedPasskey,
   passkeySaveTarget,
   passkeyVaults,
 } from "./passkeys"
-import { grantPass, type RepromptItem, withPass } from "./reprompt-passes"
+import { grantPass, withPass } from "./reprompt-passes"
 import {
   cloneCipherRequest,
   type ItemChange,
@@ -122,39 +79,21 @@ import {
 } from "./requests"
 import { createUnlessStored } from "./save-attempts"
 import { type CustomEndpoints, webVaultUrl } from "./server"
-import {
-  type PasskeyChallenge,
-  type PendingSignInView,
-  type SecurityKeyChallenge,
-  SignInFlow,
-  type SignInOutcome,
-} from "./sign-in"
+import { SignInFlow } from "./sign-in"
 import { type UriMatcherFactory, type Vault, VaultCache } from "./vault-cache"
 import { accountIdOfVault, isBitwardenVault, vaultIdOf } from "./vault-id"
 
-export type {
-  PasskeyChallenge,
-  PendingSignInView,
-  SecurityKeyChallenge,
-  SignInOutcome,
-}
+export type { PendingSignInView, SignInOutcome } from "./sign-in"
 
-const ruleNames = {
-  [MatchType.Domain]: "domain",
-  [MatchType.Host]: "host",
-  [MatchType.StartsWith]: "prefix",
-  [MatchType.Exact]: "exact",
-  [MatchType.RegularExpression]: "regex",
-  [MatchType.Never]: "never",
-} as const
+type ItemAction = "archive" | "unarchive" | "restore" | "trash" | "purge"
 
-const matchCounters = {
-  [MatchType.Domain]: "domainMatches",
-  [MatchType.Host]: "hostMatches",
-  [MatchType.StartsWith]: "prefixMatches",
-  [MatchType.Exact]: "exactMatches",
-  [MatchType.RegularExpression]: "regexMatches",
-  [MatchType.Never]: undefined,
+const matchRules = {
+  [MatchType.Domain]: ["domain", "domainMatches"],
+  [MatchType.Host]: ["host", "hostMatches"],
+  [MatchType.StartsWith]: ["prefix", "prefixMatches"],
+  [MatchType.Exact]: ["exact", "exactMatches"],
+  [MatchType.RegularExpression]: ["regex", "regexMatches"],
+  [MatchType.Never]: ["never", undefined],
 } as const
 
 export interface AccountSummary {
@@ -183,37 +122,37 @@ interface WriteAccess {
   account: StoredAccount
 }
 
+interface NewItem {
+  target?: Pick<Model.ItemGrouping, "organizationId" | "collectionIds">
+  request(userId: string): Record<string, unknown>
+}
+
 /** Refuses a vault that is not one of `within`, the vaults the page's site rules allow. */
-function requireWithin(vaultId: string, within: readonly VaultInfo[]): void {
+function requireWithin(
+  vaultId: string,
+  within: readonly Model.VaultInfo[],
+): void {
   if (!within.some((vault) => vault.id === vaultId))
-    throw new VaultError("The vault does not serve this site", "unknownVault")
+    throw new Model.VaultError(
+      "The vault does not serve this site",
+      "unknownVault",
+    )
 }
 
 /** Whether the vault's item with this ID has this password. */
 function hasPassword(vault: Vault, itemId: string, password: string): boolean {
-  const cipher = vault.ciphers.find((saved) => valueAt(saved, "Id") === itemId)
+  const cipher = cipherFor(vault.ciphers, itemId)
   return (
     cipher !== undefined && decryptPassword(cipher, vault.keys) === password
   )
 }
 
-function sameRecord(a?: VaultRecord, b?: VaultRecord) {
-  return (
-    a?.kind === b?.kind &&
-    (!a ||
-      RECORD_FIELDS[a.kind].every(
-        (field) => (a.values[field] ?? "") === (b?.values[field] ?? ""),
-      ))
-  )
-}
 function matchesNote(
   vault: Vault,
   noteId: string,
-  note: EditableNote,
+  note: Model.EditableNote,
 ): boolean {
-  const cipher = vault.noteCiphers.find(
-    (saved) => valueAt(saved, "Id") === noteId,
-  )
+  const cipher = cipherFor(vault.noteCiphers, noteId)
   return (
     cipher !== undefined &&
     decryptDetails(cipher, vault.keys).notes === note.text &&
@@ -222,7 +161,7 @@ function matchesNote(
 }
 
 /** An account keeps every field of a login, its passkeys too, and any number of logins per site. */
-export const BITWARDEN_TRAITS: VaultTraits = {
+export const BITWARDEN_TRAITS: Model.VaultTraits = {
   keepsLoginDetails: true,
   keepsPasskeys: true,
   needsUsernameAndSite: false,
@@ -235,30 +174,41 @@ export const BITWARDEN_TRAITS: VaultTraits = {
  * Accounts of Bitwarden-compatible servers, any number signed in at once. Each account is a vault
  * of its own and is locked or unlocked on its own; unlocking one never locks another.
  */
-export class BitwardenProvider implements VaultProvider {
+export class BitwardenProvider implements Model.VaultProvider {
   readonly kind = "bitwarden" as const
   readonly traits = BITWARDEN_TRAITS
 
-  get webAuthn(): VaultPasskeys {
+  get webAuthn(): Model.VaultPasskeys {
     return this
   }
 
-  get idleLock(): IdleLock {
+  get idleLock(): Model.IdleLock {
     return this
   }
 
   private readonly listeners = new Set<(lockedVaultId?: string) => void>()
   private readonly sessions: AccountSessions
   private readonly cache: VaultCache
-  private readonly signInFlow: SignInFlow
+  readonly signInFlow: SignInFlow
 
   constructor(loadCrypto: () => Promise<VaultCrypto>) {
     this.sessions = new AccountSessions(loadCrypto, (accountId) =>
       this.cache.forget(accountId),
     )
     this.cache = new VaultCache(this.sessions, loadCrypto, () => this.changed())
-    this.signInFlow = new SignInFlow(loadCrypto, (...args) =>
-      this.finishSignIn(...args),
+    this.signInFlow = new SignInFlow(
+      loadCrypto,
+      async (server, endpoints, credentials, parentId) => {
+        const id = await this.sessions.establish(
+          server,
+          endpoints,
+          credentials,
+          parentId,
+        )
+        this.changed()
+        await this.cache.sync(id, undefined, parentId).catch(() => {})
+        return id
+      },
     )
   }
 
@@ -298,7 +248,7 @@ export class BitwardenProvider implements VaultProvider {
     )
   }
 
-  async vaults(): Promise<VaultInfo[]> {
+  async vaults(): Promise<Model.VaultInfo[]> {
     return (await this.accounts()).map((account) => ({
       id: account.vaultId,
       kind: "bitwarden",
@@ -320,78 +270,12 @@ export class BitwardenProvider implements VaultProvider {
     this.changed()
   }
 
-  signIn(
-    server: string,
-    credentials: { email: string; password: string },
-    endpoints?: CustomEndpoints,
-    parentId?: number,
-  ): Promise<SignInOutcome> {
-    return this.signInFlow.signIn(server, credentials, endpoints, parentId)
-  }
-
-  /** See {@link SignInFlow.overtakenCheck}. */
-  signInOvertakenCheck(): () => void {
-    return this.signInFlow.overtakenCheck()
-  }
-
-  passkeyChallenge(
-    ...request: Parameters<SignInFlow["passkeyChallenge"]>
-  ): Promise<PasskeyChallenge> {
-    return this.signInFlow.passkeyChallenge(...request)
-  }
-
-  signInWithPasskey(
-    ...attempt: Parameters<SignInFlow["signInWithPasskey"]>
-  ): Promise<string> {
-    return this.signInFlow.signInWithPasskey(...attempt)
-  }
-
-  securityKeyChallenge(parentId?: number): Promise<SecurityKeyChallenge> {
-    return this.signInFlow.securityKeyChallenge(parentId)
-  }
-
-  pendingSignIn(): Promise<PendingSignInView | null> {
-    return this.signInFlow.pendingSignIn()
-  }
-
-  cancelSignIn(): Promise<void> {
-    return this.signInFlow.cancelSignIn()
-  }
-
-  sendEmailCode(parentId?: number): Promise<void> {
-    return this.signInFlow.sendEmailCode(parentId)
-  }
-
-  submitSecondStep(
-    ...step: Parameters<SignInFlow["submitSecondStep"]>
-  ): Promise<string> {
-    return this.signInFlow.submitSecondStep(...step)
-  }
-
-  private async finishSignIn(
-    ...[server, endpoints, account, parentId]: Parameters<
-      AccountSessions["establish"]
-    >
-  ): Promise<string> {
-    const accountId = await this.sessions.establish(
-      server,
-      endpoints,
-      account,
-      parentId,
-    )
-    this.changed()
-    await this.cache.sync(accountId, undefined, parentId).catch(() => {})
-    return accountId
-  }
-
   unlockCheck(vaultId: string): () => void {
     return this.sessions.accessCheck(accountIdOfVault(vaultId))
   }
 
   unlockVault(
-    vaultId: string,
-    unlock: VaultUnlock,
-    parentId?: number,
+    ...[vaultId, unlock, parentId]: ProviderArgs<"unlockVault">
   ): Promise<void> {
     const accountId = accountIdOfVault(vaultId)
     if ("masterPassword" in unlock)
@@ -400,7 +284,9 @@ export class BitwardenProvider implements VaultProvider {
     return this.unlockWithPasskey(accountId, credentialId, prfOutput, parentId)
   }
 
-  vaultUnlockRequest(vaultId: string): Promise<PasskeyUnlockRequest | null> {
+  vaultUnlockRequest(
+    vaultId: string,
+  ): Promise<Model.PasskeyUnlockRequest | null> {
     return this.passkeyUnlock(accountIdOfVault(vaultId))
   }
 
@@ -417,7 +303,9 @@ export class BitwardenProvider implements VaultProvider {
   }
 
   /** What a page needs to ask for a passkey that unlocks the account; null when it has none. */
-  async passkeyUnlock(accountId: string): Promise<PasskeyUnlockRequest | null> {
+  async passkeyUnlock(
+    accountId: string,
+  ): Promise<Model.PasskeyUnlockRequest | null> {
     const account = await this.sessions.account(accountId)
     const options = await this.sessions.unlockPasskeys(accountId)
     if (!options.length) return null
@@ -506,22 +394,16 @@ export class BitwardenProvider implements VaultProvider {
    */
   @traceStep("account.passReprompt", { parent: 3 })
   async passReprompt(
-    vaultId: string,
-    itemId: string,
-    password: string,
-    parentId?: number,
+    ...[vaultId, itemId, password, parentId]: ProviderArgs<"passReprompt">
   ): Promise<void> {
     const accountId = accountIdOfVault(vaultId)
     const { items, notes, trashed, archived } = await this.vaultOf(
       vaultId,
       parentId,
     )
-    if (
-      ![...items, ...notes, ...trashed, ...archived].some(
-        (item) => item.id === itemId,
-      )
-    )
-      throw new VaultError("Unknown item", "notFound")
+    const hasItem = (item: { id: string }) => item.id === itemId
+    if (![items, notes, trashed, archived].some((list) => list.some(hasItem)))
+      throw new Model.VaultError("Unknown item", "notFound")
     await this.sessions.verifyMasterPassword(
       await this.sessions.account(accountId),
       password,
@@ -554,7 +436,7 @@ export class BitwardenProvider implements VaultProvider {
   /** The first saved address accepted by the site's match rule. */
   private async pageMatcher(
     page: URL,
-    trace?: ListOptions["trace"],
+    trace?: Model.ListOptions["trace"],
     checks?: Map<MatchType, number>,
   ): Promise<UriMatcherFactory> {
     const settings = await getSettings()
@@ -616,10 +498,8 @@ export class BitwardenProvider implements VaultProvider {
   }
 
   async logins(
-    vaultId: string,
-    page: URL,
-    options?: ListOptions,
-  ): Promise<LoginSummary[]> {
+    ...[vaultId, page, options]: ProviderArgs<"logins">
+  ): Promise<Model.LoginSummary[]> {
     const trace = options?.trace
     // Count evaluations in the existing short-circuit pass. Never log saved URIs.
     const checks = trace?.detail ? new Map<MatchType, number>() : undefined
@@ -632,7 +512,7 @@ export class BitwardenProvider implements VaultProvider {
     const logins = matches.map(({ item, address }) => {
       // Count only the first matching address of each successfully read login.
       if (trace && address.match !== null) {
-        const key = matchCounters[address.match]
+        const [, key] = matchRules[address.match]
         if (key) trace.result[key] = Number(trace.result[key] ?? 0) + 1
       }
       // A regular expression isn't a saved hostname.
@@ -644,9 +524,9 @@ export class BitwardenProvider implements VaultProvider {
     })
     if (checks && trace?.detail) {
       for (const [rule, count] of checks) {
-        const key = matchCounters[rule]
+        const [matchRule, key] = matchRules[rule]
         trace.detail.log("match.rule", {
-          matchRule: ruleNames[rule],
+          matchRule,
           checks: count,
           matches: key ? (trace.result[key] ?? 0) : 0,
         })
@@ -656,10 +536,8 @@ export class BitwardenProvider implements VaultProvider {
   }
 
   async search(
-    vaultId: string,
-    query: string,
-    trace?: ListOptions["trace"],
-  ): Promise<SearchResults> {
+    ...[vaultId, query, trace]: ProviderArgs<"search">
+  ): Promise<Model.SearchResults> {
     const vault = await this.vaultOf(vaultId, trace?.id)
     if (query.startsWith(">"))
       return advancedSearch(vault, query.slice(1).trim())
@@ -675,7 +553,10 @@ export class BitwardenProvider implements VaultProvider {
   }
 
   /** Every login and note of the account, as the popup lists them when browsing the vault. */
-  async allItems(vaultId: string, parentId?: number): Promise<VaultContents> {
+  async allItems(
+    vaultId: string,
+    parentId?: number,
+  ): Promise<Model.VaultContents> {
     const { items, notes, groups, trashed, archived } = await this.vaultOf(
       vaultId,
       parentId,
@@ -697,15 +578,7 @@ export class BitwardenProvider implements VaultProvider {
   }
 
   /** Resolve the item kind and its contents from the same vault snapshot. */
-  private async anyItem(
-    vaultId: string,
-    itemId: string,
-    parentId?: number,
-  ): Promise<{
-    vault: Vault
-    item: RepromptItem
-    cipher: Record<string, unknown>
-  }> {
+  private async anyItem(...[vaultId, itemId, parentId]: Model.ItemRef) {
     const vault = await this.vaultOf(vaultId, parentId)
     const { item, cipher } = isNoteId(vault, itemId)
       ? findNote(vault, itemId)
@@ -713,38 +586,23 @@ export class BitwardenProvider implements VaultProvider {
     return { vault, item: await withPass(vaultId, item), cipher }
   }
 
-  async note(
-    vaultId: string,
-    noteId: string,
-    parentId?: number,
-  ): Promise<NoteDetails> {
-    const { vault, note, cipher } = await this.noteEntry(
-      vaultId,
-      noteId,
-      parentId,
-    )
+  async note(...ref: Model.ItemRef): Promise<Model.NoteDetails> {
+    const { vault, note, cipher } = await this.noteEntry(...ref)
     return noteDetailsOf(vault, note, cipher)
   }
 
-  async editableNote(
-    vaultId: string,
-    noteId: string,
-    parentId?: number,
-  ): Promise<EditableNote> {
-    const { vault, note, cipher } = await this.noteEntry(
-      vaultId,
-      noteId,
-      parentId,
-    )
+  private async noteForEdit(...ref: Model.ItemRef) {
+    const { vault, note, cipher } = await this.noteEntry(...ref)
     refuseEdit(note, cipher)
-    return editableNoteOf(vault.keys, note, cipher)
+    return { vault, cipher, current: editableNoteOf(vault.keys, note, cipher) }
+  }
+
+  async editableNote(...ref: Model.ItemRef): Promise<Model.EditableNote> {
+    return (await this.noteForEdit(...ref)).current
   }
 
   async saveNote(
-    vaultId: string,
-    note: EditableNote,
-    attempt?: string,
-    parentId?: number,
+    ...[vaultId, note, attempt, parentId]: ProviderArgs<"saveNote">
   ): Promise<void> {
     const { keys, groups } = await this.vaultOf(vaultId, parentId)
     const target = newItemTarget(groups, note)
@@ -764,7 +622,7 @@ export class BitwardenProvider implements VaultProvider {
   /** IDs of the vault's notes with the note's name and text. */
   private async storedNoteCopies(
     vaultId: string,
-    note: EditableNote,
+    note: Model.EditableNote,
     parentId?: number,
   ): Promise<string[]> {
     const vault = await this.vaultOf(vaultId, parentId)
@@ -780,20 +638,11 @@ export class BitwardenProvider implements VaultProvider {
 
   /** Saves the parts of the note that differ from what is saved. */
   async editNote(
-    vaultId: string,
-    noteId: string,
-    next: EditableNote,
-    parentId?: number,
+    ...[vaultId, noteId, next, parentId]: ProviderArgs<"editNote">
   ): Promise<void> {
-    const { vault, note, cipher } = await this.noteEntry(
-      vaultId,
-      noteId,
-      parentId,
-    )
-    refuseEdit(note, cipher)
-    const current = editableNoteOf(vault.keys, note, cipher)
-    const changed = noteChanges(current, next, vault.groups)
-    await this.change(vaultId, vault.keys, cipher, changed, parentId)
+    const entry = await this.noteForEdit(vaultId, noteId, parentId)
+    const changed = noteChanges(entry.current, next, entry.vault.groups)
+    await this.change(vaultId, entry, changed, parentId)
   }
 
   /**
@@ -802,23 +651,17 @@ export class BitwardenProvider implements VaultProvider {
    */
   @traceStep("account.pageItem", { parent: 3 })
   private async pageItem(
-    vaultId: string,
-    loginId: string,
-    page: URL | null,
-    parentId?: number,
-  ): Promise<{
-    vault: Vault
-    item: LoginItem
-    cipher: Record<string, unknown>
-  }> {
+    ...[vaultId, loginId, page, parentId]: ProviderArgs<"details">
+  ) {
     if (page) {
       const { vault, items } = await this.matching(vaultId, page, parentId)
       const item = items.find((candidate) => candidate.id === loginId)
-      const cipher = vault.ciphers.find(
-        (candidate) => valueAt(candidate, "Id") === loginId,
-      )
+      const cipher = cipherFor(vault.ciphers, loginId)
       if (!item || !cipher)
-        throw new VaultError("The login does not match this page", "notFound")
+        throw new Model.VaultError(
+          "The login does not match this page",
+          "notFound",
+        )
       return { vault, item: await withPass(vaultId, item), cipher }
     }
     const vault = await this.vaultOf(vaultId, parentId)
@@ -827,11 +670,8 @@ export class BitwardenProvider implements VaultProvider {
   }
 
   async credential(
-    vaultId: string,
-    loginId: string,
-    page: URL | null,
-    trace?: ListOptions["trace"],
-  ): Promise<Credential> {
+    ...[vaultId, loginId, page, trace]: ProviderArgs<"credential">
+  ): Promise<Model.Credential> {
     const { vault, item, cipher } = await this.pageItem(
       vaultId,
       loginId,
@@ -841,32 +681,13 @@ export class BitwardenProvider implements VaultProvider {
     return credentialOf(vault, item, cipher, page)
   }
 
-  async details(
-    vaultId: string,
-    loginId: string,
-    page: URL | null,
-    parentId?: number,
-  ): Promise<LoginDetails> {
-    const { vault, item, cipher } = await this.pageItem(
-      vaultId,
-      loginId,
-      page,
-      parentId,
-    )
+  async details(...ref: ProviderArgs<"details">): Promise<Model.LoginDetails> {
+    const { vault, item, cipher } = await this.pageItem(...ref)
     return loginDetailsOf(vault, item, cipher)
   }
 
-  async passwordHistory(
-    vaultId: string,
-    loginId: string,
-    parentId?: number,
-  ): Promise<PastPassword[]> {
-    const { vault, item, cipher } = await this.pageItem(
-      vaultId,
-      loginId,
-      null,
-      parentId,
-    )
+  async passwordHistory(...ref: Model.ItemRef): Promise<Model.PastPassword[]> {
+    const { vault, item, cipher } = await this.localLogin(...ref)
     refuseReprompt(item)
     return decryptPasswordHistory(cipher, vault.keys)
   }
@@ -874,9 +695,9 @@ export class BitwardenProvider implements VaultProvider {
   async codeLogins(
     vaultId: string,
     page: URL,
-    _frame?: FrameRef,
+    _frame?: Model.FrameRef,
     parentId?: number,
-  ): Promise<LoginSummary[]> {
+  ): Promise<Model.LoginSummary[]> {
     return (
       await this.logins(
         vaultId,
@@ -889,12 +710,8 @@ export class BitwardenProvider implements VaultProvider {
   }
 
   async oneTimeCode(
-    vaultId: string,
-    loginId: string,
-    page: URL | null,
-    _frame?: FrameRef,
-    trace?: ListOptions["trace"],
-  ): Promise<OneTimeCode> {
+    ...[vaultId, loginId, page, _frame, trace]: ProviderArgs<"oneTimeCode">
+  ): Promise<Model.OneTimeCode> {
     const { vault, item, cipher } = await this.pageItem(
       vaultId,
       loginId,
@@ -904,7 +721,7 @@ export class BitwardenProvider implements VaultProvider {
     refuseReprompt(item)
     const key = item.hasTotp ? decryptTotp(cipher, vault.keys) : ""
     if (!key)
-      throw new VaultError("The login has no authenticator key", "noCode")
+      throw new Model.VaultError("The login has no authenticator key", "noCode")
     try {
       return oneTimeCode(key)
     } catch {
@@ -913,104 +730,73 @@ export class BitwardenProvider implements VaultProvider {
   }
 
   /** Every account takes an authenticator key into a login the user picks. */
-  codeSetup(): CodeSetup {
+  codeSetup(): Model.CodeSetup {
     return "login"
   }
 
   /** Stores an authenticator key in a login of the page, replacing the one it has. */
   async setUpCode(
-    vaultId: string,
-    loginId: string | null,
-    page: URL,
-    key: string,
-    parentId?: number,
+    ...[vaultId, loginId, page, key, parentId]: ProviderArgs<"setUpCode">
   ): Promise<void> {
-    if (!loginId) throw new VaultError("No login was chosen", "invalidInput")
+    if (!loginId)
+      throw new Model.VaultError("No login was chosen", "invalidInput")
     requireCodeKey(key)
-    const { vault, item, cipher } = await this.pageItem(
-      vaultId,
-      loginId,
-      page,
-      parentId,
-    )
-    refuseReprompt(item)
-    await this.change(vaultId, vault.keys, cipher, { totp: key }, parentId)
+    const entry = await this.pageItem(vaultId, loginId, page, parentId)
+    refuseReprompt(entry.item)
+    await this.change(vaultId, entry, { totp: key }, parentId)
   }
 
-  async editable(
-    vaultId: string,
-    loginId: string,
-    parentId?: number,
-  ): Promise<EditableLogin> {
-    const { vault, item, cipher } = await this.pageItem(
-      vaultId,
-      loginId,
-      null,
-      parentId,
-    )
-    refuseEdit(item, cipher)
+  /** Only the extension's own views can read an item without a page match. */
+  private localLogin(...[vaultId, loginId, parentId]: Model.ItemRef) {
+    return this.pageItem(vaultId, loginId, null, parentId)
+  }
+
+  private async loginForEdit(...ref: Model.ItemRef) {
+    const entry = await this.localLogin(...ref)
+    refuseEdit(entry.item, entry.cipher)
+    return entry
+  }
+
+  async editable(...ref: Model.ItemRef): Promise<Model.EditableLogin> {
+    const { vault, item, cipher } = await this.loginForEdit(...ref)
     return editableLoginOf(vault.keys, item, cipher)
   }
 
-  /** Saves the fields that differ from the item's; an unchanged password stays out of the history. */
-  async edit(
-    vaultId: string,
-    loginId: string,
-    change: LoginEdit,
-    parentId?: number,
-  ): Promise<void> {
-    const { vault, item, cipher } = await this.pageItem(
-      vaultId,
-      loginId,
-      null,
-      parentId,
-    )
-    refuseEdit(item, cipher)
+  /** Save changed fields only so an unchanged password stays out of history. */
+  async edit(...[vaultId, loginId, change, parentId]: ProviderArgs<"edit">) {
+    const entry = await this.loginForEdit(vaultId, loginId, parentId)
+    const { vault, item, cipher } = entry
     if (change.folderId !== undefined)
       requireFolder(vault.groups, change.folderId)
-    const changed = loginChanges(
-      editableLoginOf(vault.keys, item, cipher),
-      change,
-    )
-    await this.change(vaultId, vault.keys, cipher, changed, parentId)
+    const current = editableLoginOf(vault.keys, item, cipher)
+    await this.change(vaultId, entry, loginChanges(current, change), parentId)
   }
 
   setFavorite(
-    vaultId: string,
-    itemId: string,
-    favorite: boolean,
-    parentId?: number,
+    ...[vaultId, itemId, favorite, parentId]: ProviderArgs<"setFavorite">
   ): Promise<void> {
     return this.updatePersonalFields(vaultId, itemId, { favorite }, parentId)
   }
 
   private readonly collectionChanges = serialQueue()
 
-  addToCollection(
-    vaultId: string,
-    itemId: string,
-    collectionId: string,
-    parentId?: number,
-  ): Promise<void> {
-    return this.changeCollection(vaultId, itemId, collectionId, true, parentId)
+  addToCollection(...args: ProviderArgs<"addToCollection">) {
+    return this.changeCollection(true, ...args)
   }
 
-  removeFromCollection(
-    vaultId: string,
-    itemId: string,
-    collectionId: string,
-    parentId?: number,
-  ): Promise<void> {
-    return this.changeCollection(vaultId, itemId, collectionId, false, parentId)
+  removeFromCollection(...args: ProviderArgs<"removeFromCollection">) {
+    return this.changeCollection(false, ...args)
   }
 
   @traceStep("account.changeCollection", { parent: 4 })
   private changeCollection(
-    vaultId: string,
-    itemId: string,
-    collectionId: string,
     add: boolean,
-    parentId?: number,
+    ...[
+      vaultId,
+      itemId,
+      collectionId,
+      parentId,
+    ]: ProviderArgs<"addToCollection">
   ): Promise<void> {
     return this.collectionChanges(async () => {
       const { vault, item, cipher } = await this.anyItem(
@@ -1042,7 +828,7 @@ export class BitwardenProvider implements VaultProvider {
           )
           const saved = valueAt(updated, "CollectionIds")
           if (!isStringArray(saved) || saved.includes(collectionId) !== add)
-            throw new VaultError(
+            throw new Model.VaultError(
               "Collection assignment not confirmed",
               "notEditable",
             )
@@ -1054,21 +840,16 @@ export class BitwardenProvider implements VaultProvider {
   }
 
   moveToFolder(
-    vaultId: string,
-    itemId: string,
-    fromFolderId: string | null,
-    folderId: string | null,
-    parentId?: number,
-  ): Promise<void> {
-    return this.updatePersonalFields(
+    ...[
       vaultId,
       itemId,
-      {
-        fromFolderId,
-        folderId,
-      },
+      fromFolderId,
+      folderId,
       parentId,
-    )
+    ]: ProviderArgs<"moveToFolder">
+  ): Promise<void> {
+    const change = { fromFolderId, folderId }
+    return this.updatePersonalFields(vaultId, itemId, change, parentId)
   }
 
   private async updatePersonalFields(
@@ -1091,125 +872,94 @@ export class BitwardenProvider implements VaultProvider {
     )
   }
 
-  /** Applies a server operation that returns the changed cipher and keeps the local cache current. */
-  private async saveCipherOutcome(
-    vaultId: string,
-    itemId: string,
-    send: (
-      api: BitwardenApi,
-      accessToken: string,
-    ) => Promise<Record<string, unknown>>,
-    parentId?: number,
-  ): Promise<void> {
-    await this.write(
-      vaultId,
-      async ({ api, accessToken }) =>
-        savedItem(await send(api, accessToken), itemId),
-      parentId,
-    )
-  }
+  /** Validate the source list before writing. Only a permanent deletion uses HTTP DELETE. */
+  private async changeItemState(
+    action: ItemAction,
+    ...[vaultId, itemId, parentId]: Model.ItemRef
+  ) {
+    if (action === "archive" || action === "trash") {
+      const { item, cipher } = await this.anyItem(vaultId, itemId, parentId)
+      refuseEdit(item, cipher)
+    } else {
+      const vault = await this.vaultOf(vaultId, parentId)
+      const archived = action === "unarchive"
+      const items = archived ? vault.archived : vault.trashed
+      const item = items.find((candidate) => candidate.id === itemId)
+      if (!item)
+        throw new Model.VaultError(
+          archived ? "Not in the archive" : "Not in the trash",
+          "notFound",
+        )
+      if (!item.editable)
+        throw new Model.VaultError("Read-only item", "notEditable")
+    }
 
-  /** A trashed item Keyward may restore or delete. */
-  private async trashedItem(
-    vaultId: string,
-    itemId: string,
-    parentId?: number,
-  ): Promise<TrashedItem> {
-    const { trashed } = await this.vaultOf(vaultId, parentId)
-    const item = trashed.find((candidate) => candidate.id === itemId)
-    if (!item) throw new VaultError("Not in the trash", "notFound")
-    if (!item.editable) throw new VaultError("Read-only item", "notEditable")
-    return item
-  }
-
-  async restore(
-    vaultId: string,
-    itemId: string,
-    parentId?: number,
-  ): Promise<void> {
-    await this.trashedItem(vaultId, itemId, parentId)
-    await this.saveCipherOutcome(
-      vaultId,
-      itemId,
-      (api, accessToken) => api.restoreCipher(accessToken, itemId),
-      parentId,
-    )
-  }
-
-  async purge(
-    vaultId: string,
-    itemId: string,
-    parentId?: number,
-  ): Promise<void> {
-    await this.trashedItem(vaultId, itemId, parentId)
     await this.write(
       vaultId,
       async ({ api, accessToken }) => {
-        await api.deleteCipher(accessToken, itemId)
-        return { kind: "purged", id: itemId }
+        if (action === "purge") {
+          await api.deleteCipher(accessToken, itemId)
+          return { kind: "purged", id: itemId }
+        }
+        if (action === "trash") {
+          await api.trashCipher(accessToken, itemId)
+          return { kind: "trashed", id: itemId }
+        }
+        return savedItem(
+          await api.changeCipherState(accessToken, itemId, action),
+          itemId,
+        )
       },
       parentId,
     )
   }
 
-  async remove(
-    vaultId: string,
-    itemId: string,
-    parentId?: number,
-  ): Promise<void> {
-    const { item, cipher } = await this.anyItem(vaultId, itemId, parentId)
-    refuseEdit(item, cipher)
-    await this.write(
-      vaultId,
-      async ({ api, accessToken }) => {
-        await api.trashCipher(accessToken, itemId)
-        return { kind: "trashed", id: itemId }
-      },
-      parentId,
-    )
+  archive(...item: Model.ItemRef) {
+    return this.changeItemState("archive", ...item)
   }
 
-  async passkeys(vaultId: string, loginId: string): Promise<StoredPasskey[]> {
+  unarchive(...item: Model.ItemRef) {
+    return this.changeItemState("unarchive", ...item)
+  }
+
+  restore(...item: Model.ItemRef) {
+    return this.changeItemState("restore", ...item)
+  }
+
+  purge(...item: Model.ItemRef) {
+    return this.changeItemState("purge", ...item)
+  }
+
+  remove(...item: Model.ItemRef) {
+    return this.changeItemState("trash", ...item)
+  }
+
+  async passkeys(
+    vaultId: string,
+    loginId: string,
+  ): Promise<Passkeys.StoredPasskey[]> {
     const { vault, item, cipher } = await this.pageItem(vaultId, loginId, null)
     refuseReprompt(item)
     return decryptFido2Credentials(cipher, vault.keys)
   }
 
   async removePasskey(
-    vaultId: string,
-    loginId: string,
-    credentialId: string,
-    parentId?: number,
+    ...[vaultId, loginId, credentialId, parentId]: ProviderArgs<"removePasskey">
   ): Promise<void> {
-    const { vault, item, cipher } = await this.pageItem(
-      vaultId,
-      loginId,
-      null,
-      parentId,
-    )
-    refuseEdit(item, cipher)
-    const existing = decryptFido2Credentials(cipher, vault.keys)
+    const entry = await this.loginForEdit(vaultId, loginId, parentId)
+    const existing = decryptFido2Credentials(entry.cipher, entry.vault.keys)
     const remaining = existing.filter(
       (credential) => credential.credentialId !== credentialId,
     )
     if (remaining.length === existing.length)
-      throw new VaultError("Passkey not found", "notFound")
-    await this.change(
-      vaultId,
-      vault.keys,
-      cipher,
-      {
-        fido2Credentials: remaining,
-      },
-      parentId,
-    )
+      throw new Model.VaultError("Passkey not found", "notFound")
+    await this.change(vaultId, entry, { fido2Credentials: remaining }, parentId)
   }
 
   /** Sends a change of an item; a change without fields sends nothing. */
   private async change(
     vaultId: string,
-    keys: VaultKeys,
-    cipher: Record<string, unknown>,
+    { vault, cipher }: { vault: Vault; cipher: Record<string, unknown> },
     change: ItemChange,
     parentId?: number,
   ): Promise<void> {
@@ -1217,15 +967,15 @@ export class BitwardenProvider implements VaultProvider {
     const id = String(valueAt(cipher, "Id"))
     await this.write(
       vaultId,
-      async ({ api, accessToken, account }) =>
-        savedItem(
-          await api.updateCipher(
-            accessToken,
-            id,
-            await itemUpdateRequest(cipher, change, keys, account.userId),
-          ),
-          id,
-        ),
+      async ({ api, accessToken, account }) => {
+        const body = await itemUpdateRequest(
+          cipher,
+          change,
+          vault.keys,
+          account.userId,
+        )
+        return savedItem(await api.updateCipher(accessToken, id, body), id)
+      },
       parentId,
     )
   }
@@ -1239,8 +989,8 @@ export class BitwardenProvider implements VaultProvider {
     page: URL,
     username: string,
     password: string,
-    selection: LoginSelection = {},
-  ): Promise<ExistingLogin | null> {
+    selection: Model.LoginSelection = {},
+  ): Promise<Model.ExistingLogin | null> {
     const { vault, items } = await this.matching(vaultId, page)
     const candidates = items.filter((item) => item.username === username)
     if (!candidates.length && !selection.loginId) return null
@@ -1279,7 +1029,10 @@ export class BitwardenProvider implements VaultProvider {
     }
     const [found, other] = possible
     if (!found || other)
-      throw new VaultError("Cannot identify one saved login", "ambiguousLogin")
+      throw new Model.VaultError(
+        "Cannot identify one saved login",
+        "ambiguousLogin",
+      )
     const selected = await withPass(vaultId, found.item)
     return {
       loginId: selected.id,
@@ -1289,86 +1042,55 @@ export class BitwardenProvider implements VaultProvider {
     }
   }
 
-  async folders(vaultId: string, parentId?: number): Promise<Folder[]> {
-    const { groups } = await this.vaultOf(vaultId, parentId)
-    return groups.folders
+  async folders(vaultId: string, parentId?: number): Promise<Model.Folder[]> {
+    return (await this.groups(vaultId, parentId)).folders
   }
 
-  async groups(vaultId: string, parentId?: number): Promise<VaultGroups> {
-    const { groups } = await this.vaultOf(vaultId, parentId)
-    return groups
+  async groups(vaultId: string, parentId?: number): Promise<Model.VaultGroups> {
+    return (await this.vaultOf(vaultId, parentId)).groups
   }
 
-  private async folderName(
+  private async saveFolder(
     vaultId: string,
     name: string,
-    folderId?: string,
     parentId?: number,
+    folderId?: string,
   ) {
     const trimmed = name.trim()
     if (!trimmed)
-      throw new VaultError("Folder name cannot be empty", "invalidInput")
+      throw new Model.VaultError("Folder name cannot be empty", "invalidInput")
     const { keys, groups } = await this.vaultOf(vaultId, parentId)
     if (folderId !== undefined) requireFolder(groups, folderId)
     const encrypted = keys.encrypt(trimmed, keys.userKey)
     if (!encrypted)
-      throw new VaultError("Folder name cannot be empty", "invalidInput")
-    return { trimmed, encrypted }
-  }
-
-  async createFolder(
-    vaultId: string,
-    name: string,
-    parentId?: number,
-  ): Promise<Folder> {
-    const { trimmed, encrypted } = await this.folderName(
-      vaultId,
-      name,
-      undefined,
-      parentId,
-    )
-    let createdId = ""
+      throw new Model.VaultError("Folder name cannot be empty", "invalidInput")
+    let id = folderId ?? ""
     await this.write(
       vaultId,
       async ({ api, accessToken }) => {
-        const response = await api.createFolder(accessToken, encrypted)
-        createdId = String(valueAt(response, "Id") ?? "")
+        if (folderId === undefined) {
+          const response = await api.createFolder(accessToken, encrypted)
+          id = String(valueAt(response, "Id") ?? "")
+        } else await api.updateFolder(accessToken, folderId, encrypted)
         return null
       },
       parentId,
     )
-    return { id: createdId, name: trimmed }
+    return { id, name: trimmed }
+  }
+
+  createFolder(vaultId: string, name: string, parentId?: number) {
+    return this.saveFolder(vaultId, name, parentId)
   }
 
   async renameFolder(
-    vaultId: string,
-    folderId: string,
-    name: string,
-    parentId?: number,
-  ): Promise<void> {
-    const { encrypted } = await this.folderName(
-      vaultId,
-      name,
-      folderId,
-      parentId,
-    )
-    await this.write(
-      vaultId,
-      async ({ api, accessToken }) => {
-        await api.updateFolder(accessToken, folderId, encrypted)
-        return null
-      },
-      parentId,
-    )
+    ...[vaultId, folderId, name, parentId]: ProviderArgs<"renameFolder">
+  ) {
+    await this.saveFolder(vaultId, name, parentId, folderId)
   }
 
-  async deleteFolder(
-    vaultId: string,
-    folderId: string,
-    parentId?: number,
-  ): Promise<void> {
-    const { groups } = await this.vaultOf(vaultId, parentId)
-    requireFolder(groups, folderId)
+  async deleteFolder(vaultId: string, folderId: string, parentId?: number) {
+    requireFolder((await this.vaultOf(vaultId, parentId)).groups, folderId)
     await this.write(
       vaultId,
       async ({ api, accessToken }) => {
@@ -1379,11 +1101,7 @@ export class BitwardenProvider implements VaultProvider {
     )
   }
 
-  async clone(
-    vaultId: string,
-    itemId: string,
-    parentId?: number,
-  ): Promise<void> {
+  async clone(...[vaultId, itemId, parentId]: Model.ItemRef) {
     const { vault, item, cipher } = await this.anyItem(
       vaultId,
       itemId,
@@ -1394,102 +1112,76 @@ export class BitwardenProvider implements VaultProvider {
       valueAt(cipher, "Name"),
       vault.keys.forCipher(cipher),
     )
-    const cloneName = `${originalName} - Clone`
-    const organizationId = valueAt(cipher, "OrganizationId")
-    const ownerOrgId =
-      typeof organizationId === "string" && organizationId
-        ? organizationId
-        : null
-    const listedCollectionIds = valueAt(cipher, "CollectionIds")
-    const collectionIds =
-      ownerOrgId && isStringArray(listedCollectionIds)
-        ? listedCollectionIds
-        : []
-    await this.write(
+    const owner = valueAt(cipher, "OrganizationId")
+    const memberships = valueAt(cipher, "CollectionIds")
+    const target =
+      typeof owner === "string" && owner
+        ? {
+            organizationId: owner,
+            collectionIds: isStringArray(memberships) ? memberships : [],
+          }
+        : undefined
+    await this.createItem(
       vaultId,
-      async ({ api, accessToken, account }) =>
-        savedItem(
-          await createOwnedCipher(
-            api,
-            accessToken,
-            cloneCipherRequest(cipher, vault.keys, account.userId, cloneName),
-            ownerOrgId,
-            collectionIds,
+      {
+        target,
+        request: (userId) =>
+          cloneCipherRequest(
+            cipher,
+            vault.keys,
+            userId,
+            `${originalName} - Clone`,
           ),
-        ),
+      },
       parentId,
     )
   }
 
-  async archive(
-    vaultId: string,
-    itemId: string,
-    parentId?: number,
-  ): Promise<void> {
-    const { item, cipher } = await this.anyItem(vaultId, itemId, parentId)
-    refuseEdit(item, cipher)
-    await this.saveCipherOutcome(
-      vaultId,
-      itemId,
-      (api, accessToken) => api.archiveCipher(accessToken, itemId),
-      parentId,
-    )
-  }
-
-  async unarchive(
-    vaultId: string,
-    itemId: string,
-    parentId?: number,
-  ): Promise<void> {
-    const { archived } = await this.vaultOf(vaultId, parentId)
-    const item = archived.find((candidate) => candidate.id === itemId)
-    if (!item) throw new VaultError("Not in the archive", "notFound")
-    if (!item.editable) throw new VaultError("Read-only item", "notEditable")
-    await this.saveCipherOutcome(
-      vaultId,
-      itemId,
-      (api, accessToken) => api.unarchiveCipher(accessToken, itemId),
-      parentId,
-    )
-  }
-
-  async save(
-    vaultId: string,
-    login: NewLogin,
-    attempt?: string,
-    parentId?: number,
-  ): Promise<void> {
+  async save(...[vaultId, login, attempt, parentId]: ProviderArgs<"save">) {
     const { keys, groups } = await this.vaultOf(vaultId, parentId)
     const details = login.details
     const name = details?.name.trim() || login.url?.hostname
-    if (!name) throw new VaultError("Missing login name", "invalidInput")
+    if (!name) throw new Model.VaultError("Missing login name", "invalidInput")
     const totp = details?.totp.trim() ?? ""
     if (totp) requireCodeKey(totp)
     const target = newItemTarget(groups, details)
+    const fields = {
+      ...details,
+      ...target,
+      name,
+      totp,
+      username: login.username,
+      password: login.password,
+      uri: login.url?.origin ?? "",
+    }
     return this.saveNewItem(
       vaultId,
       attempt,
       {
         target,
-        request: (userId) =>
-          newLoginRequest(
-            {
-              name,
-              username: login.username,
-              password: login.password,
-              uri: login.url?.origin ?? "",
-              uris: details?.uris,
-              notes: details?.notes,
-              totp,
-              customFields: details?.customFields,
-              reprompt: details?.reprompt,
-              fido2Credentials: details?.fido2Credentials,
-              ...target,
-            },
-            keys,
-            userId,
-          ),
+        request: (userId) => newLoginRequest(fields, keys, userId),
         copies: (id) => this.storedCopies(vaultId, login, id),
+      },
+      parentId,
+    )
+  }
+
+  /** New logins, notes, clones and passkeys use the same owner and cache update rules. */
+  private createItem(
+    vaultId: string,
+    { request, target }: NewItem,
+    parentId?: number,
+  ) {
+    return this.write(
+      vaultId,
+      async ({ api, accessToken, account }) => {
+        const body = request(account.userId)
+        const reply = target?.organizationId
+          ? await api.createOrganizationCipher(accessToken, body, [
+              ...target.collectionIds,
+            ])
+          : await api.createCipher(accessToken, body)
+        return savedItem(reply)
       },
       parentId,
     )
@@ -1500,30 +1192,10 @@ export class BitwardenProvider implements VaultProvider {
   private saveNewItem(
     vaultId: string,
     attempt: string | undefined,
-    item: {
-      target: ItemGrouping
-      request: (userId: string) => Record<string, unknown>
-      copies: (parentId?: number) => Promise<string[]>
-    },
+    item: NewItem & { copies: (parentId?: number) => Promise<string[]> },
     parentId?: number,
   ): Promise<void> {
-    const { organizationId, collectionIds } = item.target
-    const create = () =>
-      this.write(
-        vaultId,
-        async ({ api, accessToken, account }) => {
-          const body = item.request(account.userId)
-          const reply = await createOwnedCipher(
-            api,
-            accessToken,
-            body,
-            organizationId,
-            collectionIds,
-          )
-          return savedItem(reply)
-        },
-        parentId,
-      )
+    const create = () => this.createItem(vaultId, item, parentId)
     if (attempt === undefined) return create()
 
     const afterSync = async () => {
@@ -1541,7 +1213,7 @@ export class BitwardenProvider implements VaultProvider {
   /** Match retries by site, or by name among logins with no website. */
   private async storedCopies(
     vaultId: string,
-    login: NewLogin,
+    login: Model.NewLogin,
     parentId?: number,
   ): Promise<string[]> {
     const { vault, items: matches } = login.url
@@ -1566,36 +1238,26 @@ export class BitwardenProvider implements VaultProvider {
   }
 
   async update(
-    vaultId: string,
-    loginId: string,
-    login: NewLogin,
-    parentId?: number,
-  ): Promise<LoginUpdate> {
-    const { vault, item, cipher } = await this.pageItem(
-      vaultId,
-      loginId,
-      null,
-      parentId,
-    )
-    refuseEdit(item, cipher)
+    ...[vaultId, loginId, login, parentId]: ProviderArgs<"update">
+  ): Promise<Model.LoginUpdate> {
+    const entry = await this.loginForEdit(vaultId, loginId, parentId)
+    const { item } = entry
     const changes: ItemChange = { password: login.password }
     if (login.username && login.username !== item.username)
       changes.username = login.username
     const username = changes.username ?? item.username
     try {
-      await this.change(vaultId, vault.keys, cipher, changes, parentId)
+      await this.change(vaultId, entry, changes, parentId)
     } catch (error) {
       // The server may have made the change and lost its reply on the way.
-      const outcomeUnknown = error instanceof NetworkError
-      const changedAnyway =
-        outcomeUnknown &&
-        (await this.changedOnServer(
-          vaultId,
-          loginId,
-          username,
-          login.password,
-          parentId,
-        ).catch(() => false))
+      if (!(error instanceof NetworkError)) throw error
+      const changedAnyway = await this.changedOnServer(
+        vaultId,
+        loginId,
+        username,
+        login.password,
+        parentId,
+      ).catch(() => false)
       if (!changedAnyway) throw error
     }
     return { loginId, confirmed: true }
@@ -1648,16 +1310,16 @@ export class BitwardenProvider implements VaultProvider {
    * default.
    */
   async passkeysForRp(
-    rpId: string,
-    allowCredentials: readonly PasskeyDescriptor[],
-    within: readonly VaultInfo[],
-    parentId?: number,
-  ): Promise<{ passkeys: PasskeyOption[]; lockedVaults: VaultInfo[] }> {
+    ...[rpId, allowCredentials, within, parentId]: ProviderArgs<"passkeysForRp">
+  ): Promise<{
+    passkeys: Passkeys.PasskeyOption[]
+    lockedVaults: Model.VaultInfo[]
+  }> {
     const allowSet =
       allowCredentials.length > 0
         ? new Set(allowCredentials.map((descriptor) => descriptor.id))
         : null
-    const passkeys: PasskeyOption[] = []
+    const passkeys: Passkeys.PasskeyOption[] = []
     const { ready, lockedVaults } = passkeyVaults(within)
     for (const vaultInfo of ready) {
       const vault = await this.vaultOf(vaultInfo.id, parentId)
@@ -1674,14 +1336,12 @@ export class BitwardenProvider implements VaultProvider {
    * allow, so it has no default.
    */
   async passkeySaveTargets(
-    page: URL,
-    within: readonly VaultInfo[],
-    parentId?: number,
+    ...[page, within, parentId]: ProviderArgs<"passkeySaveTargets">
   ): Promise<{
-    saveTargets: PasskeySaveTarget[]
-    lockedVaults: VaultInfo[]
+    saveTargets: Passkeys.PasskeySaveTarget[]
+    lockedVaults: Model.VaultInfo[]
   }> {
-    const saveTargets: PasskeySaveTarget[] = []
+    const saveTargets: Passkeys.PasskeySaveTarget[] = []
     const { ready, lockedVaults } = passkeyVaults(within)
     for (const vaultInfo of ready) {
       const { vault, items } = await this.matching(vaultInfo.id, page, parentId)
@@ -1695,21 +1355,19 @@ export class BitwardenProvider implements VaultProvider {
    * page's site rules allow, as for `passkeysForRp`; a vault outside it is refused.
    */
   async signPasskey(
-    vaultId: string,
-    loginId: string,
-    credentialId: string,
-    request: PasskeyGetRequest,
-    within: readonly VaultInfo[],
-    parentId?: number,
-  ): Promise<SerializedGetResult> {
-    requireWithin(vaultId, within)
-    const check = this.unlockCheck(vaultId)
-    const { vault, item, cipher } = await this.pageItem(
+    ...[
       vaultId,
       loginId,
-      null,
+      credentialId,
+      request,
+      within,
       parentId,
-    )
+    ]: ProviderArgs<"signPasskey">
+  ): Promise<Passkeys.SerializedGetResult> {
+    requireWithin(vaultId, within)
+    const check = this.unlockCheck(vaultId)
+    const entry = await this.localLogin(vaultId, loginId, parentId)
+    const { vault, item, cipher } = entry
     check()
     refuseReprompt(item)
     const storedCredentials = decryptFido2Credentials(cipher, vault.keys)
@@ -1718,7 +1376,7 @@ export class BitwardenProvider implements VaultProvider {
         stored.credentialId === credentialId ||
         credentialIdBase64Url(stored.credentialId) === credentialId,
     )
-    if (!target) throw new VaultError("Passkey not found", "notFound")
+    if (!target) throw new Model.VaultError("Passkey not found", "notFound")
     const { credential, nextCounter } = await assertPasskeyCredential(
       target,
       request,
@@ -1732,11 +1390,8 @@ export class BitwardenProvider implements VaultProvider {
       )
       await this.change(
         vaultId,
-        vault.keys,
-        cipher,
-        {
-          fido2Credentials: updated,
-        },
+        entry,
+        { fido2Credentials: updated },
         parentId,
       ).catch(() => {})
     }
@@ -1749,18 +1404,20 @@ export class BitwardenProvider implements VaultProvider {
    * `within` holds the vaults the page's site rules allow; a vault outside it is refused.
    */
   async createPasskey(
-    vaultId: string,
-    loginId: string | null,
-    request: PasskeyCreateRequest,
-    within: readonly VaultInfo[],
-    parentId?: number,
-  ): Promise<SerializedCreateResult> {
+    ...[
+      vaultId,
+      loginId,
+      request,
+      within,
+      parentId,
+    ]: ProviderArgs<"createPasskey">
+  ): Promise<Passkeys.SerializedCreateResult> {
     requireWithin(vaultId, within)
     const check = this.unlockCheck(vaultId)
     const vault = await this.vaultOf(vaultId, parentId)
     check()
     if (hasExcludedPasskey(vault, request.rpId, request.excludeCredentials)) {
-      throw new VaultError(
+      throw new Model.VaultError(
         "A passkey for this account already exists in this vault",
         "invalidInput",
       )
@@ -1770,44 +1427,29 @@ export class BitwardenProvider implements VaultProvider {
     check()
 
     if (loginId) {
-      const { item, cipher } = await this.pageItem(
-        vaultId,
-        loginId,
-        null,
-        parentId,
-      )
+      const { item, cipher } = await this.localLogin(vaultId, loginId, parentId)
       check()
       refuseEdit(item, cipher)
       const existing = decryptFido2Credentials(cipher, vault.keys)
       await this.change(
         vaultId,
-        vault.keys,
-        cipher,
-        {
-          fido2Credentials: [...existing, stored],
-        },
+        { vault, cipher },
+        { fido2Credentials: [...existing, stored] },
         parentId,
       )
     } else {
-      await this.write(
+      const fields = {
+        name: request.rpName || request.rpId,
+        username: request.userName || request.userDisplayName,
+        password: "",
+        uri: request.origin,
+        fido2Credentials: [stored],
+      }
+      await this.createItem(
         vaultId,
-        async ({ api, accessToken, account }) =>
-          savedItem(
-            await api.createCipher(
-              accessToken,
-              newLoginRequest(
-                {
-                  name: request.rpName || request.rpId,
-                  username: request.userName || request.userDisplayName,
-                  password: "",
-                  uri: request.origin,
-                  fido2Credentials: [stored],
-                },
-                vault.keys,
-                account.userId,
-              ),
-            ),
-          ),
+        {
+          request: (userId) => newLoginRequest(fields, vault.keys, userId),
+        },
         parentId,
       )
     }

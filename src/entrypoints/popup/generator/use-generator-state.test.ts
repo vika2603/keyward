@@ -1,34 +1,32 @@
 // @vitest-environment happy-dom
-import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { act, waitFor } from "@testing-library/react"
+import { beforeEach, describe, expect, it } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
+import { mockBackground, renderHook } from "@/components/keyward/test-support"
 import { defaultGeneratorOptions, getGeneratorOptions } from "@/lib/generator"
 import { getSettings, updateSettings } from "@/lib/settings"
 import { useGeneratorState } from "./use-generator-state"
 
 /** What the generator asks the background. */
-const background = vi.hoisted(() => ({
+const background = {
   requests: [] as string[],
   host: null as string | null,
-}))
+}
 
-vi.mock("@/background/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/background/api")>()),
-  callBackground: async (type: string) => {
-    background.requests.push(type)
-    if (type === "generator.host") return background.host
-    if (type === "generator.forwardedEmail")
-      return { alias: "alias@example.test" }
-    return null
-  },
-}))
+mockBackground(async (type) => {
+  background.requests.push(type)
+  if (type === "generator.host") return background.host
+  if (type === "generator.forwardedEmail")
+    return { alias: "alias@example.test" }
+  return null
+})
 
 beforeEach(() => {
   fakeBrowser.reset()
   background.requests = []
   background.host = null
 })
-afterEach(cleanup)
 
 describe("generator state", () => {
   it("does not turn a standalone preview into the default on GitHub", async () => {

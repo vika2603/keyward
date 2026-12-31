@@ -1,56 +1,25 @@
 // @vitest-environment happy-dom
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react"
+
+import { act, fireEvent, screen, waitFor } from "@testing-library/react"
 import type { ReactNode } from "react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { fakeBrowser } from "wxt/testing/fake-browser"
+import { describe, expect, it, vi } from "vitest"
+import {
+  changeValue,
+  getButton,
+  queryButton,
+  render,
+} from "@/components/keyward/test-support"
 import { Toaster } from "@/components/ui/toast"
 import { RequestError } from "@/lib/messaging"
-import type { VaultInfo } from "@/lib/providers/types"
 import { AddView } from "./add-view"
 import { RepromptForm } from "./detail/detail-parts"
 import { OneTimeCodeField } from "./detail/one-time-code-field"
 import { PasswordField } from "./detail/password-field"
 import { EditView } from "./edit-view"
-
-/** What the popup asks the background, and how the test answers. */
-const background = vi.hoisted(() => ({
-  requests: [] as [string, unknown][],
-  answer: (_type: string, _payload: unknown): unknown => null,
-}))
-
-vi.mock("@/background/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/background/api")>()),
-  callBackground: async (type: string, payload: unknown) => {
-    background.requests.push([type, payload])
-    return background.answer(type, payload)
-  },
-}))
-
-const PERSONAL: VaultInfo = {
-  id: "bw",
-  kind: "bitwarden",
-  label: "Personal",
-  status: "ready",
-}
-
-const requested = (type: string) =>
-  background.requests.filter(([each]) => each === type)
+import { background, PERSONAL, requested, toastWith } from "./test-support"
 
 function renderInPopup(view: ReactNode) {
   render(<Toaster>{view}</Toaster>)
-}
-
-/** The toast that shows `text`, or null when the text shows elsewhere or not at all. */
-async function toastWith(text: string): Promise<Element | null> {
-  const shown = await screen.findByText(text)
-  return shown.closest('[data-slot="toast"]')
 }
 
 /** Answers the requests the add view makes before anything is typed. */
@@ -60,7 +29,10 @@ function answerAddView(saveLogin: () => Promise<null>) {
       case "popup.noteTargets":
         return []
       case "popup.state":
-        return { page: { url: "https://example.com/login" }, vaults: [] }
+        return {
+          page: { url: "https://example.com/login", host: "example.com" },
+          vaults: [],
+        }
       case "popup.saveTargets":
         return { targets: [PERSONAL], unsupported: [], defaultTarget: "bw" }
       case "popup.groups":
@@ -74,24 +46,12 @@ function answerAddView(saveLogin: () => Promise<null>) {
 }
 
 async function typeLogin() {
-  fireEvent.change(await screen.findByLabelText("Username"), {
-    target: { value: "alice" },
-  })
-  fireEvent.change(screen.getByLabelText("Password"), {
-    target: { value: "correct horse" },
-  })
+  changeValue(await screen.findByLabelText("Username"), "alice")
+  changeValue(screen.getByLabelText("Password"), "correct horse")
   await waitFor(() =>
-    expect(
-      screen.getByRole("button", { name: "Save" }).hasAttribute("disabled"),
-    ).toBe(false),
+    expect(getButton("Save").hasAttribute("disabled")).toBe(false),
   )
 }
-
-beforeEach(() => {
-  fakeBrowser.reset()
-  background.requests = []
-})
-afterEach(cleanup)
 
 describe("popup action failures", () => {
   it("does not replace the clipboard with an empty password", async () => {
@@ -103,9 +63,9 @@ describe("popup action failures", () => {
         onPendingChange={() => {}}
       />,
     )
-    fireEvent.click(screen.getByRole("button", { name: "Copy password" }))
+    fireEvent.click(getButton("Copy password"))
     expect(await screen.findByText("Not saved")).toBeTruthy()
-    expect(screen.queryByRole("button", { name: "Copy password" })).toBeNull()
+    expect(queryButton("Copy password")).toBeNull()
     expect(document.querySelector('[data-slot="toast"]')).toBeNull()
     expect(requested("popup.copyText")).toEqual([])
   })
@@ -121,7 +81,7 @@ describe("popup action failures", () => {
         onPendingChange={() => {}}
       />,
     )
-    fireEvent.click(screen.getByRole("button", { name: "Copy password" }))
+    fireEvent.click(getButton("Copy password"))
     expect(
       await toastWith(
         "Couldn't match the password to this login. Check it in the Passwords app.",
@@ -150,9 +110,7 @@ describe("popup action failures", () => {
       )
       await screen.findByRole("img")
       clock.mockReturnValue(now + 500)
-      fireEvent.click(
-        screen.getByRole("button", { name: "Copy verification code" }),
-      )
+      fireEvent.click(getButton("Copy verification code"))
       await waitFor(() =>
         expect(requested("popup.copyText")).toEqual([
           ["popup.copyText", { text: "222222", secret: true }],
@@ -168,7 +126,7 @@ describe("popup action failures", () => {
     renderInPopup(<AddView onBack={() => {}} onDone={() => {}} />)
     await typeLogin()
 
-    fireEvent.click(screen.getByRole("button", { name: "Save" }))
+    fireEvent.click(getButton("Save"))
 
     expect(await toastWith("Can't reach the server.")).not.toBeNull()
   })
@@ -184,7 +142,7 @@ describe("popup action failures", () => {
     const onDone = vi.fn()
     renderInPopup(<AddView onBack={() => {}} onDone={onDone} />)
     await typeLogin()
-    const save = screen.getByRole("button", { name: "Save" })
+    const save = getButton("Save")
 
     // Both presses land before the view renders again, as a fast double press can.
     act(() => {
@@ -235,13 +193,13 @@ describe("popup action failures", () => {
       />,
     )
     const field = screen.getByLabelText("Master password")
-    fireEvent.change(field, { target: { value: "guess" } })
+    changeValue(field, "guess")
 
-    fireEvent.click(screen.getByRole("button", { name: "View" }))
+    fireEvent.click(getButton("View"))
     expect(await toastWith("The master password is not correct.")).toBeNull()
 
     failure = new RequestError("Offline", "network")
-    fireEvent.click(screen.getByRole("button", { name: "View" }))
+    fireEvent.click(getButton("View"))
     expect(await toastWith("Can't reach the server.")).not.toBeNull()
     expect(screen.queryByText("The master password is not correct.")).toBeNull()
   })

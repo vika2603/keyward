@@ -1,7 +1,6 @@
 import { notifyError } from "@/components/keyward/notify"
 import { currentLanguage } from "@/lib/i18n"
-import { downloadFile } from "../download-file"
-import { downloadJson } from "../download-json"
+import { downloadFile, downloadJson } from "../download-file"
 import { type prepareReport, reportText } from "./activity-report"
 
 /** Only accept a sharing snapshot, never the local journal or the visible page. */

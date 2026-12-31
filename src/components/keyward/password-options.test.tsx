@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from "@testing-library/react"
-import { afterEach, describe, expect, it } from "vitest"
+
+import { screen } from "@testing-library/react"
+import { describe, expect, it } from "vitest"
+import { render } from "@/components/keyward/test-support"
 import { defaultGeneratorOptions } from "@/lib/generator"
 import { PasswordOptionsForm } from "./password-options"
-
-afterEach(cleanup)
 
 describe("password options", () => {
   it("sets the length with one slider", () => {

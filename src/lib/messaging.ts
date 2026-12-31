@@ -52,7 +52,12 @@ export class RequestError extends Error {
 }
 
 /** A map from request type to its payload and result, implemented by the background. */
-type ApiShape = Record<string, { payload: object | null; result: unknown }>
+/** The wire payload and reply of one operation. Acknowledgements return null. */
+export type ApiCall<Payload extends object | null = null, Result = null> = {
+  payload: Payload
+  result: Result
+}
+type ApiShape = Record<string, ApiCall<object | null, unknown>>
 
 export type Sender = Browser.runtime.MessageSender & {
   kind: SenderKind

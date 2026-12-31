@@ -1,9 +1,4 @@
-import type {
-  PasskeyBridgeOutcome,
-  PasskeyCreateRequest,
-  PasskeyGetRequest,
-  SerializedGetResult,
-} from "@/lib/passkeys/types"
+import type * as Passkeys from "@/lib/passkeys/types"
 
 /**
  * Events between the isolated content script and the MAIN-world passkey bridge.
@@ -27,7 +22,7 @@ export const PASSKEY_BRIDGE_REQUEST_EVENT = "keyward:passkey-bridge-request"
 export const PASSKEY_BRIDGE_RESPONSE_EVENT = "keyward:passkey-bridge-response"
 
 export type PasskeyStateDetail =
-  | { state: "waiting"; request: PasskeyGetRequest }
+  | { state: "waiting"; request: Passkeys.PasskeyGetRequest }
   | { state: "none" }
 
 export type PasskeyControlDetail =
@@ -37,14 +32,18 @@ export type PasskeyControlDetail =
       interceptModal: boolean
     }
   | { type: "useNative" }
-  | { type: "resolveConditional"; credential: SerializedGetResult }
+  | { type: "resolveConditional"; credential: Passkeys.SerializedGetResult }
 
 export type PasskeyBridgeRequestDetail =
-  | { requestId: string; kind: "get"; request: PasskeyGetRequest }
-  | { requestId: string; kind: "create"; request: PasskeyCreateRequest }
+  | { requestId: string; kind: "get"; request: Passkeys.PasskeyGetRequest }
+  | {
+      requestId: string
+      kind: "create"
+      request: Passkeys.PasskeyCreateRequest
+    }
   | { requestId: string; kind: "cancel" }
 
 export interface PasskeyBridgeResponseDetail {
   requestId: string
-  outcome: PasskeyBridgeOutcome
+  outcome: Passkeys.PasskeyBridgeOutcome
 }

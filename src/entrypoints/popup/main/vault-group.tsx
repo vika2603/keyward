@@ -13,18 +13,10 @@ import {
 } from "@/components/keyward/brand-icon"
 import { loadFailureMessage } from "@/components/keyward/errors"
 import { notifyError } from "@/components/keyward/notify"
-import { Button } from "@/components/ui/button"
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible"
-import {
-  DropdownMenuContent,
-  DropdownMenuItem,
-} from "@/components/ui/dropdown-menu"
+import { ToolButton } from "@/components/ui/button"
+import * as Collapsible from "@/components/ui/collapsible"
+import * as Menu from "@/components/ui/dropdown-menu"
 import { t } from "@/lib/i18n"
-import type { LoginSummary, NoteSummary } from "@/lib/providers/types"
 import type { Settings } from "@/lib/settings"
 import type { View } from "../views"
 import { FoldToggle } from "./fold-toggle"
@@ -33,20 +25,7 @@ import { LockVaultButton } from "./lock-vault"
 import { VirtualRows } from "./virtual-rows"
 
 /** One vault's logins for the site or the search, under the vault's name and buttons. */
-export function VaultGroup({
-  vault,
-  grouped,
-  nameFirst = false,
-  density,
-  scrollElement,
-  open,
-  onOpenChange,
-  lockShown,
-  onLocked,
-  onOpen,
-  onNavigate,
-  onOpenNote,
-}: {
+export function VaultGroup(props: {
   vault: VaultView
   /** A single source has no heading or fold state. */
   grouped: boolean
@@ -60,10 +39,9 @@ export function VaultGroup({
   /** Gives the vault a lock of its own, for when more than one vault is unlocked. */
   lockShown: boolean
   onLocked: () => void
-  onOpen: (login: LoginSummary) => void
-  onNavigate?: (view: View) => void
-  onOpenNote: (note: NoteSummary) => void
+  onNavigate: (view: View) => void
 }) {
+  const { vault, nameFirst = false, open, onOpenChange } = props
   const toggleId = useId()
   const rows = useMemo(() => rowsOfVault(vault), [vault])
 
@@ -95,41 +73,39 @@ export function VaultGroup({
   const rowList = (
     <VirtualRows
       rows={rows}
-      density={density}
-      scrollElement={scrollElement}
+      density={props.density}
+      scrollElement={props.scrollElement}
       nameFirst={nameFirst}
-      onChanged={onLocked}
-      onNavigate={onNavigate}
-      onOpenLogin={(_, login) => onOpen(login)}
-      onOpenNote={(_, note) => onOpenNote(note)}
+      onChanged={props.onLocked}
+      onNavigate={props.onNavigate}
     />
   )
 
-  if (!grouped) return rowList
+  if (!props.grouped) return rowList
 
   const actions = (
     <>
       {vault.kind === "apple" && (
-        <Button
-          variant="ghost"
+        <ToolButton
           size="icon-xs"
           className="text-muted-foreground"
-          aria-label={t("popup.main.openPasswordsApp")}
-          title={t("popup.main.openPasswordsApp")}
+          actionLabel={t("popup.main.openPasswordsApp")}
           onClick={() =>
             void callBackground("apple.openPasswordsApp", {}).catch(notifyError)
           }
         >
           <ExternalLinkIcon />
-        </Button>
+        </ToolButton>
       )}
-      {lockShown && <LockVaultButton vault={vault} onLocked={onLocked} />}
+      {props.lockShown && (
+        <LockVaultButton vault={vault} onLocked={props.onLocked} />
+      )}
     </>
   )
 
   const groupHeading = (
     <h2 className="flex min-h-8 items-center gap-1.5 pr-5.5 pl-4">
-      <CollapsibleTrigger
+      <Collapsible.Trigger
         id={toggleId}
         title={vaultLabel(vault)}
         aria-label={vaultLabel(vault)}
@@ -137,43 +113,47 @@ export function VaultGroup({
       >
         <BrandIcon kind={vault.kind} className="size-3.5" />
         <span className="min-w-0 truncate">{vaultHeading(vault)}</span>
-      </CollapsibleTrigger>
+      </Collapsible.Trigger>
       {actions}
       <FoldToggle open={open} htmlFor={toggleId} />
     </h2>
   )
   return (
-    <Collapsible open={open} onOpenChange={onOpenChange} render={<section />}>
+    <Collapsible.Root
+      open={open}
+      onOpenChange={onOpenChange}
+      render={<section />}
+    >
       {/* The chevron stays last and the lock, which every group has, next to it, so both line up
           across groups; the Apple group's extra button sits further left. */}
       {vault.kind === "bitwarden" ? (
         <ContextMenu.Root>
           <ContextMenu.Trigger render={groupHeading} />
-          <DropdownMenuContent
+          <Menu.Content
             className="w-auto min-w-44 max-w-80"
             side="right"
             sideOffset={3}
           >
-            <DropdownMenuItem onClick={() => onOpenChange(!open)}>
+            <Menu.Item onClick={() => onOpenChange(!open)}>
               {open ? <ChevronDownIcon /> : <ChevronRightIcon />}
               {t(
                 open
                   ? "popup.main.filter.collapse"
                   : "popup.main.filter.expand",
               )}
-            </DropdownMenuItem>
-            {lockShown && (
-              <LockVaultButton menu vault={vault} onLocked={onLocked} />
+            </Menu.Item>
+            {props.lockShown && (
+              <LockVaultButton menu vault={vault} onLocked={props.onLocked} />
             )}
-          </DropdownMenuContent>
+          </Menu.Content>
         </ContextMenu.Root>
       ) : (
         groupHeading
       )}
       {/* Rows are drawn as they scroll into view, so a long group opens at once. */}
-      <CollapsibleContent className="h-auto overflow-visible transition-none">
+      <Collapsible.Content className="h-auto overflow-visible transition-none">
         <div className="pt-0.5">{rowList}</div>
-      </CollapsibleContent>
-    </Collapsible>
+      </Collapsible.Content>
+    </Collapsible.Root>
   )
 }

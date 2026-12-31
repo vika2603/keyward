@@ -5,16 +5,7 @@ import type {
   PasskeyGetRequest,
   SerializedGetResult,
 } from "@/lib/passkeys/types"
-import {
-  PASSKEY_BRIDGE_REQUEST_EVENT,
-  PASSKEY_BRIDGE_RESPONSE_EVENT,
-  PASSKEY_CONTROL_EVENT,
-  PASSKEY_STATE_EVENT,
-  type PasskeyBridgeRequestDetail,
-  type PasskeyBridgeResponseDetail,
-  type PasskeyControlDetail,
-  type PasskeyStateDetail,
-} from "./passkey-events"
+import * as events from "./passkey-events"
 
 /**
  * Isolated-world bridge to `passkeys.content.ts`:
@@ -36,9 +27,9 @@ export class PasskeySteering {
       onWaitingChange: () => void
     },
   ) {
-    ctx.addEventListener(document, PASSKEY_STATE_EVENT, (event) => {
+    ctx.addEventListener(document, events.PASSKEY_STATE_EVENT, (event) => {
       const detail = (event as CustomEvent<unknown>)
-        .detail as PasskeyStateDetail | null
+        .detail as events.PasskeyStateDetail | null
       const waiting = detail?.state === "waiting"
       this.currentRequest = waiting ? detail.request : null
       if (waiting === this.requestWaiting) return
@@ -46,40 +37,44 @@ export class PasskeySteering {
       options.onWaitingChange()
     })
 
-    ctx.addEventListener(document, PASSKEY_BRIDGE_REQUEST_EVENT, (event) => {
-      const detail = (event as CustomEvent<unknown>)
-        .detail as PasskeyBridgeRequestDetail | null
-      if (!detail || typeof detail.requestId !== "string") return
-      if (detail.kind === "cancel") {
-        void callBackground("content.passkeyCancel", {
-          requestId: detail.requestId,
-        }).catch(() => {})
-        return
-      }
-      const pending =
-        detail.kind === "get"
-          ? callBackground("content.passkeyGet", {
-              requestId: detail.requestId,
-              request: detail.request,
-            })
-          : callBackground("content.passkeyCreate", {
-              requestId: detail.requestId,
-              request: detail.request,
-            })
-      void pending
-        .then(
-          (outcome): PasskeyBridgeOutcome => outcome,
-          (): PasskeyBridgeOutcome => ({ kind: "fallback" }),
-        )
-        .then((outcome) => {
-          document.dispatchEvent(
-            new CustomEvent<PasskeyBridgeResponseDetail>(
-              PASSKEY_BRIDGE_RESPONSE_EVENT,
-              { detail: { requestId: detail.requestId, outcome } },
-            ),
+    ctx.addEventListener(
+      document,
+      events.PASSKEY_BRIDGE_REQUEST_EVENT,
+      (event) => {
+        const detail = (event as CustomEvent<unknown>)
+          .detail as events.PasskeyBridgeRequestDetail | null
+        if (!detail || typeof detail.requestId !== "string") return
+        if (detail.kind === "cancel") {
+          void callBackground("content.passkeyCancel", {
+            requestId: detail.requestId,
+          }).catch(() => {})
+          return
+        }
+        const pending =
+          detail.kind === "get"
+            ? callBackground("content.passkeyGet", {
+                requestId: detail.requestId,
+                request: detail.request,
+              })
+            : callBackground("content.passkeyCreate", {
+                requestId: detail.requestId,
+                request: detail.request,
+              })
+        void pending
+          .then(
+            (outcome): PasskeyBridgeOutcome => outcome,
+            (): PasskeyBridgeOutcome => ({ kind: "fallback" }),
           )
-        })
-    })
+          .then((outcome) => {
+            document.dispatchEvent(
+              new CustomEvent<events.PasskeyBridgeResponseDetail>(
+                events.PASSKEY_BRIDGE_RESPONSE_EVENT,
+                { detail: { requestId: detail.requestId, outcome } },
+              ),
+            )
+          })
+      },
+    )
 
     // When this content script instance is invalidated, release control back to the browser.
     ctx.onInvalidated(() =>
@@ -123,7 +118,9 @@ export class PasskeySteering {
     this.sendControl({ type: "resolveConditional", credential })
   }
 
-  private sendControl(detail: PasskeyControlDetail): void {
-    document.dispatchEvent(new CustomEvent(PASSKEY_CONTROL_EVENT, { detail }))
+  private sendControl(detail: events.PasskeyControlDetail): void {
+    document.dispatchEvent(
+      new CustomEvent(events.PASSKEY_CONTROL_EVENT, { detail }),
+    )
   }
 }

@@ -22,11 +22,7 @@ import {
  * says meanwhile. Its buttons stay active then: a prompt the user dismissed leaves the read
  * waiting, and a button asks again.
  */
-export function PasswordField({
-  ids,
-  confirmsWithSystem,
-  onPendingChange,
-}: {
+export function PasswordField(props: {
   ids: { vaultId: string; loginId: string }
   confirmsWithSystem: boolean
   /** Tells whether the password waits for Touch ID or the provider. */
@@ -44,16 +40,16 @@ export function PasswordField({
     const read = reads.begin()
     if (read === null) return null
     setPending(true)
-    onPendingChange(true)
+    props.onPendingChange(true)
     const result = await requestOrNotify(() =>
-      callBackground("popup.revealPassword", ids),
+      callBackground("popup.revealPassword", props.ids),
     )
     if (!reads.end(read)) return null
     setPending(false)
-    onPendingChange(false)
+    props.onPendingChange(false)
     if (result) setPassword(result.password)
     return result?.password || null
-  }, [password, ids, onPendingChange, reads])
+  }, [password, props.ids, props.onPendingChange, reads])
 
   const checkBreach = async () => {
     // The password read for showing or copying is checked as it is, without asking the vault again.
@@ -63,7 +59,7 @@ export function PasswordField({
     if (known === null) return
     await runBreachCheck(async () => {
       const { count } = await callBackground("popup.checkBreach", {
-        ...ids,
+        ...props.ids,
         password: known,
       })
       notify(
@@ -104,7 +100,7 @@ export function PasswordField({
       </DetailRow>
     )
 
-  const waits = pending && !confirmsWithSystem
+  const waits = pending && !props.confirmsWithSystem
 
   return (
     <DetailRow
@@ -137,25 +133,26 @@ export function PasswordField({
     >
       <PasswordValue
         password={revealed ? password : null}
-        awaitingTouchId={pending && confirmsWithSystem}
+        awaitingTouchId={pending && props.confirmsWithSystem}
       />
     </DetailRow>
   )
 }
 
 /** The password while it is shown, a mask otherwise, or the Touch ID request it waits for. */
-function PasswordValue({
-  password,
-  awaitingTouchId,
-}: {
+function PasswordValue(props: {
   password: string | null
   awaitingTouchId: boolean
 }) {
-  if (awaitingTouchId)
+  if (props.awaitingTouchId)
     return (
       <span className="text-xs text-muted-foreground">
         {t("popup.main.confirmTouchId")}
       </span>
     )
-  return password === null ? <MaskText /> : <SecretText value={password} />
+  return props.password === null ? (
+    <MaskText />
+  ) : (
+    <SecretText value={props.password} />
+  )
 }

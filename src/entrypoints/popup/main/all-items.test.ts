@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest"
 import type { VaultView } from "@/background/api"
-import { MY_VAULT, narrowed, validFilter } from "./group-filter"
+import { bitwardenAccount } from "@/lib/providers/test-support"
+import { MY_VAULT, narrowed, validFilter } from "./account-filters"
 import {
   type ItemKind,
+  itemView,
   offeredFilters,
   rowsOf,
   rowsOfVault,
@@ -11,10 +13,7 @@ import {
 
 function vault(id: string, items: Partial<VaultView> = {}): VaultView {
   return {
-    id,
-    kind: "bitwarden",
-    label: `${id}@example.com`,
-    status: "ready",
+    ...bitwardenAccount(id, `${id}@example.com`),
     logins: [],
     ...items,
   }
@@ -32,7 +31,14 @@ const WORK = vault("work", {
   ],
   archived: [
     { id: "a1", kind: "login", name: "First", archivedAt: 2, editable: true },
-    { id: "a2", kind: "login", name: "Last", archivedAt: 9, editable: true },
+    {
+      id: "a2",
+      kind: "login",
+      name: "Last",
+      host: "example.com",
+      archivedAt: 9,
+      editable: false,
+    },
   ],
 })
 const HOME = vault("home", {
@@ -292,6 +298,27 @@ describe("rowsOf", () => {
     const notes = rowsOf([WORK, HOME], { kind: "notes" })
     expect(described(notes.rows)).toEqual(["[work 1]", "Door code"])
     expect(notes.itemCount).toBe(1)
+  })
+})
+
+it("opens stored rows with the correct detail, permissions and timestamp", () => {
+  const firstView = (kind: "archive" | "trash") => {
+    const [row] = rowsOf([WORK], { kind }).rows
+    if (row?.type !== "archived" && row?.type !== "trashed")
+      throw new Error("Missing stored item")
+    return itemView(row)
+  }
+  expect(firstView("trash")).toEqual({
+    name: "note",
+    vault: WORK,
+    note: { id: "t2", name: "Newer" },
+    trashed: { editable: true, deletedAt: 5 },
+  })
+  expect(firstView("archive")).toEqual({
+    name: "detail",
+    vault: WORK,
+    login: { id: "a2", title: "Last", host: "example.com", username: "" },
+    archived: { editable: false, archivedAt: 9 },
   })
 })
 

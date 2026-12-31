@@ -5,31 +5,19 @@ import { MatchType, updateSettings } from "@/lib/settings"
 import { loadSyncedAt, saveSync } from "./account-store"
 import { BitwardenProvider } from "./bitwarden-provider"
 import type { VaultCrypto } from "./crypto"
-import { sdk, seedUnlockedAccount, testVaultCrypto } from "./test-sdk"
+import { loginFixtures, seedUnlockedAccount, testVaultCrypto } from "./test-sdk"
 
 const SERVER = "https://vault.example.test"
 const REVISION = 1_730_000_000_000
 
-const userKey = sdk.make_user_key_aes256_cbc_hmac()
-const enc = (text: string) => sdk.symmetric_encrypt_string(text, userKey)
+const { userKey, enc, login: makeLogin } = loginFixtures()
 
 function loginCipher(
   id: string,
   name: string,
   uri = `https://${id}.example.test`,
 ) {
-  return {
-    Id: id,
-    Type: 1,
-    Edit: true,
-    Reprompt: 0,
-    Name: enc(name),
-    Login: {
-      Username: enc(`${id}@example.test`),
-      Password: enc("secret"),
-      Uris: [{ Uri: enc(uri), Match: null }],
-    },
-  }
+  return makeLogin(id, name, `${id}@example.test`, "secret", uri)
 }
 
 function syncReply(ciphers: Record<string, unknown>[]): Response {

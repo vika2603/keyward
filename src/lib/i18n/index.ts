@@ -1,22 +1,18 @@
 import { type Language, resolveLanguage } from "./language"
-import * as common from "./messages/common"
-import * as options from "./messages/options"
-import * as overlays from "./messages/overlays"
-import * as popup from "./messages/popup"
+import { common } from "./messages/common"
+import { options } from "./messages/options"
+import { overlays } from "./messages/overlays"
+import { popup } from "./messages/popup"
 
-const catalogs = {
-  en: { ...common.en, ...popup.en, ...overlays.en, ...options.en },
-  "zh-CN": {
-    ...common.zhCN,
-    ...popup.zhCN,
-    ...overlays.zhCN,
-    ...options.zhCN,
-  },
-}
+const messages = { ...common, ...popup, ...overlays, ...options }
+const languageIndex = { en: 0, "zh-CN": 1 } as const satisfies Record<
+  Language,
+  number
+>
 
 export { type Language, resolveLanguage }
 
-export type MessageKey = keyof typeof catalogs.en
+export type MessageKey = keyof typeof messages
 
 let current: Language = resolveLanguage("system")
 
@@ -73,7 +69,7 @@ export function t(
   key: MessageKey,
   params?: Record<string, string | number>,
 ): string {
-  const text: string = catalogs[current][key]
+  const text: string = messages[key][languageIndex[current]]
   if (!params) return text
   if (current === "zh-CN") return fillChinese(text, params)
   return text.replace(/\{(\w+)\}/g, (match, name: string) =>
@@ -84,4 +80,17 @@ export function t(
 /** Sentences read as one text: spaced apart in English and run together in Chinese. */
 export function joinSentences(sentences: readonly string[]): string {
   return sentences.filter(Boolean).join(current === "zh-CN" ? "" : " ")
+}
+
+/** Page-local labels stay in their own bundle. Select a stable dictionary on each language change. */
+export function localizedLabels<Labels extends Record<string, unknown>>(
+  labels: { [K in keyof Labels]: readonly [Labels[K], NoInfer<Labels[K]>] },
+) {
+  const project = (index: 0 | 1) => {
+    const result = {} as Labels
+    for (const key in labels) result[key] = labels[key][index]
+    return result
+  }
+  const byLanguage = { en: project(0), "zh-CN": project(1) }
+  return () => byLanguage[current]
 }

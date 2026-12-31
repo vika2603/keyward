@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import type { PasskeyAssertionOutcome } from "@/lib/passkeys/passkey-assertion"
+import { expectErrorCode } from "@/lib/test-support"
 import { askForUnlockPasskey } from "./passkey-unlock"
 
 const assertion = vi.hoisted(() => ({
@@ -18,9 +19,10 @@ describe("askForUnlockPasskey", () => {
       kind: "failed",
       message: "The operation is insecure.",
     }
-    await expect(askForUnlockPasskey(REQUEST)).rejects.toMatchObject({
-      code: "bitwarden.signInFailed",
-    })
+    await expectErrorCode(
+      askForUnlockPasskey(REQUEST),
+      "bitwarden.signInFailed",
+    )
   })
 
   it("answers null when the user closed the passkey dialog", async () => {

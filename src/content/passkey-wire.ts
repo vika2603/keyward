@@ -1,10 +1,4 @@
-import type {
-  PasskeyCreateRequest,
-  PasskeyDescriptor,
-  PasskeyGetRequest,
-  SerializedCreateResult,
-  SerializedGetResult,
-} from "@/lib/passkeys/types"
+import type * as Passkeys from "@/lib/passkeys/types"
 
 /**
  * Dependency-free WebAuthn wire serialization and PublicKeyCredential reconstruction helpers
@@ -37,7 +31,7 @@ function base64UrlToBuffer(encoded: string): ArrayBuffer {
 
 function serializeDescriptors(
   descriptors: readonly PublicKeyCredentialDescriptor[] | undefined,
-): PasskeyDescriptor[] {
+): Passkeys.PasskeyDescriptor[] {
   if (!descriptors?.length) return []
   return descriptors.map((descriptor) => ({
     type: "public-key",
@@ -111,7 +105,7 @@ export function isWebAuthnFeatureAllowed(feature: string): boolean {
 
 export function serializeGetRequest(
   publicKey: PublicKeyCredentialRequestOptions,
-): PasskeyGetRequest {
+): Passkeys.PasskeyGetRequest {
   return {
     rpId: publicKey.rpId || window.location.hostname,
     challenge: bufferToBase64Url(publicKey.challenge),
@@ -124,7 +118,7 @@ export function serializeGetRequest(
 
 export function serializeCreateRequest(
   publicKey: PublicKeyCredentialCreationOptions,
-): PasskeyCreateRequest {
+): Passkeys.PasskeyCreateRequest {
   return {
     rpId: publicKey.rp.id || window.location.hostname,
     rpName: publicKey.rp.name || publicKey.rp.id || window.location.hostname,
@@ -186,8 +180,8 @@ function wrapPublicKeyCredential(
 
 /** Ignore late assertions after a conditional request was cancelled and replaced. */
 export function matchesRequest(
-  result: SerializedGetResult,
-  request: PasskeyGetRequest,
+  result: Passkeys.SerializedGetResult,
+  request: Passkeys.PasskeyGetRequest,
 ) {
   try {
     const data = JSON.parse(
@@ -206,7 +200,7 @@ export function matchesRequest(
 }
 
 export function buildAssertionCredential(
-  result: SerializedGetResult,
+  result: Passkeys.SerializedGetResult,
 ): Credential {
   const responsePrototype =
     typeof AuthenticatorAssertionResponse !== "undefined"
@@ -244,7 +238,7 @@ export function buildAssertionCredential(
 }
 
 export function buildAttestationCredential(
-  result: SerializedCreateResult,
+  result: Passkeys.SerializedCreateResult,
   resident?: boolean,
 ): Credential {
   const authenticatorData = base64UrlToBuffer(result.response.authenticatorData)

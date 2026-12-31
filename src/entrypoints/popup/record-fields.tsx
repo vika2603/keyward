@@ -1,7 +1,6 @@
 import { useState } from "react"
 import { FormField } from "@/components/keyward/form-field"
-import { Input } from "@/components/ui/input"
-import { Textarea } from "@/components/ui/textarea"
+import { Input, Textarea } from "@/components/ui/input"
 import { t } from "@/lib/i18n"
 import type { CustomField } from "@/lib/providers/types"
 import {
@@ -90,16 +89,13 @@ function RecordInput({
     </FormField>
   )
 }
-export function RecordFields({
-  record,
-  onChange,
-}: {
+export function RecordFields(props: {
   record: VaultRecord
   onChange: (record: VaultRecord) => void
 }) {
   return (
     <div className="grid grid-cols-2 gap-3">
-      {RECORD_FIELDS[record.kind].map((field) => (
+      {RECORD_FIELDS[props.record.kind].map((field) => (
         <div
           key={field}
           className={
@@ -117,11 +113,11 @@ export function RecordFields({
         >
           <RecordInput
             field={field}
-            value={record.values[field] ?? ""}
+            value={props.record.values[field] ?? ""}
             onChange={(value) =>
-              onChange({
-                ...record,
-                values: { ...record.values, [field]: value },
+              props.onChange({
+                ...props.record,
+                values: { ...props.record.values, [field]: value },
               })
             }
           />

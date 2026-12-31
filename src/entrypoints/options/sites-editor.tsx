@@ -1,8 +1,7 @@
 import { PlusIcon } from "lucide-react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
-import { Field, FieldError } from "@/components/ui/field"
-import { Label } from "@/components/ui/label"
+import { Field, FieldError, Label } from "@/components/ui/field"
 import { t } from "@/lib/i18n"
 import { parseSiteEntry } from "@/lib/site-rules"
 import { DomainChips, useDomainChips } from "./domain-chips"
@@ -99,28 +98,24 @@ type SitesEditorState = ReturnType<typeof useSitesEditor>
  * Sites as chips, with a field that adds what is typed: one site, or several apart by commas or
  * spaces. Enter adds what is typed, and with nothing typed submits the form around it.
  */
-export function SitesEditor({
-  id,
-  label,
-  state,
-  noteOf,
-}: {
+export function SitesEditor(props: {
   id: string
   label: string
   state: SitesEditorState
   /** A short note shown in a site's chip, such as that the site is listed already. */
   noteOf?: (site: string) => string | null
 }) {
+  const { state } = props
   const { chips, draft, draftIsRegex, error } = state
   const wildcard = !draftIsRegex && draft.trim() === "*"
   return (
     <Field>
-      <Label htmlFor={id}>{label}</Label>
-      <DomainChips chips={chips} noteOf={noteOf} />
+      <Label htmlFor={props.id}>{props.label}</Label>
+      <DomainChips chips={chips} noteOf={props.noteOf} />
       <div className="flex gap-2">
         <PatternInput
           ref={chips.input}
-          id={id}
+          id={props.id}
           value={draft}
           isRegex={draftIsRegex}
           onRegexChange={state.setDraftIsRegex}

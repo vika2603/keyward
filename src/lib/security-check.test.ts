@@ -1,13 +1,10 @@
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+import { expectErrorCode } from "@/lib/test-support"
 import {
   changePasswordUrlFor,
   checkPasswordBreach,
   isInsecureHttpUri,
 } from "./security-check"
-
-afterEach(() => {
-  vi.unstubAllGlobals()
-})
 
 describe("security checks", () => {
   it("checks HIBP with k-anonymity (5-char SHA-1 prefix + Add-Padding: true) and ignores padded 0 lines", async () => {
@@ -50,9 +47,7 @@ describe("security checks", () => {
     vi.spyOn(response, "text").mockRejectedValue(new Error("body interrupted"))
     const request = vi.fn(async () => response)
     vi.stubGlobal("fetch", request)
-    await expect(checkPasswordBreach("fixture-only")).rejects.toMatchObject({
-      code: "network",
-    })
+    await expectErrorCode(checkPasswordBreach("fixture-only"), "network")
     expect(request).toHaveBeenCalledOnce()
   })
 

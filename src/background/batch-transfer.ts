@@ -126,6 +126,10 @@ const attemptOf = (batch: Batch, itemId: string) => `${batch.runId}:${itemId}`
 
 const normalizedName = (name: string) => name.trim().toLowerCase()
 
+function skipUnreadable(batch: Batch): void {
+  batch.result.skipped++
+}
+
 /** The target's login with the summary's name, user name and site, when its password is the same too. */
 async function sameLoginByName(
   batch: Batch,
@@ -203,10 +207,7 @@ async function transferOneLogin(
     summary.id,
     batch.parentId,
   )
-  if (read.withheld || read.hasAttachments) {
-    result.skipped++
-    return
-  }
+  if (read.withheld || read.hasAttachments) return skipUnreadable(batch)
   const login = read.item
   const lookupUrl = primaryUrlOf(login.uris.map((website) => website.uri))
   const existing = await existingLoginOf(batch, summary, login, lookupUrl)
@@ -248,10 +249,7 @@ async function transferOneNote(
   if (!target.saveNote)
     throw new VaultError("This vault does not keep secure notes", "unsupported")
   const read = await readFullNote(source, batch.sourceVaultId, summary.id)
-  if (read.withheld || read.hasAttachments) {
-    result.skipped++
-    return
-  }
+  if (read.withheld || read.hasAttachments) return skipUnreadable(batch)
   const noteName = `${read.item.record?.kind ?? "note"}:${normalizedName(read.item.name)}`
   if (batch.conflict === "skip" && existingNoteNames.has(noteName)) {
     result.skipped++
@@ -271,14 +269,15 @@ async function transferOneNote(
   await trashMovedOriginal(batch, summary.id, read.editable)
 }
 
-/** Transfers each login on its own; one that fails is counted and the rest go on. */
-async function transferLoginBatch(
+/** Runs each item independently so one failed item does not stop the batch. */
+async function transferEach<Item>(
   batch: Batch,
-  logins: readonly LoginSummary[],
+  items: readonly Item[],
+  transfer: (item: Item) => Promise<void>,
 ): Promise<void> {
-  for (const summary of logins) {
+  for (const item of items) {
     try {
-      await transferOneLogin(batch, summary)
+      await transfer(item)
     } catch {
       batch.result.failed++
     }
@@ -301,20 +300,15 @@ async function targetNoteNames(
   )
 }
 
-/** Transfers each note on its own; with `skip`, a note named like one in the target stays out. */
 async function transferNoteBatch(
   batch: Batch,
   notes: readonly NoteSummary[],
   existingNoteNames: Set<string>,
 ): Promise<void> {
   if (!batch.source.note) return
-  for (const summary of notes) {
-    try {
-      await transferOneNote(batch, summary, existingNoteNames)
-    } catch {
-      batch.result.failed++
-    }
-  }
+  await transferEach(batch, notes, (summary) =>
+    transferOneNote(batch, summary, existingNoteNames),
+  )
 }
 
 /**
@@ -397,7 +391,11 @@ export async function batchTransferVault(
     targetVaultId,
     parentId,
   )
-  await transferLoginBatch(batch, sourceContents.logins.filter(isSelected))
+  await transferEach(
+    batch,
+    sourceContents.logins.filter(isSelected),
+    (summary) => transferOneLogin(batch, summary),
+  )
   await transferNoteBatch(
     batch,
     sourceContents.notes.filter(isSelected),

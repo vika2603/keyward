@@ -4,6 +4,7 @@ import { Cmd } from "@/lib/providers/apple/protocol"
 import type { AccountSummary } from "@/lib/providers/bitwarden/bitwarden-provider"
 import { type LoginSummary, VaultError } from "@/lib/providers/types"
 import { siteDomainOf } from "@/lib/site"
+import { expectErrorCode } from "@/lib/test-support"
 import {
   masterPasswordLogins,
   pairableMasterPasswordVaults,
@@ -73,7 +74,7 @@ beforeEach(resetBackground)
 describe("masterPasswordLogins", () => {
   it("offers a repeated login ID only once, without a redundant service label", async () => {
     const own = login("own", account.email)
-    const { providers } = fakeProviders([{ ...passwords, logins: [own, own] }])
+    const { providers } = fakeProviders({ ...passwords, logins: [own, own] })
     const choices = await masterPasswordLogins(providers, account)
     expect(choices.map(({ loginId }) => loginId)).toEqual(["own"])
     expect(choices[0]?.title).toBeUndefined()
@@ -81,7 +82,7 @@ describe("masterPasswordLogins", () => {
 
   it("distinguishes identically titled logins independent of their ranking", async () => {
     const logins = ["b", "a"].map((id) => login(id, account.email))
-    const { providers } = fakeProviders([{ ...passwords, logins }])
+    const { providers } = fakeProviders({ ...passwords, logins })
     const labels = async () =>
       (await masterPasswordLogins(providers, account)).map(
         ({ loginId, title }) => [loginId, title],
@@ -116,7 +117,7 @@ describe("masterPasswordLogins", () => {
   })
 
   it("gives the login a ready vault keeps for the account's web vault under its email address", async () => {
-    const { providers } = fakeProviders([passwords])
+    const { providers } = fakeProviders(passwords)
     const listed = vi.spyOn(providers, "loginsForPage")
     expect(await masterPasswordLogins(providers, account)).toEqual([
       {
@@ -134,12 +135,12 @@ describe("masterPasswordLogins", () => {
       ...login("files", account.email),
       host: "files.example.net",
     }
-    const { providers } = fakeProviders([{ ...passwords, logins: [sibling] }])
+    const { providers } = fakeProviders({ ...passwords, logins: [sibling] })
     expect(await masterPasswordLogins(providers, account)).toEqual([])
   })
 
   it("looks an account of bitwarden.com up under its web vault", async () => {
-    const { providers } = fakeProviders([passwords])
+    const { providers } = fakeProviders(passwords)
     const listed = vi.spyOn(providers, "loginsForPage")
     await masterPasswordLogins(providers, { ...account, server: "" })
     expect(listed).toHaveBeenCalledWith(
@@ -156,15 +157,16 @@ describe("masterPasswordLogins", () => {
     }
     const others = { info: appleVault, logins: [login("admin", "admin")] }
     for (const vault of [own, locked, others]) {
-      const { providers } = fakeProviders([vault])
+      const { providers } = fakeProviders(vault)
       expect(await masterPasswordLogins(providers, account)).toEqual([])
     }
   })
 
   it("gives none for an account without an email address, which a login without a user name would match", async () => {
-    const { providers } = fakeProviders([
-      { info: appleVault, logins: [login("unnamed", "")] },
-    ])
+    const { providers } = fakeProviders({
+      info: appleVault,
+      logins: [login("unnamed", "")],
+    })
     expect(
       await masterPasswordLogins(providers, { ...account, email: "" }),
     ).toEqual([])
@@ -175,10 +177,10 @@ describe("pairableMasterPasswordVaults", () => {
   const lockedPasswords = { ...appleVault, status: "locked" as const }
 
   it("gives a vault of another provider that lists nothing until it is paired", async () => {
-    const { providers } = fakeProviders([
-      { info: lockedPasswords },
-      { info: { ...accountVault, status: "locked" } },
-    ])
+    const { providers } = fakeProviders(lockedPasswords, {
+      ...accountVault,
+      status: "locked",
+    })
     expect(await pairableMasterPasswordVaults(providers, account)).toEqual([
       { vaultId: appleVault.id, kind: "apple", label: "Passwords" },
     ])
@@ -191,7 +193,7 @@ describe("pairableMasterPasswordVaults", () => {
       { ...lockedPasswords, needsSetup: true },
     ]
     for (const info of others) {
-      const { providers } = fakeProviders([{ info }, { info: accountVault }])
+      const { providers } = fakeProviders(info, accountVault)
       expect(await pairableMasterPasswordVaults(providers, account)).toEqual([])
     }
   })
@@ -202,10 +204,10 @@ describe("pairableMasterPasswordVaults", () => {
       id: "bitwarden:other",
       status: "locked" as const,
     }
-    const { providers } = fakeProviders([
-      { info: other },
-      { info: { ...accountVault, status: "locked" } },
-    ])
+    const { providers } = fakeProviders(other, {
+      ...accountVault,
+      status: "locked",
+    })
     expect(await pairableMasterPasswordVaults(providers, account)).toEqual([])
   })
 })
@@ -213,10 +215,7 @@ describe("pairableMasterPasswordVaults", () => {
 describe("unlockFromVault", () => {
   const unlockVault = vi.fn(async () => {})
   function setup(source = passwords) {
-    const result = fakeProviders([
-      source,
-      { info: { ...accountVault, status: "locked" } },
-    ])
+    const result = fakeProviders(source, { ...accountVault, status: "locked" })
     result.providers.providerOf(account.vaultId).unlockVault = unlockVault
     return result
   }
@@ -236,9 +235,10 @@ describe("unlockFromVault", () => {
 
   it("asks no vault for a login that is not kept for the account", async () => {
     const { providers, calls } = setup()
-    await expect(
+    await expectErrorCode(
       unlockFromVault(providers, account, appleVault.id, "admin"),
-    ).rejects.toMatchObject({ code: "notFound" })
+      "notFound",
+    )
     expect(calls.credential).not.toHaveBeenCalled()
     expect(unlockVault).not.toHaveBeenCalled()
   })
@@ -257,9 +257,10 @@ describe("unlockFromVault", () => {
       locked = true
       return passwords.credential
     })
-    await expect(
+    await expectErrorCode(
       unlockFromVault(providers, account, appleVault.id, "own"),
-    ).rejects.toMatchObject({ code: "locked" })
+      "locked",
+    )
     expect(unlockVault).not.toHaveBeenCalled()
   })
 
@@ -268,9 +269,10 @@ describe("unlockFromVault", () => {
       ...passwords,
       credential: { username: "other@example.com", password: "other" },
     })
-    await expect(
+    await expectErrorCode(
       unlockFromVault(providers, account, appleVault.id, "own"),
-    ).rejects.toMatchObject({ code: "notFound" })
+      "notFound",
+    )
     expect(unlockVault).not.toHaveBeenCalled()
   })
 
@@ -279,9 +281,10 @@ describe("unlockFromVault", () => {
       ...passwords,
       credential: { username: account.email, password: "" },
     })
-    await expect(
+    await expectErrorCode(
       unlockFromVault(providers, account, appleVault.id, "own"),
-    ).rejects.toMatchObject({ code: "noPassword" })
+      "noPassword",
+    )
     expect(unlockVault).not.toHaveBeenCalled()
   })
 })
@@ -289,7 +292,7 @@ describe("unlockFromVault", () => {
 describe("first sign-in from Passwords", () => {
   const server = "https://vault.example.net"
   function setup() {
-    const { providers, calls } = fakeProviders([passwords])
+    const { providers, calls } = fakeProviders(passwords)
     const exact = {
       ...login("exact", account.email),
       host: "vault.example.net",
@@ -308,12 +311,15 @@ describe("first sign-in from Passwords", () => {
       accountId: "a",
     }))
     const throwIfOvertaken = vi.fn()
-    const bitwarden = { signIn, signInOvertakenCheck: () => throwIfOvertaken }
+    const bitwarden = { signIn, overtakenCheck: () => throwIfOvertaken }
     return { providers, calls, list, signIn, bitwarden, throwIfOvertaken }
   }
   it("says whether Passwords lists the server's accounts, waits for a pairing, or is not to be used", async () => {
     const standing = async (info?: typeof appleVault, at = server) =>
-      passwordsAvailability(fakeProviders(info ? [{ info }] : []).providers, at)
+      passwordsAvailability(
+        fakeProviders(...(info ? [info] : [])).providers,
+        at,
+      )
     const locked = { ...appleVault, status: "locked" as const }
     expect(await standing(appleVault)).toBe("ready")
     expect(await standing(locked)).toBe("locked")
@@ -428,7 +434,7 @@ describe("first sign-in from Passwords", () => {
     expect(
       await signInFromPasswords(
         providers,
-        { signIn, signInOvertakenCheck: () => () => {} },
+        { signIn, overtakenCheck: () => () => {} },
         server,
         undefined,
         "exact",
@@ -451,9 +457,10 @@ describe("first sign-in from Passwords", () => {
       [server, { api: "https://other.example.net/api" }, "exact"],
       [server, { identity: "https://other.example.net/identity" }, "exact"],
     ] as const) {
-      await expect(
+      await expectErrorCode(
         signInFromPasswords(providers, bitwarden, destination, endpoints, id),
-      ).rejects.toMatchObject({ code: "notFound" })
+        "notFound",
+      )
     }
     expect(calls.credential).not.toHaveBeenCalled()
     expect(signIn).not.toHaveBeenCalled()
@@ -470,17 +477,19 @@ describe("first sign-in from Passwords", () => {
     throwIfOvertaken.mockImplementation(() => {
       throw new VaultError("Overtaken", "cancelled")
     })
-    await expect(
+    await expectErrorCode(
       signInFromPasswords(providers, bitwarden, server, undefined, "exact"),
-    ).rejects.toMatchObject({ code: "cancelled" })
+      "cancelled",
+    )
     expect(calls.credential).toHaveBeenCalledTimes(1)
     expect(signIn).not.toHaveBeenCalled()
   })
   it("rechecks vault availability and the selected account", async () => {
     const { providers, calls, signIn, bitwarden } = setup()
-    await expect(
+    await expectErrorCode(
       signInFromPasswords(providers, bitwarden, server, undefined, "exact"),
-    ).rejects.toMatchObject({ code: "notFound" })
+      "notFound",
+    )
     expect(calls.credential).toHaveBeenCalledTimes(1)
     vi.spyOn(providers, "vaultsForPage").mockResolvedValue([
       { ...appleVault, status: "locked" },

@@ -174,32 +174,16 @@ export class Providers {
   @traceStep("providers.allItems", { parent: 0, result: summarizeVaults })
   async allItems(parentId?: number): Promise<VaultView[]> {
     const ready = (await this.vaults()).filter(
-      (vault) => vault.status === "ready",
+      (vault) =>
+        vault.status === "ready" && Boolean(this.providerOf(vault.id).allItems),
     )
-    const listed = ready.flatMap((vault) => {
-      const provider = this.providerOf(vault.id)
-      const listAll = provider.allItems?.bind(provider)
-      return listAll ? [{ vault, listAll }] : []
+    return this.listEach(ready, async (provider, vaultId) => {
+      if (!provider.allItems) return { logins: [] }
+      // Only listing fields may cross into the popup.
+      const { logins, notes, groups, trashed, archived } =
+        await provider.allItems(vaultId, ...parentArg(parentId))
+      return { logins, notes, groups, trashed, archived }
     })
-    return withLabels(
-      await Promise.all(
-        listed.map(async ({ vault, listAll }): Promise<VaultView> => {
-          try {
-            const items = await listAll(vault.id, ...parentArg(parentId))
-            return {
-              ...vault,
-              logins: items.logins,
-              notes: items.notes,
-              groups: items.groups,
-              trashed: items.trashed,
-              archived: items.archived,
-            }
-          } catch (error) {
-            return failedView(vault, error)
-          }
-        }),
-      ),
-    )
   }
 
   /** Ready vaults that can store a new secure note. */
@@ -307,6 +291,21 @@ export class Providers {
     )
   }
 
+  private async passkeyResults<Result>(
+    page: URL,
+    run: (
+      webAuthn: NonNullable<VaultProvider["webAuthn"]>,
+      within: VaultInfo[],
+    ) => Promise<Result>,
+  ): Promise<Result[]> {
+    const sources = await this.passkeySources(page)
+    return Promise.all(
+      sources.flatMap(({ webAuthn, within }) =>
+        within.length ? [run(webAuthn, within)] : [],
+      ),
+    )
+  }
+
   @traceStep("providers.passkeysForPage", {
     parent: 3,
     result: (found: { passkeys: unknown[]; lockedVaults: unknown[] }) => ({
@@ -320,18 +319,8 @@ export class Providers {
     allowed: readonly PasskeyDescriptor[],
     parentId?: number,
   ) {
-    const sources = await this.passkeySources(page)
-    const results = await Promise.all(
-      sources.flatMap(({ webAuthn, within }) =>
-        within.length
-          ? webAuthn.passkeysForRp(
-              rpId,
-              allowed,
-              within,
-              ...parentArg(parentId),
-            )
-          : [],
-      ),
+    const results = await this.passkeyResults(page, (webAuthn, within) =>
+      webAuthn.passkeysForRp(rpId, allowed, within, ...parentArg(parentId)),
     )
     return {
       passkeys: results.flatMap((result) => result.passkeys),
@@ -347,13 +336,8 @@ export class Providers {
     }),
   })
   async passkeySaveTargets(page: URL, parentId?: number) {
-    const sources = await this.passkeySources(page)
-    const results = await Promise.all(
-      sources.flatMap(({ webAuthn, within }) =>
-        within.length
-          ? webAuthn.passkeySaveTargets(page, within, ...parentArg(parentId))
-          : [],
-      ),
+    const results = await this.passkeyResults(page, (webAuthn, within) =>
+      webAuthn.passkeySaveTargets(page, within, ...parentArg(parentId)),
     )
     return {
       saveTargets: results.flatMap((result) => result.saveTargets),

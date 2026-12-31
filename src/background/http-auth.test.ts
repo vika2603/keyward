@@ -1,12 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { updateSettings } from "@/lib/settings"
+import { expectErrorCode } from "@/lib/test-support"
 import { type AuthChallenge, type FinishedRequest, HttpAuth } from "./http-auth"
 import {
   accountVault,
   appleVault,
   type FakeVault,
-  fakeProviders,
+  liveProviders,
   resetBackground,
   siteEntry,
 } from "./test-support"
@@ -49,7 +50,7 @@ function setUp(
   vaults: FakeVault[] = [{ info: accountVault, logins: [login], credential }],
   shows = true,
 ) {
-  const { providers, calls } = fakeProviders(vaults)
+  const { providers, calls } = liveProviders(vaults)
   const popups: (() => void)[] = []
   const openChooser = vi.fn(async () => {
     if (shows) popups.push(httpAuth.showing())
@@ -152,9 +153,10 @@ describe("answering a site's request for a login", () => {
   it("refuses a vault that does not serve the site", async () => {
     const { httpAuth, openChooser } = setUp()
     await waitingFor(httpAuth, openChooser)
-    await expect(
+    await expectErrorCode(
       httpAuth.answer(REQUEST, appleVault.id, "item-1"),
-    ).rejects.toMatchObject({ code: "unknownVault" })
+      "unknownVault",
+    )
   })
 
   it("keeps asking again when the popup that sent the refused login closes late", async () => {
@@ -175,12 +177,14 @@ describe("answering a site's request for a login", () => {
   it("refuses an answer from a popup that showed another request", async () => {
     const { httpAuth, openChooser } = setUp()
     await waitingFor(httpAuth, openChooser)
-    await expect(
+    await expectErrorCode(
       httpAuth.answerTyped("6", "root", "typed-secret"),
-    ).rejects.toMatchObject({ code: "pageChanged" })
-    await expect(
+      "pageChanged",
+    )
+    await expectErrorCode(
       httpAuth.answer("6", accountVault.id, "item-1"),
-    ).rejects.toMatchObject({ code: "pageChanged" })
+      "pageChanged",
+    )
     expect(await httpAuth.view()).not.toBeNull()
   })
 
@@ -307,10 +311,6 @@ describe("a page left to the browser's dialog", () => {
 })
 
 describe("a popup the user takes their time with", () => {
-  afterEach(() => {
-    vi.useRealTimers()
-  })
-
   it("keeps the worker running until it is answered", async () => {
     vi.useFakeTimers()
     const extensionCall = vi
@@ -330,10 +330,6 @@ describe("a popup the user takes their time with", () => {
 })
 
 describe("a popup that does not show", () => {
-  afterEach(() => {
-    vi.useRealTimers()
-  })
-
   it("leaves the request to the browser after a few seconds", async () => {
     vi.useFakeTimers()
     const { httpAuth, openChooser } = setUp(undefined, false)

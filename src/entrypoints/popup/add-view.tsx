@@ -1,11 +1,16 @@
 import { ExternalLinkIcon } from "lucide-react"
-import { useCallback, useEffect, useReducer, useRef, useState } from "react"
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useReducer,
+  useRef,
+  useState,
+} from "react"
 import { callBackground, type SaveTarget } from "@/background/api"
-import { BusyButton } from "@/components/keyward/busy-button"
 import { isUnsupportedRequest } from "@/components/keyward/errors"
-import { FormField } from "@/components/keyward/form-field"
+import { ActionForm, FormField } from "@/components/keyward/form-field"
 import { HeldContent } from "@/components/keyward/held-content"
-import { InlineButton } from "@/components/keyward/inline-button"
 import {
   notify,
   notifyError,
@@ -18,10 +23,10 @@ import {
   needsPassword,
   needsUsernameAndSite,
 } from "@/components/keyward/vault-traits"
-import { Input } from "@/components/ui/input"
+import { BusyButton, InlineButton } from "@/components/ui/button"
+import { Input, Textarea } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Textarea } from "@/components/ui/textarea"
 import { useAction } from "@/hooks/use-action"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { t } from "@/lib/i18n"
@@ -65,23 +70,19 @@ function siteFieldOf(pageUrl: string | undefined): string {
  * The fields of a new login beyond its site, username and password, for a vault that keeps them:
  * a Bitwarden account. Apple's helper stores those three only.
  */
-function LoginDetailsFields({
-  vaultId,
-  site,
-  details,
-  onChange,
-}: {
+function LoginDetailsFields(props: {
   vaultId: string
   site: string
   details: NewLoginDetails
   onChange: (change: Partial<NewLoginDetails>) => void
 }) {
+  const { details, onChange } = props
   const {
     data: groups,
     error,
     reload,
   } = useBackgroundQuery("popup.groups", {
-    vaultId,
+    vaultId: props.vaultId,
   })
   const detailsSupported = !isUnsupportedRequest(error)
   if (!detailsSupported) return null
@@ -93,8 +94,8 @@ function LoginDetailsFields({
         <Input
           id="add-name"
           value={details.name}
-          placeholder={site}
-          required={!site.trim()}
+          placeholder={props.site}
+          required={!props.site.trim()}
           onChange={(event) => onChange({ name: event.target.value })}
           autoComplete="off"
         />
@@ -102,7 +103,7 @@ function LoginDetailsFields({
       {groups && (
         <>
           <FolderSelectField
-            vaultId={vaultId}
+            vaultId={props.vaultId}
             onCreated={reload}
             folders={groups.folders}
             value={details.folderId}
@@ -152,6 +153,14 @@ const EMPTY_DETAILS: Omit<NewLoginDetails, "folderId"> = {
   notes: "",
   totp: "",
   customFields: [],
+}
+
+function Hint(props: { children: ReactNode; className?: string }) {
+  return (
+    <p className={props.className ?? "text-xs text-muted-foreground"}>
+      {props.children}
+    </p>
+  )
 }
 
 /** The vault a new login goes to, and its folder there. */
@@ -383,13 +392,10 @@ function AddLoginForm({
       callBackground("apple.openNewPasswordSheet", { site }),
     )
   return (
-    <form
+    <ActionForm
       hidden={hidden}
       className="flex min-h-0 flex-1 flex-col"
-      onSubmit={(event) => {
-        event.preventDefault()
-        void save()
-      }}
+      onSubmit={save}
     >
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 py-3">
         <FormField label={t("popup.add.site")} htmlFor="add-site">
@@ -401,11 +407,7 @@ function AddLoginForm({
             placeholder={optionalSite ? t("popup.add.siteOptional") : undefined}
             required={!optionalSite}
           />
-          {reservedSite && (
-            <p className="text-xs text-muted-foreground">
-              {t("popup.add.appleLocalSite")}
-            </p>
-          )}
+          {reservedSite && <Hint>{t("popup.add.appleLocalSite")}</Hint>}
         </FormField>
         <FormField label={t("popup.add.username")} htmlFor="add-username">
           <Input
@@ -416,9 +418,7 @@ function AddLoginForm({
             autoComplete="off"
           />
           {asksUsername && password && !username.trim() && (
-            <p className="text-xs text-muted-foreground">
-              {t("popup.add.appleAsksUsername")}
-            </p>
+            <Hint>{t("popup.add.appleAsksUsername")}</Hint>
           )}
         </FormField>
         <EditablePasswordField
@@ -433,11 +433,7 @@ function AddLoginForm({
           userInputs={[site, username, details.name]}
           required={passwordRequired}
         >
-          {missingPassword && (
-            <p className="text-xs text-muted-foreground">
-              {t("popup.add.appleNeedsPassword")}
-            </p>
-          )}
+          {missingPassword && <Hint>{t("popup.add.appleNeedsPassword")}</Hint>}
         </EditablePasswordField>
         <FormField label={t("popup.add.saveTo")}>
           <VaultSelect
@@ -458,9 +454,9 @@ function AddLoginForm({
                 {t("popup.add.openNewPasswordSheet")}
               </InlineButton>
               {host && host !== siteDomainOf(host) && (
-                <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                <Hint className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                   {t("popup.add.appleCheckHost", { host })}
-                </p>
+                </Hint>
               )}
             </div>
           )}
@@ -486,9 +482,7 @@ function AddLoginForm({
           />
         )}
         {busy && targetVault && confirmsWithSystem(targetVault) && (
-          <p className="text-xs text-muted-foreground">
-            {t("popup.add.confirmOnMac")}
-          </p>
+          <Hint>{t("popup.add.confirmOnMac")}</Hint>
         )}
       </div>
       <Separator />
@@ -502,22 +496,14 @@ function AddLoginForm({
           {t("popup.add.save")}
         </BusyButton>
       </div>
-    </form>
+    </ActionForm>
   )
 }
 
 type AddKind = "login" | "note" | RecordKind
 
 /** Adds a login, or a secure note when a ready vault keeps notes. */
-export function AddView({
-  onBack,
-  onDone,
-  vaultId,
-  preferredProvider,
-  folderId,
-  startWithNote,
-  startRecord,
-}: {
+export function AddView(props: {
   onBack: () => void
   onDone: () => void
   vaultId?: string
@@ -527,7 +513,7 @@ export function AddView({
   startRecord?: RecordKind
 }) {
   const [kind, setKind] = useState<AddKind>(
-    startRecord ?? (startWithNote ? "note" : "login"),
+    props.startRecord ?? (props.startWithNote ? "note" : "login"),
   )
   // Without targets, as when the request fails, the view offers logins only.
   const { data: noteTargets, error: noteError } = useBackgroundQuery(
@@ -561,7 +547,7 @@ export function AddView({
             : standardTitle
         }
         bordered={settled && !notesPossible}
-        onBack={onBack}
+        onBack={props.onBack}
       />
       {notesPossible && (
         <div className="px-4 pb-1.5">
@@ -588,10 +574,10 @@ export function AddView({
             mode: "create",
             recordKind,
             targets: noteTargets,
-            vaultId,
-            folderId,
+            vaultId: props.vaultId,
+            folderId: props.folderId,
           }}
-          onDone={onDone}
+          onDone={props.onDone}
         />
       )}
       {/* Stays mounted behind the note, so that coming back finds it as it was. */}
@@ -599,11 +585,11 @@ export function AddView({
         <AddLoginForm
           key={loginForm}
           hidden={showNote}
-          onDone={onDone}
-          onLocked={showNote ? renewLoginForm : onDone}
-          vaultId={vaultId}
-          preferredProvider={preferredProvider}
-          folderId={folderId}
+          onDone={props.onDone}
+          onLocked={showNote ? renewLoginForm : props.onDone}
+          vaultId={props.vaultId}
+          preferredProvider={props.preferredProvider}
+          folderId={props.folderId}
         />
       )}
     </div>
@@ -611,22 +597,9 @@ export function AddView({
 }
 
 /** Why the login has fewer places to go, or none: Apple refusing the site, or no place. */
-function TargetsNote({
-  appleRefusesSite,
-  noTarget,
-}: {
-  appleRefusesSite: boolean
-  noTarget: boolean
-}) {
-  if (appleRefusesSite)
-    return (
-      <p className="text-xs text-muted-foreground">
-        {t("error.apple.unsupportedSite")}
-      </p>
-    )
-  if (noTarget)
-    return (
-      <p className="text-xs text-muted-foreground">{t("popup.add.noTarget")}</p>
-    )
+function TargetsNote(props: { appleRefusesSite: boolean; noTarget: boolean }) {
+  if (props.appleRefusesSite)
+    return <Hint>{t("error.apple.unsupportedSite")}</Hint>
+  if (props.noTarget) return <Hint>{t("popup.add.noTarget")}</Hint>
   return null
 }

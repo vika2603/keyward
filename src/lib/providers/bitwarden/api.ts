@@ -233,152 +233,89 @@ export class BitwardenApi {
     return Number.isNaN(date) ? null : date
   }
 
-  createCipher(
+  private write(
     accessToken: string,
-    cipher: Record<string, unknown>,
-  ): Promise<Record<string, unknown>> {
-    return this.http.sendJson("api", "/ciphers", {
-      method: "POST",
-      accessToken,
-      body: cipher,
-    })
+    method: "POST" | "PUT",
+    path: `/${string}`,
+    body?: Record<string, unknown>,
+  ) {
+    return this.http.sendJson("api", path, { method, accessToken, body })
   }
 
-  /** Creates a cipher owned by an organization and assigned to one or more collections. */
+  createCipher(token: string, cipher: Record<string, unknown>) {
+    return this.write(token, "POST", "/ciphers", cipher)
+  }
+
   createOrganizationCipher(
-    accessToken: string,
+    token: string,
     cipher: Record<string, unknown>,
     collectionIds: string[],
-  ): Promise<Record<string, unknown>> {
-    return this.http.sendJson("api", "/ciphers/create", {
-      method: "POST",
-      accessToken,
-      body: { cipher, collectionIds },
+  ) {
+    return this.write(token, "POST", "/ciphers/create", {
+      cipher,
+      collectionIds,
     })
   }
 
-  cipherDetails(
-    accessToken: string,
-    id: string,
-  ): Promise<Record<string, unknown>> {
+  cipherDetails(accessToken: string, id: string) {
     return this.http.sendJson("api", cipherPath(id, "/details"), {
       accessToken,
     })
   }
 
-  updateCipherCollections(
-    accessToken: string,
-    id: string,
-    collectionIds: string[],
-  ): Promise<Record<string, unknown>> {
-    return this.http.sendJson("api", cipherPath(id, "/collections"), {
-      method: "PUT",
-      accessToken,
-      body: { collectionIds },
+  updateCipherCollections(token: string, id: string, collectionIds: string[]) {
+    return this.write(token, "PUT", cipherPath(id, "/collections"), {
+      collectionIds,
     })
   }
 
-  updateCipher(
-    accessToken: string,
-    id: string,
-    cipher: Record<string, unknown>,
-  ): Promise<Record<string, unknown>> {
-    return this.http.sendJson("api", cipherPath(id), {
-      method: "PUT",
-      accessToken,
-      body: cipher,
-    })
+  updateCipher(token: string, id: string, cipher: Record<string, unknown>) {
+    return this.write(token, "PUT", cipherPath(id), cipher)
   }
 
-  /**
-   * Sets the parts of an item that belong to the user rather than to the item: its folder and
-   * whether it is a favorite. Read-only items of an organization take these too.
-   */
+  /** Per-user settings also apply to read-only organization items. */
   updateCipherPartial(
-    accessToken: string,
+    token: string,
     id: string,
     change: { folderId: string | null; favorite: boolean },
-  ): Promise<Record<string, unknown>> {
-    return this.http.sendJson("api", cipherPath(id, "/partial"), {
-      method: "PUT",
-      accessToken,
-      body: change,
-    })
+  ) {
+    return this.write(token, "PUT", cipherPath(id, "/partial"), change)
   }
 
-  /** Takes an item out of the trash. */
-  restoreCipher(
-    accessToken: string,
+  changeCipherState(
+    token: string,
     id: string,
-  ): Promise<Record<string, unknown>> {
-    return this.http.sendJson("api", cipherPath(id, "/restore"), {
-      method: "PUT",
-      accessToken,
-    })
+    action: "restore" | "archive" | "unarchive",
+  ) {
+    return this.write(token, "PUT", cipherPath(id, `/${action}`))
   }
 
-  /** Deletes an item for good; the server answers without a body. */
-  deleteCipher(accessToken: string, id: string): Promise<void> {
+  /** Trash and purge return no response body. */
+  deleteCipher(accessToken: string, id: string) {
     return this.http.sendVoid("api", cipherPath(id), {
       method: "DELETE",
       accessToken,
     })
   }
 
-  /** Moves an item to the trash; the server answers without a body. */
-  trashCipher(accessToken: string, id: string): Promise<void> {
+  trashCipher(accessToken: string, id: string) {
     return this.http.sendVoid("api", cipherPath(id, "/delete"), {
       method: "PUT",
       accessToken,
     })
   }
 
-  /** Moves an item to the archive. */
-  archiveCipher(
-    accessToken: string,
-    id: string,
-  ): Promise<Record<string, unknown>> {
-    return this.http.sendJson("api", cipherPath(id, "/archive"), {
-      method: "PUT",
-      accessToken,
+  createFolder(token: string, name: string) {
+    return this.write(token, "POST", "/folders", { name })
+  }
+
+  updateFolder(token: string, id: string, name: string) {
+    return this.write(token, "PUT", `/folders/${encodeURIComponent(id)}`, {
+      name,
     })
   }
 
-  /** Restores an item from the archive back to the active vault. */
-  unarchiveCipher(
-    accessToken: string,
-    id: string,
-  ): Promise<Record<string, unknown>> {
-    return this.http.sendJson("api", cipherPath(id, "/unarchive"), {
-      method: "PUT",
-      accessToken,
-    })
-  }
-
-  createFolder(
-    accessToken: string,
-    name: string,
-  ): Promise<Record<string, unknown>> {
-    return this.http.sendJson("api", "/folders", {
-      method: "POST",
-      accessToken,
-      body: { name },
-    })
-  }
-
-  updateFolder(
-    accessToken: string,
-    id: string,
-    name: string,
-  ): Promise<Record<string, unknown>> {
-    return this.http.sendJson("api", `/folders/${encodeURIComponent(id)}`, {
-      method: "PUT",
-      accessToken,
-      body: { name },
-    })
-  }
-
-  deleteFolder(accessToken: string, id: string): Promise<void> {
+  deleteFolder(accessToken: string, id: string) {
     return this.http.sendVoid("api", `/folders/${encodeURIComponent(id)}`, {
       method: "DELETE",
       accessToken,

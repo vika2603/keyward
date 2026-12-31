@@ -1,22 +1,23 @@
 // @vitest-environment happy-dom
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { fireEvent, screen, waitFor } from "@testing-library/react"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
-import { Toaster } from "@/components/ui/toast"
+import {
+  changeValue,
+  findButton,
+  findMenuItem,
+  getButton,
+  mockBackground,
+  queryButton,
+  render,
+  renderWithToasts,
+} from "@/components/keyward/test-support"
 import { fieldRules } from "@/lib/saved-fields"
 import { getSettings, updateSettings } from "@/lib/settings"
 import { SitesPage } from "./sites-page"
 
-vi.mock("@/background/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/background/api")>()),
-  callBackground: async () => [],
-}))
+mockBackground(async () => [])
 
 function siteEntry(site: string) {
   return { site, rules: [], behavior: { autoSubmit: true } }
@@ -27,25 +28,13 @@ beforeEach(() => {
   // Site icons come from the browser's favicon cache, which a test does not have.
   vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("No favicons"))
 })
-afterEach(() => {
-  cleanup()
-  vi.restoreAllMocks()
-})
 
 async function deleteSite(site: string) {
-  const button = await screen.findByRole("button", {
-    name: `Actions for ${site}`,
-  })
+  const button = await findButton(`Actions for ${site}`)
   button.focus()
   fireEvent.keyDown(button, { key: "ArrowDown" })
-  fireEvent.click(
-    await screen.findByRole("menuitem", { name: `Delete ${site}` }),
-  )
-  await waitFor(() =>
-    expect(
-      screen.queryByRole("button", { name: `Actions for ${site}` }),
-    ).toBeNull(),
-  )
+  fireEvent.click(await findMenuItem(`Delete ${site}`))
+  await waitFor(() => expect(queryButton(`Actions for ${site}`)).toBeNull())
 }
 
 describe("Site settings", () => {
@@ -57,13 +46,11 @@ describe("Site settings", () => {
     async (host, action, title) => {
       await updateSettings({ sites: [siteEntry("listed.example.test")] })
       render(<SitesPage />)
-      fireEvent.change(
+      changeValue(
         await screen.findByRole("textbox", { name: "Web address" }),
-        {
-          target: { value: `https://${host}/sign-in?from=sample` },
-        },
+        `https://${host}/sign-in?from=sample`,
       )
-      const button = await screen.findByRole("button", { name: action })
+      const button = await findButton(action)
       expect(button.getAttribute("aria-description")).toBe(host)
       fireEvent.click(button)
       const dialog = await screen.findByRole("dialog", { name: title })
@@ -89,9 +76,7 @@ describe("Site settings", () => {
       screen.getAllByRole("listitem", { name: "example.com" }),
     ).toHaveLength(1)
     expect(screen.getAllByRole("combobox")).toHaveLength(3)
-    fireEvent.change(screen.getByRole("textbox"), {
-      target: { value: "https://example.com/signin" },
-    })
+    changeValue(screen.getByRole("textbox"), "https://example.com/signin")
     expect(screen.getAllByRole("combobox")).toHaveLength(2)
     expect(screen.queryByRole("combobox", { name: /id\.example/ })).toBeNull()
     expect((await getSettings()).sites.map((item) => item.site)).toEqual([
@@ -103,26 +88,16 @@ describe("Site settings", () => {
     await updateSettings({
       sites: ["alpha.example", "beta.example", "gamma.example"].map(siteEntry),
     })
-    render(
-      <Toaster>
-        <SitesPage />
-      </Toaster>,
-    )
+    renderWithToasts(<SitesPage />)
 
     await deleteSite("alpha.example")
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Edit beta.example" }),
-    )
+    expect(document.activeElement).toBe(getButton("Edit beta.example"))
 
     await deleteSite("gamma.example")
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Edit beta.example" }),
-    )
+    expect(document.activeElement).toBe(getButton("Edit beta.example"))
 
     await deleteSite("beta.example")
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Add site" }),
-    )
+    expect(document.activeElement).toBe(getButton("Add site"))
   })
 
   it("deletes a group of equivalent domains with an undo, and moves the focus to the next group", async () => {
@@ -132,11 +107,7 @@ describe("Site settings", () => {
         ["beta.example", "beta.test"],
       ],
     })
-    render(
-      <Toaster>
-        <SitesPage />
-      </Toaster>,
-    )
+    renderWithToasts(<SitesPage />)
     fireEvent.click(await screen.findByRole("tab", { name: "Domain matching" }))
     const [deleteAlpha] = await screen.findAllByRole("button", {
       name: "Delete this group of equivalent domains",
@@ -152,11 +123,9 @@ describe("Site settings", () => {
       ]),
     )
     expect(document.activeElement).toBe(
-      screen.getByRole("button", {
-        name: "Edit this group of equivalent domains",
-      }),
+      getButton("Edit this group of equivalent domains"),
     )
-    fireEvent.click(await screen.findByRole("button", { name: "Undo" }))
+    fireEvent.click(await findButton("Undo"))
     await waitFor(async () =>
       expect((await getSettings()).equivalentDomains).toEqual([
         ["alpha.example", "alpha.test"],
@@ -172,11 +141,7 @@ describe("Site settings", () => {
         ["beta.example", "beta.test"],
       ],
     })
-    render(
-      <Toaster>
-        <SitesPage />
-      </Toaster>,
-    )
+    renderWithToasts(<SitesPage />)
     fireEvent.click(await screen.findByRole("tab", { name: "Domain matching" }))
     const buttons = await screen.findAllByRole("button", {
       name: "Delete this group of equivalent domains",
@@ -194,32 +159,22 @@ describe("Site settings", () => {
         ["beta.example", "beta.test"],
       ],
     })
-    render(
-      <Toaster>
-        <SitesPage />
-      </Toaster>,
-    )
+    renderWithToasts(<SitesPage />)
     fireEvent.click(await screen.findByRole("tab", { name: "Domain matching" }))
     const [, editBeta] = await screen.findAllByRole("button", {
       name: "Edit this group of equivalent domains",
     })
     if (!editBeta) throw new Error("No second group to edit")
     fireEvent.click(editBeta)
-    await screen.findByRole("button", { name: "Remove beta.example" })
+    await findButton("Remove beta.example")
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Delete this group of equivalent domains",
-      }),
-    )
+    fireEvent.click(getButton("Delete this group of equivalent domains"))
 
     await waitFor(async () =>
       expect((await getSettings()).equivalentDomains).toEqual([
         ["beta.example", "beta.test"],
       ]),
     )
-    expect(
-      screen.getByRole("button", { name: "Remove beta.example" }),
-    ).toBeTruthy()
+    expect(getButton("Remove beta.example")).toBeTruthy()
   })
 })

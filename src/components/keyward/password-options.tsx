@@ -105,38 +105,32 @@ export function PasswordOptionsForm({
       )}
       {(options.digits || options.symbols) && (
         <OptionRow label={t("popup.generator.minimum")}>
-          {options.digits && (
-            <div className="flex flex-auto items-center justify-end gap-1.5 first:justify-start only:justify-start">
-              <label htmlFor={`${ids}-minimum-digits`} className="text-sm">
-                {t("popup.generator.digits")}
-              </label>
-              <NumberInput
-                id={`${ids}-minimum-digits`}
-                className="w-14 max-[370px]:w-12"
-                aria-label={t("popup.generator.minimumDigits")}
-                min={0}
-                max={MINIMUM_COUNT_MAX}
-                value={options.minimumDigits}
-                onValueChange={(minimumDigits) => onChange({ minimumDigits })}
-              />
-            </div>
-          )}
-          {options.symbols && (
-            <div className="flex flex-auto items-center justify-end gap-1.5 first:justify-start only:justify-start">
-              <label htmlFor={`${ids}-minimum-symbols`} className="text-sm">
-                {t("popup.generator.symbols")}
-              </label>
-              <NumberInput
-                id={`${ids}-minimum-symbols`}
-                className="w-14 max-[370px]:w-12"
-                aria-label={t("popup.generator.minimumSymbols")}
-                min={0}
-                max={MINIMUM_COUNT_MAX}
-                value={options.minimumSymbols}
-                onValueChange={(minimumSymbols) => onChange({ minimumSymbols })}
-              />
-            </div>
-          )}
+          {(["digits", "symbols"] as const)
+            .filter((kind) => options[kind])
+            .map((kind) => {
+              const label = t(`popup.generator.${kind}`)
+              const minimum =
+                kind === "digits" ? "minimumDigits" : "minimumSymbols"
+              return (
+                <div
+                  key={kind}
+                  className="flex flex-auto items-center justify-end gap-1.5 first:justify-start only:justify-start"
+                >
+                  <label htmlFor={`${ids}-minimum-${kind}`} className="text-sm">
+                    {label}
+                  </label>
+                  <NumberInput
+                    id={`${ids}-minimum-${kind}`}
+                    className="w-14 max-[370px]:w-12"
+                    aria-label={t(`popup.generator.${minimum}`)}
+                    min={0}
+                    max={MINIMUM_COUNT_MAX}
+                    value={options[minimum]}
+                    onValueChange={(value) => onChange({ [minimum]: value })}
+                  />
+                </div>
+              )
+            })}
         </OptionRow>
       )}
       <div className="py-1.5">

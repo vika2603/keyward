@@ -5,31 +5,16 @@ import { announce } from "@/components/keyward/announcer"
 import { BrandIcon, providerName } from "@/components/keyward/brand-icon"
 import { ChoiceSelect } from "@/components/keyward/choice-select"
 import { openConnectPasswords } from "@/components/keyward/connect-passwords"
+import { ActionForm } from "@/components/keyward/form-field"
 import { notifyError } from "@/components/keyward/notify"
 import {
   type PasswordsAvailability,
   RemovalDetails,
   usePasswordsSupported,
 } from "@/components/keyward/passwords-setup"
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
-import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import * as AlertDialog from "@/components/ui/alert-dialog"
+import { Button, ToolButton } from "@/components/ui/button"
+import * as Dialog from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { useSettings } from "@/hooks/use-settings"
@@ -68,27 +53,23 @@ function lockTimes(): (readonly [AutoLockMinutes | "never", string])[] {
   ]
 }
 
-function PasswordsSection({
-  enabled,
-  supported,
-  availability,
-  onEnabledChange,
-}: {
+function PasswordsSection(props: {
   enabled: boolean
   supported: boolean
   availability: PasswordsAvailability | null
   onEnabledChange: (enabled: boolean) => void
 }) {
+  const { enabled } = props
   // Only macOS has Passwords; a switch left on elsewhere can still be turned off.
-  if (!supported && !enabled) return null
+  if (!props.supported && !enabled) return null
   // Passwords is set up before its switch can be turned on.
-  const appleNeedsSetup = availability === "needsSetup"
+  const appleNeedsSetup = props.availability === "needsSetup"
   const appleSwitch = (
     <Switch
       aria-label={t("options.vaults.apple.toggle")}
       checked={enabled}
-      disabled={availability === null && !enabled}
-      onCheckedChange={onEnabledChange}
+      disabled={props.availability === null && !enabled}
+      onCheckedChange={props.onEnabledChange}
     />
   )
   return (
@@ -122,8 +103,8 @@ function PasswordsSection({
       }
     >
       {/* Folded under the switch, as it is needed about once per Mac. */}
-      {supported && !appleNeedsSetup && (
-        <div className={cn("pb-1", availability === null && "invisible")}>
+      {props.supported && !appleNeedsSetup && (
+        <div className={cn("pb-1", props.availability === null && "invisible")}>
           <RemovalDetails />
         </div>
       )}
@@ -226,8 +207,7 @@ export function VaultsPage({
                 className="ml-auto flex gap-1.5"
                 aria-label={account.label}
               >
-                <Button
-                  variant="ghost"
+                <ToolButton
                   size="icon"
                   className="data-disabled:pointer-events-none data-disabled:opacity-50"
                   aria-label={syncLabel}
@@ -249,16 +229,14 @@ export function VaultsPage({
                       className={cn(syncing === account.id && "animate-spin")}
                     />
                   )}
-                </Button>
-                <Button
-                  variant="ghost"
+                </ToolButton>
+                <ToolButton
                   size="icon"
-                  aria-label={t("options.vaults.bitwarden.rename")}
-                  title={t("options.vaults.bitwarden.rename")}
+                  actionLabel={t("options.vaults.bitwarden.rename")}
                   onClick={() => setRenaming(account)}
                 >
                   <PencilIcon />
-                </Button>
+                </ToolButton>
                 <Button
                   variant="outline"
                   onClick={() => setSigningOut(account)}
@@ -356,52 +334,45 @@ function syncTime(syncedAt: number): string {
   return synced.toLocaleString(currentLanguage(), format)
 }
 
-function RenameDialog({
-  account,
-  onClose,
-  onRenamed,
-}: {
+function RenameDialog(props: {
   account: AccountSummary | null
   onClose: () => void
   onRenamed: () => void
 }) {
   const [name, setName] = useState("")
-  const opened = useDialogOpening(account, (opening) => {
+  const opened = useDialogOpening(props.account, (opening) => {
     setName(opening.name ?? "")
   })
 
   const save = async () => {
-    if (!account) return
+    if (!props.account) return
     try {
       await callBackground("bitwarden.renameAccount", {
-        accountId: account.id,
+        accountId: props.account.id,
         name,
       })
-      onRenamed()
-      onClose()
+      props.onRenamed()
+      props.onClose()
     } catch (error) {
       notifyError(error)
     }
   }
 
   return (
-    <Dialog open={account !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
-        <form
-          className="flex flex-col gap-4"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void save()
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>
+    <Dialog.Root
+      open={props.account !== null}
+      onOpenChange={(open) => !open && props.onClose()}
+    >
+      <Dialog.Content>
+        <ActionForm className="flex flex-col gap-4" onSubmit={save}>
+          <Dialog.Header>
+            <Dialog.Title>
               {t("options.vaults.bitwarden.renameTitle")}
-            </DialogTitle>
-            <DialogDescription>
+            </Dialog.Title>
+            <Dialog.Description>
               {t("options.vaults.bitwarden.renameDescription")}
-            </DialogDescription>
-          </DialogHeader>
+            </Dialog.Description>
+          </Dialog.Header>
           <Input
             value={name}
             onChange={(event) => setName(event.target.value)}
@@ -410,59 +381,55 @@ function RenameDialog({
             maxLength={100}
             autoFocus
           />
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+          <Dialog.Footer>
+            <Button type="button" variant="outline" onClick={props.onClose}>
               {t("options.vaults.bitwarden.cancel")}
             </Button>
             <Button type="submit">{t("options.vaults.bitwarden.save")}</Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          </Dialog.Footer>
+        </ActionForm>
+      </Dialog.Content>
+    </Dialog.Root>
   )
 }
 
 /** Asks before an account signs out, as signing in again needs the master password and second step. */
-function SignOutDialog({
-  account,
-  onClose,
-  onConfirm,
-}: {
+function SignOutDialog(props: {
   account: AccountSummary | null
   onClose: () => void
   onConfirm: (account: AccountSummary) => void
 }) {
-  const opened = useDialogOpening(account)
+  const opened = useDialogOpening(props.account)
   return (
-    <AlertDialog
-      open={account !== null}
-      onOpenChange={(open) => !open && onClose()}
+    <AlertDialog.Root
+      open={props.account !== null}
+      onOpenChange={(open) => !open && props.onClose()}
     >
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>
+      <AlertDialog.Content>
+        <AlertDialog.Header>
+          <AlertDialog.Title>
             {t("options.vaults.bitwarden.signOut")}
-          </AlertDialogTitle>
-          <AlertDialogDescription>
+          </AlertDialog.Title>
+          <AlertDialog.Description>
             {t("options.vaults.bitwarden.signOutConfirm", {
               email: opened?.label ?? "",
             })}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>
+          </AlertDialog.Description>
+        </AlertDialog.Header>
+        <AlertDialog.Footer>
+          <AlertDialog.Cancel>
             {t("options.vaults.bitwarden.cancel")}
-          </AlertDialogCancel>
-          <AlertDialogAction
+          </AlertDialog.Cancel>
+          <AlertDialog.Action
             onClick={() => {
-              if (account) onConfirm(account)
-              onClose()
+              if (props.account) props.onConfirm(props.account)
+              props.onClose()
             }}
           >
             {t("options.vaults.bitwarden.signOut")}
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
+          </AlertDialog.Action>
+        </AlertDialog.Footer>
+      </AlertDialog.Content>
+    </AlertDialog.Root>
   )
 }

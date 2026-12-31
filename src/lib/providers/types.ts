@@ -1,24 +1,14 @@
-import type { RecordKind, VaultRecord } from "@/lib/vault-record"
 /**
  * The contract every password provider implements. The popup, the in-page menu and the save prompt
  * only use this interface, so adding a password manager means adding one implementation and its
  * connect screen. A provider exposes one or more vaults: Apple Passwords is one vault, each
  * signed-in Bitwarden account is another.
  */
-
 import type { LookupTrace } from "@/lib/diagnostics"
 import type { ErrorCode } from "@/lib/error-codes"
-import type {
-  PasskeyCreateRequest,
-  PasskeyDescriptor,
-  PasskeyGetRequest,
-  PasskeyOption,
-  PasskeySaveTarget,
-  SerializedCreateResult,
-  SerializedGetResult,
-  StoredPasskey,
-} from "@/lib/passkeys/types"
+import type * as Passkeys from "@/lib/passkeys/types"
 import type { MatchType } from "@/lib/settings"
+import type { RecordKind, VaultRecord } from "@/lib/vault-record"
 import type { SecurityAuditReport } from "./audit"
 
 /** Provider identities used by the UI. Active vaults determine which providers appear. */
@@ -173,10 +163,20 @@ export interface ItemLocation {
   collections: { id: string; name: string }[]
 }
 
-/** What the detail view shows of a login. The password and one-time code are read on request. */
-export interface LoginDetails {
+/** Shared metadata for logins and notes. Withheld secrets include fields and attachments. */
+interface ItemDetails {
   attachments?: string[]
   location?: ItemLocation
+  customFields?: CustomField[]
+  editable: boolean
+  favorite?: boolean
+  /** Milliseconds since the epoch. */
+  created?: number
+  modified?: number
+}
+
+/** What the detail view shows of a login. The password and one-time code are read on request. */
+export interface LoginDetails extends ItemDetails {
   username: string
   /** The item name, when the provider keeps one apart from the site. */
   name?: string
@@ -186,23 +186,14 @@ export interface LoginDetails {
   hasCode: boolean
   /** Whether the login's password and code are left to the provider's own apps, as Bitwarden does for items that ask for the master password again. */
   secretsWithheld: boolean
-  /** Whether Keyward can edit and delete the login. */
-  editable: boolean
   /** Whether Keyward can replace this login's password even when full editing is unavailable (e.g. Apple Passwords). */
   canUpdatePassword?: boolean
-  /** Fields the user added to the login, in their saved order. */
-  customFields?: CustomField[]
-  /** Whether the user starred the login; left out by providers without favorites. */
-  favorite?: boolean
   /** Whether the login keeps a passkey; left out when the provider cannot tell. */
   hasPasskey?: boolean
   /** Saved passkeys on the login, omitted when secrets are withheld or unsupported. */
   passkeys?: PasskeySummary[]
   /** How many earlier passwords the provider keeps for the login; read with `passwordHistory`. */
   pastPasswordCount?: number
-  /** Milliseconds since the epoch. */
-  created?: number
-  modified?: number
   passwordModified?: number
 }
 
@@ -222,25 +213,15 @@ export interface NoteSummary {
   favorite?: boolean
 }
 
-export interface NoteDetails {
+export interface NoteDetails extends ItemDetails {
   restricted?: boolean
   record?: VaultRecord
-  attachments?: string[]
-  location?: ItemLocation
   name: string
   /** Left out when the note's contents are withheld. */
   text?: string
-  customFields?: CustomField[]
-  /** Whether the note's contents are left to the provider's own apps, as for logins. */
   withheld: boolean
-  editable: boolean
-  favorite?: boolean
-  /** Milliseconds since the epoch. */
-  created?: number
-  modified?: number
 }
 
-/** A note's fields for a new note or an edit form. */
 export interface EditableNote {
   record?: VaultRecord
   name: string
@@ -312,7 +293,7 @@ export interface NewLoginDetails {
   /** Optional full list of websites with match types; overrides the single `url` when creating a login. */
   uris?: Website[]
   /** Optional passkeys to preserve when transferring between Bitwarden vaults. */
-  fido2Credentials?: StoredPasskey[]
+  fido2Credentials?: Passkeys.StoredPasskey[]
 }
 
 /** The fields shared by entries in the archive and trash. */
@@ -454,34 +435,55 @@ export interface VaultPasskeys {
   hasConfiguredAccounts(): Promise<boolean>
   passkeysForRp(
     rpId: string,
-    allowed: readonly PasskeyDescriptor[],
+    allowed: readonly Passkeys.PasskeyDescriptor[],
     within: readonly VaultInfo[],
     parentId?: number,
-  ): Promise<{ passkeys: PasskeyOption[]; lockedVaults: VaultInfo[] }>
+  ): Promise<{ passkeys: Passkeys.PasskeyOption[]; lockedVaults: VaultInfo[] }>
   passkeySaveTargets(
     page: URL,
     within: readonly VaultInfo[],
     parentId?: number,
   ): Promise<{
-    saveTargets: PasskeySaveTarget[]
+    saveTargets: Passkeys.PasskeySaveTarget[]
     lockedVaults: VaultInfo[]
   }>
   signPasskey(
-    vaultId: string,
-    loginId: string,
-    credentialId: string,
-    request: PasskeyGetRequest,
-    within: readonly VaultInfo[],
-    parentId?: number,
-  ): Promise<SerializedGetResult>
+    ...args: VaultArgs<
+      [
+        loginId: string,
+        credentialId: string,
+        request: Passkeys.PasskeyGetRequest,
+        within: readonly VaultInfo[],
+      ]
+    >
+  ): Promise<Passkeys.SerializedGetResult>
   createPasskey(
-    vaultId: string,
-    loginId: string | null,
-    request: PasskeyCreateRequest,
-    within: readonly VaultInfo[],
-    parentId?: number,
-  ): Promise<SerializedCreateResult>
+    ...args: VaultArgs<
+      [
+        loginId: string | null,
+        request: Passkeys.PasskeyCreateRequest,
+        within: readonly VaultInfo[],
+      ]
+    >
+  ): Promise<Passkeys.SerializedCreateResult>
 }
+
+/** Shared argument order for vault operations and their optional local trace parent. */
+export type VaultArgs<Args extends unknown[] = []> = [
+  vaultId: string,
+  ...Args,
+  parentId?: number,
+]
+export type ItemRef = VaultArgs<[itemId: string]>
+export type ItemEdit<Change> = VaultArgs<[itemId: string, change: Change]>
+type NewItemArgs<Item> = VaultArgs<[item: Item, attempt?: string]>
+
+/** Reuse each operation's named arguments in both providers, including its optional trace slot. */
+type Operations = VaultProvider & VaultPasskeys
+export type ProviderArgs<K extends keyof Operations> =
+  NonNullable<Operations[K]> extends (...args: infer Args) => unknown
+    ? Args
+    : never
 
 export interface VaultProvider {
   readonly webAuthn?: VaultPasskeys
@@ -490,11 +492,7 @@ export interface VaultProvider {
   securityAudit?(parentId?: number): Promise<SecurityAuditReport>
   /** Cancel an unlock if the target locked while another vault was reading its password. */
   unlockCheck?(vaultId: string): () => void
-  unlockVault?(
-    vaultId: string,
-    unlock: VaultUnlock,
-    parentId?: number,
-  ): Promise<void>
+  unlockVault?(...args: VaultArgs<[unlock: VaultUnlock]>): Promise<void>
   vaultUnlockRequest?(vaultId: string): Promise<PasskeyUnlockRequest | null>
   readonly kind: ProviderKind
   readonly traits: VaultTraits
@@ -519,11 +517,7 @@ export interface VaultProvider {
    * Whether a vault that is not open keeps logins for the page; only providers that can tell
    * without opening the vault have it.
    */
-  keepsLoginsFor?(
-    vaultId: string,
-    page: URL,
-    parentId?: number,
-  ): Promise<boolean>
+  keepsLoginsFor?(...args: VaultArgs<[page: URL]>): Promise<boolean>
   /**
    * Reads one login's password; may ask the user to authenticate. `page` is the page the login is
    * read for, which it must match. Null is for a login the user picked in Keyward's own views from
@@ -548,17 +542,11 @@ export interface VaultProvider {
   ): Promise<string>
   /** Describes one login; `page` as for `credential`. */
   details(
-    vaultId: string,
-    loginId: string,
-    page: URL | null,
-    parentId?: number,
+    ...args: VaultArgs<[loginId: string, page: URL | null]>
   ): Promise<LoginDetails>
   /** Logins of the frame's page that give one-time codes. */
   codeLogins(
-    vaultId: string,
-    page: URL,
-    frame: FrameRef,
-    parentId?: number,
+    ...args: VaultArgs<[page: URL, frame: FrameRef]>
   ): Promise<LoginSummary[]>
   /**
    * The current one-time code of a login; may ask the user to authenticate. `page` as for
@@ -572,126 +560,65 @@ export interface VaultProvider {
     trace?: LookupTrace,
   ): Promise<OneTimeCode>
   /** Earlier passwords of a login, newest first; only providers whose details count them have it. */
-  passwordHistory?(
-    vaultId: string,
-    loginId: string,
-    parentId?: number,
-  ): Promise<PastPassword[]>
+  passwordHistory?(...args: ItemRef): Promise<PastPassword[]>
   /** Every login and note of a vault; only providers that can list a whole vault have it. */
   allItems?(vaultId: string, parentId?: number): Promise<VaultContents>
   /** Brings the vault's stored items up to date with the server; only providers that store them have it. */
   refresh?(vaultId: string, parentId?: number): Promise<void>
-  note?(
-    vaultId: string,
-    noteId: string,
-    parentId?: number,
-  ): Promise<NoteDetails>
-  editableNote?(
-    vaultId: string,
-    noteId: string,
-    parentId?: number,
-  ): Promise<EditableNote>
+  note?(...args: ItemRef): Promise<NoteDetails>
+  editableNote?(...args: ItemRef): Promise<EditableNote>
   /** Stores a new note; `attempt` names one attempt to store it, as for `save`. */
-  saveNote?(
-    vaultId: string,
-    note: EditableNote,
-    attempt?: string,
-    parentId?: number,
-  ): Promise<void>
-  editNote?(
-    vaultId: string,
-    noteId: string,
-    note: EditableNote,
-    parentId?: number,
-  ): Promise<void>
+  saveNote?(...args: NewItemArgs<EditableNote>): Promise<void>
+  editNote?(...args: ItemEdit<EditableNote>): Promise<void>
   /** A login's fields for an edit form; only providers whose details say `editable` have it. */
-  editable?(
-    vaultId: string,
-    loginId: string,
-    parentId?: number,
-  ): Promise<EditableLogin>
-  edit?(
-    vaultId: string,
-    loginId: string,
-    change: LoginEdit,
-    parentId?: number,
-  ): Promise<void>
+  editable?(...args: ItemRef): Promise<EditableLogin>
+  edit?(...args: ItemEdit<LoginEdit>): Promise<void>
   /** Moves a login or note to the trash, where the provider's own apps can restore it. */
-  remove?(vaultId: string, itemId: string, parentId?: number): Promise<void>
+  remove?(...args: ItemRef): Promise<void>
   /** Decrypted passkeys on a login item, kept inside the background for transfer. */
-  passkeys?(vaultId: string, loginId: string): Promise<StoredPasskey[]>
+  passkeys?(vaultId: string, loginId: string): Promise<Passkeys.StoredPasskey[]>
   /** Removes one saved passkey from a login item by credential ID. */
   removePasskey?(
-    vaultId: string,
-    loginId: string,
-    credentialId: string,
-    parentId?: number,
+    ...args: VaultArgs<[loginId: string, credentialId: string]>
   ): Promise<void>
   /** The folders new items can be filed in; only providers with folders have these. */
   folders?(vaultId: string, parentId?: number): Promise<Folder[]>
   /** The organizations, folders, and collections of a vault. */
   groups?(vaultId: string, parentId?: number): Promise<VaultGroups>
-  createFolder?(
-    vaultId: string,
-    name: string,
-    parentId?: number,
-  ): Promise<Folder>
+  createFolder?(...args: VaultArgs<[name: string]>): Promise<Folder>
   renameFolder?(
-    vaultId: string,
-    folderId: string,
-    name: string,
-    parentId?: number,
+    ...args: VaultArgs<[folderId: string, name: string]>
   ): Promise<void>
-  deleteFolder?(
-    vaultId: string,
-    folderId: string,
-    parentId?: number,
-  ): Promise<void>
+  deleteFolder?(...args: VaultArgs<[folderId: string]>): Promise<void>
   /** Creates a duplicate copy of a login or secure note. */
-  clone?(vaultId: string, itemId: string, parentId?: number): Promise<void>
+  clone?(...args: ItemRef): Promise<void>
   /** Moves an item into the archive. */
-  archive?(vaultId: string, itemId: string, parentId?: number): Promise<void>
+  archive?(...args: ItemRef): Promise<void>
   /** Restores an archived item back to the active vault. */
-  unarchive?(vaultId: string, itemId: string, parentId?: number): Promise<void>
+  unarchive?(...args: ItemRef): Promise<void>
   /** Opens, for a short while, a login or note that asks for the master password again. */
   passReprompt?(
-    vaultId: string,
-    itemId: string,
-    password: string,
-    parentId?: number,
+    ...args: VaultArgs<[itemId: string, password: string]>
   ): Promise<void>
   /** Takes a login or note out of the trash. */
-  restore?(vaultId: string, itemId: string, parentId?: number): Promise<void>
+  restore?(...args: ItemRef): Promise<void>
   /** Deletes a login or note in the trash for good. */
-  purge?(vaultId: string, itemId: string, parentId?: number): Promise<void>
+  purge?(...args: ItemRef): Promise<void>
   /** Adds an organization item to a collection without taking it out of others. */
   addToCollection?(
-    vaultId: string,
-    itemId: string,
-    collectionId: string,
-    parentId?: number,
+    ...args: VaultArgs<[itemId: string, collectionId: string]>
   ): Promise<void>
   removeFromCollection?(
-    vaultId: string,
-    itemId: string,
-    collectionId: string,
-    parentId?: number,
+    ...args: VaultArgs<[itemId: string, collectionId: string]>
   ): Promise<void>
   /** Moves a login or note only if it still belongs to the expected folder. */
   moveToFolder?(
-    vaultId: string,
-    itemId: string,
-    fromFolderId: string | null,
-    folderId: string | null,
-    parentId?: number,
+    ...args: VaultArgs<
+      [itemId: string, fromFolderId: string | null, folderId: string | null]
+    >
   ): Promise<void>
   /** Stars a login or note, or takes its star away. */
-  setFavorite?(
-    vaultId: string,
-    itemId: string,
-    favorite: boolean,
-    parentId?: number,
-  ): Promise<void>
+  setFavorite?(...args: ItemEdit<boolean>): Promise<void>
   /**
    * How the vault takes an authenticator key for the page, or null when it cannot. A locked vault
    * answers for once it is open, so the user is offered to open it first.
@@ -699,11 +626,7 @@ export interface VaultProvider {
   codeSetup?(vaultId: string, page: URL): CodeSetup | null
   /** Adds an authenticator key to `loginId`, or through the provider's app for an "app" setup. */
   setUpCode?(
-    vaultId: string,
-    loginId: string | null,
-    page: URL,
-    uri: string,
-    parentId?: number,
+    ...args: VaultArgs<[loginId: string | null, page: URL, uri: string]>
   ): Promise<void>
   /** Whether the provider can store a login for this address; a save prompt offers only those that can. */
   canSave(url: URL): boolean
@@ -715,19 +638,9 @@ export interface VaultProvider {
    * an earlier try stored the login without a result, as when the reply was lost, stores no second
    * copy.
    */
-  save(
-    vaultId: string,
-    login: NewLogin,
-    attempt?: string,
-    parentId?: number,
-  ): Promise<void>
+  save(...args: NewItemArgs<NewLogin>): Promise<void>
   /** Changes a password and optionally the username. The login ID can change on rename. */
-  update(
-    vaultId: string,
-    loginId: string,
-    login: NewLogin,
-    parentId?: number,
-  ): Promise<LoginUpdate>
+  update(...args: ItemEdit<NewLogin>): Promise<LoginUpdate>
   findExisting(
     vaultId: string,
     page: URL,

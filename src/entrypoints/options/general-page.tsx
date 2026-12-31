@@ -12,7 +12,7 @@ import {
   type BrowserSavingControl,
   browserSavingControl,
 } from "@/lib/browser-saving"
-import { t } from "@/lib/i18n"
+import { type MessageKey, t } from "@/lib/i18n"
 import type { HintPosition } from "@/lib/login-method"
 import {
   CLIPBOARD_CLEAR_SECONDS,
@@ -21,6 +21,7 @@ import {
   rankSiteLogins,
   rememberLoginMethods,
   rememberRecentFills,
+  type Settings,
 } from "@/lib/settings"
 import {
   supportsPanelButton,
@@ -128,42 +129,7 @@ function focusRecentPreference(element: HTMLElement | null) {
   if (location.hash === "#general?section=recent") element?.focus()
 }
 
-function LoginPreferences({
-  ranked,
-  remembered,
-}: {
-  ranked: boolean
-  remembered: boolean
-}) {
-  return (
-    <>
-      <SwitchOption
-        name={t("popup.recent.rank")}
-        checked={ranked}
-        onCheckedChange={(next) =>
-          void callBackground("options.rankLogins", { enabled: next }).catch(
-            notifyError,
-          )
-        }
-      />
-      <SwitchOption
-        name={t("popup.recent.remember")}
-        switchRef={focusRecentPreference}
-        checked={remembered}
-        onCheckedChange={(next) =>
-          void callBackground("options.rememberRecent", {
-            enabled: next,
-          }).catch(notifyError)
-        }
-      />
-    </>
-  )
-}
-
-function LoginMethodPreferences({
-  enabled,
-  position,
-}: {
+function LoginMethodPreferences(props: {
   enabled: boolean
   position: HintPosition
 }) {
@@ -185,12 +151,12 @@ function LoginMethodPreferences({
             </Button>
           </>
         }
-        checked={enabled}
+        checked={props.enabled}
         onCheckedChange={(value) =>
           void rememberLoginMethods.setValue(value).catch(notifyError)
         }
       />
-      {enabled && (
+      {props.enabled && (
         <Option
           name={t("options.loginMethods.position")}
           description={
@@ -202,8 +168,8 @@ function LoginMethodPreferences({
               <span
                 className={cn(
                   "absolute rounded-full border border-accent-border bg-accent px-1.5 text-[11px] leading-[15px] font-semibold whitespace-nowrap text-brand-ink",
-                  position.startsWith("top") ? "-top-2" : "-bottom-2",
-                  position.endsWith("left") ? "left-1.5" : "right-1.5",
+                  props.position.startsWith("top") ? "-top-2" : "-bottom-2",
+                  props.position.endsWith("left") ? "left-1.5" : "right-1.5",
                 )}
               >
                 {t("common.lastUsed")}
@@ -213,7 +179,7 @@ function LoginMethodPreferences({
         >
           <Segmented
             label={t("options.loginMethods.position")}
-            value={position}
+            value={props.position}
             options={[
               ["top-left", t("options.loginMethods.tl")],
               ["top-right", t("options.loginMethods.tr")],
@@ -242,6 +208,10 @@ function LoginMethodPreferences({
   )
 }
 
+type ToggleSetting = {
+  [Key in keyof Settings]: Settings[Key] extends boolean ? Key : never
+}[keyof Settings]
+
 export function GeneralPage() {
   const [settings, update] = useSettings()
   const toolbar = useToolbarAction()
@@ -268,45 +238,57 @@ export function GeneralPage() {
 
   const target = settings.defaultSaveTarget
   const sources = settings.defaultVaults
+  const toggle = (
+    key: ToggleSetting,
+    name: MessageKey,
+    description?: MessageKey,
+  ) => (
+    <SwitchOption
+      name={t(name)}
+      description={description && t(description)}
+      checked={settings[key]}
+      onCheckedChange={(checked) => update({ [key]: checked })}
+    />
+  )
+
+  const segmented = <
+    K extends "theme" | "density" | "language" | "menuTrigger",
+  >(
+    key: K,
+    name: MessageKey,
+    options: readonly (readonly [Settings[K], string])[],
+  ) => {
+    const label = t(name)
+    return (
+      <Option name={label}>
+        <Segmented
+          label={label}
+          value={settings[key]}
+          options={options}
+          onChange={(value) => update({ [key]: value })}
+        />
+      </Option>
+    )
+  }
+
   return (
     <>
       <PageHeader title={t("options.general.title")} />
       <OptionGroup title={t("options.keys.appearance.title")}>
-        <Option name={t("options.keys.theme.name")}>
-          <Segmented
-            label={t("options.keys.theme.name")}
-            value={settings.theme}
-            options={[
-              ["system", t("options.keys.theme.system")],
-              ["light", t("options.keys.theme.light")],
-              ["dark", t("options.keys.theme.dark")],
-            ]}
-            onChange={(theme) => update({ theme })}
-          />
-        </Option>
-        <Option name={t("options.keys.density.name")}>
-          <Segmented
-            label={t("options.keys.density.name")}
-            value={settings.density}
-            options={[
-              ["standard", t("options.keys.density.standard")],
-              ["compact", t("options.keys.density.compact")],
-            ]}
-            onChange={(density) => update({ density })}
-          />
-        </Option>
-        <Option name={t("options.keys.language.name")}>
-          <Segmented
-            label={t("options.keys.language.name")}
-            value={settings.language}
-            options={[
-              ["system", t("options.keys.language.system")],
-              ["zh-CN", t("options.keys.language.zhCN")],
-              ["en", t("options.keys.language.en")],
-            ]}
-            onChange={(language) => update({ language })}
-          />
-        </Option>
+        {segmented("theme", "options.keys.theme.name", [
+          ["system", t("options.keys.theme.system")],
+          ["light", t("options.keys.theme.light")],
+          ["dark", t("options.keys.theme.dark")],
+        ])}
+        {segmented("density", "options.keys.density.name", [
+          ["standard", t("options.keys.density.standard")],
+          ["compact", t("options.keys.density.compact")],
+        ])}
+        {segmented("language", "options.keys.language.name", [
+          ["system", t("options.keys.language.system")],
+          ["zh-CN", t("options.keys.language.zhCN")],
+          ["en", t("options.keys.language.en")],
+        ])}
         {toolbar.action && (
           <Option name={t("options.keys.toolbar.name")}>
             <Segmented
@@ -320,28 +302,14 @@ export function GeneralPage() {
             />
           </Option>
         )}
-        {toolbar.action === "sidePanel" && supportsPanelButton() && (
-          <SwitchOption
-            name={t("options.keys.toolbar.panelButton")}
-            checked={settings.panelButtonEnabled}
-            onCheckedChange={(panelButtonEnabled) =>
-              update({ panelButtonEnabled })
-            }
-          />
-        )}
-        <SwitchOption
-          name={t("options.keys.loginCountBadge.name")}
-          checked={settings.loginCountBadge}
-          onCheckedChange={(checked) => update({ loginCountBadge: checked })}
-        />
+        {toolbar.action === "sidePanel" &&
+          supportsPanelButton() &&
+          toggle("panelButtonEnabled", "options.keys.toolbar.panelButton")}
+        {toggle("loginCountBadge", "options.keys.loginCountBadge.name")}
       </OptionGroup>
       <LogOptions />
       <OptionGroup title={t("options.general.websites")}>
-        <SwitchOption
-          name={t("options.fill.enabled")}
-          checked={settings.defaultEnabled}
-          onCheckedChange={(defaultEnabled) => update({ defaultEnabled })}
-        />
+        {toggle("defaultEnabled", "options.fill.enabled")}
         <DefaultPassword saved={password} />
         {(vaults.length > 0 || sources) && (
           <DefaultVaultSources
@@ -364,52 +332,27 @@ export function GeneralPage() {
         </Option>
       </OptionGroup>
       <OptionGroup title={t("options.fill.autofill.title")}>
-        <Option name={t("options.fill.menuTrigger.name")}>
-          <Segmented
-            label={t("options.fill.menuTrigger.name")}
-            value={settings.menuTrigger}
-            options={[
-              ["click", t("options.fill.menuTrigger.click")],
-              ["focus", t("options.fill.menuTrigger.focus")],
-              ["off", t("options.fill.menuTrigger.off")],
-            ]}
-            onChange={(menuTrigger) => update({ menuTrigger })}
-          />
-        </Option>
-        <SwitchOption
-          name={t("options.fill.crossSiteFrames.name")}
-          description={t("options.fill.crossSiteFrames.description")}
-          checked={settings.crossSiteFrames}
-          onCheckedChange={(checked) => update({ crossSiteFrames: checked })}
-        />
-        <SwitchOption
-          name={t("options.fill.takeOverPasskeys.name")}
-          checked={settings.takeOverPasskeys}
-          onCheckedChange={(checked) => update({ takeOverPasskeys: checked })}
-        />
-        <SwitchOption
-          name={t("options.fill.httpAuth.name")}
-          checked={settings.httpAuth}
-          onCheckedChange={(checked) => update({ httpAuth: checked })}
-        />
-        <SwitchOption
-          name={t("options.fill.autoSubmit.name")}
-          description={t("options.fill.autoSubmit.description")}
-          checked={settings.autoSubmit}
-          onCheckedChange={(checked) => update({ autoSubmit: checked })}
-        />
+        {segmented("menuTrigger", "options.fill.menuTrigger.name", [
+          ["click", t("options.fill.menuTrigger.click")],
+          ["focus", t("options.fill.menuTrigger.focus")],
+          ["off", t("options.fill.menuTrigger.off")],
+        ])}
+        {toggle(
+          "crossSiteFrames",
+          "options.fill.crossSiteFrames.name",
+          "options.fill.crossSiteFrames.description",
+        )}
+        {toggle("takeOverPasskeys", "options.fill.takeOverPasskeys.name")}
+        {toggle("httpAuth", "options.fill.httpAuth.name")}
+        {toggle(
+          "autoSubmit",
+          "options.fill.autoSubmit.name",
+          "options.fill.autoSubmit.description",
+        )}
       </OptionGroup>
       <OptionGroup title={t("options.fill.save.title")}>
-        <SwitchOption
-          name={t("options.fill.askSave.name")}
-          checked={settings.askSave}
-          onCheckedChange={(checked) => update({ askSave: checked })}
-        />
-        <SwitchOption
-          name={t("options.fill.askUpdate.name")}
-          checked={settings.askUpdate}
-          onCheckedChange={(checked) => update({ askUpdate: checked })}
-        />
+        {toggle("askSave", "options.fill.askSave.name")}
+        {toggle("askUpdate", "options.fill.askUpdate.name")}
         {vaults.length > 0 && (
           <Option name={t("options.vaults.saveTarget.name")}>
             <div
@@ -445,13 +388,27 @@ export function GeneralPage() {
         />
       </OptionGroup>
       <OptionGroup title={t("options.fill.browser")}>
-        <LoginPreferences ranked={ranked} remembered={remembered} />
-        <LoginMethodPreferences enabled={methods} position={position} />
         <SwitchOption
-          name={t("options.fill.contextMenu.name")}
-          checked={settings.contextMenu}
-          onCheckedChange={(checked) => update({ contextMenu: checked })}
+          name={t("popup.recent.rank")}
+          checked={ranked}
+          onCheckedChange={(enabled) =>
+            void callBackground("options.rankLogins", { enabled }).catch(
+              notifyError,
+            )
+          }
         />
+        <SwitchOption
+          name={t("popup.recent.remember")}
+          switchRef={focusRecentPreference}
+          checked={remembered}
+          onCheckedChange={(enabled) =>
+            void callBackground("options.rememberRecent", { enabled }).catch(
+              notifyError,
+            )
+          }
+        />
+        <LoginMethodPreferences enabled={methods} position={position} />
+        {toggle("contextMenu", "options.fill.contextMenu.name")}
         <Option
           name={t("options.fill.clipboardClear.name")}
           description={t("options.fill.clipboardClear.description")}

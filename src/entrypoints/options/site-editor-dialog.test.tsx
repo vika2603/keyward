@@ -1,21 +1,19 @@
 // @vitest-environment happy-dom
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react"
+
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
+import {
+  changeValue,
+  getButton,
+  mockBackground,
+  render,
+} from "@/components/keyward/test-support"
 import { defaultSettings } from "@/lib/settings"
 import { RuleDialog } from "./rule-dialog"
 import { SiteDialog } from "./site-dialog"
 
-vi.mock("@/background/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/background/api")>()),
-  callBackground: async () => null,
-}))
+mockBackground(async () => null)
 
 beforeEach(() => {
   // The browser favicon cache is unavailable in this DOM test.
@@ -44,14 +42,14 @@ it("keeps the site editor's focus and submits typed sites through the shared for
   )
   const site = await screen.findByRole("textbox", { name: "Websites" })
   await waitFor(() => expect(document.activeElement).toBe(site))
-  const submit = screen.getByRole("button", { name: "Save" })
+  const submit = getButton("Save")
   expect(submit.hasAttribute("disabled")).toBe(true)
-  fireEvent.change(site, { target: { value: "example.com" } })
+  changeValue(site, "example.com")
   fireEvent.click(submit)
   expect(onSave).toHaveBeenCalledWith(null, [
     { site: "example.com", rules: [], behavior: {} },
   ])
-  fireEvent.click(screen.getByRole("button", { name: "Cancel" }))
+  fireEvent.click(getButton("Cancel"))
   expect(onClose).toHaveBeenCalledOnce()
 })
 
@@ -70,12 +68,12 @@ it("keeps the rule editor's required-name validation and allows a rule with no s
   )
   const name = await screen.findByRole("textbox", { name: "Name" })
   await waitFor(() => expect(document.activeElement).toBe(name))
-  const submit = screen.getByRole("button", { name: "Save" })
+  const submit = getButton("Save")
   expect(submit.hasAttribute("disabled")).toBe(false)
   fireEvent.click(submit)
   expect(await screen.findByText("Enter a name.")).toBeTruthy()
   expect(onSave).not.toHaveBeenCalled()
-  fireEvent.change(name, { target: { value: " Work " } })
+  changeValue(name, " Work ")
   fireEvent.click(submit)
   expect(onSave).toHaveBeenCalledWith(
     { id: expect.any(String), name: "Work", behavior: {} },

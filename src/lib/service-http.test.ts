@@ -1,10 +1,5 @@
-import { afterEach, expect, it, vi } from "vitest"
+import { expect, it, vi } from "vitest"
 import { fetchService } from "./service-http"
-
-afterEach(() => {
-  vi.restoreAllMocks()
-  vi.unstubAllGlobals()
-})
 
 it("enforces the remote service policy and gives short requests a deadline", async () => {
   const request = vi.fn(async () => new Response())

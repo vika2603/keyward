@@ -1,99 +1,81 @@
 // @vitest-environment happy-dom
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { fakeBrowser } from "wxt/testing/fake-browser"
+
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { SaveTarget } from "@/background/api"
-import { Toaster } from "@/components/ui/toast"
+import {
+  changeValue,
+  getButton,
+  renderWithToasts,
+} from "@/components/keyward/test-support"
 import { RequestError } from "@/lib/messaging"
+import {
+  bitwardenAccount,
+  passwordsAccount,
+} from "@/lib/providers/test-support"
 import { AddView } from "./add-view"
 import { NoteForm } from "./note-form"
+import { background, requested } from "./test-support"
 import { loadAddDraft, saveAddDraft } from "./view-cache"
 
-const background = vi.hoisted(() => ({
-  target: null as SaveTarget | null,
-  noteTargets: [] as SaveTarget[],
-  saveLogin: vi.fn(async (_payload: { attempt?: string }) => null),
-}))
+const ACCOUNT = bitwardenAccount("bitwarden:a", "someone@example.com")
 
-vi.mock("@/background/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/background/api")>()),
-  callBackground: async (type: string, payload: { attempt?: string }) => {
-    if (type === "popup.saveLogin") return background.saveLogin(payload)
+const PASSWORDS = passwordsAccount()
+
+const saveButton = () => getButton("Save")
+const saveLogin = vi.fn(async () => null)
+let target: SaveTarget
+let noteTargets: SaveTarget[]
+
+beforeEach(() => {
+  target = ACCOUNT
+  noteTargets = []
+  saveLogin.mockReset()
+  background.answer = (type) => {
     switch (type) {
+      case "popup.saveLogin":
+        return saveLogin()
       case "popup.noteTargets":
-        return background.noteTargets
+        return noteTargets
       case "popup.state":
-        return { page: { url: "https://example.com/login" }, vaults: [] }
-      case "popup.saveTargets":
         return {
-          targets: [background.target],
-          unsupported: [],
-          defaultTarget: background.target?.id ?? null,
+          page: { url: "https://example.com/login", host: "example.com" },
+          vaults: [],
         }
+      case "popup.saveTargets":
+        return { targets: [target], unsupported: [], defaultTarget: target.id }
       case "popup.groups":
         return { organizations: [], folders: [], collections: [] }
       default:
         return null
     }
-  },
-}))
-
-const ACCOUNT: SaveTarget = {
-  id: "bitwarden:a",
-  kind: "bitwarden",
-  label: "someone@example.com",
-  status: "ready",
-}
-
-const PASSWORDS: SaveTarget = {
-  id: "apple",
-  kind: "apple",
-  label: "Passwords",
-  status: "ready",
-}
-
-/** Renders the add view for `target` and types a user name without a password. */
-async function addUsernameOnly(target: SaveTarget) {
-  background.target = target
-  render(
-    <Toaster>
-      <AddView onBack={() => {}} onDone={() => {}} />
-    </Toaster>,
-  )
-  fireEvent.change(await screen.findByLabelText("Username"), {
-    target: { value: "alice" },
-  })
-  // The saved-to choice settles once the save targets arrive.
-  await screen.findByText(target.label)
-}
-
-const saveButton = () => screen.getByRole("button", { name: "Save" })
-
-beforeEach(() => {
-  fakeBrowser.reset()
-  background.noteTargets = []
+  }
 })
-afterEach(cleanup)
+
+async function openAdd(vault: SaveTarget) {
+  target = vault
+  const onDone = vi.fn()
+  renderWithToasts(<AddView onBack={() => {}} onDone={onDone} />)
+  await screen.findByText(vault.label)
+  return onDone
+}
+
+async function addUsernameOnly(vault: SaveTarget) {
+  const onDone = await openAdd(vault)
+  changeValue(screen.getByLabelText("Username"), "alice")
+  return onDone
+}
 
 describe("adding a login", () => {
   it("warns before handing a blank username or a test subdomain to Passwords", async () => {
     await addUsernameOnly(PASSWORDS)
-    fireEvent.change(screen.getByLabelText("Website"), {
-      target: { value: "https://demo.example.test:8443/login" },
-    })
-    fireEvent.change(screen.getByLabelText("Password"), {
-      target: { value: "test-value" },
-    })
+    changeValue(
+      screen.getByLabelText("Website"),
+      "https://demo.example.test:8443/login",
+    )
+    changeValue(screen.getByLabelText("Password"), "test-value")
     expect(screen.queryByText(/may ask for a username/)).toBeNull()
-    fireEvent.change(screen.getByLabelText("Username"), {
-      target: { value: "" },
-    })
+    changeValue(screen.getByLabelText("Username"), "")
     expect(await screen.findByText(/may ask for a username/)).toBeTruthy()
     expect(screen.getByText(/local or reserved/)).toBeTruthy()
     expect(screen.getByText(/website is demo.example.test/)).toBeTruthy()
@@ -101,45 +83,41 @@ describe("adding a login", () => {
   })
 
   it("says which login it saved and goes back", async () => {
-    background.target = ACCOUNT
-    const onDone = vi.fn()
-    render(
-      <Toaster>
-        <AddView onBack={() => {}} onDone={onDone} />
-      </Toaster>,
-    )
-    fireEvent.change(await screen.findByLabelText("Username"), {
-      target: { value: "alice" },
-    })
-    fireEvent.change(screen.getByLabelText("Password"), {
-      target: { value: "correct horse" },
-    })
-    await screen.findByText(ACCOUNT.label)
-
+    const onDone = await addUsernameOnly(ACCOUNT)
+    const password = screen.getByLabelText("Password")
+    changeValue(password, "correct horse")
     fireEvent.click(saveButton())
-
-    expect(await screen.findByText("Saved example.com.")).toBeTruthy()
+    await screen.findByText("Saved example.com.")
+    expect(requested("popup.saveLogin")).toMatchObject([
+      [
+        "popup.saveLogin",
+        { vaultId: ACCOUNT.id, username: "alice", password: "correct horse" },
+      ],
+    ])
+    expect(await loadAddDraft()).toBeNull()
     expect(onDone).toHaveBeenCalledOnce()
   })
 
   it("says which secure note it saved, by the name the vault keeps", async () => {
     const onDone = vi.fn()
-    render(
-      <Toaster>
-        <NoteForm
-          target={{ mode: "create", targets: [ACCOUNT] }}
-          onDone={onDone}
-        />
-      </Toaster>,
+    renderWithToasts(
+      <NoteForm
+        target={{ mode: "create", targets: [ACCOUNT] }}
+        onDone={onDone}
+      />,
     )
     // The vault saves the name without the spaces around it.
-    fireEvent.change(await screen.findByLabelText("Name"), {
-      target: { value: " Door code " },
-    })
+    changeValue(await screen.findByLabelText("Name"), " Door code ")
 
     fireEvent.click(saveButton())
 
-    expect(await screen.findByText("Saved Door code.")).toBeTruthy()
+    await screen.findByText("Saved Door code.")
+    expect(requested("popup.saveNote")).toMatchObject([
+      [
+        "popup.saveNote",
+        { vaultId: ACCOUNT.id, note: { name: " Door code " } },
+      ],
+    ])
     expect(onDone).toHaveBeenCalledOnce()
   })
 
@@ -156,9 +134,7 @@ describe("adding a login", () => {
     )
     expect(screen.queryByLabelText("Name")).toBeNull()
 
-    fireEvent.change(screen.getByLabelText("Password"), {
-      target: { value: "correct horse" },
-    })
+    changeValue(screen.getByLabelText("Password"), "correct horse")
     await waitFor(() =>
       expect(saveButton().hasAttribute("disabled")).toBe(false),
     )
@@ -167,6 +143,11 @@ describe("adding a login", () => {
   it("falls back to the vault's kind when an older background sends no traits", async () => {
     await addUsernameOnly(ACCOUNT)
     expect(saveButton().hasAttribute("disabled")).toBe(false)
+    await waitFor(async () =>
+      expect((await loadAddDraft())?.username).toBe("alice"),
+    )
+    changeValue(screen.getByLabelText("Username"), "")
+    await waitFor(async () => expect(await loadAddDraft()).toBeNull())
     expect(await screen.findByLabelText("Name")).not.toBeNull()
     cleanup()
 
@@ -177,47 +158,30 @@ describe("adding a login", () => {
 })
 
 describe("saving a login draft again", () => {
-  beforeEach(() => background.saveLogin.mockClear())
-
   it("names the same save attempt in a popup opened again, so a copy the cut-short Save stored is found", async () => {
-    background.target = ACCOUNT
-    background.saveLogin.mockRejectedValueOnce(
+    saveLogin.mockRejectedValueOnce(
       new RequestError("The message channel closed", "interrupted"),
     )
-    const openPopup = () =>
-      render(
-        <Toaster>
-          <AddView onBack={() => {}} onDone={() => {}} />
-        </Toaster>,
-      )
-    openPopup()
-    fireEvent.change(await screen.findByLabelText("Username"), {
-      target: { value: "alice" },
-    })
-    fireEvent.change(screen.getByLabelText("Password"), {
-      target: { value: "correct horse" },
-    })
-    await screen.findByText(ACCOUNT.label)
+    await addUsernameOnly(ACCOUNT)
+    changeValue(screen.getByLabelText("Password"), "correct horse")
     fireEvent.click(saveButton())
     await screen.findByText("The action was interrupted.")
     cleanup()
-
-    openPopup()
+    await openAdd(ACCOUNT)
     await screen.findByDisplayValue("alice")
-    await screen.findByText(ACCOUNT.label)
     fireEvent.click(saveButton())
-
-    await waitFor(() => expect(background.saveLogin).toHaveBeenCalledTimes(2))
-    const [cutShort, retry] = background.saveLogin.mock.calls.map(
-      ([payload]) => payload.attempt,
-    )
-    expect(cutShort).toEqual(expect.any(String))
-    expect(retry).toBe(cutShort)
+    await screen.findByText("Saved example.com.")
+    const attempts = requested("popup.saveLogin")
+    expect(attempts).toHaveLength(2)
+    expect(attempts[0]).toMatchObject([
+      "popup.saveLogin",
+      { attempt: expect.any(String), vaultId: ACCOUNT.id, username: "alice" },
+    ])
+    expect(attempts[1]).toEqual(attempts[0])
   })
 
   it("keeps the draft for one account when Add opens on a note of another", async () => {
-    background.target = ACCOUNT
-    background.noteTargets = [ACCOUNT]
+    noteTargets = [ACCOUNT]
     const draft = {
       initialVault: "bitwarden:other",
       site: "example.com",
@@ -228,15 +192,13 @@ describe("saving a login draft again", () => {
       details: { name: "", notes: "", totp: "", customFields: [] },
     }
     await saveAddDraft(draft)
-    render(
-      <Toaster>
-        <AddView
-          onBack={() => {}}
-          onDone={() => {}}
-          vaultId={ACCOUNT.id}
-          startWithNote
-        />
-      </Toaster>,
+    renderWithToasts(
+      <AddView
+        onBack={() => {}}
+        onDone={() => {}}
+        vaultId={ACCOUNT.id}
+        startWithNote
+      />,
     )
     await screen.findByLabelText("Name")
     await screen.findByText(ACCOUNT.label)

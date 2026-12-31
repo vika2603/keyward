@@ -6,10 +6,12 @@ import {
   siteSettingsFor,
   updateSettings,
 } from "@/lib/settings"
+import { expectErrorCode } from "@/lib/test-support"
 import { rememberFill } from "./filled-logins"
 import { MAX_PASSWORD_LENGTH } from "./limits"
 import { refreshLockedPrompts, unlockAndSavePrompt } from "./locked-save"
 import { type PromptSession, promptSessions } from "./overlays"
+import type { Providers } from "./providers"
 import {
   forgetGenerated,
   recallGenerated,
@@ -22,6 +24,7 @@ import {
   onSubmitted,
   promptFolders,
   promptState,
+  type SubmittedLoginInput,
   showPrompt,
 } from "./save-prompt"
 import {
@@ -29,6 +32,7 @@ import {
   appleVault,
   type FakeVault,
   fakeProviders,
+  liveProviders,
   pageModule,
   resetBackground,
   setFrame,
@@ -40,9 +44,22 @@ vi.mock("./page", async () => (await import("./test-support")).pageModule)
 const TAB = 7
 const login = { username: "someone", password: "typed-password" }
 
+const currentPrompt = () => promptSessions.get(TAB)
+const emptyVault = () => fakeProviders(accountVault)
+const bothVaults = () => fakeProviders(appleVault, accountVault)
+function submit(providers: Providers, values: SubmittedLoginInput = login) {
+  return onSubmitted(providers, TAB, 0, values)
+}
+function lockedAccount() {
+  const lockedVault = { ...accountVault, status: "locked" as const }
+  const vaults: { info: typeof accountVault }[] = [{ info: lockedVault }]
+  const live = liveProviders(vaults)
+  return { lockedVault, vaults, ...live }
+}
+
 /** The tab's pending prompt, as the prompt's requests claim it. */
 async function pendingPrompt(): Promise<PromptSession> {
-  const session = await promptSessions.get(TAB)
+  const session = await currentPrompt()
   if (!session) throw new Error("No prompt is pending")
   return session
 }
@@ -53,14 +70,14 @@ beforeEach(async () => {
   setFrame(TAB, 0, "https://accounts.example.com/login")
 })
 
+const savedByApple: FakeVault = {
+  info: appleVault,
+  existing: { loginId: "apple-1", samePassword: undefined },
+}
+
 describe("onSubmitted", () => {
   it("keeps appended codes out of the prompt, but allows an actual password change", async () => {
-    const { providers } = fakeProviders([
-      {
-        info: appleVault,
-        existing: { loginId: "apple-1", samePassword: undefined },
-      },
-    ])
+    const { providers } = fakeProviders(savedByApple)
     setFrame(TAB, 0, "https://auth.redhat.com/login")
     await rememberFill(
       TAB,
@@ -70,35 +87,33 @@ describe("onSubmitted", () => {
       login.password,
     )
     const submitted = { ...login, password: `${login.password}123456` }
-    await onSubmitted(providers, TAB, 0, submitted)
-    expect(await promptSessions.get(TAB)).toBeNull()
-    await onSubmitted(providers, TAB, 0, { ...submitted, newPassword: true })
-    expect(await promptSessions.get(TAB)).toMatchObject({
+    await submit(providers, submitted)
+    expect(await currentPrompt()).toBeNull()
+    await submit(providers, { ...submitted, newPassword: true })
+    expect(await currentPrompt()).toMatchObject({
       mode: "update",
       password: submitted.password,
     })
   })
   it("ignores the vault-confirmed code only for sign-in", async () => {
-    const { providers } = fakeProviders([
-      {
-        info: accountVault,
-        existing: {
-          loginId: "item-1",
-          samePassword: false,
-          appendedCode: true,
-        },
+    const { providers } = fakeProviders({
+      info: accountVault,
+      existing: {
+        loginId: "item-1",
+        samePassword: false,
+        appendedCode: true,
       },
-    ])
+    })
     setFrame(TAB, 0, "https://usaa.com/login")
-    await onSubmitted(providers, TAB, 0, login)
-    expect(await promptSessions.get(TAB)).toBeNull()
-    await onSubmitted(providers, TAB, 0, { ...login, newPassword: true })
-    expect(await promptSessions.get(TAB)).toMatchObject({ mode: "update" })
+    await submit(providers)
+    expect(await currentPrompt()).toBeNull()
+    await submit(providers, { ...login, newPassword: true })
+    expect(await currentPrompt()).toMatchObject({ mode: "update" })
   })
   it("offers to save a login that no vault has", async () => {
-    const { providers } = fakeProviders([{ info: accountVault }])
-    await onSubmitted(providers, TAB, 0, login)
-    const session = await promptSessions.get(TAB)
+    const { providers } = emptyVault()
+    await submit(providers)
+    const session = await currentPrompt()
     expect(session).toMatchObject({
       mode: "save",
       username: "someone",
@@ -112,14 +127,12 @@ describe("onSubmitted", () => {
   })
 
   it("offers to update a login whose saved password differs", async () => {
-    const { providers } = fakeProviders([
-      {
-        info: accountVault,
-        existing: { loginId: "item-1", samePassword: false },
-      },
-    ])
-    await onSubmitted(providers, TAB, 0, login)
-    expect(await promptSessions.get(TAB)).toMatchObject({
+    const { providers } = fakeProviders({
+      info: accountVault,
+      existing: { loginId: "item-1", samePassword: false },
+    })
+    await submit(providers)
+    expect(await currentPrompt()).toMatchObject({
       mode: "update",
       updates: [{ vaultId: accountVault.id, loginId: "item-1" }],
     })
@@ -130,90 +143,60 @@ describe("onSubmitted", () => {
       { loginId: "item-1", samePassword: true },
       { loginId: "apple-1", samePassword: undefined },
     ]) {
-      const { providers } = fakeProviders([
-        { info: accountVault },
-        { info: appleVault, existing },
-      ])
-      await onSubmitted(providers, TAB, 0, login)
-      expect(await promptSessions.get(TAB)).toBeNull()
+      const { providers } = fakeProviders(accountVault, {
+        info: appleVault,
+        existing,
+      })
+      await submit(providers)
+      expect(await currentPrompt()).toBeNull()
     }
   })
 
   it("neither updates nor saves again a login the vault keeps but Keyward may not change", async () => {
-    const { providers } = fakeProviders([
-      {
-        info: accountVault,
-        existing: { loginId: "item-1", samePassword: false, editable: false },
-      },
-    ])
-    await onSubmitted(providers, TAB, 0, login)
-    expect(await promptSessions.get(TAB)).toBeNull()
+    const { providers } = fakeProviders({
+      info: accountVault,
+      existing: { loginId: "item-1", samePassword: false, editable: false },
+    })
+    await submit(providers)
+    expect(await currentPrompt()).toBeNull()
   })
 
   it("does not treat several matching Apple services as a missing login", async () => {
-    const { providers } = fakeProviders([
-      {
-        info: appleVault,
-        findExisting: () => {
-          throw new VaultError(
-            "Several matching logins",
-            "apple.passwordMismatch",
-          )
-        },
+    const { providers } = fakeProviders({
+      info: appleVault,
+      findExisting: () => {
+        throw new VaultError(
+          "Several matching logins",
+          "apple.passwordMismatch",
+        )
       },
-    ])
-    await onSubmitted(providers, TAB, 0, login)
-    expect(await promptSessions.get(TAB)).toBeNull()
-    await onSubmitted(providers, TAB, 0, { ...login, newPassword: true })
-    expect(await promptSessions.get(TAB)).toBeNull()
-  })
-
-  it("offers to update an Apple login when a new password was typed for it", async () => {
-    const { providers } = fakeProviders([
-      {
-        info: appleVault,
-        existing: { loginId: "apple-1", samePassword: undefined },
-      },
-    ])
-    await onSubmitted(providers, TAB, 0, { ...login, newPassword: true })
-    expect(await promptSessions.get(TAB)).toMatchObject({
-      mode: "update",
-      updates: [{ vaultId: appleVault.id, loginId: "apple-1" }],
     })
+    await submit(providers)
+    expect(await currentPrompt()).toBeNull()
+    await submit(providers, { ...login, newPassword: true })
+    expect(await currentPrompt()).toBeNull()
   })
 
-  it("offers to update an Apple login whose password Keyward filled and the user then changed", async () => {
-    const { providers } = fakeProviders([
-      {
-        info: appleVault,
-        existing: { loginId: "apple-1", samePassword: undefined },
-      },
-    ])
-    await rememberFill(TAB, "example.com", appleVault.id, "apple-1", "old")
-    await onSubmitted(providers, TAB, 0, login)
-    expect(await promptSessions.get(TAB)).toMatchObject({
-      mode: "update",
-      updates: [{ vaultId: appleVault.id, loginId: "apple-1" }],
-    })
-  })
-
-  it("stays quiet about an Apple login submitted with the password Keyward filled", async () => {
-    const { providers } = fakeProviders([
-      {
-        info: appleVault,
-        existing: { loginId: "apple-1", samePassword: undefined },
-      },
-    ])
-    await rememberFill(
-      TAB,
-      "example.com",
-      appleVault.id,
-      "apple-1",
-      login.password,
-    )
-    await onSubmitted(providers, TAB, 0, login)
-    expect(await promptSessions.get(TAB)).toBeNull()
-  })
+  it.each([
+    ["newly set", undefined, true],
+    ["changed after fill", "old", true],
+    ["unchanged after fill", login.password, false],
+  ] as const)(
+    "offers an Apple update only when the password changed (%s)",
+    async (_, filled, update) => {
+      const { providers } = fakeProviders(savedByApple)
+      if (filled)
+        await rememberFill(TAB, "example.com", appleVault.id, "apple-1", filled)
+      await submit(providers, filled ? login : { ...login, newPassword: true })
+      const prompt = await currentPrompt()
+      if (!update) expect(prompt).toBeNull()
+      else
+        expect(prompt).toMatchObject({
+          mode: "update",
+          updates: [{ vaultId: appleVault.id, loginId: "apple-1" }],
+        })
+    },
+  )
 
   it("names the site's only account when a change-password form does not", async () => {
     const saved = { id: "item-1", username: "someone", title: "Example" }
@@ -222,119 +205,113 @@ describe("onSubmitted", () => {
       password: "typed-password",
       newPassword: true,
     }
-    const { providers } = fakeProviders([
-      {
-        info: accountVault,
-        logins: [saved],
-        existing: { loginId: "item-1", samePassword: false },
-      },
-    ])
-    await onSubmitted(providers, TAB, 0, changed)
-    expect(await promptSessions.get(TAB)).toMatchObject({
+    const { providers } = fakeProviders({
+      info: accountVault,
+      logins: [saved],
+      existing: { loginId: "item-1", samePassword: false },
+    })
+    await submit(providers, changed)
+    expect(await currentPrompt()).toMatchObject({
       mode: "update",
       username: "someone",
     })
 
     await promptSessions.remove(TAB)
-    const two = fakeProviders([
-      {
-        info: accountVault,
-        logins: [saved, { ...saved, id: "item-2", username: "another" }],
-      },
-    ])
-    await onSubmitted(two.providers, TAB, 0, changed)
-    expect(await promptSessions.get(TAB)).toBeNull()
+    const two = fakeProviders({
+      info: accountVault,
+      logins: [saved, { ...saved, id: "item-2", username: "another" }],
+    })
+    await submit(two.providers, changed)
+    expect(await currentPrompt()).toBeNull()
   })
 
   it("does not offer to save when no ready vault can store a login for the site", async () => {
-    const { providers } = fakeProviders([
+    const { providers } = fakeProviders(
       { info: appleVault, canSave: false },
-      { info: { ...accountVault, status: "locked" } },
-    ])
-    await onSubmitted(providers, TAB, 0, login)
-    expect(await promptSessions.get(TAB)).toBeNull()
+      { ...accountVault, status: "locked" },
+    )
+    await submit(providers)
+    expect(await currentPrompt()).toBeNull()
     expect(pageModule.sendToFrame).not.toHaveBeenCalled()
   })
 
   it("offers a save while locked only for a vault that can store it, with a username or a new password", async () => {
     const locked = { ...accountVault, status: "locked" as const }
-    const cannotSave = fakeProviders([{ info: locked, canSave: false }])
-    await onSubmitted(cannotSave.providers, TAB, 0, login)
-    expect(await promptSessions.get(TAB)).toBeNull()
+    const cannotSave = fakeProviders({ info: locked, canSave: false })
+    await submit(cannotSave.providers)
+    expect(await currentPrompt()).toBeNull()
 
-    const { providers } = fakeProviders([{ info: locked }])
+    const { providers } = fakeProviders(locked)
     const passwordOnly = { username: "", password: login.password }
-    await onSubmitted(providers, TAB, 0, passwordOnly)
-    expect(await promptSessions.get(TAB)).toBeNull()
+    await submit(providers, passwordOnly)
+    expect(await currentPrompt()).toBeNull()
 
-    await onSubmitted(providers, TAB, 0, { ...passwordOnly, newPassword: true })
+    await submit(providers, { ...passwordOnly, newPassword: true })
     expect(await pendingPrompt()).toMatchObject({ mode: "locked" })
   })
 
   it("ignores a submission longer than a login can be", async () => {
-    const { providers } = fakeProviders([{ info: accountVault }])
-    await onSubmitted(providers, TAB, 0, {
+    const { providers } = emptyVault()
+    await submit(providers, {
       ...login,
       currentPassword: "x".repeat(MAX_PASSWORD_LENGTH + 1),
     })
-    expect(await promptSessions.get(TAB)).toBeNull()
+    expect(await currentPrompt()).toBeNull()
 
-    await onSubmitted(providers, TAB, 0, login)
+    await submit(providers)
     expect(await pendingPrompt()).toMatchObject({ mode: "save" })
   })
 
   it("offers only the vaults that can store a login for the site", async () => {
-    const { providers } = fakeProviders([
+    const { providers } = fakeProviders(
       { info: appleVault, canSave: false },
-      { info: accountVault },
-    ])
-    await onSubmitted(providers, TAB, 0, login)
+      accountVault,
+    )
+    await submit(providers)
     const state = await promptState(providers, await pendingPrompt())
     expect(state.targets.map((t) => t.id)).toEqual([accountVault.id])
     expect(state.defaultTarget).toBe(accountVault.id)
   })
 
   it("leaves out a vault told never to save logins for the site, and stays quiet when none is left", async () => {
-    const both = fakeProviders([
+    const both = fakeProviders(
       { info: appleVault, refusesSaving: true },
-      { info: accountVault },
-    ])
-    await onSubmitted(both.providers, TAB, 0, login)
+      accountVault,
+    )
+    await submit(both.providers)
     const state = await promptState(both.providers, await pendingPrompt())
     expect(state.targets.map((target) => target.id)).toEqual([accountVault.id])
 
     await promptSessions.remove(TAB)
-    const appleOnly = fakeProviders([{ info: appleVault, refusesSaving: true }])
-    await onSubmitted(appleOnly.providers, TAB, 0, login)
-    expect(await promptSessions.get(TAB)).toBeNull()
+    const appleOnly = fakeProviders({ info: appleVault, refusesSaving: true })
+    await submit(appleOnly.providers)
+    expect(await currentPrompt()).toBeNull()
   })
 
   it("respects the settings and site rules that turn prompts off", async () => {
-    const { providers } = fakeProviders([{ info: accountVault }])
+    const { providers } = emptyVault()
     await updateSettings({ askSave: false })
-    await onSubmitted(providers, TAB, 0, login)
-    expect(await promptSessions.get(TAB)).toBeNull()
+    await submit(providers)
+    expect(await currentPrompt()).toBeNull()
 
     await updateSettings({
       askSave: true,
       sites: [siteEntry({ askSave: false })],
     })
-    await onSubmitted(providers, TAB, 0, login)
-    expect(await promptSessions.get(TAB)).toBeNull()
+    await submit(providers)
+    expect(await currentPrompt()).toBeNull()
   })
 
   it("does not offer to save the same filled phone login again under its formatted number", async () => {
     const username = "+12025550123"
     const ref = { vaultId: appleVault.id, loginId: "phone" }
-    const { providers } = fakeProviders([
-      {
-        info: appleVault,
-        findExisting: (_page, account) =>
-          account === username
-            ? { loginId: ref.loginId, samePassword: undefined }
-            : null,
-      },
-    ])
+    const { providers } = fakeProviders({
+      info: appleVault,
+      findExisting: (_page, account) =>
+        account === username
+          ? { loginId: ref.loginId, samePassword: undefined }
+          : null,
+    })
     await rememberUsername(TAB, "example.com", username, ref)
     await rememberFill(
       TAB,
@@ -343,60 +320,60 @@ describe("onSubmitted", () => {
       ref.loginId,
       "same-password",
     )
-    await onSubmitted(providers, TAB, 0, {
+    await submit(providers, {
       username: "+1 202 555 0123",
       password: "same-password",
     })
-    expect(await promptSessions.get(TAB)).toBeNull()
-    await onSubmitted(providers, TAB, 0, {
+    expect(await currentPrompt()).toBeNull()
+    await submit(providers, {
       username: "+1 202 555 0124",
       password: "same-password",
     })
-    expect(await promptSessions.get(TAB)).toMatchObject({
+    expect(await currentPrompt()).toMatchObject({
       mode: "save",
       username: "+1 202 555 0124",
     })
   })
 
   it("joins the username of the first page of a two-step login with the password of the second", async () => {
-    const { providers } = fakeProviders([{ info: accountVault }])
-    await onSubmitted(providers, TAB, 0, { username: "someone", password: "" })
-    expect(await promptSessions.get(TAB)).toBeNull()
+    const { providers } = emptyVault()
+    await submit(providers, { username: "someone", password: "" })
+    expect(await currentPrompt()).toBeNull()
     setFrame(TAB, 0, "https://login.example.com/password")
-    await onSubmitted(providers, TAB, 0, {
+    await submit(providers, {
       username: "",
       password: "typed-password",
     })
-    expect(await promptSessions.get(TAB)).toMatchObject({ username: "someone" })
+    expect(await currentPrompt()).toMatchObject({ username: "someone" })
   })
 
   it("takes the account the page names when the step before named none", async () => {
-    const { providers } = fakeProviders([{ info: accountVault }])
+    const { providers } = emptyVault()
     const onPage = {
       username: "",
       password: "typed-password",
       usernameOnPage: "shown@example.com",
     }
-    await onSubmitted(providers, TAB, 0, onPage)
-    expect(await promptSessions.get(TAB)).toMatchObject({
+    await submit(providers, onPage)
+    expect(await currentPrompt()).toMatchObject({
       username: "shown@example.com",
     })
     // The username typed on the step before is surer than what the page shows.
     await promptSessions.remove(TAB)
-    await onSubmitted(providers, TAB, 0, { username: "someone", password: "" })
-    await onSubmitted(providers, TAB, 0, onPage)
-    expect(await promptSessions.get(TAB)).toMatchObject({ username: "someone" })
+    await submit(providers, { username: "someone", password: "" })
+    await submit(providers, onPage)
+    expect(await currentPrompt()).toMatchObject({ username: "someone" })
   })
 
   it("does not carry a remembered username to another site", async () => {
-    const { providers } = fakeProviders([{ info: accountVault }])
-    await onSubmitted(providers, TAB, 0, { username: "someone", password: "" })
+    const { providers } = emptyVault()
+    await submit(providers, { username: "someone", password: "" })
     setFrame(TAB, 0, "https://other.org/login")
-    await onSubmitted(providers, TAB, 0, {
+    await submit(providers, {
       username: "",
       password: "typed-password",
     })
-    expect(await promptSessions.get(TAB)).toBeNull()
+    expect(await currentPrompt()).toBeNull()
   })
 })
 
@@ -409,8 +386,8 @@ describe("neverForSite", () => {
     }
     const parent = siteEntry({ menuTrigger: "click" }, { rules: ["work"] })
     await updateSettings({ rules: [work], sites: [parent] })
-    const { providers } = fakeProviders([{ info: accountVault }])
-    await onSubmitted(providers, TAB, 0, login)
+    const { providers } = emptyVault()
+    await submit(providers)
     await neverForSite(await pendingPrompt())
     const settings = await getSettings()
     expect(settings.sites).toEqual([
@@ -428,7 +405,7 @@ describe("neverForSite", () => {
       vaults: ["bitwarden"],
       defaultMatch: MatchType.Host,
     })
-    expect(await promptSessions.get(TAB)).toBeNull()
+    expect(await currentPrompt()).toBeNull()
   })
 
   it("changes the host's own site instead of adding one", async () => {
@@ -437,8 +414,8 @@ describe("neverForSite", () => {
       { site: "accounts.example.com" },
     )
     await updateSettings({ sites: [own] })
-    const { providers } = fakeProviders([{ info: appleVault }])
-    await onSubmitted(providers, TAB, 0, login)
+    const { providers } = fakeProviders(appleVault)
+    await submit(providers)
     await neverForSite(await pendingPrompt())
     expect((await getSettings()).sites).toEqual([
       {
@@ -451,8 +428,8 @@ describe("neverForSite", () => {
 
 describe("confirmPrompt", () => {
   it("saves the login with the name and folder chosen in the prompt", async () => {
-    const { providers, calls } = fakeProviders([{ info: accountVault }])
-    await onSubmitted(providers, TAB, 0, login)
+    const { providers, calls } = emptyVault()
+    await submit(providers)
     await confirmPrompt(providers, await pendingPrompt(), accountVault.id, {
       name: "Accounts",
       folderId: "folder-1",
@@ -472,10 +449,7 @@ describe("confirmPrompt", () => {
   })
 
   it("saves a retried login only to the vaults that did not save it the first time", async () => {
-    const { providers, calls } = fakeProviders([
-      { info: appleVault },
-      { info: accountVault },
-    ])
+    const { providers, calls } = bothVaults()
     let appleRefuses = true
     calls.save.mockImplementation((vaultId: string) => {
       if (vaultId === appleVault.id && appleRefuses)
@@ -486,7 +460,7 @@ describe("confirmPrompt", () => {
       folderId: null,
       targetIds: [appleVault.id, accountVault.id],
     }
-    await onSubmitted(providers, TAB, 0, login)
+    await submit(providers)
     await expect(
       confirmPrompt(providers, await pendingPrompt(), null, choices),
     ).rejects.toThrow()
@@ -507,18 +481,18 @@ describe("confirmPrompt", () => {
       expect.anything(),
       expect.any(String),
     )
-    expect(await promptSessions.get(TAB)).toBeNull()
+    expect(await currentPrompt()).toBeNull()
   })
 
   it("names one save attempt for each prompt, the same on a retry after a failure", async () => {
-    const { providers, calls } = fakeProviders([{ info: accountVault }])
+    const { providers, calls } = emptyVault()
     calls.save.mockRejectedValueOnce(new VaultError("No answer", "network"))
-    await onSubmitted(providers, TAB, 0, login)
+    await submit(providers)
     await expect(
       confirmPrompt(providers, await pendingPrompt(), accountVault.id),
     ).rejects.toThrow()
     await confirmPrompt(providers, await pendingPrompt(), accountVault.id)
-    await onSubmitted(providers, TAB, 0, { ...login, username: "other" })
+    await submit(providers, { ...login, username: "other" })
     await confirmPrompt(providers, await pendingPrompt(), accountVault.id)
 
     const [first, retry, next] = calls.save.mock.calls.map(
@@ -530,8 +504,8 @@ describe("confirmPrompt", () => {
   })
 
   it("lists folders only for a vault the prompt offers", async () => {
-    const { providers } = fakeProviders([{ info: accountVault }])
-    await onSubmitted(providers, TAB, 0, login)
+    const { providers } = emptyVault()
+    await submit(providers)
     await expect(
       promptFolders(providers, await pendingPrompt(), "bitwarden:other"),
     ).resolves.toEqual([])
@@ -540,9 +514,9 @@ describe("confirmPrompt", () => {
 
 describe("showPrompt", () => {
   it("shows a pending prompt again only on the site of the login, with a new token", async () => {
-    const { providers } = fakeProviders([{ info: accountVault }])
-    await onSubmitted(providers, TAB, 0, login)
-    const first = (await promptSessions.get(TAB))?.token
+    const { providers } = emptyVault()
+    await submit(providers)
+    const first = (await currentPrompt())?.token
     pageModule.sendToFrame.mockClear()
 
     setFrame(TAB, 0, "https://unrelated.net/")
@@ -552,7 +526,7 @@ describe("showPrompt", () => {
     setFrame(TAB, 0, "https://www.example.com/home")
     await showPrompt(TAB)
     expect(pageModule.sendToFrame).toHaveBeenCalledTimes(1)
-    expect((await promptSessions.get(TAB))?.token).not.toBe(first)
+    expect((await currentPrompt())?.token).not.toBe(first)
   })
 })
 
@@ -566,93 +540,61 @@ describe("a prompt that is saving", () => {
     return save
   }
 
-  it("is neither shown again by a page load nor saved twice", async () => {
-    const { providers, calls } = fakeProviders([{ info: accountVault }])
+  async function loadDuringSave() {
+    const { providers, calls } = emptyVault()
     const save = pendingSave()
     calls.save.mockImplementationOnce(() => save.promise)
-    await onSubmitted(providers, TAB, 0, login)
+    await submit(providers)
     const session = await pendingPrompt()
-
-    const first = confirmPrompt(providers, session, accountVault.id)
-    await vi.waitFor(() => expect(calls.save).toHaveBeenCalledOnce())
-    pageModule.sendToFrame.mockClear()
-    await showPrompt(TAB)
-    const second = confirmPrompt(providers, session, accountVault.id)
-    expect(pageModule.sendToFrame).not.toHaveBeenCalledWith(TAB, 0, promptShown)
-
-    save.resolve()
-    await Promise.all([first, second])
-    expect(calls.save).toHaveBeenCalledOnce()
-    expect(await promptSessions.get(TAB)).toBeNull()
-    expect(pageModule.sendToFrame).not.toHaveBeenCalledWith(TAB, 0, promptShown)
-  })
-
-  it("shows again on a page loaded during its save once the save fails", async () => {
-    const { providers, calls } = fakeProviders([{ info: accountVault }])
-    const save = pendingSave()
-    calls.save.mockImplementationOnce(() => save.promise)
-    await onSubmitted(providers, TAB, 0, login)
-
-    const saving = confirmPrompt(
-      providers,
-      await pendingPrompt(),
-      accountVault.id,
-    ).catch((error: unknown) => error)
+    const saving = confirmPrompt(providers, session, accountVault.id)
     await vi.waitFor(() => expect(calls.save).toHaveBeenCalledOnce())
     pageModule.sendToFrame.mockClear()
     await showPrompt(TAB)
     expect(pageModule.sendToFrame).not.toHaveBeenCalled()
-    save.reject(new Error("The server did not answer"))
+    return { providers, calls, session, save, saving }
+  }
 
-    expect(await saving).toBeInstanceOf(Error)
-    await vi.waitFor(() =>
-      expect(pageModule.sendToFrame).toHaveBeenCalledWith(TAB, 0, promptShown),
-    )
+  it("does not reopen or duplicate a successful save after a page load", async () => {
+    const { providers, calls, session, save, saving } = await loadDuringSave()
+    const second = confirmPrompt(providers, session, accountVault.id)
+    save.resolve()
+    await Promise.all([saving, second])
+    expect(calls.save).toHaveBeenCalledOnce()
+    expect(await currentPrompt()).toBeNull()
+    expect(pageModule.sendToFrame).not.toHaveBeenCalledWith(TAB, 0, promptShown)
   })
 
-  it("reports once why the save failed to the prompt shown again on a page loaded during it", async () => {
-    const { providers, calls } = fakeProviders([{ info: accountVault }])
-    const save = pendingSave()
-    calls.save.mockImplementationOnce(() => save.promise)
-    await onSubmitted(providers, TAB, 0, login)
+  it.each([
+    ["network", new VaultError("No reply", "network")],
+    ["internal", new Error("No reply")],
+  ] as const)(
+    "reports the %s failure only once after a page load",
+    async (code, error) => {
+      const { providers, save, saving } = await loadDuringSave()
+      save.reject(error)
+      await expect(saving).rejects.toThrow()
+      await vi.waitFor(() =>
+        expect(pageModule.sendToFrame).toHaveBeenCalledWith(
+          TAB,
+          0,
+          promptShown,
+        ),
+      )
+      const session = await pendingPrompt()
+      const first = await promptState(providers, session)
+      expect(first.failure).toBe(code)
+      expect((await promptState(providers, session)).failure).toBeUndefined()
+    },
+  )
 
-    const saving = confirmPrompt(
-      providers,
-      await pendingPrompt(),
-      accountVault.id,
-    ).catch(() => {})
-    await vi.waitFor(() => expect(calls.save).toHaveBeenCalledOnce())
-    await showPrompt(TAB)
-    save.reject(new VaultError("The server did not answer", "network"))
-    await saving
-    await vi.waitFor(() =>
-      expect(pageModule.sendToFrame).toHaveBeenCalledWith(TAB, 0, promptShown),
-    )
-
-    const shownAgain = await promptState(providers, await pendingPrompt())
-    expect(shownAgain.failure).toBe("network")
-    const loadedAgain = await promptState(providers, await pendingPrompt())
-    expect(loadedAgain.failure).toBeUndefined()
-  })
-
-  it("reports no failure to a later prompt of the tab after a save that succeeded during a page load", async () => {
-    const { providers, calls } = fakeProviders([{ info: accountVault }])
-    const save = pendingSave()
-    calls.save.mockImplementationOnce(() => save.promise)
-    await onSubmitted(providers, TAB, 0, login)
-    const saving = confirmPrompt(
-      providers,
-      await pendingPrompt(),
-      accountVault.id,
-    )
-    await vi.waitFor(() => expect(calls.save).toHaveBeenCalledOnce())
-    await showPrompt(TAB)
+  it("reports no failure to a later prompt after a successful save during a page load", async () => {
+    const { providers, calls, save, saving } = await loadDuringSave()
     save.resolve()
     await saving
 
     // The next login in the tab fails to save in the prompt that shows it.
     calls.save.mockRejectedValueOnce(new VaultError("Refused", "network"))
-    await onSubmitted(providers, TAB, 0, { ...login, username: "other" })
+    await submit(providers, { ...login, username: "other" })
     pageModule.sendToFrame.mockClear()
     await expect(
       confirmPrompt(providers, await pendingPrompt(), accountVault.id),
@@ -663,10 +605,8 @@ describe("a prompt that is saving", () => {
   })
 
   it("stays locked while its unlock saves, and saves on a retry after the save fails", async () => {
-    const lockedVault = { ...accountVault, status: "locked" as const }
-    const vaults: { info: typeof accountVault }[] = [{ info: lockedVault }]
-    const { providers, calls } = fakeProviders(vaults)
-    await onSubmitted(providers, TAB, 0, login)
+    const { lockedVault, vaults, providers, calls } = lockedAccount()
+    await submit(providers)
     const session = await pendingPrompt()
     const provider = providers.providerOf(lockedVault.id)
     provider.unlockVault = vi.fn(async () => {
@@ -698,7 +638,7 @@ describe("a prompt that is saving", () => {
 
     await confirmPrompt(providers, kept, lockedVault.id)
     expect(calls.save).toHaveBeenCalledTimes(2)
-    expect(await promptSessions.get(TAB)).toBeNull()
+    expect(await currentPrompt()).toBeNull()
   })
 
   it("never redirects a deferred save to another ready vault when the chosen one refuses", async () => {
@@ -707,16 +647,17 @@ describe("a prompt that is saving", () => {
       refusesSaving: true,
     }
     const other: FakeVault = { info: { ...accountVault, status: "locked" } }
-    const { providers, calls } = fakeProviders([chosen, other])
-    await onSubmitted(providers, TAB, 0, login)
+    const { providers, calls } = fakeProviders(chosen, other)
+    await submit(providers)
     const prompt = await pendingPrompt()
     chosen.info = appleVault
     other.info = accountVault
-    await expect(
+    await expectErrorCode(
       unlockAndSavePrompt(providers, prompt, {
         vaultId: appleVault.id,
       }),
-    ).rejects.toMatchObject({ code: "unknownVault" })
+      "unknownVault",
+    )
     expect(calls.save).not.toHaveBeenCalled()
     expect(calls.update).not.toHaveBeenCalled()
     expect((await pendingPrompt()).mode).toBe("save")
@@ -731,8 +672,8 @@ describe("a prompt that is saving", () => {
       info: { ...accountVault, status: "locked" },
       existing: { loginId: "bw-login", samePassword: false },
     }
-    const { providers, calls } = fakeProviders([chosen, other])
-    await onSubmitted(providers, TAB, 0, { ...login, newPassword: true })
+    const { providers, calls } = fakeProviders(chosen, other)
+    await submit(providers, { ...login, newPassword: true })
     const prompt = await pendingPrompt()
     await promptSessions.set({
       ...prompt,
@@ -751,10 +692,8 @@ describe("a prompt that is saving", () => {
   })
 
   it("saves a login the popup's unlock completes once, however often the vaults change meanwhile", async () => {
-    const lockedVault = { ...accountVault, status: "locked" as const }
-    const vaults: { info: typeof accountVault }[] = [{ info: lockedVault }]
-    const { providers, calls } = fakeProviders(vaults)
-    await onSubmitted(providers, TAB, 0, login)
+    const { lockedVault, vaults, providers, calls } = lockedAccount()
+    await submit(providers)
     await promptSessions.set({
       ...(await pendingPrompt()),
       pendingAutoSave: { vaultId: lockedVault.id, name: "", folderId: null },
@@ -772,40 +711,38 @@ describe("a prompt that is saving", () => {
     save.resolve()
     await refreshed
     expect(calls.save).toHaveBeenCalledOnce()
-    expect(await promptSessions.get(TAB)).toBeNull()
+    expect(await currentPrompt()).toBeNull()
   })
 })
 
 describe("Phase 2 save & update matrix, editable prompt, locked deferral and generated cache", () => {
   it("matches the right account on a multi-account change-password form using currentPassword", async () => {
-    const { providers } = fakeProviders([
-      {
-        info: accountVault,
-        logins: [
-          { id: "id-alice", username: "alice", title: "Example" },
-          { id: "id-bob", username: "bob", title: "Example" },
-        ],
-        findExisting: (_page, username, password) => {
-          if (username === "alice")
-            return {
-              loginId: "id-alice",
-              samePassword: password === "alice-old",
-            }
-          if (username === "bob")
-            return { loginId: "id-bob", samePassword: password === "bob-old" }
-          return null
-        },
+    const { providers } = fakeProviders({
+      info: accountVault,
+      logins: [
+        { id: "id-alice", username: "alice", title: "Example" },
+        { id: "id-bob", username: "bob", title: "Example" },
+      ],
+      findExisting: (_page, username, password) => {
+        if (username === "alice")
+          return {
+            loginId: "id-alice",
+            samePassword: password === "alice-old",
+          }
+        if (username === "bob")
+          return { loginId: "id-bob", samePassword: password === "bob-old" }
+        return null
       },
-    ])
+    })
     // A previous login in the same tab must not override the current password on a different account.
     await rememberUsername(TAB, "example.com", "alice")
-    await onSubmitted(providers, TAB, 0, {
+    await submit(providers, {
       username: "",
       password: "bob-new-password",
       currentPassword: "bob-old",
       newPassword: true,
     })
-    expect(await promptSessions.get(TAB)).toMatchObject({
+    expect(await currentPrompt()).toMatchObject({
       mode: "update",
       username: "bob",
       password: "bob-new-password",
@@ -824,32 +761,28 @@ describe("Phase 2 save & update matrix, editable prompt, locked deferral and gen
       { id: "id-alice", username: "alice", title: "Example" },
       { id: "id-bob", username: "bob", title: "Example" },
     ]
-    const shared = fakeProviders([
-      {
-        info: accountVault,
-        logins: twoAccounts,
-        findExisting: (_page, username, password) => ({
-          loginId: `id-${username}`,
-          samePassword: password === "shared-old",
-        }),
-      },
-    ])
-    await onSubmitted(shared.providers, TAB, 0, changePassword)
-    expect(await promptSessions.get(TAB)).toBeNull()
+    const shared = fakeProviders({
+      info: accountVault,
+      logins: twoAccounts,
+      findExisting: (_page, username, password) => ({
+        loginId: `id-${username}`,
+        samePassword: password === "shared-old",
+      }),
+    })
+    await submit(shared.providers, changePassword)
+    expect(await currentPrompt()).toBeNull()
 
-    const readOnly = fakeProviders([
-      {
-        info: accountVault,
-        logins: twoAccounts,
-        findExisting: (_page, username, password) => ({
-          loginId: `id-${username}`,
-          samePassword: password === "shared-old",
-          editable: username !== "bob",
-        }),
-      },
-    ])
-    await onSubmitted(readOnly.providers, TAB, 0, changePassword)
-    expect(await promptSessions.get(TAB)).toMatchObject({
+    const readOnly = fakeProviders({
+      info: accountVault,
+      logins: twoAccounts,
+      findExisting: (_page, username, password) => ({
+        loginId: `id-${username}`,
+        samePassword: password === "shared-old",
+        editable: username !== "bob",
+      }),
+    })
+    await submit(readOnly.providers, changePassword)
+    expect(await currentPrompt()).toMatchObject({
       mode: "update",
       username: "alice",
       updates: [{ vaultId: accountVault.id, loginId: "id-alice" }],
@@ -857,25 +790,23 @@ describe("Phase 2 save & update matrix, editable prompt, locked deferral and gen
   })
 
   it("stays quiet on a change-password form without username when current and new passwords match", async () => {
-    const { providers } = fakeProviders([
-      {
-        info: accountVault,
-        logins: [{ id: "id-alice", username: "alice", title: "Example" }],
-        existing: { loginId: "id-alice", samePassword: true },
-      },
-    ])
-    await onSubmitted(providers, TAB, 0, {
+    const { providers } = fakeProviders({
+      info: accountVault,
+      logins: [{ id: "id-alice", username: "alice", title: "Example" }],
+      existing: { loginId: "id-alice", samePassword: true },
+    })
+    await submit(providers, {
       username: "",
       password: "same-password",
       currentPassword: "same-password",
       newPassword: true,
     })
-    expect(await promptSessions.get(TAB)).toBeNull()
+    expect(await currentPrompt()).toBeNull()
   })
 
   it("exposes password in promptState and saves user-edited username and password", async () => {
-    const { providers, calls } = fakeProviders([{ info: accountVault }])
-    await onSubmitted(providers, TAB, 0, login)
+    const { providers, calls } = emptyVault()
+    await submit(providers)
     const session = await pendingPrompt()
     const state = await promptState(providers, session)
     expect(state.password).toBe(login.password)
@@ -897,10 +828,8 @@ describe("Phase 2 save & update matrix, editable prompt, locked deferral and gen
   })
 
   it("offers a locked prompt when all vaults are locked and auto-saves after inline Bitwarden unlock", async () => {
-    const lockedVault = { ...accountVault, status: "locked" as const }
-    const vaults: { info: typeof accountVault }[] = [{ info: lockedVault }]
-    const { providers, calls } = fakeProviders(vaults)
-    await onSubmitted(providers, TAB, 0, login)
+    const { lockedVault, vaults, providers, calls } = lockedAccount()
+    await submit(providers)
 
     const session = await pendingPrompt()
     expect(session.mode).toBe("locked")
@@ -931,15 +860,12 @@ describe("Phase 2 save & update matrix, editable prompt, locked deferral and gen
       }),
       expect.any(String),
     )
-    expect(await promptSessions.get(TAB)).toBeNull()
+    expect(await currentPrompt()).toBeNull()
   })
 
   it("transitions an externally unlocked locked prompt to save mode", async () => {
-    const vaults: { info: typeof accountVault }[] = [
-      { info: { ...accountVault, status: "locked" } },
-    ]
-    const { providers } = fakeProviders(vaults)
-    await onSubmitted(providers, TAB, 0, login)
+    const { vaults, providers } = lockedAccount()
+    await submit(providers)
     expect((await pendingPrompt()).mode).toBe("locked")
 
     vaults[0] = { info: { ...accountVault, status: "ready" } }
@@ -951,30 +877,25 @@ describe("Phase 2 save & update matrix, editable prompt, locked deferral and gen
     const page = new URL("https://accounts.example.com/login")
     await rememberGenerated(TAB, "example.com", page, "GenPass!234", true)
 
-    const { providers } = fakeProviders([
-      {
-        info: appleVault,
-        existing: { loginId: "apple-1", samePassword: undefined },
-      },
-    ])
+    const { providers } = fakeProviders(savedByApple)
     // Even without newPassword flag from the DOM, matching the cached generated password forces update.
-    await onSubmitted(providers, TAB, 0, {
+    await submit(providers, {
       username: "someone",
       password: "GenPass!234",
       newPassword: false,
     })
-    expect(await promptSessions.get(TAB)).toMatchObject({
+    expect(await currentPrompt()).toMatchObject({
       mode: "update",
       password: "GenPass!234",
     })
 
     // Same-page submit where password field was cleared still recovers the filled generated password.
     await promptSessions.remove(TAB)
-    await onSubmitted(providers, TAB, 0, {
+    await submit(providers, {
       username: "someone",
       password: "",
     })
-    expect(await promptSessions.get(TAB)).toMatchObject({
+    expect(await currentPrompt()).toMatchObject({
       mode: "update",
       password: "GenPass!234",
     })
@@ -985,19 +906,17 @@ describe("Phase 2 save & update matrix, editable prompt, locked deferral and gen
     async (confirmed) => {
       const page = new URL("https://accounts.example.com/login")
       await rememberGenerated(TAB, "example.com", page, login.password, true)
-      const { providers } = fakeProviders([
-        {
-          info: appleVault,
-          existing: { loginId: "sample", samePassword: undefined },
-        },
-      ])
+      const { providers } = fakeProviders({
+        info: appleVault,
+        existing: { loginId: "sample", samePassword: undefined },
+      })
       vi.spyOn(
         providers.providerOf(appleVault.id),
         "update",
       ).mockResolvedValueOnce({ loginId: "sample", confirmed })
-      await onSubmitted(providers, TAB, 0, { ...login, newPassword: true })
+      await submit(providers, { ...login, newPassword: true })
       await confirmPrompt(providers, await pendingPrompt(), appleVault.id)
-      expect(await promptSessions.get(TAB)).toBeNull()
+      expect(await currentPrompt()).toBeNull()
       expect((await recallGenerated(TAB, "example.com"))?.password).toBe(
         confirmed ? undefined : login.password,
       )
@@ -1006,7 +925,7 @@ describe("Phase 2 save & update matrix, editable prompt, locked deferral and gen
 
   it("collects every matched vault on password change and updates Bitwarden before Apple", async () => {
     const order: string[] = []
-    const { providers, calls } = fakeProviders([
+    const { providers, calls } = fakeProviders(
       {
         info: appleVault,
         existing: { loginId: "apple-1", samePassword: undefined },
@@ -1015,12 +934,12 @@ describe("Phase 2 save & update matrix, editable prompt, locked deferral and gen
         info: accountVault,
         existing: { loginId: "bw-1", samePassword: false },
       },
-    ])
+    )
     calls.update.mockImplementation(async (vaultId: string) => {
       order.push(vaultId)
     })
 
-    await onSubmitted(providers, TAB, 0, {
+    await submit(providers, {
       username: "someone",
       password: "brand-new-password",
       newPassword: true,
@@ -1048,7 +967,7 @@ describe("Phase 2 save & update matrix, editable prompt, locked deferral and gen
   })
 
   it("updates only the selected subset of matched vaults when targetIds is provided", async () => {
-    const { providers, calls } = fakeProviders([
+    const { providers, calls } = fakeProviders(
       {
         info: appleVault,
         existing: { loginId: "apple-1", samePassword: undefined },
@@ -1057,9 +976,9 @@ describe("Phase 2 save & update matrix, editable prompt, locked deferral and gen
         info: accountVault,
         existing: { loginId: "bw-1", samePassword: false },
       },
-    ])
+    )
 
-    await onSubmitted(providers, TAB, 0, {
+    await submit(providers, {
       username: "someone",
       password: "brand-new-password",
       newPassword: true,
@@ -1081,15 +1000,12 @@ describe("Phase 2 save & update matrix, editable prompt, locked deferral and gen
 
   it("saves into multiple selected vaults in save mode with Bitwarden before Apple", async () => {
     const order: string[] = []
-    const { providers, calls } = fakeProviders([
-      { info: appleVault },
-      { info: accountVault },
-    ])
+    const { providers, calls } = bothVaults()
     calls.save.mockImplementation(async (vaultId: string) => {
       order.push(vaultId)
     })
 
-    await onSubmitted(providers, TAB, 0, login)
+    await submit(providers)
     const session = await pendingPrompt()
     expect(session.mode).toBe("save")
 
@@ -1109,11 +1025,8 @@ describe("Phase 2 save & update matrix, editable prompt, locked deferral and gen
   })
 
   it("tells the prompt which of its vaults keep a login's name and folder", async () => {
-    const { providers } = fakeProviders([
-      { info: appleVault },
-      { info: accountVault },
-    ])
-    await onSubmitted(providers, TAB, 0, login)
+    const { providers } = bothVaults()
+    await submit(providers)
     const state = await promptState(providers, await pendingPrompt())
     expect(state.targets.map((vault) => vault.id)).toEqual([
       appleVault.id,

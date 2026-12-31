@@ -1,7 +1,7 @@
 import { HistoryIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import { PasswordOptionsForm } from "@/components/keyward/password-options"
-import { Button } from "@/components/ui/button"
+import { ToolButton } from "@/components/ui/button"
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useForwardingServices } from "@/hooks/use-forwarding-services"
 import { type GeneratorKind, needsSymbols } from "@/lib/generator"
@@ -19,11 +19,7 @@ const KINDS: [GeneratorKind, MessageKey][] = [
   ["username", "popup.generator.kind.username"],
 ]
 
-function GeneratorHeader({
-  onBack,
-  onHistory,
-  children,
-}: {
+function GeneratorHeader(props: {
   onBack: () => void
   onHistory: () => void
   children?: ReactNode
@@ -33,28 +29,22 @@ function GeneratorHeader({
       bordered={false}
       focusTitle
       title={t("popup.generator.title")}
-      onBack={onBack}
+      onBack={props.onBack}
     >
-      {children}
-      <Button
-        variant="ghost"
-        size="icon-sm"
+      {props.children}
+      <ToolButton
         className="text-muted-foreground hover:text-foreground"
-        aria-label={t("popup.history.title")}
-        title={t("popup.history.title")}
-        onClick={onHistory}
+        actionLabel={t("popup.history.title")}
+        onClick={props.onHistory}
       >
         <HistoryIcon />
-      </Button>
+      </ToolButton>
     </BackHeader>
   )
 }
 
 /** Generates passwords, passphrases and usernames; the shown values last for the browser session. */
-export function GeneratorView({
-  onBack,
-  onHistory,
-}: {
+export function GeneratorView(props: {
   onBack: () => void
   onHistory: () => void
 }) {
@@ -67,7 +57,7 @@ export function GeneratorView({
   if (!generator)
     return (
       <div className="flex min-h-0 flex-1 flex-col">
-        <GeneratorHeader onBack={onBack} onHistory={onHistory} />
+        <GeneratorHeader onBack={props.onBack} onHistory={props.onHistory} />
       </div>
     )
 
@@ -85,7 +75,7 @@ export function GeneratorView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <GeneratorHeader onBack={onBack} onHistory={onHistory}>
+      <GeneratorHeader onBack={props.onBack} onHistory={props.onHistory}>
         {kind === "password" && (
           <PasswordRuleMenu profile={generator.profile} />
         )}

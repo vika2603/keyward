@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vitest"
+import { expectErrorCode } from "@/lib/test-support"
 import {
   DEFAULT_BASE_URLS,
   FORWARDING_SERVICES,
@@ -7,10 +8,6 @@ import {
   SERVICE_NAMES,
 } from "./email-forwarding"
 import { createForwardedAlias } from "./email-forwarding-api"
-
-afterEach(() => {
-  vi.unstubAllGlobals()
-})
 
 it("keeps the service order and settings requirements aligned with display names", () => {
   expect(SERVICE_NAMES).toEqual([
@@ -58,9 +55,10 @@ describe("email forwarding aliases", () => {
       Response.json({ address: "two@@example.test" }),
     )
     vi.stubGlobal("fetch", request)
-    await expect(
+    await expectErrorCode(
       createForwardedAlias({ service: "duckduckgo", apiKey: "test-key" }),
-    ).rejects.toMatchObject({ code: "alias.response" })
+      "alias.response",
+    )
     expect(request).toHaveBeenCalledWith(
       expect.any(String),
       expect.objectContaining({
@@ -83,9 +81,10 @@ describe("email forwarding aliases", () => {
     })
     const request = vi.fn(async () => new Response(stream))
     vi.stubGlobal("fetch", request)
-    await expect(
+    await expectErrorCode(
       createForwardedAlias({ service: "duckduckgo", apiKey: "sample" }),
-    ).rejects.toMatchObject({ code: "network" })
+      "network",
+    )
     expect(request).toHaveBeenCalledOnce()
   })
 
@@ -100,9 +99,10 @@ describe("email forwarding aliases", () => {
     })
     vi.stubGlobal("fetch", request)
     try {
-      await expect(
+      await expectErrorCode(
         createForwardedAlias({ service: "duckduckgo", apiKey: "test-key" }),
-      ).rejects.toMatchObject({ code: "alias.timeout" })
+        "alias.timeout",
+      )
       expect(timeout).toHaveBeenCalledWith(15_000)
       expect(request).toHaveBeenCalledOnce()
     } finally {
@@ -133,9 +133,10 @@ describe("email forwarding aliases", () => {
   })
 
   it("creates aliases via Addy.io and validates required domain", async () => {
-    await expect(
+    await expectErrorCode(
       createForwardedAlias({ service: "addyio", apiKey: "addy-key" }),
-    ).rejects.toMatchObject({ code: "invalidInput" })
+      "invalidInput",
+    )
 
     const fetchMock = vi.fn(async () =>
       Response.json({ data: { email: "rand@user.anonaddy.com" } }),
@@ -254,13 +255,14 @@ describe("email forwarding aliases", () => {
       "fetch",
       vi.fn(async () => Response.json({})),
     )
-    await expect(
+    await expectErrorCode(
       createForwardedAlias({
         service: "forwardEmail",
         domain: "my.example",
         apiKey: "test",
       }),
-    ).rejects.toMatchObject({ code: "alias.response" })
+      "alias.response",
+    )
   })
 
   it("sends the API key to a self-hosted server only over HTTPS, or HTTP on this computer", async () => {
@@ -268,13 +270,14 @@ describe("email forwarding aliases", () => {
       Response.json({ email: "alias@sl.example" }),
     )
     vi.stubGlobal("fetch", fetch)
-    await expect(
+    await expectErrorCode(
       createForwardedAlias({
         service: "simplelogin",
         apiKey: "sl-key",
         baseUrl: "http://sl.example",
       }),
-    ).rejects.toMatchObject({ code: "invalidSite" })
+      "invalidSite",
+    )
     expect(fetch).not.toHaveBeenCalled()
     await createForwardedAlias({
       service: "simplelogin",

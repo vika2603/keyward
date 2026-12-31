@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render } from "@testing-library/react"
-import { afterEach, expect, it, vi } from "vitest"
+
+import { fireEvent } from "@testing-library/react"
+import { expect, it, vi } from "vitest"
+import { render } from "@/components/keyward/test-support"
 import { JsonFileInput } from "./json-file-input"
 
 vi.mock("@/components/keyward/notify", () => ({
   notify: vi.fn(),
 }))
-
-afterEach(cleanup)
 
 function deferred<T>() {
   let resolve!: (value: T) => void

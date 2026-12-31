@@ -1,17 +1,5 @@
 import { ContextMenu } from "@base-ui/react/context-menu"
-import {
-  ArchiveRestoreIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
-  CopyIcon,
-  FolderPlusIcon,
-  InfoIcon,
-  ListFilterIcon,
-  PencilIcon,
-  PlusIcon,
-  Trash2Icon,
-  UsersIcon,
-} from "lucide-react"
+import * as Icons from "lucide-react"
 import {
   type ReactElement,
   useContext,
@@ -23,27 +11,25 @@ import { callBackground } from "@/background/api"
 import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
 import { notify } from "@/components/keyward/notify"
 import { keepsFolders } from "@/components/keyward/vault-traits"
-import {
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-} from "@/components/ui/dropdown-menu"
+import * as Menu from "@/components/ui/dropdown-menu"
 import { useAction } from "@/hooks/use-action"
 import { t } from "@/lib/i18n"
-import { useTrashActions } from "../detail/trash-actions"
 import { FolderForm } from "../folder-form"
+import { useRecovery } from "../recovery-actions"
 import type { View } from "../views"
+import { MY_VAULT, scopedFilters } from "./account-filters"
 import { EntryActions } from "./entry-actions"
 import type { FolderRow } from "./folder-rows"
 import { NewSubfolderContext } from "./folder-view"
-import { GroupFilterContext, MY_VAULT, scopedFilters } from "./group-filter"
-import type { ListRow } from "./item-list"
-import { useUnarchive } from "./item-rows"
+import { GroupFilterContext } from "./group-filter"
+import { itemView, type ListRow } from "./item-list"
+import { moveFocusOffRow } from "./item-rows"
 import {
   type DestinationActions,
   DestinationPicker,
   type Picker,
 } from "./list-destinations"
+import { listedItemKey } from "./list-place"
 import { type Entry, type EntryRow, entryOf } from "./use-row-selection"
 
 type Target = EntryRow | (FolderRow & { folderId: string })
@@ -57,45 +43,22 @@ function RestoreAction({
   row: StoredRow
   onChanged: () => void
 }) {
-  if (row.type === "archived")
-    return <UnarchiveAction row={row} onChanged={onChanged} />
-  return <RestoreTrashAction row={row} onChanged={onChanged} />
-}
-
-function UnarchiveAction({
-  row,
-  onChanged,
-}: {
-  row: Extract<StoredRow, { type: "archived" }>
-  onChanged: () => void
-}) {
-  const { unarchive } = useUnarchive(row.vault.id, row.item, onChanged)
-  return (
-    <DropdownMenuItem onClick={() => void unarchive()}>
-      <ArchiveRestoreIcon />
-      {t("popup.archive.unarchive")}
-    </DropdownMenuItem>
-  )
-}
-
-function RestoreTrashAction({
-  row,
-  onChanged,
-}: {
-  row: Extract<StoredRow, { type: "trashed" }>
-  onChanged: () => void
-}) {
-  const { restore } = useTrashActions({
-    vaultId: row.vault.id,
-    itemId: row.item.id,
-    name: row.name,
-    onDone: onChanged,
+  const archived = row.type === "archived"
+  const vaultId = row.vault.id
+  const itemId = row.item.id
+  const { perform } = useRecovery({
+    vaultId,
+    itemId,
+    name: archived ? row.item.name : row.name,
+    onDone: () => {
+      if (archived) moveFocusOffRow(listedItemKey(vaultId, itemId))
+      onChanged()
+    },
   })
-  return (
-    <DropdownMenuItem onClick={() => void restore()}>
-      <ArchiveRestoreIcon />
-      {t("popup.trash.restore")}
-    </DropdownMenuItem>
+  return Menu.action(
+    Icons.ArchiveRestore,
+    t(archived ? "popup.archive.unarchive" : "popup.trash.restore"),
+    () => void perform(archived ? "unarchive" : "restore"),
   )
 }
 
@@ -137,62 +100,47 @@ function BranchActions({
   return (
     <>
       {context && canFilter && (
-        <DropdownMenuItem onClick={choose}>
-          {row.type === "vault" ? <UsersIcon /> : <ListFilterIcon />}
+        <Menu.Item onClick={choose}>
+          {row.type === "vault" ? <Icons.Users /> : <Icons.ListFilter />}
           {t(
             row.type === "vault" ? "popup.main.filter.only" : labels[row.icon],
           )}
-        </DropdownMenuItem>
+        </Menu.Item>
       )}
       {canToggle && (
-        <DropdownMenuItem onClick={toggle}>
-          {row.open ? <ChevronDownIcon /> : <ChevronRightIcon />}
+        <Menu.Item onClick={toggle}>
+          {row.open ? <Icons.ChevronDown /> : <Icons.ChevronRight />}
           {t(
             row.open
               ? "popup.main.filter.collapse"
               : "popup.main.filter.expand",
           )}
-        </DropdownMenuItem>
+        </Menu.Item>
       )}
-      {row.type === "folder" && !canFilter && (
-        <DropdownMenuItem
-          onClick={() =>
+      {row.type === "folder" &&
+        !canFilter &&
+        Menu.action(
+          Icons.Copy,
+          t("popup.main.filter.copyPath"),
+          () =>
             void run(async () => {
               await callBackground("popup.copyText", { text: row.path })
-            })
-          }
-        >
-          <CopyIcon />
-          {t("popup.main.filter.copyPath")}
-        </DropdownMenuItem>
-      )}
+            }),
+        )}
     </>
   )
 }
 
 /** One menu per virtual list. Resolve the row once, before scrolling can recycle its element. */
-export function ListMenu({
-  rows,
-  selected,
-  folders,
-  open,
-  onNavigate,
-  onChanged,
-  onToggleFolder,
-  onToggleVault,
-  onOpenStored,
-  onHighlight,
-  children,
-}: {
+export function ListMenu(props: {
   rows: readonly ListRow[]
   selected: Entry[]
   folders: DestinationActions
   open: boolean
-  onNavigate?: (view: View) => void
-  onChanged?: () => void
+  onNavigate: (view: View) => void
+  onChanged: () => void
   onToggleFolder?: (key: string) => void
   onToggleVault?: (id: string) => void
-  onOpenStored: (row: StoredRow) => void
   onHighlight: (row: ListRow | null) => void
   children: ReactElement
 }) {
@@ -200,7 +148,7 @@ export function ListMenu({
   const keyboardMenu = useRef(false)
   const actions = useRef<ContextMenu.Root.Actions>(null)
   useLayoutEffect(() => {
-    if (!open) return
+    if (!props.open) return
     // Catch Escape even before focus enters the menu. Base UI can still consider
     // composition active for a tick after Chromium has ended it.
     const dismiss = (event: KeyboardEvent) => {
@@ -212,7 +160,7 @@ export function ListMenu({
     }
     window.addEventListener("keydown", dismiss, true)
     return () => window.removeEventListener("keydown", dismiss, true)
-  }, [open])
+  }, [props.open])
   const [row, setRow] = useState<ListRow | null>(null)
   const [picker, setPicker] = useState<Picker | null>(null)
   const [form, setForm] = useState<"create" | "rename" | null>(null)
@@ -239,7 +187,7 @@ export function ListMenu({
           })
         notify(t("popup.detail.deletedNotice", { name }), "success")
       }
-      onChanged?.()
+      props.onChanged()
     })
   const editableFolder =
     row?.type === "folder" && row.folderId
@@ -260,18 +208,19 @@ export function ListMenu({
     account ??
     (branch && context?.vaults.find((vault) => vault.id === branch.vaultId))
   const folder = deleting?.target.type === "folder" ? deleting.target : null
+
   return (
     <>
       <ContextMenu.Root
         actionsRef={actions}
         onOpenChange={(nextOpen, details) => {
-          if (!nextOpen) return onHighlight(null)
+          if (!nextOpen) return props.onHighlight(null)
           const target = details.event.target
           const index =
             target instanceof Element
               ? target.closest<HTMLElement>("[data-index]")?.dataset.index
               : undefined
-          const item = rows[Number(index)]
+          const item = props.rows[Number(index)]
           if (!item) return details.cancel()
           setRow(item)
           keyboardMenu.current =
@@ -287,7 +236,7 @@ export function ListMenu({
             focused.closest("[data-index]")
           )
             focused.blur()
-          onHighlight(item)
+          props.onHighlight(item)
         }}
       >
         <NewSubfolderContext
@@ -296,9 +245,9 @@ export function ListMenu({
             setForm("create")
           }}
         >
-          <ContextMenu.Trigger render={children} />
+          <ContextMenu.Trigger render={props.children} />
         </NewSubfolderContext>
-        <DropdownMenuContent
+        <Menu.Content
           className="w-auto min-w-44"
           finalFocus={() => keyboardMenu.current}
           side="right"
@@ -308,75 +257,65 @@ export function ListMenu({
             <BranchActions
               row={row}
               toggle={() => {
-                if (row.type === "vault") onToggleVault?.(row.vault.id)
-                else onToggleFolder?.(row.key)
+                if (row.type === "vault") props.onToggleVault?.(row.vault.id)
+                else props.onToggleFolder?.(row.key)
               }}
             />
           )}
           {(row?.type === "archived" || row?.type === "trashed") && (
             <>
-              <DropdownMenuItem onClick={() => onOpenStored(row)}>
-                <InfoIcon />
-                {t("popup.main.viewDetails")}
-              </DropdownMenuItem>
+              {Menu.action(Icons.Info, t("popup.main.viewDetails"), () =>
+                props.onNavigate(itemView(row)),
+              )}
               {row.item.editable && (
-                <RestoreAction row={row} onChanged={() => onChanged?.()} />
+                <RestoreAction row={row} onChanged={props.onChanged} />
               )}
             </>
           )}
           {folderVault && (
             <>
-              <DropdownMenuSeparator />
-              {onNavigate && (editableFolder || account) && (
-                <DropdownMenuItem
-                  onClick={() =>
-                    onNavigate({
-                      name: "add",
-                      vaultId: folderVault.id,
-                      folderId: editableFolder?.folderId,
-                    })
-                  }
-                >
-                  <PlusIcon />
-                  {t("popup.main.add")}
-                </DropdownMenuItem>
+              <Menu.Separator />
+              {(editableFolder || account) &&
+                Menu.action(Icons.Plus, t("popup.main.add"), () =>
+                  props.onNavigate({
+                    name: "add",
+                    vaultId: folderVault.id,
+                    folderId: editableFolder?.folderId,
+                  }),
+                )}
+              {Menu.action(
+                Icons.FolderPlus,
+                t(branch ? "popup.folders.sub" : "popup.folders.create"),
+                () => setForm("create"),
               )}
-              <DropdownMenuItem onClick={() => setForm("create")}>
-                <FolderPlusIcon />
-                {t(branch ? "popup.folders.sub" : "popup.folders.create")}
-              </DropdownMenuItem>
             </>
           )}
           {editableFolder && (
             <>
-              <DropdownMenuItem onClick={() => setForm("rename")}>
-                <PencilIcon />
-                {t("popup.folders.rename")}
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                variant="destructive"
-                onClick={() =>
-                  setDeleting({ target: editableFolder, open: true })
-                }
-              >
-                <Trash2Icon />
-                {t("popup.folders.delete")}
-              </DropdownMenuItem>
+              {Menu.action(Icons.Pencil, t("popup.folders.rename"), () =>
+                setForm("rename"),
+              )}
+              <Menu.Separator />
+              {Menu.action(
+                Icons.Trash2,
+                t("popup.folders.delete"),
+                () => setDeleting({ target: editableFolder, open: true }),
+                { variant: "destructive" },
+              )}
             </>
           )}
           {(row?.type === "login" || row?.type === "note") && (
             <EntryActions
-              selected={selected}
+              selected={props.selected}
               row={row}
-              folders={folders}
-              onNavigate={onNavigate}
-              onChanged={onChanged}
+              folders={props.folders}
+              onNavigate={props.onNavigate}
+              onChanged={props.onChanged}
               pick={setPicker}
               askDelete={() => setDeleting({ target: row, open: true })}
             />
           )}
-        </DropdownMenuContent>
+        </Menu.Content>
       </ContextMenu.Root>
       {picker && (
         <DestinationPicker picker={picker} close={() => setPicker(null)} />
@@ -396,7 +335,7 @@ export function ListMenu({
               : undefined
           }
           close={() => setForm(null)}
-          onSaved={() => onChanged?.()}
+          onSaved={props.onChanged}
         />
       )}
       {deleting && (

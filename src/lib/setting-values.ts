@@ -23,3 +23,12 @@ export type MenuTrigger = (typeof MENU_TRIGGERS)[number]
 export function isMenuTrigger(value: unknown): value is MenuTrigger {
   return MENU_TRIGGERS.some((trigger) => trigger === value)
 }
+
+export const LOG_LEVELS = ["TRACE", "DEBUG", "INFO", "WARN", "ERROR"] as const
+export type LogLevel = (typeof LOG_LEVELS)[number]
+
+export const DEFAULT_LOG_MB = 5
+export const LOG_CAPACITIES: readonly number[] = [1, 2, DEFAULT_LOG_MB, 10, 20]
+export function isLogCapacity(value: unknown): value is number {
+  return typeof value === "number" && LOG_CAPACITIES.includes(value)
+}

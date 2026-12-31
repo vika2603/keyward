@@ -1,90 +1,53 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { BitwardenProvider } from "./bitwarden-provider"
-import { sdk, seedUnlockedAccount, testVaultCrypto } from "./test-sdk"
+import { loginFixtures, seedUnlockedAccount, testVaultCrypto } from "./test-sdk"
 
 const SERVER = "https://vault.example.test"
 
-const userKey = sdk.make_user_key_aes256_cbc_hmac()
-const encUser = (text: string) => sdk.symmetric_encrypt_string(text, userKey)
+const { userKey, login } = loginFixtures({ omitMatch: true })
 
+const reused = "k9#Tv!82qM$pL4@wX7zN"
 const syncData = {
   Profile: { Organizations: [] },
   Folders: [],
   Collections: [],
   Ciphers: [
+    login(
+      "weak-http",
+      "Legacy Admin",
+      "admin",
+      "password123",
+      "http://legacy.example.com/login",
+    ),
+    login("reused-1", "App One", "alice", reused, "https://one.example.com"),
+    login("reused-2", "App Two", "alice", reused, "https://two.example.com"),
+    login(
+      "strong-unique",
+      "Bank",
+      "alice",
+      "9rF&5yH*1uJ^6iK(0oP)8aS!",
+      "https://bank.example.com",
+    ),
     {
-      Id: "weak-http",
-      Type: 1,
-      Edit: true,
-      Reprompt: 0,
-      Name: encUser("Legacy Admin"),
-      Login: {
-        Username: encUser("admin"),
-        Password: encUser("password123"),
-        Uris: [{ Uri: encUser("http://legacy.example.com/login") }],
-      },
-    },
-    {
-      Id: "reused-1",
-      Type: 1,
-      Edit: true,
-      Reprompt: 0,
-      Name: encUser("App One"),
-      Login: {
-        Username: encUser("alice"),
-        Password: encUser("k9#Tv!82qM$pL4@wX7zN"),
-        Uris: [{ Uri: encUser("https://one.example.com") }],
-      },
-    },
-    {
-      Id: "reused-2",
-      Type: 1,
-      Edit: true,
-      Reprompt: 0,
-      Name: encUser("App Two"),
-      Login: {
-        Username: encUser("alice"),
-        Password: encUser("k9#Tv!82qM$pL4@wX7zN"),
-        Uris: [{ Uri: encUser("https://two.example.com") }],
-      },
-    },
-    {
-      Id: "strong-unique",
-      Type: 1,
-      Edit: true,
-      Reprompt: 0,
-      Name: encUser("Bank"),
-      Login: {
-        Username: encUser("alice"),
-        Password: encUser("9rF&5yH*1uJ^6iK(0oP)8aS!"),
-        Uris: [{ Uri: encUser("https://bank.example.com") }],
-      },
-    },
-    {
-      Id: "reprompt-weak",
-      Type: 1,
-      Edit: true,
+      ...login(
+        "reprompt-weak",
+        "Protected",
+        "root",
+        "123456",
+        "http://protected.example.com",
+      ),
       Reprompt: 1,
-      Name: encUser("Protected"),
-      Login: {
-        Username: encUser("root"),
-        Password: encUser("123456"),
-        Uris: [{ Uri: encUser("http://protected.example.com") }],
-      },
     },
     {
-      Id: "trashed-weak",
-      Type: 1,
-      Edit: true,
-      Reprompt: 0,
+      ...login(
+        "trashed-weak",
+        "Trashed",
+        "old",
+        "123456",
+        "http://old.example.com",
+      ),
       DeletedDate: "2025-05-01T00:00:00Z",
-      Name: encUser("Trashed"),
-      Login: {
-        Username: encUser("old"),
-        Password: encUser("123456"),
-        Uris: [{ Uri: encUser("http://old.example.com") }],
-      },
     },
   ],
 }
@@ -102,10 +65,6 @@ beforeEach(async () => {
     syncData,
   })
   provider = new BitwardenProvider(async () => testVaultCrypto)
-})
-
-afterEach(() => {
-  vi.unstubAllGlobals()
 })
 
 describe("BitwardenProvider local securityAudit", () => {

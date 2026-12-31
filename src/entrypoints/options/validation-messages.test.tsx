@@ -1,12 +1,16 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { afterEach, describe, expect, it } from "vitest"
+
+import { fireEvent, screen } from "@testing-library/react"
+import { describe, expect, it } from "vitest"
+import {
+  changeValue,
+  getButton,
+  render,
+} from "@/components/keyward/test-support"
 import { t } from "@/lib/i18n"
 import { defaultSettings } from "@/lib/settings"
 import { SiteLookup } from "./site-lookup"
 import { SitesEditor, useSitesEditor } from "./sites-editor"
-
-afterEach(cleanup)
 
 /** The text of the elements that describe `field`, as a screen reader reads it with the field. */
 function descriptionOf(field: HTMLElement): string {
@@ -41,20 +45,18 @@ describe("settings validation messages", () => {
     )
     const field = screen.getByRole("textbox")
 
-    fireEvent.change(field, { target: { value: "%%%" } })
+    changeValue(field, "%%%")
 
     expect(descriptionOf(field)).toBe(t("options.sites.lookup.invalid"))
-    fireEvent.change(field, { target: { value: "example.com" } })
+    changeValue(field, "example.com")
     expect(field.hasAttribute("aria-describedby")).toBe(false)
   })
 
   it("announces the message that shows when a typed site is added", () => {
     render(<SitesField />)
 
-    fireEvent.change(screen.getByRole("textbox"), {
-      target: { value: "%%%" },
-    })
-    fireEvent.click(screen.getByRole("button", { name: "Done" }))
+    changeValue(screen.getByRole("textbox"), "%%%")
+    fireEvent.click(getButton("Done"))
 
     expect(screen.getByRole("alert").textContent).toBe(
       t("options.sites.ruleDialog.invalidSite"),

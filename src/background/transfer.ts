@@ -105,6 +105,26 @@ export interface TransferNoteResult {
   originalKept?: boolean
 }
 
+function requireDifferentVault(sourceVaultId: string, targetVaultId: string) {
+  if (sourceVaultId === targetVaultId)
+    throw new VaultError(
+      "Choose a different vault as the destination",
+      "invalidInput",
+    )
+}
+
+async function savableVault(
+  providers: Providers,
+  targetVaultId: string,
+): Promise<VaultInfo> {
+  const vault = (await providers.savable()).find(
+    (candidate) => candidate.id === targetVaultId,
+  )
+  if (!vault)
+    throw new VaultError("The chosen place is not available", "unknownVault")
+  return vault
+}
+
 /** First URI accepted by a provider's `canSave` check, or null when none qualifies. */
 function savableUrlFor(
   provider: VaultProvider,
@@ -287,18 +307,8 @@ async function prepareLoginTransfer(
   parentId?: number,
 ): Promise<LoginTransfer> {
   const { sourceVaultId, loginId, targetVaultId } = input
-  if (sourceVaultId === targetVaultId) {
-    throw new VaultError(
-      "Choose a different vault as the destination",
-      "invalidInput",
-    )
-  }
-  const targetVault = (await providers.savable()).find(
-    (vault) => vault.id === targetVaultId,
-  )
-  if (!targetVault) {
-    throw new VaultError("The chosen place is not available", "unknownVault")
-  }
+  requireDifferentVault(sourceVaultId, targetVaultId)
+  await savableVault(providers, targetVaultId)
   const source = providers.providerOf(sourceVaultId)
   const target = providers.providerOf(targetVaultId)
   const read = await readFullLogin(source, sourceVaultId, loginId, parentId)
@@ -468,20 +478,12 @@ export async function transferNote(
 ): Promise<TransferNoteResult> {
   const { sourceVaultId, noteId, targetVaultId, move, folderId, attempt } =
     input
-  if (sourceVaultId === targetVaultId) {
-    throw new VaultError(
-      "Choose a different vault as the destination",
-      "invalidInput",
-    )
-  }
-  const targetVault = (await providers.savable()).find(
-    (vault) => vault.id === targetVaultId,
-  )
+  requireDifferentVault(sourceVaultId, targetVaultId)
+  await savableVault(providers, targetVaultId)
   const sourceProvider = providers.providerOf(sourceVaultId)
   const targetProvider = providers.providerOf(targetVaultId)
-  if (!targetVault || !targetProvider.saveNote) {
+  if (!targetProvider.saveNote)
     throw new VaultError("The chosen place is not available", "unknownVault")
-  }
   const read = await readFullNote(sourceProvider, sourceVaultId, noteId)
   if (read.withheld) {
     throw new VaultError(

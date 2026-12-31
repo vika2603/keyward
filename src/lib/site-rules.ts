@@ -1,10 +1,9 @@
 import {
-  type GeneratorOptions,
   isPasswordOptions,
   keptPasswordOptions,
   usableSymbols,
 } from "./generator"
-import { isBoolean, isRecord } from "./guards"
+import { checkedFields, isBoolean, isRecord } from "./guards"
 import { VaultError } from "./providers/types"
 import {
   isMatchType,
@@ -29,67 +28,40 @@ import {
  * What a site or a rule sets, each item one of the general settings or of the generator's
  * options. An item left out follows the next rule, the parent site or the general settings.
  */
-export interface SiteBehavior {
+const behaviorFields = checkedFields({
   /** False turns Keyward off on the site: no field icon, no filling and no offer to save. */
-  enabled?: boolean
-  menuTrigger?: MenuTrigger
-  autoSubmit?: boolean
+  enabled: isBoolean,
+  menuTrigger: isMenuTrigger,
+  autoSubmit: isBoolean,
   /** Whether login fields in frames from other sites than the page get the icon and fills. */
-  crossSiteFrames?: boolean
+  crossSiteFrames: isBoolean,
   /** Whether the browser's own sign-in dialog gets the popup with the site's logins first. */
-  httpAuth?: boolean
+  httpAuth: isBoolean,
   /** Whether a page's passkey sign-in goes to Keyward's menu rather than the browser's own. */
-  takeOverPasskeys?: boolean
+  takeOverPasskeys: isBoolean,
   /** Whether to offer to save new logins. */
-  askSave?: boolean
+  askSave: isBoolean,
   /** Whether to offer to update a changed password. */
-  askUpdate?: boolean
+  askUpdate: isBoolean,
   /** The vaults a new login is saved to by default; never empty. */
-  saveTargets?: string[]
+  saveTargets: isVaultIds,
   /** The options of passwords generated for the site's pages, in place of the generator's own. */
-  generator?: GeneratorOptions
+  generator: isPasswordOptions,
   /**
    * The vaults whose logins the site gets, by ID, never empty; a provider's kind, such as
    * `bitwarden`, stands for all of its vaults, those added later too.
    */
-  vaults?: string[]
+  vaults: isVaultIds,
   /** How Bitwarden addresses without a match type of their own are compared with the page. */
-  match?: MatchType
-}
-
+  match: isMatchType,
+})
+export type SiteBehavior = ReturnType<typeof behaviorFields.read>
 export type SiteBehaviorKey = keyof SiteBehavior
+/** Every item of a behavior, in the order the settings page lists them. */
+export const SITE_BEHAVIOR_KEYS = behaviorFields.keys
 
 const MAX_VAULT_IDS = 20
 const MAX_NAME_LENGTH = 200
-
-/** The value of each item when it is set. */
-type BehaviorValues = Required<SiteBehavior>
-
-/** Checks a value read from storage or a file for each item; every item needs one. */
-const behaviorValidators: {
-  [K in SiteBehaviorKey]: (value: unknown) => value is BehaviorValues[K]
-} = {
-  enabled: isBoolean,
-  menuTrigger: isMenuTrigger,
-  autoSubmit: isBoolean,
-  crossSiteFrames: isBoolean,
-  httpAuth: isBoolean,
-  takeOverPasskeys: isBoolean,
-  askSave: isBoolean,
-  askUpdate: isBoolean,
-  saveTargets: isVaultIds,
-  generator: isPasswordOptions,
-  vaults: isVaultIds,
-  match: isMatchType,
-}
-
-/** Every item of a behavior, in the order the settings page lists them. */
-export const SITE_BEHAVIOR_KEYS =
-  Object.keys(behaviorValidators).filter(isSiteBehaviorKey)
-
-function isSiteBehaviorKey(key: string): key is SiteBehaviorKey {
-  return Object.hasOwn(behaviorValidators, key)
-}
 
 /** A named set of items that any number of sites take on. */
 export interface SiteRule {
@@ -267,18 +239,12 @@ function mergedLayers(layers: readonly Layer[]): HostBehavior {
     const layer = layers.find(
       (candidate) => candidate.behavior[key] !== undefined,
     )
-    if (layer) takeItem(result, layer, key)
+    if (layer) {
+      copyItem(result.behavior, layer.behavior, key)
+      result.sources[key] = layer.source
+    }
   }
   return result
-}
-
-function takeItem<K extends SiteBehaviorKey>(
-  result: HostBehavior,
-  layer: Layer,
-  key: K,
-): void {
-  result.behavior[key] = layer.behavior[key]
-  result.sources[key] = layer.source
 }
 
 /**
@@ -471,22 +437,11 @@ export function isVaultIds(value: unknown): value is string[] {
 
 /** A behavior from storage or a file, with the items it holds valid values for; unknown items are left out. */
 function behaviorFrom(value: Record<string, unknown>): SiteBehavior {
-  const behavior: SiteBehavior = {}
-  for (const key of SITE_BEHAVIOR_KEYS) takeValidItem(behavior, value, key)
+  const behavior = behaviorFields.read(value)
   // A file may give password options more fields than the options have.
   if (behavior.generator)
     behavior.generator = usableSymbols(keptPasswordOptions(behavior.generator))
   return behavior
-}
-
-function takeValidItem<K extends SiteBehaviorKey>(
-  behavior: SiteBehavior,
-  value: Record<string, unknown>,
-  key: K,
-): void {
-  const isValid = behaviorValidators[key]
-  const item = value[key]
-  if (isValid(item)) behavior[key] = item
 }
 
 function siteRuleFrom(value: unknown): SiteRule | null {

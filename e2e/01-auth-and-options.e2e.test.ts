@@ -1,20 +1,21 @@
 import type { Page } from "playwright-core"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
-import { passkeyPrfSalt } from "@/lib/providers/bitwarden/passkey-login"
+import { describe, expect } from "vitest"
+import { passkeyPrfSalt } from "@/lib/providers/bitwarden/crypto"
+import { suiteTest as it, openSitePage } from "./fixtures"
+import { ABSENCE_WAIT_MS, clickOverlay, type ExtensionHarness } from "./harness"
+import { buttonNamed, byRole, exactText, expectFocus, named } from "./locators"
 import {
-  ABSENCE_WAIT_MS,
-  clickOverlay,
-  type ExtensionHarness,
-  launchExtension,
-} from "./harness"
-import { type MockBitwardenServer, startMockBitwarden } from "./mock-bitwarden"
-import { startTestSite, type TestSiteServer } from "./test-site"
+  type MockBitwardenServer,
+  resetWithLogin,
+  startMockBitwarden,
+} from "./mock-bitwarden"
+import type { TestSiteServer } from "./test-site"
 
 /** Choose a value from one of the inline settings. */
 async function addSetting(page: Page, item: RegExp, value: string | RegExp) {
-  await page.getByRole("dialog").getByRole("button", { name: item }).click()
+  await byRole(page.getByRole("dialog"), "button", item).click()
   const menu = page.getByRole("menu")
-  await menu.waitFor({ state: "visible" })
+  await menu.waitFor()
   await menu.getByText(value, { exact: typeof value === "string" }).click()
   if (await menu.locator('[role="menuitemcheckbox"]').count())
     await page.keyboard.press("Escape")
@@ -26,16 +27,10 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
   let bitwarden: MockBitwardenServer
   let site: TestSiteServer
 
-  beforeAll(async () => {
-    bitwarden = await startMockBitwarden()
-    site = await startTestSite()
-    extension = await launchExtension()
-  })
-
-  afterAll(async () => {
-    await extension?.close()
-    await bitwarden?.close()
-    await site?.close()
+  it.beforeAll(({ browser, server, testSite }) => {
+    extension = browser
+    bitwarden = server
+    site = testSite
   })
 
   it("boots welcome, options, and popup pages cleanly without uncaught errors", async () => {
@@ -55,17 +50,14 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
 
   it("round-trips settings and checks positive and negative domain matches", async () => {
     await extension.clearStorage({ theme: "light" })
-    const settings = await extension.openExtensionPage("options.html#keys")
-    settings.setDefaultTimeout(5000)
-    const shortcuts = settings.getByRole("button", {
-      name: "Keyboard shortcuts",
+    const settings = await extension.openExtensionPage("options.html#keys", {
+      timeout: 5000,
     })
+    const shortcuts = byRole(settings, "button", "Keyboard shortcuts")
     await expect
       .poll(() => shortcuts.getAttribute("aria-expanded"))
       .toBe("true")
-    await expect
-      .poll(() => shortcuts.evaluate((el) => el === document.activeElement))
-      .toBe(true)
+    await expectFocus(shortcuts)
     await settings.keyboard.press("Space")
     await expect
       .poll(() => shortcuts.getAttribute("aria-expanded"))
@@ -77,46 +69,40 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
     expect(
       await settings.getByRole("navigation").getByRole("link").count(),
     ).toBe(4)
-    await settings.getByRole("link", { name: "Email aliases" }).click()
-    await settings.getByRole("heading", { name: "Email aliases" }).waitFor()
+    await byRole(settings, "link", "Email aliases").click()
+    await byRole(settings, "heading", "Email aliases").waitFor()
     const changeDefault = async (length: string) => {
-      await settings.getByRole("link", { name: "General", exact: true }).click()
-      const defaults = settings.getByRole("dialog", {
-        name: "Generated passwords",
-      })
-      await settings
-        .getByRole("button", { name: /^Generated passwords:/ })
-        .click()
-      await defaults.getByRole("spinbutton", { name: "Length" }).fill(length)
-      await defaults.getByRole("button", { name: "Save", exact: true }).click()
+      await named(settings, "link", "General").click()
+      const defaults = byRole(settings, "dialog", "Generated passwords")
+      await buttonNamed(settings, /^Generated passwords:/).click()
+      await byRole(defaults, "spinbutton", "Length").fill(length)
+      await buttonNamed(defaults, "Save").click()
       await defaults.waitFor({ state: "hidden" })
-      const backup = settings.getByRole("button", {
-        name: "Back up and restore settings",
-      })
+      const backup = byRole(settings, "button", "Back up and restore settings")
       if ((await backup.getAttribute("aria-expanded")) !== "true")
         await backup.click()
     }
     await changeDefault("31")
     const download = settings.waitForEvent("download")
-    await settings.getByRole("button", { name: "Export", exact: true }).click()
+    await buttonNamed(settings, "Export").click()
     const file = await download
     await changeDefault("25")
     const input = settings.locator("input[type=file]")
     await input.setInputFiles(await file.path())
     const dialog = settings.getByRole("alertdialog")
-    await dialog.getByRole("button", { name: "Cancel" }).click()
+    await byRole(dialog, "button", "Cancel").click()
     await dialog.waitFor({ state: "hidden" })
     await input.setInputFiles(await file.path())
-    await dialog
-      .getByRole("button", { name: "Import", exact: true })
-      .press("Enter")
-    await settings.getByText("Imported.", { exact: true }).waitFor()
-    await settings.getByRole("link", { name: "General", exact: true }).click()
-    await settings
-      .getByRole("button", { name: "Generated passwords: 31 characters" })
-      .waitFor()
-    await settings.getByRole("link", { name: "Site rules" }).click()
-    await settings.getByRole("tab", { name: "Domain matching" }).click()
+    await buttonNamed(dialog, "Import").press("Enter")
+    await exactText(settings, "Imported.").waitFor()
+    await named(settings, "link", "General").click()
+    await byRole(
+      settings,
+      "button",
+      "Generated passwords: 31 characters",
+    ).waitFor()
+    await byRole(settings, "link", "Site rules").click()
+    await byRole(settings, "tab", "Domain matching").click()
     await settings.locator('[name="saved"]').fill("https://example.com")
     const page = settings.locator('[name="page"]')
     await page.fill("https://login.example.com")
@@ -131,15 +117,16 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
 
   it("retains both rapid save preferences after switching sections and reloading", async () => {
     await extension.clearStorage()
-    const options = await extension.openExtensionPage("options.html#fill")
-    options.setDefaultTimeout(5000)
+    const options = await extension.openExtensionPage("options.html#fill", {
+      timeout: 5000,
+    })
     try {
-      const save = options.getByRole("switch", {
-        name: "Ask to save new logins",
-      })
-      const update = options.getByRole("switch", {
-        name: "Ask to update changed passwords",
-      })
+      const save = byRole(options, "switch", "Ask to save new logins")
+      const update = byRole(
+        options,
+        "switch",
+        "Ask to update changed passwords",
+      )
       await save.waitFor()
       await options.evaluate(() => {
         for (const label of [
@@ -156,13 +143,13 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
       await expect
         .poll(async () => [await save.isChecked(), await update.isChecked()])
         .toEqual([false, false])
-      await options.getByRole("link", { name: "Site rules" }).click()
-      await options.getByRole("heading", { name: "Site rules" }).waitFor()
-      await options.getByRole("link", { name: "General", exact: true }).click()
+      await byRole(options, "link", "Site rules").click()
+      await byRole(options, "heading", "Site rules").waitFor()
+      await named(options, "link", "General").click()
       await options.reload({ waitUntil: "networkidle" })
       expect(await save.isChecked()).toBe(false)
       expect(await update.isChecked()).toBe(false)
-      await options.getByText("Ask to save new logins", { exact: true }).click()
+      await exactText(options, "Ask to save new logins").click()
       await expect.poll(() => save.isChecked()).toBe(true)
       expect(await update.isChecked()).toBe(false)
       await update.focus()
@@ -175,112 +162,80 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
 
   it("signs in to a self-hosted Bitwarden server, syncs, locks, unlocks, renames, and signs out", async () => {
     await extension.clearStorage()
-    bitwarden.reset({
-      ciphers: [
-        {
-          Id: "signin-login-1",
-          Type: 1,
-          Edit: true,
-          Reprompt: 0,
-          Name: bitwarden.encrypt("Signed-In Site"),
-          Login: {
-            Username: bitwarden.encrypt("signedin@example.test"),
-            Password: bitwarden.encrypt("S1gnedIn!Strong#9"),
-            Uris: [{ Uri: bitwarden.encrypt(site.origin), Match: null }],
-          },
-        },
-      ],
+    resetWithLogin(bitwarden, {
+      id: "signin-login-1",
+      name: "Signed-In Site",
+      username: "signedin@example.test",
+      password: "S1gnedIn!Strong#9",
+      uri: site.origin,
     })
 
     // 1. Real Bitwarden self-hosted sign-in via Options -> Vaults -> Sign in.
-    const options = await extension.openExtensionPage("options.html")
-    options.setDefaultTimeout(5000)
+    const options = await extension.openExtensionPage("options.html", {
+      timeout: 5000,
+    })
     await openSignIn(options, bitwarden.url)
     // Waits for the real PBKDF2 prelogin, token and first sync to show the account row.
     await signInWithMasterPassword(options, bitwarden)
     expect(bitwarden.state.syncCount).toBeGreaterThanOrEqual(1)
 
     // 2. Rename account in Options.
-    await options.getByRole("button", { name: "Rename" }).click()
-    await options.getByRole("textbox", { name: "Name" }).fill("Personal BW")
-    await options.getByRole("button", { name: "Save" }).click()
-    await options
-      .getByText("Personal BW")
-      .first()
-      .waitFor({ state: "visible", timeout: 5000 })
+    await byRole(options, "button", "Rename").click()
+    await byRole(options, "textbox", "Name").fill("Personal BW")
+    await byRole(options, "button", "Save").click()
+    await options.getByText("Personal BW").first().waitFor({ timeout: 5000 })
 
     // 3. Open popup -> verify synced login, manual sync (/revision-date), lock, and unlock.
     const popup = await extension.openExtensionPage("popup.html")
-    await popup
-      .getByText("Signed-In Site")
-      .waitFor({ state: "visible", timeout: 10_000 })
+    await popup.getByText("Signed-In Site").waitFor({ timeout: 10_000 })
 
     const checksBefore = bitwarden.state.revisionDateChecks
-    await popup.getByRole("button", { name: "Sync vaults" }).click()
+    await byRole(popup, "button", "Sync vaults").click()
     await expect
       .poll(() => bitwarden.state.revisionDateChecks, { timeout: 5000 })
       .toBeGreaterThan(checksBefore)
 
     // Lock all vaults -> popup shows Unlock Bitwarden card.
-    await popup.getByRole("button", { name: "Lock all" }).click()
-    await popup
-      .getByText("Unlock Bitwarden")
-      .waitFor({ state: "visible", timeout: 10_000 })
+    await byRole(popup, "button", "Lock all").click()
+    await popup.getByText("Unlock Bitwarden").waitFor({ timeout: 10_000 })
 
     // Unlock using master password -> synced login is visible again.
     await popup.getByText("Unlock Bitwarden").click()
     await popup.getByLabel("Master password").fill(bitwarden.masterPassword)
-    await popup.getByRole("button", { name: "Unlock" }).click()
-    await popup
-      .getByText("Signed-In Site")
-      .waitFor({ state: "visible", timeout: 10_000 })
+    await byRole(popup, "button", "Unlock").click()
+    await popup.getByText("Signed-In Site").waitFor({ timeout: 10_000 })
     await popup.close()
 
     // 4. Sign out from Options -> account disappears.
     await options.reload({ waitUntil: "networkidle" })
-    await options.getByRole("button", { name: "Sign out" }).click()
-    await options
-      .getByRole("alertdialog")
-      .getByRole("button", { name: "Sign out" })
-      .click()
-    await options
-      .getByRole("button", { name: "Sign in", exact: true })
-      .waitFor({ state: "visible", timeout: 10_000 })
+    await byRole(options, "button", "Sign out").click()
+    await byRole(options.getByRole("alertdialog"), "button", "Sign out").click()
+    await buttonNamed(options, "Sign in").waitFor({ timeout: 10_000 })
     await options.close()
   })
 
   it("switches UI language live and enforces per-site disabled rules", async () => {
-    bitwarden.reset({
-      ciphers: [
-        {
-          Id: "rule-login",
-          Type: 1,
-          Edit: true,
-          Reprompt: 0,
-          Name: bitwarden.encrypt("Localhost Login"),
-          Login: {
-            Username: bitwarden.encrypt("rule-user@example.test"),
-            Password: bitwarden.encrypt("RulePass!99"),
-            Uris: [{ Uri: bitwarden.encrypt(site.origin), Match: null }],
-          },
-        },
-      ],
+    resetWithLogin(bitwarden, {
+      id: "rule-login",
+      name: "Localhost Login",
+      username: "rule-user@example.test",
+      password: "RulePass!99",
+      uri: site.origin,
     })
     const longVaultName =
       "someone@example.test · vault.long-self-hosted-name.ts.net"
     await extension.seedBitwarden({ server: bitwarden, name: longVaultName })
 
-    const options = await extension.openExtensionPage("options.html")
-    options.setDefaultTimeout(5000)
+    const options = await extension.openExtensionPage("options.html", {
+      timeout: 5000,
+    })
 
     // Add a rule turning Keyward off, with localhost taking it on.
-    await options.getByRole("link", { name: "Site rules" }).click()
-    await options.getByRole("tab", { name: "Shared rules" }).click()
-    await options.getByRole("button", { name: "Add rule" }).click()
+    await byRole(options, "link", "Site rules").click()
+    await byRole(options, "tab", "Shared rules").click()
+    await byRole(options, "button", "Add rule").click()
 
-    await options
-      .getByRole("textbox", { name: "Name", exact: true })
-      .fill("Quiet")
+    await named(options, "textbox", "Name").fill("Quiet")
 
     // A long vault name in the save targets must not widen the form past the dialog.
     await addSetting(
@@ -288,9 +243,7 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
       /^Default save vaults/,
       new RegExp(longVaultName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
     )
-    await options
-      .getByRole("button", { name: /^Default save vaults:/ })
-      .waitFor({ state: "visible" })
+    await buttonNamed(options, /^Default save vaults:/).waitFor()
     const dialogBox = await options
       .locator("[data-slot=dialog-content]")
       .boundingBox()
@@ -306,41 +259,33 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
 
     // Turning Keyward off takes away where new logins are saved.
     await addSetting(options, /^Keyward/, "Keyward off")
-    expect(
-      await options
-        .getByRole("button", { name: /^Default save vaults:/ })
-        .count(),
-    ).toBe(0)
+    expect(await buttonNamed(options, /^Default save vaults:/).count()).toBe(0)
 
     // Enter adds the site typed, and with nothing typed saves the rule.
     const sitesField = options.getByLabel("Sites using this rule")
     await sitesField.fill("localhost")
     await sitesField.press("Enter")
-    await options
-      .getByRole("button", { name: "Remove localhost" })
-      .waitFor({ state: "visible" })
+    await byRole(options, "button", "Remove localhost").waitFor()
     await sitesField.press("Enter")
     await options
       .getByRole("dialog")
       .waitFor({ state: "hidden", timeout: 5000 })
-    await options
-      .getByRole("listitem", { name: "Quiet" })
+    await byRole(options, "listitem", "Quiet")
       .getByText("Keyward off")
-      .waitFor({ state: "visible", timeout: 5000 })
+      .waitFor({ timeout: 5000 })
     // The site the rule named is listed on its own, taking the rule on.
-    await options.getByRole("tab", { name: "Websites" }).click()
-    await options
-      .getByRole("listitem", { name: "localhost" })
-      .getByRole("button", { name: "Edit localhost" })
-      .waitFor({ state: "visible", timeout: 5000 })
+    await byRole(options, "tab", "Websites").click()
+    await byRole(
+      byRole(options, "listitem", "localhost"),
+      "button",
+      "Edit localhost",
+    ).waitFor({ timeout: 5000 })
 
     // Looking the page up names the rule and the site each item comes from.
     await options.getByLabel("Web address").fill(`${site.origin}/login`)
-    await options
-      .getByRole("button", { name: "Quiet · localhost", exact: true })
-      .waitFor({ state: "visible", timeout: 5000 })
+    await buttonNamed(options, "Quiet · localhost").waitFor({ timeout: 5000 })
     const address = options.getByLabel("Web address", { exact: true })
-    await options.getByRole("button", { name: "Clear web address" }).click()
+    await byRole(options, "button", "Clear web address").click()
     expect(await address.inputValue()).toBe("")
     expect(
       await address.evaluate((field) => field === document.activeElement),
@@ -350,8 +295,7 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
     expect(await address.inputValue()).toBe("")
 
     // Visit /login -> Keyward must NOT open an inline menu when disabled by site rule.
-    const webPage = await extension.context.newPage()
-    await webPage.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    const webPage = await openSitePage(extension, site.origin, "login")
     await webPage.locator("#username").click()
     await webPage.waitForTimeout(ABSENCE_WAIT_MS)
     const disabledMenuCount = await webPage
@@ -361,62 +305,47 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
     await webPage.close()
 
     // Deleting the rule takes along the site that set nothing else; undo brings both back.
-    await options.getByRole("tab", { name: "Shared rules" }).click()
-    await options.getByRole("button", { name: "Actions for Quiet" }).click()
-    await options.getByRole("menuitem", { name: "Delete rule Quiet" }).click()
-    await options.getByText("No rules yet.").waitFor({ state: "visible" })
-    await options.getByRole("tab", { name: "Websites" }).click()
-    await options
-      .getByText("No sites yet.")
-      .waitFor({ state: "visible", timeout: 5000 })
-    await options.getByRole("button", { name: "Undo" }).click()
-    await options
-      .getByRole("listitem", { name: "localhost" })
-      .getByRole("button", { name: "Edit localhost" })
-      .waitFor({ state: "visible", timeout: 5000 })
-    await options.getByRole("tab", { name: "Shared rules" }).click()
-    await options.getByRole("button", { name: "Actions for Quiet" }).click()
-    await options.getByRole("menuitem", { name: "Delete rule Quiet" }).click()
-    await options
-      .getByText("No rules yet.")
-      .waitFor({ state: "visible", timeout: 5000 })
+    await byRole(options, "tab", "Shared rules").click()
+    await byRole(options, "button", "Actions for Quiet").click()
+    await byRole(options, "menuitem", "Delete rule Quiet").click()
+    await options.getByText("No rules yet.").waitFor()
+    await byRole(options, "tab", "Websites").click()
+    await options.getByText("No sites yet.").waitFor({ timeout: 5000 })
+    await byRole(options, "button", "Undo").click()
+    await byRole(
+      byRole(options, "listitem", "localhost"),
+      "button",
+      "Edit localhost",
+    ).waitFor({ timeout: 5000 })
+    await byRole(options, "tab", "Shared rules").click()
+    await byRole(options, "button", "Actions for Quiet").click()
+    await byRole(options, "menuitem", "Delete rule Quiet").click()
+    await options.getByText("No rules yet.").waitFor({ timeout: 5000 })
 
     // Switch language to 简体中文 and verify headings translate immediately.
-    await options.getByRole("link", { name: "General", exact: true }).click()
-    await options.getByRole("button", { name: "简体中文" }).click()
-    await options
-      .getByRole("heading", { name: "外观", exact: true })
-      .waitFor({ state: "visible", timeout: 5000 })
+    await named(options, "link", "General").click()
+    await byRole(options, "button", "简体中文").click()
+    await named(options, "heading", "外观").waitFor({ timeout: 5000 })
 
     // Restore English.
-    await options.getByRole("button", { name: "English" }).click()
-    await options
-      .getByRole("heading", { name: "Appearance", exact: true })
-      .waitFor({ state: "visible", timeout: 5000 })
+    await byRole(options, "button", "English").click()
+    await named(options, "heading", "Appearance").waitFor({ timeout: 5000 })
     await options.close()
   })
 
   it("signs in with a passkey, asked for in a window of the web vault", async () => {
     await extension.clearStorage()
-    bitwarden.reset({
-      ciphers: [
-        {
-          Id: "passkey-signin-login",
-          Type: 1,
-          Edit: true,
-          Reprompt: 0,
-          Name: bitwarden.encrypt("Passkey Sign-In Site"),
-          Login: {
-            Username: bitwarden.encrypt("passkey@example.test"),
-            Password: bitwarden.encrypt("Passk3y!Strong#1"),
-            Uris: [{ Uri: bitwarden.encrypt(site.origin), Match: null }],
-          },
-        },
-      ],
+    resetWithLogin(bitwarden, {
+      id: "passkey-signin-login",
+      name: "Passkey Sign-In Site",
+      username: "passkey@example.test",
+      password: "Passk3y!Strong#1",
+      uri: site.origin,
     })
     const webVault = localServer(bitwarden)
-    const options = await extension.openExtensionPage("options.html")
-    options.setDefaultTimeout(5000)
+    const options = await extension.openExtensionPage("options.html", {
+      timeout: 5000,
+    })
     await openSignIn(options, webVault)
 
     // Keyward opens the web vault in a window; while its page still loads, the account's passkey
@@ -425,9 +354,7 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
     const vaultWindow = extension.context.waitForEvent("page", {
       predicate: (page) => page.url().startsWith(webVault),
     })
-    await options
-      .getByRole("button", { name: "Sign in with a passkey" })
-      .click()
+    await byRole(options, "button", "Sign in with a passkey").click()
     const vaultPage = await vaultWindow
     await vaultPage.waitForLoadState("domcontentloaded")
     await vaultPage.bringToFront()
@@ -437,16 +364,14 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
     await options
       .getByText(bitwarden.email)
       .first()
-      .waitFor({ state: "visible", timeout: 15_000 })
+      .waitFor({ timeout: 15_000 })
     // The server saw its own web vault ask, not the extension.
     expect(bitwarden.state.passkeyOrigins).toEqual([webVault])
     expect(vaultPage.isClosed()).toBe(true)
 
     // The user key came from the passkey alone: the synced login decrypts.
     const popup = await extension.openExtensionPage("popup.html")
-    await popup
-      .getByText("Passkey Sign-In Site")
-      .waitFor({ state: "visible", timeout: 10_000 })
+    await popup.getByText("Passkey Sign-In Site").waitFor({ timeout: 10_000 })
     await popup.close()
     await options.close()
     await extension.clearStorage()
@@ -457,24 +382,24 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
     bitwarden.reset()
     bitwarden.requireSecurityKey()
     const webVault = localServer(bitwarden)
-    const options = await extension.openExtensionPage("options.html")
-    options.setDefaultTimeout(5000)
+    const options = await extension.openExtensionPage("options.html", {
+      timeout: 5000,
+    })
     await openSignIn(options, webVault)
     await options.getByLabel("Email").fill(bitwarden.email)
     await options.getByLabel("Master password").fill(bitwarden.masterPassword)
-    await options
-      .getByRole("button", { name: "Sign in", exact: true })
-      .last()
-      .click()
+    await buttonNamed(options, "Sign in").last().click()
 
     // As for a passkey sign-in, the key is made in the web vault window while its page loads.
     const releaseVaultPage = bitwarden.holdVaultPage()
     const vaultWindow = extension.context.waitForEvent("page", {
       predicate: (page) => page.url().startsWith(webVault),
     })
-    await options
-      .getByRole("button", { name: "Continue with a passkey or security key" })
-      .click()
+    await byRole(
+      options,
+      "button",
+      "Continue with a passkey or security key",
+    ).click()
     const vaultPage = await vaultWindow
     await vaultPage.waitForLoadState("domcontentloaded")
     await vaultPage.bringToFront()
@@ -484,7 +409,7 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
     await options
       .getByText(bitwarden.email)
       .first()
-      .waitFor({ state: "visible", timeout: 15_000 })
+      .waitFor({ timeout: 15_000 })
     expect(bitwarden.state.passkeyOrigins).toEqual([webVault])
     expect(vaultPage.isClosed()).toBe(true)
     await options.close()
@@ -493,46 +418,37 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
 
   it("unlocks with a passkey set up for vault encryption, without the server", async () => {
     await extension.clearStorage()
-    bitwarden.reset({
-      ciphers: [
-        {
-          Id: "passkey-unlock-login",
-          Type: 1,
-          Edit: true,
-          Reprompt: 0,
-          Name: bitwarden.encrypt("Passkey Unlock Site"),
-          Login: {
-            Username: bitwarden.encrypt("unlock@example.test"),
-            Password: bitwarden.encrypt("Unl0ck!Strong#2"),
-            Uris: [{ Uri: bitwarden.encrypt(site.origin), Match: null }],
-          },
-        },
-      ],
+    resetWithLogin(bitwarden, {
+      id: "passkey-unlock-login",
+      name: "Passkey Unlock Site",
+      username: "unlock@example.test",
+      password: "Unl0ck!Strong#2",
+      uri: site.origin,
     })
     // Signed in with the master password first.
-    const options = await extension.openExtensionPage("options.html")
-    options.setDefaultTimeout(5000)
+    const options = await extension.openExtensionPage("options.html", {
+      timeout: 5000,
+    })
     await openSignIn(options, localServer(bitwarden))
     await signInWithMasterPassword(options, bitwarden)
     await options.close()
 
     // The popup holds the passkey: unlocking asks no server, so the extension page asks itself.
     // Once synced again, the account lists it as a passkey that unlocks.
-    const popup = await extension.openExtensionPage("popup.html")
-    popup.setDefaultTimeout(5000)
+    const popup = await extension.openExtensionPage("popup.html", {
+      timeout: 5000,
+    })
     await popup.bringToFront()
     await bitwarden.registerSignInPasskey(await makeAccountPasskey(popup))
     const syncsBefore = bitwarden.state.syncCount
-    await popup.getByRole("button", { name: "Sync vaults" }).click()
+    await byRole(popup, "button", "Sync vaults").click()
     await expect
       .poll(() => bitwarden.state.syncCount, { timeout: 5000 })
       .toBeGreaterThan(syncsBefore)
-    await popup.getByRole("button", { name: "Lock all" }).click()
+    await byRole(popup, "button", "Lock all").click()
     await popup.getByText("Unlock Bitwarden").click()
-    await popup.getByRole("button", { name: "Unlock with a passkey" }).click()
-    await popup
-      .getByText("Passkey Unlock Site")
-      .waitFor({ state: "visible", timeout: 10_000 })
+    await byRole(popup, "button", "Unlock with a passkey").click()
+    await popup.getByText("Passkey Unlock Site").waitFor({ timeout: 10_000 })
     expect(bitwarden.state.passkeyOrigins).toEqual([])
     await popup.close()
     await extension.clearStorage()
@@ -545,57 +461,43 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
       userId: "user-kept-account",
     })
     try {
-      kept.reset({
-        ciphers: [
-          {
-            Id: "kept-vault-login",
-            Type: 1,
-            Edit: true,
-            Reprompt: 0,
-            Name: kept.encrypt("Kept Vault Site"),
-            Login: {
-              Username: kept.encrypt("kept-user@example.test"),
-              Password: kept.encrypt("Kept!Site#2026"),
-              Uris: [{ Uri: kept.encrypt(site.origin), Match: null }],
-            },
-          },
-        ],
+      resetWithLogin(kept, {
+        id: "kept-vault-login",
+        name: "Kept Vault Site",
+        username: "kept-user@example.test",
+        password: "Kept!Site#2026",
+        uri: site.origin,
       })
       // The other account keeps a login for the first one's server under its email address.
-      bitwarden.reset({
-        ciphers: [
-          {
-            Id: "kept-master-password",
-            Type: 1,
-            Edit: true,
-            Reprompt: 0,
-            Name: bitwarden.encrypt("My other Bitwarden"),
-            Login: {
-              Username: bitwarden.encrypt(kept.email),
-              Password: bitwarden.encrypt(kept.masterPassword),
-              Uris: [{ Uri: bitwarden.encrypt(kept.url), Match: null }],
-            },
-          },
-        ],
+      resetWithLogin(bitwarden, {
+        id: "kept-master-password",
+        name: "My other Bitwarden",
+        username: kept.email,
+        password: kept.masterPassword,
+        uri: kept.url,
       })
       await extension.seedBitwarden({ server: kept, unlocked: false })
-      const options = await extension.openExtensionPage("options.html")
-      options.setDefaultTimeout(5000)
-      await options.getByRole("button", { name: "Add account" }).click()
-      await options.getByRole("button", { name: /Server:/ }).click()
-      await options.getByRole("menuitem", { name: "Self-hosted" }).click()
+      const options = await extension.openExtensionPage("options.html", {
+        timeout: 5000,
+      })
+      await byRole(options, "button", "Add account").click()
+      await buttonNamed(options, /Server:/).click()
+      await byRole(options, "menuitem", "Self-hosted").click()
       await options.getByLabel("Server URL").fill(localServer(bitwarden))
-      await options.getByRole("button", { name: "Save" }).click()
+      await byRole(options, "button", "Save").click()
       await signInWithMasterPassword(options, bitwarden)
       await options.close()
 
-      const popup = await extension.openExtensionPage("popup.html")
-      popup.setDefaultTimeout(5000)
-      await popup.getByText("Unlock Bitwarden").click()
-      const fromVault = popup.getByRole("button", {
-        name: `Unlock with ${bitwarden.email}`,
+      const popup = await extension.openExtensionPage("popup.html", {
+        timeout: 5000,
       })
-      await fromVault.waitFor({ state: "visible" })
+      await popup.getByText("Unlock Bitwarden").click()
+      const fromVault = byRole(
+        popup,
+        "button",
+        `Unlock with ${bitwarden.email}`,
+      )
+      await fromVault.waitFor()
       // The button keeps within the popup, however long the other vault's name is.
       const [button, viewport] = [
         await fromVault.boundingBox(),
@@ -605,9 +507,7 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
         button && viewport && button.x + button.width <= viewport.width,
       ).toBe(true)
       await fromVault.click()
-      await popup
-        .getByText("Kept Vault Site")
-        .waitFor({ state: "visible", timeout: 10_000 })
+      await popup.getByText("Kept Vault Site").waitFor({ timeout: 10_000 })
       await popup.close()
     } finally {
       await kept.close()
@@ -620,24 +520,25 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
     bitwarden.reset({ ciphers: [] })
     // A virtual authenticator serves only its own tab, so the passkey is made in the tab the prompt
     // shows in. With no account yet, the page's passkey request goes to the browser.
-    const page = await extension.context.newPage()
-    await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
+    const page = await openSitePage(extension, site.origin, "login")
     const passkey = await makeAccountPasskey(page)
 
-    const options = await extension.openExtensionPage("options.html")
-    options.setDefaultTimeout(5000)
+    const options = await extension.openExtensionPage("options.html", {
+      timeout: 5000,
+    })
     await openSignIn(options, localServer(bitwarden))
     await signInWithMasterPassword(options, bitwarden)
     await options.close()
     await bitwarden.registerSignInPasskey(passkey)
-    const popup = await extension.openExtensionPage("popup.html")
-    popup.setDefaultTimeout(5000)
+    const popup = await extension.openExtensionPage("popup.html", {
+      timeout: 5000,
+    })
     const syncsBefore = bitwarden.state.syncCount
-    await popup.getByRole("button", { name: "Sync vaults" }).click()
+    await byRole(popup, "button", "Sync vaults").click()
     await expect
       .poll(() => bitwarden.state.syncCount, { timeout: 5000 })
       .toBeGreaterThan(syncsBefore)
-    await popup.getByRole("button", { name: "Lock all" }).click()
+    await byRole(popup, "button", "Lock all").click()
     await popup.close()
 
     await page.bringToFront()
@@ -645,12 +546,12 @@ describe("E2E 01 — Auth, Lock/Unlock, Sync, Options & Site Rules", () => {
     await page.locator("#password").fill("PasskeySave!2026")
     await page.locator("#submit-ok").click()
     const promptFrame = page.frameLocator(`iframe[src*="save-prompt.html"]`)
-    await promptFrame
-      .getByRole("heading", { name: "Unlock to save this login?" })
-      .waitFor({ state: "visible", timeout: 10_000 })
+    await byRole(promptFrame, "heading", "Unlock to save this login?").waitFor({
+      timeout: 10_000,
+    })
     await clickOverlay(
       promptFrame,
-      promptFrame.getByRole("button", { name: "Unlock with a passkey" }),
+      byRole(promptFrame, "button", "Unlock with a passkey"),
     )
 
     await expect
@@ -746,11 +647,11 @@ function localServer(bitwarden: MockBitwardenServer): string {
 
 /** Opens the sign-in form from the settings page, for the self-hosted server at `address`. */
 async function openSignIn(options: Page, address: string): Promise<void> {
-  await options.getByRole("button", { name: "Sign in" }).click()
-  await options.getByRole("button", { name: /Server:/ }).click()
-  await options.getByRole("menuitem", { name: "Self-hosted" }).click()
+  await byRole(options, "button", "Sign in").click()
+  await buttonNamed(options, /Server:/).click()
+  await byRole(options, "menuitem", "Self-hosted").click()
   await options.getByLabel("Server URL").fill(address)
-  await options.getByRole("button", { name: "Save" }).click()
+  await byRole(options, "button", "Save").click()
 }
 
 /** Signs in with the mock account's master password; done once the account is listed. */
@@ -760,12 +661,6 @@ async function signInWithMasterPassword(
 ): Promise<void> {
   await options.getByLabel("Email").fill(bitwarden.email)
   await options.getByLabel("Master password").fill(bitwarden.masterPassword)
-  await options
-    .getByRole("button", { name: "Sign in", exact: true })
-    .last()
-    .click()
-  await options
-    .getByText(bitwarden.email)
-    .first()
-    .waitFor({ state: "visible", timeout: 15_000 })
+  await buttonNamed(options, "Sign in").last().click()
+  await options.getByText(bitwarden.email).first().waitFor({ timeout: 15_000 })
 }

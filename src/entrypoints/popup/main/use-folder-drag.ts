@@ -65,9 +65,9 @@ function setItemPreview(event: DragEvent, count: number) {
 }
 
 export function useFolderDrag(
-  onChanged?: () => void,
-  folderView?: FolderView,
-  clearSelection?: () => void,
+  onChanged: () => void,
+  folderView: FolderView | undefined,
+  clearSelection: () => void,
 ) {
   const [source, setSource] = useState<Source | null>(null)
   const busy = useRef(false)
@@ -108,8 +108,8 @@ export function useFolderDrag(
     } finally {
       busy.current = false
       if (done.length) {
-        clearSelection?.()
-        onChanged?.()
+        clearSelection()
+        onChanged()
       }
     }
     return done
@@ -227,7 +227,7 @@ export function useFolderDrag(
           token,
           dropArea: folderView?.dropArea.current,
         })
-        if (items.length === 1) clearSelection?.()
+        if (items.length === 1) clearSelection()
         event.dataTransfer.clearData()
         event.dataTransfer.setData(marker, token)
         event.dataTransfer.effectAllowed =

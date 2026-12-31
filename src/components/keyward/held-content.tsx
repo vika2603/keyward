@@ -12,17 +12,14 @@ const LastReady = memo(
  * a blank in between. What is no longer current stays out of reach of the pointer and the keyboard.
  * Nothing shows until the first content is ready.
  */
-export function HeldContent({
-  ready,
-  children,
-}: {
+export function HeldContent(props: {
   ready: boolean
   /** Ignored until `ready`. */
   children: ReactNode
 }) {
   return (
-    <div className="contents" inert={!ready}>
-      <LastReady ready={ready}>{children}</LastReady>
+    <div className="contents" inert={!props.ready}>
+      <LastReady ready={props.ready}>{props.children}</LastReady>
     </div>
   )
 }

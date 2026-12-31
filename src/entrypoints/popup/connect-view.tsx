@@ -5,12 +5,14 @@ import {
   BitwardenUnlock,
   type PairVault,
 } from "@/components/keyward/bitwarden-unlock"
+import { APPLE_VAULT_ID } from "@/lib/providers/apple/vault-id"
 import {
   accountIdOfVault,
   isBitwardenVault,
 } from "@/lib/providers/bitwarden/vault-id"
 import type { ProviderKind } from "@/lib/providers/types"
 import { BackHeader, openConnectPage, useOpenOptions } from "./header"
+import { useDraftLock } from "./use-draft-lock"
 
 interface ConnectProps {
   kind: ProviderKind
@@ -56,12 +58,13 @@ function usePairingInPlace() {
  */
 export function ConnectView({ onBack, ...props }: ConnectViewProps) {
   const pairing = usePairingInPlace()
+  const back = pairing.vault ? () => pairing.settle(false) : onBack
+  useDraftLock(APPLE_VAULT_ID, () => {
+    if ((pairing.vault?.kind ?? props.kind) === "apple") back()
+  })
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <BackHeader
-        bordered={false}
-        onBack={pairing.vault ? () => pairing.settle(false) : onBack}
-      />
+      <BackHeader bordered={false} onBack={back} />
       <div className="mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col justify-center-safe overflow-y-auto px-4 pb-12">
         {pairing.vault && (
           <ConnectPanel
@@ -79,32 +82,27 @@ export function ConnectView({ onBack, ...props }: ConnectViewProps) {
 }
 
 /** The provider's own way to open its vaults. */
-function ConnectPanel({
-  kind,
-  vaultId,
-  onDone,
-  onPair,
-}: ConnectProps & { onPair?: PairVault }) {
+function ConnectPanel(props: ConnectProps & { onPair?: PairVault }) {
   const openOptions = useOpenOptions()
-  switch (kind) {
+  switch (props.kind) {
     case "apple":
-      return <ApplePairing onPaired={onDone} onSetUp={openConnectPage} />
+      return <ApplePairing onPaired={props.onDone} onSetUp={openConnectPage} />
     case "bitwarden": {
       const accountId =
-        vaultId && isBitwardenVault(vaultId)
-          ? accountIdOfVault(vaultId)
+        props.vaultId && isBitwardenVault(props.vaultId)
+          ? accountIdOfVault(props.vaultId)
           : undefined
       return (
         <BitwardenUnlock
           initialAccountId={accountId}
-          onUnlocked={onDone}
+          onUnlocked={props.onDone}
           onSignIn={() => openOptions("onboard")}
-          onPair={onPair}
+          onPair={props.onPair}
         />
       )
     }
     default: {
-      const unknown: never = kind
+      const unknown: never = props.kind
       return unknown
     }
   }

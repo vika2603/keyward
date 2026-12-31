@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import type { Sender } from "@/lib/messaging"
+import { expectErrorCode } from "@/lib/test-support"
 import { menuSessions } from "./overlays"
 
 const TAB = 3
@@ -28,11 +29,10 @@ describe("overlay sessions", () => {
     ).resolves.toMatchObject({
       overlayFrameId: 5,
     })
-    await expect(
+    await expectErrorCode(
       menuSessions.claim(senderIn(6), "secret"),
-    ).rejects.toMatchObject({
-      code: "forbidden",
-    })
+      "forbidden",
+    )
   })
 
   it("refuses a wrong or empty token without claiming the session", async () => {
@@ -43,19 +43,12 @@ describe("overlay sessions", () => {
       overlayFrameId: null,
       kind: "login",
     })
-    await expect(
-      menuSessions.claim(senderIn(5), "guess"),
-    ).rejects.toMatchObject({
-      code: "forbidden",
-    })
-    await expect(menuSessions.claim(senderIn(5), "")).rejects.toMatchObject({
-      code: "forbidden",
-    })
-    await expect(
+    await expectErrorCode(menuSessions.claim(senderIn(5), "guess"), "forbidden")
+    await expectErrorCode(menuSessions.claim(senderIn(5), ""), "forbidden")
+    await expectErrorCode(
       menuSessions.claim(senderIn(5), undefined),
-    ).rejects.toMatchObject({
-      code: "forbidden",
-    })
+      "forbidden",
+    )
     expect((await menuSessions.get(TAB))?.overlayFrameId).toBeNull()
   })
 
@@ -67,17 +60,14 @@ describe("overlay sessions", () => {
       overlayFrameId: null,
       kind: "login",
     })
-    await expect(menuSessions.claim(senderIn(5), "")).rejects.toMatchObject({
-      code: "forbidden",
-    })
+    await expectErrorCode(menuSessions.claim(senderIn(5), ""), "forbidden")
   })
 
   it("reports a closed overlay when there is no session", async () => {
-    await expect(
+    await expectErrorCode(
       menuSessions.claim(senderIn(5), "secret"),
-    ).rejects.toMatchObject({
-      code: "overlay.closed",
-    })
+      "overlay.closed",
+    )
   })
 })
 
@@ -89,8 +79,9 @@ describe("stored overlay sessions", () => {
     })
     expect(await menuSessions.get(TAB)).toBeNull()
     expect(await menuSessions.all()).toEqual([])
-    await expect(
+    await expectErrorCode(
       menuSessions.claim(senderIn(5), "secret"),
-    ).rejects.toMatchObject({ code: "overlay.closed" })
+      "overlay.closed",
+    )
   })
 })

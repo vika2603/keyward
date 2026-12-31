@@ -1,13 +1,7 @@
 import { getDomain } from "tldts"
 import { isLoopbackHost, parseUrl } from "@/lib/site"
 import { cborEncode } from "./cbor"
-import type {
-  PasskeyCreateRequest,
-  PasskeyGetRequest,
-  SerializedCreateResult,
-  SerializedGetResult,
-  StoredPasskey,
-} from "./types"
+import type * as Passkeys from "./types"
 
 /** COSE algorithm identifier for ECDSA w/ SHA-256 on P-256. */
 export const COSE_ALG_ES256 = -7
@@ -185,8 +179,11 @@ function encodeClientData(
  * and the serialized `PublicKeyCredential` response for the page.
  */
 export async function createPasskeyCredential(
-  request: PasskeyCreateRequest,
-): Promise<{ stored: StoredPasskey; credential: SerializedCreateResult }> {
+  request: Passkeys.PasskeyCreateRequest,
+): Promise<{
+  stored: Passkeys.StoredPasskey
+  credential: Passkeys.SerializedCreateResult
+}> {
   if (request.userVerification === "required")
     throw new DOMException(
       "User verification requires a native authenticator",
@@ -270,7 +267,7 @@ export async function createPasskeyCredential(
   const encodedCredentialId = toBase64Url(credentialIdBytes)
   const discoverable = request.residentKey === "discouraged" ? "false" : "true"
 
-  const stored: StoredPasskey = {
+  const stored: Passkeys.StoredPasskey = {
     credentialId: credentialUuid,
     keyType: "public-key",
     keyAlgorithm: "ECDSA",
@@ -306,9 +303,9 @@ export async function createPasskeyCredential(
 
 /** Signs a WebAuthn assertion using a stored Bitwarden ECDSA P-256 passkey. */
 export async function assertPasskeyCredential(
-  passkey: StoredPasskey,
-  request: PasskeyGetRequest,
-): Promise<{ credential: SerializedGetResult; nextCounter: number }> {
+  passkey: Passkeys.StoredPasskey,
+  request: Passkeys.PasskeyGetRequest,
+): Promise<{ credential: Passkeys.SerializedGetResult; nextCounter: number }> {
   if (request.userVerification === "required")
     throw new DOMException(
       "User verification requires a native authenticator",

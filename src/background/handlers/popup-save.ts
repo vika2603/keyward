@@ -6,7 +6,7 @@ import type { Providers } from "../providers"
 import { defaultTarget, saveTargetOf, saveTargets } from "../save-targets"
 import { VaultSteps } from "../vault-step"
 import { namedVault } from "./capabilities"
-import { popupOnly } from "./request-context"
+import { popupOnly } from "./senders"
 import {
   newLoginDetailsInput,
   optionalText,
@@ -16,26 +16,22 @@ import {
 
 export function popupSaveHandlers(providers: Providers) {
   return {
-    "popup.saveTargets": {
-      allow: popupOnly,
-      handle: async ({ site }) => {
-        const ready = await providers.savable()
-        const url = siteInput(site)
-        const targets = url ? await saveTargets(providers, url) : ready
-        return {
-          targets: targets.map((vault) => saveTargetOf(providers, vault)),
-          defaultTarget: await defaultTarget(targets, url),
-          unsupported: url
-            ? ready.filter(
-                (vault) => !providers.providerOf(vault.id).canSave(url),
-              )
-            : [],
-        }
-      },
-    },
-    "popup.saveLogin": {
-      allow: popupOnly,
-      handle: async (
+    "popup.saveTargets": popupOnly(async ({ site }) => {
+      const ready = await providers.savable()
+      const url = siteInput(site)
+      const targets = url ? await saveTargets(providers, url) : ready
+      return {
+        targets: targets.map((vault) => saveTargetOf(providers, vault)),
+        defaultTarget: await defaultTarget(targets, url),
+        unsupported: url
+          ? ready.filter(
+              (vault) => !providers.providerOf(vault.id).canSave(url),
+            )
+          : [],
+      }
+    }),
+    "popup.saveLogin": popupOnly.ack(
+      async (
         { vaultId, site, username, password, details, attempt },
         sender,
       ) => {
@@ -82,8 +78,7 @@ export function popupSaveHandlers(providers: Providers) {
           },
           optionalText(attempt, "attempt") ?? undefined,
         )
-        return null
       },
-    },
+    ),
   } satisfies Partial<Handlers<BackgroundApi>>
 }

@@ -1,6 +1,7 @@
 import type { ContentScriptContext } from "wxt/utils/content-script-context"
 import type { Language } from "@/lib/i18n/language"
 import type { OverlayMessage } from "@/lib/overlay-protocol"
+import { PROMPT_WIDTH } from "@/lib/overlay-protocol"
 import {
   deepActiveElement,
   deepInputs,
@@ -17,7 +18,6 @@ import { fieldKey } from "./field-roles"
 import { rectKeyOf } from "./field-visibility"
 import { FocusReturn } from "./focus-return"
 import { placeBeside } from "./overlay-placement"
-import { PROMPT_WIDTH } from "./overlay-size"
 import type { PageEvents } from "./page-events"
 import { promotePopover, supportsPopover } from "./popover"
 

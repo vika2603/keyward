@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { beforeEach, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { storage } from "wxt/utils/storage"
 import { Diagnostics } from "@/lib/diagnostics"
@@ -15,10 +15,6 @@ beforeEach(() => {
   fakeBrowser.reset()
   fakeBrowser.alarms.onAlarm.removeAllListeners()
   vi.useFakeTimers()
-})
-afterEach(() => {
-  vi.useRealTimers()
-  vi.restoreAllMocks()
 })
 
 const active = {
@@ -321,7 +317,7 @@ it("keeps the menu close reply null and records the serialized decision once, wi
   const journal = new Diagnostics()
   const monitor = new ActivityMonitor(journal)
   await monitor.handlers["options.logging"].handle({ enabled: true })
-  const handlers = contentHandlers(fakeProviders([]).providers)
+  const handlers = contentHandlers(fakeProviders().providers)
   const content = (frameId = 0) =>
     ({ kind: "contentScript", frameId, tab: { id: 5 } }) as Sender
   const opener = content()

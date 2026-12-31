@@ -1,13 +1,7 @@
 import { ChartNoAxesColumnIcon } from "lucide-react"
 import { useState } from "react"
-import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog"
+import { ToolButton } from "@/components/ui/button"
+import * as Dialog from "@/components/ui/dialog"
 import { currentLanguage } from "@/lib/i18n"
 import { timings } from "./activity-summary"
 import type { ActivityView } from "./use-activity-view"
@@ -17,34 +11,32 @@ export function ActivityTimings({ view }: { view: ActivityView }) {
   const title = zh ? "操作耗时" : "Operation timings"
   const [rows, setRows] = useState<ReturnType<typeof timings>>()
   return (
-    <Dialog
+    <Dialog.Root
       open={!!rows && !!view.entries.length}
       onOpenChange={(open) => setRows(open ? timings(view.matches) : undefined)}
     >
-      <DialogTrigger
+      <Dialog.Trigger
         render={
-          <Button
-            variant="ghost"
+          <ToolButton
             size="icon-xs"
-            title={title}
-            aria-label={title}
+            actionLabel={title}
             disabled={!view.matches.length}
           />
         }
       >
         <ChartNoAxesColumnIcon />
-      </DialogTrigger>
-      <DialogContent className="sm:max-w-3xl">
-        <DialogHeader className="pr-6">
-          <DialogTitle>{title} (ms)</DialogTitle>
-        </DialogHeader>
+      </Dialog.Trigger>
+      <Dialog.Content className="sm:max-w-3xl">
+        <Dialog.Header className="pr-6">
+          <Dialog.Title>{title} (ms)</Dialog.Title>
+        </Dialog.Header>
         {!rows?.length ? (
           <div className="text-sm text-muted-foreground">
             {zh ? "没有已计时的请求" : "No timed requests"}
           </div>
         ) : (
           <div className="max-h-[65svh] overflow-auto">
-            <table className="w-full text-right text-xs tabular-nums [&_td]:px-2 [&_th]:px-2 [&_th]:py-2">
+            <table className="w-full text-right text-xs tabular-nums [&_:is(th,td)]:px-1 sm:[&_:is(th,td)]:px-2 [&_th]:py-2">
               <thead className="sticky top-0 bg-muted">
                 <tr>
                   <th className="text-left">{zh ? "操作" : "Operation"}</th>
@@ -61,7 +53,7 @@ export function ActivityTimings({ view }: { view: ActivityView }) {
                     <td className="text-left">
                       <button
                         type="button"
-                        className="flex w-full flex-col py-2 text-left font-mono text-brand-ink hover:underline"
+                        className="flex w-full flex-col py-2 text-left font-mono text-brand-ink [overflow-wrap:anywhere] hover:underline"
                         onClick={() => {
                           const op = row.operation.includes(" ")
                             ? `"${row.operation}"`
@@ -99,7 +91,7 @@ export function ActivityTimings({ view }: { view: ActivityView }) {
             </table>
           </div>
         )}
-      </DialogContent>
-    </Dialog>
+      </Dialog.Content>
+    </Dialog.Root>
   )
 }

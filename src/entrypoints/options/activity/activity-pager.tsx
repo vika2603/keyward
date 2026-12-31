@@ -1,65 +1,55 @@
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { ToolButton } from "@/components/ui/button"
 import { activityLabels } from "./activity-labels"
 
 export const PAGE_SIZE = 100
 
-export function ActivityPager({
-  page,
-  total,
-  onChange,
-}: {
+export function ActivityPager(props: {
   page: number
   total: number
   onChange: (page: number) => void
 }) {
-  const start = page * PAGE_SIZE
+  const start = props.page * PAGE_SIZE
   return (
     <ActivityRange
       start={start}
-      end={Math.min(total, start + PAGE_SIZE)}
-      total={total}
-      onChange={(delta) => onChange(page + delta)}
+      end={Math.min(props.total, start + PAGE_SIZE)}
+      total={props.total}
+      onChange={(delta) => props.onChange(props.page + delta)}
     />
   )
 }
 
-export function ActivityRange({
-  start,
-  end,
-  total,
-  onChange,
-}: {
+export function ActivityRange(props: {
   start: number
   end: number
   total: number
   onChange: (delta: 1 | -1) => void
 }) {
-  if (total <= PAGE_SIZE) return null
+  const { onChange } = props
+  if (props.total <= PAGE_SIZE) return null
   const text = activityLabels()
   return (
     <div className="flex items-center gap-2 text-xs tabular-nums text-muted-foreground">
-      <Button
+      <ToolButton
         size="icon-xs"
-        variant="ghost"
         aria-label={text.previous}
-        disabled={!start}
+        disabled={!props.start}
         onClick={() => onChange(-1)}
       >
         <ChevronLeftIcon />
-      </Button>
+      </ToolButton>
       <span>
-        {start + 1}–{end} / {total}
+        {props.start + 1}–{props.end} / {props.total}
       </span>
-      <Button
+      <ToolButton
         size="icon-xs"
-        variant="ghost"
         aria-label={text.next}
-        disabled={end === total}
+        disabled={props.end === props.total}
         onClick={() => onChange(1)}
       >
         <ChevronRightIcon />
-      </Button>
+      </ToolButton>
     </div>
   )
 }

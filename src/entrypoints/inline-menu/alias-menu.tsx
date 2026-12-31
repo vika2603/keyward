@@ -1,10 +1,4 @@
-import {
-  CheckIcon,
-  ChevronDownIcon,
-  LoaderCircleIcon,
-  MailIcon,
-  SettingsIcon,
-} from "lucide-react"
+import * as Icons from "lucide-react"
 import { useRef, useState } from "react"
 import { aliasName } from "@/components/keyward/alias-name"
 import { useDelayedNotice } from "@/hooks/use-delayed-notice"
@@ -20,16 +14,7 @@ import {
 } from "./menu-sections"
 import type { MenuState } from "./menu-view"
 
-export function AliasMenu({
-  state,
-  busy,
-  filling,
-  compact,
-  reveal,
-  onFill,
-  onSelect,
-  onSettings,
-}: {
+export function AliasMenu(props: {
   state: MenuState
   busy: boolean
   filling: boolean
@@ -39,12 +24,13 @@ export function AliasMenu({
   onSelect: (method: AliasMethod) => void
   onSettings: () => void
 }) {
+  const { busy } = props
   const [expanded, setExpanded] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
-  const { alias, aliasMethods = [], suggestion, emailAction } = state
+  const { alias, aliasMethods = [], suggestion, emailAction } = props.state
   const multiple = aliasMethods.length > 1
   const open = expanded && multiple
-  const creating = useDelayedNotice(filling && !!emailAction, 250)
+  const creating = useDelayedNotice(props.filling && !!emailAction, 250)
   const settings = t("overlay.menu.emailSettings")
   const label = multiple ? t("overlay.menu.chooseAlias") : settings
   return (
@@ -58,14 +44,16 @@ export function AliasMenu({
               aria-label={label}
               aria-expanded={multiple ? open : undefined}
               disabled={busy}
-              onClick={() => (multiple ? setExpanded(!open) : onSettings())}
+              onClick={() =>
+                multiple ? setExpanded(!open) : props.onSettings()
+              }
             >
               {multiple ? (
-                <ChevronDownIcon
+                <Icons.ChevronDown
                   className={cn("transition-transform", open && "rotate-180")}
                 />
               ) : (
-                <SettingsIcon />
+                <Icons.Settings />
               )}
             </RowAction>
           }
@@ -76,20 +64,25 @@ export function AliasMenu({
               suggestion={suggestion}
               sitePassword={false}
               reuse={false}
-              compact={compact}
-              reveal={reveal}
+              compact={props.compact}
+              reveal={props.reveal}
               disabled={busy}
-              busy={filling}
-              onFill={onFill}
-              onRegenerate={() => onSelect(alias)}
+              busy={props.filling}
+              onFill={props.onFill}
+              onRegenerate={() => props.onSelect(alias)}
             />
           ) : (
-            <MenuRow compact disabled={busy} busy={filling} onClick={onFill}>
+            <MenuRow
+              compact
+              disabled={busy}
+              busy={props.filling}
+              onClick={props.onFill}
+            >
               <RowIcon>
                 {creating ? (
-                  <LoaderCircleIcon className="motion-safe:animate-spin" />
+                  <Icons.LoaderCircle className="motion-safe:animate-spin" />
                 ) : (
-                  <MailIcon />
+                  <Icons.Mail />
                 )}
               </RowIcon>
               <span className="min-w-0 text-sm">
@@ -109,26 +102,25 @@ export function AliasMenu({
               key={method}
               compact
               disabled={busy}
-              busy={false}
               onClick={() => {
                 trigger.current?.focus({ preventScroll: true })
                 setExpanded(false)
-                if (method !== alias) onSelect(method)
+                if (method !== alias) props.onSelect(method)
               }}
             >
               <RowIcon />
               <span className="flex-1 text-sm">{aliasName(method)}</span>
               {method === alias && (
-                <CheckIcon className="size-4 text-brand-ink" />
+                <Icons.Check className="size-4 text-brand-ink" />
               )}
             </MenuRow>
           ))}
         </div>
       )}
       {(!alias || open) && (
-        <MenuRow compact disabled={busy} busy={false} onClick={onSettings}>
+        <MenuRow compact disabled={busy} onClick={props.onSettings}>
           <RowIcon>
-            <SettingsIcon />
+            <Icons.Settings />
           </RowIcon>
           <span className="text-sm">{settings}</span>
         </MenuRow>

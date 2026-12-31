@@ -3,7 +3,6 @@ import {
   eventFields,
   knownMessage,
   LOG_EVENTS,
-  LOG_LEVELS,
   logLevel,
   TRACE_STEPS,
   VAULT_STEPS,
@@ -13,7 +12,9 @@ import {
   activityCounts,
   type LogEntry,
 } from "@/lib/diagnostics"
+import { ERROR_MESSAGES } from "@/lib/error-codes"
 import type { Language } from "@/lib/i18n/language"
+import { LOG_LEVELS } from "@/lib/log-settings"
 import { activityLine } from "./activity-lines"
 
 // A diagnostic identifier can look just like a host or token. Only export names we recognize.
@@ -75,24 +76,15 @@ const operations = new Set([
   "Fastmail · session",
 ])
 
-const errors = new Set(
-  `
-  forbidden unsupported noResponse interrupted internal network alias.auth alias.rate
-  alias.timeout alias.response invalidInput invalidSite locked notFound unknownLogin
-  unknownVault ambiguousLogin notEditable noCode noPassword invalidCodeKey noSetup notWebPage fillDisabled
-  linkIneffective insecureHttp pageChanged clipboard cancelled overlay.closed
-  apple.unavailable apple.disabled apple.wrongCode apple.refused apple.protocol
-  apple.unsupported apple.noPairing apple.notSaved apple.usernameUnchanged
-  apple.saveUnconfirmed apple.emptyUsername apple.emptyPassword apple.unsupportedSite
-  apple.passwordMismatch apple.ambiguousCode apple.query bitwarden.wrongPassword
-  bitwarden.auth bitwarden.api bitwarden.signedOut bitwarden.noPendingSignIn bitwarden.method
-  bitwarden.reprompt bitwarden.noData bitwarden.passkeyRejected bitwarden.passkeyNoEncryption
-  bitwarden.securityKeyRejected bitwarden.noMasterPassword bitwarden.signInFailed
-  timeout disconnected failed superseded invalidResponse http
-`
-    .trim()
-    .split(/\s+/),
-)
+const errors = new Set([
+  ...Object.keys(ERROR_MESSAGES),
+  "timeout",
+  "disconnected",
+  "failed",
+  "superseded",
+  "invalidResponse",
+  "http",
+])
 
 const sources = new Set([
   "popup",

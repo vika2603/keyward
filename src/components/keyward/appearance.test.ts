@@ -3,13 +3,14 @@ import { act, cleanup, renderHook, waitFor } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest"
 import { currentLanguage, setLanguage } from "@/lib/i18n"
 import { defaultSettings, settingsItem } from "@/lib/settings"
-import { useAppearance } from "./appearance"
+import { THEME_HINT_KEY, useAppearance } from "./appearance"
 
 const initialLanguage = currentLanguage()
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   setLanguage(initialLanguage)
+  localStorage.removeItem(THEME_HINT_KEY)
 })
 
 it("keeps the newest language, theme and density across a delayed first read", async () => {
@@ -37,4 +38,21 @@ it("keeps the newest language, theme and density across a delayed first read", a
   })
   expect(document.documentElement.lang).toBe("zh-CN")
   expect(document.documentElement.style.colorScheme).toBe("dark")
+})
+
+it("keeps the synchronous theme hint in step with settings", async () => {
+  vi.spyOn(settingsItem, "getValue").mockResolvedValue({
+    ...defaultSettings,
+    theme: "dark",
+  })
+  const { result } = renderHook(useAppearance)
+
+  await waitFor(() => expect(result.current.theme).toBe("dark"))
+  expect(localStorage.getItem(THEME_HINT_KEY)).toBe("dark")
+
+  await act(async () => {
+    await settingsItem.setValue({ ...defaultSettings, theme: "light" })
+  })
+  await waitFor(() => expect(result.current.theme).toBe("light"))
+  expect(localStorage.getItem(THEME_HINT_KEY)).toBe("light")
 })

@@ -10,13 +10,7 @@ const LABEL_CLASS = "text-xs font-medium text-muted-foreground"
  * optional hint under the controls. A name for one control is its label; a name for several names
  * the group they form.
  */
-export function OptionRow({
-  label,
-  htmlFor,
-  labelId,
-  hint,
-  children,
-}: {
+export function OptionRow(props: {
   label: string
   /** The one control the name labels. */
   htmlFor?: string
@@ -26,31 +20,31 @@ export function OptionRow({
   children: ReactNode
 }) {
   const generatedId = useId()
-  const id = labelId ?? generatedId
+  const id = props.labelId ?? generatedId
   // A row with a hint keeps its controls' line as tall as the controls' part of a row without one.
   const controls = (
     <div
       className={cn(
         "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2",
-        hint && "min-h-8",
+        props.hint && "min-h-8",
       )}
     >
-      {children}
+      {props.children}
     </div>
   )
   return (
     // Set `--option-label` around the rows for names that need a wider column.
     <div className="grid min-h-12 grid-cols-[var(--option-label,--spacing(17))_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5 py-2">
-      {htmlFor ? (
-        <label htmlFor={htmlFor} className={LABEL_CLASS}>
-          {label}
+      {props.htmlFor ? (
+        <label htmlFor={props.htmlFor} className={LABEL_CLASS}>
+          {props.label}
         </label>
       ) : (
         <span id={id} className={LABEL_CLASS}>
-          {label}
+          {props.label}
         </span>
       )}
-      {htmlFor ? (
+      {props.htmlFor ? (
         controls
       ) : (
         // Chrome does not lay out a fieldset's content as a flex container of its height, so the
@@ -59,18 +53,16 @@ export function OptionRow({
           {controls}
         </fieldset>
       )}
-      {hint && (
-        <p className="col-start-2 text-xs text-muted-foreground">{hint}</p>
+      {props.hint && (
+        <p className="col-start-2 text-xs text-muted-foreground">
+          {props.hint}
+        </p>
       )}
     </div>
   )
 }
 
-export function CheckboxOption({
-  checked,
-  onChange,
-  label,
-}: {
+export function CheckboxOption(props: {
   checked: boolean
   onChange: (checked: boolean) => void
   label: string
@@ -79,10 +71,10 @@ export function CheckboxOption({
     <label className="flex min-h-8 w-fit cursor-pointer items-center gap-1.5 text-sm whitespace-nowrap hover:text-brand-ink">
       <Checkbox
         className="after:inset-x-0"
-        checked={checked}
-        onCheckedChange={() => onChange(!checked)}
+        checked={props.checked}
+        onCheckedChange={() => props.onChange(!props.checked)}
       />
-      {label}
+      {props.label}
     </label>
   )
 }

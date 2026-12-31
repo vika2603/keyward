@@ -1,12 +1,16 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { afterEach, describe, expect, it, vi } from "vitest"
+
+import { fireEvent, screen } from "@testing-library/react"
+import { describe, expect, it, vi } from "vitest"
+import {
+  changeValue,
+  getButton,
+  render,
+} from "@/components/keyward/test-support"
 import { t } from "@/lib/i18n"
 import { EquivalentDomains } from "./equivalent-domains"
 
 vi.mock("@/components/keyward/site-icon", () => ({ SiteIcon: () => null }))
-
-afterEach(cleanup)
 
 function renderNewGroup() {
   const onChange = vi.fn()
@@ -24,7 +28,7 @@ function renderNewGroup() {
 }
 
 function addTo(field: HTMLInputElement, text: string): void {
-  fireEvent.change(field, { target: { value: text } })
+  changeValue(field, text)
   fireEvent.keyDown(field, { key: "Enter" })
 }
 
@@ -70,18 +74,18 @@ describe("a new equivalent-domain group", () => {
     const field = screen.getByPlaceholderText(
       t("options.sites.domainDialog.placeholder"),
     ) as HTMLInputElement
-    const submit = screen.getByRole("button", { name: "Save group" })
-    fireEvent.change(field, { target: { value: "alpha.example" } })
-    fireEvent.click(screen.getByRole("button", { name: "Add to list" }))
+    const submit = getButton("Save group")
+    changeValue(field, "alpha.example")
+    fireEvent.click(getButton("Add to list"))
     expect(save).not.toHaveBeenCalled()
     expect(document.activeElement).toBe(field)
     expect(submit.hasAttribute("disabled")).toBe(true)
-    fireEvent.change(field, { target: { value: "beta.example nope!" } })
+    changeValue(field, "beta.example nope!")
     fireEvent.click(submit)
     expect(save).not.toHaveBeenCalled()
     expect(field.value).toBe("nope!")
     expect(screen.getByRole("alert")).toBeTruthy()
-    fireEvent.change(field, { target: { value: "gamma.example" } })
+    changeValue(field, "gamma.example")
     fireEvent.click(submit)
     expect(save).toHaveBeenCalledOnce()
     expect(save.mock.calls[0]?.[0]([])).toEqual([
@@ -91,11 +95,7 @@ describe("a new equivalent-domain group", () => {
 
   it("adds a regular expression whole, and keeps one that does not compile", () => {
     renderNewGroup()
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: t("options.sites.ruleDialog.useRegex"),
-      }),
-    )
+    fireEvent.click(getButton(t("options.sites.ruleDialog.useRegex")))
     const field = screen.getByPlaceholderText(
       t("options.sites.ruleDialog.regexPlaceholder"),
     ) as HTMLInputElement

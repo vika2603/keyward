@@ -14,22 +14,17 @@ import { t } from "@/lib/i18n"
 import type { Folder } from "@/lib/providers/types"
 import { FolderPath } from "./folder-path"
 
-export function FolderPicker({
-  folders,
-  value,
-  onChange,
-  label,
-  empty,
-}: {
+export function FolderPicker(props: {
   folders: readonly Folder[]
   value: string | null
   onChange: (folderId: string | null) => void
   label: string
   empty: string
 }) {
+  const { onChange } = props
   const choices = [
-    { value: "", label: empty, depth: 0, displayName: empty },
-    ...menuPaths(folders).map(({ id, name, depth, displayName }) => ({
+    { value: "", label: props.empty, depth: 0, displayName: props.empty },
+    ...menuPaths(props.folders).map(({ id, name, depth, displayName }) => ({
       value: id,
       label: name,
       depth,
@@ -37,8 +32,8 @@ export function FolderPicker({
     })),
   ]
   const selected =
-    choices.find((choice) => choice.value === (value ?? "")) ?? choices[0]
-  if (folders.length > 8) {
+    choices.find((choice) => choice.value === (props.value ?? "")) ?? choices[0]
+  if (props.folders.length > 8) {
     return (
       <Combobox.Root
         items={choices}
@@ -50,10 +45,10 @@ export function FolderPicker({
       >
         <Combobox.Trigger
           type="button"
-          aria-label={label}
+          aria-label={props.label}
           className="flex h-8 min-w-0 flex-1 items-center justify-between gap-2 rounded-lg border border-input pr-2 pl-2.5 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/20"
         >
-          <FolderPath label={selected?.label ?? empty} />
+          <FolderPath label={selected?.label ?? props.empty} />
           <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground" />
         </Combobox.Trigger>
         <Combobox.Portal>
@@ -92,11 +87,11 @@ export function FolderPicker({
   }
   return (
     <Select
-      value={value ?? ""}
+      value={props.value ?? ""}
       onValueChange={(next) => onChange(next || null)}
       items={choices}
     >
-      <SelectTrigger className="min-w-0 flex-1" aria-label={label}>
+      <SelectTrigger className="min-w-0 flex-1" aria-label={props.label}>
         <SelectValue>
           {selected && <FolderPath label={selected.label} />}
         </SelectValue>

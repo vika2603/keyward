@@ -43,6 +43,7 @@ export const panelWindowId =
 
 /** Only the options frame in this panel can request its own dismissal. */
 export const CLOSE_PANEL_SETTINGS = "keyward.closePanelSettings"
+export const PANEL_SETTINGS_READY = "keyward.panelSettingsReady"
 
 /** A window-scoped offer from the worker, never a pairing code or a vault identifier. */
 export const PAIR_IN_PANEL = "keyward.pairInPanel"

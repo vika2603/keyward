@@ -9,11 +9,7 @@ import {
 import { labels, methodPurpose } from "./messages"
 import { type Method, methods, type Transport } from "./request"
 
-export function MethodSelect({
-  id,
-  selected,
-  onSelect,
-}: {
+export function MethodSelect(props: {
   id: string
   selected?: Method
   onSelect: (cmd: string, kind?: Transport) => void
@@ -21,22 +17,22 @@ export function MethodSelect({
   const text = labels()
   return (
     <Select
-      value={selected?.name ?? "custom"}
+      value={props.selected?.name ?? "custom"}
       onValueChange={(value) => {
         const method = methods.find((item) => item.name === value)
-        if (method) onSelect(String(method.cmd), method.kind)
-        else if (value === "custom") onSelect("")
+        if (method) props.onSelect(String(method.cmd), method.kind)
+        else if (value === "custom") props.onSelect("")
       }}
     >
-      <SelectTrigger id={id} aria-label={text.method} className="w-full">
+      <SelectTrigger id={props.id} aria-label={text.method} className="w-full">
         <SelectValue>
-          {selected ? (
+          {props.selected ? (
             <>
               <span className="shrink-0 font-medium">
-                {methodPurpose(selected.cmd)}
+                {methodPurpose(props.selected.cmd)}
               </span>
               <span className="truncate font-mono text-xs text-muted-foreground">
-                {selected.name}
+                {props.selected.name}
               </span>
             </>
           ) : (

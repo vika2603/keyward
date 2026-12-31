@@ -1,9 +1,8 @@
 import { ChevronRightIcon, ExternalLinkIcon, KeyRoundIcon } from "lucide-react"
 import { useEffect, useState } from "react"
 import { callBackground } from "@/background/api"
-import { InlineButton } from "@/components/keyward/inline-button"
 import { notifyError } from "@/components/keyward/notify"
-import { Button } from "@/components/ui/button"
+import { Button, InlineButton } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { t } from "@/lib/i18n"
 import {
@@ -21,36 +20,32 @@ import { closeIfPopup } from "../pop-out"
 
 const empty: LoginTools = { nickname: "", color: "", links: [] }
 
-export function LoginShortcuts({
-  vaultId,
-  loginId,
-  host,
-  passkey,
-}: {
+export function LoginShortcuts(props: {
   vaultId: string
   loginId: string
   host?: string
   passkey: boolean
 }) {
+  const { host } = props
   const [saved, setSaved] = useState(empty)
   const [draft, edit] = useState<LoginTools | null>(null)
   const [key, setKey] = useState("")
   useEffect(() => {
     let active = true
-    void Promise.all([toolKey(vaultId, loginId), loginTools.getValue()]).then(
-      ([id, all]) => {
-        if (active) {
-          setSaved(all[id] ?? empty)
-          setKey(id)
-        }
-      },
-      notifyError,
-    )
+    void Promise.all([
+      toolKey(props.vaultId, props.loginId),
+      loginTools.getValue(),
+    ]).then(([id, all]) => {
+      if (active) {
+        setSaved(all[id] ?? empty)
+        setKey(id)
+      }
+    }, notifyError)
     return () => {
       active = false
     }
-  }, [vaultId, loginId])
-  const setup = passkey ? null : passkeySetup(host)
+  }, [props.vaultId, props.loginId])
+  const setup = props.passkey ? null : passkeySetup(host)
   const links = draft?.links.map((link) => link.trim()).filter(Boolean) ?? []
   const invalid = links.some((link) => !shortcutUrl(link))
   const save = async () => {
@@ -91,8 +86,8 @@ export function LoginShortcuts({
           <InlineButton
             onClick={() =>
               void callBackground("popup.changePassword", {
-                vaultId,
-                loginId,
+                vaultId: props.vaultId,
+                loginId: props.loginId,
                 host,
               }).then(() => closeIfPopup(), notifyError)
             }

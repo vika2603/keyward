@@ -1,28 +1,12 @@
 import type { ReactNode } from "react"
+import { ActionForm } from "@/components/keyward/form-field"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import * as Dialog from "@/components/ui/dialog"
 import { t } from "@/lib/i18n"
 import { useEditorFocus } from "./parts"
 
 /** Shared scrolling form and focus handling for site and rule editors. */
-export function SiteEditorDialog({
-  open,
-  title,
-  description,
-  saving,
-  canSubmit,
-  submitLabel,
-  onClose,
-  onSubmit,
-  children,
-}: {
+export function SiteEditorDialog(props: {
   open: boolean
   title: string
   description: string
@@ -33,45 +17,43 @@ export function SiteEditorDialog({
   onSubmit: () => void
   children: ReactNode
 }) {
+  const { onClose, onSubmit } = props
   const { focusForm, finalFocus } = useEditorFocus()
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent
+    <Dialog.Root open={props.open} onOpenChange={(next) => !next && onClose()}>
+      <Dialog.Content
         finalFocus={finalFocus}
         className="overflow-hidden p-0 sm:max-w-xl"
       >
-        <form
+        <ActionForm
           ref={focusForm}
           className="flex max-h-[calc(100svh-2rem)] min-w-0 flex-col"
-          onSubmit={(event) => {
-            event.preventDefault()
-            onSubmit()
-          }}
+          onSubmit={onSubmit}
         >
-          <DialogHeader className="shrink-0 border-b px-5 py-4 pr-12">
-            <DialogTitle>{title}</DialogTitle>
-            <DialogDescription className="sr-only">
-              {description}
-            </DialogDescription>
-          </DialogHeader>
+          <Dialog.Header className="shrink-0 border-b px-5 py-4 pr-12">
+            <Dialog.Title>{props.title}</Dialog.Title>
+            <Dialog.Description className="sr-only">
+              {props.description}
+            </Dialog.Description>
+          </Dialog.Header>
           <div className="flex min-h-0 flex-col gap-5 overflow-y-auto px-5 py-4">
-            {children}
+            {props.children}
           </div>
-          <DialogFooter className="m-0 shrink-0 bg-popover px-5 py-3 sm:flex-row max-sm:flex-row max-sm:justify-end">
+          <Dialog.Footer className="m-0 shrink-0 bg-popover px-5 py-3 sm:flex-row max-sm:flex-row max-sm:justify-end">
             <Button
               type="button"
-              disabled={saving}
+              disabled={props.saving}
               variant="outline"
               onClick={onClose}
             >
               {t("options.sites.dialog.cancel")}
             </Button>
-            <Button type="submit" disabled={saving || !canSubmit}>
-              {submitLabel}
+            <Button type="submit" disabled={props.saving || !props.canSubmit}>
+              {props.submitLabel}
             </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+          </Dialog.Footer>
+        </ActionForm>
+      </Dialog.Content>
+    </Dialog.Root>
   )
 }

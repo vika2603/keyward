@@ -6,14 +6,7 @@ import { t } from "@/lib/i18n"
 import type { ProviderKind, VaultInfo } from "@/lib/providers/types"
 
 /** A large button leading to pairing, unlocking or signing in. */
-export function ConnectCard({
-  kind,
-  title,
-  details = [],
-  detailsIdentify = false,
-  action,
-  onClick,
-}: {
+export function ConnectCard(props: {
   kind: ProviderKind
   title: string
   /** Lines under the title, each cut short on its own when too long. */
@@ -26,25 +19,30 @@ export function ConnectCard({
   action?: string
   onClick: () => void
 }) {
+  const { details = [], detailsIdentify = false } = props
   const titleId = useId()
   const detailsId = useId()
   const describedByDetails = !detailsIdentify && details.length > 0
   return (
     <button
       type="button"
-      aria-label={action ? [action, title, ...details].join(" ") : undefined}
+      aria-label={
+        props.action
+          ? [props.action, props.title, ...details].join(" ")
+          : undefined
+      }
       aria-labelledby={describedByDetails ? titleId : undefined}
       aria-describedby={describedByDetails ? detailsId : undefined}
-      onClick={onClick}
+      onClick={props.onClick}
       className="group/card flex w-full items-center gap-3 rounded-lg px-2.5 py-3 text-left outline-none transition-colors hover:bg-accent focus-visible:bg-accent-pressed focus-visible:ring-1 focus-visible:ring-brand-ink/25"
     >
-      <BrandIcon kind={kind} className="size-6 shrink-0" />
+      <BrandIcon kind={props.kind} className="size-6 shrink-0" />
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span
           id={titleId}
           className="text-sm font-medium [overflow-wrap:anywhere]"
         >
-          {title}
+          {props.title}
         </span>
         <span id={detailsId} className="contents">
           {details.map((line) => (
@@ -57,7 +55,7 @@ export function ConnectCard({
           ))}
         </span>
       </span>
-      {action ? (
+      {props.action ? (
         <LockKeyholeIcon
           aria-hidden="true"
           className="size-4 shrink-0 text-muted-foreground"

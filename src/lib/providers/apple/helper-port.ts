@@ -73,11 +73,6 @@ export function helperProblemOf(failure: unknown): HelperProblem | undefined {
   return undefined
 }
 
-/** Whether the problem goes away only with the one-time setup on the Mac. */
-export function isSetupProblem(problem: HelperProblem | undefined): boolean {
-  return problem === "notSetUp" || problem === "otherExtension"
-}
-
 /** Whether the browser starts the helper and gets its hello, or why not. */
 export type HelperCheck =
   | { reached: true }

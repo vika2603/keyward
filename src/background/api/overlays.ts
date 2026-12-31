@@ -1,5 +1,6 @@
 import type { AliasMethod, ForwardingService } from "@/lib/email-forwarding"
 import type { ErrorCode } from "@/lib/error-codes"
+import type { ApiCall } from "@/lib/messaging"
 import type { PasskeyOption } from "@/lib/passkeys/types"
 import type {
   Folder,
@@ -35,13 +36,13 @@ export interface PromptState {
 }
 
 export type OverlayApi = {
-  "menu.state": {
-    payload: {
+  "menu.state": ApiCall<
+    {
       token: string
       part?: "initial" | "accounts" | "suggestion"
       alias?: AliasMethod
-    }
-    result: {
+    },
+    {
       host: string
       kind: FieldKind
       vaults: VaultView[]
@@ -68,86 +69,70 @@ export type OverlayApi = {
       /** Set when the form lives in a cross-site iframe, naming the frame's host for clarity. */
       embeddedInHost?: string
     }
-  }
-  "menu.viewLogin": {
-    payload: { token: string; vaultId: string; loginId: string }
-    result: null
-  }
-  "menu.fill": {
-    payload: {
-      token: string
-      vaultId: string
-      loginId: string
-      /** Confirms filling an HTTPS-saved login onto an unencrypted HTTP page. */
-      confirmInsecure?: boolean
-    }
-    result: null
-  }
-  "menu.rememberRule": {
-    payload: { token: string; suggestion: string }
-    result: null
-  }
+  >
+  "menu.viewLogin": ApiCall<{ token: string; vaultId: string; loginId: string }>
+  "menu.fill": ApiCall<{
+    token: string
+    vaultId: string
+    loginId: string
+    /** Confirms filling an HTTPS-saved login onto an unencrypted HTTP page. */
+    confirmInsecure?: boolean
+  }>
+  "menu.rememberRule": ApiCall<{ token: string; suggestion: string }>
   /** Fills the generated username or password shown in this menu. */
-  "menu.fillSuggestion": {
-    payload: { token: string; preview?: string; service?: ForwardingService }
-    result: null
-  }
-  "menu.registration": {
-    payload: { token: string; action: "restore" | "discard"; started: number }
-    result: null
-  }
-  "menu.emailSettings": { payload: { token: string }; result: null }
+  "menu.fillSuggestion": ApiCall<{
+    token: string
+    preview?: string
+    service?: ForwardingService
+  }>
+  "menu.registration": ApiCall<{
+    token: string
+    action: "restore" | "discard"
+    started: number
+  }>
+  "menu.emailSettings": ApiCall<{ token: string }>
   /** Generates another suggestion of the same kind. */
-  "menu.regenerateSuggestion": {
-    payload: { token: string }
-    result: {
+  "menu.regenerateSuggestion": ApiCall<
+    { token: string },
+    {
       suggestion: string
       sitePassword: boolean
       unfilledPreview: boolean
       regenerateOnly: boolean
     }
-  }
+  >
   /** Has the page sign in with a passkey, through the browser's passkey dialog. */
-  "menu.usePasskey": { payload: { token: string }; result: null }
+  "menu.usePasskey": ApiCall<{ token: string }>
   /** Signs the page's held conditional passkey request using a Bitwarden passkey. */
-  "menu.signPasskey": {
-    payload: {
-      token: string
-      vaultId: string
-      loginId: string
-      credentialId: string
-    }
-    result: null
-  }
-  "menu.resize": { payload: { token: string; height: number }; result: null }
-  "menu.close": {
-    payload: { token: string; focusField?: boolean }
-    result: null
-  }
+  "menu.signPasskey": ApiCall<{
+    token: string
+    vaultId: string
+    loginId: string
+    credentialId: string
+  }>
+  "menu.resize": ApiCall<{ token: string; height: number }>
+  "menu.close": ApiCall<{ token: string; focusField?: boolean }>
   /** Moves the focus back from the in-page menu to the field it opened on. */
-  "menu.focusField": { payload: { token: string }; result: null }
-  "menu.connect": { payload: { token: string; vaultId: string }; result: null }
+  "menu.focusField": ApiCall<{ token: string }>
+  "menu.connect": ApiCall<{ token: string; vaultId: string }>
   /** Opens the popup's form for a new login on the page. */
-  "menu.newLogin": { payload: { token: string }; result: null }
-  "prompt.state": { payload: { token: string }; result: PromptState }
-  "prompt.confirm": {
-    payload: {
-      token: string
-      targetId: string | null
-      /** For multi-vault updates: which matched vaults to update; defaults to all matched vaults. */
-      targetIds?: string[]
-      /** Edited username/password from the save prompt, overriding the captured values. */
-      username?: string
-      password?: string
-      /** For a vault that keeps them: the new login's name, empty for its site, and folder. */
-      name?: string
-      folderId?: string | null
-    }
-    result: null
-  }
+  "menu.newLogin": ApiCall<{ token: string }>
+  "prompt.state": ApiCall<{ token: string }, PromptState>
+  "prompt.confirm": ApiCall<{
+    token: string
+    targetId: string | null
+    /** For multi-vault updates: which matched vaults to update; defaults to all matched vaults. */
+    targetIds?: string[]
+    /** Edited username/password from the save prompt, overriding the captured values. */
+    username?: string
+    password?: string
+    /** For a vault that keeps them: the new login's name, empty for its site, and folder. */
+    name?: string
+    folderId?: string | null
+  }>
   /** Unlocks a locked vault (inline for Bitwarden, or via popup) and saves the pending login once ready. */
-  "prompt.unlockAndSave": {
-    payload: {
+  "prompt.unlockAndSave": ApiCall<
+    {
       token: string
       vaultId: string
       masterPassword?: string
@@ -156,20 +141,17 @@ export type OverlayApi = {
       username?: string
       password?: string
       name?: string
-    }
-    result: { completed: boolean }
-  }
+    },
+    { completed: boolean }
+  >
   /** What the prompt needs to unlock one of its locked vaults with a passkey; null when it has none. */
-  "prompt.passkeyUnlock": {
-    payload: { token: string; vaultId: string }
-    result: PasskeyUnlockRequest | null
-  }
+  "prompt.passkeyUnlock": ApiCall<
+    { token: string; vaultId: string },
+    PasskeyUnlockRequest | null
+  >
   /** The folders of one of the prompt's vaults. */
-  "prompt.folders": {
-    payload: { token: string; vaultId: string }
-    result: Folder[]
-  }
-  "prompt.never": { payload: { token: string }; result: null }
-  "prompt.close": { payload: { token: string }; result: null }
-  "prompt.resize": { payload: { token: string; height: number }; result: null }
+  "prompt.folders": ApiCall<{ token: string; vaultId: string }, Folder[]>
+  "prompt.never": ApiCall<{ token: string }>
+  "prompt.close": ApiCall<{ token: string }>
+  "prompt.resize": ApiCall<{ token: string; height: number }>
 }

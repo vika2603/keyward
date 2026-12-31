@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, waitFor } from "@testing-library/react"
-import { afterEach, expect, it } from "vitest"
-import { PasswordStrengthMeter } from "./password-strength-meter"
 
-afterEach(cleanup)
+import { screen, waitFor } from "@testing-library/react"
+import { expect, it } from "vitest"
+import { render } from "@/components/keyward/test-support"
+import { PasswordStrengthMeter } from "./password-strength-meter"
 
 it("holds its row while the scorer loads, then shows the password's level in it", async () => {
   render(<PasswordStrengthMeter password="password123" />)

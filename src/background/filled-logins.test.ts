@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { beforeEach, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import {
   filledLoginMatching,
@@ -17,10 +17,6 @@ const isFilled = (password: string, site = SITE) =>
 beforeEach(async () => {
   fakeBrowser.reset()
   await rememberFill(TAB, SITE, "vault", "login", PASSWORD)
-})
-
-afterEach(() => {
-  vi.useRealTimers()
 })
 
 it("tells the filled password from another one, for that login and site only", async () => {

@@ -3,12 +3,7 @@ import { callBackground } from "@/background/api"
 import { ChoiceSelect } from "@/components/keyward/choice-select"
 import { notifyError } from "@/components/keyward/notify"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import * as Dialog from "@/components/ui/dialog"
 import { useAction } from "@/hooks/use-action"
 import { t } from "@/lib/i18n"
 import {
@@ -60,18 +55,18 @@ export function LoginHintDialog({
       close()
     })
   return (
-    <Dialog
+    <Dialog.Root
       open
       onOpenChange={(open) => {
         if (!open) close()
       }}
     >
-      <DialogContent className="max-w-[330px] gap-3 p-4">
-        <DialogHeader>
-          <DialogTitle className="text-sm">
+      <Dialog.Content className="max-w-[330px] gap-3 p-4">
+        <Dialog.Header>
+          <Dialog.Title className="text-sm">
             {t("popup.method.title")}
-          </DialogTitle>
-        </DialogHeader>
+          </Dialog.Title>
+        </Dialog.Header>
         <div className="truncate text-xs text-muted-foreground" title={origin}>
           {origin}
         </div>
@@ -124,7 +119,7 @@ export function LoginHintDialog({
             {t("popup.method.save")}
           </Button>
         </div>
-      </DialogContent>
-    </Dialog>
+      </Dialog.Content>
+    </Dialog.Root>
   )
 }

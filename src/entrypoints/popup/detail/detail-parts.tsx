@@ -1,27 +1,18 @@
-import {
-  ArchiveRestoreIcon,
-  CheckIcon,
-  CopyIcon,
-  EyeIcon,
-  EyeOffIcon,
-  StarIcon,
-  Trash2Icon,
-} from "lucide-react"
+import * as Icons from "lucide-react"
 import { type ReactNode, type RefObject, useRef, useState } from "react"
 import { callBackground } from "@/background/api"
-import { BusyButton } from "@/components/keyward/busy-button"
-import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
-import { FormError } from "@/components/keyward/form-field"
-import { notify, notifyError } from "@/components/keyward/notify"
+import { ActionForm, FormError } from "@/components/keyward/form-field"
+import { notifyError } from "@/components/keyward/notify"
 import { SecretInput } from "@/components/keyward/secret-input"
-import { Button } from "@/components/ui/button"
+import { BusyButton, ToolButton } from "@/components/ui/button"
 import { useAction } from "@/hooks/use-action"
 import { useCopiedFeedback } from "@/hooks/use-copied-feedback"
 import type { ErrorCode } from "@/lib/error-codes"
 import { t } from "@/lib/i18n"
 import type { CustomField } from "@/lib/providers/types"
 import { cn } from "@/lib/utils"
-import { useTrashActions } from "./trash-actions"
+
+export { ArchiveActions, TrashActions } from "../recovery-actions"
 
 /** Shown in place of a secret that is not revealed; it does not tell the secret's length. */
 export const SECRET_MASK = "••••••••••••"
@@ -67,38 +58,30 @@ export async function copyText(
   }
 }
 
-export function Section({
-  title,
-  hideTitle = false,
-  children,
-}: {
+export function Section(props: {
   title?: string
   hideTitle?: boolean
   children: ReactNode
 }) {
+  const { hideTitle = false } = props
   return (
     <section className="border-t pt-3 first:border-t-0 first:pt-0">
-      {title && (
+      {props.title && (
         <h2
           className={
             hideTitle ? "sr-only" : "text-xs font-medium text-muted-foreground"
           }
         >
-          {title}
+          {props.title}
         </h2>
       )}
-      {children}
+      {props.children}
     </section>
   )
 }
 
 /** A detail row: an optional label over the value, and the value's buttons on the right. */
-export function DetailRow({
-  label,
-  children,
-  actions,
-  valueRef,
-}: {
+export function DetailRow(props: {
   label?: string
   children: ReactNode
   actions?: ReactNode
@@ -107,25 +90,21 @@ export function DetailRow({
   return (
     <div className="flex min-h-12 items-center gap-1.5 py-2">
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        {label && (
-          <span className="text-xs text-muted-foreground">{label}</span>
+        {props.label && (
+          <span className="text-xs text-muted-foreground">{props.label}</span>
         )}
-        <div ref={valueRef} className="text-sm [overflow-wrap:anywhere]">
-          {children}
+        <div ref={props.valueRef} className="text-sm [overflow-wrap:anywhere]">
+          {props.children}
         </div>
       </div>
-      {actions && <div className="flex shrink-0 gap-0.5">{actions}</div>}
+      {props.actions && (
+        <div className="flex shrink-0 gap-0.5">{props.actions}</div>
+      )}
     </div>
   )
 }
 
-export function IconButton({
-  label,
-  onClick,
-  disabled,
-  busy = false,
-  children,
-}: {
+export function IconButton(props: {
   label: string
   onClick: () => void
   disabled?: boolean
@@ -133,17 +112,17 @@ export function IconButton({
   busy?: boolean
   children: ReactNode
 }) {
+  const { busy = false } = props
   return (
     <BusyButton
       variant="ghost"
       size="icon-sm"
       className="text-muted-foreground hover:text-foreground"
-      aria-label={label}
-      title={label}
+      actionLabel={props.label}
       busy={busy}
-      disabled={disabled}
-      icon={children}
-      onClick={onClick}
+      disabled={props.disabled}
+      icon={props.children}
+      onClick={props.onClick}
     />
   )
 }
@@ -152,57 +131,50 @@ export function IconButton({
  * The star in a detail view's header. It turns at once, and turns back when the vault refuses the
  * change, whose toast says why.
  */
-export function FavoriteButton({
-  vaultId,
-  itemId,
-  favorite,
-  onChange,
-}: {
+export function FavoriteButton(props: {
   vaultId: string
   itemId: string
   favorite: boolean
   onChange: (favorite: boolean) => void
 }) {
+  const { favorite } = props
   const { busy, run } = useAction()
   const label = favorite
     ? t("popup.detail.unfavorite")
     : t("popup.detail.favorite")
   const toggle = () =>
     run(async () => {
-      onChange(!favorite)
+      props.onChange(!favorite)
       try {
         await callBackground("popup.setFavorite", {
-          vaultId,
-          itemId,
+          vaultId: props.vaultId,
+          itemId: props.itemId,
           favorite: !favorite,
         })
       } catch (error) {
-        onChange(favorite)
+        props.onChange(favorite)
         throw error
       }
     })
   // The star turns at once, so it shows no spinner; it keeps the focus while the vault answers, as
   // BusyButton does.
   return (
-    <Button
-      variant="ghost"
-      size="icon-sm"
+    <ToolButton
       className={cn(
         "data-disabled:pointer-events-none data-disabled:opacity-50",
         favorite
           ? "text-brand-ink hover:text-brand-ink"
           : "text-muted-foreground hover:text-foreground",
       )}
-      aria-label={label}
-      title={label}
+      actionLabel={label}
       aria-pressed={favorite}
       aria-busy={busy || undefined}
       disabled={busy}
       focusableWhenDisabled={busy}
       onClick={() => void toggle()}
     >
-      <StarIcon className={cn(favorite && "fill-current")} />
-    </Button>
+      <Icons.Star className={cn(favorite && "fill-current")} />
+    </ToolButton>
   )
 }
 
@@ -212,23 +184,23 @@ const WRONG_PASSWORD: readonly ErrorCode[] = ["bitwarden.wrongPassword"]
  * Asks for the master password of an item that wants it again, and opens the item for a few
  * minutes once it is right.
  */
-export function RepromptForm({
-  vaultId,
-  itemId,
-  hint,
-  onPassed,
-}: {
+export function RepromptForm(props: {
   vaultId: string
   itemId: string
   hint: string
   onPassed: () => void
 }) {
+  const { onPassed } = props
   const [password, setPassword] = useState("")
   const passwordRef = useRef<HTMLInputElement>(null)
   const { busy, fieldMessage, run } = useAction(WRONG_PASSWORD)
   const submit = async () => {
     const passed = await run(() =>
-      callBackground("popup.passReprompt", { vaultId, itemId, password }),
+      callBackground("popup.passReprompt", {
+        vaultId: props.vaultId,
+        itemId: props.itemId,
+        password,
+      }),
     )
     if (!passed) {
       passwordRef.current?.focus()
@@ -239,14 +211,8 @@ export function RepromptForm({
     onPassed()
   }
   return (
-    <form
-      className="flex flex-col gap-2 py-3"
-      onSubmit={(event) => {
-        event.preventDefault()
-        void submit()
-      }}
-    >
-      <p className="text-xs text-muted-foreground">{hint}</p>
+    <ActionForm className="flex flex-col gap-2 py-3" onSubmit={submit}>
+      <p className="text-xs text-muted-foreground">{props.hint}</p>
       <div className="flex gap-2">
         <div className="min-w-0 flex-1">
           <SecretInput
@@ -264,17 +230,11 @@ export function RepromptForm({
         </BusyButton>
       </div>
       <FormError>{fieldMessage}</FormError>
-    </form>
+    </ActionForm>
   )
 }
 
-export function RevealButton({
-  shown,
-  showLabel,
-  hideLabel,
-  disabled,
-  onClick,
-}: {
+export function RevealButton(props: {
   shown: boolean
   showLabel: string
   hideLabel: string
@@ -283,11 +243,11 @@ export function RevealButton({
 }) {
   return (
     <IconButton
-      label={shown ? hideLabel : showLabel}
-      disabled={disabled}
-      onClick={onClick}
+      label={props.shown ? props.hideLabel : props.showLabel}
+      disabled={props.disabled}
+      onClick={props.onClick}
     >
-      {shown ? <EyeOffIcon /> : <EyeIcon />}
+      {props.shown ? <Icons.EyeOff /> : <Icons.Eye />}
     </IconButton>
   )
 }
@@ -296,11 +256,7 @@ export function RevealButton({
  * A copy button that shows a check for a moment once the copy went through. Its label stays, as
  * the copy is announced on its own and a changed label would be read out a second time.
  */
-export function CopyButton({
-  label,
-  copy,
-  disabled,
-}: {
+export function CopyButton(props: {
   label: string
   copy: () => Promise<boolean>
   disabled?: boolean
@@ -308,15 +264,15 @@ export function CopyButton({
   const [done, showDone] = useCopiedFeedback<true>()
   return (
     <IconButton
-      label={label}
-      disabled={disabled}
+      label={props.label}
+      disabled={props.disabled}
       onClick={() =>
-        void copy().then((copied) => {
+        void props.copy().then((copied) => {
           if (copied) showDone(true)
         })
       }
     >
-      {done ? <CheckIcon /> : <CopyIcon />}
+      {done ? <Icons.Check /> : <Icons.Copy />}
     </IconButton>
   )
 }
@@ -332,15 +288,12 @@ export function toggled(
   return next
 }
 
-export function CustomFieldRow({
-  field,
-  shown,
-  onToggle,
-}: {
+export function CustomFieldRow(props: {
   field: CustomField
   shown: boolean
   onToggle: () => void
 }) {
+  const { field } = props
   switch (field.kind) {
     case "text":
       return (
@@ -366,10 +319,10 @@ export function CustomFieldRow({
             field.value && (
               <>
                 <RevealButton
-                  shown={shown}
+                  shown={props.shown}
                   showLabel={t("popup.detail.showField")}
                   hideLabel={t("popup.detail.hideField")}
-                  onClick={onToggle}
+                  onClick={props.onToggle}
                 />
                 <CopyButton
                   label={t("popup.detail.copyField")}
@@ -379,7 +332,7 @@ export function CustomFieldRow({
             )
           }
         >
-          {shown ? <SecretText value={field.value} /> : <MaskText />}
+          {props.shown ? <SecretText value={field.value} /> : <MaskText />}
         </DetailRow>
       )
     case "checkbox":
@@ -407,127 +360,13 @@ export function CustomFieldRow({
 }
 
 /** Item metadata with a name on the left, its value on the right. */
-export function InfoRow({
-  label,
-  children,
-}: {
-  label: string
-  children: ReactNode
-}) {
+export function InfoRow(props: { label: string; children: ReactNode }) {
   return (
     <div className="flex min-h-9 items-start gap-4 py-2 text-sm">
-      <span className="shrink-0 text-muted-foreground">{label}</span>
+      <span className="shrink-0 text-muted-foreground">{props.label}</span>
       <span className="flex min-w-0 flex-1 items-center justify-end gap-1.5 text-right [overflow-wrap:anywhere]">
-        {children}
+        {props.children}
       </span>
-    </div>
-  )
-}
-
-/** Restore, and permanent delete after a confirming dialog, at the bottom of a trashed item's detail view. */
-export function TrashActions({
-  vaultId,
-  itemId,
-  name,
-  editable,
-  onDone,
-}: {
-  vaultId: string
-  itemId: string
-  name: string
-  editable: boolean
-  onDone: () => void
-}) {
-  const { running, restore, purge } = useTrashActions({
-    vaultId,
-    itemId,
-    name,
-    onDone,
-  })
-  const [askingToPurge, setAskingToPurge] = useState(false)
-
-  if (!editable) {
-    return (
-      <p className="text-xs text-muted-foreground">
-        {t("popup.trash.readOnly")}
-      </p>
-    )
-  }
-
-  return (
-    <div className="flex flex-col gap-2">
-      <BusyButton
-        variant="outline"
-        busy={running === "restore"}
-        disabled={running !== null}
-        icon={<ArchiveRestoreIcon />}
-        onClick={() => void restore()}
-      >
-        {t("popup.trash.restore")}
-      </BusyButton>
-      <BusyButton
-        variant="outline"
-        busy={running === "purge"}
-        disabled={running !== null}
-        icon={<Trash2Icon />}
-        onClick={() => setAskingToPurge(true)}
-      >
-        {t("popup.trash.purge")}
-      </BusyButton>
-      <ConfirmDialog
-        open={askingToPurge}
-        title={t("popup.trash.purgeTitle", { name })}
-        description={t("popup.cannotUndo")}
-        confirmLabel={t("popup.trash.purge")}
-        onClose={() => setAskingToPurge(false)}
-        onConfirm={() => void purge()}
-      />
-    </div>
-  )
-}
-
-/** Restore from archive at the bottom of an archived item's detail view. */
-export function ArchiveActions({
-  vaultId,
-  itemId,
-  name,
-  editable,
-  onDone,
-}: {
-  vaultId: string
-  itemId: string
-  name: string
-  editable: boolean
-  onDone: () => void
-}) {
-  const { busy, run } = useAction()
-
-  if (!editable) {
-    return (
-      <p className="text-xs text-muted-foreground">
-        {t("popup.trash.readOnly")}
-      </p>
-    )
-  }
-
-  const unarchive = () =>
-    run(async () => {
-      await callBackground("popup.unarchiveItem", { vaultId, itemId })
-      notify(t("popup.archive.unarchived", { name }), "success")
-      onDone()
-    })
-
-  return (
-    <div className="flex flex-col gap-1.5">
-      <BusyButton
-        variant="outline"
-        busy={busy}
-        icon={<ArchiveRestoreIcon />}
-        onClick={() => void unarchive()}
-      >
-        {t("popup.archive.unarchive")}
-      </BusyButton>
-      <p className="text-xs text-muted-foreground">{t("popup.archive.hint")}</p>
     </div>
   )
 }

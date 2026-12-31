@@ -1,9 +1,12 @@
-import { vi } from "vitest"
+import { onTestFinished, vi } from "vitest"
+import { fakeBrowser } from "wxt/testing/fake-browser"
 import { isRecord } from "@/lib/guards"
+import { BitwardenProvider } from "./bitwarden-provider"
+import { sdk, seedUnlockedAccount, testVaultCrypto } from "./test-sdk"
 
 type Cipher = Record<string, unknown>
 
-export function makeSync(ciphers: Cipher[]) {
+function makeSync(ciphers: Cipher[]) {
   return {
     Profile: { Organizations: [] },
     Folders: [],
@@ -64,4 +67,37 @@ export function stubPasskeyServer(ciphers: Cipher[]) {
     )
   }
   vi.stubGlobal("fetch", vi.fn(respond))
+}
+
+/** Fresh example account for the provider and popup prompt tests. */
+export async function passkeyVault() {
+  fakeBrowser.reset()
+  const userKey = sdk.make_user_key_aes256_cbc_hmac()
+  const encrypt = (text: string) => sdk.symmetric_encrypt_string(text, userKey)
+  const ciphers: Cipher[] = [
+    {
+      Id: "login-1",
+      Type: 1,
+      Edit: true,
+      Reprompt: 0,
+      Name: encrypt("Example"),
+      Login: {
+        Username: encrypt("alice@example.com"),
+        Password: encrypt("secret"),
+        Uris: [{ Uri: encrypt("https://example.com"), Match: null }],
+      },
+    },
+  ]
+  stubPasskeyServer(ciphers)
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const { vaultId } = await seedUnlockedAccount({
+    userId: "user-p6",
+    email: "alice@example.test",
+    userKey,
+    syncData: makeSync(ciphers),
+  })
+  const provider = new BitwardenProvider(async () => testVaultCrypto)
+  return { provider, vaultId, ciphers, userKey }
 }

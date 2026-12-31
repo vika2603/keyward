@@ -213,23 +213,12 @@ function controlMatchesField(
   matcher: FieldMatcher,
 ): boolean {
   const ids = identifiersOf(control)
-  switch (matcher.scope) {
-    case "id":
-      return matcher.matches(ids.id)
-    case "name":
-      return matcher.matches(ids.name)
-    case "label":
-      return ids.labels.some(matcher.matches)
-    case "placeholder":
-      return matcher.matches(ids.placeholder)
-    default:
-      return (
-        matcher.matches(ids.id) ||
-        matcher.matches(ids.name) ||
-        ids.labels.some(matcher.matches) ||
-        matcher.matches(ids.placeholder)
-      )
-  }
+  let candidates: string[]
+  if (matcher.scope === "label") candidates = ids.labels
+  else if (matcher.scope === "any")
+    candidates = [ids.id, ids.name, ...ids.labels, ids.placeholder]
+  else candidates = [ids[matcher.scope]]
+  return candidates.some(matcher.matches)
 }
 
 function isFillableControl(control: FormControlElement): boolean {

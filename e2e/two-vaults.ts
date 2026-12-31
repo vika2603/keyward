@@ -2,6 +2,8 @@ import type { Settings } from "@/lib/settings"
 import type { ExtensionHarness } from "./harness"
 import type { MockBitwardenServer } from "./mock-bitwarden"
 
+declare const chrome: typeof browser
+
 /** Vault IDs of the two seeded Bitwarden accounts, as settings name them. */
 export interface TwoVaults {
   first: string
@@ -13,17 +15,6 @@ interface SeededAccount {
   server: MockBitwardenServer
   name: string
   unlocked?: boolean
-}
-
-interface ExtensionStorageArea {
-  get(keys: string | string[] | null): Promise<Record<string, unknown>>
-  set(items: Record<string, unknown>): Promise<void>
-}
-
-interface ExtensionStorageGlobal {
-  chrome: {
-    storage: { local: ExtensionStorageArea; session: ExtensionStorageArea }
-  }
 }
 
 /**
@@ -41,8 +32,7 @@ export async function seedTwoVaults(
   const secondAccountId = await extension.seedBitwarden(second)
   const secondAccountStorage = await extension.serviceWorker.evaluate(
     async () => {
-      const { storage } = (globalThis as unknown as ExtensionStorageGlobal)
-        .chrome
+      const { storage } = chrome
       const [local, session] = await Promise.all([
         storage.local.get(null),
         storage.session.get(null),
@@ -67,8 +57,7 @@ export async function seedTwoVaults(
   }
   await extension.serviceWorker.evaluate(
     async ({ added, caseSettings }) => {
-      const { storage } = (globalThis as unknown as ExtensionStorageGlobal)
-        .chrome
+      const { storage } = chrome
       const stored = await storage.local.get(["bitwarden.accounts", "settings"])
       const accounts = [
         stored["bitwarden.accounts"],

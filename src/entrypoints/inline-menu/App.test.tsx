@@ -1,13 +1,7 @@
 // @vitest-environment happy-dom
-import {
-  act,
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react"
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import {
   type BackgroundApi,
@@ -15,9 +9,20 @@ import {
   type VaultView,
 } from "@/background/api"
 import { Announcer } from "@/components/keyward/announcer"
+import {
+  changeValue,
+  findButton,
+  findMenuItem,
+  getButton,
+  render,
+} from "@/components/keyward/test-support"
 import { isRecord } from "@/lib/guards"
 import { RequestError } from "@/lib/messaging"
 import { announceCodeChange } from "@/lib/popup-session"
+import {
+  bitwardenAccount,
+  passwordsAccount,
+} from "@/lib/providers/test-support"
 import type { LoginSummary } from "@/lib/providers/types"
 import { App } from "./App"
 
@@ -45,10 +50,7 @@ vi.mock("@/components/keyward/overlay-frame", () => ({
 /** A ready Bitwarden vault listing logins given as `[id, username, title]`. */
 function vault(...logins: [string, string, string][]): VaultView {
   return {
-    id: "bw",
-    kind: "bitwarden",
-    label: "Bitwarden",
-    status: "ready",
+    ...bitwardenAccount("bw", "Bitwarden"),
     logins: logins.map(
       ([id, username, title]): LoginSummary => ({ id, username, title }),
     ),
@@ -69,7 +71,7 @@ function showMenu(state: Partial<MenuState> & Pick<MenuState, "vaults">) {
     type === "menu.state"
       ? { host: "nas.example", kind: "login", ...state }
       : null
-  render(<App />)
+  return render(<App />).container
 }
 
 const filterBox = () => screen.findByPlaceholderText("Filter logins…")
@@ -90,10 +92,6 @@ beforeEach(() => {
   vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("No favicons"))
   overlay.fieldQuery = ""
   overlay.requests = []
-})
-afterEach(() => {
-  cleanup()
-  vi.restoreAllMocks()
 })
 
 describe("inline menu", () => {
@@ -118,7 +116,7 @@ describe("inline menu", () => {
     await act(async () =>
       pending.resolve({ ...common, suggestion: "Sample1234" }),
     )
-    await screen.findByRole("menuitem", { name: /Use a 12-character password/ })
+    await findMenuItem(/Use a 12-character password/)
     expect(requested("menu.state")).toEqual([
       { part: "initial" },
       { part: "suggestion" },
@@ -139,9 +137,7 @@ describe("inline menu", () => {
       return null
     }
     render(<App />)
-    const refresh = await screen.findByRole("menuitem", {
-      name: "Generate another password",
-    })
+    const refresh = await findMenuItem("Generate another password")
     const row = screen.getByRole("menuitem", { name: /Use a strong password/ })
     refresh.focus()
     fireEvent.click(refresh)
@@ -175,14 +171,12 @@ describe("inline menu", () => {
       }
     }
     render(<App />)
-    const row = await screen.findByRole("menuitem", {
-      name: /Use a 10-character password/,
-    })
+    const row = await findMenuItem(/Use a 10-character password/)
     expect(row.textContent).not.toContain("Sample1234")
     fireEvent.click(
       screen.getByRole("menuitem", { name: "Generate another password" }),
     )
-    await screen.findByRole("menuitem", { name: /Use a 12-character password/ })
+    await findMenuItem(/Use a 12-character password/)
     await act(async () =>
       accounts.resolve({
         host,
@@ -208,10 +202,7 @@ describe("inline menu", () => {
 
   it("refreshes the originating field after pairing without filling a login", async () => {
     const apple: VaultView = {
-      id: "apple",
-      kind: "apple",
-      label: "Passwords",
-      status: "locked",
+      ...passwordsAccount("locked"),
       logins: [],
     }
     showMenu({ vaults: [apple] })
@@ -248,10 +239,7 @@ describe("inline menu", () => {
 
   it("says that a just paired vault is loading while its logins are slow to arrive", async () => {
     const apple: VaultView = {
-      id: "apple",
-      kind: "apple",
-      label: "Passwords",
-      status: "locked",
+      ...passwordsAccount("locked"),
       logins: [],
     }
     showMenu({ vaults: [apple] })
@@ -288,7 +276,7 @@ describe("inline menu", () => {
         kind: "apple",
       })
       showMenu({ kind, vaults: [accounts("first-user")] })
-      await screen.findByRole("menuitem", { name: /first-user/ })
+      await findMenuItem(/first-user/)
       overlay.answer = () => ({
         host: "nas.example",
         kind,
@@ -296,7 +284,7 @@ describe("inline menu", () => {
       })
       await act(async () => announceCodeChange())
       if (kind === "code") {
-        await screen.findByRole("menuitem", { name: /second-user/ })
+        await findMenuItem(/second-user/)
         expect(screen.queryByText("first-user")).toBeNull()
       } else expect(requested("menu.state")).toHaveLength(1)
       expect(requested("menu.fill")).toHaveLength(0)
@@ -353,9 +341,7 @@ describe("inline menu", () => {
       label: "Work",
     }
     showMenu({ vaults: [other, work] })
-    fireEvent.click(
-      await screen.findByRole("menuitem", { name: /Unlock Bitwarden/ }),
-    )
+    fireEvent.click(await findMenuItem(/Unlock Bitwarden/))
     expect(requested("menu.connect")).toEqual([{ vaultId: "work" }])
     const changed = (time: number) =>
       act(async () => {
@@ -386,44 +372,13 @@ describe("inline menu", () => {
     )
     expect(viewport).not.toBeNull()
     expect(viewport?.contains(filter)).toBe(false)
+    expect(screen.getByRole("menu").contains(filter)).toBe(false)
     const rows = screen.getAllByRole("menuitem")
     expect(rows).toHaveLength(6)
     for (const row of rows) expect(viewport?.contains(row)).toBe(true)
   })
 
-  it("keeps the filter out of the menu its rows form", async () => {
-    showMenu({ vaults: [SIX_LOGINS] })
-    const filter = await filterBox()
-    expect(screen.getByRole("menu").contains(filter)).toBe(false)
-  })
-
-  it("moves through the suggested password, its regenerate button and the logins with the arrow keys", async () => {
-    showMenu({
-      vaults: [vault(["home", "test-user", "home assistant"])],
-      suggestion: "Generated-Secret-1",
-    })
-    const suggestion = await screen.findByRole("menuitem", {
-      name: /Use a strong password/,
-    })
-    suggestion.focus()
-    fireEvent.keyDown(window, { key: "ArrowDown" })
-    expect(document.activeElement).toBe(
-      screen.getByRole("menuitem", { name: "Generate another password" }),
-    )
-    fireEvent.keyDown(window, { key: "ArrowDown" })
-    const toggle = screen.getByRole("menuitem", {
-      name: "View saved logins",
-      expanded: false,
-    })
-    expect(document.activeElement).toBe(toggle)
-    fireEvent.click(toggle)
-    fireEvent.keyDown(window, { key: "ArrowDown" })
-    expect(document.activeElement?.textContent).toContain("home assistant")
-    fireEvent.click(toggle)
-    expect(screen.queryByText("home assistant")).toBeNull()
-  })
-
-  it("leads with each server in the expanded saved logins", async () => {
+  it("navigates password actions and distinguishes expanded logins by server", async () => {
     const email = "someone@example.test"
     const servers = ["north.example.test", "south.example.test"]
     showMenu({
@@ -435,13 +390,48 @@ describe("inline menu", () => {
         labelLines: [email, server],
       })),
     })
-    fireEvent.click(
-      await screen.findByRole("menuitem", { name: "View saved logins" }),
+    const suggestion = await findMenuItem(/Use a strong password/)
+    suggestion.focus()
+    const move = (key: string) => fireEvent.keyDown(window, { key })
+    move("ArrowDown")
+    expect(document.activeElement).toBe(
+      screen.getByRole("menuitem", { name: "Generate another password" }),
     )
+    move("ArrowDown")
+    const toggle = screen.getByRole("menuitem", {
+      name: "View saved logins",
+      expanded: false,
+    })
+    expect(document.activeElement).toBe(toggle)
+    fireEvent.click(toggle)
     for (const server of servers)
-      expect(
-        screen.getByRole("heading", { name: `${server} · ${email}` }),
-      ).toBeTruthy()
+      screen.getByRole("heading", { name: `${server} · ${email}` })
+    move("ArrowDown")
+    expect(document.activeElement?.getAttribute("data-vault-id")).toBe(
+      servers[0],
+    )
+    move("End")
+    expect(document.activeElement?.getAttribute("data-vault-id")).toBe(
+      servers[1],
+    )
+    move("Home")
+    expect(document.activeElement).toBe(suggestion)
+    fireEvent.click(toggle)
+    expect(screen.queryByRole("heading")).toBeNull()
+  })
+
+  it("returns focus to the field on Tab or Shift+Tab from menu rows", async () => {
+    showMenu({ vaults: [SIX_LOGINS] })
+    const rows = await screen.findAllByRole("menuitem")
+    for (const row of rows) expect(row.tabIndex).toBe(-1)
+    for (const shiftKey of [false, true]) {
+      rows[1]?.focus()
+      expect(fireEvent.keyDown(window, { key: "Tab", shiftKey })).toBe(false)
+    }
+    expect(requested("menu.close")).toEqual([
+      { focusField: true },
+      { focusField: true },
+    ])
   })
 
   it("only offers a new password on a filled form", async () => {
@@ -451,7 +441,7 @@ describe("inline menu", () => {
       unfilledPreview: false,
       regenerateOnly: true,
     })
-    await screen.findByRole("menuitem", { name: "Generate a new password" })
+    await findMenuItem("Generate a new password")
     expect(screen.getAllByRole("menuitem")).toHaveLength(1)
     expect(document.body.textContent).not.toContain("Fill same password")
     expect(document.body.textContent).not.toContain("Previous")
@@ -463,49 +453,14 @@ describe("inline menu", () => {
       unfilledPreview: false,
       sitePassword: true,
     })
-    const reuse = await screen.findByRole("menuitem", {
-      name: "Fill same password",
-    })
+    const reuse = await findMenuItem("Fill same password")
     expect(document.body.textContent).not.toContain("AlreadyFilled")
     expect(screen.queryByText("View saved logins")).toBeNull()
     fireEvent.click(reuse)
     expect(requested("menu.fillSuggestion")).toEqual([{}])
   })
 
-  it("closes on Tab or Shift+Tab from a row and hands the focus back to the field", async () => {
-    showMenu({
-      vaults: [vault(["home", "test-user", "home assistant"])],
-      suggestion: "Generated-Secret-1",
-    })
-    const rows = await screen.findAllByRole("menuitem")
-    for (const row of rows) expect(row.tabIndex).toBe(-1)
-    rows[1]?.focus()
-    const tab = new KeyboardEvent("keydown", { key: "Tab", cancelable: true })
-    window.dispatchEvent(tab)
-    expect(tab.defaultPrevented).toBe(true)
-    rows[2]?.focus()
-    fireEvent.keyDown(window, { key: "Tab", shiftKey: true })
-    expect(requested("menu.close")).toEqual([
-      { focusField: true },
-      { focusField: true },
-    ])
-  })
-
-  it("leaves Tab to the confirmation before filling an unencrypted page", async () => {
-    showMenu({ vaults: [vault(["home", "test-user", "home assistant"])] })
-    overlay.answer = (type) => {
-      if (type === "menu.fill")
-        throw new RequestError("Unencrypted", "insecureHttp")
-      return null
-    }
-    fireEvent.click(await screen.findByRole("menuitem"))
-    const cancel = await screen.findByRole("button", { name: "Cancel" })
-    cancel.focus()
-    fireEvent.keyDown(window, { key: "Tab" })
-    expect(requested("menu.close")).toEqual([])
-  })
-
-  it("focuses Cancel in the confirmation before filling an unencrypted page, and the login's row after it", async () => {
+  it("keeps Tab in the HTTP confirmation and returns focus to the chosen login on cancel", async () => {
     showMenu({
       vaults: [
         vault(
@@ -527,71 +482,47 @@ describe("inline menu", () => {
       name: "Unencrypted HTTP page",
       description: "This login is saved for HTTPS, but nas.example uses HTTP.",
     })
-    const cancel = screen.getByRole("button", { name: "Cancel" })
+    const cancel = getButton("Cancel")
     await waitFor(() => expect(document.activeElement).toBe(cancel))
-
+    fireEvent.keyDown(window, { key: "Tab" })
+    expect(requested("menu.close")).toEqual([])
     fireEvent.click(cancel)
     await waitFor(() =>
       expect(document.activeElement?.textContent).toContain("QNAP"),
     )
-  })
-
-  it("moves to the first and last row on Home and End", async () => {
-    showMenu({ vaults: [SIX_LOGINS] })
-    const rows = await screen.findAllByRole("menuitem")
-    rows[2]?.focus()
-    fireEvent.keyDown(window, { key: "End" })
-    expect(document.activeElement).toBe(rows[5])
-    fireEvent.keyDown(window, { key: "Home" })
-    expect(document.activeElement).toBe(rows[0])
+    expect(requested("menu.fill")).toEqual([{ vaultId: "bw", loginId: "qnap" }])
   })
 
   describe("for a screen reader", () => {
-    function showMenuWithAnnouncer(state: Partial<MenuState>) {
-      overlay.answer = (type) =>
-        type === "menu.state"
-          ? { host: "nas.example", kind: "login", vaults: [], ...state }
-          : null
-      render(
-        <>
-          <Announcer />
-          <App />
-        </>,
-      )
-      return screen.getByRole("status")
-    }
+    it("announces the initial count and the visible results after each filter change settles", async () => {
+      vi.useFakeTimers()
+      render(<Announcer />)
+      const status = screen.getByRole("status")
+      const menu = within(showMenu({ vaults: [SIX_LOGINS] }))
+      await act(() => vi.advanceTimersByTimeAsync(0))
+      await act(() => vi.advanceTimersByTimeAsync(100))
+      expect(status.textContent).toBe("6 logins for nas.example.")
 
-    it("says how many logins the menu lists once they show", async () => {
-      const status = showMenuWithAnnouncer({ vaults: [SIX_LOGINS] })
-      await waitFor(() =>
-        expect(status.textContent).toBe("6 logins for nas.example."),
-      )
-    })
+      const filter = menu.getByPlaceholderText("Filter logins…")
+      changeValue(filter, "gitea")
+      expect(rowNames()).toEqual([expect.stringContaining("gitea")])
+      await act(() => vi.advanceTimersByTimeAsync(250))
+      expect(status.textContent).toBe("6 logins for nas.example.")
+      await act(() => vi.advanceTimersByTimeAsync(250))
+      expect(status.textContent).toBe("1 login for nas.example.")
 
-    it("says again how many logins show once the filter settles, or that none matches", async () => {
-      const status = showMenuWithAnnouncer({ vaults: [SIX_LOGINS] })
-      await waitFor(() =>
-        expect(status.textContent).toBe("6 logins for nas.example."),
-      )
-      const filter = await filterBox()
-      fireEvent.change(filter, { target: { value: "gitea" } })
-      await waitFor(() =>
-        expect(status.textContent).toBe("1 login for nas.example."),
-      )
-      fireEvent.change(filter, { target: { value: "nothing like it" } })
-      await waitFor(() =>
-        expect(status.textContent).toBe("No matching logins."),
-      )
+      changeValue(filter, "nothing like it")
+      expect(menu.queryAllByRole("menuitem")).toHaveLength(0)
+      expect(menu.getByText("No matching logins.")).toBeTruthy()
+      await act(() => vi.advanceTimersByTimeAsync(500))
+      expect(status.textContent).toBe("No matching logins.")
     })
 
     it("says the status once when the menu opens on what the user is typing into the field", async () => {
-      let resolveState = (_state: MenuState) => {}
+      vi.useFakeTimers()
+      const pending = Promise.withResolvers<MenuState>()
       overlay.answer = (type) =>
-        type === "menu.state"
-          ? new Promise<MenuState>((resolve) => {
-              resolveState = resolve
-            })
-          : null
+        type === "menu.state" ? pending.promise : null
       const menu = () => (
         <>
           <Announcer />
@@ -600,59 +531,57 @@ describe("inline menu", () => {
       )
       const { rerender } = render(menu())
       const announced: string[] = []
-      new MutationObserver((records) => {
+      const observer = new MutationObserver((records) => {
         for (const record of records)
           for (const node of record.addedNodes)
             announced.push(node.textContent ?? "")
-      }).observe(screen.getByRole("status"), { childList: true })
+      })
+      observer.observe(screen.getByRole("status"), { childList: true })
       // The menu shows placeholder rows before the field's text arrives with the session token, and
       // the logins come after it; the user types on meanwhile.
-      await screen.findByRole("menu")
+      await act(() => vi.advanceTimersByTimeAsync(400))
+      expect(screen.getByRole("menu")).toBeTruthy()
       overlay.fieldQuery = "a"
-      act(() =>
-        resolveState({
+      await act(async () =>
+        pending.resolve({
           host: "nas.example",
           kind: "login",
           vaults: [SIX_LOGINS],
         }),
       )
-      await screen.findAllByRole("menuitem")
+      expect(screen.getAllByRole("menuitem").length).toBeGreaterThan(0)
       overlay.fieldQuery = "ad"
       rerender(menu())
-      await waitFor(() =>
-        expect(announced).toEqual(["1 login for nas.example."]),
-      )
-      await new Promise((resolve) => setTimeout(resolve, 700))
+      await act(() => vi.advanceTimersByTimeAsync(800))
+      observer.disconnect()
       expect(announced).toEqual(["1 login for nas.example."])
     })
 
     it("says the site has no logins", async () => {
-      const status = showMenuWithAnnouncer({ vaults: [vault()] })
+      render(<Announcer />)
+      showMenu({ vaults: [vault()] })
+      const status = screen.getByRole("status")
       await waitFor(() =>
         expect(status.textContent).toBe("No logins for nas.example."),
       )
     })
 
-    it("gives the reason a vault failed to load in the user's words, never the error's own text", async () => {
-      const failed: VaultView = {
-        ...vault(["home", "test-user", "home assistant"]),
-        error: "Failed to fetch",
-      }
-      showMenu({ vaults: [{ ...failed, errorCode: "network" }] })
-      expect(
-        await screen.findByRole("group", {
-          description: "Can't reach the server.",
-        }),
-      ).toBeTruthy()
-      expect(document.body.innerHTML).not.toContain("Failed to fetch")
-      cleanup()
-
-      showMenu({ vaults: [{ ...failed, errorCode: "bitwarden.auth" }] })
-      expect(
-        await screen.findByRole("group", { description: "Couldn't load" }),
-      ).toBeTruthy()
-      expect(document.body.innerHTML).not.toContain("Failed to fetch")
-    })
+    it.each([
+      ["network", "Can't reach the server."],
+      ["bitwarden.auth", "Couldn't load"],
+    ] as const)(
+      "describes a %s failure without exposing the raw error",
+      async (errorCode, description) => {
+        const failed: VaultView = {
+          ...vault(["home", "test-user", "Example"]),
+          error: "Failed to fetch",
+          errorCode,
+        }
+        showMenu({ vaults: [failed] })
+        expect(await screen.findByRole("group", { description })).toBeTruthy()
+        expect(document.body.innerHTML).not.toContain(failed.error)
+      },
+    )
   })
 
   it("distinguishes same-name logins by saved host without repeating a site title", async () => {
@@ -688,20 +617,10 @@ describe("inline menu", () => {
     expect(second?.querySelector('[title="Last used"]')).toBeNull()
   })
 
-  it("narrows the rows to the filter and says when nothing matches", async () => {
-    showMenu({ vaults: [SIX_LOGINS] })
-    const filter = await filterBox()
-    fireEvent.change(filter, { target: { value: "gitea" } })
-    expect(rowNames()).toEqual([expect.stringContaining("gitea")])
-    fireEvent.change(filter, { target: { value: "nothing like it" } })
-    expect(screen.queryAllByRole("menuitem")).toHaveLength(0)
-    expect(screen.getByText("No matching logins.")).toBeTruthy()
-  })
-
   it("clears the filter on Escape without closing the menu", async () => {
     showMenu({ vaults: [SIX_LOGINS] })
     const filter = await filterBox()
-    fireEvent.change(filter, { target: { value: "gitea" } })
+    changeValue(filter, "gitea")
     fireEvent.keyDown(filter, { key: "Escape" })
     expect(filter).toHaveProperty("value", "")
     expect(screen.getAllByRole("menuitem")).toHaveLength(6)
@@ -710,16 +629,14 @@ describe("inline menu", () => {
 
   it("opens a matching saved login from a new password menu without filling it", async () => {
     showMenu({ vaults: [SIX_LOGINS], suggestion: "Generated-Secret-1" })
-    fireEvent.click(
-      await screen.findByRole("menuitem", { name: "View saved logins" }),
-    )
+    fireEvent.click(await findMenuItem("View saved logins"))
     const filter = await filterBox()
     filter.focus()
-    fireEvent.change(filter, { target: { value: "missing" } })
+    changeValue(filter, "missing")
     fireEvent.keyDown(filter, { key: "Enter" })
     expect(requested("menu.fillSuggestion")).toEqual([])
     expect(requested("menu.fill")).toEqual([])
-    fireEvent.change(filter, { target: { value: "admin" } })
+    changeValue(filter, "admin")
     fireEvent.keyDown(filter, { key: "ArrowDown" })
     expect(document.activeElement?.getAttribute("data-login-id")).toBe("admin")
     filter.focus()
@@ -738,13 +655,13 @@ describe("inline menu", () => {
       likeliest: { vaultId: "second", loginId: "gitea" },
     })
     const filter = await filterBox()
-    fireEvent.change(filter, { target: { value: "admin" } })
+    changeValue(filter, "admin")
     fireEvent.keyDown(filter, { key: "ArrowDown" })
     expect(document.activeElement).toHaveProperty("dataset", {
       vaultId: "first",
       loginId: "admin",
     })
-    fireEvent.change(filter, { target: { value: "" } })
+    changeValue(filter, "")
     fireEvent.keyDown(filter, { key: "Enter" })
     expect(requested("menu.fill")).toMatchObject([
       { vaultId: "second", loginId: "gitea" },
@@ -754,7 +671,7 @@ describe("inline menu", () => {
   it("fills the first row on Enter, but not while an input method composes text", async () => {
     showMenu({ vaults: [SIX_LOGINS] })
     const filter = await filterBox()
-    fireEvent.change(filter, { target: { value: "admin" } })
+    changeValue(filter, "admin")
     fireEvent.keyDown(filter, { key: "Enter", isComposing: true })
     expect(requested("menu.fill")).toEqual([])
     fireEvent.keyDown(filter, { key: "Enter" })
@@ -782,7 +699,7 @@ describe("inline menu", () => {
       return null
     }
     fireEvent.click(await screen.findByRole("menuitem"))
-    fireEvent.click(await screen.findByRole("button", { name: "Fill anyway" }))
+    fireEvent.click(await findButton("Fill anyway"))
     await waitFor(() =>
       expect(requested("menu.fill")).toEqual([
         { vaultId: "bw", loginId: "home" },
@@ -793,10 +710,7 @@ describe("inline menu", () => {
 
   describe("while Passwords is read", () => {
     const passwords: VaultView = {
-      id: "apple",
-      kind: "apple",
-      label: "Passwords",
-      status: "ready",
+      ...passwordsAccount(),
       logins: [
         { id: "test-user", username: "test-user", title: "nas.example" },
       ],

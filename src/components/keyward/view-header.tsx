@@ -1,6 +1,6 @@
 import { ChevronLeftIcon } from "lucide-react"
 import { type ReactNode, useEffect, useRef } from "react"
-import { Button } from "@/components/ui/button"
+import { ToolButton } from "@/components/ui/button"
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
@@ -44,15 +44,13 @@ export function ViewHeader(props: ViewHeaderProps) {
         }
       >
         {"onBack" in props ? (
-          <Button
-            variant="ghost"
-            size="icon-sm"
+          <ToolButton
             className="text-muted-foreground hover:text-foreground"
             aria-label={t("popup.back")}
             onClick={props.onBack}
           >
             <ChevronLeftIcon />
-          </Button>
+          </ToolButton>
         ) : (
           props.icon && (
             <span className="flex size-7 shrink-0 items-center justify-center">

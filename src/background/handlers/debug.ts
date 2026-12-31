@@ -3,6 +3,7 @@ import type { Handlers, Sender } from "@/lib/messaging"
 import type { HelperSession } from "@/lib/providers/apple/helper-session"
 import { VaultError } from "@/lib/providers/types"
 import type { DebugApi } from "../api/debug"
+import { optionsOnly } from "./senders"
 import { requireText } from "./validation"
 
 type DebugSession = Pick<
@@ -137,17 +138,12 @@ class DebugProtocol {
 export function debugHandlers(helper: DebugSession): Handlers<DebugApi> {
   const protocol = new DebugProtocol(helper)
   return {
-    "options.appleSession": {
-      allow: ["options"],
-      handle: (request) => protocol.session(request),
-    },
-    "options.cancelAppleProtocol": {
-      allow: ["options"],
-      handle: ({ requestId }, sender) => protocol.cancel(sender, requestId),
-    },
-    "options.appleProtocol": {
-      allow: ["options"],
-      handle: (request, sender) => protocol.send(request, sender),
-    },
+    "options.appleSession": optionsOnly((request) => protocol.session(request)),
+    "options.cancelAppleProtocol": optionsOnly(({ requestId }, sender) =>
+      protocol.cancel(sender, requestId),
+    ),
+    "options.appleProtocol": optionsOnly((request, sender) =>
+      protocol.send(request, sender),
+    ),
   }
 }

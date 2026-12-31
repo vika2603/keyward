@@ -1,12 +1,9 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render, screen } from "@testing-library/react"
-import { afterEach, expect, it, vi } from "vitest"
-import { Announcer, announce, lastAnnouncement } from "./announcer"
 
-afterEach(() => {
-  cleanup()
-  vi.useRealTimers()
-})
+import { act, screen } from "@testing-library/react"
+import { expect, it, vi } from "vitest"
+import { render } from "@/components/keyward/test-support"
+import { Announcer, announce, lastAnnouncement } from "./announcer"
 
 it("replaces repeated messages and remembers the last one after its own three seconds", () => {
   vi.useFakeTimers()

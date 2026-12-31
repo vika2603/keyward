@@ -106,19 +106,7 @@ function LoginChoice({
  * One vault's part of the menu: a row to connect it while it waits for the user, what keeps it
  * from listing logins, or its logins. The current sign-in takes precedence over an earlier fill.
  */
-export function VaultSection({
-  vault,
-  kind,
-  headed,
-  headingId,
-  compact,
-  busyId,
-  disabled,
-  refreshing,
-  viewOnly,
-  onChoose,
-  onConnect,
-}: {
+export function VaultSection(props: {
   vault: VaultView
   kind: FieldKind
   /** Whether the vault's name heads its logins; a lone list of logins needs none. */
@@ -139,6 +127,7 @@ export function VaultSection({
   onChoose: (loginId: string) => void
   onConnect: () => void
 }) {
+  const { vault, headingId } = props
   if (waitsForUser(vault)) {
     return (
       <fieldset
@@ -147,9 +136,9 @@ export function VaultSection({
       >
         <ConnectRow
           vault={vault}
-          disabled={disabled}
-          loading={refreshing}
-          onClick={onConnect}
+          disabled={props.disabled}
+          loading={props.refreshing}
+          onClick={props.onConnect}
         />
       </fieldset>
     )
@@ -184,11 +173,11 @@ export function VaultSection({
   }
   return (
     <fieldset
-      aria-labelledby={headed ? headingId : undefined}
-      aria-label={headed ? undefined : vaultLabel(vault)}
+      aria-labelledby={props.headed ? headingId : undefined}
+      aria-label={props.headed ? undefined : vaultLabel(vault)}
       className={cn("min-w-0", menuSectionDivider)}
     >
-      {headed && (
+      {props.headed && (
         <VaultHeading
           vault={vault}
           id={headingId}
@@ -198,18 +187,18 @@ export function VaultSection({
       {vault.logins.map((login) => (
         <MenuRow
           key={login.id}
-          compact={compact}
-          disabled={disabled}
-          busy={busyId === login.id}
+          compact={props.compact}
+          disabled={props.disabled}
+          busy={props.busyId === login.id}
           login={{ vaultId: vault.id, loginId: login.id }}
-          onClick={() => onChoose(login.id)}
+          onClick={() => props.onChoose(login.id)}
         >
           <SiteIcon
             host={login.host}
             text={login.host || login.title}
             className={cn(
               "size-(--menu-icon)",
-              compact ? "text-xs" : "text-[13px]",
+              props.compact ? "text-xs" : "text-[13px]",
             )}
           />
           {login.color && (
@@ -218,11 +207,11 @@ export function VaultSection({
               style={{ backgroundColor: login.color }}
             />
           )}
-          <LoginChoice login={login} compact={compact} />
-          {viewOnly && (
+          <LoginChoice login={login} compact={props.compact} />
+          {props.viewOnly && (
             <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
           )}
-          {kind === "code" && (
+          {props.kind === "code" && (
             <TimerIcon
               aria-label={t("overlay.menu.code")}
               className="size-4 shrink-0 text-muted-foreground"
@@ -238,28 +227,23 @@ export function VaultSection({
  * The row of a vault that needs the user before it lists logins. It keeps the full size whatever
  * the density, since it usually stands alone in the menu.
  */
-function ConnectRow({
-  vault,
-  disabled,
-  loading,
-  onClick,
-}: {
+function ConnectRow(props: {
   vault: VaultView
   disabled: boolean
   loading: boolean
   onClick: () => void
 }) {
-  const { title, details } = connectTexts(vault)
-  const lines = loading ? [t("common.loading")] : details
+  const { title, details } = connectTexts(props.vault)
+  const lines = props.loading ? [t("common.loading")] : details
   return (
     <MenuRow
       compact={false}
-      disabled={disabled}
-      busy={loading}
-      onClick={onClick}
+      disabled={props.disabled}
+      busy={props.loading}
+      onClick={props.onClick}
     >
       <RowIcon>
-        <BrandIcon kind={vault.kind} />
+        <BrandIcon kind={props.vault.kind} />
       </RowIcon>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm font-medium">{title}</span>
@@ -278,20 +262,19 @@ function ConnectRow({
  * A vault's name and brand, above its logins or beside what the vault needs. It names the vault's
  * group of rows; a menu holds only rows and groups, so controls stay outside the heading.
  */
-function VaultHeading({
-  vault,
-  id,
-  className,
-}: {
+function VaultHeading(props: {
   vault: VaultView
   id: string
   className: string
 }) {
   return (
-    <h2 id={id} className={cn("flex items-center gap-1.5", className)}>
-      <BrandIcon kind={vault.kind} className="size-3.5" />
-      <span className="truncate" title={vaultLabel(vault)}>
-        {vaultHeading(vault)}
+    <h2
+      id={props.id}
+      className={cn("flex items-center gap-1.5", props.className)}
+    >
+      <BrandIcon kind={props.vault.kind} className="size-3.5" />
+      <span className="truncate" title={vaultLabel(props.vault)}>
+        {vaultHeading(props.vault)}
       </span>
     </h2>
   )

@@ -1,16 +1,15 @@
 // @vitest-environment happy-dom
+
 import { cleanup, render, screen } from "@testing-library/react"
 import { createRef } from "react"
 import { afterEach, describe, expect, it } from "vitest"
 import type { VaultView } from "@/background/api"
 import { setLanguage } from "@/lib/i18n"
+import { bitwardenAccount } from "@/lib/providers/test-support"
 import { VaultGroup } from "./vault-group"
 
 const FAILED: VaultView = {
-  id: "bitwarden:a",
-  kind: "bitwarden",
-  label: "someone@example.com",
-  status: "ready",
+  ...bitwardenAccount("bitwarden:a", "someone@example.com"),
   logins: [],
   error: "Failed to fetch",
 }
@@ -26,8 +25,7 @@ function renderGroup(vault: VaultView) {
       onOpenChange={() => {}}
       lockShown={false}
       onLocked={() => {}}
-      onOpen={() => {}}
-      onOpenNote={() => {}}
+      onNavigate={() => {}}
     />,
   )
 }

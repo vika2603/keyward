@@ -98,20 +98,6 @@ async function allowedPage(
   return page
 }
 
-/** The frame's document, whose page must be one Keyward may fill; the error says why it may not. */
-async function requireFillableDocument(
-  tabId: number,
-  frameId: number,
-  settings: Settings,
-  parentId?: number,
-): Promise<FrameDocument> {
-  const target = await frameDocument(tabId, frameId)
-  if (!target) throw new VaultError("The frame is not a web page", "notWebPage")
-  if (!(await frameAllowed(tabId, frameId, target.page, settings, parentId)))
-    throw new VaultError("Filling is turned off for this frame", "fillDisabled")
-  return target
-}
-
 /**
  * How the content script in a frame works: inactive unless the frame's page may be filled and the
  * site's rule allows a configured vault; otherwise with the site's menu trigger, QR code scanning
@@ -187,40 +173,42 @@ export async function contentConfig(
   }
 }
 
-/** The frame's document, once it is known that the frame may be filled from the vault. */
+/** Bind every delivery to the document checked before any vault or forwarding prompt. */
 async function fillableDocument(
-  providers: Providers,
   tabId: number,
   frameId: number,
-  vaultId: string,
+  source: { providers: Providers; vaultId: string } | null,
   parentId?: number,
-): Promise<{ target: FrameDocument; settings: Settings }> {
+) {
   const settings = await getSettings()
-  const target = await requireFillableDocument(
-    tabId,
-    frameId,
-    settings,
-    parentId,
-  )
-  if (
-    !(await providers.vaultsForPage(target.page)).some(
-      (vault) => vault.id === vaultId,
-    )
-  ) {
-    diagnostics.log("fill.vaultExcluded", {
-      parentId,
-      host: target.page.hostname,
-    })
-    throw new VaultError("The vault does not serve this site", "unknownVault")
+  const target = await frameDocument(tabId, frameId)
+  if (!target) throw new VaultError("The frame is not a web page", "notWebPage")
+  if (!(await frameAllowed(tabId, frameId, target.page, settings, parentId)))
+    throw new VaultError("Filling is turned off for this frame", "fillDisabled")
+  if (source) {
+    const { providers, vaultId } = source
+    if (
+      !(await providers.vaultsForPage(target.page)).some(
+        (vault) => vault.id === vaultId,
+      )
+    ) {
+      diagnostics.log("fill.vaultExcluded", {
+        parentId,
+        host: target.page.hostname,
+      })
+      throw new VaultError("The vault does not serve this site", "unknownVault")
+    }
+    if (diagnostics.tracing)
+      diagnostics.log("fill.target", {
+        parentId,
+        host: target.page.hostname,
+        isTopFrame: frameId === 0,
+        https: target.page.protocol === "https:",
+      })
   }
-  if (diagnostics.tracing)
-    diagnostics.log("fill.target", {
-      parentId,
-      host: target.page.hostname,
-      isTopFrame: frameId === 0,
-      https: target.page.protocol === "https:",
-    })
-  return { target, settings }
+  const send = <K extends ContentMethod>(message: ContentMessage<K>) =>
+    sendToChecked(tabId, frameId, target, message, parentId)
+  return { ...target, settings, send }
 }
 
 /**
@@ -307,11 +295,10 @@ export async function fillLogin(
   },
 ): Promise<boolean> {
   const parentId = options?.parentId
-  const { target, settings } = await fillableDocument(
-    providers,
+  const target = await fillableDocument(
     tabId,
     frameId,
-    vaultId,
+    { providers, vaultId },
     parentId,
   )
   const { page } = target
@@ -319,21 +306,15 @@ export async function fillLogin(
   const provider = providers.providerOf(vaultId)
   const site = siteDomainOf(page.hostname)
   const send = (login: Credential, submit: boolean) =>
-    sendToChecked(
-      tabId,
-      frameId,
-      target,
-      {
-        type: "fill",
-        ...(diagnostics.enabled && { diagnose: true }),
-        origin: page.origin,
-        username: login.username,
-        password: login.password,
-        fields: login.fields ?? [],
-        autoSubmit: submit,
-      },
-      parentId,
-    )
+    target.send({
+      type: "fill",
+      ...(diagnostics.enabled && { diagnose: true }),
+      origin: page.origin,
+      username: login.username,
+      password: login.password,
+      fields: login.fields ?? [],
+      autoSubmit: submit,
+    })
   // A step that follows, such as a password or a one-time code page, offers this login first.
   const rememberSignIn = (username: string) =>
     rememberUsername(tabId, site, username, { vaultId, loginId })
@@ -357,7 +338,8 @@ export async function fillLogin(
   credential ??= await vault.readCredential(loginId, page)
   checkTransport(page, credential, options?.allowInsecureHttp, parentId)
   const submitEnabled =
-    !options?.cycling && siteSettingsFor(settings, page.hostname).autoSubmit
+    !options?.cycling &&
+    siteSettingsFor(target.settings, page.hostname).autoSubmit
   const changing = submitEnabled && !!(await activeChange(tabId, page))
   if (changing) trace?.log("fill.changeActive")
   const autoSubmit = submitEnabled && !changing
@@ -434,10 +416,10 @@ export async function fillOneField(
   vaultId: string,
   loginId: string,
 ) {
-  const { target } = await fillableDocument(providers, tabId, frameId, vaultId)
+  const target = await fillableDocument(tabId, frameId, { providers, vaultId })
   const { page } = target
   const origin = page.origin
-  const field = await sendToChecked(tabId, frameId, target, {
+  const field = await target.send({
     type: "inspectField",
     origin,
   })
@@ -471,7 +453,7 @@ export async function fillOneField(
   if (!value) return trace?.log("fill.empty", { kind })
   if (await isPaused(tabId, page.hostname, frameId))
     return trace?.log("fill.paused")
-  const filled = await sendToChecked(tabId, frameId, target, {
+  const filled = await target.send({
     type: "fillField",
     origin,
     token,
@@ -495,11 +477,10 @@ export async function fillCode(
   token?: string,
   parentId?: number,
 ): Promise<void> {
-  const { target } = await fillableDocument(
-    providers,
+  const target = await fillableDocument(
     tabId,
     frameId,
-    vaultId,
+    { providers, vaultId },
     parentId,
   )
   const provider = providers.providerOf(vaultId)
@@ -512,18 +493,12 @@ export async function fillCode(
       parentId,
       host: target.page.hostname,
     })
-  await sendToChecked(
-    tabId,
-    frameId,
-    target,
-    {
-      type: "fillCode",
-      ...(token ? { token } : {}),
-      origin: target.page.origin,
-      code,
-    },
-    parentId,
-  )
+  await target.send({
+    type: "fillCode",
+    ...(token ? { token } : {}),
+    origin: target.page.origin,
+    code,
+  })
 }
 
 export async function fillRegistrationField(
@@ -534,28 +509,17 @@ export async function fillRegistrationField(
 ) {
   const { tabId, frameId, token, signupField: field, alias: selected } = session
   const changed = () => new VaultError("Registration changed", "pageChanged")
-  const target = await requireFillableDocument(
-    tabId,
-    frameId,
-    await getSettings(),
-    parentId,
-  )
+  const target = await fillableDocument(tabId, frameId, null, parentId)
   if (!field || pageKeyOf(target.page) !== session.suggestionPage)
     throw changed()
   const send = (candidate?: string) =>
-    sendToChecked(
-      tabId,
-      frameId,
-      target,
-      {
-        type: "fillRegistrationField",
-        origin: target.page.origin,
-        token,
-        field,
-        value: candidate,
-      },
-      parentId,
-    )
+    target.send({
+      type: "fillRegistrationField",
+      origin: target.page.origin,
+      token,
+      field,
+      value: candidate,
+    })
   if (restored) {
     if (!(await send(restored))) throw changed()
     return
@@ -589,27 +553,16 @@ export async function fillNewPassword(
   token?: string,
   parentId?: number,
 ): Promise<boolean> {
-  const target = await requireFillableDocument(
-    tabId,
-    frameId,
-    await getSettings(),
-    parentId,
-  )
+  const target = await fillableDocument(tabId, frameId, null, parentId)
   if (expectedPage && pageKeyOf(target.page) !== expectedPage)
     throw new VaultError("Page changed", "pageChanged")
   await addHistory(password, target.page.hostname)
-  const filled = await sendToChecked(
-    tabId,
-    frameId,
-    target,
-    {
-      type: "fillNew",
-      ...(token ? { token } : {}),
-      origin: target.page.origin,
-      password,
-    },
-    parentId,
-  )
+  const filled = await target.send({
+    type: "fillNew",
+    ...(token ? { token } : {}),
+    origin: target.page.origin,
+    password,
+  })
   if (filled === true) {
     if (frameId === 0)
       await rememberRegistration(tabId, target.page, "password", password)

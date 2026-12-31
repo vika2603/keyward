@@ -18,7 +18,8 @@ import { setPinned, setSiteRanking } from "../site-pins"
 import { refreshFrames } from "../storage-access"
 import { VaultSteps } from "../vault-step"
 import { namedVault } from "./capabilities"
-import { activePage, popupOnly } from "./request-context"
+import { activePage } from "./request-context"
+import { optionsOnly, popupOnly } from "./senders"
 import { requireBoolean, requireText } from "./validation"
 
 /** Current page, its matching logins, and the site rules that affect them. */
@@ -69,82 +70,64 @@ export function popupSiteHandlers(providers: Providers) {
   }
 
   return {
-    "popup.loginHint": {
-      allow: popupOnly,
-      handle: async ({ origin, choice }, sender) => {
-        const { page } = await activePage(sender)
-        if (!page || origin !== page.origin)
-          throw new VaultError("Page changed", "pageChanged")
-        if (choice === undefined) return loginHint(origin)
-        if (choice !== "off" && choice !== "clear" && !isLoginMethod(choice))
-          throw new VaultError("Invalid login method", "invalidInput")
-        let hint: MethodHint | null = null
-        if (choice === "off") hint = "off"
-        else if (choice !== "clear") hint = { method: choice, pinned: true }
-        await setLoginHint(origin, hint)
-        await refreshFrames()
-        return hint
-      },
-    },
-    "popup.state": {
-      allow: popupOnly,
-      handle: async (request, sender) => {
-        if (request && "statusOnly" in request)
-          return { page: null, vaults: await providers.loginsForPage(null) }
-        const { page, tabId } = await activePage(sender)
-        const pageOnly = request !== null && "pageOnly" in request
-        const [vaults, paused] = await Promise.all([
-          pageOnly
-            ? []
-            : providers.loginsForPage(
-                page,
-                request && "deferCodes" in request
-                  ? {
-                      withoutCodes: true,
-                      ...(sender.panelWindowId !== undefined && {
-                        passive: true,
-                      }),
-                    }
-                  : undefined,
-                sender.activityId,
-              ),
-          page && tabId !== undefined && isPaused(tabId, page.hostname),
-        ])
-        return {
-          page: page
-            ? {
-                url: page.href,
-                host: page.hostname,
-                ...(paused ? { paused: true } : {}),
-              }
-            : null,
-          vaults,
-        }
-      },
-    },
-    "popup.clearSearch": {
-      allow: popupOnly,
-      handle: async ({ searchId }) => {
-        await clearPopupSearch(requireText(searchId, "searchId", 36))
-        return null
-      },
-    },
-    "popup.resume": {
-      allow: popupOnly,
-      handle: async ({ host }, sender) => {
-        const { page, tabId } = await activePage(sender)
-        if (!page || tabId === undefined || page.hostname !== host)
-          throw new VaultError("The page changed", "pageChanged")
-        await pauseSite(tabId, page.hostname, "resume")
-        return null
-      },
-    },
-    "popup.pin": {
-      allow: popupOnly,
-      handle: async (
-        { host, vaultId: vault, loginId: login, pinned },
-        sender,
-      ) => {
+    "popup.loginHint": popupOnly(async ({ origin, choice }, sender) => {
+      const { page } = await activePage(sender)
+      if (!page || origin !== page.origin)
+        throw new VaultError("Page changed", "pageChanged")
+      if (choice === undefined) return loginHint(origin)
+      if (choice !== "off" && choice !== "clear" && !isLoginMethod(choice))
+        throw new VaultError("Invalid login method", "invalidInput")
+      let hint: MethodHint | null = null
+      if (choice === "off") hint = "off"
+      else if (choice !== "clear") hint = { method: choice, pinned: true }
+      await setLoginHint(origin, hint)
+      await refreshFrames()
+      return hint
+    }),
+    "popup.state": popupOnly(async (request, sender) => {
+      if (request && "statusOnly" in request)
+        return { page: null, vaults: await providers.loginsForPage(null) }
+      const { page, tabId } = await activePage(sender)
+      const pageOnly = request !== null && "pageOnly" in request
+      const [vaults, paused] = await Promise.all([
+        pageOnly
+          ? []
+          : providers.loginsForPage(
+              page,
+              request && "deferCodes" in request
+                ? {
+                    withoutCodes: true,
+                    ...(sender.panelWindowId !== undefined && {
+                      passive: true,
+                    }),
+                  }
+                : undefined,
+              sender.activityId,
+            ),
+        page && tabId !== undefined && isPaused(tabId, page.hostname),
+      ])
+      return {
+        page: page
+          ? {
+              url: page.href,
+              host: page.hostname,
+              ...(paused ? { paused: true } : {}),
+            }
+          : null,
+        vaults,
+      }
+    }),
+    "popup.clearSearch": popupOnly.ack(({ searchId }) =>
+      clearPopupSearch(requireText(searchId, "searchId", 36)),
+    ),
+    "popup.resume": popupOnly.ack(async ({ host }, sender) => {
+      const { page, tabId } = await activePage(sender)
+      if (!page || tabId === undefined || page.hostname !== host)
+        throw new VaultError("The page changed", "pageChanged")
+      await pauseSite(tabId, page.hostname, "resume")
+    }),
+    "popup.pin": popupOnly.ack(
+      async ({ host, vaultId: vault, loginId: login, pinned }, sender) => {
         const vaultId = requireText(vault, "vaultId")
         const loginId = requireText(login, "loginId")
         const { page } = await activePage(sender)
@@ -160,27 +143,17 @@ export function popupSiteHandlers(providers: Providers) {
           loginId,
           requireBoolean(pinned, "pinned"),
         )
-        return null
       },
-    },
-    "options.clearLoginChoices": {
-      allow: ["options"],
-      handle: async () => {
-        await clearLoginChoices()
-        await refreshFrames()
-        return null
-      },
-    },
-    "options.rankLogins": {
-      allow: ["options"],
-      handle: async ({ enabled }) => {
-        await setSiteRanking(requireBoolean(enabled, "enabled"))
-        return null
-      },
-    },
-    "popup.compareSite": {
-      allow: popupOnly,
-      handle: async ({ host, username, entries }, sender) => {
+    ),
+    "options.clearLoginChoices": optionsOnly.ack(async () => {
+      await clearLoginChoices()
+      await refreshFrames()
+    }),
+    "options.rankLogins": optionsOnly.ack(({ enabled }) =>
+      setSiteRanking(requireBoolean(enabled, "enabled")),
+    ),
+    "popup.compareSite": popupOnly(
+      async ({ host, username, entries }, sender) => {
         const { page } = await activePage(sender)
         const changed = () => new VaultError("Account changed", "pageChanged")
         if (
@@ -228,19 +201,15 @@ export function popupSiteHandlers(providers: Providers) {
         }
         return "same" as const
       },
-    },
-    "popup.pageLink": {
-      allow: popupOnly,
-      handle: async ({ vaultId, loginId }, sender) => {
-        const link = await pageLinkOf(vaultId, loginId, sender)
-        return link
-          ? { pageHost: link.page.hostname, loginHost: link.loginHost }
-          : null
-      },
-    },
-    "popup.linkToPage": {
-      allow: popupOnly,
-      handle: async ({ vaultId, loginId, pageHost }, sender) => {
+    ),
+    "popup.pageLink": popupOnly(async ({ vaultId, loginId }, sender) => {
+      const link = await pageLinkOf(vaultId, loginId, sender)
+      return link
+        ? { pageHost: link.page.hostname, loginHost: link.loginHost }
+        : null
+    }),
+    "popup.linkToPage": popupOnly(
+      async ({ vaultId, loginId, pageHost }, sender) => {
         const link = await pageLinkOf(vaultId, loginId, sender)
         if (pageHost !== undefined && link?.page.hostname !== pageHost)
           throw new VaultError("The page changed", "pageChanged")
@@ -284,6 +253,6 @@ export function popupSiteHandlers(providers: Providers) {
           throw error
         }
       },
-    },
+    ),
   } satisfies Partial<Handlers<BackgroundApi>>
 }

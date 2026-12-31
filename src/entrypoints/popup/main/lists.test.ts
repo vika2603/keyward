@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import type { VaultView } from "@/background/api"
+import { bitwardenAccount } from "@/lib/providers/test-support"
 import type { VaultStatus } from "@/lib/providers/types"
 import { mainLists } from "./lists"
 
@@ -9,10 +10,7 @@ function appleVault(status: VaultStatus): VaultView {
 
 function bitwardenVault(status: VaultStatus): VaultView {
   return {
-    id: "bitwarden:work",
-    kind: "bitwarden",
-    label: "work@example.com",
-    status,
+    ...bitwardenAccount("bitwarden:work", "work@example.com", status),
     logins:
       status === "ready"
         ? [{ id: "w1", username: "octocat", title: "GitHub" }]
@@ -23,17 +21,6 @@ function bitwardenVault(status: VaultStatus): VaultView {
 const noSearch = { results: null, allItems: null, query: "" }
 
 describe("mainLists", () => {
-  it("narrows to the chosen provider while the tabs show", () => {
-    const lists = mainLists({
-      ...noSearch,
-      vaults: [appleVault("ready"), bitwardenVault("ready")],
-      tab: "bitwarden",
-    })
-    expect(lists.tabsShown).toBe(true)
-    expect(lists.providerKinds).toEqual(["apple", "bitwarden"])
-    expect(lists.shown.map((vault) => vault.kind)).toEqual(["bitwarden"])
-  })
-
   it("gives Passwords a large card while it needs setup", () => {
     const lists = mainLists({
       ...noSearch,
@@ -111,6 +98,8 @@ describe("mainLists", () => {
       accountId: work.id,
     }
     const selected = mainLists({ ...input, tab: "bitwarden" })
+    expect(selected.providerKinds).toEqual(["apple", "bitwarden"])
+    expect(selected.shown).toEqual([work])
     expect(selected.filterable).toEqual([work])
     expect(selected.kindVaults).toEqual([work, home])
     expect(selected.siteItemCount).toBe(1)

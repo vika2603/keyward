@@ -13,19 +13,14 @@ import { MethodSelect } from "./method-select"
 import { type Draft, outerUrl } from "./request"
 import type { DraftEditor } from "./use-draft"
 
-function Parameter({
-  label,
-  hint,
-  editor,
-  name,
-  placeholder,
-}: {
+function Parameter(props: {
   label: string
   hint: string
   editor: DraftEditor
   name: "cmd" | "qid" | "replyCmd" | "timeoutMs"
   placeholder?: string
 }) {
+  const { editor, name } = props
   const id = useId()
   const error = editor.error?.input === name ? editor.error.message : null
   const input = useRef<HTMLInputElement>(null)
@@ -36,8 +31,8 @@ function Parameter({
   return (
     <Field className="min-w-0 gap-1.5">
       <div className="flex items-center gap-1">
-        <FieldLabel htmlFor={id}>{label}</FieldLabel>
-        <FieldHelp name={label} hint={hint} />
+        <FieldLabel htmlFor={id}>{props.label}</FieldLabel>
+        <FieldHelp name={props.label} hint={props.hint} />
       </div>
       <Input
         ref={input}
@@ -50,7 +45,7 @@ function Parameter({
         className="font-mono text-[13px]"
         value={editor.draft[name]}
         onChange={(event) => editor.update({ [name]: event.target.value })}
-        placeholder={placeholder}
+        placeholder={props.placeholder}
       />
       <FormError id={`${id}-error`}>{error}</FormError>
     </Field>

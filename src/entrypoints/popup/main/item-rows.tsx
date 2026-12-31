@@ -1,17 +1,6 @@
-import {
-  ArchiveRestoreIcon,
-  CheckIcon,
-  CopyIcon,
-  KeyRoundIcon,
-  PinIcon,
-  TimerIcon,
-  Trash2Icon,
-  UserIcon,
-} from "lucide-react"
+import * as Icons from "lucide-react"
 import { type ReactNode, useContext, useState } from "react"
 import { callBackground } from "@/background/api"
-import { BusyButton } from "@/components/keyward/busy-button"
-import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
 import { errorCodeOf } from "@/components/keyward/errors"
 import { formatDay } from "@/components/keyward/format"
 import { LoginLabel } from "@/components/keyward/login-label"
@@ -19,6 +8,7 @@ import { NoteIcon } from "@/components/keyward/note-icon"
 import { notify, notifyError } from "@/components/keyward/notify"
 import { SiteIcon } from "@/components/keyward/site-icon"
 import { confirmsWithSystem } from "@/components/keyward/vault-traits"
+import { BusyButton } from "@/components/ui/button"
 import { useAction } from "@/hooks/use-action"
 import { useCopiedFeedback } from "@/hooks/use-copied-feedback"
 import { t } from "@/lib/i18n"
@@ -31,28 +21,26 @@ import type {
 } from "@/lib/providers/types"
 import type { Settings } from "@/lib/settings"
 import { cn } from "@/lib/utils"
-import { useTrashActions } from "../detail/trash-actions"
 import { PanelSelection, SiteHeadingHost } from "../navigation-context"
+import {
+  ArchiveActions,
+  rowButtonClass,
+  TrashActions,
+} from "../recovery-actions"
 import { listedItemKey } from "./list-place"
 import type { ItemDrag } from "./use-folder-drag"
 
 /** A row of the list, highlighted while the pointer or the focus is on it. */
-function RowShell({
-  compact,
-  children,
-}: {
-  compact: boolean
-  children: ReactNode
-}) {
+function RowShell(props: { compact: boolean; children: ReactNode }) {
   return (
     <div
       className={cn(
         "group/row relative isolate flex items-center gap-1.5 rounded-lg pr-1 pl-2 transition-colors hover:bg-accent has-[:focus-visible]:bg-accent has-[[data-row]:focus-visible]:bg-accent-pressed has-[[data-row]:focus-visible]:ring-1 has-[[data-row]:focus-visible]:ring-inset has-[[data-row]:focus-visible]:ring-brand-ink/25",
         "has-[[aria-current=true]]:bg-accent has-[[aria-current=true]]:ring-1 has-[[aria-current=true]]:ring-inset has-[[aria-current=true]]:ring-accent-border",
-        compact ? "min-h-9 py-1" : "min-h-13 py-2",
+        props.compact ? "min-h-9 py-1" : "min-h-13 py-2",
       )}
     >
-      {children}
+      {props.children}
     </div>
   )
 }
@@ -63,12 +51,7 @@ function rowIconClass(compact: boolean): string {
 }
 
 /** The part of a row that opens its item; the arrow keys move between these. */
-function OpenItemButton({
-  itemKey,
-  drag,
-  onOpen,
-  children,
-}: {
+function OpenItemButton(props: {
   /** The item's `listedItemKey`, by which the list finds the row again. */
   itemKey: string
   drag?: ItemDrag
@@ -79,15 +62,15 @@ function OpenItemButton({
   return (
     <button
       type="button"
-      aria-current={selected === itemKey || undefined}
+      aria-current={selected === props.itemKey || undefined}
       title={t("popup.main.viewDetails")}
-      {...drag}
-      data-row={itemKey}
-      onClick={onOpen}
+      {...props.drag}
+      data-row={props.itemKey}
+      onClick={props.onOpen}
       // Extend the native button into the row padding without covering labels or actions.
       className="flex min-w-0 flex-1 items-center gap-2.5 self-stretch pr-1 text-left outline-none before:absolute before:inset-0 before:-z-1 before:rounded-lg"
     >
-      {children}
+      {props.children}
     </button>
   )
 }
@@ -113,21 +96,9 @@ function RowActions({
   )
 }
 
-function RowActionButton({
-  label,
-  accessibleLabel = label,
-  disabled,
-  busy = false,
-  onClick,
-  children,
-}: {
-  /** The tooltip, and the name read out unless `accessibleLabel` gives one. */
+function RowActionButton(props: {
   label: string
-  /** A name that says which item the button acts on, for a list of buttons out of their rows. */
   accessibleLabel?: string
-  disabled?: boolean
-  /** Shows a spinner in place of the icon and keeps the focus, and with it the row's buttons. */
-  busy?: boolean
   onClick: () => void
   children: ReactNode
 }) {
@@ -135,13 +106,12 @@ function RowActionButton({
     <BusyButton
       variant="ghost"
       size="icon-sm"
-      className="hover:bg-card hover:text-brand-ink focus-visible:bg-card focus-visible:text-brand-ink dark:hover:bg-card"
-      aria-label={accessibleLabel}
-      title={label}
-      busy={busy}
-      disabled={disabled}
-      icon={children}
-      onClick={onClick}
+      className={rowButtonClass}
+      aria-label={props.accessibleLabel ?? props.label}
+      title={props.label}
+      busy={false}
+      icon={props.children}
+      onClick={props.onClick}
     />
   )
 }
@@ -150,7 +120,7 @@ function RowActionButton({
  * Moves the focus off the row of an item that is leaving the list, when the focus is in that row:
  * to the next row, else the previous one, else the search box.
  */
-function moveFocusOffRow(itemKey: string): void {
+export function moveFocusOffRow(itemKey: string): void {
   const rows = [...document.querySelectorAll<HTMLElement>("[data-row]")]
   const index = rows.findIndex((row) => row.dataset.row === itemKey)
   const shell = rows[index]?.parentElement
@@ -164,171 +134,101 @@ function moveFocusOffRow(itemKey: string): void {
 }
 
 /** The part of a trashed or archived item's row that opens it: its icon, name and detail line. */
-function ItemRowLink({
-  vaultId,
-  item,
-  detail,
-  compact,
-  onOpen,
-}: {
+function ItemRowLink(props: {
   vaultId: string
   item: TrashedItem | ArchivedItem
   detail: string
   compact: boolean
   onOpen: () => void
 }) {
+  const { item } = props
   return (
-    <OpenItemButton itemKey={listedItemKey(vaultId, item.id)} onOpen={onOpen}>
+    <OpenItemButton
+      itemKey={listedItemKey(props.vaultId, item.id)}
+      onOpen={props.onOpen}
+    >
       {item.kind === "login" ? (
         <SiteIcon
           host={item.host}
           text={item.name}
-          className={rowIconClass(compact)}
+          className={rowIconClass(props.compact)}
         />
       ) : (
-        <NoteIcon kind={item.recordKind} className={rowIconClass(compact)} />
+        <NoteIcon
+          kind={item.recordKind}
+          className={rowIconClass(props.compact)}
+        />
       )}
-      <LoginLabel primary={item.name} detail={detail} compact={compact} />
+      <LoginLabel
+        primary={item.name}
+        detail={props.detail}
+        compact={props.compact}
+      />
     </OpenItemButton>
   )
 }
 
-/**
- * A login or note in the trash: restored from one button, deleted for good from another that asks
- * first in a dialog. Read-only items of an organization only say why they stay.
- */
-export function TrashedRow({
-  vault,
-  item,
-  density,
-  onOpen,
-  onChanged,
-}: {
+interface StoredRowProps<Item> {
   vault: VaultInfo
-  item: TrashedItem
+  item: Item
   density: Settings["density"]
   onOpen: () => void
-  /** The item left the trash; the list loads again. */
   onChanged: () => void
-}) {
-  const { running, restore, purge } = useTrashActions({
-    vaultId: vault.id,
-    itemId: item.id,
-    name: item.name,
-    onDone: () => {
-      moveFocusOffRow(listedItemKey(vault.id, item.id))
-      onChanged()
-    },
-  })
-  const [askingToPurge, setAskingToPurge] = useState(false)
-  const compact = density === "compact"
-  const detail = trashDetail(item)
+}
 
+function StoredRow(
+  props: StoredRowProps<TrashedItem | ArchivedItem> & {
+    detail: string
+    Actions: typeof TrashActions
+  },
+) {
+  const { item } = props
+  const compact = props.density === "compact"
   return (
     <RowShell compact={compact}>
       <ItemRowLink
-        vaultId={vault.id}
+        vaultId={props.vault.id}
         item={item}
-        detail={detail}
+        detail={props.detail}
         compact={compact}
-        onOpen={onOpen}
+        onOpen={props.onOpen}
       />
       {item.editable && (
         <RowActions>
-          <RowActionButton
-            label={t("popup.trash.restore")}
-            accessibleLabel={t("popup.trash.restoreFor", { name: item.name })}
-            busy={running === "restore"}
-            disabled={running !== null}
-            onClick={() => void restore()}
-          >
-            <ArchiveRestoreIcon />
-          </RowActionButton>
-          <RowActionButton
-            label={t("popup.trash.purge")}
-            accessibleLabel={t("popup.trash.purgeFor", { name: item.name })}
-            busy={running === "purge"}
-            disabled={running !== null}
-            onClick={() => setAskingToPurge(true)}
-          >
-            <Trash2Icon />
-          </RowActionButton>
+          <props.Actions
+            row
+            vaultId={props.vault.id}
+            itemId={item.id}
+            name={item.name}
+            editable={item.editable}
+            onDone={() => {
+              moveFocusOffRow(listedItemKey(props.vault.id, item.id))
+              props.onChanged()
+            }}
+          />
         </RowActions>
       )}
-      <ConfirmDialog
-        open={askingToPurge}
-        title={t("popup.trash.purgeTitle", { name: item.name })}
-        description={t("popup.cannotUndo")}
-        confirmLabel={t("popup.trash.purge")}
-        onClose={() => setAskingToPurge(false)}
-        onConfirm={() => void purge()}
-      />
     </RowShell>
   )
 }
 
-export function useUnarchive(
-  vaultId: string,
-  item: ArchivedItem,
-  onChanged: () => void,
-) {
-  const { busy, run } = useAction()
-  const unarchive = () =>
-    run(async () => {
-      await callBackground("popup.unarchiveItem", {
-        vaultId,
-        itemId: item.id,
-      })
-      notify(t("popup.archive.unarchived", { name: item.name }), "success")
-      moveFocusOffRow(listedItemKey(vaultId, item.id))
-      onChanged()
-    })
-
-  return { busy, unarchive }
+export function TrashedRow(props: StoredRowProps<TrashedItem>) {
+  return (
+    <StoredRow
+      {...props}
+      detail={trashDetail(props.item)}
+      Actions={TrashActions}
+    />
+  )
 }
 
-/** A login or note in the archive: opens on click and can be restored to the active vault. */
-export function ArchivedRow({
-  vault,
-  item,
-  density,
-  onOpen,
-  onChanged,
-}: {
-  vault: VaultInfo
-  item: ArchivedItem
-  density: Settings["density"]
-  onOpen: () => void
-  onChanged: () => void
-}) {
-  const { busy, unarchive } = useUnarchive(vault.id, item, onChanged)
-  const compact = density === "compact"
-  const detail = item.username || item.host || ""
-
+export function ArchivedRow(props: StoredRowProps<ArchivedItem>) {
   return (
-    <RowShell compact={compact}>
-      <ItemRowLink
-        vaultId={vault.id}
-        item={item}
-        detail={detail}
-        compact={compact}
-        onOpen={onOpen}
-      />
-      {item.editable && (
-        <RowActions>
-          <RowActionButton
-            label={t("popup.archive.unarchive")}
-            accessibleLabel={t("popup.archive.unarchiveFor", {
-              name: item.name,
-            })}
-            busy={busy}
-            onClick={() => void unarchive()}
-          >
-            <ArchiveRestoreIcon />
-          </RowActionButton>
-        </RowActions>
-      )}
-    </RowShell>
+    <StoredRow
+      {...props}
+      detail={props.item.username || props.item.host || ""}
+      Actions={ArchiveActions}
+    />
   )
 }
 
@@ -350,34 +250,29 @@ export async function copyNoteText(vaultId: string, noteId: string) {
 }
 
 /** A secure note in a list: opens on click, and copies its text from a button. */
-export function NoteRow({
-  vault,
-  note,
-  density,
-  drag,
-  onOpen,
-}: {
+export function NoteRow(props: {
   vault: VaultInfo
   note: NoteSummary
   density: Settings["density"]
   drag?: ItemDrag
   onOpen: () => void
 }) {
+  const { note } = props
   const [copied, showCopied] = useCopiedFeedback<true>()
   const { run } = useAction()
-  const compact = density === "compact"
+  const compact = props.density === "compact"
 
   const copy = () =>
     run(async () => {
-      if (await copyNoteText(vault.id, note.id)) showCopied(true)
+      if (await copyNoteText(props.vault.id, note.id)) showCopied(true)
     })
 
   return (
     <RowShell compact={compact}>
       <OpenItemButton
-        drag={drag}
-        itemKey={listedItemKey(vault.id, note.id)}
-        onOpen={onOpen}
+        drag={props.drag}
+        itemKey={listedItemKey(props.vault.id, note.id)}
+        onOpen={props.onOpen}
       >
         <NoteIcon kind={note.recordKind} className={rowIconClass(compact)} />
         <span className="truncate text-sm font-medium" title={note.name}>
@@ -395,7 +290,7 @@ export function NoteRow({
             label={t("popup.note.copy")}
             onClick={() => void copy()}
           >
-            {copied ? <CheckIcon className="text-success" /> : <CopyIcon />}
+            {copied ? <Icons.Check className="text-success" /> : <Icons.Copy />}
           </RowActionButton>
         </RowActions>
       )}
@@ -403,7 +298,25 @@ export function NoteRow({
   )
 }
 
-type Copyable = "username" | "password" | "code"
+const copyFields = {
+  username: ["popup.copyUsername", Icons.User],
+  password: ["popup.copyPassword", Icons.KeyRound],
+  code: ["popup.copyCode", Icons.Timer],
+} as const
+type Copyable = keyof typeof copyFields
+
+/** Both menus expose the same fields. The primary password action stays at the end of a row. */
+export function copyActions(login: LoginSummary, order: readonly Copyable[]) {
+  return order.flatMap((field) => {
+    if (
+      (field === "username" && !login.username) ||
+      (field === "code" && !login.hasCode)
+    )
+      return []
+    const [label, Icon] = copyFields[field]
+    return [{ field, label, Icon }]
+  })
+}
 
 export async function copyLoginField(
   vaultId: string,
@@ -420,14 +333,7 @@ export async function copyLoginField(
   }
 }
 
-export function LoginRow({
-  vault,
-  login,
-  density,
-  nameFirst = false,
-  drag,
-  onOpen,
-}: {
+export function LoginRow(props: {
   vault: VaultInfo
   login: LoginSummary
   density: Settings["density"]
@@ -439,10 +345,11 @@ export function LoginRow({
   drag?: ItemDrag
   onOpen: () => void
 }) {
+  const { login, nameFirst = false, onOpen } = props
   const [copied, showCopied] = useCopiedFeedback<Copyable>()
   // The system asks for Touch ID before some vaults hand out a password; the row says so meanwhile.
   const [confirming, setConfirming] = useState(false)
-  const compact = density === "compact"
+  const compact = props.density === "compact"
   const currentSite = useContext(SiteHeadingHost)
   const host = login.host?.toLowerCase()
   const sameTitle = host && host === login.title.toLowerCase()
@@ -455,9 +362,10 @@ export function LoginRow({
     : site
 
   const copy = async (what: Copyable) => {
-    if (what === "password" && confirmsWithSystem(vault)) setConfirming(true)
+    if (what === "password" && confirmsWithSystem(props.vault))
+      setConfirming(true)
     try {
-      await copyLoginField(vault.id, login, what)
+      await copyLoginField(props.vault.id, login, what)
       showCopied(what)
     } catch (error) {
       // The login's details ask for the master password, after which it can be copied.
@@ -471,8 +379,8 @@ export function LoginRow({
   return (
     <RowShell compact={compact}>
       <OpenItemButton
-        drag={drag}
-        itemKey={listedItemKey(vault.id, login.id)}
+        drag={props.drag}
+        itemKey={listedItemKey(props.vault.id, login.id)}
         onOpen={onOpen}
       >
         <SiteIcon
@@ -497,50 +405,29 @@ export function LoginRow({
           compact={compact}
         />
         {login.pinned && (
-          <PinIcon
+          <Icons.Pin
             className="size-3.5 shrink-0 text-muted-foreground"
             aria-label={t("popup.main.pinned")}
           />
         )}
       </OpenItemButton>
       <RowActions quickCopy>
-        {login.hasCode && (
-          <RowActionButton
-            label={t("popup.copyCode")}
-            accessibleLabel={t("popup.copyCodeFor", { name: login.title })}
-            onClick={() => void copy("code")}
-          >
-            {copied === "code" ? (
-              <CheckIcon className="text-success" />
-            ) : (
-              <TimerIcon />
-            )}
-          </RowActionButton>
+        {copyActions(login, ["code", "username", "password"]).map(
+          ({ field, label, Icon }) => (
+            <RowActionButton
+              key={field}
+              label={t(label)}
+              accessibleLabel={t(`${label}For`, { name: login.title })}
+              onClick={() => void copy(field)}
+            >
+              {copied === field ? (
+                <Icons.Check className="text-success" />
+              ) : (
+                <Icon />
+              )}
+            </RowActionButton>
+          ),
         )}
-        {login.username && (
-          <RowActionButton
-            label={t("popup.copyUsername")}
-            accessibleLabel={t("popup.copyUsernameFor", { name: login.title })}
-            onClick={() => void copy("username")}
-          >
-            {copied === "username" ? (
-              <CheckIcon className="text-success" />
-            ) : (
-              <UserIcon />
-            )}
-          </RowActionButton>
-        )}
-        <RowActionButton
-          label={t("popup.copyPassword")}
-          accessibleLabel={t("popup.copyPasswordFor", { name: login.title })}
-          onClick={() => void copy("password")}
-        >
-          {copied === "password" ? (
-            <CheckIcon className="text-success" />
-          ) : (
-            <KeyRoundIcon />
-          )}
-        </RowActionButton>
       </RowActions>
     </RowShell>
   )

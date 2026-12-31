@@ -10,16 +10,7 @@ import { cn } from "@/lib/utils"
  * padding around the card leaves room for its shadow. While `settling`, an invisible shield catches
  * clicks, so the rows look the same before and after it; the keyboard may already move through them.
  */
-export function MenuCard({
-  cardRef,
-  compact,
-  hidden,
-  settling,
-  onShieldClick,
-  header,
-  footer,
-  children,
-}: {
+export function MenuCard(props: {
   cardRef: RefObject<HTMLDivElement | null>
   /** Sets `--menu-icon`, the width of the column of icons in every row. */
   compact: boolean
@@ -33,29 +24,29 @@ export function MenuCard({
   return (
     <div className="p-2">
       <div
-        ref={cardRef}
-        aria-busy={settling}
+        ref={props.cardRef}
+        aria-busy={props.settling}
         className={cn(
           "relative flex max-h-(--menu-max-height) w-full flex-col overflow-x-hidden overflow-y-auto rounded-lg border border-border/80 bg-popover text-popover-foreground shadow-md outline-none",
-          compact ? "[--menu-icon:20px]" : "[--menu-icon:26px]",
-          hidden && "hidden",
+          props.compact ? "[--menu-icon:20px]" : "[--menu-icon:26px]",
+          props.hidden && "hidden",
         )}
       >
-        {header}
+        {props.header}
         <ScrollArea
           className="flex min-h-0 flex-col has-[[role=menuitem]]:min-h-8"
           viewportClassName="h-auto min-h-0 max-h-96"
         >
           <div role="menu" className="flex flex-col not-empty:p-1.5">
-            {children}
+            {props.children}
           </div>
         </ScrollArea>
-        {footer}
-        {settling && (
+        {props.footer}
+        {props.settling && (
           <div
             aria-hidden="true"
             className="absolute inset-0 z-10"
-            onClick={onShieldClick}
+            onClick={props.onShieldClick}
           />
         )}
       </div>

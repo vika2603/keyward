@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { beforeEach, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { keepWorkerRunning } from "./worker-lifetime"
 
@@ -16,11 +16,6 @@ beforeEach(() => {
       return { os: "mac", arch: "arm64" } as Browser.runtime.PlatformInfo
     },
   )
-})
-
-afterEach(() => {
-  vi.useRealTimers()
-  vi.restoreAllMocks()
 })
 
 it("never lets the worker look idle while the work goes on, and lets it stop afterwards", async () => {

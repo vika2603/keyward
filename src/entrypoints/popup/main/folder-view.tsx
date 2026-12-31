@@ -1,12 +1,4 @@
-import {
-  Building2Icon,
-  ChevronRightIcon,
-  EllipsisIcon,
-  FolderIcon,
-  FolderPlusIcon,
-  FolderTreeIcon,
-  LayersIcon,
-} from "lucide-react"
+import * as Icons from "lucide-react"
 import {
   createContext,
   useContext,
@@ -15,16 +7,8 @@ import {
   useRef,
   useState,
 } from "react"
-import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { ToolButton } from "@/components/ui/button"
+import * as Menu from "@/components/ui/dropdown-menu"
 import { t } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { branchOpen, type FolderRow } from "./folder-rows"
@@ -126,67 +110,59 @@ export function useFolderView(place: ListPlace, showAll: () => void) {
 }
 export type FolderView = ReturnType<typeof useFolderView>
 
-export function FolderActions({
-  view,
-  setCollapsed,
-  collections,
-  canFold,
-}: {
+export function FolderActions(props: {
   view: FolderView
   setCollapsed: (collapse: boolean) => void
   canFold: boolean
   collections: boolean
 }) {
-  const Current = collections && view.byCollection ? LayersIcon : EllipsisIcon
+  const { setCollapsed } = props
+  const Current =
+    props.collections && props.view.byCollection ? Icons.Layers : Icons.Ellipsis
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
+    <Menu.Root>
+      <Menu.Trigger
         render={
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            className="text-muted-foreground hover:text-brand-ink"
-          />
+          <ToolButton className="text-muted-foreground hover:text-brand-ink" />
         }
         aria-label={t("popup.main.folderActions")}
         title={t("popup.main.folderActions")}
       >
         <Current />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-auto min-w-44">
-        {collections && (
+      </Menu.Trigger>
+      <Menu.Content align="end" className="w-auto min-w-44">
+        {props.collections && (
           <>
-            <DropdownMenuRadioGroup
-              value={view.byCollection ? "collections" : "folders"}
+            <Menu.RadioGroup
+              value={props.view.byCollection ? "collections" : "folders"}
               onValueChange={(value) =>
-                view.setByCollection(value === "collections")
+                props.view.setByCollection(value === "collections")
               }
             >
-              <DropdownMenuRadioItem value="folders" closeOnClick>
-                <FolderTreeIcon />
+              <Menu.RadioItem value="folders" closeOnClick>
+                <Icons.FolderTree />
                 {t("popup.main.byFolder")}
-              </DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="collections" closeOnClick>
-                <LayersIcon />
+              </Menu.RadioItem>
+              <Menu.RadioItem value="collections" closeOnClick>
+                <Icons.Layers />
                 {t("popup.main.collectionsView")}
-              </DropdownMenuRadioItem>
-            </DropdownMenuRadioGroup>
-            {canFold && <DropdownMenuSeparator />}
+              </Menu.RadioItem>
+            </Menu.RadioGroup>
+            {props.canFold && <Menu.Separator />}
           </>
         )}
-        {canFold && (
+        {props.canFold && (
           <>
-            <DropdownMenuItem onClick={() => setCollapsed(true)}>
+            <Menu.Item onClick={() => setCollapsed(true)}>
               {t("popup.folders.collapse")}
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setCollapsed(false)}>
+            </Menu.Item>
+            <Menu.Item onClick={() => setCollapsed(false)}>
               {t("popup.folders.expand")}
-            </DropdownMenuItem>
+            </Menu.Item>
           </>
         )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </Menu.Content>
+    </Menu.Root>
   )
 }
 
@@ -194,32 +170,29 @@ export const NewSubfolderContext = createContext<
   ((row: FolderRow) => void) | null
 >(null)
 
-export function FolderHeading({
-  row,
-  drop,
-  onToggle,
-}: {
+export function FolderHeading(props: {
   row: FolderRow
   drop?: FolderDrop
   onToggle: (key: string) => void
 }) {
+  const { row } = props
   const create = useContext(NewSubfolderContext)
   const Icon = {
-    organization: Building2Icon,
-    collection: LayersIcon,
-    folder: FolderIcon,
+    organization: Icons.Building2,
+    collection: Icons.Layers,
+    folder: Icons.Folder,
   }[row.icon]
   return (
     <div className="group/branch relative rounded-lg hover:bg-accent">
       <button
         type="button"
-        {...drop}
+        {...props.drop}
         data-row={`folder:${row.key}`}
         title={row.path}
         aria-label={row.path}
         aria-expanded={row.empty ? undefined : row.open}
         className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-sm font-medium outline-none hover:bg-accent data-[drop-target]:bg-accent-pressed data-[drop-target]:text-brand-ink data-[drop-target]:hover:bg-accent-pressed data-[drop-target]:[&_svg]:text-brand-ink focus-visible:bg-accent-pressed focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-brand-ink/25"
-        onClick={() => !row.empty && onToggle(row.key)}
+        onClick={() => !row.empty && props.onToggle(row.key)}
         onKeyDown={(event) => {
           if (
             row.empty ||
@@ -231,10 +204,10 @@ export function FolderHeading({
             return
           if (event.key !== (row.open ? "ArrowLeft" : "ArrowRight")) return
           event.preventDefault()
-          onToggle(row.key)
+          props.onToggle(row.key)
         }}
       >
-        <ChevronRightIcon
+        <Icons.ChevronRight
           className={cn(
             "size-3.5 shrink-0 text-muted-foreground",
             row.open && "rotate-90",
@@ -257,17 +230,14 @@ export function FolderHeading({
         )}
       </button>
       {row.canCreate && create && (
-        <Button
-          type="button"
+        <ToolButton
           size="icon-xs"
-          variant="ghost"
           className="pointer-events-none absolute top-1 right-1 text-muted-foreground opacity-0 hover:text-brand-ink group-hover/branch:pointer-events-auto group-hover/branch:opacity-100 group-focus-within/branch:pointer-events-auto group-focus-within/branch:opacity-100"
-          aria-label={t("popup.folders.sub")}
-          title={t("popup.folders.sub")}
+          actionLabel={t("popup.folders.sub")}
           onClick={() => create(row)}
         >
-          <FolderPlusIcon />
-        </Button>
+          <Icons.FolderPlus />
+        </ToolButton>
       )}
     </div>
   )

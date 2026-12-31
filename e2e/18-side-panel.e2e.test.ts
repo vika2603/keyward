@@ -1,57 +1,74 @@
 import type { Locator, Page } from "playwright-core"
-import { expect, it } from "vitest"
+import { expect } from "vitest"
+import { PAIR_IN_PANEL } from "@/lib/side-panel"
 import { enableLogging } from "./enable-logging"
+import { it, pairPasswords } from "./fixtures"
 import {
-  type ChromeStorageGlobal,
   clickOverlay,
-  launchExtension,
+  type ExtensionHarness,
   openPopupWindow,
   restartWorker,
 } from "./harness"
-import { startMockBitwarden } from "./mock-bitwarden"
-import { MockPasswordsHelper, PAIRING_CODE } from "./mock-passwords-helper"
-import { startTestSite } from "./test-site"
+import { saveShot } from "./layout-faults"
+import {
+  buttonNamed,
+  byRole,
+  exactText,
+  expectCount,
+  expectFocus,
+  expectInput,
+  named,
+} from "./locators"
+import {
+  loginCipher,
+  resetWithLogin,
+  startMockBitwarden,
+} from "./mock-bitwarden"
+import { PAIRING_CODE } from "./mock-passwords-helper"
 import { seedTwoVaults } from "./two-vaults"
 
-type Chrome = {
-  chrome: {
-    extension: { getViews(): Window[] }
-    runtime: {
-      sendMessage(message: {
-        type: string
-        keyward?: number
-        payload?: object
-      }): Promise<unknown>
-    }
-    windows: {
-      create(options: { url: string }): Promise<unknown>
-      getCurrent(): Promise<{ id: number }>
-    }
-    action: { getPopup(options: object): Promise<string> }
-    sidePanel: {
-      open(options: { windowId: number }): Promise<void>
-      getOptions(options: object): Promise<{ enabled?: boolean }>
-      getPanelBehavior(): Promise<{ openPanelOnActionClick?: boolean }>
-    }
+// Extension views are DOM windows. The init script also intercepts the single-message overload.
+declare const chrome: Pick<
+  typeof browser,
+  "storage" | "action" | "sidePanel"
+> & {
+  extension: { getViews(): Window[] }
+  windows: {
+    getCurrent(): Promise<{ id: number }>
+    create(options: { url: string }): Promise<unknown>
+  }
+  runtime: {
+    sendMessage(message: {
+      type: string
+      keyward?: number
+      payload?: object
+    }): Promise<unknown>
   }
 }
 
 async function openPanel(settings: Page) {
   const windowId = await settings.evaluate(async () => {
-    const { chrome } = globalThis as unknown as Chrome
     return (await chrome.windows.getCurrent()).id
   })
   await settings.evaluate(
-    (id) =>
-      (globalThis as unknown as Chrome).chrome.sidePanel.open({ windowId: id }),
+    (id) => chrome.sidePanel.open({ windowId: id }),
     windowId,
+  )
+}
+
+async function requestPairing(ext: ExtensionHarness, page: Page) {
+  const windowId = await page.evaluate(
+    async () => (await chrome.windows.getCurrent()).id,
+  )
+  await ext.serviceWorker.evaluate(
+    (message) => chrome.runtime.sendMessage(message),
+    { type: PAIR_IN_PANEL, windowId },
   )
 }
 
 /** Playwright does not include browser side panels in context.pages(). */
 function panelState(observer: Page) {
   return observer.evaluate(() => {
-    const { chrome } = globalThis as unknown as Chrome
     const panel = chrome.extension
       .getViews()
       .find((view) => view.location.pathname === "/sidepanel.html")
@@ -61,6 +78,7 @@ function panelState(observer: Page) {
     const options = document.querySelector("iframe")?.contentDocument
     return {
       settings: !!options?.querySelector("nav a[aria-current=page]"),
+      logLink: !!options?.querySelector('a[href="#diagnostics"]'),
       siteFilter: options?.querySelector<HTMLInputElement>("main input")?.value,
       rows: [...document.querySelectorAll<HTMLElement>("[data-row]")].map(
         (r) => r.textContent,
@@ -78,7 +96,6 @@ function panelState(observer: Page) {
 
 function clickInPanel(observer: Page, name: string) {
   return observer.evaluate((label) => {
-    const { chrome } = globalThis as unknown as Chrome
     const current = chrome.extension
       .getViews()
       .find((view) => view.location.pathname === "/sidepanel.html")
@@ -99,35 +116,27 @@ function clickInPanel(observer: Page, name: string) {
 }
 
 it("opens the native panel, follows only its own window and drops locked rows", async ({
-  onTestFinished,
+  extension: ext,
+  site,
+  server,
 }) => {
-  const ext = await launchExtension()
-  onTestFinished(() => ext.close())
-  const site = await startTestSite()
-  onTestFinished(() => site.close())
-  const server = await startMockBitwarden()
-  onTestFinished(() => server.close())
   const local = site.origin
   const ip = local.replace("localhost", "127.0.0.1")
   server.reset({
-    ciphers: [local, ip].map((uri, index) => ({
-      Id: `sample-${index}`,
-      Type: 1,
-      Edit: true,
-      Reprompt: 0,
-      Name: server.encrypt(`Sample ${index}`),
-      Login: {
-        Username: server.encrypt(index ? "ip-user" : "local-user"),
-        Password: server.encrypt("example"),
-        Uris: [{ Uri: server.encrypt(uri), Match: 1 }],
-      },
-    })),
+    ciphers: [local, ip].map((uri, index) =>
+      loginCipher(server, {
+        id: `sample-${index}`,
+        name: `Sample ${index}`,
+        username: index ? "ip-user" : "local-user",
+        password: "example",
+        uri,
+        match: 1,
+      }),
+    ),
   })
   await ext.seedBitwarden({ server })
   const observer = await ext.openExtensionPage("options.html#general")
-  await observer
-    .getByRole("button", { name: "Side panel", exact: true })
-    .click()
+  await buttonNamed(observer, "Side panel").click()
   await observer
     .getByRole("button", { name: "Side panel", pressed: true })
     .waitFor()
@@ -161,7 +170,6 @@ it("opens the native panel, follows only its own window and drops locked rows", 
   await expect.poll(rows).toEqual([expect.stringContaining("local-user")])
   expect((await panelState(observer))?.overflow).toEqual({ x: 0, y: 0 })
   const header = await observer.evaluate(() => {
-    const { chrome } = globalThis as unknown as Chrome
     const panel = chrome.extension
       .getViews()
       .find((view) => view.location.pathname === "/sidepanel.html")
@@ -176,7 +184,7 @@ it("opens the native panel, follows only its own window and drops locked rows", 
   await expect.poll(rows).toEqual([expect.stringContaining("ip-user")])
   const other = ext.context.waitForEvent("page")
   await ext.serviceWorker.evaluate(async (url) => {
-    await (globalThis as unknown as Chrome).chrome.windows.create({ url })
+    await chrome.windows.create({ url })
   }, `${local}/login`)
   const away = await other
   await away.waitForLoadState()
@@ -191,16 +199,13 @@ it("opens the native panel, follows only its own window and drops locked rows", 
 })
 
 it("keeps the selected toolbar action across a worker restart and switches back to the popup", async ({
-  onTestFinished,
+  extension: ext,
 }) => {
-  const ext = await launchExtension()
-  onTestFinished(() => ext.close())
   await ext.clearStorage({ language: "en" })
   const settings = await ext.openExtensionPage("options.html#general")
   settings.setDefaultTimeout(5000)
   const mode = () =>
     settings.evaluate(async () => {
-      const { chrome } = globalThis as unknown as Chrome
       return {
         panelAction:
           (await chrome.sidePanel.getPanelBehavior()).openPanelOnActionClick ===
@@ -215,21 +220,14 @@ it("keeps the selected toolbar action across a worker restart and switches back 
     popup: ext.extensionUrl("popup.html"),
   }
   const sideMode = { panelAction: true, panelEnabled: true, popup: "" }
-  const popup = settings.getByRole("button", { name: "Popup", exact: true })
-  const panel = settings.getByRole("button", {
-    name: "Side panel",
-    exact: true,
-  })
+  const popup = buttonNamed(settings, "Popup")
+  const panel = buttonNamed(settings, "Side panel")
   await expect.poll(() => popup.getAttribute("aria-pressed")).toBe("true")
   await expect.poll(mode).toEqual(popupMode)
   const toolbar = await openPopupWindow(ext, "popup.html", 380, 600)
-  await toolbar.getByRole("button", { name: "Settings", exact: true }).waitFor()
-  await toolbar.getByRole("button", { name: "Open in a window" }).waitFor()
-  expect(
-    await toolbar
-      .getByRole("button", { name: /side panel|Keyward menu/i })
-      .count(),
-  ).toBe(0)
+  await buttonNamed(toolbar, "Settings").waitFor()
+  await byRole(toolbar, "button", "Open in a window").waitFor()
+  expect(await buttonNamed(toolbar, /side panel|Keyward menu/i).count()).toBe(0)
   await toolbar.close()
   await panel.click()
   await expect.poll(mode).toEqual(sideMode)
@@ -261,7 +259,6 @@ it("keeps the selected toolbar action across a worker restart and switches back 
     .toMatchObject({ settings: true })
   expect(ext.context.pages()).toHaveLength(pageCount)
   await settings.evaluate(() => {
-    const { chrome } = globalThis as unknown as Chrome
     const current = chrome.extension
       .getViews()
       .find((view) => view.location.pathname === "/sidepanel.html")
@@ -275,16 +272,12 @@ it("keeps the selected toolbar action across a worker restart and switches back 
 })
 
 it("opens the current settings section in a tab and dismisses only the native panel", async ({
-  onTestFinished,
+  extension: ext,
 }) => {
-  const ext = await launchExtension()
-  onTestFinished(() => ext.close())
   await ext.clearStorage({ language: "en" })
   const settings = await ext.openExtensionPage("options.html#general")
   settings.setDefaultTimeout(5000)
-  await settings
-    .getByRole("button", { name: "Side panel", exact: true })
-    .click()
+  await buttonNamed(settings, "Side panel").click()
   await settings
     .getByRole("button", { name: "Side panel", pressed: true })
     .waitFor()
@@ -294,7 +287,6 @@ it("opens the current settings section in a tab and dismisses only the native pa
     .poll(() => panelState(settings))
     .toMatchObject({ settings: true })
   await settings.evaluate(() => {
-    const { chrome } = globalThis as unknown as Chrome
     const panel = chrome.extension
       .getViews()
       .find((view) => view.location.pathname === "/sidepanel.html")
@@ -312,12 +304,8 @@ it("opens the current settings section in a tab and dismisses only the native pa
   await tab.waitForURL(ext.extensionUrl("options.html#sites"), {
     timeout: 5000,
   })
-  await tab
-    .getByRole("heading", { name: "Site rules", exact: true })
-    .waitFor({ timeout: 5000 })
-  expect(
-    await tab.getByRole("button", { name: "Open in a new tab" }).count(),
-  ).toBe(0)
+  await named(tab, "heading", "Site rules").waitFor({ timeout: 5000 })
+  expect(await byRole(tab, "button", "Open in a new tab").count()).toBe(0)
   await expect.poll(() => panelState(settings)).toBeNull()
   await settings.bringToFront()
   expect(
@@ -328,16 +316,13 @@ it("opens the current settings section in a tab and dismisses only the native pa
 })
 
 it("isolates panel navigation and drafts from toolbar and pending views at narrow widths", async ({
-  onTestFinished,
+  extension: ext,
+  server,
 }) => {
-  const ext = await launchExtension()
-  onTestFinished(() => ext.close())
-  const server = await startMockBitwarden()
-  onTestFinished(() => server.close())
   await ext.seedBitwarden({ server })
   const draft = { name: "generator" }
   await ext.serviceWorker.evaluate(async (view) => {
-    const { storage } = (globalThis as unknown as ChromeStorageGlobal).chrome
+    const { storage } = chrome
     await storage.session.set({
       "popup.view": view,
       "popup.viewCache": {
@@ -353,18 +338,20 @@ it("isolates panel navigation and drafts from toolbar and pending views at narro
   await panel.setViewportSize({ width: 320, height: 530 })
   const search = panel.getByRole("searchbox")
   expect(await search.inputValue()).toBe("")
-  await panel.getByRole("button", { name: "Keyward menu" }).click()
+  await byRole(panel, "button", "Keyward menu").click()
   await panel.getByRole("menu").waitFor()
   expect(
-    await panel
-      .getByRole("menuitem", { name: /Open in side panel|Open in a window/ })
-      .count(),
+    await named(
+      panel,
+      "menuitem",
+      /Open in side panel|Open in a window/,
+    ).count(),
   ).toBe(0)
   await panel.keyboard.press("Escape")
   await panel.getByRole("menu").waitFor({ state: "detached" })
   await search.fill("panel-only")
-  await panel.getByText("No matches", { exact: true }).waitFor()
-  await panel.getByRole("button", { name: "Add item" }).click()
+  await exactText(panel, "No matches").waitFor()
+  await byRole(panel, "button", "Add item").click()
   expect(await panel.locator("#add-username").inputValue()).toBe("")
   await panel.locator("#add-username").fill("panel-draft")
   for (const width of [320, 380, 540]) {
@@ -375,7 +362,7 @@ it("isolates panel navigation and drafts from toolbar and pending views at narro
   }
   await panel.close()
   const state = await ext.serviceWorker.evaluate(async () => {
-    const { storage } = (globalThis as unknown as ChromeStorageGlobal).chrome
+    const { storage } = chrome
     return {
       ...(await storage.session.get("popup.view")),
       ...(await storage.session.get("popup.viewCache")),
@@ -391,26 +378,21 @@ it("isolates panel navigation and drafts from toolbar and pending views at narro
 })
 
 it("shows the list beside the selected item, keeps focus and discards revealed values on selection changes", async ({
-  onTestFinished,
+  extension: ext,
+  server,
 }) => {
-  const ext = await launchExtension()
-  onTestFinished(() => ext.close())
-  const server = await startMockBitwarden()
-  onTestFinished(() => server.close())
   server.reset({
     ciphers: [
-      ...["Alpha", "Beta", "Gamma"].map((name, index) => ({
-        Id: `item-${index}`,
-        Type: 1,
-        Edit: true,
-        Reprompt: 0,
-        Name: server.encrypt(name),
-        Login: {
-          Username: server.encrypt(`${name.toLowerCase()}@example.test`),
-          Password: server.encrypt(`Sample-${index}`),
-          Uris: [{ Uri: server.encrypt("https://example.test/"), Match: 1 }],
-        },
-      })),
+      ...["Alpha", "Beta", "Gamma"].map((name, index) =>
+        loginCipher(server, {
+          id: `item-${index}`,
+          name,
+          username: `${name.toLowerCase()}@example.test`,
+          password: `Sample-${index}`,
+          uri: "https://example.test/",
+          match: 1,
+        }),
+      ),
       {
         Id: "note-sample",
         Type: 2,
@@ -426,7 +408,7 @@ it("shows the list beside the selected item, keeps focus and discards revealed v
   // Only count message types. Hold a detail reply so the intermediate frames are observable.
   await ext.context.addInitScript(() => {
     if (location.pathname !== "/sidepanel.html") return
-    const { runtime } = (globalThis as unknown as Chrome).chrome
+    const { runtime } = chrome
     const send = runtime.sendMessage.bind(runtime)
     runtime.sendMessage = async (message) => {
       if (
@@ -454,22 +436,15 @@ it("shows the list beside the selected item, keeps focus and discards revealed v
       .toBe(width)
   }
   const shot = async (name: string) => {
-    if (process.env.KEYWARD_UI_SHOTS_DIR)
-      await panel.screenshot({
-        path: `${process.env.KEYWARD_UI_SHOTS_DIR}/panel-${name}.png`,
-        animations: "disabled",
-      })
+    await saveShot(panel, `panel-${name}`)
   }
   await resize(1080)
   const rows = panel.locator("[data-row]")
   const detail = panel.locator("[data-panel-detail]")
-  await expect.poll(() => rows.count()).toBe(4)
-  const close = detail.getByRole("button", {
-    name: "Close details",
-    exact: true,
-  })
+  await expectCount(rows, 4)
+  const close = buttonNamed(detail, "Close details")
   const checkClosePosition = async () => {
-    const edit = detail.getByRole("button", { name: "Edit", exact: true })
+    const edit = buttonNamed(detail, "Edit")
     await edit.waitFor()
     const [pane, button, action] = await Promise.all([
       detail.boundingBox(),
@@ -488,11 +463,7 @@ it("shows the list beside the selected item, keeps focus and discards revealed v
     await panel.locator('[data-panel-layout="single"]').waitFor()
     expect(await detail.count()).toBe(0)
     expect(await panel.locator("[data-row][aria-current]").count()).toBe(0)
-    expect(
-      await panel
-        .getByRole("button", { name: "View details", exact: true })
-        .count(),
-    ).toBe(0)
+    expect(await buttonNamed(panel, "View details").count()).toBe(0)
   }
   await unselected()
   expect((await rows.allTextContents()).join(" ")).not.toContain("Team")
@@ -511,14 +482,12 @@ it("shows the list beside the selected item, keeps focus and discards revealed v
   ).toBe(0)
   await shot("wide")
   await rows.first().click()
-  await detail.getByText("alpha@example.test", { exact: true }).waitFor()
+  await exactText(detail, "alpha@example.test").waitFor()
   await expect
     .poll(() => rows.first().getAttribute("aria-current"))
     .toBe("true")
   expect(await list.boundingBox()).toEqual(before)
-  await detail
-    .getByRole("button", { name: "Show password", exact: true })
-    .waitFor()
+  await buttonNamed(detail, "Show password").waitFor()
   expect(
     await panel.evaluate(
       () => performance.getEntriesByName("popup.details").length,
@@ -526,9 +495,7 @@ it("shows the list beside the selected item, keeps focus and discards revealed v
   ).toBe(1)
   await checkClosePosition()
   await shot("split")
-  await detail
-    .getByRole("button", { name: "Show password", exact: true })
-    .click()
+  await buttonNamed(detail, "Show password").click()
   await expect.poll(() => detail.textContent()).toContain("Sample-0")
   await rows.first().focus()
   const frames = await panel.evaluate(async () => {
@@ -559,18 +526,18 @@ it("shows the list beside the selected item, keeps focus and discards revealed v
     })
     expect(frame.position).toEqual(frames[0]?.position)
   }
-  await detail.getByText("beta@example.test", { exact: true }).waitFor()
+  await exactText(detail, "beta@example.test").waitFor()
   expect(await rows.nth(1).getAttribute("aria-current")).toBe("true")
   expect(await detail.textContent()).not.toContain("Sample-0")
   expect(await detail.textContent()).not.toContain("Sample-1")
   await resize(559)
-  await expect.poll(() => rows.count()).toBe(0)
-  await detail.getByText("beta@example.test", { exact: true }).waitFor()
-  await detail.getByRole("button", { name: "Back", exact: true }).waitFor()
+  await expectCount(rows, 0)
+  await exactText(detail, "beta@example.test").waitFor()
+  await buttonNamed(detail, "Back").waitFor()
   expect(await close.count()).toBe(0)
   await resize(560)
-  await expect.poll(() => rows.count()).toBe(4)
-  await detail.getByText("beta@example.test", { exact: true }).waitFor()
+  await expectCount(rows, 4)
+  await exactText(detail, "beta@example.test").waitFor()
   const tops = await panel
     .locator("footer button")
     .evaluateAll((buttons) =>
@@ -593,7 +560,7 @@ it("shows the list beside the selected item, keeps focus and discards revealed v
   await detail.waitFor({ state: "detached" })
   await unselected()
   await list.fill("Memo")
-  await expect.poll(() => rows.count()).toBe(1)
+  await expectCount(rows, 1)
   await unselected()
   expect(await panel.locator("body").textContent()).not.toContain(
     "Example content",
@@ -604,31 +571,29 @@ it("shows the list beside the selected item, keeps focus and discards revealed v
     ),
   ).toBe(0)
   await rows.first().click()
-  await detail.getByText("Example content", { exact: true }).waitFor()
+  await exactText(detail, "Example content").waitFor()
   await checkClosePosition()
   await shot("split-note")
   await close.click()
   await unselected()
   expect(await list.inputValue()).toBe("Memo")
   await list.fill("")
-  await expect.poll(() => rows.count()).toBe(4)
+  await expectCount(rows, 4)
   await rows.nth(2).click()
-  await detail.getByText("gamma@example.test", { exact: true }).waitFor()
+  await exactText(detail, "gamma@example.test").waitFor()
   await panel.getByRole("searchbox").fill("Beta")
   await detail.waitFor({ state: "detached" })
-  await expect.poll(() => rows.count()).toBe(1)
+  await expectCount(rows, 1)
   await unselected()
   await list.press("Enter")
-  await detail.getByText("beta@example.test", { exact: true }).waitFor()
+  await exactText(detail, "beta@example.test").waitFor()
   expect(
     await rows.first().evaluate((row) => document.activeElement === row),
   ).toBe(true)
   await close.click()
   await unselected()
   expect(await list.inputValue()).toBe("Beta")
-  await expect
-    .poll(() => rows.first().evaluate((row) => document.activeElement === row))
-    .toBe(true)
+  await expectFocus(rows.first())
   await panel.keyboard.press("Enter")
   await close.focus()
   await panel.keyboard.press("/")
@@ -636,40 +601,31 @@ it("shows the list beside the selected item, keeps focus and discards revealed v
     true,
   )
   await list.fill("")
-  await expect.poll(() => rows.count()).toBe(4)
+  await expectCount(rows, 4)
   await unselected()
   for (const index of [0, 2, 0, 1, 2, 1]) await rows.nth(index).click()
-  await detail
-    .getByRole("button", { name: "Show password", exact: true })
-    .waitFor()
+  await buttonNamed(detail, "Show password").waitFor()
   expect(await detail.textContent()).toContain("beta@example.test")
   expect(await detail.textContent()).not.toContain("Sample-0")
   await ext.lockFromElsewhere()
   await detail.waitFor({ state: "detached" })
-  await expect.poll(() => rows.count()).toBe(0)
+  await expectCount(rows, 0)
   await unselected()
 })
 
 it("opens from the entire highlighted row and keeps the quick actions independent", async ({
-  onTestFinished,
+  extension: ext,
+  server,
 }) => {
-  const ext = await launchExtension()
-  onTestFinished(() => ext.close())
-  const server = await startMockBitwarden()
-  onTestFinished(() => server.close())
   server.reset({
-    ciphers: ["First", "Second"].map((name, index) => ({
-      Id: `item-${index}`,
-      Type: 1,
-      Edit: true,
-      Reprompt: 0,
-      Name: server.encrypt(name),
-      Login: {
-        Username: server.encrypt(`user${index}`),
-        Password: server.encrypt("example"),
-        Uris: [],
-      },
-    })),
+    ciphers: ["First", "Second"].map((name, index) =>
+      loginCipher(server, {
+        id: `item-${index}`,
+        name,
+        username: `user${index}`,
+        password: "example",
+      }),
+    ),
   })
   await ext.seedBitwarden({ server })
   const panel = await ext.openExtensionPage("sidepanel.html")
@@ -695,13 +651,8 @@ async function checkRowEdges(panel: Page, split: boolean) {
   const rows = panel.locator("[data-row]")
   const detail = split
     ? panel.locator("[data-panel-detail]")
-    : panel.getByRole("heading", {
-        name: "Login details",
-        exact: true,
-      })
-  const username = panel.getByRole("button", {
-    name: "Copy username for Second",
-  })
+    : named(panel, "heading", "Login details")
+  const username = byRole(panel, "button", "Copy username for Second")
   await rows.nth(1).hover()
   await username.click()
   expect(await detail.count()).toBe(0)
@@ -747,7 +698,7 @@ async function checkRowEdges(panel: Page, split: boolean) {
     await panel.mouse.click(point.x, point.y)
     await detail.waitFor()
     const content = split ? panel.locator("[data-panel-detail]") : panel
-    await content.getByText(`user${index % 2}`, { exact: true }).waitFor()
+    await exactText(content, `user${index % 2}`).waitFor()
     if (!split) {
       await panel.keyboard.press("Escape")
       await detail.waitFor({ state: "detached" })
@@ -762,43 +713,28 @@ async function checkRowEdges(panel: Page, split: boolean) {
 }
 
 it("keeps search stable across providers and fits Passwords details in a compact panel", async ({
-  onTestFinished,
+  extension: ext,
+  helper,
+  server,
 }) => {
-  const ext = await launchExtension()
-  onTestFinished(() => ext.close())
-  const helper = await MockPasswordsHelper.install(ext)
-  onTestFinished(() => helper.close())
   helper.logins = ["work", "personal"].map((username) => ({
     username,
     site: "example.test",
     password: "fixture-only",
     code: "246810",
   }))
-  const server = await startMockBitwarden()
-  onTestFinished(() => server.close())
   await ext.seedBitwarden({
     server,
     unlocked: false,
     settings: { language: "zh-CN", theme: "light", appleEnabled: true },
   })
-  const pair = await ext.openExtensionPage("popup.html?window=1")
-  const send = (type: string, payload: object) =>
-    pair.evaluate(
-      (message) =>
-        (globalThis as unknown as Chrome).chrome.runtime.sendMessage(message),
-      { keyward: 1, type, payload },
-    )
-  await send("apple.startPairing", { restart: true })
-  expect(await send("apple.submitCode", { code: PAIRING_CODE })).toMatchObject({
-    ok: true,
-  })
-  await pair.close()
+  await pairPasswords(ext, true)
 
   const panel = await ext.openExtensionPage("sidepanel.html")
   panel.setDefaultTimeout(5000)
   await panel.setViewportSize({ width: 600, height: 740 })
-  const apple = panel.getByRole("tab", { name: "Passwords" })
-  const bw = panel.getByRole("tab", { name: "Bitwarden" })
+  const apple = byRole(panel, "tab", "Passwords")
+  const bw = byRole(panel, "tab", "Bitwarden")
   await apple.waitFor()
   const search = panel.getByRole("searchbox")
   await search.fill("example.test")
@@ -827,10 +763,10 @@ it("keeps search stable across providers and fits Passwords details in a compact
   await apple.click()
   expect(await appearance()).toEqual(original)
   const rows = panel.locator("[data-row]")
-  await expect.poll(() => rows.count()).toBe(2)
+  await expectCount(rows, 2)
   await rows.first().click()
   const detail = panel.locator("[data-panel-detail]")
-  await detail.getByRole("button", { name: "显示验证码" }).waitFor()
+  await byRole(detail, "button", "显示验证码").waitFor()
   await panel.mouse.move(4, 4)
   for (const width of [560, 600, 680]) {
     await panel.setViewportSize({ width, height: 740 })
@@ -843,47 +779,28 @@ it("keeps search stable across providers and fits Passwords details in a compact
         nodes.map((node) => node.scrollWidth - node.clientWidth),
       )
     expect(sizes).toEqual([0, 0, 0])
-    await detail
-      .getByRole("button", { name: "复制密码", exact: true })
-      .click({ trial: true })
-    if (process.env.KEYWARD_UI_SHOTS_DIR)
-      await panel.screenshot({
-        path: `${process.env.KEYWARD_UI_SHOTS_DIR}/passwords-${width}.png`,
-        animations: "disabled",
-      })
+    await buttonNamed(detail, "复制密码").click({ trial: true })
+    await saveShot(panel, `passwords-${width}`)
   }
 })
 
 it("adapts locked providers, non-web pages, searches and account actions to the entire panel", async ({
+  extension: ext,
+  helper,
+  server: first,
   onTestFinished,
 }) => {
-  const ext = await launchExtension()
-  onTestFinished(() => ext.close())
-  const first = await startMockBitwarden()
   const second = await startMockBitwarden({
     email: "team@example.test",
     userId: "sample-team",
   })
-  onTestFinished(() => first.close())
   onTestFinished(() => second.close())
-  const helper = await MockPasswordsHelper.install(ext)
-  onTestFinished(() => helper.close())
   helper.logins = []
-  first.reset({
-    ciphers: [
-      {
-        Id: "first",
-        Type: 1,
-        Edit: true,
-        Reprompt: 0,
-        Name: first.encrypt("Example"),
-        Login: {
-          Username: first.encrypt("alex"),
-          Password: first.encrypt("sample"),
-          Uris: [],
-        },
-      },
-    ],
+  resetWithLogin(first, {
+    id: "first",
+    name: "Example",
+    username: "alex",
+    password: "sample",
   })
   await seedTwoVaults(
     ext,
@@ -893,16 +810,13 @@ it("adapts locked providers, non-web pages, searches and account actions to the 
   )
   const panel = await ext.openExtensionPage("sidepanel.html")
   panel.setDefaultTimeout(5000)
-  const studio = panel.getByRole("button", { name: /Unlock Bitwarden Studio/ })
-  const heading = panel.getByRole("heading", { name: "Unlock a vault" })
+  const studio = buttonNamed(panel, /Unlock Bitwarden Studio/)
+  const heading = byRole(panel, "heading", "Unlock a vault")
   const search = panel.getByRole("searchbox")
-  const add = panel.getByRole("button", { name: "Add item" })
+  const add = byRole(panel, "button", "Add item")
   const fullPanel = async (width: number) => {
     await panel.setViewportSize({ width, height: 910 })
-    const settings = panel.getByRole("button", {
-      name: "Settings",
-      exact: true,
-    })
+    const settings = buttonNamed(panel, "Settings")
     const bounds = await settings.boundingBox()
     expect(bounds?.x).toBeGreaterThan(width - 85)
     expect(
@@ -923,7 +837,7 @@ it("adapts locked providers, non-web pages, searches and account actions to the 
   await locked(1240)
   await studio.click()
   await panel.getByPlaceholder("Master password").waitFor()
-  const back = panel.getByRole("button", { name: "Back", exact: true })
+  const back = buttonNamed(panel, "Back")
   expect((await back.boundingBox())?.x).toBeLessThan(35)
   await back.click()
   await locked(340)
@@ -931,22 +845,11 @@ it("adapts locked providers, non-web pages, searches and account actions to the 
   await panel.getByPlaceholder("Master password").waitFor()
   await panel.keyboard.press("Escape")
   await locked(820)
-  const pair = await ext.openExtensionPage("popup.html?window=1")
-  const send = (type: string, payload: object) =>
-    pair.evaluate(
-      (message) =>
-        (globalThis as unknown as Chrome).chrome.runtime.sendMessage(message),
-      { keyward: 1, type, payload },
-    )
-  await send("apple.startPairing", { restart: true })
-  expect(await send("apple.submitCode", { code: PAIRING_CODE })).toMatchObject({
-    ok: true,
-  })
-  await pair.close()
-  const bw = panel.getByRole("tab", { name: "Bitwarden" })
-  const apple = panel.getByRole("tab", { name: "Passwords" })
-  const siteTab = panel.getByRole("tab", { name: "This site" })
-  const sync = panel.getByRole("button", { name: "Sync vaults" })
+  await pairPasswords(ext, true)
+  const bw = byRole(panel, "tab", "Bitwarden")
+  const apple = byRole(panel, "tab", "Passwords")
+  const siteTab = byRole(panel, "tab", "This site")
+  const sync = byRole(panel, "button", "Sync vaults")
   const headerLayout = () =>
     Promise.all([
       panel.getByRole("tablist").boundingBox(),
@@ -981,10 +884,7 @@ it("adapts locked providers, non-web pages, searches and account actions to the 
     expect(await headerLayout()).toEqual(layout)
     expect(await sync.isDisabled()).toBe(true)
     if (process.env.KEYWARD_UI_SHOTS_DIR && width === 1180)
-      await panel.locator("header").screenshot({
-        path: `${process.env.KEYWARD_UI_SHOTS_DIR}/partial-lock.png`,
-        animations: "disabled",
-      })
+      await saveShot(panel.locator("header"), "partial-lock")
   }
   await studio.click()
   await panel.getByPlaceholder("Master password").fill(first.masterPassword)
@@ -992,35 +892,26 @@ it("adapts locked providers, non-web pages, searches and account actions to the 
   await panel.locator("[data-row]").first().waitFor()
   await fullPanel(1080)
   await add.click()
-  await panel
-    .getByRole("combobox", { name: "Save to" })
-    .getByText("Studio")
-    .waitFor()
+  await byRole(panel, "combobox", "Save to").getByText("Studio").waitFor()
   await panel.keyboard.press("Escape")
   await search.fill("zero-results")
-  await panel.getByText("No matches", { exact: true }).waitFor()
+  await exactText(panel, "No matches").waitFor()
   await fullPanel(1080)
   await search.press("Escape")
   await panel.locator("[data-row]").first().click()
-  await panel
-    .locator("[data-panel-detail]")
-    .getByText("alex", { exact: true })
-    .waitFor()
-  const group = panel.getByRole("button", { name: "Studio", exact: true })
+  await exactText(panel.locator("[data-panel-detail]"), "alex").waitFor()
+  const group = buttonNamed(panel, "Studio")
   await group.click()
   await fullPanel(1080)
   await group.click()
   await panel.locator("[data-row]").first().click()
-  await panel
-    .locator("[data-panel-detail]")
-    .getByText("alex", { exact: true })
-    .waitFor()
+  await exactText(panel.locator("[data-panel-detail]"), "alex").waitFor()
   await apple.click()
   await fullPanel(1080)
   await bw.click()
   await panel.locator("[data-row]").first().waitFor()
   await fullPanel(1080)
-  await panel.getByRole("button", { name: "Lock all", exact: true }).click()
+  await buttonNamed(panel, "Lock all").click()
   await locked(1080)
 })
 
@@ -1038,16 +929,14 @@ async function dragDivider(divider: Locator, x: number, cancel = false) {
 }
 
 it("remembers the settings sidebar width independently in the tab and panel", async ({
-  onTestFinished,
+  extension: ext,
 }) => {
-  const ext = await launchExtension()
-  onTestFinished(() => ext.close())
   await ext.clearStorage({ language: "en" })
   const tab = await ext.openExtensionPage("options.html#general")
   tab.setDefaultTimeout(5000)
   const resize = (pixels: number) =>
     tab.setViewportSize({ width: pixels, height: 720 })
-  const heading = tab.getByRole("heading", { name: "General", exact: true })
+  const heading = named(tab, "heading", "General")
   const width = () =>
     tab
       .getByRole("navigation")
@@ -1055,9 +944,7 @@ it("remembers the settings sidebar width independently in the tab and panel", as
   const label = { name: "Settings sidebar width" }
   const separator = tab.getByRole("separator", label)
   const checkRail = async (navigation: Locator) => {
-    const toggle = navigation.getByRole("button", {
-      name: /^(Expand|Collapse) sidebar$/,
-    })
+    const toggle = buttonNamed(navigation, /^(Expand|Collapse) sidebar$/)
     const frames = await toggle.evaluate(async (button) => {
       const nav = button.closest("nav")
       if (!nav || !(button instanceof HTMLButtonElement))
@@ -1110,14 +997,14 @@ it("remembers the settings sidebar width independently in the tab and panel", as
   await expect.poll(width).toBe(302)
   await dragDivider(separator, 60)
   await expect.poll(width).toBe(60)
-  await tab.getByRole("button", { name: "Expand sidebar" }).click()
+  await byRole(tab, "button", "Expand sidebar").click()
   await expect.poll(width).toBe(302)
   await separator.dblclick()
   await expect.poll(width).toBe(256)
   const panel = await ext.openExtensionPage("sidepanel.html")
   panel.setDefaultTimeout(5000)
   await panel.setViewportSize({ width: 760, height: 720 })
-  await panel.getByRole("button", { name: "Settings", exact: true }).click()
+  await buttonNamed(panel, "Settings").click()
   const settings = panel.frameLocator("iframe")
   const handle = settings.getByRole("separator", label)
   const panelWidth = () =>
@@ -1138,25 +1025,18 @@ it("remembers the settings sidebar width independently in the tab and panel", as
 })
 
 it("updates the selected row on label save and removal without reopening the detail", async ({
-  onTestFinished,
+  extension: ext,
+  server,
 }) => {
-  const ext = await launchExtension()
-  onTestFinished(() => ext.close())
-  const server = await startMockBitwarden()
-  onTestFinished(() => server.close())
   server.reset({
-    ciphers: Array.from({ length: 40 }, (_, index) => ({
-      Id: `item-${index}`,
-      Type: 1,
-      Edit: true,
-      Reprompt: 0,
-      Name: server.encrypt(`Portal ${String(index).padStart(2, "0")}`),
-      Login: {
-        Username: server.encrypt(`user${index}@example.test`),
-        Password: server.encrypt("fixture-only"),
-        Uris: [],
-      },
-    })),
+    ciphers: Array.from({ length: 40 }, (_, index) =>
+      loginCipher(server, {
+        id: `item-${index}`,
+        name: `Portal ${String(index).padStart(2, "0")}`,
+        username: `user${index}@example.test`,
+        password: "fixture-only",
+      }),
+    ),
   })
   await ext.seedBitwarden({ server })
   const panel = await ext.openExtensionPage("sidepanel.html")
@@ -1173,10 +1053,10 @@ it("updates the selected row on label save and removal without reopening the det
         node.querySelector<HTMLElement>("span[style*='background-color']")
           ?.style.backgroundColor ?? "",
     )
-  const save = detail.getByRole("button", { name: "Save", exact: true })
+  const save = buttonNamed(detail, "Save")
   const nickname = detail.getByLabel("Local nickname")
-  const green = detail.getByRole("button", { name: "Label color 2" })
-  const tools = detail.getByRole("button", { name: "Label & shortcuts" })
+  const green = byRole(detail, "button", "Label color 2")
+  const tools = byRole(detail, "button", "Label & shortcuts")
   await list.getByText("Portal 00").waitFor()
   await list.evaluate((node) => (node.scrollTop = 900))
   await list.getByText("Portal 19").click()
@@ -1194,7 +1074,7 @@ it("updates the selected row on label save and removal without reopening the det
   expect(await offset()).toBe(previous)
   await search.fill("Portal 19")
   await list.getByText("Work admin").click()
-  await detail.getByRole("button", { name: "Work admin" }).click()
+  await byRole(detail, "button", "Work admin").click()
   await green.click()
   await nickname.fill("")
   await save.click()
@@ -1205,25 +1085,18 @@ it("updates the selected row on label save and removal without reopening the det
 })
 
 it("resizes the list independently of the item and remembers only deliberate changes", async ({
-  onTestFinished,
+  extension: ext,
+  server,
 }) => {
-  const ext = await launchExtension()
-  onTestFinished(() => ext.close())
-  const server = await startMockBitwarden()
-  onTestFinished(() => server.close())
   server.reset({
-    ciphers: Array.from({ length: 80 }, (_, index) => ({
-      Id: `item-${index}`,
-      Type: 1,
-      Reprompt: 0,
-      Edit: true,
-      Name: server.encrypt(`Item ${String(index).padStart(2, "0")}`),
-      Login: {
-        Username: server.encrypt(`user${index}@example.test`),
-        Password: server.encrypt("sample"),
-        Uris: [],
-      },
-    })),
+    ciphers: Array.from({ length: 80 }, (_, index) =>
+      loginCipher(server, {
+        id: `item-${index}`,
+        name: `Item ${String(index).padStart(2, "0")}`,
+        username: `user${index}@example.test`,
+        password: "sample",
+      }),
+    ),
   })
   await ext.seedBitwarden({ server })
   const panel = await ext.openExtensionPage("sidepanel.html")
@@ -1231,10 +1104,10 @@ it("resizes the list independently of the item and remembers only deliberate cha
   const resize = (width: number) =>
     panel.setViewportSize({ width, height: 620 })
   await resize(1100)
-  const divider = panel.getByRole("separator", { name: "Item list width" })
+  const divider = byRole(panel, "separator", "Item list width")
   const detail = panel.locator("[data-panel-detail]")
   const rows = panel.locator("[data-row]")
-  const close = detail.getByRole("button", { name: "Close details" })
+  const close = byRole(detail, "button", "Close details")
   const position = () =>
     detail.evaluate((pane) => pane.getBoundingClientRect().left)
   const sized = async (value: number) => {
@@ -1252,7 +1125,7 @@ it("resizes the list independently of the item and remembers only deliberate cha
     .evaluate((node) => node.closest(".overflow-y-auto")?.scrollTo(0, 900))
   const item = rows.filter({ hasText: "Item 19" })
   await item.click()
-  await detail.getByText("user19@example.test", { exact: true }).waitFor()
+  await exactText(detail, "user19@example.test").waitFor()
   const offset = () =>
     item.evaluate((node) => node.closest(".overflow-y-auto")?.scrollTop)
   const start = await offset()
@@ -1260,11 +1133,7 @@ it("resizes the list independently of the item and remembers only deliberate cha
   const initial = await position()
   await dragTo(528)
   await sized(528)
-  if (process.env.KEYWARD_UI_SHOTS_DIR)
-    await panel.screenshot({
-      path: `${process.env.KEYWARD_UI_SHOTS_DIR}/panel-resized.png`,
-      animations: "disabled",
-    })
+  await saveShot(panel, "panel-resized")
   expect(await offset()).toBe(start)
   await dragTo(460, true)
   await sized(528)
@@ -1283,7 +1152,7 @@ it("resizes the list independently of the item and remembers only deliberate cha
   await dragTo(500)
   await sized(500)
   await rows.filter({ hasText: "Item 20" }).click()
-  await detail.getByText("user20@example.test", { exact: true }).waitFor()
+  await exactText(detail, "user20@example.test").waitFor()
   await sized(500)
   await resize(760)
   await sized(440)
@@ -1291,18 +1160,15 @@ it("resizes the list independently of the item and remembers only deliberate cha
   await sized(290)
   await divider.click()
   await resize(470)
-  await expect.poll(() => divider.count()).toBe(0)
-  await detail.getByRole("button", { name: "Back" }).waitFor()
+  await expectCount(divider, 0)
+  await byRole(detail, "button", "Back").waitFor()
   await resize(1100)
   await sized(500)
   await close.click()
-  await expect.poll(() => divider.count()).toBe(0)
+  await expectCount(divider, 0)
   const previousScroll = await offset()
-  await panel.getByRole("button", { name: "Settings", exact: true }).click()
-  await panel
-    .frameLocator("iframe")
-    .getByRole("button", { name: "Back", exact: true })
-    .click()
+  await buttonNamed(panel, "Settings").click()
+  await buttonNamed(panel.frameLocator("iframe"), "Back").click()
   await expect.poll(offset).toBe(previousScroll)
   await panel.reload()
   await rows.first().click()
@@ -1318,14 +1184,10 @@ it("resizes the list independently of the item and remembers only deliberate cha
 })
 
 it("keeps search and actions above the provider tabs at every popup and panel width", async ({
-  onTestFinished,
+  extension: ext,
+  server,
+  helper: _helper,
 }) => {
-  const ext = await launchExtension()
-  onTestFinished(() => ext.close())
-  const server = await startMockBitwarden()
-  onTestFinished(() => server.close())
-  const helper = await MockPasswordsHelper.install(ext)
-  onTestFinished(() => helper.close())
   await ext.seedBitwarden({
     server,
     settings: { language: "zh-CN", theme: "light", appleEnabled: true },
@@ -1337,7 +1199,7 @@ it("keeps search and actions above the provider tabs at every popup and panel wi
     await page.setViewportSize({ width, height: 600 })
     const tabs = page.getByRole("tablist")
     const search = page.getByRole("searchbox")
-    const title = page.getByRole("heading", { name: "密码库", exact: true })
+    const title = named(page, "heading", "密码库")
     await tabs.waitFor()
     await search.waitFor()
     await title.waitFor({ state: "attached" })
@@ -1358,9 +1220,7 @@ it("keeps search and actions above the provider tabs at every popup and panel wi
     expect(input.bottom).toBeLessThan(row.y)
     expect(row.x).toBe(16)
     expect(row.width).toBe(width - 32)
-    const settings = await page
-      .getByRole("button", { name: "设置", exact: true })
-      .boundingBox()
+    const settings = await buttonNamed(page, "设置").boundingBox()
     if (!settings) throw new Error("Missing settings")
     expect(settings.y + settings.height / 2).toBeCloseTo(
       (input.y + input.bottom) / 2,
@@ -1371,11 +1231,7 @@ it("keeps search and actions above the provider tabs at every popup and panel wi
       expect(input.width).toBeLessThanOrEqual(512)
       if (width >= 960) expect(input.width).toBe(512)
     } else expect(input.x).toBe(16)
-    if (process.env.KEYWARD_UI_SHOTS_DIR)
-      await page.locator("header").screenshot({
-        path: `${process.env.KEYWARD_UI_SHOTS_DIR}/${name}.png`,
-        animations: "disabled",
-      })
+    await saveShot(page.locator("header"), name)
     return bounds
   }
   const toolbar = await layout(popup, 380, "toolbar-header")
@@ -1389,21 +1245,14 @@ it("keeps search and actions above the provider tabs at every popup and panel wi
   await layout(panel, 1200, "panel-header-desktop")
   expect(await panel.locator("header").count()).toBe(1)
   expect((await panel.locator("header").boundingBox())?.y).toBe(0)
-  await panel.getByRole("button", { name: "添加条目" }).click({ trial: true })
-  if (process.env.KEYWARD_UI_SHOTS_DIR)
-    await panel.locator("header").screenshot({
-      path: `${process.env.KEYWARD_UI_SHOTS_DIR}/wide-toolbar.png`,
-      animations: "disabled",
-    })
+  await byRole(panel, "button", "添加条目").click({ trial: true })
+  await saveShot(panel.locator("header"), "wide-toolbar")
 })
 
 it("keeps the title and menu aligned when opening settings from the locked panel", async ({
-  onTestFinished,
+  extension: ext,
+  server,
 }) => {
-  const ext = await launchExtension()
-  onTestFinished(() => ext.close())
-  const server = await startMockBitwarden()
-  onTestFinished(() => server.close())
   await ext.seedBitwarden({
     server,
     unlocked: false,
@@ -1413,36 +1262,124 @@ it("keeps the title and menu aligned when opening settings from the locked panel
   const panel = await ext.openExtensionPage("sidepanel.html")
   panel.setDefaultTimeout(5000)
   const settings = panel.frameLocator("iframe")
-  const close = panel.getByRole("button", { name: "关闭侧边栏" })
-  const files = settings.getByRole("button", { name: "导入或导出站点规则" })
-  const expand = settings.getByRole("button", { name: "在新标签页打开" })
+  const close = byRole(panel, "button", "关闭侧边栏")
+  const files = byRole(settings, "button", "导入或导出站点规则")
+  const expand = byRole(settings, "button", "在新标签页打开")
   const vaults = { name: "密码库", level: 1, exact: true }
   for (const width of [320, 474, 520, 820]) {
     await panel.setViewportSize({ width, height: 720 })
-    await panel.getByRole("heading", { name: "解锁密码库" }).waitFor()
+    await byRole(panel, "heading", "解锁密码库").waitFor()
     const title = await panel.getByRole("heading", vaults).boundingBox()
     const actions = await close.boundingBox()
-    await panel.getByRole("button", { name: "设置", exact: true }).click()
+    await buttonNamed(panel, "设置").click()
     expect(await settings.getByRole("heading", vaults).boundingBox()).toEqual(
       title,
     )
     expect(await expand.boundingBox()).toEqual(actions)
-    await settings.getByRole("link", { name: "站点规则" }).click()
+    await byRole(settings, "link", "站点规则").click()
     const menu = await files.boundingBox()
     expect(await expand.boundingBox()).toEqual(actions)
     if (!menu || !actions) throw new Error("Missing header actions")
     expect(menu.x + menu.width).toBeLessThanOrEqual(actions.x)
-    await settings.getByRole("button", { name: "返回", exact: true }).click()
+    await buttonNamed(settings, "返回").click()
   }
 })
 
-it("edits settings inside the panel, dismisses nested controls first and restores the search", async ({
-  onTestFinished,
+it("keeps the home view visible until panel settings has loaded without stealing pairing focus", async ({
+  extension: ext,
+  server,
+  helper,
 }) => {
-  const ext = await launchExtension()
-  onTestFinished(() => ext.close())
-  const server = await startMockBitwarden()
-  onTestFinished(() => server.close())
+  helper.logins = []
+  await ext.seedBitwarden({
+    server,
+    name: "Team",
+    settings: { language: "en" },
+  })
+  const panel = await ext.openExtensionPage("sidepanel.html", { timeout: 5000 })
+  const search = panel.locator('input[type="search"]')
+  await search.waitFor()
+  await panel.addInitScript(() => {
+    if (location.pathname !== "/options.html") return
+    const send = chrome.runtime.sendMessage.bind(chrome.runtime)
+    chrome.runtime.sendMessage = async (message) => {
+      if (message.type === "bitwarden.accounts") {
+        document.documentElement.dataset.waiting = "true"
+        await new Promise<void>((resolve) =>
+          addEventListener("release-accounts", () => resolve(), { once: true }),
+        )
+        delete document.documentElement.dataset.waiting
+      }
+      return send(message)
+    }
+  })
+  await buttonNamed(panel, "Settings").click()
+  const frame = panel.locator('iframe[title="Settings"]')
+  const settings = frame.contentFrame()
+  const waiting = settings.locator("html[data-waiting]")
+  await waiting.waitFor({ state: "attached" })
+  expect(await search.isVisible()).toBe(true)
+  expect(await frame.isVisible()).toBe(false)
+  expect(await frame.evaluate((el) => document.activeElement === el)).toBe(
+    false,
+  )
+  const release = () =>
+    waiting.evaluate(() => window.dispatchEvent(new Event("release-accounts")))
+  // The settings data arrives while a page has asked the panel to pair.
+  await requestPairing(ext, panel)
+  const code = panel.locator('dialog[open] [data-slot="input-otp"]')
+  await expectFocus(code)
+  await panel.keyboard.type("1")
+  await release()
+  await frame.waitFor()
+  await expectFocus(code)
+  await panel.keyboard.type("2")
+  await expectInput(code, "12")
+  await panel.keyboard.press("Escape")
+  await code.waitFor({ state: "detached" })
+  await named(settings, "link", "General").click()
+  await waiting.waitFor({ state: "attached" })
+  expect(await buttonNamed(settings, "Rename").isVisible()).toBe(true)
+  await named(settings, "link", "Email aliases").click()
+  await named(settings, "heading", "Email aliases").waitFor()
+  await release()
+  await buttonNamed(settings, "Back").click()
+  await frame.waitFor({ state: "detached" })
+  await search.waitFor()
+  await expectFocus(buttonNamed(panel, "Settings"))
+})
+
+it("retires an unfinished panel pairing when all vaults lock over settings", async ({
+  extension: ext,
+  server,
+  helper,
+}) => {
+  helper.logins = []
+  await ext.seedBitwarden({
+    server,
+    name: "Team",
+    settings: { language: "en", appleEnabled: true },
+  })
+  const panel = await ext.openExtensionPage("sidepanel.html", { timeout: 5000 })
+  await buttonNamed(panel, "Settings").click()
+  const settings = panel.frameLocator('iframe[title="Settings"]')
+  await buttonNamed(settings, "Rename").waitFor()
+  await requestPairing(ext, panel)
+  const code = panel.locator('dialog[open] [data-slot="input-otp"]')
+  await expectFocus(code)
+  await panel.keyboard.type("1")
+  await ext.lockFromElsewhere()
+  await code.waitFor({ state: "detached" })
+  await buttonNamed(settings, "Back").click()
+  await buttonNamed(panel, /Unlock Bitwarden/).waitFor()
+})
+
+it("edits settings inside the panel, dismisses nested controls first and restores the search", async ({
+  extension: ext,
+  server,
+  helper,
+}) => {
+  helper.logins = []
   await ext.seedBitwarden({
     server,
     name: "Team",
@@ -1454,12 +1391,10 @@ it("edits settings inside the panel, dismisses nested controls first and restore
   const pages = ext.context.pages().length
   const settings = panel.frameLocator('iframe[title="Settings"]')
   const header = settings.getByRole("banner")
-  const sections = settings.getByRole("navigation", {
-    name: "Settings sections",
-  })
+  const sections = byRole(settings, "navigation", "Settings sections")
   const search = panel.getByRole("searchbox")
   const open = async () => {
-    await panel.getByRole("button", { name: "Settings", exact: true }).click()
+    await buttonNamed(panel, "Settings").click()
     await sections.waitFor()
     expect(ext.context.pages()).toHaveLength(pages)
   }
@@ -1482,75 +1417,72 @@ it("edits settings inside the panel, dismisses nested controls first and restore
           body.ownerDocument.documentElement.scrollWidth - body.clientWidth,
       )
     expect(overflow, name).toBe(0)
-    if (process.env.KEYWARD_UI_SHOTS_DIR)
-      await panel.screenshot({
-        path: `${process.env.KEYWARD_UI_SHOTS_DIR}/panel-settings-${name}-${panel.viewportSize()?.width}.png`,
-        animations: "disabled",
-      })
+    await saveShot(
+      panel,
+      `panel-settings-${name}-${panel.viewportSize()?.width}`,
+    )
   }
   const select = async (name: string) => {
-    await sections.getByRole("link", { name, exact: true }).click()
+    await named(sections, "link", name).click()
     await checkPage(name)
   }
   await search.fill("empty-result")
-  await panel.getByText("No matches", { exact: true }).waitFor()
+  await exactText(panel, "No matches").waitFor()
   await open()
   await checkPage("Vaults")
   await settings.getByRole("combobox").first().click()
   await settings.getByRole("listbox").waitFor()
   await panel.keyboard.press("Escape")
   await settings.getByRole("listbox").waitFor({ state: "hidden" })
-  await settings.getByRole("button", { name: "Rename", exact: true }).click()
-  await settings.getByRole("dialog").waitFor()
+  await buttonNamed(settings, "Rename").click()
+  const draft = settings.getByRole("dialog").getByRole("textbox")
+  await draft.fill("Unfinished name")
+  await requestPairing(ext, panel)
+  const pairing = panel.locator('dialog[open] [data-slot="input-otp"]')
+  await expectFocus(pairing)
+  await panel.keyboard.press("Escape")
+  await pairing.waitFor({ state: "detached" })
+  await expectInput(draft, "Unfinished name")
+  await expectFocus(draft)
   await panel.keyboard.press("Escape")
   await settings.getByRole("dialog").waitFor({ state: "hidden" })
-  await settings.getByRole("button", { name: "Add account" }).click()
-  await settings
-    .getByRole("button", { name: "Back to settings" })
-    .press("Escape")
+  await byRole(settings, "button", "Add account").click()
+  await byRole(settings, "button", "Back to settings").press("Escape")
   await select("General")
-  const compact = settings.getByRole("button", { name: "Compact", exact: true })
+  const compact = buttonNamed(settings, "Compact")
   await compact.click()
   await expect.poll(() => compact.getAttribute("aria-pressed")).toBe("true")
   if (process.env.KEYWARD_DEBUG === "1") await select("Protocol debug")
   await select("Email aliases")
   await select("Site rules")
-  await header
-    .getByRole("button", { name: "Import or export site rules" })
-    .click()
+  await byRole(header, "button", "Import or export site rules").click()
   await settings.getByRole("menu").waitFor()
   await panel.keyboard.press("Escape")
   await settings.getByRole("menu").waitFor({ state: "hidden" })
-  await settings.getByRole("button", { name: "Back", exact: true }).click()
+  await buttonNamed(settings, "Back").click()
   expect(await search.inputValue()).toBe("empty-result")
   await open()
   await select("General")
   await expect.poll(() => compact.getAttribute("aria-pressed")).toBe("true")
   await panel.setViewportSize({ width: 920, height: 720 })
   await checkPage("General")
-  await sections
-    .getByRole("link", { name: "General", exact: true })
-    .press("Escape")
+  await named(sections, "link", "General").press("Escape")
   expect(await search.inputValue()).toBe("empty-result")
   expect(ext.context.pages()).toHaveLength(pages)
 })
 
 it("shows settings alone when a detached window has no extra actions", async ({
-  onTestFinished,
+  extension: ext,
 }) => {
-  const ext = await launchExtension()
-  onTestFinished(() => ext.close())
   await ext.clearStorage({ language: "en", appleEnabled: false })
   const popup = await ext.openExtensionPage("popup.html")
   popup.setDefaultTimeout(5000)
   const windowOpened = ext.context.waitForEvent("page", { timeout: 5000 })
-  await popup
-    .getByRole("button", { name: "Open in a window", exact: true })
-    .click()
+  await buttonNamed(popup, "Open in a window").click()
   const standalone = await windowOpened
   standalone.setDefaultTimeout(5000)
   const header = standalone.getByRole("banner")
-  const gear = header.getByRole("button", { name: "Settings", exact: true })
+  const gear = buttonNamed(header, "Settings")
   await gear.waitFor()
   expect(await header.getByRole("button").count()).toBe(1)
   const settingsOpened = ext.context.waitForEvent("page", { timeout: 5000 })
@@ -1561,24 +1493,22 @@ it("shows settings alone when a detached window has no extra actions", async ({
 })
 
 it("opens a full settings tab from the toolbar popup", async ({
-  onTestFinished,
+  extension: ext,
 }) => {
-  const ext = await launchExtension()
-  onTestFinished(() => ext.close())
   await ext.clearStorage({ language: "en", appleEnabled: false })
   const popup = await ext.openExtensionPage("popup.html")
   popup.setDefaultTimeout(5000)
   const opened = ext.context.waitForEvent("page", { timeout: 5000 })
-  await popup.getByRole("button", { name: "Settings", exact: true }).click()
+  await buttonNamed(popup, "Settings").click()
   const tab = await opened
   tab.setDefaultTimeout(5000)
   await tab.setViewportSize({ width: 1600, height: 850 })
   await tab.waitForURL("**/options.html*", { timeout: 5000 })
-  await tab.getByRole("link", { name: "General", exact: true }).click()
-  await tab.getByRole("switch", { name: "Enable logging" }).waitFor()
+  await named(tab, "link", "General").click()
+  await byRole(tab, "switch", "Enable logging").waitFor()
   expect(await tab.locator("iframe").count()).toBe(0)
   const nav = tab.getByRole("navigation")
-  const expand = nav.getByRole("button", { name: "Expand sidebar" })
+  const expand = byRole(nav, "button", "Expand sidebar")
   const content = () =>
     tab
       .locator("main section")
@@ -1589,27 +1519,24 @@ it("opens a full settings tab from the toolbar popup", async ({
       })
   const margins = await content()
   expect(margins.left).toBeCloseTo(margins.right, 0)
-  await nav.getByRole("button", { name: "Collapse sidebar" }).click()
+  await byRole(nav, "button", "Collapse sidebar").click()
   await expand.waitFor()
   expect(await content()).toEqual(margins)
   await tab.reload()
   await expand.waitFor()
-  const sites = nav.getByRole("link", { name: "Site rules" })
-  await nav.getByRole("link", { name: "Email aliases" }).press("Tab")
-  await tab.getByRole("tooltip", { name: "Site rules" }).waitFor()
+  const sites = byRole(nav, "link", "Site rules")
+  await byRole(nav, "link", "Email aliases").press("Tab")
+  await byRole(tab, "tooltip", "Site rules").waitFor()
   await sites.press("Enter")
-  await tab.getByRole("heading", { name: "Site rules", exact: true }).waitFor()
+  await named(tab, "heading", "Site rules").waitFor()
   await expand.click()
   expect(await sites.textContent()).toBe("Site rules")
 })
 
 it("keeps logging controls in the side panel across layout changes and restores the previous search", async ({
-  onTestFinished,
+  scrollableExtension: ext,
+  server,
 }) => {
-  const ext = await launchExtension({ showsScrollbars: true })
-  onTestFinished(() => ext.close())
-  const server = await startMockBitwarden()
-  onTestFinished(() => server.close())
   await ext.seedBitwarden({
     server,
     settings: { language: "zh-CN", theme: "dark" },
@@ -1620,19 +1547,19 @@ it("keeps logging controls in the side panel across layout changes and restores 
   const count = ext.context.pages().length
   const search = page.getByRole("searchbox")
   await search.fill("fixture-query")
-  await page.getByRole("button", { name: "设置", exact: true }).click()
+  await buttonNamed(page, "设置").click()
   const settings = page.frameLocator("iframe")
   const nav = settings.getByRole("navigation")
-  await nav.getByRole("link", { name: "通用设置" }).click()
-  const toggle = settings.getByRole("switch", { name: "启用日志" })
+  await byRole(nav, "link", "通用设置").click()
+  const toggle = byRole(settings, "switch", "启用日志")
   await toggle.waitFor()
-  const logs = nav.getByRole("link", { name: "日志", exact: true })
-  const level = settings.getByRole("combobox", { name: "日志级别" })
+  const logs = named(nav, "link", "日志")
+  const level = byRole(settings, "combobox", "日志级别")
   expect(await logs.count()).toBe(0)
   expect(await level.count()).toBe(0)
   await toggle.click()
   await level.click()
-  await settings.getByRole("option", { name: "WARN" }).click()
+  await byRole(settings, "option", "WARN").click()
   await expect.poll(() => level.textContent()).toContain("WARN")
   const widths = [320, 380, 519, 520, 646, 920, 380]
   for (const width of widths) {
@@ -1672,14 +1599,10 @@ it("keeps logging controls in the side panel across layout changes and restores 
           n.ownerDocument.documentElement.clientWidth,
       ),
     ).toBe(false)
-    if (process.env.KEYWARD_UI_SHOTS_DIR)
-      await page.screenshot({
-        path: `${process.env.KEYWARD_UI_SHOTS_DIR}/sidepanel-logs-${width}.png`,
-        animations: "disabled",
-      })
+    await saveShot(page, `sidepanel-logs-${width}`)
   }
-  const expand = nav.getByRole("button", { name: "展开侧栏" })
-  const collapse = nav.getByRole("button", { name: "收起侧栏" })
+  const expand = byRole(nav, "button", "展开侧栏")
+  const collapse = byRole(nav, "button", "收起侧栏")
   expect(await collapse.count()).toBe(0)
   await page.setViewportSize({ width: 646, height: 730 })
   await expand.waitFor()
@@ -1693,35 +1616,31 @@ it("keeps logging controls in the side panel across layout changes and restores 
     await nav.evaluate((el) => el.getBoundingClientRect().width),
   ).toBeLessThan(72)
   await logs.hover()
-  await settings.getByRole("tooltip", { name: "日志" }).waitFor()
-  if (process.env.KEYWARD_UI_SHOTS_DIR)
-    await page.screenshot({
-      path: `${process.env.KEYWARD_UI_SHOTS_DIR}/sidepanel-logs-collapsed.png`,
-      animations: "disabled",
-    })
+  await byRole(settings, "tooltip", "日志").waitFor()
+  await saveShot(page, "sidepanel-logs-collapsed")
   await page.setViewportSize({ width: 380, height: 600 })
   await expect.poll(() => logs.textContent()).toBe("")
   await logs.hover()
-  await settings.getByRole("tooltip", { name: "日志" }).waitFor()
+  await byRole(settings, "tooltip", "日志").waitFor()
   expect(await expand.count()).toBe(0)
   await page.setViewportSize({ width: 646, height: 730 })
   await expand.waitFor()
   expect(await logs.textContent()).toBe("")
   expect(await level.textContent()).toContain("WARN")
   await logs.click()
-  await settings.getByRole("button", { name: "停止记录" }).waitFor()
-  const filter = settings.getByRole("textbox", { name: "筛选日志" })
+  await byRole(settings, "button", "停止记录").waitFor()
+  const filter = byRole(settings, "textbox", "筛选日志")
   await filter.fill("fixture")
   expect(await level.textContent()).toContain("WARN")
   await level.click()
-  await settings.getByRole("option", { name: "TRACE", exact: true }).click()
+  await named(settings, "option", "TRACE").click()
   await expect.poll(() => level.textContent()).toContain("TRACE")
   expect(await filter.inputValue()).toBe("fixture")
   for (const width of [320, 380, 520, 646]) {
     await page.setViewportSize({ width, height: 640 })
     await level.click({ trial: true })
-    const stop = settings.getByRole("button", { name: "停止记录" })
-    const clear = settings.getByRole("button", { name: "清空日志" })
+    const stop = byRole(settings, "button", "停止记录")
+    const clear = byRole(settings, "button", "清空日志")
     const boxes = await Promise.all(
       [stop, level, clear].map((element) => element.boundingBox()),
     )
@@ -1730,81 +1649,71 @@ it("keeps logging controls in the side panel across layout changes and restores 
     expect(select.x).toBeGreaterThanOrEqual(record.x + record.width)
     if (Math.abs(select.y - remove.y) < 20)
       expect(select.x + select.width).toBeLessThanOrEqual(remove.x)
-    if (process.env.KEYWARD_UI_SHOTS_DIR)
-      await page.screenshot({
-        path: `${process.env.KEYWARD_UI_SHOTS_DIR}/log-level-${width}.png`,
-        animations: "disabled",
-      })
+    await saveShot(page, `log-level-${width}`)
   }
   await filter.press("Escape")
   expect(await filter.inputValue()).toBe("")
-  await nav.getByRole("link", { name: "通用设置" }).click()
+  await byRole(nav, "link", "通用设置").click()
   await expect.poll(() => level.textContent()).toContain("TRACE")
   await toggle.click()
   await logs.waitFor({ state: "hidden" })
   await expand.click()
   await toggle.press("Escape")
-  await expect.poll(() => search.inputValue()).toBe("fixture-query")
-  await page.getByRole("button", { name: "设置", exact: true }).click()
+  await expectInput(search, "fixture-query")
+  await buttonNamed(page, "设置").click()
   await collapse.waitFor()
   await collapse.click()
   await expand.waitFor()
-  await settings.getByRole("button", { name: "返回", exact: true }).click()
+  await buttonNamed(settings, "返回").click()
   await search.waitFor()
   expect(ext.context.pages()).toHaveLength(count)
 })
 
 it("opens settings links from the panel and returns to the originating tool", async ({
-  onTestFinished,
+  extension: ext,
+  server,
 }) => {
-  const ext = await launchExtension()
-  onTestFinished(() => ext.close())
-  const server = await startMockBitwarden()
-  onTestFinished(() => server.close())
   await ext.seedBitwarden({ server })
   const panel = await ext.openExtensionPage("sidepanel.html")
   panel.setDefaultTimeout(5000)
   await panel.setViewportSize({ width: 360, height: 630 })
   const count = ext.context.pages().length
   const settings = panel.frameLocator('iframe[title="Settings"]')
-  const back = settings.getByRole("button", { name: "Back", exact: true })
-  await panel.getByRole("button", { name: "Generator", exact: true }).click()
-  const tab = panel.getByRole("tab", { name: "Username" })
+  const back = buttonNamed(settings, "Back")
+  await buttonNamed(panel, "Generator").click()
+  const tab = byRole(panel, "tab", "Username")
   await tab.click()
-  await panel.getByRole("combobox", { name: "Type" }).click()
-  await panel.getByRole("option", { name: "Forwarded email alias" }).click()
-  const email = panel.getByRole("button", { name: "Set up email aliases" })
+  await byRole(panel, "combobox", "Type").click()
+  await byRole(panel, "option", "Forwarded email alias").click()
+  const email = byRole(panel, "button", "Set up email aliases")
   await email.click()
-  await settings
-    .getByRole("button", { name: "SimpleLogin", exact: true })
-    .waitFor()
+  await buttonNamed(settings, "SimpleLogin").waitFor()
   await back.click()
   await email.waitFor()
   expect(await tab.getAttribute("aria-selected")).toBe("true")
-  await panel.getByRole("button", { name: "Back", exact: true }).click()
-  await panel.getByRole("button", { name: "Keyward menu" }).click()
-  await panel.getByRole("menuitem", { name: "Recently used" }).click()
-  const configure = panel.getByRole("button", { name: "Open General settings" })
+  await buttonNamed(panel, "Back").click()
+  await byRole(panel, "button", "Keyward menu").click()
+  await byRole(panel, "menuitem", "Recently used").click()
+  const configure = byRole(panel, "button", "Open General settings")
   await configure.click()
-  const recent = settings.getByRole("switch", {
-    name: "Remember the last 10 logins per session",
-  })
+  const recent = byRole(
+    settings,
+    "switch",
+    "Remember the last 10 logins per session",
+  )
   await expect
     .poll(() => recent.evaluate((el) => el.ownerDocument.activeElement === el))
     .toBe(true)
   await back.click()
   await configure.waitFor()
-  await panel.getByRole("button", { name: "Back", exact: true }).click()
+  await buttonNamed(panel, "Back").click()
   expect(ext.context.pages()).toHaveLength(count)
 })
 
 it("toggles the native panel from a docked edge button and remembers its position and visibility", async ({
-  onTestFinished,
+  extension: ext,
+  site,
 }) => {
-  const ext = await launchExtension()
-  onTestFinished(() => ext.close())
-  const site = await startTestSite()
-  onTestFinished(() => site.close())
   await ext.clearStorage({ language: "en", appleEnabled: false })
   const settings = await ext.openExtensionPage("options.html#general")
   const web = await ext.context.newPage()
@@ -1813,11 +1722,13 @@ it("toggles the native panel from a docked edge button and remembers its positio
   await web.setViewportSize({ width: 800, height: 600 })
   await web.goto(`${site.origin}/login`)
   const button = web.locator("keyward-panel-button")
-  const mode = settings.getByRole("button", { name: "Side panel", exact: true })
-  const popup = settings.getByRole("button", { name: "Popup", exact: true })
-  const toggle = settings.getByRole("switch", {
-    name: "Show side panel button at page edge",
-  })
+  const mode = buttonNamed(settings, "Side panel")
+  const popup = buttonNamed(settings, "Popup")
+  const toggle = byRole(
+    settings,
+    "switch",
+    "Show side panel button at page edge",
+  )
   await popup.waitFor()
   expect(await toggle.count()).toBe(0)
   expect(await button.count()).toBe(0)
@@ -1831,10 +1742,7 @@ it("toggles the native panel from a docked edge button and remembers its positio
       return { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
     })
   expect(await bounds()).toEqual({ x: 780, y: 276, width: 20, height: 48 })
-  if (process.env.KEYWARD_UI_SHOTS_DIR)
-    await web.screenshot({
-      path: `${process.env.KEYWARD_UI_SHOTS_DIR}/edge-button.png`,
-    })
+  await saveShot(web, "edge-button", { animations: "allow" })
   await web.mouse.move(790, 300)
   await web.mouse.down()
   await web.mouse.move(71, 78, { steps: 4 })
@@ -1876,10 +1784,7 @@ it("toggles the native panel from a docked edge button and remembers its positio
     .not.toBeNull()
   expect(await nested.locator("keyward-panel-button").count()).toBe(0)
   await web.locator("iframe").evaluate((node) => node.remove())
-  if (process.env.KEYWARD_UI_SHOTS_DIR)
-    await web.screenshot({
-      path: `${process.env.KEYWARD_UI_SHOTS_DIR}/edge-expanded.png`,
-    })
+  await saveShot(web, "edge-expanded", { animations: "allow" })
   await button.click()
   await expect.poll(() => panelState(settings)).toBeNull()
   await openPanel(settings)
@@ -1923,22 +1828,16 @@ it("toggles the native panel from a docked edge button and remembers its positio
 })
 
 it("pairs from a web menu in the same native panel and restores the open log on back and success", async ({
-  onTestFinished,
+  extension: ext,
+  site,
+  helper,
 }) => {
-  const ext = await launchExtension()
-  onTestFinished(() => ext.close())
-  const site = await startTestSite()
-  onTestFinished(() => site.close())
-  const helper = await MockPasswordsHelper.install(ext)
-  onTestFinished(() => helper.close())
   helper.logins = [
     { username: "fixture-user", password: "fixture-only", site: "localhost" },
   ]
   await ext.clearStorage({ language: "en", appleEnabled: true })
   const observer = await enableLogging(ext)
-  await observer
-    .getByRole("button", { name: "Side panel", exact: true })
-    .click()
+  await buttonNamed(observer, "Side panel").click()
   await observer
     .getByRole("button", { name: "Side panel", pressed: true })
     .waitFor()
@@ -1946,10 +1845,9 @@ it("pairs from a web menu in the same native panel and restores the open log on 
   await expect.poll(() => clickInPanel(observer, "Settings")).toBe(true)
   await expect
     .poll(() => panelState(observer))
-    .toMatchObject({ settings: true })
+    .toMatchObject({ settings: true, logLink: true })
   const inspect = (command: "logs" | "state" | "back") =>
     observer.evaluate((action) => {
-      const { chrome } = globalThis as unknown as Chrome
       const panel = chrome.extension
         .getViews()
         .find((view) => view.location.pathname === "/sidepanel.html")
@@ -1993,7 +1891,6 @@ it("pairs from a web menu in the same native panel and restores the open log on 
   await clickInPanel(observer, "All fields")
   await expect.poll(() => inspect("state")).toMatchObject({ allFields: "true" })
   await observer.evaluate(() => {
-    const { chrome } = globalThis as unknown as Chrome
     const panel = chrome.extension
       .getViews()
       .find((view) => view.location.pathname === "/sidepanel.html")
@@ -2014,12 +1911,13 @@ it("pairs from a web menu in the same native panel and restores the open log on 
   const count = ext.context.pages().length
   for (const action of ["back", "escape", "pair"] as const) {
     await page.goto(`${site.origin}/login`, { waitUntil: "networkidle" })
-    await page.locator("#password").click()
+    const draft = action === "back" ? "" : "test-draft"
+    if (draft) {
+      await page.locator("#password").fill(draft)
+      await page.locator("#password").press("ArrowDown")
+    } else await page.locator("#password").click()
     const frame = page.frameLocator('iframe[src*="inline-menu.html"]')
-    await clickOverlay(
-      frame,
-      frame.getByRole("menuitem", { name: /Pair Passwords/ }),
-    )
+    await clickOverlay(frame, named(frame, "menuitem", /Pair Passwords/))
     await expect
       .poll(() => inspect("state"), { timeout: 5000 })
       .toMatchObject({
@@ -2033,6 +1931,7 @@ it("pairs from a web menu in the same native panel and restores the open log on 
     await expect
       .poll(() => inspect("state"))
       .toMatchObject({ digits: 1, caret: true })
+    if (action === "back") await requestPairing(ext, observer)
     await page.keyboard.press("Backspace")
     await expect
       .poll(() => inspect("state"))
@@ -2051,8 +1950,8 @@ it("pairs from a web menu in the same native panel and restores the open log on 
         query: "pairing.panel",
         panelLog: true,
       })
-    expect(await page.locator("#password").inputValue()).toBe("")
+    expect(await page.locator("#password").inputValue()).toBe(draft)
     if (action === "pair")
-      await frame.getByRole("menuitem", { name: /fixture-user/ }).waitFor()
+      await named(frame, "menuitem", /fixture-user/).waitFor()
   }
 })

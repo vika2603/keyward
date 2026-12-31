@@ -5,8 +5,7 @@ import {
   decryptNote,
   decryptRecord,
   decryptTrashed,
-  loginCiphers,
-  noteCiphers,
+  partitionCiphers,
 } from "./decrypt"
 import { noteDetailsOf } from "./item-details"
 import { noteChanges, noteSummaryOf, refuseEdit } from "./item-helpers"
@@ -51,8 +50,10 @@ describe("structured Bitwarden ciphers", () => {
       expect(cipher).not.toHaveProperty("secureNote")
       expect(JSON.stringify(cipher)).not.toContain("sample-")
       expect(decryptRecord(cipher, keys)).toEqual(record)
-      expect(noteCiphers({ Ciphers: [cipher] })).toEqual([cipher])
-      expect(loginCiphers({ Ciphers: [cipher] })).toEqual([])
+      expect(partitionCiphers([cipher])).toMatchObject({
+        noteCiphers: [cipher],
+        ciphers: [],
+      })
       const note = decryptNote(cipher, keys)
       expect(noteSummaryOf(note).recordKind).toBe(kind)
       expect(JSON.stringify(note)).not.toContain("sample-")

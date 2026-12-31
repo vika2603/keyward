@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react"
-import { type AccountFilters, NO_ACCOUNT_FILTERS } from "./group-filter"
+import { type AccountFilters, NO_ACCOUNT_FILTERS } from "./account-filters"
 import type { ItemFilter } from "./item-list"
 import type { ProviderTab } from "./lists"
 import type { LoadedLists } from "./use-main-lists"
@@ -14,6 +14,8 @@ export interface ListPlace {
   tab: ProviderTab
   /** Owned by this popup until its current search is cleared. */
   searchId?: string
+  /** Keep type-ahead on return within this popup even when cached rows were cleared. */
+  hadSearch?: boolean
   /** The list filter the user chose, or null while the site decides it. */
   itemFilter: ItemFilter | null
   /** Vaults whose logins for the site were folded. */

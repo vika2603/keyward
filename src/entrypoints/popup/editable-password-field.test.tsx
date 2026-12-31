@@ -1,14 +1,10 @@
 // @vitest-environment happy-dom
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react"
+
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react"
 import { useState } from "react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { callBackground } from "@/background/api"
+import { getButton, render } from "@/components/keyward/test-support"
 import { generateForHost } from "@/lib/password-profile"
 import { EditablePasswordField } from "./editable-password-field"
 
@@ -48,7 +44,7 @@ it("uses the parsed host for generation, reveals the password and keeps the orig
   render(<PasswordForm />)
   const password = screen.getByLabelText("Password")
   expect(password.getAttribute("type")).toBe("password")
-  fireEvent.click(screen.getByRole("button", { name: "Generate password" }))
+  fireEvent.click(getButton("Generate password"))
 
   await waitFor(() => {
     expect(screen.getByDisplayValue("generated-password")).toBe(password)
@@ -60,7 +56,7 @@ it("uses the parsed host for generation, reveals the password and keeps the orig
     site: "https://example.com/login",
   })
   expect(password.hasAttribute("required")).toBe(true)
-  fireEvent.click(screen.getByRole("button", { name: "Hide password" }))
+  fireEvent.click(getButton("Hide password"))
   expect(password.getAttribute("type")).toBe("password")
 })
 
@@ -71,7 +67,7 @@ it("keeps a saving field focusable and prevents generating another password", ()
   expect(document.activeElement).toBe(password)
   expect(password.hasAttribute("readonly")).toBe(true)
   expect(password.hasAttribute("disabled")).toBe(false)
-  const generate = screen.getByRole("button", { name: "Generate password" })
+  const generate = getButton("Generate password")
   expect(generate.hasAttribute("disabled")).toBe(true)
   fireEvent.click(generate)
   expect(generateForHost).not.toHaveBeenCalled()

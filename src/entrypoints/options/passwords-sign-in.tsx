@@ -1,12 +1,7 @@
 import { ChevronDownIcon, LoaderCircleIcon } from "lucide-react"
 import { BrandIcon } from "@/components/keyward/brand-icon"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import * as Menu from "@/components/ui/dropdown-menu"
 import { t } from "@/lib/i18n"
 import { accountLabel, type PasswordsAccount } from "./passwords-accounts"
 
@@ -17,16 +12,7 @@ import { accountLabel, type PasswordsAccount } from "./passwords-accounts"
  * none or is not to be used. Passwords asks for Touch ID first and does not report a prompt the
  * user dismissed, so the button stays active and asks again.
  */
-export function PasswordsSignIn({
-  accounts,
-  awaitsPairing,
-  disabled,
-  waiting,
-  listOpen,
-  onListOpenChange,
-  onChoose,
-  onPair,
-}: {
+export function PasswordsSignIn(props: {
   accounts: readonly PasswordsAccount[]
   /** Whether Passwords lists the server's accounts only once the user pairs it. */
   awaitsPairing: boolean
@@ -39,12 +25,13 @@ export function PasswordsSignIn({
   onChoose: (account: PasswordsAccount) => void
   onPair: () => void
 }) {
-  const [first, ...others] = accounts
-  if (!first && !awaitsPairing) return null
+  const { onChoose, onPair } = props
+  const [first, ...others] = props.accounts
+  if (!first && !props.awaitsPairing) return null
 
   const label = (
     <>
-      {waiting ? (
+      {props.waiting ? (
         <LoaderCircleIcon className="animate-spin" aria-hidden="true" />
       ) : (
         <BrandIcon kind="apple" />
@@ -59,8 +46,8 @@ export function PasswordsSignIn({
         type="button"
         variant="outline"
         className="w-full"
-        disabled={disabled}
-        aria-busy={waiting || undefined}
+        disabled={props.disabled}
+        aria-busy={props.waiting || undefined}
         title={first?.email}
         onClick={() => (first ? onChoose(first) : onPair())}
       >
@@ -68,27 +55,24 @@ export function PasswordsSignIn({
       </Button>
     )
   return (
-    <DropdownMenu open={listOpen} onOpenChange={onListOpenChange}>
-      <DropdownMenuTrigger
-        disabled={disabled}
-        aria-busy={waiting || undefined}
+    <Menu.Root open={props.listOpen} onOpenChange={props.onListOpenChange}>
+      <Menu.Trigger
+        disabled={props.disabled}
+        aria-busy={props.waiting || undefined}
         render={<Button type="button" variant="outline" className="w-full" />}
       >
         {label}
         <ChevronDownIcon className="text-muted-foreground" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent className="w-[calc(var(--anchor-width)-2px)]">
-        {accounts.map((account) => (
-          <DropdownMenuItem
-            key={account.loginId}
-            onClick={() => onChoose(account)}
-          >
+      </Menu.Trigger>
+      <Menu.Content className="w-[calc(var(--anchor-width)-2px)]">
+        {props.accounts.map((account) => (
+          <Menu.Item key={account.loginId} onClick={() => onChoose(account)}>
             <span className="truncate" title={accountLabel(account)}>
               {accountLabel(account)}
             </span>
-          </DropdownMenuItem>
+          </Menu.Item>
         ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      </Menu.Content>
+    </Menu.Root>
   )
 }
