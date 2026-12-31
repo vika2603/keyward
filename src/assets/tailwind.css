@@ -331,6 +331,13 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* The panel swaps ready sections in place, without capturing the iframe. */
+  .panel-section {
+    transition: opacity 100ms ease-out;
+    @starting-style {
+      opacity: 0.75;
+    }
+  }
   [data-panel-layout="split"] [data-panel-detail],
   .reveal-row,
   [data-slot="field-error"] {

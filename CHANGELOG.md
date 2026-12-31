@@ -1,5 +1,11 @@
 # Keyward changelog
 
+## [1.17.1](https://github.com/vika2603/keyward/releases/tag/v1.17.1) · 2026-12-31
+
+### Side panel
+
+- Fixed a Chrome 159 crash when adding an account or switching settings sections inside the side panel. The incoming section now fades in once it is ready. Standalone settings and the main panel keep their page transitions.
+
 ## [1.17.0](https://github.com/vika2603/keyward/releases/tag/v1.17.0) · 2026-12-31
 
 ### Side panel

@@ -197,7 +197,7 @@ function Settings({ hash }: { hash: string }) {
           !(wide && inPanel) && "max-w-(--page-width)",
           // 100% excludes navigation. 50cqw is the center of the entire settings tab.
           inPanel
-            ? "mx-auto w-full"
+            ? "panel-section mx-auto w-full"
             : "mx-3 md:[--gutter:clamp(16px,4vw,48px)] md:mr-(--gutter) md:ml-[max(var(--gutter),100%-50cqw-var(--page-width)/2)]",
         )}
       >

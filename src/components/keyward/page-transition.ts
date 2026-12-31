@@ -7,6 +7,8 @@ export function changePage(
 ) {
   document.activeViewTransition?.skipTransition()
   if (
+    // Chrome 159 can crash when an iframe starts its own view transition.
+    window.parent !== window ||
     !document.startViewTransition ||
     document.hidden ||
     document.querySelector("dialog:modal") ||

@@ -20,8 +20,9 @@ import type {
   SignInOutcome,
 } from "@/lib/providers/bitwarden/bitwarden-provider"
 import { serverHost } from "@/lib/providers/bitwarden/server"
+import { cn } from "@/lib/utils"
 import { AccountField } from "./account-field"
-import { navigate, usePageReady } from "./navigation"
+import { inPanel, navigate, usePageReady } from "./navigation"
 import {
   type PasswordsAccount,
   usePasswordsOffer,
@@ -50,7 +51,10 @@ export function OnboardPage({ start }: { start: SignInStart }) {
   return (
     <div
       data-page=""
-      className="flex min-h-screen flex-col items-center bg-canvas px-4 pt-8 pb-16"
+      className={cn(
+        "flex min-h-screen flex-col items-center bg-canvas px-4 pt-8 pb-16",
+        inPanel && "panel-section",
+      )}
     >
       <main className="flex w-full max-w-[420px] flex-col gap-4">
         <div>
