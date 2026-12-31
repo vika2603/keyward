@@ -18,6 +18,12 @@ beforeEach(() => {
   vi.spyOn(fakeBrowser.offscreen, "closeDocument").mockResolvedValue()
 })
 
+function mockOffscreenContexts(contexts: unknown[] = [{}]) {
+  return vi
+    .spyOn(fakeBrowser.runtime, "getContexts")
+    .mockResolvedValue(contexts as never)
+}
+
 describe("offscreen clipboard messages", () => {
   it("preserves the exact text, including a clear request", () => {
     for (const text of ["", " test\n "]) {
@@ -48,9 +54,7 @@ describe("copyText", () => {
   it("reports one debug outcome per offscreen write without clipboard or error text", async () => {
     diagnostics.setRecording(true)
     const withSpan = vi.spyOn(Diagnostics.prototype, "withSpan")
-    vi.spyOn(fakeBrowser.runtime, "getContexts").mockResolvedValue([
-      {},
-    ] as never)
+    mockOffscreenContexts()
     vi.spyOn(fakeBrowser.runtime, "sendMessage")
       .mockResolvedValueOnce({ ok: true } as never)
       .mockRejectedValueOnce(new Error("fixture-only"))
@@ -100,7 +104,7 @@ describe("copyText", () => {
   it("closes each document before the next copy or timed clear", async () => {
     const withSpan = vi.spyOn(Diagnostics.prototype, "withSpan")
     const actions: string[] = []
-    vi.spyOn(fakeBrowser.runtime, "getContexts").mockResolvedValue([] as never)
+    mockOffscreenContexts([])
     vi.spyOn(fakeBrowser.offscreen, "createDocument").mockImplementation(
       async () => {
         actions.push("open")
@@ -126,9 +130,7 @@ describe("copyText", () => {
   })
 
   it("keeps the clear alarm when the document has already closed", async () => {
-    vi.spyOn(fakeBrowser.runtime, "getContexts").mockResolvedValue([
-      {},
-    ] as never)
+    mockOffscreenContexts()
     vi.spyOn(fakeBrowser.runtime, "sendMessage").mockResolvedValue({
       ok: true,
     } as never)
@@ -140,9 +142,7 @@ describe("copyText", () => {
   })
 
   it("drops the previous timer when the next copy uses Never", async () => {
-    vi.spyOn(fakeBrowser.runtime, "getContexts").mockResolvedValue([
-      {},
-    ] as never)
+    mockOffscreenContexts()
     vi.spyOn(fakeBrowser.runtime, "sendMessage").mockResolvedValue({
       ok: true,
     } as never)
@@ -157,9 +157,7 @@ describe("copyText", () => {
   })
 
   it("does not clear a newer copy when an old alarm fires during its write", async () => {
-    vi.spyOn(fakeBrowser.runtime, "getContexts").mockResolvedValue([
-      {},
-    ] as never)
+    mockOffscreenContexts()
     const write = vi
       .spyOn(fakeBrowser.runtime, "sendMessage")
       .mockResolvedValue({ ok: true } as never)
@@ -181,9 +179,7 @@ describe("copyText", () => {
     { ok: 1 },
     { ok: "true" },
   ])("fails without retrying when the offscreen reply is %j", async (reply) => {
-    vi.spyOn(fakeBrowser.runtime, "getContexts").mockResolvedValue([
-      {},
-    ] as never)
+    mockOffscreenContexts()
     const send = vi
       .spyOn(fakeBrowser.runtime, "sendMessage")
       .mockResolvedValue(reply as never)
@@ -193,9 +189,7 @@ describe("copyText", () => {
   })
 
   it("reports a disconnected offscreen document without retrying or scheduling a clear", async () => {
-    vi.spyOn(fakeBrowser.runtime, "getContexts").mockResolvedValue([
-      {},
-    ] as never)
+    mockOffscreenContexts()
     const send = vi
       .spyOn(fakeBrowser.runtime, "sendMessage")
       .mockRejectedValue(new Error("Disconnected"))

@@ -14,7 +14,7 @@ import {
   renderWithToasts,
 } from "@/components/keyward/test-support"
 import { fieldRules } from "@/lib/saved-fields"
-import { getSettings, updateSettings } from "@/lib/settings"
+import { getSettings, settingsItem, updateSettings } from "@/lib/settings"
 import { SitesPage } from "./sites-page"
 
 mockBackground(async () => [])
@@ -29,11 +29,15 @@ beforeEach(() => {
   vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("No favicons"))
 })
 
-async function deleteSite(site: string) {
+async function requestDelete(site: string) {
   const button = await findButton(`Actions for ${site}`)
   button.focus()
   fireEvent.keyDown(button, { key: "ArrowDown" })
   fireEvent.click(await findMenuItem(`Delete ${site}`))
+}
+
+async function deleteSite(site: string) {
+  await requestDelete(site)
   await waitFor(() => expect(queryButton(`Actions for ${site}`)).toBeNull())
 }
 
@@ -82,6 +86,23 @@ describe("Site settings", () => {
     expect((await getSettings()).sites.map((item) => item.site)).toEqual([
       "example.com",
     ])
+  })
+
+  it("does not offer Undo when storage rejects a site deletion", async () => {
+    await updateSettings({ sites: [siteEntry("alpha.example")] })
+    renderWithToasts(<SitesPage />)
+    const save = vi
+      .spyOn(settingsItem, "setValue")
+      .mockRejectedValueOnce(new Error("Offline"))
+    await requestDelete("alpha.example")
+    await waitFor(() => expect(save).toHaveBeenCalledOnce())
+    await waitFor(() =>
+      expect(
+        document.querySelector('[data-slot="toast"][data-type="error"]'),
+      ).toBeTruthy(),
+    )
+    expect(queryButton("Undo")).toBeNull()
+    expect(getButton("Actions for alpha.example")).toBeTruthy()
   })
 
   it("moves the focus from a deleted site to the next site, else the previous one, else Add site", async () => {

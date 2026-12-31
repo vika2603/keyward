@@ -8,17 +8,21 @@ const TAB = 3
 const senderIn = (frameId: number) =>
   ({ tab: { id: TAB }, frameId, kind: "menu" }) as unknown as Sender
 
+function openMenu(token: string) {
+  return menuSessions.set({
+    tabId: TAB,
+    frameId: 0,
+    token,
+    overlayFrameId: null,
+    kind: "login",
+  })
+}
+
 beforeEach(() => fakeBrowser.reset())
 
 describe("overlay sessions", () => {
   it("lets the first frame with the token claim the session, and only that frame afterwards", async () => {
-    await menuSessions.set({
-      tabId: TAB,
-      frameId: 0,
-      token: "secret",
-      overlayFrameId: null,
-      kind: "login",
-    })
+    await openMenu("secret")
     await expect(
       menuSessions.claim(senderIn(5), "secret"),
     ).resolves.toMatchObject({
@@ -36,13 +40,7 @@ describe("overlay sessions", () => {
   })
 
   it("refuses a wrong or empty token without claiming the session", async () => {
-    await menuSessions.set({
-      tabId: TAB,
-      frameId: 0,
-      token: "secret",
-      overlayFrameId: null,
-      kind: "login",
-    })
+    await openMenu("secret")
     await expectErrorCode(menuSessions.claim(senderIn(5), "guess"), "forbidden")
     await expectErrorCode(menuSessions.claim(senderIn(5), ""), "forbidden")
     await expectErrorCode(
@@ -53,13 +51,7 @@ describe("overlay sessions", () => {
   })
 
   it("refuses an empty token even when the session has none", async () => {
-    await menuSessions.set({
-      tabId: TAB,
-      frameId: 0,
-      token: "",
-      overlayFrameId: null,
-      kind: "login",
-    })
+    await openMenu("")
     await expectErrorCode(menuSessions.claim(senderIn(5), ""), "forbidden")
   })
 

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import { defaultGeneratorOptions } from "@/lib/generator"
-import type { Handlers, Sender } from "@/lib/messaging"
+import type { Sender } from "@/lib/messaging"
 import { AppleProvider } from "@/lib/providers/apple/apple-provider"
 import type { AppleState } from "@/lib/providers/apple/helper-session"
 import { loginId } from "@/lib/providers/apple/listing"
@@ -10,11 +10,9 @@ import { getSettings, updateSettings } from "@/lib/settings"
 import { expectErrorCode } from "@/lib/test-support"
 import type { BackgroundApi } from "../api"
 import { listHistory } from "../history"
-import { HttpAuth } from "../http-auth"
 import { MAX_PASSWORD_LENGTH, MAX_URL_LENGTH } from "../limits"
 import { menuSuggestion } from "../menu-state"
 import { menuSessions, promptSessions } from "../overlays"
-import { PasskeyPrompt } from "../passkey-prompt"
 import { openPopup as requestPopup, takeRequestedView } from "../popup-window"
 import { Providers } from "../providers"
 import { rememberGenerated } from "../recent-generated"
@@ -26,7 +24,7 @@ import {
   pageModule,
   setFrame,
 } from "../test-support"
-import { createHandlers } from "."
+import { testHandlers } from "./test-support"
 
 vi.mock("../page", async () => (await import("../test-support")).pageModule)
 
@@ -41,18 +39,7 @@ function request<Type extends keyof BackgroundApi>(
   sender: Sender,
   providers = fakeProviders(accountVault).providers,
 ): Promise<BackgroundApi[Type]["result"]> {
-  const named = idleNamedProviders()
-  const handlers: Handlers<BackgroundApi> = createHandlers(
-    providers,
-    named,
-    new HttpAuth(
-      providers,
-      async () => {},
-      async () => {},
-    ),
-    undefined,
-    new PasskeyPrompt(providers, async () => {}),
-  )
+  const handlers = testHandlers(providers)
   return Promise.resolve().then(() =>
     handlers[type].handle(payload as never, sender),
   )
@@ -68,6 +55,19 @@ function asSender(sender: Sender) {
 
 const fromPopup = asSender(popup)
 const fromMenu = asSender(menuFrame)
+const fromContent = asSender({
+  kind: "contentScript",
+  tab: { id: TAB },
+  frameId: 0,
+} as Sender)
+
+function openPasswordMenu(fieldRules?: object) {
+  return fromContent("content.openMenu", {
+    kind: "login",
+    newPassword: true,
+    ...(fieldRules && { fieldRules }),
+  })
+}
 
 beforeEach(() => {
   fakeBrowser.reset()
@@ -180,11 +180,6 @@ describe("compare current site", () => {
   })
 })
 describe("rapid registration field changes", () => {
-  const content = {
-    kind: "contentScript",
-    tab: { id: TAB },
-    frameId: 0,
-  } as Sender
   it.each(["preview", "close"])(
     "ignores a late password %s after the email menu opens",
     async (late) => {
@@ -197,15 +192,13 @@ describe("rapid registration field changes", () => {
         newPassword: true,
       }
       await menuSessions.set(password)
-      const email = await request(
-        "content.openMenu",
-        { kind: "login", signupField: "email" },
-        content,
-      )
+      const email = await fromContent("content.openMenu", {
+        kind: "login",
+        signupField: "email",
+      })
       if (late === "preview")
         await menuSuggestion(password, new URL("https://example.test/signup"))
-      else
-        await request("content.closeMenu", { token: password.token }, content)
+      else await fromContent("content.closeMenu", { token: password.token })
       expect(await menuSessions.get(TAB)).toMatchObject({
         ...email,
         signupField: "email",
@@ -253,18 +246,7 @@ describe("connecting from a field menu", () => {
       .spyOn(named.apple.helper, "startPairing")
       .mockResolvedValue()
     vi.spyOn(named.apple.helper, "getState").mockReturnValue(state)
-    const { providers } = fakeProviders()
-    const handlers = createHandlers(
-      providers,
-      named,
-      new HttpAuth(
-        providers,
-        async () => {},
-        async () => {},
-      ),
-      undefined,
-      new PasskeyPrompt(providers, async () => {}),
-    )
+    const handlers = testHandlers(undefined, named)
     return { handlers, setEnabled, startPairing, named }
   }
   const notSetUp: AppleState = { phase: "unavailable", problem: "notSetUp" }
@@ -305,24 +287,8 @@ describe("connecting from a field menu", () => {
 })
 
 describe("the welcome page", () => {
-  const handlers = () => {
-    const { providers } = fakeProviders()
-    const named = idleNamedProviders()
-    return createHandlers(
-      providers,
-      named,
-      new HttpAuth(
-        providers,
-        async () => {},
-        async () => {},
-      ),
-      undefined,
-      new PasskeyPrompt(providers, async () => {}),
-    )
-  }
-
   it("lets the welcome page sign in and check Passwords, and nothing more", () => {
-    const all = handlers()
+    const all = testHandlers()
     const connecting = [
       "bitwarden.accounts",
       "bitwarden.signIn",
@@ -348,7 +314,7 @@ describe("the welcome page", () => {
   })
 
   it("opens the popup for the welcome page only", async () => {
-    const all = handlers()
+    const all = testHandlers()
     expect(all["welcome.openPopup"].allow).toEqual(["welcomePage"])
     const openPopup = vi
       .spyOn(fakeBrowser.action, "openPopup")
@@ -363,7 +329,7 @@ describe("the welcome page", () => {
   })
 
   it("opens the popup on the pairing with Passwords for a page that signs in, to close once paired", async () => {
-    const all = handlers()
+    const all = testHandlers()
     expect(all["apple.pairInPopup"].allow).toEqual(["options", "welcomePage"])
     const openPopup = vi
       .spyOn(fakeBrowser.action, "openPopup")
@@ -402,13 +368,29 @@ describe("request checks", () => {
       expect(this).toBe(provider)
     })
     provider.archive = archive
-    await request(
-      "popup.archiveItem",
-      { vaultId: accountVault.id, itemId: "entry" },
-      { ...popup, activityId: 17 },
-      providers,
-    )
+    const item = { vaultId: accountVault.id, itemId: "entry" }
+    const traced = { ...popup, activityId: 17 }
+    expect(
+      await request("popup.archiveItem", item, traced, providers),
+    ).toBeNull()
     expect(archive).toHaveBeenCalledWith(accountVault.id, "entry", 17)
+
+    const move = vi.fn(async () => {})
+    provider.moveToFolder = move
+    const change = { ...item, fromFolderId: "old", folderId: null }
+    await request("popup.moveToFolder", change, traced, providers)
+    expect(move).toHaveBeenCalledWith(
+      item.vaultId,
+      item.itemId,
+      "old",
+      null,
+      17,
+    )
+    await expectErrorCode(
+      fromPopup("popup.moveToFolder", { ...change, folderId: "" }, providers),
+      "invalidInput",
+    )
+    expect(move).toHaveBeenCalledOnce()
   })
 
   it("refuses a vault ID that is not text as invalid input", async () => {
@@ -612,15 +594,9 @@ describe("request checks", () => {
     setFrame(TAB, 0, "https://example.com/login")
     const password = "p".repeat(MAX_PASSWORD_LENGTH)
     const { providers, calls } = fakeProviders(accountVault)
-    const contentScript = {
-      kind: "contentScript",
-      tab: { id: TAB },
-      frameId: 0,
-    } as Sender
-    await request(
+    await fromContent(
       "content.submitted",
       { username: "someone", password },
-      contentScript,
       providers,
     )
     const session = await promptSessions.get(TAB)
@@ -631,6 +607,10 @@ describe("request checks", () => {
       tab: { id: TAB },
       frameId: 2,
     } as Sender
+    await expectErrorCode(
+      request("prompt.state", { token: "stale" }, savePrompt, providers),
+      "forbidden",
+    )
     await request(
       "prompt.confirm",
       {
@@ -987,31 +967,18 @@ describe("request checks", () => {
 
   it("offers a suggested password within what the field and the site allow", async () => {
     setFrame(TAB, 0, "https://mail.163.com/register")
-    const contentScript = {
-      kind: "contentScript",
-      tab: { id: TAB },
-      frameId: 0,
-    } as Sender
-    const { token } = await request(
-      "content.openMenu",
-      {
-        kind: "login",
-        newPassword: true,
-        // The page writes these; a malformed part is left out.
-        fieldRules: { rules: 5, minLength: -1, maxLength: 12 },
-      },
-      contentScript,
-    )
+    const { token } = await openPasswordMenu({
+      // The page writes these; a malformed part is left out.
+      rules: 5,
+      minLength: -1,
+      maxLength: 12,
+    })
     const state = await fromMenu("menu.state", { token })
     // Apple's list allows 6 to 16 characters on 163.com; the field allows 12.
     expect(state.suggestion).toHaveLength(12)
 
     // Reopening the menu on the same tab/site (e.g. confirm password) reuses the cached suggestion.
-    const { token: secondToken } = await request(
-      "content.openMenu",
-      { kind: "login", newPassword: true },
-      contentScript,
-    )
+    const { token: secondToken } = await openPasswordMenu()
     const secondState = await fromMenu("menu.state", { token: secondToken })
     expect(secondState.suggestion).toBe(state.suggestion)
 
@@ -1041,11 +1008,7 @@ describe("request checks", () => {
         },
       ],
     })
-    const confirmation = await request(
-      "content.openMenu",
-      { kind: "login", newPassword: true },
-      contentScript,
-    )
+    const confirmation = await openPasswordMenu()
     expect(await fromMenu("menu.state", confirmation)).toMatchObject({
       suggestion: regen.suggestion,
       unfilledPreview: false,
@@ -1054,20 +1017,9 @@ describe("request checks", () => {
 
   it("updates a GitHub preview after a rule change, including inside an open menu", async () => {
     setFrame(TAB, 0, "https://github.com/signup")
-    const content = {
-      kind: "contentScript",
-      tab: { id: TAB },
-      frameId: 0,
-    } as Sender
-    const open = async () =>
-      await request(
-        "content.openMenu",
-        { kind: "login", newPassword: true },
-        content,
-      )
     const read = async (session: { token: string }) =>
       (await fromMenu("menu.state", session)).suggestion
-    const first = await open()
+    const first = await openPasswordMenu()
     expect(await read(first)).toHaveLength(20)
     const generator = { ...defaultGeneratorOptions, length: 10, symbols: false }
     await updateSettings({
@@ -1076,32 +1028,21 @@ describe("request checks", () => {
     })
     const changed = await read(first)
     expect(changed).toMatch(/^[A-Za-z0-9]{10}$/)
-    expect(await read(await open())).toBe(changed)
+    expect(await read(await openPasswordMenu())).toBe(changed)
     setFrame(TAB, 0, "https://id.github.com/signup")
-    const sibling = await read(await open())
+    const sibling = await read(await openPasswordMenu())
     expect(sibling).toMatch(/^[A-Za-z0-9]{10}$/)
     expect(sibling).not.toBe(changed)
     await updateSettings({ sites: [] })
-    expect(await read(await open())).toHaveLength(20)
+    expect(await read(await openPasswordMenu())).toHaveLength(20)
   })
 
   it("applies prose requirements locally, never replaces an existing rule, and leaves defaults alone", async () => {
     const host = "signup.example.org"
     setFrame(TAB, 0, `https://${host}/join`)
-    const content = {
-      kind: "contentScript",
-      tab: { id: TAB },
-      frameId: 0,
-    } as Sender
-    const { token } = await request(
-      "content.openMenu",
-      {
-        kind: "login",
-        newPassword: true,
-        fieldRules: { hints: { min: 8, max: 16, alphanumeric: true } },
-      },
-      content,
-    )
+    const { token } = await openPasswordMenu({
+      hints: { min: 8, max: 16, alphanumeric: true },
+    })
     const preview = await fromMenu("menu.state", { token, part: "initial" })
     expect(preview.suggestion).toMatch(/^[a-zA-Z0-9]{16}$/)
     expect((await getSettings()).sites).toEqual([])
@@ -1144,24 +1085,11 @@ describe("request checks", () => {
         },
       ],
     })
-    const content = {
-      kind: "contentScript",
-      tab: { id: TAB },
-      frameId: 0,
-    } as Sender
-    const { token } = await request(
-      "content.openMenu",
-      { kind: "login", newPassword: true },
-      content,
-    )
+    const { token } = await openPasswordMenu()
     expect(await fromMenu("menu.state", { token })).toMatchObject({
       suggestion: expect.stringMatching(/^.{22}$/),
     })
-    const constrained = await request(
-      "content.openMenu",
-      { kind: "login", newPassword: true, fieldRules: { maxLength: 12 } },
-      content,
-    )
+    const constrained = await openPasswordMenu({ maxLength: 12 })
     expect(
       await fromMenu("menu.state", { token: constrained.token }),
     ).toMatchObject({ suggestion: expect.stringMatching(/^.{12}$/) })
@@ -1169,17 +1097,8 @@ describe("request checks", () => {
 
   it("does not reuse an unfilled preview when the field changes its character rules", async () => {
     setFrame(TAB, 0, "https://example.com/signup")
-    const content = {
-      kind: "contentScript",
-      tab: { id: TAB },
-      frameId: 0,
-    } as Sender
     async function preview(rules: string) {
-      const session = await request(
-        "content.openMenu",
-        { kind: "login", newPassword: true, fieldRules: { rules } },
-        content,
-      )
+      const session = await openPasswordMenu({ rules })
       return fromMenu("menu.state", session)
     }
     expect(await preview("allowed: digit;")).toMatchObject({
@@ -1190,7 +1109,7 @@ describe("request checks", () => {
     })
   })
 
-  it("refuses a menu height that is not a number", async () => {
+  it("checks the menu session before accepting or validating a resize", async () => {
     await menuSessions.set({
       tabId: TAB,
       frameId: 0,
@@ -1198,6 +1117,10 @@ describe("request checks", () => {
       overlayFrameId: null,
       kind: "login",
     })
+    await expectErrorCode(
+      fromMenu("menu.resize", { token: "stale", height: "tall" }),
+      "forbidden",
+    )
     await expectErrorCode(
       fromMenu("menu.resize", { token: "menu-token", height: "tall" }),
       "invalidInput",

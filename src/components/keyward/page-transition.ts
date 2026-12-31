@@ -1,7 +1,10 @@
 import { flushSync } from "react-dom"
 
 /** Swap only ready pages. Keep storage updates outside the navigation animation. */
-export function changePage(commit: () => void, back = false) {
+export function changePage(
+  commit: () => void,
+  motion: "forward" | "back" | "section" | "task" = "forward",
+) {
   document.activeViewTransition?.skipTransition()
   if (
     !document.startViewTransition ||
@@ -13,7 +16,7 @@ export function changePage(commit: () => void, back = false) {
     return
   }
   document.startViewTransition({
-    types: [back ? "back" : "forward"],
+    types: [motion],
     update: () => flushSync(commit),
   })
 }

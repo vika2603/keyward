@@ -77,6 +77,7 @@ function panelState(observer: Page) {
     const root = document.documentElement
     const options = document.querySelector("iframe")?.contentDocument
     return {
+      detail: !!document.querySelector("[data-panel-detail]"),
       settings: !!options?.querySelector("nav a[aria-current=page]"),
       logLink: !!options?.querySelector('a[href="#diagnostics"]'),
       siteFilter: options?.querySelector<HTMLInputElement>("main input")?.value,
@@ -107,7 +108,8 @@ function clickInPanel(observer: Page, name: string) {
     )
     const button = Array.from(buttons).find(
       (node) =>
-        (node.getAttribute("aria-label") ?? node.textContent?.trim()) === label,
+        (node.getAttribute("aria-label") ?? node.textContent?.trim()) ===
+          label || node.title === label,
     )
     if (!button) return false
     button.click()
@@ -180,8 +182,14 @@ it("opens the native panel, follows only its own window and drops locked rows", 
     }
   })
   expect(header).toEqual({ heading: "Vaults", images: 0 })
+  // Reloading the same address keeps the open item. Navigating away retires it.
+  await expect.poll(() => clickInPanel(observer, "View details")).toBe(true)
+  await expect.poll(async () => (await panelState(observer))?.detail).toBe(true)
+  await first.reload()
+  expect((await panelState(observer))?.detail).toBe(true)
   await first.goto(`${ip}/login`)
   await expect.poll(rows).toEqual([expect.stringContaining("ip-user")])
+  expect((await panelState(observer))?.detail).toBe(false)
   const other = ext.context.waitForEvent("page")
   await ext.serviceWorker.evaluate(async (url) => {
     await chrome.windows.create({ url })
@@ -767,6 +775,23 @@ it("keeps search stable across providers and fits Passwords details in a compact
   await rows.first().click()
   const detail = panel.locator("[data-panel-detail]")
   await byRole(detail, "button", "显示验证码").waitFor()
+  // Each provider remembers its own selection, even across a locked tab.
+  const all = named(panel, "tab", "全部")
+  const selected = panel.locator('[data-row][aria-current="true"]')
+  const first = await selected.getAttribute("data-row")
+  await all.click()
+  await detail.waitFor({ state: "detached" })
+  await rows.nth(1).click()
+  const second = await selected.getAttribute("data-row")
+  expect(second).not.toBe(first)
+  await bw.click()
+  await detail.waitFor({ state: "detached" })
+  await all.click()
+  await expect.poll(() => selected.getAttribute("data-row")).toBe(second)
+  await buttonNamed(detail, "关闭详情").click()
+  await apple.click()
+  await expect.poll(() => selected.getAttribute("data-row")).toBe(first)
+  await byRole(detail, "button", "显示验证码").waitFor()
   await panel.mouse.move(4, 4)
   for (const width of [560, 600, 680]) {
     await panel.setViewportSize({ width, height: 740 })
@@ -782,6 +807,60 @@ it("keeps search stable across providers and fits Passwords details in a compact
     await buttonNamed(detail, "复制密码").click({ trial: true })
     await saveShot(panel, `passwords-${width}`)
   }
+  await all.click()
+  await expectCount(rows, 2)
+  expect(await detail.count()).toBe(0)
+})
+
+it("keeps separate site and library selections across reloads and clears both on navigation", async ({
+  extension: ext,
+  site,
+  server,
+  helper,
+}) => {
+  helper.logins = [
+    { username: "local-apple", site: "localhost", password: "fixture-only" },
+  ]
+  resetWithLogin(server, {
+    id: "sample",
+    name: "Library",
+    username: "local-bw",
+    password: "fixture-only",
+    uri: "https://example.test/",
+  })
+  await ext.seedBitwarden({
+    server,
+    settings: { language: "en", appleEnabled: true },
+  })
+  await pairPasswords(ext, true)
+  const panel = await ext.openExtensionPage("sidepanel.html")
+  panel.setDefaultTimeout(5000)
+  await panel.setViewportSize({ width: 650, height: 740 })
+  const web = await ext.context.newPage()
+  await web.goto(`${site.origin}/login`)
+  const current = byRole(panel, "tab", "This site")
+  const bw = byRole(panel, "tab", "Bitwarden")
+  const detail = panel.locator("[data-panel-detail]")
+  const row = (text: string) =>
+    panel.locator("[data-row]").filter({ hasText: text })
+  await row("local-apple").click()
+  await exactText(detail, "local-apple").waitFor()
+  await web.reload()
+  expect(await row("local-apple").getAttribute("aria-current")).toBe("true")
+  await bw.click()
+  await row("local-bw").click()
+  await exactText(detail, "local-bw").waitFor()
+  await current.click()
+  await exactText(detail, "local-apple").waitFor()
+  await bw.click()
+  await exactText(detail, "local-bw").waitFor()
+  await current.click()
+  await exactText(detail, "local-apple").waitFor()
+  await web.goto(`${site.origin.replace("localhost", "127.0.0.1")}/login`)
+  await detail.waitFor({ state: "detached" })
+  await bw.click()
+  await row("local-bw").waitFor()
+  expect(await detail.count()).toBe(0)
 })
 
 it("adapts locked providers, non-web pages, searches and account actions to the entire panel", async ({
@@ -909,8 +988,7 @@ it("adapts locked providers, non-web pages, searches and account actions to the 
   await apple.click()
   await fullPanel(1080)
   await bw.click()
-  await panel.locator("[data-row]").first().waitFor()
-  await fullPanel(1080)
+  await exactText(panel.locator("[data-panel-detail]"), "alex").waitFor()
   await buttonNamed(panel, "Lock all").click()
   await locked(1080)
 })
@@ -1390,6 +1468,7 @@ it("edits settings inside the panel, dismisses nested controls first and restore
   await panel.setViewportSize({ width: 320, height: 630 })
   const pages = ext.context.pages().length
   const settings = panel.frameLocator('iframe[title="Settings"]')
+  const settingsBody = settings.locator("body")
   const header = settings.getByRole("banner")
   const sections = byRole(settings, "navigation", "Settings sections")
   const search = panel.getByRole("searchbox")
@@ -1402,20 +1481,11 @@ it("edits settings inside the panel, dismisses nested controls first and restore
     await header.getByRole("heading", { name, exact: true, level: 1 }).waitFor()
     expect(await header.textContent()).toBe(name)
     expect(await header.locator("img").count()).toBe(0)
-    await settings
-      .locator("body")
-      .evaluate(
-        () =>
-          new Promise<void>((resolve) =>
-            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-          ),
-      )
-    const overflow = await settings
-      .locator("body")
-      .evaluate(
-        (body) =>
-          body.ownerDocument.documentElement.scrollWidth - body.clientWidth,
-      )
+    await settingsBody.evaluate(() => document.activeViewTransition?.finished)
+    const overflow = await settingsBody.evaluate(
+      (body) =>
+        body.ownerDocument.documentElement.scrollWidth - body.clientWidth,
+    )
     expect(overflow, name).toBe(0)
     await saveShot(
       panel,
@@ -1452,8 +1522,15 @@ it("edits settings inside the panel, dismisses nested controls first and restore
   const compact = buttonNamed(settings, "Compact")
   await compact.click()
   await expect.poll(() => compact.getAttribute("aria-pressed")).toBe("true")
+  // Returning to a long section should keep the user's reading position.
+  await settingsBody.evaluate(() => window.scrollTo(0, 340))
+  const scrollY = () => settingsBody.evaluate(() => window.scrollY)
+  expect(await scrollY()).toBe(340)
   if (process.env.KEYWARD_DEBUG === "1") await select("Protocol debug")
   await select("Email aliases")
+  expect(await scrollY()).toBe(0)
+  await select("General")
+  expect(await scrollY()).toBe(340)
   await select("Site rules")
   await byRole(header, "button", "Import or export site rules").click()
   await settings.getByRole("menu").waitFor()
@@ -1701,9 +1778,11 @@ it("opens settings links from the panel and returns to the originating tool", as
     "switch",
     "Remember the last 10 logins per session",
   )
-  await expect
-    .poll(() => recent.evaluate((el) => el.ownerDocument.activeElement === el))
-    .toBe(true)
+  await expectFocus(recent)
+  await named(settings, "link", "Email aliases").click()
+  await buttonNamed(settings, "SimpleLogin").waitFor()
+  await settings.locator("body").evaluate(() => history.back())
+  await expectFocus(recent)
   await back.click()
   await configure.waitFor()
   await buttonNamed(panel, "Back").click()

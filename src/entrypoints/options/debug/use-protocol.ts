@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { VAULTS_CHANGED_KEY } from "@/background/api"
+import { onVaultsChanged } from "@/background/api"
 import type {
   DebugApi,
   ProtocolRequest,
@@ -68,13 +68,6 @@ export function useProtocol() {
       if (!document.hidden && !active.current) void inspect()
     }
     refresh()
-    const changed = (changes: Record<string, unknown>, area: string) => {
-      if (
-        area === "local" &&
-        (VAULTS_CHANGED_KEY in changes || "settings" in changes)
-      )
-        refresh()
-    }
     // A lock in another window must also discard hidden drafts and paired replies.
     const stopLockWatch = onVaultLock((vaultId) => {
       if (vaultId !== APPLE_VAULT_ID) return
@@ -84,13 +77,13 @@ export function useProtocol() {
       )
       void inspect()
     })
-    browser.storage.onChanged.addListener(changed)
+    const stopRefresh = onVaultsChanged(refresh, "settings")
     window.addEventListener("focus", refresh)
     document.addEventListener("visibilitychange", refresh)
     return () => {
       revision.current++
       stopLockWatch()
-      browser.storage.onChanged.removeListener(changed)
+      stopRefresh()
       window.removeEventListener("focus", refresh)
       document.removeEventListener("visibilitychange", refresh)
       const entry = active.current

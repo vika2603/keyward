@@ -12,7 +12,7 @@ import {
   type LogSettingsApi,
   logSession,
 } from "@/lib/log-settings"
-import { Option, OptionGroup, SwitchOption } from "./parts"
+import { DependentOptions, Option, OptionGroup, SwitchOption } from "./parts"
 
 // Only the log viewer subscribes to entries. All other pages watch a small settings item.
 const source = {
@@ -30,7 +30,7 @@ export function useLogSettings() {
 export const LoggingContext = createContext<LogSettings | null>(null)
 
 function change(payload: LogSettingsApi["options.logging"]["payload"]) {
-  void callBackground("options.logging", payload).catch(notifyError)
+  return callBackground("options.logging", payload).catch(notifyError)
 }
 
 const levelNames = LOG_LEVELS.toReversed().map(
@@ -71,62 +71,60 @@ export function LogOptions() {
         checked={settings.enabled}
         onCheckedChange={(enabled) => {
           reveal.current = enabled
-          change({ enabled })
+          return change({ enabled })
         }}
       />
-      {settings.enabled && (
-        <>
-          <Option name={levelLabel()}>
-            <LogLevelSelect className="min-w-32" />
-          </Option>
-          <Option name={limitLabel}>
-            <ChoiceSelect
-              className="min-w-32"
-              label={limitLabel}
-              value={settings.limitMb}
-              names={LOG_CAPACITIES.map((size) => [size, `${size} MiB`])}
-              onChange={(limitMb) => change({ limitMb })}
-            />
-          </Option>
-          <Option name={stopLabel}>
-            <ChoiceSelect
-              className="min-w-32"
-              label={stopLabel}
-              value={settings.stop}
-              names={[
-                ["15m", zh ? "15 分钟后" : "After 15 minutes"],
-                ["1h", zh ? "1 小时后" : "After 1 hour"],
-                ["session", zh ? "关闭浏览器时" : "On browser exit"],
-                ["manual", zh ? "手动停止" : "Manually"],
-              ]}
-              onChange={(stop) => change({ stop })}
-            />
-          </Option>
-          <a
-            href="#diagnostics"
-            ref={(link) => {
-              if (link && reveal.current) {
-                reveal.current = false
-                link.scrollIntoView({ block: "nearest" })
+      <DependentOptions open={settings.enabled}>
+        <Option name={levelLabel()}>
+          <LogLevelSelect className="min-w-32" />
+        </Option>
+        <Option name={limitLabel}>
+          <ChoiceSelect
+            className="min-w-32"
+            label={limitLabel}
+            value={settings.limitMb}
+            names={LOG_CAPACITIES.map((size) => [size, `${size} MiB`])}
+            onChange={(limitMb) => change({ limitMb })}
+          />
+        </Option>
+        <Option name={stopLabel}>
+          <ChoiceSelect
+            className="min-w-32"
+            label={stopLabel}
+            value={settings.stop}
+            names={[
+              ["15m", zh ? "15 分钟后" : "After 15 minutes"],
+              ["1h", zh ? "1 小时后" : "After 1 hour"],
+              ["session", zh ? "关闭浏览器时" : "On browser exit"],
+              ["manual", zh ? "手动停止" : "Manually"],
+            ]}
+            onChange={(stop) => change({ stop })}
+          />
+        </Option>
+        <a
+          href="#diagnostics"
+          ref={(link) => {
+            if (link && reveal.current) {
+              reveal.current = false
+              link.scrollIntoView({ block: "nearest" })
+            }
+          }}
+          className="flex items-center gap-2 py-4 text-sm font-medium text-brand-ink hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+        >
+          {zh ? "查看日志" : "View logs"}
+          <span className="ml-auto flex items-center gap-2 text-[13px] font-normal text-muted-foreground">
+            <span
+              className={
+                settings.recording
+                  ? "size-2 rounded-full bg-emerald-600 dark:bg-emerald-400"
+                  : "size-2 rounded-full bg-muted-foreground"
               }
-            }}
-            className="flex items-center gap-2 py-4 text-sm font-medium text-brand-ink hover:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          >
-            {zh ? "查看日志" : "View logs"}
-            <span className="ml-auto flex items-center gap-2 text-[13px] font-normal text-muted-foreground">
-              <span
-                className={
-                  settings.recording
-                    ? "size-2 rounded-full bg-emerald-600 dark:bg-emerald-400"
-                    : "size-2 rounded-full bg-muted-foreground"
-                }
-              />
-              {settings.recording ? recording : stopped}
-              <ChevronRightIcon className="size-4" />
-            </span>
-          </a>
-        </>
-      )}
+            />
+            {settings.recording ? recording : stopped}
+            <ChevronRightIcon className="size-4" />
+          </span>
+        </a>
+      </DependentOptions>
     </OptionGroup>
   )
 }

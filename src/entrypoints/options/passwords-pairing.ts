@@ -1,5 +1,5 @@
 import { useEffectEvent, useLayoutEffect, useRef } from "react"
-import { callBackground, VAULTS_CHANGED_KEY } from "@/background/api"
+import { callBackground, onVaultsChanged } from "@/background/api"
 import { notifyError } from "@/components/keyward/notify"
 import {
   type PasswordsAccount,
@@ -45,16 +45,13 @@ export function usePasswordsPairing(
       waiting.current = null
       if (accounts) complete(destination, accounts)
     }
-    const changed = (changes: Record<string, unknown>, area: string) => {
-      if (area === "local" && VAULTS_CHANGED_KEY in changes) void settle(false)
-    }
     // The popup takes the focus and gives it back when it closes.
     const focused = () => void settle(true)
-    browser.storage.onChanged.addListener(changed)
+    const stopRefresh = onVaultsChanged(() => void settle(false))
     window.addEventListener("focus", focused)
     return () => {
       waiting.current = null
-      browser.storage.onChanged.removeListener(changed)
+      stopRefresh()
       window.removeEventListener("focus", focused)
     }
   }, [server, endpoints])

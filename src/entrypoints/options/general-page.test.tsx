@@ -9,13 +9,14 @@ import {
   queryButton,
   render,
   renderHook,
+  renderWithToasts,
 } from "@/components/keyward/test-support"
 import {
   defaultGeneratorOptions,
   type GeneratorOptions,
   generatorOptionsItem,
 } from "@/lib/generator"
-import { getSettings, updateSettings } from "@/lib/settings"
+import { getSettings, settingsItem, updateSettings } from "@/lib/settings"
 import { GeneralPage } from "./general-page"
 import { useDefaultPassword } from "./use-site-preview"
 
@@ -26,6 +27,30 @@ beforeEach(() => {
   vi.spyOn(fakeBrowser.sidePanel, "getPanelBehavior").mockImplementation(
     async () => ({ openPanelOnActionClick: false }),
   )
+})
+
+it("shows a pending switch immediately and rolls it back when storage refuses the write", async () => {
+  await updateSettings({ askSave: true, takeOverSaving: false })
+  renderWithToasts(<GeneralPage />)
+  const toggle = await screen.findByRole("switch", {
+    name: "Ask to save new logins",
+  })
+  const write = Promise.withResolvers<void>()
+  const save = vi
+    .spyOn(settingsItem, "setValue")
+    .mockReturnValueOnce(write.promise)
+  fireEvent.click(toggle)
+  expect(toggle.getAttribute("aria-busy")).toBe("true")
+  expect(toggle.getAttribute("aria-checked")).toBe("true")
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ askSave: false }),
+    ),
+  )
+  await act(async () => write.reject(new Error("Storage refused")))
+  await waitFor(() => expect(toggle.hasAttribute("aria-busy")).toBe(false))
+  expect(toggle.getAttribute("aria-checked")).toBe("true")
+  expect((await getSettings()).askSave).toBe(true)
 })
 
 it("keeps both sources when two vaults are checked before storage replies", async () => {

@@ -12,7 +12,7 @@ import {
   promptFolders,
   promptState,
 } from "../save-prompt"
-import { promptOnly } from "./senders"
+import { overlay } from "./senders"
 import {
   optionalFolderId,
   optionalStringList,
@@ -22,77 +22,64 @@ import {
   requireText,
 } from "./validation"
 
-export function promptHandlers(providers: Providers) {
-  const optionalPassword = (value: unknown) =>
-    optionalText(value, "password", MAX_PASSWORD_LENGTH) ?? undefined
-  const optionalUsername = (value: unknown) =>
-    optionalText(value, "username") ?? undefined
+const promptOnly = overlay("savePrompt", promptSessions)
+
+function promptFields(input: {
+  username?: unknown
+  password?: unknown
+  name?: unknown
+}) {
   return {
-    "prompt.state": promptOnly(async ({ token }, sender) =>
-      promptState(providers, await promptSessions.claim(sender, token)),
-    ),
-    "prompt.confirm": promptOnly.ack(
-      async (
-        { token, targetId, targetIds, username, password, name, folderId },
-        sender,
-      ) =>
-        confirmPrompt(
-          providers,
-          await promptSessions.claim(sender, token),
-          optionalText(targetId, "targetId"),
-          {
-            username: optionalUsername(username),
-            password: optionalPassword(password),
-            name: requireText(name ?? "", "name"),
-            folderId: optionalFolderId(folderId),
-            targetIds: optionalStringList(targetIds, "targetIds"),
-          },
-          sender.activityId,
-        ),
-    ),
-    "prompt.unlockAndSave": promptOnly(
-      async (
-        { token, vaultId, masterPassword, passkey, username, password, name },
-        sender,
-      ) =>
-        unlockAndSavePrompt(
-          providers,
-          await promptSessions.claim(sender, token),
-          {
-            vaultId: requireText(vaultId, "vaultId"),
-            masterPassword:
-              optionalText(masterPassword, "masterPassword") ?? undefined,
-            passkey:
-              passkey === undefined ? undefined : passkeyUnlockAnswer(passkey),
-            username: optionalUsername(username),
-            password: optionalPassword(password),
-            name: requireText(name ?? "", "name"),
-          },
-          sender.activityId,
-        ),
-    ),
-    "prompt.passkeyUnlock": promptOnly(async ({ token, vaultId }, sender) =>
-      promptPasskeyUnlock(
+    username: optionalText(input.username, "username") ?? undefined,
+    password:
+      optionalText(input.password, "password", MAX_PASSWORD_LENGTH) ??
+      undefined,
+    name: requireText(input.name ?? "", "name"),
+  }
+}
+
+export function promptHandlers(providers: Providers) {
+  return {
+    "prompt.state": promptOnly((session) => promptState(providers, session)),
+    "prompt.confirm": promptOnly.ack((session, input, { activityId }) =>
+      confirmPrompt(
         providers,
-        await promptSessions.claim(sender, token),
-        requireText(vaultId, "vaultId"),
+        session,
+        optionalText(input.targetId, "targetId"),
+        {
+          ...promptFields(input),
+          folderId: optionalFolderId(input.folderId),
+          targetIds: optionalStringList(input.targetIds, "targetIds"),
+        },
+        activityId,
       ),
     ),
-    "prompt.folders": promptOnly(async ({ token, vaultId }, sender) =>
-      promptFolders(
+    "prompt.unlockAndSave": promptOnly((session, input, { activityId }) =>
+      unlockAndSavePrompt(
         providers,
-        await promptSessions.claim(sender, token),
-        requireText(vaultId, "vaultId"),
+        session,
+        {
+          vaultId: requireText(input.vaultId, "vaultId"),
+          masterPassword:
+            optionalText(input.masterPassword, "masterPassword") ?? undefined,
+          passkey:
+            input.passkey === undefined
+              ? undefined
+              : passkeyUnlockAnswer(input.passkey),
+          ...promptFields(input),
+        },
+        activityId,
       ),
     ),
-    "prompt.never": promptOnly.ack(async ({ token }, sender) =>
-      neverForSite(await promptSessions.claim(sender, token)),
+    "prompt.passkeyUnlock": promptOnly((session, { vaultId }) =>
+      promptPasskeyUnlock(providers, session, requireText(vaultId, "vaultId")),
     ),
-    "prompt.close": promptOnly.ack(async ({ token }, sender) =>
-      closePrompt((await promptSessions.claim(sender, token)).tabId),
+    "prompt.folders": promptOnly((session, { vaultId }) =>
+      promptFolders(providers, session, requireText(vaultId, "vaultId")),
     ),
-    "prompt.resize": promptOnly.ack(async ({ token, height }, sender) => {
-      const session = await promptSessions.claim(sender, token)
+    "prompt.never": promptOnly.ack((session) => neverForSite(session)),
+    "prompt.close": promptOnly.ack((session) => closePrompt(session.tabId)),
+    "prompt.resize": promptOnly.ack(async (session, { height }) => {
       await sendToFrame(session.tabId, session.frameId, {
         type: "prompt.resize",
         height: requireFiniteNumber(height, "height"),

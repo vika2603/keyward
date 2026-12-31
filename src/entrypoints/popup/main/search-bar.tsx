@@ -1,15 +1,16 @@
-import { SearchIcon, XIcon } from "lucide-react"
+import { LoaderCircleIcon, SearchIcon, XIcon } from "lucide-react"
 import type { RefObject } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Kbd } from "@/components/ui/kbd"
 import { t } from "@/lib/i18n"
-import { cn } from "@/lib/utils"
 
 /** The search box over the main list; the arrow down key and Enter reach the list's first row. */
 export function SearchBar(props: {
   query: string
   passwords: boolean
+  searching: boolean
+  onQuick: () => void
   disabled: boolean
   autoFocus: boolean
   onQuery: (query: string) => void
@@ -22,10 +23,24 @@ export function SearchBar(props: {
   return (
     <div className="group/search flex h-view-header min-w-0 items-center @max-[520px]/toolbar:pr-2 @max-[520px]/toolbar:pl-4 @min-[520px]/toolbar:col-start-2">
       <div className="relative min-w-0 flex-1">
-        <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 size-4 text-muted-foreground group-focus-within/search:text-brand-ink" />
+        {props.searching ? (
+          <span
+            role="status"
+            className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-brand-ink"
+          >
+            <LoaderCircleIcon
+              aria-hidden="true"
+              className="size-4 motion-safe:animate-spin"
+            />
+            <span className="sr-only">{t("common.loading")}</span>
+          </span>
+        ) : (
+          <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 size-4 text-muted-foreground group-focus-within/search:text-brand-ink" />
+        )}
         <Input
           ref={props.inputRef}
           type="search"
+          aria-busy={props.searching || undefined}
           onBlur={props.onBlur}
           disabled={props.disabled}
           value={query}
@@ -51,10 +66,7 @@ export function SearchBar(props: {
           autoComplete="off"
           spellCheck={false}
           autoFocus={props.autoFocus}
-          className={cn(
-            "h-8 border-transparent bg-muted pl-8 transition-none disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 dark:bg-muted dark:disabled:bg-muted [&::-webkit-search-cancel-button]:appearance-none",
-            query ? "pr-16" : "pr-10",
-          )}
+          className="h-8 border-transparent bg-muted pl-8 transition-none disabled:bg-muted disabled:text-muted-foreground disabled:opacity-100 dark:bg-muted dark:disabled:bg-muted [&::-webkit-search-cancel-button]:appearance-none pr-16"
         />
         {!props.disabled &&
           (query ? (
@@ -72,12 +84,18 @@ export function SearchBar(props: {
               <XIcon className="size-3.5" />
             </Button>
           ) : (
-            <Kbd
-              aria-hidden="true"
-              className="absolute top-1/2 right-2 -translate-y-1/2 border bg-background group-focus-within/search:hidden"
+            <button
+              type="button"
+              aria-label={t("popup.quick.title")}
+              title={t("popup.quick.title")}
+              className="absolute top-1/2 right-1.5 flex h-7 -translate-y-1/2 items-center rounded px-0.5 text-muted-foreground hover:text-brand-ink"
+              aria-keyshortcuts="Meta+k Control+k"
+              onClick={props.onQuick}
             >
-              /
-            </Kbd>
+              <Kbd aria-hidden="true" className="border bg-background">
+                {navigator.platform?.includes("Mac") ? "⌘ K" : "Ctrl K"}
+              </Kbd>
+            </button>
           ))}
       </div>
     </div>

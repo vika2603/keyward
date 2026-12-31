@@ -10,6 +10,7 @@ import {
   exactText,
   expectCount,
   expectFocus,
+  jsonText,
   named,
 } from "./locators"
 import { MockPasswordsHelper, PAIRING_CODE } from "./mock-passwords-helper"
@@ -581,7 +582,7 @@ it.runIf(debug)(
     await page.setViewportSize({ width: 1440, height: 900 })
     await button("发送").click()
     const raw = page.locator('code[data-direction="response"]')
-    expect(JSON.parse((await raw.textContent()) ?? "null")).toEqual(response)
+    expect(await jsonText(raw)).toEqual(response)
     expect(await byRole(page, "region", "PWD").count()).toBe(0)
     await capture(page, "pwd-zh")
     await page.setViewportSize({ width: 390, height: 780 })
@@ -631,9 +632,7 @@ describe.runIf(debug)("protocol editor scenarios", () => {
     await capture(page, "launch-optional")
     expect(await input("Field name").inputValue()).toBe("searchQueryURL")
     expect(await input("Value").inputValue()).toBe("")
-    expect(
-      JSON.parse((await preview.locator("code").textContent()) ?? "null"),
-    ).toEqual({ cmd: 13 })
+    expect(await jsonText(preview.locator("code"))).toEqual({ cmd: 13 })
     await send.click()
     await expect
       .poll(() => helper.launches)
@@ -644,9 +643,10 @@ describe.runIf(debug)("protocol editor scenarios", () => {
     const url = "https://192.0.2.15:8443/ui?view=demo&item=a%20b"
     await input("Value").fill(url)
     await button("Preview").click()
-    expect(
-      JSON.parse((await preview.locator("code").textContent()) ?? "null"),
-    ).toEqual({ cmd: 13, searchQueryURL: url })
+    expect(await jsonText(preview.locator("code"))).toEqual({
+      cmd: 13,
+      searchQueryURL: url,
+    })
     expect(helper.launches).toHaveLength(1)
     await button("JSON").click()
     const json = input("Message fields")
@@ -730,9 +730,7 @@ describe.runIf(debug)("protocol editor scenarios", () => {
     expect(query.mock.calls).toEqual([
       [Cmd.GetOneTimeCodes, { ACT: 5, TYPE: "oneTimeCodes", frameURLs }],
     ])
-    expect(
-      JSON.parse((await response.textContent()) ?? "null").Entries,
-    ).toEqual(
+    expect((await jsonText<{ Entries: unknown }>(response)).Entries).toEqual(
       helper.logins.map(({ username }) => ({
         username,
         domain: site,
@@ -770,9 +768,10 @@ describe.runIf(debug)("protocol editor scenarios", () => {
     expect(await body.inputValue()).toBe(json)
     expect(helper.queries).toEqual([])
     const preview = byRole(page, "region", "Request preview")
-    expect(
-      JSON.parse((await preview.locator("code").textContent()) ?? "null"),
-    ).toMatchObject({ url: "inner.example.test", body: JSON.parse(json) })
+    expect(await jsonText(preview.locator("code"))).toMatchObject({
+      url: "inner.example.test",
+      body: JSON.parse(json),
+    })
     await capture(page, "advanced-follow")
     const timeout = input("Timeout (ms)")
     const initial = await timeout.inputValue()
@@ -794,9 +793,7 @@ describe.runIf(debug)("protocol editor scenarios", () => {
     await setUrlMode(page, "Omit")
     await button("Preview").click()
     await preview.waitFor()
-    expect(
-      JSON.parse((await preview.locator("code").textContent()) ?? "null"),
-    ).toEqual({
+    expect(await jsonText(preview.locator("code"))).toEqual({
       cmd: 4,
       qid: "CmdGetLoginNames4URL",
       body: JSON.parse(json),
@@ -807,9 +804,7 @@ describe.runIf(debug)("protocol editor scenarios", () => {
     await setUrlMode(page, "Enter manually")
     expect(await outer.inputValue()).toBe("outer.example.test")
     await outer.fill("")
-    expect(
-      JSON.parse((await preview.locator("code").textContent()) ?? "null"),
-    ).not.toHaveProperty("url")
+    expect(await jsonText(preview.locator("code"))).not.toHaveProperty("url")
     await capture(page, "url-omitted")
     await page.setViewportSize({ width: 1280, height: 760 })
     await button("Send").click()
@@ -1203,7 +1198,7 @@ describe.runIf(debug)("protocol editor scenarios", () => {
     async function checkResponse(expected: object, shot: string) {
       const latest = logs().first()
       const raw = latest.locator('code[data-direction="response"]')
-      expect(JSON.parse((await raw.textContent()) ?? "null")).toEqual(expected)
+      expect(await jsonText(raw)).toEqual(expected)
       expect(await byRole(latest, "region", "PWD").count()).toBe(0)
       expect(await latest.textContent()).not.toMatch(/passkey/i)
       await capture(page, shot)
@@ -1244,7 +1239,7 @@ describe.runIf(debug)("protocol editor scenarios", () => {
       PWD: "Not Included",
       sites: [site, ...(alsoFor ?? [])],
     }))
-    expect(JSON.parse((await result.textContent()) ?? "null")).toEqual({
+    expect(await jsonText(result)).toEqual({
       STATUS: 0,
       Entries: expected,
     })
@@ -1444,8 +1439,7 @@ describe.runIf(debug)("protocol editor scenarios", () => {
       const reply = logs().first().locator('code[data-direction="response"]')
       await expect
         .poll(
-          async () =>
-            JSON.parse((await reply.textContent()) ?? "null").sequence,
+          async () => (await jsonText<{ sequence: number }>(reply)).sequence,
         )
         .toBe(index)
     }

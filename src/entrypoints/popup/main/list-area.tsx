@@ -141,7 +141,7 @@ interface ListAreaProps {
   onNavigate: (view: View) => void
 }
 
-/** The main list. While the next one loads it shows the last one, and after a moment a placeholder. */
+/** A query may hold inert rows only inside the same page, account and vault scope. */
 export function ListArea(props: ListAreaProps) {
   const { lists, density, place } = props
   const site = usePlaceState(place, "foldedSiteVaults")
@@ -149,7 +149,7 @@ export function ListArea(props: ListAreaProps) {
   const search = useState<ReadonlySet<string>>(() => new Set())
   const [folded, setFolded] = lists.search ? search : site
   useListedResults(lists)
-  const slow = useDelayedNotice(!lists.listReady, 120)
+  const slow = useDelayedNotice(!lists.listReady && !lists.search, 120)
   if (!lists.listReady && lists.failed)
     return <RetryLoad onRetry={lists.load} />
   if (slow)
@@ -161,7 +161,7 @@ export function ListArea(props: ListAreaProps) {
       />
     )
   return (
-    <HeldContent ready={lists.listReady}>
+    <HeldContent scope={lists.listScope} ready={lists.listReady}>
       <ReadyList {...props} folded={folded} setFolded={setFolded} />
     </HeldContent>
   )

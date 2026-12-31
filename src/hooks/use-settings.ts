@@ -11,7 +11,7 @@ import {
 /** The current settings, kept in sync with storage, and a function that changes some of them. */
 export function useSettings(): [
   Settings | null,
-  (patch: SettingsChange) => void,
+  (patch: SettingsChange) => Promise<unknown>,
 ] {
   const [settings, setSettings] = useState<Settings | null>(null)
   useEffect(() => {
@@ -29,5 +29,5 @@ export function useSettings(): [
       stop()
     }
   }, [])
-  return [settings, (patch) => void updateSettings(patch).catch(notifyError)]
+  return [settings, (patch) => updateSettings(patch).catch(notifyError)]
 }

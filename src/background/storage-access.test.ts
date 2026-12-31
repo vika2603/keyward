@@ -1,11 +1,25 @@
 import { afterEach, expect, it, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
-import { CONTENT_MESSAGE, VAULTS_CHANGED_KEY } from "./api"
+import { CONTENT_MESSAGE, onVaultsChanged, VAULTS_CHANGED_KEY } from "./api"
 import { protectLocalStorage } from "./storage-access"
 
 afterEach(() => {
   vi.restoreAllMocks()
   fakeBrowser.reset()
+})
+
+it("refreshes once per matching local write and stops on unsubscribe", async () => {
+  const refresh = vi.fn()
+  const stop = onVaultsChanged(refresh, "loginTools")
+  const { local, session } = fakeBrowser.storage
+  await session.set({ [VAULTS_CHANGED_KEY]: 1 })
+  await local.set({ settings: {} })
+  expect(refresh).not.toHaveBeenCalled()
+  await local.set({ loginTools: {}, [VAULTS_CHANGED_KEY]: 1 })
+  expect(refresh).toHaveBeenCalledOnce()
+  stop()
+  await local.set({ [VAULTS_CHANGED_KEY]: 2 })
+  expect(refresh).toHaveBeenCalledOnce()
 })
 
 it("restricts local data and sends frames only a configuration notice", async () => {

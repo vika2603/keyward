@@ -15,12 +15,15 @@ export function notify(
 
 /** Shows that something was done, with a button that takes it back. */
 export function notifyWithUndo(text: string, onUndo: () => void): void {
+  let used = false
   const id = toast.add({
     type: "success",
     title: text,
     actionProps: {
       children: t("common.undo"),
       onClick: () => {
+        if (used) return
+        used = true
         toast.close(id)
         onUndo()
       },

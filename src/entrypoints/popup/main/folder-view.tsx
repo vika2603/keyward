@@ -209,7 +209,7 @@ export function FolderHeading(props: {
       >
         <Icons.ChevronRight
           className={cn(
-            "size-3.5 shrink-0 text-muted-foreground",
+            "size-3.5 shrink-0 text-muted-foreground motion-safe:transition-transform motion-safe:duration-150",
             row.open && "rotate-90",
             row.empty && "invisible",
           )}

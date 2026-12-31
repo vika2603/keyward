@@ -1,15 +1,13 @@
 // @vitest-environment happy-dom
 
 import { act, fireEvent, screen, waitFor } from "@testing-library/react"
-import type { ReactNode } from "react"
 import { describe, expect, it, vi } from "vitest"
 import {
   changeValue,
   getButton,
   queryButton,
-  render,
+  renderWithToasts,
 } from "@/components/keyward/test-support"
-import { Toaster } from "@/components/ui/toast"
 import { RequestError } from "@/lib/messaging"
 import { AddView } from "./add-view"
 import { RepromptForm } from "./detail/detail-parts"
@@ -17,10 +15,6 @@ import { OneTimeCodeField } from "./detail/one-time-code-field"
 import { PasswordField } from "./detail/password-field"
 import { EditView } from "./edit-view"
 import { background, PERSONAL, requested, toastWith } from "./test-support"
-
-function renderInPopup(view: ReactNode) {
-  render(<Toaster>{view}</Toaster>)
-}
 
 /** Answers the requests the add view makes before anything is typed. */
 function answerAddView(saveLogin: () => Promise<null>) {
@@ -56,7 +50,7 @@ async function typeLogin() {
 describe("popup action failures", () => {
   it("does not replace the clipboard with an empty password", async () => {
     background.answer = () => ({ password: "" })
-    renderInPopup(
+    renderWithToasts(
       <PasswordField
         ids={{ vaultId: "bw", loginId: "login" }}
         confirmsWithSystem={false}
@@ -74,7 +68,7 @@ describe("popup action failures", () => {
     background.answer = () => {
       throw new RequestError("Ambiguous password", "apple.passwordMismatch")
     }
-    renderInPopup(
+    renderWithToasts(
       <PasswordField
         ids={{ vaultId: "apple", loginId: "login" }}
         confirmsWithSystem
@@ -101,7 +95,7 @@ describe("popup action failures", () => {
           ? { code: "111111", expiresAt: now + 500, period: 30 }
           : { code: "222222", expiresAt: now + 30500, period: 30 }
       }
-      renderInPopup(
+      renderWithToasts(
         <OneTimeCodeField
           ids={{ vaultId: "bw", loginId: "login" }}
           confirmsWithSystem={false}
@@ -123,7 +117,7 @@ describe("popup action failures", () => {
 
   it("shows a failed save of a new login as a toast", async () => {
     answerAddView(() => Promise.reject(new RequestError("Offline", "network")))
-    renderInPopup(<AddView onBack={() => {}} onDone={() => {}} />)
+    renderWithToasts(<AddView onBack={() => {}} onDone={() => {}} />)
     await typeLogin()
 
     fireEvent.click(getButton("Save"))
@@ -140,7 +134,7 @@ describe("popup action failures", () => {
         }),
     )
     const onDone = vi.fn()
-    renderInPopup(<AddView onBack={() => {}} onDone={onDone} />)
+    renderWithToasts(<AddView onBack={() => {}} onDone={onDone} />)
     await typeLogin()
     const save = getButton("Save")
 
@@ -165,7 +159,7 @@ describe("popup action failures", () => {
       return null
     }
     const onDone = vi.fn()
-    renderInPopup(
+    renderWithToasts(
       <EditView
         vault={PERSONAL}
         login={{ id: "login", username: "alice", title: "Example" }}
@@ -184,7 +178,7 @@ describe("popup action failures", () => {
       if (type === "popup.passReprompt") throw failure
       return null
     }
-    renderInPopup(
+    renderWithToasts(
       <RepromptForm
         vaultId="bw"
         itemId="login"

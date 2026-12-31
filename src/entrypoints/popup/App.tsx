@@ -2,6 +2,7 @@ import {
   type ComponentProps,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useReducer,
   useRef,
@@ -10,15 +11,15 @@ import {
 import { flushSync } from "react-dom"
 import {
   callBackground,
+  onVaultsChanged,
   type PopupView,
-  VAULTS_CHANGED_KEY,
 } from "@/background/api"
 import { Announcer } from "@/components/keyward/announcer"
 import { useAppearance } from "@/components/keyward/appearance"
 import { notifyError } from "@/components/keyward/notify"
 import { hasOpenPopupLayer } from "@/components/keyward/open-layer"
 import { changePage } from "@/components/keyward/page-transition"
-import { Toaster } from "@/components/ui/toast"
+import { Toaster, toast } from "@/components/ui/toast"
 import { useWindowWidth } from "@/hooks/use-window-width"
 import { t } from "@/lib/i18n"
 import { onVaultLock } from "@/lib/popup-session"
@@ -39,7 +40,12 @@ import {
 import { loadReopenableCache, showsLockedVault } from "./locked-vault"
 import { type GroupFilter, scopedFilters } from "./main/account-filters"
 import { OpenPasswordsContext } from "./main/entry-actions"
-import { type ListPlace, listedItemKey, newListPlace } from "./main/list-place"
+import {
+  clearTabContext,
+  type ListPlace,
+  listedItemKey,
+  newListPlace,
+} from "./main/list-place"
 import { MainView } from "./main/main-view"
 import {
   BrowseLocationContext,
@@ -261,10 +267,14 @@ function PanelViews(props: ComponentProps<typeof CurrentView>) {
   const detail =
     view.name === "note" ||
     (view.name === "detail" && !view.fromCheckup && !view.fromRecent)
-  useEffect(() => {
-    if (!detail) return
-    return onPanelPageChange(() => onNavigate({ name: "main" }))
-  }, [detail, onNavigate])
+  useEffect(
+    () =>
+      onPanelPageChange(() => {
+        clearTabContext(listPlace)
+        if (detail) onNavigate({ name: "main" })
+      }),
+    [detail, listPlace, onNavigate],
+  )
   if (view.name === "connect") return <CurrentView {...props} />
   if (!detail && view.name !== "main")
     return (
@@ -356,7 +366,7 @@ function PanelWorkspace(props: ComponentProps<typeof CurrentView>) {
             visible={settings.visible}
             onReady={reveal}
             onBack={() => {
-              if (settings.visible) changePage(() => setSettings(null), true)
+              if (settings.visible) changePage(() => setSettings(null), "back")
               else setSettings(null)
             }}
           />
@@ -376,17 +386,20 @@ export function App() {
   )
   // A cold tool bundle must not replace the list with an empty screen. Urgent
   // exits (locks, edits and requests from the browser) still commit directly.
+  const listPlace = useRef(newListPlace())
   const navigation = useRef(0)
   const navigate = useCallback(
     (next: View) => {
       const request = ++navigation.current
-      const split =
-        isSidePanel &&
-        window.innerWidth >= SPLIT_WIDTH &&
-        (next.name === "detail" || next.name === "note")
+      const wide = isSidePanel && window.innerWidth >= SPLIT_WIDTH
+      const split = wide && (next.name === "detail" || next.name === "note")
       const back =
         next.name === "main" &&
-        (view?.name === "generator" || view?.name === "recent")
+        (view?.name === "generator" ||
+          view?.name === "recent" ||
+          (!wide &&
+            !!listPlace.current.loaded &&
+            (view?.name === "detail" || view?.name === "note")))
       if (
         split ||
         (!back && view?.name !== "main") ||
@@ -395,13 +408,18 @@ export function App() {
         setView(next)
         return
       }
+      const task = next.name === "connect"
+      const motion = back ? "back" : "forward"
       const show = () => {
         if (request !== navigation.current) return
-        changePage(() => {
-          if (request === navigation.current) setView(next)
-        }, back)
+        changePage(
+          () => {
+            if (request === navigation.current) setView(next)
+          },
+          task ? "task" : motion,
+        )
       }
-      if (!back && next.name !== "connect" && !loadedItemScreens())
+      if (!back && !task && !loadedItemScreens())
         void loadItemScreens().then(show, notifyError)
       else show()
     },
@@ -409,8 +427,6 @@ export function App() {
   )
   /** The main view's search, kept while a found login's details are open. */
   const [query, setQuery] = useState("")
-  /** Where the main list was left, kept the same way. */
-  const listPlace = useRef(newListPlace())
   const browseLocation = (filter: Partial<GroupFilter>) => {
     if (view?.name !== "detail" && view?.name !== "note") return
     const place = listPlace.current
@@ -421,7 +437,8 @@ export function App() {
     place.scrollTop = 0
     place.openedItem = null
     delete place.openedBranch
-    if (place.tabScroll) delete place.tabScroll.bitwarden
+    clearTabContext(place)
+    delete place.tabScroll?.bitwarden
     setQuery("")
     setView({ name: "main" })
   }
@@ -472,50 +489,41 @@ export function App() {
     return () => window.removeEventListener("pagehide", onScrollOrHide)
   }, [view, query])
 
+  const locked = useEffectEvent((vaultId: string) => {
+    navigation.current++
+    document.activeViewTransition?.skipTransition()
+    delete listPlace.current.loaded
+    clearTabContext(listPlace.current)
+    toast.close()
+    if (view && "vault" in view && view.vault.id === vaultId) {
+      setQuery("")
+      setView({ name: "main" })
+      void clearViewCache()
+    }
+  })
   useEffect(() => {
-    // The names of a vault that locks while an item is open must not show again on return. A lock
-    // is announced on its own first, and some views leave for the list as soon as they hear of it.
-    const forgetLists = () => {
+    const stopLock = onVaultLock(locked)
+    const stopRefresh = onVaultsChanged(() => {
       delete listPlace.current.loaded
-    }
-    const onChanged = (changes: Record<string, unknown>, area: string) => {
-      // A single-pane detail can save a label while the list is unmounted.
-      if (
-        area === "local" &&
-        (VAULTS_CHANGED_KEY in changes || "loginTools" in changes)
-      )
-        forgetLists()
-    }
-    const stopLockWatch = onVaultLock(() => {
-      navigation.current++
-      document.activeViewTransition?.skipTransition()
-      forgetLists()
-    })
-    browser.storage.onChanged.addListener(onChanged)
+    }, "loginTools")
     return () => {
-      stopLockWatch()
-      browser.storage.onChanged.removeListener(onChanged)
+      stopLock()
+      stopRefresh()
     }
   }, [])
 
+  // Account removal can invalidate the open item without a lock announcement.
   useEffect(() => {
     if (!view || !("vault" in view)) return
     let active = true
-    // A vault locked from elsewhere, as by the shortcut or auto-lock, takes its open item and drafts
-    // with it; the list shows where to unlock it again.
-    const leaveIfLocked = (changes: Record<string, unknown>, area: string) => {
-      if (area !== "local" || !(VAULTS_CHANGED_KEY in changes)) return
-      void showsLockedVault(view).then((locked) => {
-        if (!active || !locked) return
-        setQuery("")
-        setView({ name: "main" })
-        void clearViewCache()
+    const stop = onVaultsChanged(() => {
+      void showsLockedVault(view).then((unavailable) => {
+        if (active && unavailable) locked(view.vault.id)
       })
-    }
-    browser.storage.onChanged.addListener(leaveIfLocked)
+    })
     return () => {
       active = false
-      browser.storage.onChanged.removeListener(leaveIfLocked)
+      stop()
     }
   }, [view])
 
@@ -537,11 +545,11 @@ export function App() {
       const parent = view ? parentViewOf(view) : null
       if (!parent) return
       event.preventDefault()
-      setView(parent)
+      navigate(parent)
     }
     addEventListener("keydown", onKey)
     return () => removeEventListener("keydown", onKey)
-  }, [view])
+  }, [view, navigate])
 
   const openPasswords = async (site?: string) => {
     if (site && !isSidePanel) {
@@ -582,6 +590,9 @@ export function App() {
         {/* Only the toolbar popup needs fixed dimensions. */}
         <div
           data-page=""
+          data-item-open={
+            view?.name === "detail" || view?.name === "note" || undefined
+          }
           className={
             isToolbarPopup
               ? "flex flex-col"

@@ -31,7 +31,10 @@ export function onPanelPageChange(refresh: () => void) {
     tab: Browser.tabs.Tab,
   ) => {
     if (tab.windowId !== windowId || !tab.active) return
-    if (change.url !== undefined || change.status === "loading") refresh()
+    // Reloading the same URL keeps the selection. Chrome omits URLs for restricted pages,
+    // so their loading event still needs to clear the previous site's context.
+    if (change.url !== undefined || (change.status === "loading" && !tab.url))
+      refresh()
   }
   browser.tabs.onActivated.addListener(activated)
   browser.tabs.onUpdated.addListener(updated)

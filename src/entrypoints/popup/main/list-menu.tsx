@@ -9,13 +9,12 @@ import {
 } from "react"
 import { callBackground } from "@/background/api"
 import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
-import { notify } from "@/components/keyward/notify"
 import { keepsFolders } from "@/components/keyward/vault-traits"
 import * as Menu from "@/components/ui/dropdown-menu"
 import { useAction } from "@/hooks/use-action"
 import { t } from "@/lib/i18n"
 import { FolderForm } from "../folder-form"
-import { useRecovery } from "../recovery-actions"
+import { trashItem, useRecovery } from "../recovery-actions"
 import type { View } from "../views"
 import { MY_VAULT, scopedFilters } from "./account-filters"
 import { EntryActions } from "./entry-actions"
@@ -177,15 +176,8 @@ export function ListMenu(props: {
           folderId: target.folderId,
         })
       } else {
-        const { vaultId, itemId, name } = entryOf(target)
-        if (target.type === "note")
-          await callBackground("popup.removeNote", { vaultId, noteId: itemId })
-        else
-          await callBackground("popup.removeLogin", {
-            vaultId,
-            loginId: itemId,
-          })
-        notify(t("popup.detail.deletedNotice", { name }), "success")
+        const { itemId, name } = entryOf(target)
+        await trashItem(target.vault, target.type, itemId, name)
       }
       props.onChanged()
     })

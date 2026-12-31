@@ -9,7 +9,7 @@ import {
   within,
 } from "@testing-library/react"
 import { useState } from "react"
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 import { fakeBrowser } from "wxt/testing/fake-browser"
 import {
   type BackgroundApi,
@@ -25,9 +25,10 @@ import {
   render,
 } from "@/components/keyward/test-support"
 import { isRecord } from "@/lib/guards"
-import { t } from "@/lib/i18n"
-import { announceCodeChange } from "@/lib/popup-session"
+import { currentLanguage, setLanguage, t } from "@/lib/i18n"
+import { announceCodeChange, announceVaultLock } from "@/lib/popup-session"
 import { bitwardenAccount } from "@/lib/providers/test-support"
+import { OpenOptionsContext } from "../header"
 import { background, requested } from "../test-support"
 import type { View } from "../views"
 import { type ListPlace, newListPlace } from "./list-place"
@@ -280,8 +281,22 @@ describe("popup main view", () => {
     fireEvent.click(screen.getByRole("tab", { name: "Bitwarden" }))
     expect(scroller.scrollTop).toBe(500)
     const search = screen.getByRole("searchbox")
+    replyTo("popup.search", () => [
+      appleVault("Match"),
+      vault("bw", "Work", "ready", "Result"),
+    ])
     changeValue(search, "example.com")
+    await screen.findByText("Result")
+    scroller.scrollTop = 70
     fireEvent.click(screen.getByRole("tab", { name: "Passwords" }))
+    await waitFor(() => expect(scroller.hasAttribute("aria-busy")).toBe(false))
+    scroller.scrollTop = 84
+    fireEvent.click(screen.getByRole("tab", { name: "Bitwarden" }))
+    await screen.findByText("Result")
+    expect(scroller.scrollTop).toBe(70)
+    fireEvent.click(screen.getByRole("tab", { name: "Passwords" }))
+    await waitFor(() => expect(scroller.hasAttribute("aria-busy")).toBe(false))
+    expect(scroller.scrollTop).toBe(84)
     fireEvent.keyDown(search, { key: "Escape" })
     expect(scroller.scrollTop).toBe(45)
     fireEvent.click(screen.getByRole("tab", { name: "Bitwarden" }))
@@ -367,8 +382,10 @@ describe("popup main view", () => {
     render(<Popup place={newListPlace()} />)
     changeValue(await screen.findByRole("searchbox"), "example")
     searching.resolve([personal])
-    const result = await screen.findByText("Router")
-    expect(result.closest("[inert]")).toBeNull()
+    await waitFor(() =>
+      expect(screen.getByText("Router").closest("[inert]")).toBeNull(),
+    )
+    const result = screen.getByText("Router")
 
     searching = Promise.withResolvers()
     fireEvent.click(getButton("Sync vaults"))
@@ -397,8 +414,16 @@ describe("popup main view", () => {
     searching = Promise.withResolvers()
     changeValue(search, "example")
     await screen.findByText(t("common.loading"))
+    expect(search.getAttribute("aria-busy")).toBe("true")
+    expect(
+      screen.getByText("example.com · Router").closest("[inert]"),
+    ).toBeTruthy()
+    expect(document.querySelector('[data-slot="skeleton"]')).toBeNull()
     searching.resolve([work, home])
-    await screen.findByText("example.com · Router")
+    await waitFor(() => expect(search.hasAttribute("aria-busy")).toBe(false))
+    expect(
+      screen.getByText("example.com · Router").closest("[inert]"),
+    ).toBeNull()
     expect(screen.queryByText("Intranet")).toBeNull()
     fireEvent.keyDown(search, { key: "Escape" })
     await screen.findByText("Intranet")
@@ -622,6 +647,99 @@ describe("popup main view", () => {
       )
     },
   )
+
+  it("drops held results at lock even if the last search arrives late", async () => {
+    const personal = vault("bw", "Personal", "ready", "Alpha")
+    answerWith([personal])
+    const pending = Promise.withResolvers<VaultView[]>()
+    replyTo("popup.search", () => pending.promise)
+    render(<Popup place={newListPlace()} />)
+    await screen.findByText("Alpha")
+    changeValue(screen.getByRole("searchbox"), "Al")
+    await waitFor(() => expect(requested("popup.search")).toHaveLength(1))
+    answerWith([vault("bw", "Personal", "locked")])
+    await act(() => announceVaultLock("bw"))
+    expect(screen.queryByText("Alpha")).toBeNull()
+    await act(async () => pending.resolve([personal]))
+    expect(screen.queryByText("Alpha")).toBeNull()
+  })
+
+  it.each([
+    ["zh-CN", "set", "设置", undefined],
+    ["en", "设置", "Settings", undefined],
+    ["zh-CN", "GENERAL", "通用设置", "general"],
+    ["en", "站点", "Site rules", "sites"],
+    ["zh-CN", "sites", "站点规则", "sites"],
+    ["zh-CN", "email 别名", "邮箱别名", "email"],
+    ["en", "密码库", "Vaults", "vaults"],
+    ["zh-CN", "GEN 生成", "生成器", undefined],
+  ] as const)(
+    "finds a localized action in %s with %s",
+    async (locale, input, name, hash) => {
+      const previous = currentLanguage()
+      onTestFinished(() => setLanguage(previous))
+      setLanguage(locale)
+      answerWith([vault("bw", "Personal", "ready", "Alpha")])
+      const open = vi.fn()
+      render(
+        <OpenOptionsContext value={open}>
+          <Popup place={newListPlace()} />
+        </OpenOptionsContext>,
+      )
+      fireEvent.click(await findButton(t("popup.quick.title")))
+      const field = screen.getByRole("combobox", {
+        name: t("popup.quick.title"),
+      })
+      changeValue(field, input)
+      expect(screen.getByRole("option", { selected: true }).textContent).toBe(
+        name,
+      )
+      fireEvent.keyDown(field, { key: "Enter" })
+      expect(screen.queryByRole("dialog")).toBeNull()
+      if (name === t("popup.generator.title"))
+        expect(getButton("Back")).toBeTruthy()
+      else expect(open.mock.calls).toEqual([hash ? [hash] : []])
+      expect(requested("popup.search")).toEqual([])
+    },
+  )
+
+  it("keeps command text local, restores focus on Escape and searches only on selection", async () => {
+    answerWith([vault("bw", "Personal", "ready", "Alpha")])
+    replyTo("popup.search", () => [])
+    render(<Popup place={newListPlace()} />)
+    const search = await screen.findByRole<HTMLInputElement>("searchbox")
+    const row = await screen.findByText("Alpha")
+    fireEvent.keyDown(row.closest("[data-row]") ?? document.body, { key: "a" })
+    expect(search.value).toBe("a")
+    expect(document.activeElement).toBe(search)
+    fireEvent.keyDown(search, { key: "Escape" })
+    fireEvent.keyDown(search, { key: "k", metaKey: true, isComposing: true })
+    expect(screen.queryByRole("dialog")).toBeNull()
+    fireEvent.keyDown(search, { key: "k", metaKey: true })
+    const command = await screen.findByRole("combobox", {
+      name: "Quick actions",
+    })
+    fireEvent.keyDown(command, { key: "k", metaKey: true, repeat: true })
+    expect(document.activeElement).toBe(command)
+    fireEvent.keyDown(command, { key: "k", metaKey: true })
+    expect(document.activeElement).toBe(search)
+    fireEvent.keyDown(search, { key: "k", ctrlKey: true })
+    const reopened = screen.getByRole("combobox", { name: "Quick actions" })
+    changeValue(reopened, "Alpha")
+    fireEvent.keyDown(reopened, { key: "Escape" })
+    expect(document.activeElement).toBe(search)
+    expect(requested("popup.search")).toEqual([])
+    fireEvent.keyDown(search, { key: "k", ctrlKey: true })
+    const again = await screen.findByRole("combobox", { name: "Quick actions" })
+    changeValue(again, "Alpha")
+    fireEvent.keyDown(again, { key: "Enter" })
+    await waitFor(() =>
+      expect(requested("popup.search")).toEqual([
+        ["popup.search", expect.objectContaining({ query: "Alpha" })],
+      ]),
+    )
+    expect(document.activeElement).toBe(search)
+  })
 
   it("cancels a queued Enter when the user continues typing", async () => {
     const personal = vault("bw", "Personal", "ready", "Alpha")

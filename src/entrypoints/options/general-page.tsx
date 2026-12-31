@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useContext, useEffect, useState } from "react"
 import { callBackground } from "@/background/api"
 import { ChoiceSelect } from "@/components/keyward/choice-select"
 import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
@@ -31,7 +31,9 @@ import {
 import { cn } from "@/lib/utils"
 import { DefaultPassword } from "./default-password"
 import { LogOptions } from "./log-options"
+import { PageReady } from "./navigation"
 import {
+  DependentOptions,
   Option,
   OptionGroup,
   PageHeader,
@@ -153,10 +155,10 @@ function LoginMethodPreferences(props: {
         }
         checked={props.enabled}
         onCheckedChange={(value) =>
-          void rememberLoginMethods.setValue(value).catch(notifyError)
+          rememberLoginMethods.setValue(value).catch(notifyError)
         }
       />
-      {props.enabled && (
+      <DependentOptions open={props.enabled}>
         <Option
           name={t("options.loginMethods.position")}
           description={
@@ -191,7 +193,7 @@ function LoginMethodPreferences(props: {
             }
           />
         </Option>
-      )}
+      </DependentOptions>
       <ConfirmDialog
         open={confirm}
         title={t("options.loginMethods.confirm")}
@@ -213,6 +215,8 @@ type ToggleSetting = {
 }[keyof Settings]
 
 export function GeneralPage() {
+  // A hidden destination cannot accept focus until the section is revealed.
+  const pending = useContext(PageReady)
   const [settings, update] = useSettings()
   const toolbar = useToolbarAction()
   const { vaults, vaultNames, looked } = useConfiguredVaults(
@@ -302,9 +306,11 @@ export function GeneralPage() {
             />
           </Option>
         )}
-        {toolbar.action === "sidePanel" &&
-          supportsPanelButton() &&
-          toggle("panelButtonEnabled", "options.keys.toolbar.panelButton")}
+        {supportsPanelButton() && (
+          <DependentOptions open={toolbar.action === "sidePanel"}>
+            {toggle("panelButtonEnabled", "options.keys.toolbar.panelButton")}
+          </DependentOptions>
+        )}
         {toggle("loginCountBadge", "options.keys.loginCountBadge.name")}
       </OptionGroup>
       <LogOptions />
@@ -356,7 +362,7 @@ export function GeneralPage() {
         {vaults.length > 0 && (
           <Option name={t("options.vaults.saveTarget.name")}>
             <div
-              ref={focusLegacySaveLocation}
+              ref={pending ? undefined : focusLegacySaveLocation}
               className="min-w-0 max-w-full sm:max-w-72"
             >
               <VaultSelect
@@ -392,17 +398,15 @@ export function GeneralPage() {
           name={t("popup.recent.rank")}
           checked={ranked}
           onCheckedChange={(enabled) =>
-            void callBackground("options.rankLogins", { enabled }).catch(
-              notifyError,
-            )
+            callBackground("options.rankLogins", { enabled }).catch(notifyError)
           }
         />
         <SwitchOption
           name={t("popup.recent.remember")}
-          switchRef={focusRecentPreference}
+          switchRef={pending ? undefined : focusRecentPreference}
           checked={remembered}
           onCheckedChange={(enabled) =>
-            void callBackground("options.rememberRecent", { enabled }).catch(
+            callBackground("options.rememberRecent", { enabled }).catch(
               notifyError,
             )
           }

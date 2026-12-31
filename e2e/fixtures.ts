@@ -1,3 +1,4 @@
+import type { Page } from "playwright-core"
 import { expect, test } from "vitest"
 import { type ExtensionHarness, launchExtension } from "./harness"
 import { startMockBitwarden } from "./mock-bitwarden"
@@ -30,6 +31,13 @@ export async function openSitePage(
     waitUntil: "networkidle",
   })
   return page
+}
+
+/** Serve a test page without repeating Playwright's HTML response boilerplate. */
+export function routeHtml(page: Page, url: string, body: string) {
+  return page.route(url, (route) =>
+    route.fulfill({ contentType: "text/html", body }),
+  )
 }
 
 export const it = test

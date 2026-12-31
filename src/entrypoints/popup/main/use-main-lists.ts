@@ -177,15 +177,13 @@ export function useMainLists({
   // Local labels are joined onto site, library and search replies without changing the vault version.
   useEffect(() => loginTools.watch(loadChanged), [loadChanged])
   useEffect(() => onPanelPageChange(reloadState), [reloadState])
-  const answersSearch =
-    reply?.query === query.trim() &&
-    reply.tab === tab &&
-    reply.accountId === groupFilters.accountId
+  const text = query.trim()
+  const sameScope =
+    reply?.tab === tab && reply.accountId === groupFilters.accountId
   const stillHolds =
     reply?.source === popupState ||
     (reply?.vaults && sameVaultsOpen(reply.source, popupState))
-  const current = answersSearch && stillHolds ? reply : null
-  const text = query.trim()
+  const current = sameScope && reply.query === text && stillHolds ? reply : null
   const apple = pageVaults.find(
     (vault) => vault.kind === "apple" && vault.status === "ready",
   )
@@ -415,6 +413,7 @@ export function useMainLists({
     popupState === null ||
     (isSidePanel && (stateQuery.pending || stateQuery.error !== null))
   const waitingForItems = browsing && allItems === null
+  const listScope = useMemo(() => ({ popupState, scope }), [popupState, scope])
   const libraryFailed =
     browsing &&
     !search &&
@@ -436,6 +435,7 @@ export function useMainLists({
     prepareLibrary,
     browsed,
     browsable: browsing && browsed.length > 0,
+    listScope,
     listReady: !(loading || (search && results === null) || waitingForItems),
     load: loadChanged,
   }

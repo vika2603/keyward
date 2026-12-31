@@ -1,4 +1,4 @@
-import { type Language, resolveLanguage } from "./language"
+import { byLanguage, type Language, resolveLanguage } from "./language"
 import { common } from "./messages/common"
 import { options } from "./messages/options"
 import { overlays } from "./messages/overlays"
@@ -13,6 +13,10 @@ const languageIndex = { en: 0, "zh-CN": 1 } as const satisfies Record<
 export { type Language, resolveLanguage }
 
 export type MessageKey = keyof typeof messages
+
+export function searchLabels(key: MessageKey) {
+  return messages[key].join(" ")
+}
 
 let current: Language = resolveLanguage("system")
 
@@ -86,11 +90,6 @@ export function joinSentences(sentences: readonly string[]): string {
 export function localizedLabels<Labels extends Record<string, unknown>>(
   labels: { [K in keyof Labels]: readonly [Labels[K], NoInfer<Labels[K]>] },
 ) {
-  const project = (index: 0 | 1) => {
-    const result = {} as Labels
-    for (const key in labels) result[key] = labels[key][index]
-    return result
-  }
-  const byLanguage = { en: project(0), "zh-CN": project(1) }
-  return () => byLanguage[current]
+  const projected = byLanguage(labels)
+  return () => projected[current]
 }

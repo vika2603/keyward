@@ -11,11 +11,13 @@ import {
 } from "react"
 import { hasOpenPopupLayer } from "@/components/keyward/open-layer"
 import { PanelSelection } from "../navigation-context"
+import { SPLIT_WIDTH } from "../panel-layout"
 import { isToolbarPopup } from "../surface"
 import { saveNavigationState } from "../view-cache"
 import type { View } from "../views"
-import { listedItemKey } from "./list-place"
+import { clearTabContext, type ListPlace, listedItemKey } from "./list-place"
 import type { ProviderTab } from "./lists"
+import { isQuickShortcut } from "./quick-actions"
 import type { MainListSource, MainListsState } from "./use-main-lists"
 
 /** How many frames the list may take to draw the row that gets the focus back. */
@@ -62,6 +64,7 @@ export function useListNavigation({
   lists,
   listReady,
   focusSearch,
+  onQuick,
   changeTab,
   onQuery,
   onNavigate,
@@ -70,6 +73,7 @@ export function useListNavigation({
   lists: MainListsState
   listReady: boolean
   focusSearch?: boolean
+  onQuick: () => void
   changeTab: (tab: ProviderTab) => void
   onQuery: (query: string) => void
   onNavigate: (view: View) => void
@@ -108,28 +112,31 @@ export function useListNavigation({
   // Restore only once the destination has mounted its rows and has a scrollable height.
   const restoreScroll = useRef(true)
   useLayoutEffect(() => {
+    // The ready row groups have had their one chance to restore this tab.
+    if (listReady || lists.failed) delete place.tabDetails?.[tab]
     if (!listReady || !restoreScroll.current || !listRef.current) return
     restoreScroll.current = false
     listRef.current.scrollTop = place.scrollTop
   })
 
-  function rememberPosition() {
+  function rememberPosition(key: "tabScroll" | "searchScroll") {
     if (!listReady) return
-    place.tabScroll ??= {}
-    place.tabScroll[tab] = {
+    place[key] ??= {}
+    place[key][tab] = {
       itemFilter,
       groupFilters,
       scrollTop: listRef.current?.scrollTop ?? place.scrollTop,
     }
   }
 
-  function restorePosition(next: ProviderTab) {
-    const saved = place.tabScroll?.[next]
+  function restorePosition(next: ProviderTab, saved: ListPlace["tabScroll"]) {
+    const position = saved?.[next]
     // Only the library's position depends on the selected account, folder and item kind.
     const sameScope =
       (lists.tabsShown && next !== "bitwarden") ||
-      (saved?.itemFilter === itemFilter && saved.groupFilters === groupFilters)
-    place.scrollTop = saved && sameScope ? saved.scrollTop : 0
+      (position?.itemFilter === itemFilter &&
+        position.groupFilters === groupFilters)
+    place.scrollTop = position && sameScope ? position.scrollTop : 0
     restoreScroll.current = true
   }
 
@@ -203,15 +210,15 @@ export function useListNavigation({
 
   function switchTab(next: ProviderTab) {
     if (tab === next) return
+    if (selected) {
+      place.tabDetails ??= {}
+      place.tabDetails[tab] = selected
+    }
     cancelPendingRow()
     place.openedItem = null
-    if (!search) {
-      rememberPosition()
-      restorePosition(next)
-    } else {
-      place.scrollTop = 0
-      restoreScroll.current = true
-    }
+    const key = search ? "searchScroll" : "tabScroll"
+    rememberPosition(key)
+    restorePosition(next, place[key])
     changeTab(next)
   }
 
@@ -220,43 +227,56 @@ export function useListNavigation({
     cancelPendingRow()
     place.openedItem = null
     const nextSearch = next.trim()
-    if (!search && nextSearch) rememberPosition()
-    if (search && !nextSearch) restorePosition(tab)
-    else if (search !== nextSearch) {
-      // The rows so far stay in place until the results are in.
-      place.scrollTop = 0
-      restoreScroll.current = true
+    if (search !== nextSearch) {
+      clearTabContext(place)
+      if (!search) rememberPosition("tabScroll")
+      restorePosition(tab, nextSearch ? undefined : place.tabScroll)
     }
     onQuery(next)
   }
 
   // The search shortcut is shared by the list and its sibling detail pane.
   const handleShortcut = useEffectEvent((event: globalThis.KeyboardEvent) => {
-    if (
-      (event.key !== "/" && event.key !== "Escape") ||
-      event.defaultPrevented ||
-      event.isComposing ||
-      searchRef.current?.disabled ||
-      hasOpenPopupLayer()
-    )
-      return
-    if (
-      event.key === "/" &&
-      !event.altKey &&
-      !event.ctrlKey &&
-      !event.metaKey &&
-      searchRef.current &&
-      event.target instanceof Element &&
-      !event.target.closest("input, textarea, [contenteditable]")
-    ) {
+    if (event.defaultPrevented || event.isComposing) return
+    const { key, target } = event
+    const quick = isQuickShortcut(event)
+    const plain = !event.metaKey && !event.ctrlKey && !event.altKey
+    const clear = plain && key === "Escape" && query && !selected
+    const typing = plain && key.length === 1 && key !== " "
+    if (!quick && !typing && !clear) return
+    if (listRef.current?.closest("[inert]") || hasOpenPopupLayer()) return
+    if (quick) {
       event.preventDefault()
-      searchRef.current.focus()
-      searchRef.current.select()
+      if (!event.repeat) onQuick()
+      return
     }
-    if (event.key === "Escape" && query && !selected) {
+    const field = searchRef.current
+    if (!field || field.disabled) return
+    if (clear) {
       event.preventDefault()
       changeQuery("")
-      searchRef.current?.focus()
+      field.focus()
+      return
+    }
+    // Native controls, editing surfaces and the detail pane own their keystrokes.
+    if (
+      !(target instanceof Element) ||
+      target.closest(
+        "input, textarea, select, [contenteditable], [role=combobox]",
+      )
+    )
+      return
+    if (key === "/") {
+      event.preventDefault()
+      field.focus()
+      field.select()
+    } else if (
+      !selected &&
+      (target === document.body || target.closest("[data-row]"))
+    ) {
+      event.preventDefault()
+      field.focus()
+      changeQuery(key)
     }
   })
   useEffect(() => {
@@ -267,11 +287,16 @@ export function useListNavigation({
 
   return {
     openFromList,
+    restoreDetail:
+      listReady && lists.tabsShown && window.innerWidth >= SPLIT_WIDTH
+        ? place.tabDetails?.[tab]
+        : undefined,
     search: {
       query,
       onQuery: changeQuery,
       autoFocus: !returnsToItem,
       inputRef: searchRef,
+      onQuick,
       onBlur: cancelPendingRow,
       onFocusFirstRow: () => firstRow("focus"),
       onOpenFirstRow: () => firstRow("click"),

@@ -1,4 +1,13 @@
-import { type ReactNode, useCallback, useId, useRef, useState } from "react"
+import {
+  type ReactNode,
+  startTransition,
+  useCallback,
+  useId,
+  useOptimistic,
+  useRef,
+  useState,
+} from "react"
+import * as Collapsible from "@/components/ui/collapsible"
 import { Switch } from "@/components/ui/switch"
 import { segmentItem, segmentTrack } from "@/components/ui/tabs"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle"
@@ -46,6 +55,23 @@ export function OptionGroup(props: {
   )
 }
 
+/** Keep dependent settings in the layout until their closing transition ends. */
+export function DependentOptions({
+  open,
+  children,
+}: {
+  open: boolean
+  children: ReactNode
+}) {
+  return (
+    <Collapsible.Root open={open}>
+      <Collapsible.Content inert={!open} aria-hidden={!open}>
+        {children}
+      </Collapsible.Content>
+    </Collapsible.Root>
+  )
+}
+
 /** One setting: its name and description on the left, its control on the right. */
 export function Option(props: {
   name: ReactNode
@@ -85,8 +111,10 @@ export function SwitchOption(props: {
   description?: ReactNode
   checked: boolean
   switchRef?: (element: HTMLElement | null) => void
-  onCheckedChange: (checked: boolean) => void
+  onCheckedChange: (checked: boolean) => undefined | Promise<unknown>
 }) {
+  // Move the thumb immediately. Only storage can confirm a switch's checked state.
+  const [preview, setPreview] = useOptimistic(props.checked)
   const id = useId()
   const descriptionId = `${id}-description`
   return (
@@ -106,7 +134,13 @@ export function SwitchOption(props: {
         aria-label={props.name}
         aria-describedby={props.description ? descriptionId : undefined}
         checked={props.checked}
-        onCheckedChange={props.onCheckedChange}
+        aria-busy={preview !== props.checked || undefined}
+        onCheckedChange={() =>
+          startTransition(async () => {
+            setPreview(!preview)
+            await props.onCheckedChange(!preview)
+          })
+        }
       />
     </Option>
   )

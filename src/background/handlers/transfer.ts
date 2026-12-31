@@ -1,5 +1,4 @@
 import type { Handlers } from "@/lib/messaging"
-import { parentArg } from "@/lib/trace-method"
 import type { BackgroundApi } from "../api"
 import { batchTransferVault } from "../batch-transfer"
 import type { Providers } from "../providers"
@@ -9,7 +8,7 @@ import {
   transferNoteTargets,
   transferTargets,
 } from "../transfer"
-import { namedVault } from "./capabilities"
+import { namedVault, vaultFolders } from "./capabilities"
 import { connectPages, popupOnly } from "./senders"
 import {
   batchConflict,
@@ -21,115 +20,75 @@ import {
 } from "./validation"
 
 export function transferHandlers(providers: Providers) {
+  const vaultPair = (input: {
+    sourceVaultId?: unknown
+    targetVaultId?: unknown
+  }) => ({
+    sourceVaultId: namedVault(providers, input.sourceVaultId).vaultId,
+    targetVaultId: namedVault(providers, input.targetVaultId).vaultId,
+  })
   return {
-    "popup.transferTargets": popupOnly(async ({ vaultId, loginId }) => {
-      const vault = namedVault(providers, vaultId)
-      return transferTargets(
+    "popup.transferTargets": popupOnly(async ({ vaultId, loginId }) =>
+      transferTargets(
         providers,
-        vault.vaultId,
+        namedVault(providers, vaultId).vaultId,
         requireText(loginId, "loginId"),
-      )
-    }),
-    "popup.transferLogin": popupOnly(
-      async (
-        {
-          sourceVaultId,
-          loginId,
-          targetVaultId,
-          conflict,
-          move,
-          folderId,
-          importTotp,
-          attempt,
-        },
-        sender,
-      ) => {
-        const source = namedVault(providers, sourceVaultId)
-        const target = namedVault(providers, targetVaultId)
-        return transferLogin(
-          providers,
-          {
-            sourceVaultId: source.vaultId,
-            loginId: requireText(loginId, "loginId"),
-            targetVaultId: target.vaultId,
-            conflict: transferConflict(conflict),
-            move: requireBoolean(move, "move"),
-            folderId: optionalFolderId(folderId),
-            importTotp:
-              importTotp === undefined
-                ? false
-                : requireBoolean(importTotp, "importTotp"),
-            attempt: optionalText(attempt, "attempt") ?? undefined,
-          },
-          sender.activityId,
-        )
-      },
+      ),
     ),
-    "popup.transferNoteTargets": popupOnly(async ({ vaultId, noteId }) => {
-      const vault = namedVault(providers, vaultId)
-      return transferNoteTargets(
+    "popup.transferLogin": popupOnly(async (input, { activityId }) =>
+      transferLogin(
         providers,
-        vault.vaultId,
-        requireText(noteId, "noteId"),
-      )
-    }),
-    "popup.transferNote": popupOnly(
-      async (
-        { sourceVaultId, noteId, targetVaultId, move, folderId, attempt },
-        sender,
-      ) => {
-        const source = namedVault(providers, sourceVaultId)
-        const target = namedVault(providers, targetVaultId)
-        return transferNote(
-          providers,
-          {
-            sourceVaultId: source.vaultId,
-            noteId: requireText(noteId, "noteId"),
-            targetVaultId: target.vaultId,
-            move: requireBoolean(move, "move"),
-            folderId: optionalFolderId(folderId),
-            attempt: optionalText(attempt, "attempt") ?? undefined,
-          },
-          sender.activityId,
-        )
-      },
-    ),
-    "options.vaultFolders": connectPages(async ({ vaultId }, sender) => {
-      const vault = namedVault(providers, vaultId)
-      return vault.provider.folders
-        ? vault.provider.folders(vault.vaultId, ...parentArg(sender.activityId))
-        : []
-    }),
-    "options.batchTransfer": connectPages(
-      async (
         {
-          sourceVaultId,
-          targetVaultId,
-          folderId,
-          includeSubfolders,
-          conflict,
-          move,
+          ...vaultPair(input),
+          loginId: requireText(input.loginId, "loginId"),
+          conflict: transferConflict(input.conflict),
+          move: requireBoolean(input.move, "move"),
+          folderId: optionalFolderId(input.folderId),
+          importTotp:
+            input.importTotp === undefined
+              ? false
+              : requireBoolean(input.importTotp, "importTotp"),
+          attempt: optionalText(input.attempt, "attempt") ?? undefined,
         },
-        sender,
-      ) => {
-        const source = namedVault(providers, sourceVaultId)
-        const target = namedVault(providers, targetVaultId)
-        return batchTransferVault(
-          providers,
-          {
-            sourceVaultId: source.vaultId,
-            targetVaultId: target.vaultId,
-            folderId: requireText(folderId, "folderId"),
-            includeSubfolders: requireBoolean(
-              includeSubfolders,
-              "includeSubfolders",
-            ),
-            conflict: batchConflict(conflict),
-            move: requireBoolean(move, "move"),
-          },
-          sender.activityId,
-        )
-      },
+        activityId,
+      ),
+    ),
+    "popup.transferNoteTargets": popupOnly(async ({ vaultId, noteId }) =>
+      transferNoteTargets(
+        providers,
+        namedVault(providers, vaultId).vaultId,
+        requireText(noteId, "noteId"),
+      ),
+    ),
+    "popup.transferNote": popupOnly(async (input, { activityId }) =>
+      transferNote(
+        providers,
+        {
+          ...vaultPair(input),
+          noteId: requireText(input.noteId, "noteId"),
+          move: requireBoolean(input.move, "move"),
+          folderId: optionalFolderId(input.folderId),
+          attempt: optionalText(input.attempt, "attempt") ?? undefined,
+        },
+        activityId,
+      ),
+    ),
+    "options.vaultFolders": connectPages(vaultFolders(providers)),
+    "options.batchTransfer": connectPages(async (input, { activityId }) =>
+      batchTransferVault(
+        providers,
+        {
+          ...vaultPair(input),
+          folderId: requireText(input.folderId, "folderId"),
+          includeSubfolders: requireBoolean(
+            input.includeSubfolders,
+            "includeSubfolders",
+          ),
+          conflict: batchConflict(input.conflict),
+          move: requireBoolean(input.move, "move"),
+        },
+        activityId,
+      ),
     ),
   } satisfies Partial<Handlers<BackgroundApi>>
 }

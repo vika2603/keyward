@@ -45,10 +45,12 @@ function useStrengthEvaluator(): StrengthEvaluator | null {
   return evaluator
 }
 
+const NO_INPUTS: readonly string[] = []
+
 /** Local zxcvbn strength bar for password inputs and generated passwords. */
 export function PasswordStrengthMeter({
   password,
-  userInputs = [],
+  userInputs = NO_INPUTS,
 }: {
   password: string
   userInputs?: readonly string[]
@@ -66,7 +68,7 @@ export function PasswordStrengthMeter({
     <div
       data-testid="password-strength-meter"
       data-level={level}
-      className="flex items-center gap-2 pt-0.5"
+      className="reveal-row flex items-center gap-2 pt-0.5"
     >
       <div className="flex flex-1 gap-1" aria-hidden="true">
         {[1, 2, 3, 4].map((bar) => (

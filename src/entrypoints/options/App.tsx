@@ -13,6 +13,7 @@ import { useAppearance } from "@/components/keyward/appearance"
 import { hasOpenPopupLayer } from "@/components/keyward/open-layer"
 import { changePage } from "@/components/keyward/page-transition"
 import { usePasswordsAvailability } from "@/components/keyward/passwords-setup"
+import { settingsSections } from "@/components/keyward/settings-sections"
 import { ViewHeader } from "@/components/keyward/view-header"
 import { BusyButton } from "@/components/ui/button"
 import { Toaster } from "@/components/ui/toast"
@@ -39,30 +40,7 @@ import { SitesPage } from "./sites-page"
 import { VaultsPage } from "./vaults-page"
 
 const PAGES = [
-  {
-    hash: "vaults",
-    title: () => t("options.vaults.title"),
-    Icon: Icons.Vault,
-    Page: VaultsPage,
-  },
-  {
-    hash: "general",
-    title: () => t("options.general.title"),
-    Icon: Icons.SlidersHorizontal,
-    Page: GeneralPage,
-  },
-  {
-    hash: "email",
-    title: () => t("options.email.title"),
-    Icon: Icons.Mail,
-    Page: EmailPage,
-  },
-  {
-    hash: "sites",
-    title: () => t("options.sites.title"),
-    Icon: Icons.Globe,
-    Page: SitesPage,
-  },
+  ...settingsSections,
   {
     hash: "diagnostics",
     title: activityTitle,
@@ -170,16 +148,22 @@ function Settings({ hash }: { hash: string }) {
     if (hiddenLog && logging) location.replace("#general")
   }, [hiddenLog, logging])
   // Old shortcut bookmarks open General with the keyboard section expanded.
-  const requested = hash === "keys" || (hiddenLog && logging) ? "general" : hash
+  const requested =
+    hash === "keys" || (hiddenLog && logging) ? "general" : hash || "vaults"
   const [shown, setShown] = useState(requested)
+  const positions = useRef(new Map<string, number>())
   const reveal = useCallback(() => {
     changePage(() => {
-      if (currentHash() === hash) setShown(requested)
-    })
-  }, [hash, requested])
+      if (currentHash() !== hash) return
+      positions.current.set(shown, window.scrollY)
+      setShown(requested)
+    }, "section")
+  }, [hash, requested, shown])
   useLayoutEffect(() => {
-    if (shown === requested) window.scrollTo(0, 0)
-  }, [shown, requested])
+    // A link to a specific preference controls its own focus and scroll.
+    if (!location.hash.includes("?"))
+      window.scrollTo(0, positions.current.get(shown) ?? 0)
+  }, [shown])
   const pageFor = (key: string) =>
     pages.find((candidate) => candidate.hash === key) ??
     (key === "diagnostics" ? PAGES[1] : PAGES[0])
@@ -189,18 +173,18 @@ function Settings({ hash }: { hash: string }) {
     hash !== "diagnostics" && pageFor(requested).hash === "vaults",
   )
   if (hiddenLog && shown === "diagnostics" && !logging) return null
+  const sections = {
+    vaults: <VaultsPage passwords={passwords} />,
+    general: <GeneralPage />,
+    email: <EmailPage />,
+    sites: <SitesPage lookupMemory={lookupMemory} />,
+  }
   // Only the destination mounts alongside the current section. A newer hash
   // discards that pending tree, and a completed switch discards the old form.
   const section = (key: string) => {
     const target = pageFor(key)
     const pending = key !== shown
     const wide = "wide" in target
-    let content: React.ReactNode
-    if (target.hash === "vaults")
-      content = <target.Page passwords={passwords} />
-    else if (target.hash === "sites")
-      content = <target.Page lookupMemory={lookupMemory} />
-    else content = <target.Page />
     return (
       <div
         key={key}
@@ -225,7 +209,7 @@ function Settings({ hash }: { hash: string }) {
               </span>
             }
           >
-            {content}
+            {"Page" in target ? <target.Page /> : sections[target.hash]}
           </Suspense>
         </PageReady>
       </div>

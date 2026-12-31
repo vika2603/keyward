@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState } from "react"
-import { callBackground, VAULTS_CHANGED_KEY } from "@/background/api"
+import { callBackground, onVaultsChanged } from "@/background/api"
 import type { PasswordsAvailability } from "@/background/master-password"
 import { onVaultLock } from "@/lib/popup-session"
 import type { SignInTarget } from "./server-picker"
@@ -110,19 +110,16 @@ export function usePasswordsOffer(
   }, [key, loadCount])
   useEffect(() => {
     const reload = () => setLoadCount((count) => count + 1)
-    const changed = (changes: Record<string, unknown>, area: string) => {
-      if (area === "local" && VAULTS_CHANGED_KEY in changes) reload()
-    }
     const shown = () => {
       if (document.visibilityState === "visible") reload()
     }
-    browser.storage.onChanged.addListener(changed)
+    const stopRefresh = onVaultsChanged(reload)
     document.addEventListener("visibilitychange", shown)
     const stop = onVaultLock(reload)
     return () => {
       stop()
       document.removeEventListener("visibilitychange", shown)
-      browser.storage.onChanged.removeListener(changed)
+      stopRefresh()
     }
   }, [])
   return offer

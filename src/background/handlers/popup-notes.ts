@@ -1,59 +1,30 @@
 import type { Handlers } from "@/lib/messaging"
-import { parentArg } from "@/lib/trace-method"
 import type { BackgroundApi } from "../api"
 import type { Providers } from "../providers"
-import { namedVaultWith, noNotes } from "./capabilities"
+import { noNotes, popupVault, textArg } from "./capabilities"
 import { popupOnly } from "./senders"
 import { noteInput, optionalText, requireText } from "./validation"
 
 export function popupNoteHandlers(providers: Providers) {
+  const { withResult, command } = popupVault(providers)
+  const id = textArg("noteId")
   return {
-    "popup.note": popupOnly(({ vaultId, noteId }, sender) => {
-      const vault = namedVaultWith(providers, vaultId, "note", noNotes)
-      return vault.provider.note(
-        vault.vaultId,
-        requireText(noteId, "noteId"),
-        ...parentArg(sender.activityId),
-      )
-    }),
-    "popup.editableNote": popupOnly(({ vaultId, noteId }, sender) => {
-      const vault = namedVaultWith(providers, vaultId, "editableNote", noNotes)
-      return vault.provider.editableNote(
-        vault.vaultId,
-        requireText(noteId, "noteId"),
-        ...parentArg(sender.activityId),
-      )
-    }),
+    "popup.note": withResult((p) => p.note, id, noNotes),
+    "popup.editableNote": withResult((p) => p.editableNote, id, noNotes),
     "popup.noteTargets": popupOnly(() => providers.noteTargets()),
-    "popup.saveNote": popupOnly.ack(
-      async ({ vaultId, note, attempt }, sender) => {
-        const vault = namedVaultWith(providers, vaultId, "saveNote", noNotes)
-        await vault.provider.saveNote(
-          vault.vaultId,
-          noteInput(note),
-          optionalText(attempt, "attempt") ?? undefined,
-          ...parentArg(sender.activityId),
-        )
-      },
+    "popup.saveNote": command(
+      (p) => p.saveNote,
+      ({ note, attempt }) => [
+        noteInput(note),
+        optionalText(attempt, "attempt") ?? undefined,
+      ],
+      noNotes,
     ),
-    "popup.editNote": popupOnly.ack(
-      async ({ vaultId, noteId, note }, sender) => {
-        const vault = namedVaultWith(providers, vaultId, "editNote", noNotes)
-        await vault.provider.editNote(
-          vault.vaultId,
-          requireText(noteId, "noteId"),
-          noteInput(note),
-          sender.activityId,
-        )
-      },
+    "popup.editNote": command(
+      (p) => p.editNote,
+      ({ noteId, note }) => [requireText(noteId, "noteId"), noteInput(note)],
+      noNotes,
     ),
-    "popup.removeNote": popupOnly.ack(async ({ vaultId, noteId }, sender) => {
-      const vault = namedVaultWith(providers, vaultId, "remove")
-      await vault.provider.remove(
-        vault.vaultId,
-        requireText(noteId, "noteId"),
-        ...parentArg(sender.activityId),
-      )
-    }),
+    "popup.removeNote": command((p) => p.remove, id),
   } satisfies Partial<Handlers<BackgroundApi>>
 }

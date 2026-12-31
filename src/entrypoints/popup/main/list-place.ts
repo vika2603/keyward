@@ -25,6 +25,8 @@ export interface ListPlace {
   createdFolder?: { vaultId: string; id: string }
   groupFilters: AccountFilters
   scrollTop: number
+  /** Inactive split panes keep only their row keys, never the details or revealed fields. */
+  tabDetails?: Partial<Record<ProviderTab, string>>
   /** Unsearched positions in other tabs, for this popup only. */
   tabScroll?: Partial<
     Record<
@@ -32,6 +34,8 @@ export interface ListPlace {
       Pick<ListPlace, "itemFilter" | "groupFilters" | "scrollTop">
     >
   >
+  /** Search results have their own positions, discarded when the query changes. */
+  searchScroll?: ListPlace["tabScroll"]
   /** Disambiguates multiple appearances of an item in shared collections. */
   openedBranch?: string
   /** The item opened from the list, whose row takes the focus back once the list shows again. */
@@ -41,6 +45,12 @@ export interface ListPlace {
    * soon as a vault changes, so no name of a locked vault shows again.
    */
   loaded?: LoadedLists
+}
+
+/** Only the unsearched list positions survive a change of page, query or vault access. */
+export function clearTabContext(place: ListPlace) {
+  delete place.tabDetails
+  delete place.searchScroll
 }
 
 /** Names a listed item, as its row's `data-row` does. */

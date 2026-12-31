@@ -15,6 +15,7 @@ import {
   readFullNote,
 } from "./full-item"
 import type { Providers } from "./providers"
+import { requireDifferentVault } from "./transfer"
 import { VaultSteps } from "./vault-step"
 
 export type BatchConflictMode = "skip" | "update" | "create"
@@ -321,12 +322,7 @@ export async function batchTransferVault(
   parentId?: number,
 ): Promise<BatchTransferResult> {
   const { sourceVaultId, targetVaultId, folderId, includeSubfolders } = input
-  if (sourceVaultId === targetVaultId) {
-    throw new VaultError(
-      "Choose a different vault as the destination",
-      "invalidInput",
-    )
-  }
+  requireDifferentVault(sourceVaultId, targetVaultId)
 
   const source = providers.providerOf(sourceVaultId)
   const target = providers.providerOf(targetVaultId)

@@ -66,6 +66,16 @@ export const callBackground = createRequestClient<
  */
 export const VAULTS_CHANGED_KEY = "sources.changedAt"
 
+/** Notify once per local write, even when several watched keys changed together. */
+export function onVaultsChanged(refresh: () => void, ...relatedKeys: string[]) {
+  const keys = [VAULTS_CHANGED_KEY, ...relatedKeys]
+  const changed = (changes: Record<string, unknown>, area: string) => {
+    if (area === "local" && keys.some((key) => key in changes)) refresh()
+  }
+  browser.storage.onChanged.addListener(changed)
+  return () => browser.storage.onChanged.removeListener(changed)
+}
+
 /**
  * A view that asks for the Passwords pairing code holds a port of this name open. When the last
  * one closes while the code is awaited, the pairing ends and the Mac closes its code window.

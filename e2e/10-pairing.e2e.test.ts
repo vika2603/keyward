@@ -61,8 +61,7 @@ describe("Passwords through its helper", () => {
 
   /** Opens a page and its menu under `selector`, once the menu lists `login`. */
   async function openMenu(pathname: string, selector: string, login: string) {
-    const page = await extension.context.newPage()
-    await page.goto(`${site.origin}${pathname}`, { waitUntil: "networkidle" })
+    const page = await openSitePage(extension, site.origin, pathname)
     const field = page.locator(selector)
     await field.click()
     const frame = page.frameLocator('iframe[src*="inline-menu.html"]')

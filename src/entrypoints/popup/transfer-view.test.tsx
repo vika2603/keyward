@@ -10,9 +10,8 @@ import type {
 import {
   findButton,
   getButton,
-  render,
+  renderWithToasts,
 } from "@/components/keyward/test-support"
-import { Toaster } from "@/components/ui/toast"
 import { t } from "@/lib/i18n"
 import { RequestError } from "@/lib/messaging"
 import { passwordsAccount } from "@/lib/providers/test-support"
@@ -67,25 +66,20 @@ async function renderTransfer(
   const onMoved = vi.fn()
   const props = { vault: PERSONAL, onBack, onMoved }
   await act(async () => {
-    render(
-      <Toaster>
-        {kind === "note" ? (
-          <TransferNoteView
-            {...props}
-            note={{ id: "note", name: "Door code" }}
-          />
-        ) : (
-          <TransferView
-            {...props}
-            login={{
-              id: "login",
-              title: "example.com",
-              username: "alice",
-              host: "example.com",
-            }}
-          />
-        )}
-      </Toaster>,
+    renderWithToasts(
+      kind === "note" ? (
+        <TransferNoteView {...props} note={{ id: "note", name: "Door code" }} />
+      ) : (
+        <TransferView
+          {...props}
+          login={{
+            id: "login",
+            title: "example.com",
+            username: "alice",
+            host: "example.com",
+          }}
+        />
+      ),
     )
   })
   return { onBack, onMoved, transfer }
@@ -94,6 +88,10 @@ async function renderTransfer(
 describe("transfer views", () => {
   it.each([
     [{ outcome: "updated", moved: false }, "Updated in Work."],
+    [
+      { outcome: "unconfirmed", moved: false, totpSetupRequested: true },
+      t("error.apple.saveUnconfirmed"),
+    ],
     [
       { outcome: "created", moved: false, originalKept: true },
       "Copied to Work; the original wasn't deleted.",
@@ -104,7 +102,19 @@ describe("transfer views", () => {
       const { onBack, onMoved } = await renderTransfer("login", result)
       await submitTwice("Update in Work")
       await screen.findByText(message)
-      expect(requested("popup.transferLogin")).toHaveLength(1)
+      expect(requested("popup.transferLogin")).toMatchObject([
+        [
+          "popup.transferLogin",
+          {
+            sourceVaultId: PERSONAL.id,
+            targetVaultId: WORK.id,
+            loginId: "login",
+            conflict: "update",
+            move: false,
+            folderId: null,
+          },
+        ],
+      ])
       expect(onBack).toHaveBeenCalledOnce()
       expect(onMoved).not.toHaveBeenCalled()
     },

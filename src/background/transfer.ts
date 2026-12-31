@@ -57,23 +57,27 @@ export interface TransferTargetsResult {
   sourceEditable: boolean
 }
 
-interface TransferLoginInput {
+export interface TransferOptions {
   sourceVaultId: string
-  loginId: string
   targetVaultId: string
-  conflict: "create" | "update"
   move: boolean
   folderId: string | null
-  importTotp?: boolean
-  /** Names the attempt to store the copy, the same for each try, so a retry stores no second one. */
+  /** Reuse the attempt on retries so a failed response never leads to a second copy. */
   attempt?: string
 }
 
-export interface TransferLoginResult {
+interface TransferLoginInput extends TransferOptions {
+  loginId: string
+  conflict: "create" | "update"
+  importTotp?: boolean
+}
+
+interface TransferNoteInput extends TransferOptions {
+  noteId: string
+}
+
+export interface TransferLoginResult extends TransferResult {
   outcome: "created" | "updated" | "unconfirmed"
-  moved: boolean
-  /** Set when the target took the login but the original could not be moved to the trash. */
-  originalKept?: boolean
   /** The setup request was sent to the target app, which does not report whether it saved the key. */
   totpSetupRequested?: boolean
 }
@@ -89,23 +93,18 @@ export interface NoteTransferTargetsResult {
   sourceEditable: boolean
 }
 
-interface TransferNoteInput {
-  sourceVaultId: string
-  noteId: string
-  targetVaultId: string
-  move: boolean
-  folderId: string | null
-  /** Names the attempt to store the copy, the same for each try, so a retry stores no second one. */
-  attempt?: string
-}
-
-export interface TransferNoteResult {
+export interface TransferResult {
   moved: boolean
-  /** Set when the target took the note but the original could not be moved to the trash. */
+  /** Set when the target took the item but the original could not be moved to the trash. */
   originalKept?: boolean
 }
 
-function requireDifferentVault(sourceVaultId: string, targetVaultId: string) {
+export type TransferNoteResult = TransferResult
+
+export function requireDifferentVault(
+  sourceVaultId: string,
+  targetVaultId: string,
+) {
   if (sourceVaultId === targetVaultId)
     throw new VaultError(
       "Choose a different vault as the destination",
@@ -113,16 +112,17 @@ function requireDifferentVault(sourceVaultId: string, targetVaultId: string) {
     )
 }
 
-async function savableVault(
+async function transferProviders(
   providers: Providers,
-  targetVaultId: string,
-): Promise<VaultInfo> {
-  const vault = (await providers.savable()).find(
-    (candidate) => candidate.id === targetVaultId,
-  )
-  if (!vault)
+  { sourceVaultId, targetVaultId }: TransferOptions,
+) {
+  requireDifferentVault(sourceVaultId, targetVaultId)
+  if (!(await providers.savable()).some((vault) => vault.id === targetVaultId))
     throw new VaultError("The chosen place is not available", "unknownVault")
-  return vault
+  return {
+    source: providers.providerOf(sourceVaultId),
+    target: providers.providerOf(targetVaultId),
+  }
 }
 
 /** First URI accepted by a provider's `canSave` check, or null when none qualifies. */
@@ -307,10 +307,7 @@ async function prepareLoginTransfer(
   parentId?: number,
 ): Promise<LoginTransfer> {
   const { sourceVaultId, loginId, targetVaultId } = input
-  requireDifferentVault(sourceVaultId, targetVaultId)
-  await savableVault(providers, targetVaultId)
-  const source = providers.providerOf(sourceVaultId)
-  const target = providers.providerOf(targetVaultId)
+  const { source, target } = await transferProviders(providers, input)
   const read = await readFullLogin(source, sourceVaultId, loginId, parentId)
   if (read.withheld) {
     throw new VaultError(
@@ -396,20 +393,17 @@ async function importCodeKey(transfer: LoginTransfer): Promise<boolean> {
   return true
 }
 
-/**
- * Moves the original of an item the target took to the trash; false when that fails, which leaves
- * the original as it was, so the user can still use or remove it.
- */
+/** A failed move after a successful copy leaves the original for the user. */
 async function trashOriginal(
   source: VaultProvider,
   sourceVaultId: string,
   itemId: string,
-): Promise<boolean> {
+): Promise<TransferResult> {
   try {
     await source.remove?.(sourceVaultId, itemId)
-    return true
+    return { moved: true }
   } catch {
-    return false
+    return { moved: false, originalKept: true }
   }
 }
 
@@ -429,13 +423,14 @@ export async function transferLogin(
       : { outcome, moved: false }
   }
   if (!input.move || outcome === "unconfirmed") return { outcome, moved: false }
-  const trashed = await trashOriginal(
-    transfer.source,
-    input.sourceVaultId,
-    input.loginId,
-  )
-  if (!trashed) return { outcome, moved: false, originalKept: true }
-  return { outcome, moved: true }
+  return {
+    outcome,
+    ...(await trashOriginal(
+      transfer.source,
+      input.sourceVaultId,
+      input.loginId,
+    )),
+  }
 }
 
 /** Lists other ready vaults that support storing secure notes. */
@@ -475,36 +470,29 @@ export async function transferNote(
   providers: Providers,
   input: TransferNoteInput,
   parentId?: number,
-): Promise<TransferNoteResult> {
+): Promise<TransferResult> {
   const { sourceVaultId, noteId, targetVaultId, move, folderId, attempt } =
     input
-  requireDifferentVault(sourceVaultId, targetVaultId)
-  await savableVault(providers, targetVaultId)
-  const sourceProvider = providers.providerOf(sourceVaultId)
-  const targetProvider = providers.providerOf(targetVaultId)
-  if (!targetProvider.saveNote)
+  const { source, target } = await transferProviders(providers, input)
+  if (!target.saveNote)
     throw new VaultError("The chosen place is not available", "unknownVault")
-  const read = await readFullNote(sourceProvider, sourceVaultId, noteId)
+  const read = await readFullNote(source, sourceVaultId, noteId)
   if (read.withheld) {
     throw new VaultError(
       "Confirm the master password before transferring this note",
       "bitwarden.reprompt",
     )
   }
-  if (
-    move &&
-    (read.hasAttachments || !read.editable || !sourceProvider.remove)
-  ) {
+  if (move && (read.hasAttachments || !read.editable || !source.remove)) {
     throw new VaultError("This note cannot be deleted", "notEditable")
   }
 
-  await targetProvider.saveNote(
+  await target.saveNote(
     targetVaultId,
     { ...read.item, folderId },
     attempt,
     ...parentArg(parentId),
   )
   if (!move) return { moved: false }
-  const trashed = await trashOriginal(sourceProvider, sourceVaultId, noteId)
-  return trashed ? { moved: true } : { moved: false, originalKept: true }
+  return trashOriginal(source, sourceVaultId, noteId)
 }

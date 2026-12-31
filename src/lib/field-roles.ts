@@ -1,3 +1,5 @@
+import { byLanguage } from "./i18n/language"
+
 export const FIELD_ROLES = [
   "username",
   "currentPassword",
@@ -10,24 +12,14 @@ export type FieldChoice = (typeof FIELD_ROLES)[number]
 export type FieldRole = Exclude<FieldChoice, "auto">
 export type FieldRule = { key: string; role: FieldRole }
 
-export const fieldLabels = {
-  "zh-CN": {
-    username: "用户名",
-    currentPassword: "当前密码",
-    newPassword: "新密码或确认密码",
-    code: "验证码",
-    unknown: "忽略此字段",
-    auto: "恢复自动识别",
-  },
-  en: {
-    username: "Username",
-    currentPassword: "Current Password",
-    newPassword: "New or Confirm Password",
-    code: "Verification Code",
-    unknown: "Ignore Field",
-    auto: "Detect Automatically",
-  },
-}
+export const fieldLabels = /* @__PURE__ */ byLanguage({
+  username: ["Username", "用户名"],
+  currentPassword: ["Current Password", "当前密码"],
+  newPassword: ["New or Confirm Password", "新密码或确认密码"],
+  code: ["Verification Code", "验证码"],
+  unknown: ["Ignore Field", "忽略此字段"],
+  auto: ["Detect Automatically", "恢复自动识别"],
+})
 
 export function typeAcceptsRole(type: string, choice: FieldChoice) {
   const password = choice === "currentPassword" || choice === "newPassword"

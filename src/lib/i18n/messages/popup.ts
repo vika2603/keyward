@@ -247,6 +247,8 @@ export const popup = {
     "This page is not a web page.",
     "当前页面不是网页。",
   ],
+  "popup.quick.title": ["Quick actions", "快速操作"],
+  "popup.quick.search": ["Search for “{text}”", "搜索“{text}”"],
   "popup.main.search": ["Search", "搜索"],
   "popup.main.searchPasswords": [
     "Search site logins or a website",

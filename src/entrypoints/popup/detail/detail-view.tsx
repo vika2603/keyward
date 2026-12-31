@@ -20,6 +20,7 @@ import type {
   PasskeySummary,
   VaultInfo,
 } from "@/lib/providers/types"
+import { trashItem } from "../recovery-actions"
 import { onPanelPageChange } from "../surface"
 import type { ArchiveInfo, TrashInfo } from "../views"
 import { DetailRow, IconButton, MaskText, Section } from "./detail-parts"
@@ -215,8 +216,7 @@ export function DetailView(props: {
   /** True once the login is gone; false when the request failed and its error shows. */
   const remove = async () =>
     (await requestOrNotify(async () => {
-      await callBackground("popup.removeLogin", ids)
-      notify(t("popup.detail.deletedNotice", { name }), "success")
+      await trashItem(vault, "login", login.id, name)
       onDone()
       return true
     })) === true

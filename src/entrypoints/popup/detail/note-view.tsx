@@ -1,19 +1,15 @@
 import { useMemo } from "react"
-import { callBackground } from "@/background/api"
 import { errorCodeOf } from "@/components/keyward/errors"
 import { formatDate } from "@/components/keyward/format"
 import { NoteIcon } from "@/components/keyward/note-icon"
-import {
-  notify,
-  notifyError,
-  requestOrNotify,
-} from "@/components/keyward/notify"
+import { notifyError, requestOrNotify } from "@/components/keyward/notify"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
 import { useDelayedNotice } from "@/hooks/use-delayed-notice"
 import { t } from "@/lib/i18n"
 import type { NoteSummary, VaultInfo } from "@/lib/providers/types"
 import { recordDetails } from "../record-fields"
+import { trashItem } from "../recovery-actions"
 import type { ArchiveInfo, TrashInfo } from "../views"
 import {
   CopyButton,
@@ -64,8 +60,7 @@ export function NoteView(props: {
   /** True once the note is gone; false when the request failed and its error shows. */
   const remove = async () =>
     (await requestOrNotify(async () => {
-      await callBackground("popup.removeNote", ids)
-      notify(t("popup.detail.deletedNotice", { name }), "success")
+      await trashItem(vault, "note", note.id, name)
       props.onDone()
       return true
     })) === true

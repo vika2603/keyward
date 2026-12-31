@@ -16,9 +16,12 @@ function replyWith(body: string, status: number): void {
 }
 
 describe("BitwardenApi", () => {
+  const defaultApi = () =>
+    new BitwardenApi(serverUrls("https://vault.example.test"))
+
   it("keeps sign-in and sync requests on their configured endpoints", async () => {
     replyWith(JSON.stringify({ options: {}, token: "token" }), 200)
-    const api = new BitwardenApi(serverUrls("https://vault.example.test"))
+    const api = defaultApi()
     await api.passkeyAssertionOptions()
     await api.sync("access-token")
     const calls = vi.mocked(fetch).mock.calls
@@ -83,7 +86,7 @@ describe("BitwardenApi", () => {
 
   it("preserves the prelogin, form and JSON encodings", async () => {
     replyWith("{}", 200)
-    const api = new BitwardenApi(serverUrls("https://vault.example.test"))
+    const api = defaultApi()
     await api.prelogin("user@example.test")
     await api.refreshToken("sample")
     await api.createFolder("access-token", "folder")
@@ -108,7 +111,7 @@ describe("BitwardenApi", () => {
       "fetch",
       vi.fn(async () => new Response(null, { status: 204 })),
     )
-    const api = new BitwardenApi(serverUrls("https://vault.example.test"))
+    const api = defaultApi()
     await expect(api.revisionDate("sample")).resolves.toBeNull()
     await expect(api.sync("sample")).rejects.toMatchObject({
       status: 204,
@@ -127,8 +130,9 @@ describe("BitwardenApi", () => {
         errorModel: { message: "Test failure" },
       }
       replyWith(JSON.stringify(body), status)
-      const api = new BitwardenApi(serverUrls("https://vault.example.test"))
-      await expect(api.deleteFolder("sample", "folder")).rejects.toMatchObject({
+      await expect(
+        defaultApi().deleteFolder("sample", "folder"),
+      ).rejects.toMatchObject({
         status,
         body,
         message: "Test failure",
@@ -153,8 +157,7 @@ describe("BitwardenApi", () => {
             }),
         ),
       )
-      const api = new BitwardenApi(serverUrls("https://vault.example.test"))
-      const failure = api
+      const failure = defaultApi()
         .revisionDate("sample")
         .catch((error: unknown) => error)
       await vi.advanceTimersByTimeAsync(19_999)
@@ -178,8 +181,9 @@ describe("BitwardenApi", () => {
         throw new TypeError("Failed to fetch")
       }),
     )
-    const api = new BitwardenApi(serverUrls("https://vault.example.test"))
-    await expect(api.sync("access-token")).rejects.toBeInstanceOf(NetworkError)
+    await expect(defaultApi().sync("access-token")).rejects.toBeInstanceOf(
+      NetworkError,
+    )
   })
 
   it("gives up on a server that does not answer and reports a network failure", async () => {
@@ -195,8 +199,7 @@ describe("BitwardenApi", () => {
           }),
       ),
     )
-    const api = new BitwardenApi(serverUrls("https://vault.example.test"))
-    const failure = api.sync("access-token")
+    const failure = defaultApi().sync("access-token")
     const settled = failure.catch((error: unknown) => error)
     await vi.advanceTimersByTimeAsync(30_000)
     expect(await settled).toBeInstanceOf(NetworkError)
@@ -219,8 +222,9 @@ describe("BitwardenApi", () => {
         })
       }),
     )
-    const api = new BitwardenApi(serverUrls("https://vault.example.test"))
-    const settled = api.sync("access-token").catch((error: unknown) => error)
+    const settled = defaultApi()
+      .sync("access-token")
+      .catch((error: unknown) => error)
     await vi.advanceTimersByTimeAsync(30_000)
     expect(await settled).toBeInstanceOf(NetworkError)
     expect(request.signal?.aborted).toBe(true)
@@ -239,9 +243,8 @@ describe("BitwardenApi", () => {
         return response
       }),
     )
-    const api = new BitwardenApi(serverUrls("https://vault.example.test"))
     await expect(
-      api.deleteCipher("access-token", "cipher-1"),
+      defaultApi().deleteCipher("access-token", "cipher-1"),
     ).resolves.toBeUndefined()
   })
 
@@ -265,46 +268,39 @@ describe("BitwardenApi", () => {
           }),
       ),
     )
-    const api = new BitwardenApi(serverUrls("https://vault.example.test"))
-    const settled = api.sync("access-token").catch((error: unknown) => error)
+    const settled = defaultApi()
+      .sync("access-token")
+      .catch((error: unknown) => error)
     await vi.advanceTimersByTimeAsync(90_000)
     expect(await settled).toEqual({ Profile: {}, Folders: [], Ciphers: [] })
   })
 
   it("reports a successful reply whose JSON cannot be read as a network failure", async () => {
     replyWith("{not json", 200)
-    const api = new BitwardenApi(serverUrls("https://vault.example.test"))
-    await expect(api.sync("access-token")).rejects.toMatchObject({
+    await expect(defaultApi().sync("access-token")).rejects.toMatchObject({
       code: "network",
     })
   })
 
-  it("reports a successful reply whose JSON is not an object as a server error", async () => {
-    replyWith("[]", 200)
-    const api = new BitwardenApi(serverUrls("https://vault.example.test"))
-    const failure = api.sync("access-token")
-    await expect(failure).rejects.toBeInstanceOf(ApiError)
-    await expect(failure).rejects.toMatchObject({
-      code: "bitwarden.api",
-      status: 200,
-    })
-  })
-
-  it("reports an error reply whose JSON cannot be read by its status", async () => {
-    replyWith("{not json", 502)
-    const api = new BitwardenApi(serverUrls("https://vault.example.test"))
-    const failure = api.sync("access-token")
-    await expect(failure).rejects.toBeInstanceOf(ApiError)
-    await expect(failure).rejects.toMatchObject({
-      code: "bitwarden.api",
-      status: 502,
-    })
-  })
+  it.each([
+    [200, "[]"],
+    [502, "{not json"],
+  ] as const)(
+    "retains HTTP %i for a non-object or unreadable error reply (%s)",
+    async (status, body) => {
+      replyWith(body, status)
+      const failure = defaultApi().sync("access-token")
+      await expect(failure).rejects.toBeInstanceOf(ApiError)
+      await expect(failure).rejects.toMatchObject({
+        code: "bitwarden.api",
+        status,
+      })
+    },
+  )
 
   it("reports a passkey sign-in reply without a challenge as a sign-in that did not finish", async () => {
     replyWith('{"options": null}', 200)
-    const api = new BitwardenApi(serverUrls("https://vault.example.test"))
-    await expect(api.passkeyAssertionOptions()).rejects.toMatchObject({
+    await expect(defaultApi().passkeyAssertionOptions()).rejects.toMatchObject({
       code: "bitwarden.signInFailed",
     })
   })

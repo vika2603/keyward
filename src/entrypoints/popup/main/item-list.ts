@@ -9,6 +9,7 @@ import type {
 import { isRecordKind, RECORD_KINDS, type RecordKind } from "@/lib/vault-record"
 import { storedItemView, type View } from "../views"
 import { type FolderRow, folderRows } from "./folder-rows"
+import { listedItemKey } from "./list-place"
 
 export type ItemKind =
   | "all"
@@ -178,6 +179,15 @@ export function itemOf(row: ItemRow) {
 /** A vault's logins, then its notes, in the order the background listed them. */
 export function rowsOfVault(vault: VaultView): ListRow[] {
   return liveRows(vault, vault.logins, vault.notes ?? [])
+}
+
+export function findItemRow(rows: readonly ListRow[], key: string) {
+  return rows.find(
+    (row): row is ItemRow =>
+      row.type !== "folder" &&
+      row.type !== "vault" &&
+      listedItemKey(row.vault.id, itemOf(row).id) === key,
+  )
 }
 
 export function rowKey(row: ListRow): string {

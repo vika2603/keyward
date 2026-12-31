@@ -27,6 +27,17 @@ import { type LookupMemory, SiteLookup } from "./site-lookup"
 import { RuleRows, SiteRows } from "./site-rows"
 import { useConfiguredVaults } from "./use-vault-accounts"
 
+function deleteWithUndo(
+  change: SettingsChange,
+  message: string,
+  restore: () => void,
+) {
+  void updateSettings(change).then(
+    () => notifyWithUndo(message, restore),
+    notifyError,
+  )
+}
+
 /** Puts a deleted group of equivalent domains back where it was, unless a group took its domains since. */
 async function restoreDomainGroup(
   group: string[],
@@ -122,10 +133,10 @@ export function SitesPage({
 
   const deleteSite = (entry: SiteEntry) => {
     const index = settings.sites.indexOf(entry)
-    update(({ sites }) => ({
-      sites: sites.filter((saved) => saved.site !== entry.site),
-    }))
-    notifyWithUndo(
+    deleteWithUndo(
+      ({ sites }) => ({
+        sites: sites.filter((saved) => saved.site !== entry.site),
+      }),
       t("options.sites.sites.deleted", { site: entry.site }),
       () => void restoreSite(entry, index),
     )
@@ -134,12 +145,12 @@ export function SitesPage({
   const deleteDomainGroup = (group: string[]) => {
     const index = settings.equivalentDomains.indexOf(group)
     const key = groupKey(group)
-    update(({ equivalentDomains }) => ({
-      equivalentDomains: equivalentDomains.filter(
-        (saved) => groupKey(saved) !== key,
-      ),
-    }))
-    notifyWithUndo(
+    deleteWithUndo(
+      ({ equivalentDomains }) => ({
+        equivalentDomains: equivalentDomains.filter(
+          (saved) => groupKey(saved) !== key,
+        ),
+      }),
       t("options.sites.domains.deleted"),
       () => void restoreDomainGroup(group, index),
     )
@@ -160,18 +171,18 @@ export function SitesPage({
   const deleteRule = (rule: SiteRule) => {
     const index = settings.rules.indexOf(rule)
     const before = settings.sites
-    update(({ rules, sites }) => ({
-      rules: rules.filter((saved) => saved.id !== rule.id),
-      sites: withRuleSites(sites, rule.id, []),
-    }))
-    notifyWithUndo(
+    deleteWithUndo(
+      ({ rules, sites }) => ({
+        rules: rules.filter((saved) => saved.id !== rule.id),
+        sites: withRuleSites(sites, rule.id, []),
+      }),
       t("options.sites.rules.deleted", { rule: rule.name }),
       () => void restoreRule(rule, index, before),
     )
   }
 
   const changeRule = (id: string, action: "toggle" | "up" | "down") => {
-    update(({ rules }) => {
+    void update(({ rules }) => {
       const index = rules.findIndex((rule) => rule.id === id)
       const target = rules[index]
       if (!target) return {}

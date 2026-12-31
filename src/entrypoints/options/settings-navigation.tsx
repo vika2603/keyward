@@ -105,7 +105,21 @@ export function SettingsNavigation(props: {
         )}
       >
         {!inPanel && <SettingsBrand compact={compact} />}
-        <div className="flex gap-1 min-[520px]:flex-col">
+        <div
+          className="relative isolate flex gap-1 min-[520px]:flex-col"
+          style={
+            {
+              "--section-index": props.pages.findIndex(
+                (page) => page.hash === props.current,
+              ),
+              "--count": props.pages.length,
+            } as CSSProperties
+          }
+        >
+          <span
+            aria-hidden="true"
+            className="settings-selection pointer-events-none absolute top-0 left-0 -z-10 rounded-lg bg-sidebar-accent"
+          />
           {props.pages.map(({ hash, title, Icon }) => {
             const label = title()
             const active = props.current === hash
@@ -123,8 +137,8 @@ export function SettingsNavigation(props: {
                         rail,
                         "grid h-9 flex-1 min-[520px]:h-10 min-[520px]:flex-none",
                         active
-                          ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground"
-                          : "text-muted-foreground hover:bg-muted hover:text-foreground hover:transition-colors hover:delay-100 hover:duration-0",
+                          ? "font-semibold text-sidebar-accent-foreground"
+                          : "text-muted-foreground hover:text-foreground motion-safe:transition-colors motion-safe:duration-100",
                       )}
                     />
                   }

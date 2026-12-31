@@ -2,7 +2,7 @@ import http from "node:http"
 import type { Page } from "playwright-core"
 import { afterEach, describe, expect } from "vitest"
 import { CONTENT_MESSAGE, type ContentMessage } from "@/background/api"
-import { suiteTest as it, openSitePage } from "./fixtures"
+import { suiteTest as it, openSitePage, routeHtml } from "./fixtures"
 import {
   clickOverlay,
   clickToClose,
@@ -89,14 +89,13 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
   it("pairs the login around a domain field and offers generation only in the registration form", async () => {
     await seedAutofillVault()
     const page = await extension.context.newPage()
-    await page.route(`${site.origin}/accounts`, (route) =>
-      route.fulfill({
-        contentType: "text/html",
-        body: `<form><input name="username"><input name="domain" value="team">
+    await routeHtml(
+      page,
+      `${site.origin}/accounts`,
+      `<form><input name="username"><input name="domain" value="team">
           <input type="password" id="secret"><button>Sign in</button></form>
           <form id="create-account"><input type="email"><input type="password" id="other">
           <button>Continue</button></form>`,
-      }),
     )
     await page.goto(`${site.origin}/accounts`, { waitUntil: "networkidle" })
     await page.locator("#secret").click()
@@ -681,10 +680,10 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
     const phone = "+12025550123"
     await seedAutofillVault(site.origin, phone)
     const page = await extension.context.newPage()
-    await page.route(`${site.origin}/phone-login`, (route) =>
-      route.fulfill({
-        contentType: "text/html",
-        body: `<form><input name="identifier" autocomplete="username"><button>Continue</button></form>
+    await routeHtml(
+      page,
+      `${site.origin}/phone-login`,
+      `<form><input name="identifier" autocomplete="username"><button>Continue</button></form>
           <script>
             const form = document.querySelector("form")
             const user = form.querySelector("input")
@@ -700,7 +699,6 @@ describe("E2E 02 — Autofill, Quick Filter, Shadow DOM, Custom Fields & TOTP", 
               form.append(password)
             }
           </script>`,
-      }),
     )
     await page.goto(`${site.origin}/phone-login`, { waitUntil: "networkidle" })
     const user = page.locator('[name="identifier"]')

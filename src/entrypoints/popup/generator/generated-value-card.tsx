@@ -60,7 +60,13 @@ export function GeneratedValueCard(props: {
   const copyLabel = t("popup.generator.copy")
   return (
     <div className="flex shrink-0 flex-col gap-4 pt-2 pb-2">
-      <div className="flex min-w-0 flex-col gap-2.5">
+      {/* Reserve one password line and its strength meter while editing the symbol set. */}
+      <div
+        className={cn(
+          "flex min-w-0 flex-col gap-2.5",
+          kind === "password" && "min-h-14",
+        )}
+      >
         {value !== null ? (
           <div
             ref={valueRef}

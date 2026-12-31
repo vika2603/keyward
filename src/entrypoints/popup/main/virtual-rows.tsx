@@ -3,6 +3,7 @@ import { FolderMinusIcon } from "lucide-react"
 import {
   type RefObject,
   useCallback,
+  useContext,
   useId,
   useLayoutEffect,
   useMemo,
@@ -18,10 +19,17 @@ import {
 import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
 import { useTransientValue } from "@/hooks/use-transient-value"
 import type { Settings } from "@/lib/settings"
+import { RestorePanelDetail } from "../navigation-context"
 import type { View } from "../views"
 import { FoldToggle } from "./fold-toggle"
 import { FolderHeading, type FolderView } from "./folder-view"
-import { itemView, type ListRow, relatedRow, rowKey } from "./item-list"
+import {
+  findItemRow,
+  itemView,
+  type ListRow,
+  relatedRow,
+  rowKey,
+} from "./item-list"
 import { ArchivedRow, LoginRow, NoteRow, TrashedRow } from "./item-rows"
 import { ListMenu } from "./list-menu"
 import { LockVaultButton } from "./lock-vault"
@@ -70,6 +78,12 @@ export function VirtualRows({
   /** An item left the trash or an account locked; the list loads again. */
   onChanged: () => void
 }) {
+  const restore = useContext(RestorePanelDetail)
+  useLayoutEffect(() => {
+    if (!restore) return
+    const row = findItemRow(rows, restore)
+    if (row) onNavigate(itemView(row))
+  }, [restore, rows, onNavigate])
   const [highlight, setHighlight] = useState<ListRow | null>(null)
   const selection = useRowSelection(rows)
   const folders = useFolderDrag(onChanged, folderView, selection.clear)

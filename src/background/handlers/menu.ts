@@ -19,7 +19,7 @@ import {
   fillRegistrationField,
 } from "../autofill"
 import { menuState, menuSuggestion } from "../menu-state"
-import { menuSessions } from "../overlays"
+import { type MenuSession, menuSessions } from "../overlays"
 import { frameUrl, sendToFrame } from "../page"
 import { openPopup } from "../popup-window"
 import type { Providers } from "../providers"
@@ -32,16 +32,24 @@ import { forgetRegistration, registrationDraft } from "../registration-draft"
 import { canSavePasswordRule } from "../signup"
 import { namedVault } from "./capabilities"
 import { closeMenu } from "./request-context"
-import { menuOnly } from "./senders"
+import { overlay } from "./senders"
 import { requireFiniteNumber, requireText } from "./validation"
+
+const menuOnly = overlay("menu", menuSessions)
+
+async function menuPage(
+  { tabId, frameId }: MenuSession,
+  message = "The frame is not a web page",
+) {
+  const page = await frameUrl(tabId, frameId)
+  if (!page) throw new VaultError(message, "notWebPage")
+  return page
+}
 
 export function menuHandlers(providers: Providers) {
   return {
-    "menu.state": menuOnly(async ({ token, part, alias }, sender) => {
-      const session = await menuSessions.claim(sender, token)
-      const page = await frameUrl(session.tabId, session.frameId)
-      if (!page)
-        throw new VaultError("The frame is not a web page", "notWebPage")
+    "menu.state": menuOnly(async (session, { part, alias }, sender) => {
+      const page = await menuPage(session)
       if (
         part !== undefined &&
         part !== "initial" &&
@@ -61,12 +69,10 @@ export function menuHandlers(providers: Providers) {
       return menuState(providers, session, page, part, alias, sender.activityId)
     }),
     "menu.viewLogin": menuOnly.ack(
-      async ({ token, vaultId, loginId }, sender) => {
-        const session = await menuSessions.claim(sender, token)
+      async (session, { vaultId, loginId }, sender) => {
         if (!session.newPassword)
           throw new VaultError("Not a new password menu", "invalidInput")
-        const page = await frameUrl(session.tabId, session.frameId)
-        if (!page) throw new VaultError("Missing page", "notWebPage")
+        const page = await menuPage(session, "Missing page")
         // The popup rechecks the active tab, origin, vault and login before showing details.
         const target = {
           name: "menuLogin" as const,
@@ -81,15 +87,16 @@ export function menuHandlers(providers: Providers) {
       },
     ),
     "menu.fill": menuOnly.ack(
-      async ({ token, vaultId, loginId, confirmInsecure }, sender) => {
-        const session = await menuSessions.claim(sender, token)
+      async (session, { vaultId, loginId, confirmInsecure }, sender) => {
+        const vault = requireText(vaultId, "vaultId")
+        const login = requireText(loginId, "loginId")
         if (session.kind === "code") {
           await fillCode(
             providers,
             session.tabId,
             session.frameId,
-            requireText(vaultId, "vaultId"),
-            requireText(loginId, "loginId"),
+            vault,
+            login,
             session.token,
             sender.activityId,
           )
@@ -98,8 +105,8 @@ export function menuHandlers(providers: Providers) {
             providers,
             session.tabId,
             session.frameId,
-            requireText(vaultId, "vaultId"),
-            requireText(loginId, "loginId"),
+            vault,
+            login,
             {
               allowInsecureHttp: confirmInsecure === true,
               parentId: sender.activityId,
@@ -109,8 +116,7 @@ export function menuHandlers(providers: Providers) {
         await closeMenu(session, false, sender.activityId)
       },
     ),
-    "menu.rememberRule": menuOnly.ack(async ({ token, suggestion }, sender) => {
-      const session = await menuSessions.claim(sender, token)
+    "menu.rememberRule": menuOnly.ack(async (session, { suggestion }) => {
       const page = await frameUrl(session.tabId, session.frameId)
       if (
         !page ||
@@ -142,8 +148,7 @@ export function menuHandlers(providers: Providers) {
       await saveSuggestedOptions(page.hostname, rule)
     }),
     "menu.registration": menuOnly(
-      async ({ token, action, started }, sender) => {
-        const session = await menuSessions.claim(sender, token)
+      async (session, { action, started }, sender) => {
         const { tabId, frameId, signupField, newPassword } = session
         const page = await frameUrl(tabId, frameId)
         const invalid = () =>
@@ -185,8 +190,7 @@ export function menuHandlers(providers: Providers) {
         return null
       },
     ),
-    "menu.emailSettings": menuOnly.ack(async ({ token }, sender) => {
-      const session = await menuSessions.claim(sender, token)
+    "menu.emailSettings": menuOnly.ack(async (session, _, sender) => {
       if (session.signupField !== "email")
         throw new VaultError("No email field", "invalidInput")
       await closeMenu(session, false, sender.activityId)
@@ -195,8 +199,7 @@ export function menuHandlers(providers: Providers) {
       })
     }),
     "menu.fillSuggestion": menuOnly(
-      async ({ token, preview, service }, sender) => {
-        const session = await menuSessions.claim(sender, token)
+      async (session, { preview, service }, sender) => {
         if (session.signupField) {
           await fillRegistrationField(session, preview, service, {
             parentId: sender.activityId,
@@ -217,17 +220,12 @@ export function menuHandlers(providers: Providers) {
         return null
       },
     ),
-    "menu.regenerateSuggestion": menuOnly(async ({ token }, sender) => {
-      const session = await menuSessions.claim(sender, token)
+    "menu.regenerateSuggestion": menuOnly(async (session) => {
       if (!session.newPassword)
         throw new VaultError("No suggestion is offered", "invalidInput")
-      const page = await frameUrl(session.tabId, session.frameId)
-      if (!page)
-        throw new VaultError("The frame is not a web page", "notWebPage")
-      return menuSuggestion(session, page, true)
+      return menuSuggestion(session, await menuPage(session), true)
     }),
-    "menu.usePasskey": menuOnly.ack(async ({ token }, sender) => {
-      const session = await menuSessions.claim(sender, token)
+    "menu.usePasskey": menuOnly.ack(async (session, _, sender) => {
       if (!session.passkey)
         throw new VaultError("No passkey sign-in is offered", "invalidInput")
       await sendToFrame(session.tabId, session.frameId, {
@@ -236,13 +234,10 @@ export function menuHandlers(providers: Providers) {
       await closeMenu(session, false, sender.activityId)
     }),
     "menu.signPasskey": menuOnly.ack(
-      async ({ token, vaultId, loginId, credentialId }, sender) => {
-        const session = await menuSessions.claim(sender, token)
+      async (session, { vaultId, loginId, credentialId }, sender) => {
         if (!session.passkey || !session.passkeyRequest)
           throw new VaultError("No passkey sign-in is offered", "invalidInput")
-        const page = await frameUrl(session.tabId, session.frameId)
-        if (!page)
-          throw new VaultError("The frame is not a web page", "notWebPage")
+        const page = await menuPage(session)
         const top =
           session.frameId !== 0 ? await frameUrl(session.tabId, 0) : page
         const rpId = (
@@ -269,30 +264,23 @@ export function menuHandlers(providers: Providers) {
         await closeMenu(session, false, sender.activityId)
       },
     ),
-    "menu.resize": menuOnly.ack(async ({ token, height }, sender) => {
-      const session = await menuSessions.claim(sender, token)
+    "menu.resize": menuOnly.ack(async (session, { height }) => {
       await sendToFrame(session.tabId, session.frameId, {
         type: "menu.resize",
         token: session.token,
         height: requireFiniteNumber(height, "height"),
       })
     }),
-    "menu.close": menuOnly.ack(async ({ token, focusField }, sender) =>
-      closeMenu(
-        await menuSessions.claim(sender, token),
-        focusField === true,
-        sender.activityId,
-      ),
+    "menu.close": menuOnly.ack((session, { focusField }, sender) =>
+      closeMenu(session, focusField === true, sender.activityId),
     ),
-    "menu.focusField": menuOnly.ack(async ({ token }, sender) => {
-      const session = await menuSessions.claim(sender, token)
+    "menu.focusField": menuOnly.ack(async (session) => {
       await sendToFrame(session.tabId, session.frameId, {
         type: "menu.focusField",
         token: session.token,
       }).catch(() => {})
     }),
-    "menu.connect": menuOnly(async ({ token, vaultId }, sender) => {
-      await menuSessions.claim(sender, token)
+    "menu.connect": menuOnly(async (_session, { vaultId }, sender) => {
       const vault = namedVault(providers, vaultId)
       const windowId = sender.tab?.windowId
       if (vault.provider.kind === "apple" && windowId !== undefined) {
@@ -318,8 +306,7 @@ export function menuHandlers(providers: Providers) {
       })
       return null
     }),
-    "menu.newLogin": menuOnly.ack(async ({ token }, sender) => {
-      const session = await menuSessions.claim(sender, token)
+    "menu.newLogin": menuOnly.ack(async (session, _, sender) => {
       await closeMenu(session, false, sender.activityId)
       await openPopup({ name: "add" })
     }),

@@ -2,10 +2,35 @@ import { ArchiveRestoreIcon, Trash2Icon } from "lucide-react"
 import { useState } from "react"
 import { callBackground } from "@/background/api"
 import { ConfirmDialog } from "@/components/keyward/confirm-dialog"
-import { notify } from "@/components/keyward/notify"
+import {
+  notify,
+  notifyError,
+  notifyWithUndo,
+} from "@/components/keyward/notify"
 import { BusyButton } from "@/components/ui/button"
 import { useAction } from "@/hooks/use-action"
 import { t } from "@/lib/i18n"
+import type { VaultInfo } from "@/lib/providers/types"
+
+/** Only Bitwarden supports restoring a trashed item. Never undo a permanent deletion. */
+export async function trashItem(
+  { id: vaultId, kind }: VaultInfo,
+  type: "login" | "note",
+  itemId: string,
+  name: string,
+) {
+  if (type === "note")
+    await callBackground("popup.removeNote", { vaultId, noteId: itemId })
+  else await callBackground("popup.removeLogin", { vaultId, loginId: itemId })
+  const message = t("popup.detail.deletedNotice", { name })
+  if (kind !== "bitwarden") return notify(message, "success")
+  notifyWithUndo(message, () => {
+    void callBackground("popup.restoreItem", { vaultId, itemId }).then(
+      () => notify(t("popup.trash.restored", { name }), "success"),
+      notifyError,
+    )
+  })
+}
 
 interface RecoveryTarget {
   vaultId: string

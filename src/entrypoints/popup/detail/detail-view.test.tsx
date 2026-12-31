@@ -90,7 +90,7 @@ it("discards an old code response on a push without asking for another code", as
 })
 
 describe("deleting from the details", () => {
-  it("says that a deleted login moved to the trash", async () => {
+  it("undoes a trash move for the same login in the same vault", async () => {
     background.answer = (type) => (type === "popup.details" ? DETAILS : null)
     const onDone = vi.fn()
     renderWithToasts(
@@ -111,7 +111,14 @@ describe("deleting from the details", () => {
     expect(
       await screen.findByText("Moved Team portal to the trash."),
     ).toBeTruthy()
-    expect(requested("popup.removeLogin")).toHaveLength(1)
+    expect(requested("popup.removeLogin")).toEqual([
+      ["popup.removeLogin", { vaultId: PERSONAL.id, loginId: "login" }],
+    ])
+    fireEvent.click(await findButton("Undo"))
+    await screen.findByText("Restored Team portal.")
+    expect(requested("popup.restoreItem")).toEqual([
+      ["popup.restoreItem", { vaultId: PERSONAL.id, itemId: "login" }],
+    ])
     await waitFor(() => expect(onDone).toHaveBeenCalledOnce())
   })
 

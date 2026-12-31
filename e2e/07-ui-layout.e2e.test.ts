@@ -445,12 +445,32 @@ describe("E2E 07 — UI layout in each language and theme", () => {
     const [searchLeft, searchRight] = await edgesOf(search)
     expect(searchLeft).toBe(left)
     expect(searchRight).toBeLessThan(right ?? 0)
+    const quick = buttonNamed(popup, text("popup.quick.title"))
+    const [quickLeft, quickRight] = await edgesOf(quick)
+    expect(quickLeft).toBeGreaterThan(searchLeft ?? 0)
+    expect(quickRight).toBeLessThan(searchRight ?? 0)
     expect(searchRight).toBeLessThan(
-      (await edgesOf(popup.locator("header button").first()))[0] ?? 0,
+      (await edgesOf(buttonNamed(popup, text("popup.main.sync"))))[0] ?? 0,
     )
     expect((await edgesOf(popup.locator("footer > button").last()))[1]).toBe(
       right,
     )
+
+    await search.press("Control+k")
+    const commands = named(popup, "combobox", text("popup.quick.title"))
+    await commands.waitFor()
+    await commands.press("ArrowDown")
+    expect(
+      await popup.getByRole("option", { selected: true }).textContent(),
+    ).toBe(text("popup.generator.title"))
+    await check(popup, "popup-quick-actions")
+    await commands.fill("set 设置")
+    await named(popup, "option", text("popup.settings")).waitFor()
+    expect(
+      await popup.getByRole("option", { selected: true }).textContent(),
+    ).toBe(text("popup.settings"))
+    await commands.press("Escape")
+    await expectFocus(search)
 
     // The slash shortcut returns from a row to search. In the search field it is plain text.
     await search.press("ArrowDown")

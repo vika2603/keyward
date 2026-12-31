@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react"
-import { type PromptState, VAULTS_CHANGED_KEY } from "@/background/api"
+import { onVaultsChanged, type PromptState } from "@/background/api"
 import { isUnsupportedRequest } from "@/components/keyward/errors"
 import { callOverlay } from "@/components/keyward/overlay-frame"
 import type { Folder, PasskeyUnlockRequest } from "@/lib/providers/types"
@@ -42,11 +42,7 @@ export function usePromptState() {
 
   useEffect(() => {
     if (state?.mode !== "locked") return
-    const onStorage = (changes: Record<string, unknown>, area: string) => {
-      if (area === "local" && VAULTS_CHANGED_KEY in changes) loadState(true)
-    }
-    browser.storage.onChanged.addListener(onStorage)
-    return () => browser.storage.onChanged.removeListener(onStorage)
+    return onVaultsChanged(() => loadState(true))
   }, [state?.mode, loadState])
 
   useEffect(() => {

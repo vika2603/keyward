@@ -4,7 +4,13 @@ import { parentArg } from "@/lib/trace-method"
 import type { BackgroundApi } from "../api"
 import { MAX_FOLDER_ID_LENGTH } from "../limits"
 import type { Providers } from "../providers"
-import { namedVault, namedVaultWith } from "./capabilities"
+import {
+  namedVault,
+  popupVault,
+  textArg,
+  textPair,
+  vaultFolders,
+} from "./capabilities"
 import { popupOnly } from "./senders"
 import { requireBoolean, requireText } from "./validation"
 
@@ -15,108 +21,52 @@ function folderOrNull(value: unknown): string | null {
   return id
 }
 
-type ItemAction =
-  | "clone"
-  | "archive"
-  | "unarchive"
-  | "restore"
-  | "purge"
-  | "addToCollection"
-  | "removeFromCollection"
-  | "moveToFolder"
-  | "setFavorite"
+const item = textArg("itemId")
 
 /** Folders, collections, and actions common to different kinds of vault items. */
 export function popupOrganizationHandlers(providers: Providers) {
-  function itemAction(action: ItemAction) {
-    return popupOnly.ack((input: Record<string, unknown>, sender) => {
-      const { provider, vaultId } = namedVaultWith(
-        providers,
-        input.vaultId,
-        action,
-      )
-      const id = requireText(input.itemId, "itemId")
-      const parent = parentArg(sender.activityId)
-      switch (action) {
-        case "addToCollection":
-        case "removeFromCollection":
-          return provider[action](
-            vaultId,
-            id,
-            requireText(input.collectionId, "collectionId"),
-            ...parent,
-          )
-        case "moveToFolder":
-          return provider[action](
-            vaultId,
-            id,
-            folderOrNull(input.fromFolderId),
-            folderOrNull(input.folderId),
-            ...parent,
-          )
-        case "setFavorite":
-          return provider[action](
-            vaultId,
-            id,
-            requireBoolean(input.favorite, "favorite"),
-            ...parent,
-          )
-        default:
-          return provider[action](vaultId, id, ...parent)
-      }
-    })
-  }
-
+  const { withResult, command } = popupVault(providers)
   return {
-    "popup.folders": popupOnly(async ({ vaultId }, sender) => {
-      const vault = namedVault(providers, vaultId)
-      return vault.provider.folders
-        ? vault.provider.folders(vault.vaultId, ...parentArg(sender.activityId))
-        : []
-    }),
+    "popup.folders": popupOnly(vaultFolders(providers)),
     "popup.groups": popupOnly(async ({ vaultId }, sender) => {
       const vault = namedVault(providers, vaultId)
       return vault.provider.groups
         ? vault.provider.groups(vault.vaultId, ...parentArg(sender.activityId))
         : { organizations: [], folders: [], collections: [] }
     }),
-    "popup.createFolder": popupOnly(({ vaultId, name }, sender) => {
-      const vault = namedVaultWith(providers, vaultId, "createFolder")
-      return vault.provider.createFolder(
-        vault.vaultId,
-        requireText(name, "name"),
-        ...parentArg(sender.activityId),
-      )
-    }),
-    "popup.renameFolder": popupOnly.ack(
-      async ({ vaultId, folderId, name }, sender) => {
-        const vault = namedVaultWith(providers, vaultId, "renameFolder")
-        await vault.provider.renameFolder(
-          vault.vaultId,
-          requireText(folderId, "folderId"),
-          requireText(name, "name"),
-          ...parentArg(sender.activityId),
-        )
-      },
+    "popup.createFolder": withResult((p) => p.createFolder, textArg("name")),
+    "popup.renameFolder": command(
+      (p) => p.renameFolder,
+      textPair("folderId", "name"),
     ),
-    "popup.deleteFolder": popupOnly.ack(
-      async ({ vaultId, folderId }, sender) => {
-        const vault = namedVaultWith(providers, vaultId, "deleteFolder")
-        await vault.provider.deleteFolder(
-          vault.vaultId,
-          requireText(folderId, "folderId"),
-          ...parentArg(sender.activityId),
-        )
-      },
+    "popup.deleteFolder": command((p) => p.deleteFolder, textArg("folderId")),
+    "popup.cloneItem": command((p) => p.clone, item),
+    "popup.archiveItem": command((p) => p.archive, item),
+    "popup.unarchiveItem": command((p) => p.unarchive, item),
+    "popup.restoreItem": command((p) => p.restore, item),
+    "popup.purgeItem": command((p) => p.purge, item),
+    "popup.addToCollection": command(
+      (p) => p.addToCollection,
+      textPair("itemId", "collectionId"),
     ),
-    "popup.cloneItem": itemAction("clone"),
-    "popup.archiveItem": itemAction("archive"),
-    "popup.unarchiveItem": itemAction("unarchive"),
-    "popup.restoreItem": itemAction("restore"),
-    "popup.purgeItem": itemAction("purge"),
-    "popup.addToCollection": itemAction("addToCollection"),
-    "popup.removeFromCollection": itemAction("removeFromCollection"),
-    "popup.moveToFolder": itemAction("moveToFolder"),
-    "popup.setFavorite": itemAction("setFavorite"),
+    "popup.removeFromCollection": command(
+      (p) => p.removeFromCollection,
+      textPair("itemId", "collectionId"),
+    ),
+    "popup.moveToFolder": command(
+      (p) => p.moveToFolder,
+      ({ itemId, fromFolderId, folderId }) => [
+        requireText(itemId, "itemId"),
+        folderOrNull(fromFolderId),
+        folderOrNull(folderId),
+      ],
+    ),
+    "popup.setFavorite": command(
+      (p) => p.setFavorite,
+      ({ itemId, favorite }) => [
+        requireText(itemId, "itemId"),
+        requireBoolean(favorite, "favorite"),
+      ],
+    ),
   } satisfies Partial<Handlers<BackgroundApi>>
 }

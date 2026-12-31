@@ -8,6 +8,11 @@ import * as Menu from "@/components/ui/dropdown-menu"
 import { useAction } from "@/hooks/use-action"
 import { t } from "@/lib/i18n"
 
+const successMessage = {
+  "popup.cloneItem": "popup.detail.cloned",
+  "popup.archiveItem": "popup.detail.archivedNotice",
+} as const
+
 /** Transfer can be available independently of editing the original item. */
 export function ItemActionsMenu(props: {
   vaultId: string
@@ -24,21 +29,13 @@ export function ItemActionsMenu(props: {
   const requestDelete = useRef(false)
   if (!props.onTransfer && !onDelete) return null
   const label = t("popup.detail.more")
-  const change = (action: "popup.cloneItem" | "popup.archiveItem") =>
+  const change = (action: keyof typeof successMessage) =>
     void run(async () => {
       await callBackground(action, {
         vaultId: props.vaultId,
         itemId: props.itemId,
       })
-      notify(
-        t(
-          action === "popup.cloneItem"
-            ? "popup.detail.cloned"
-            : "popup.detail.archivedNotice",
-          { name: props.name },
-        ),
-        "success",
-      )
+      notify(t(successMessage[action], { name: props.name }), "success")
       onDone()
     })
 

@@ -63,7 +63,7 @@ export function canMoveTo(
 
 /** The submit button's words for what the transfer will do. */
 export function submitActionLabel(
-  target: TransferTarget,
+  target: { vault: VaultInfo },
   conflict: TransferConflict,
   move: boolean,
 ): string {

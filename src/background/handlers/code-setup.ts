@@ -5,7 +5,7 @@ import { parentArg } from "@/lib/trace-method"
 import type { BackgroundApi } from "../api"
 import { finishSetup, pendingSetup } from "../code-setup"
 import type { Providers } from "../providers"
-import { namedVaultWith } from "./capabilities"
+import { codeSetupVault } from "./capabilities"
 import { popupOnly } from "./senders"
 import { optionalText } from "./validation"
 
@@ -39,9 +39,8 @@ export function codeSetupHandlers(providers: Providers) {
     }),
     "popup.setUpCode": popupOnly.ack(async ({ vaultId, loginId }, sender) => {
       const { uri, page } = await pendingSetup()
-      const vault = namedVaultWith(providers, vaultId, "setUpCode")
-      await vault.provider.setUpCode(
-        vault.vaultId,
+      const vault = codeSetupVault(providers, vaultId)
+      await vault.setUpCode(
         optionalText(loginId, "loginId"),
         page,
         uri,

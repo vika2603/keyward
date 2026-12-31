@@ -41,6 +41,17 @@ async function openLog(extension: ExtensionHarness) {
 
 const capture = layoutCapture("diagnostics")
 
+async function stubClipboard(page: Page, key: "report" | "plain") {
+  await page.evaluate((attribute) => {
+    Object.defineProperty(navigator.clipboard, "writeText", {
+      configurable: true,
+      value: async (value: string) => {
+        document.body.dataset[attribute] = value
+      },
+    })
+  }, key)
+}
+
 // Keep the local site active in its normal window while the extension queries it.
 async function visitPopup(
   extension: ExtensionHarness,
@@ -81,14 +92,7 @@ async function visitPopup(
 
 // Capture just this page's write so the test never touches the system clipboard.
 async function copyReport(page: Page) {
-  await page.evaluate(() => {
-    Object.defineProperty(navigator.clipboard, "writeText", {
-      configurable: true,
-      value: async (value: string) => {
-        document.body.dataset.report = value
-      },
-    })
-  })
+  await stubClipboard(page, "report")
   await buttonNamed(page, "Copy report").click()
   const report = await page.locator("body").getAttribute("data-report")
   if (!report) throw new Error("No report copied")
@@ -676,14 +680,7 @@ it.runIf(debug)(
     await page.getByText("没有符合条件的记录").waitFor()
     await search.fill("phase")
     await session.waitFor()
-    await page.evaluate(() => {
-      Object.defineProperty(navigator.clipboard, "writeText", {
-        configurable: true,
-        value: async (value: string) => {
-          document.body.dataset.report = value
-        },
-      })
-    })
+    await stubClipboard(page, "report")
     await buttonNamed(page, "复制报告").click()
     const report = await page.locator("body").getAttribute("data-report")
     if (!report) throw new Error("No session report copied")
@@ -920,14 +917,7 @@ it("explains why a locked vault skipped matching directly in the log and in copi
   expect(await logs.filter({ hasNotText: "WARN" }).count()).toBe(0)
   expect(await locked.first().getAttribute("aria-expanded")).toBe("false")
   await byRole(page, "textbox", "筛选日志").fill("锁定")
-  await page.evaluate(() => {
-    Object.defineProperty(navigator.clipboard, "writeText", {
-      configurable: true,
-      value: async (value: string) => {
-        document.body.dataset.plain = value
-      },
-    })
-  })
+  await stubClipboard(page, "plain")
   await buttonNamed(page, "复制日志").click()
   const plain = await page.locator("body").getAttribute("data-plain")
   expect(plain).toContain("WARN")

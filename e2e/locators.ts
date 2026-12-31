@@ -26,6 +26,11 @@ export function expectCount(rows: Locator, count: number, timeout?: number) {
   return expect.poll(() => rows.count(), { timeout }).toBe(count)
 }
 
+/** Parse a JSON response rendered in a protocol log entry. */
+export async function jsonText<T = unknown>(locator: Locator): Promise<T> {
+  return JSON.parse((await locator.textContent()) ?? "null")
+}
+
 export function expectFocus(target: Locator, timeout?: number) {
   return expect
     .poll(

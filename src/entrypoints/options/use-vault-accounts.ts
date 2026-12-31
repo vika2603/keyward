@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from "react"
-import { VAULTS_CHANGED_KEY } from "@/background/api"
+import { onVaultsChanged } from "@/background/api"
 import { configuredVaults } from "@/components/keyward/configured-vaults"
 import { notifyError } from "@/components/keyward/notify"
 import { useBackgroundQuery } from "@/hooks/use-background-query"
@@ -13,13 +13,7 @@ export function useVaultAccounts() {
     reload: load,
   } = useBackgroundQuery("bitwarden.accounts", null, { onError: notifyError })
   const accounts = data ?? NO_ACCOUNTS
-  useEffect(() => {
-    const refresh = (changes: Record<string, unknown>, area: string) => {
-      if (area === "local" && VAULTS_CHANGED_KEY in changes) load()
-    }
-    browser.storage.onChanged.addListener(refresh)
-    return () => browser.storage.onChanged.removeListener(refresh)
-  }, [load])
+  useEffect(() => onVaultsChanged(load), [load])
 
   /** Whether the accounts are known, or that they cannot be read. */
   const looked = data !== null || error !== null

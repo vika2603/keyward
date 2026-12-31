@@ -23,8 +23,7 @@ import {
   GroupFilterButton,
   GroupFilterContext,
 } from "./group-filter"
-import { type ItemFilter, itemOf, rowsOf } from "./item-list"
-import { listedItemKey } from "./list-place"
+import { findItemRow, type ItemFilter, rowsOf } from "./item-list"
 import { LockVaultButton } from "./lock-vault"
 import { useResultAnnouncement } from "./use-result-announcement"
 import { VirtualRows } from "./virtual-rows"
@@ -140,11 +139,7 @@ export function ItemBrowser(props: BrowserProps) {
   const leaveDetail = useEffectEvent(() => props.onNavigate({ name: "main" }))
   useLayoutEffect(() => {
     if (!selected || filter === "site") return
-    const visible = rows.some((row) => {
-      if (row.type === "folder" || row.type === "vault") return false
-      return listedItemKey(row.vault.id, itemOf(row).id) === selected
-    })
-    if (!visible) leaveDetail()
+    if (!findItemRow(rows, selected)) leaveDetail()
   }, [selected, filter, rows])
   // Open the account and any ancestors only after the refreshed snapshot includes the new ID.
   useLayoutEffect(() => {

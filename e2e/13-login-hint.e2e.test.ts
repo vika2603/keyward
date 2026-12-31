@@ -1,5 +1,5 @@
 import { expect } from "vitest"
-import { it } from "./fixtures"
+import { it, routeHtml } from "./fixtures"
 import { openPopupWindow } from "./harness"
 import { saveShot } from "./layout-faults"
 import { buttonNamed, byRole, named } from "./locators"
@@ -16,15 +16,14 @@ it("remembers a sign-in choice, preserves manual choices, clears and disables th
   await page.setViewportSize({ width: 480, height: 540 })
   await page.emulateMedia({ colorScheme: "light" })
   const url = `${site.origin}/choose`
-  await page.route(url, (route) =>
-    route.fulfill({
-      contentType: "text/html",
-      body: `<!doctype html>
+  await routeHtml(
+    page,
+    url,
+    `<!doctype html>
   <style>body{font:16px system-ui;margin:36px auto;width:340px;color:#21252b}button,input{display:block;box-sizing:border-box;width:100%;height:42px;border-radius:7px;border:1px solid #ccd4df;margin:12px 0;font:inherit;color:inherit}button{background:#f6f8fa;cursor:pointer}button[type=submit]{background:#22863a;color:white}h2{text-align:center}</style>
   <h2>Sign in</h2>
   <form onsubmit="return false"><label>Username<input autocomplete=username></label><label>Password<input type=password autocomplete=current-password></label><button type=submit>Sign in</button></form>
   <hr><button>Continue with passkey</button><button><span>Continue with Google</span></button><button>Continue with Apple</button>`,
-    }),
   )
   await page.goto(url, { waitUntil: "networkidle" })
   await page.bringToFront()

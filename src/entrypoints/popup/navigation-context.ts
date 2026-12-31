@@ -11,6 +11,7 @@ export interface GeneratorPreview {
 
 /** The item shown beside a live list, shared by rows and the detail header. */
 export const PanelSelection = createContext<string | null>(null)
+export const RestorePanelDetail = createContext<string | undefined>(undefined)
 export const SiteHeadingHost = createContext<string | undefined>(undefined)
 
 export const PreviewContext =

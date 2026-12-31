@@ -830,7 +830,7 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     expect(await popup.locator("[data-selected=true]").count()).toBe(0)
   })
 
-  it("organizes a search result without leaving the search", async () => {
+  it("organizes a search result and undoes a trash move without losing the search", async () => {
     const popup = await basePopup()
     popup.setDefaultTimeout(4000)
     const search = popup.getByRole("searchbox")
@@ -854,6 +854,21 @@ describe("E2E 04 — Popup Item CRUD, Secure Notes, Search, Folders, Clone, Arch
     await byRole(dialog, "button", "Cancel").click()
     await dialog.waitFor({ state: "detached" })
     expect(bitwarden.state.ciphers[1]?.DeletedDate).toBeFalsy()
+
+    const note = exactText(popup, "Incident Runbook")
+    await note.click({ button: "right" })
+    await byRole(popup, "menuitem", "Move to trash").click()
+    await byRole(dialog, "button", "Move to trash").press("Enter")
+    const removed = popup
+      .locator('[data-slot="toast"]')
+      .filter({ hasText: "Moved Incident Runbook to the trash." })
+    await removed.waitFor()
+    await note.waitFor({ state: "hidden" })
+    expect(bitwarden.state.ciphers[1]?.DeletedDate).toBeTruthy()
+    await buttonNamed(removed, "Undo").click()
+    await note.waitFor()
+    expect(bitwarden.state.ciphers[1]?.DeletedDate).toBeFalsy()
+    expect(await search.inputValue()).toBe("runbook")
   })
 
   it("undoes a batch favorite without unmarking an existing favorite", async () => {

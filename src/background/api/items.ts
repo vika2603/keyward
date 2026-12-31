@@ -19,6 +19,7 @@ import type {
   NoteTransferTargetsResult,
   TransferLoginResult,
   TransferNoteResult,
+  TransferOptions,
   TransferTargetsResult,
 } from "../transfer"
 
@@ -26,13 +27,9 @@ type LoginRef = { vaultId: string; loginId: string }
 type NoteRef = { vaultId: string; noteId: string }
 type ItemRef = { vaultId: string; itemId: string }
 
-type TransferOptions = {
-  sourceVaultId: string
-  targetVaultId: string
-  move: boolean
+/** Older views omit the destination folder. */
+type TransferRequest = Omit<TransferOptions, "folderId"> & {
   folderId?: string | null
-  /** Reuse the attempt on retries so a failed response never leads to a second copy. */
-  attempt?: string
 }
 
 export type ItemApi = {
@@ -106,7 +103,7 @@ export type ItemApi = {
   "popup.transferTargets": ApiCall<LoginRef, TransferTargetsResult>
   /** Copies or moves a login from one ready vault to another. */
   "popup.transferLogin": ApiCall<
-    TransferOptions & {
+    TransferRequest & {
       loginId: string
       conflict: "create" | "update"
       importTotp?: boolean
@@ -117,7 +114,7 @@ export type ItemApi = {
   "popup.transferNoteTargets": ApiCall<NoteRef, NoteTransferTargetsResult>
   /** Copies or moves a secure note from one ready vault to another. */
   "popup.transferNote": ApiCall<
-    TransferOptions & { noteId: string },
+    TransferRequest & { noteId: string },
     TransferNoteResult
   >
   /** Opens, for a short while, an item that asks for the master password again. */

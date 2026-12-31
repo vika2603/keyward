@@ -89,7 +89,7 @@ export function PanelPairing({
           onKeyDown={(event) => {
             if (event.key === "Escape") event.stopPropagation()
           }}
-          className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none border-0 bg-background p-0 text-foreground open:flex open:flex-col"
+          className="pairing-surface fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none border-0 bg-background p-0 text-foreground open:flex open:flex-col"
         >
           <PairingMenuContext value={menu}>
             <BackActionContext value={null}>

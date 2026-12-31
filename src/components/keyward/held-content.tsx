@@ -1,10 +1,15 @@
 import { memo, type ReactNode } from "react"
 
-/** Draws anew only with content that is ready, and otherwise stays as last drawn. */
+interface HeldProps {
+  ready: boolean
+  /** A different account or page invalidates even an inert preview. */
+  scope?: unknown
+  children: ReactNode
+}
+
 const LastReady = memo(
-  ({ ready, children }: { ready: boolean; children: ReactNode }) =>
-    ready ? children : null,
-  (_, next) => !next.ready,
+  ({ ready, children }: HeldProps) => (ready ? children : null),
+  (previous, next) => !next.ready && previous.scope === next.scope,
 )
 
 /**
@@ -12,14 +17,10 @@ const LastReady = memo(
  * a blank in between. What is no longer current stays out of reach of the pointer and the keyboard.
  * Nothing shows until the first content is ready.
  */
-export function HeldContent(props: {
-  ready: boolean
-  /** Ignored until `ready`. */
-  children: ReactNode
-}) {
+export function HeldContent(props: HeldProps) {
   return (
     <div className="contents" inert={!props.ready}>
-      <LastReady ready={props.ready}>{props.children}</LastReady>
+      <LastReady {...props} />
     </div>
   )
 }

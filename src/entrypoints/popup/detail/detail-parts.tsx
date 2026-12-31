@@ -173,7 +173,12 @@ export function FavoriteButton(props: {
       focusableWhenDisabled={busy}
       onClick={() => void toggle()}
     >
-      <Icons.Star className={cn(favorite && "fill-current")} />
+      <Icons.Star
+        className={cn(
+          "motion-safe:transition-[scale,fill] motion-safe:duration-150",
+          favorite && "scale-110 fill-current",
+        )}
+      />
     </ToolButton>
   )
 }

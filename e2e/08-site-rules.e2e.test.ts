@@ -537,6 +537,7 @@ describe("E2E 08 — Site rules change what Keyward does on real pages", () => {
       await dialog.waitFor({ state: "hidden" })
       await button("生成密码: 32 位").waitFor()
       await sites.click()
+      await lookup.waitFor()
       await exactText(page, "32 位").waitFor()
       expect(await lookup.inputValue()).toBe("example.com")
       const fixes = byRole(page, "switch", "内置字段适配")

@@ -179,9 +179,13 @@ describe("E2E 05 — Generator, Strength Meter, History, Forwarded Aliases & Sec
     await checkLength(20)
     const symbols = popup.getByLabel("Symbol set", { exact: true })
     const previousSymbols = await symbols.inputValue()
+    const actionTop = () =>
+      button("Regenerate").evaluate((el) => el.getBoundingClientRect().top)
+    const beforeEdit = await actionTop()
     await symbols.fill(" ")
     expect(await button("Copy").isDisabled()).toBe(true)
     expect(await button("Regenerate").isDisabled()).toBe(true)
+    expect(await actionTop()).toBe(beforeEdit)
     await saveShot(popup, "empty-symbols")
     await symbols.fill(previousSymbols)
     await checkLength(20)

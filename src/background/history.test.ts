@@ -4,7 +4,7 @@ import { generatePassphrase, WORDS_MAX } from "@/lib/generator"
 import type { Sender } from "@/lib/messaging"
 import type { BackgroundApi } from "./api"
 import { copyText } from "./clipboard"
-import { createHandlers } from "./handlers"
+import { testHandlers } from "./handlers/test-support"
 import {
   addHistory,
   addWhenSettled,
@@ -13,26 +13,12 @@ import {
   SETTLE_DELAY_MS,
   settleNow,
 } from "./history"
-import { HttpAuth } from "./http-auth"
-import { PasskeyPrompt } from "./passkey-prompt"
-import { fakeProviders, idleNamedProviders, pageModule } from "./test-support"
+import { pageModule } from "./test-support"
 
 vi.mock("./page", async () => (await import("./test-support")).pageModule)
 vi.mock("./clipboard", () => ({ copyText: vi.fn(async () => {}) }))
 
-const { providers } = fakeProviders()
-const named = idleNamedProviders()
-const handlers = createHandlers(
-  providers,
-  named,
-  new HttpAuth(
-    providers,
-    async () => {},
-    async () => {},
-  ),
-  undefined,
-  new PasskeyPrompt(providers, async () => {}),
-)
+const handlers = testHandlers()
 const popup = { kind: "popup", activityId: 17 } as Sender
 
 function request<Type extends keyof BackgroundApi>(
